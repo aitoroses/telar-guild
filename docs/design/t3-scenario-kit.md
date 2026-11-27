@@ -221,5 +221,6 @@ telar-guild/
 
 ## 7. Builder Notes
 
+- **BN1:** Skip an absent or empty `scenarios/config/` partition intentionally until T4 introduces it. Still fail if any registered scenario is missing or any non-empty partition has a failing run. Prove the pre-T4 `just check` path with the pinned binary.
 - Exact lookup order for `telar-pin.json` (e.g., `TELAR_BIN` env override validated against `telar --version`, falling back to sibling workspace target binary) is settled inside T3 with a failing wrong-version/missing-binary test.
 - Exact JSON report format shared between `run-scenarios.ts` and `check-stories.ts` (recording scenario ID, partition, stories, and exit status) is internal to `scripts/`.

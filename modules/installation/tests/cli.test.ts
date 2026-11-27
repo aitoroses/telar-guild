@@ -75,7 +75,9 @@ describe("the op command", () => {
     await Promise.all(Array.from({ length: 20 }, (_, i) => run(op, ["say", "alpha", `note ${i}`], { env })));
     const e = await settle(dir);
     const said = e.trail.flatMap((x) => (x.kind === "said" ? [x.text] : []));
-    expect(said.toSorted()).toEqual(Array.from({ length: 20 }, (_, i) => `note ${i}`).toSorted());
+    expect(said.toSorted((a, b) => a.localeCompare(b))).toEqual(
+      Array.from({ length: 20 }, (_, i) => `note ${i}`).toSorted((a, b) => a.localeCompare(b)),
+    );
     // a seat's turns never overlap: each starts after the one before it ended
     let open: string | null = null;
     for (const x of e.trail) {

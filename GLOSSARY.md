@@ -27,7 +27,7 @@ The role whose seat is the one conversational seat facing the User. It answers t
 _Avoid_: hub, conductor, topic.
 
 **Lead**:
-The role that runs a project's outcomes, gives "go" and gives the one answer after the readings (Aitor, 2026-11-27, decisions 6, 8 and 19).
+The role that runs a project's outcomes, gives "go" unless the action's class needs the User, and gives the one answer after the readings (Aitor, 2026-11-27, decisions 6, 8 and 19).
 _Avoid_: team lead, lane.
 
 **Builder**:

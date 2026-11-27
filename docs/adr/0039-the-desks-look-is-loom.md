@@ -6,10 +6,10 @@ On 2026-11-27 the User (Aitor) approved the Loom direction as the desk's final l
 
 It was reached in rounds:
 
-1. A high-fidelity mock first (decision 59): animated and dark, with real data from the factory's store, to set the visual direction and the information (guild branch `prototype/desk-mock`). It did not reach the bar: invented data, the wrong context, too much scrolling and too many cards ([ADR 0028](0028-the-desks-first-screen-answers-three-questions-without-scrolling.md)).
-2. Three visual directions in parallel, by three builders on different models, of the same screen on desktop and phone (decision 68). The User would pick one or graft several, and the winner would be polished and animated.
-3. The User approved a graft of the three (decision 83, telar-guild branch `prototype/desk-v2-opus` at b059fd5): one direction's structure, a second's typography and calm, and the third's master-detail queue, quota bars and inline anomaly actions.
-4. The User then asked for a step up: a finished product, not a generated dashboard, with a distinctive design system and colors, no purple, a new logo, closer to Vercel, and more polished controls. A designer of the User's explicit choice took the second direction there with the data unchanged (branch `prototype/desk-v3-fable`), and its result is the final design for the desk's home. That result is Loom.
+1. A high-fidelity mock first (decision 59): animated and dark, with real data from the factory's store, to set the visual direction and the information, built by Antigravity (guild branch `prototype/desk-mock`). It did not reach the bar: invented data, the wrong context, too much scrolling and too many cards ([ADR 0028](0028-the-desks-first-screen-answers-three-questions-without-scrolling.md)).
+2. Three visual directions in parallel, by Antigravity, Claude Opus and Sol, of the same screen on desktop and phone (decision 68). The User would pick one or graft several, and the winner would be polished and animated.
+3. The User approved a graft of the three (decision 83, telar-guild branch `prototype/desk-v2-opus` at b059fd5): Opus's structure, Sol's typography and calm, and Antigravity's master-detail queue, quota bars and inline anomaly actions.
+4. The User then asked for a step up: a finished product, not a generated dashboard, with a distinctive design system and colors, no purple, a new logo, closer to Vercel, and more polished controls. A Fable designer, the User's explicit choice, took Sol's direction there with the data unchanged (branch `prototype/desk-v3-fable`), and its result is the final design for the desk's home. That result is Loom.
 
 ## Consequences
 

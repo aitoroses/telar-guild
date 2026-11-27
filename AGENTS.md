@@ -26,5 +26,5 @@ An installation of telar: roles, protocols, message kinds, judgments, reactions,
 These come from the repository's setup.
 
 - Before writing Effect code, read `node_modules/effect/AGENTS.md` and import Effect via subpaths (for example `effect/Effect`). Effect 4 with subpath imports is the code's convention ([ADR](docs/adr/0040-ci-and-scripts-follow-the-codes-organization.md)).
-- Run `just check` before every review.
-- Never an agent as co-author.
+- Run `just check` before every review (from the setup, [telar-guild#2](https://github.com/aitoroses/telar-guild/issues/2)).
+- Never an agent as co-author (from the clean-room start, [33b7450](https://github.com/aitoroses/telar-guild/commit/33b7450)).

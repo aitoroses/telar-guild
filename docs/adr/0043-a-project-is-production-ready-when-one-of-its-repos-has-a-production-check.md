@@ -1,0 +1,7 @@
+# A project is production-ready when one of its repos has a production check
+
+2026-11-27 · build log, a design decision for the configuration; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 22.
+
+Decision 22 made a project without a production check not production-ready ([ADR 0011](0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md)). Projects have several repos ([ADR 0007](0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)), and a project often mixes services with libraries that have nothing to check in production.
+
+On 2026-11-27 the maintainer, running the build on the User's (Aitor) handover, chose that a project is production-ready when at least one of its repos has a live production check. Every other repo declares itself not production-ready, with a reason, so the absence is explicit rather than silent.

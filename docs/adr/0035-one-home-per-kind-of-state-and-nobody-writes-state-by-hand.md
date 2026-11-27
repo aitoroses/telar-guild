@@ -15,7 +15,3 @@ On 2026-11-27 the User (Aitor) chose one home for each kind of state, each with 
 A backup is the trail plus the blobs. Replication is a plugin. There is one writer per installation, and other machines are clients of the single protocol.
 
 **No state files** (decision 78). Nobody, person or agent, writes state by hand. What operator kept as a state file, a cursor, a decisions log or a health file are views of the trail. Drafts live in their case's workspace.
-
-## Why
-
-operator's state files were written by hand and drifted from what had happened. When every piece of state is either the trail, derived from it, or released with its case, nothing can disagree with the record.

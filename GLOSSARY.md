@@ -260,7 +260,7 @@ _Avoid_: attachment, artifact.
 
 **Desk**:
 guild's interface for the User: one client of telar's single protocol, sitting in the User's seat, where every action answers a debt or opens a case (Aitor, 2026-11-27, decisions 49, 50 and 56; [ADR 0024](docs/adr/0024-the-desk-is-one-client-of-the-single-protocol.md)).
-_Avoid_: dashboard (one of its screens), app.
+_Avoid_: dashboard (one of its screens, [ADR 0053](docs/adr/0053-the-activity-dashboard-has-six-actionable-zones.md)), app.
 
 **Panel**:
 A plugin that describes what a client shows, as a serializable tree of pieces, and runs in the installation with the seat's view (Aitor, 2026-11-27, decisions 51, 54 and 55; [ADR 0025](docs/adr/0025-panels-describe-and-clients-render.md)).

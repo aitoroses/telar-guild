@@ -1,13 +1,12 @@
 import * as fc from "fast-check";
 import { scenario } from "./builder.ts";
-import { boundedLoopSpec } from "./templates.ts";
+import { checkGateReleaseSpec } from "./templates.ts";
 import { scenarioId, type ScenarioV1 } from "./types.ts";
 
 export interface ReleaseScenarioVariant {
   readonly suffix: string;
   readonly version: string;
   readonly ignoredVersion: string;
-  readonly maxCycles: number;
   readonly advanceMs: number;
   readonly cancelSecond: boolean;
 }
@@ -25,17 +24,16 @@ export const releaseScenarioVariantArb: fc.Arbitrary<ReleaseScenarioVariant> = f
     suffix: fc.stringMatching(/^[a-z0-9]{4,10}$/),
     version: semverArb,
     ignoredVersion: semverArb,
-    maxCycles: fc.integer({ min: 1, max: 50 }),
     advanceMs: fc.integer({ min: 0, max: 600_000 }),
     cancelSecond: fc.boolean(),
   })
   .filter((variant) => variant.ignoredVersion !== variant.version);
 
 export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): ScenarioV1 {
-  let b = scenario({
+  const b = scenario({
     id: scenarioId(`t3/gen/${variant.suffix}`),
     title: `generated check-gated release ${variant.version}`,
-    spec: boundedLoopSpec(variant.maxCycles),
+    spec: checkGateReleaseSpec(),
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(

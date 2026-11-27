@@ -130,7 +130,7 @@ export interface BoundedLoopTemplateParams {
   readonly version: string;
 }
 
-export function boundedLoopSpec(maxCycles: number): TelarSpecV1 {
+export function checkGateReleaseSpec(options?: { readonly maxCycles?: number }): TelarSpecV1 {
   const versionField = structSchema({
     version: { schema: stringSchema({ brand: "ReleaseVersion", nonEmpty: true }) },
   });
@@ -142,8 +142,23 @@ export function boundedLoopSpec(maxCycles: number): TelarSpecV1 {
   ];
   const [ciGreen, healthOk] = [checkId("release.ci-green"), checkId("release.health-ok")];
   const versionArgs = { version: fieldArg("version") };
+  const reopenSteps =
+    options?.maxCycles !== undefined
+      ? [
+          stepDecl({
+            name: stepName("reopen-verification"),
+            from: verified,
+            to: boarded,
+            needs: [checkNeed(ciGreen, versionArgs)],
+            bound: boundDecl({ max: positiveInt(options.maxCycles), onLimit: owner }),
+            optional: true,
+          }),
+        ]
+      : [];
   return defineSpec({
-    name: specName("bounded-check-release"),
+    name: specName(
+      options?.maxCycles !== undefined ? "bounded-check-release" : "check-gated-release",
+    ),
     governedBy: className("spec-change"),
     schemas: {
       "release-data": versionField,
@@ -176,14 +191,7 @@ export function boundedLoopSpec(maxCycles: number): TelarSpecV1 {
             to: released,
             needs: [checkNeed(healthOk, versionArgs)],
           }),
-          stepDecl({
-            name: stepName("reopen-verification"),
-            from: verified,
-            to: boarded,
-            needs: [checkNeed(ciGreen, versionArgs)],
-            bound: boundDecl({ max: positiveInt(maxCycles), onLimit: owner }),
-            optional: true,
-          }),
+          ...reopenSteps,
         ],
       }),
     },
@@ -194,6 +202,10 @@ export function boundedLoopSpec(maxCycles: number): TelarSpecV1 {
       caps: { "account-a": finiteNumber(0.9) },
     }),
   });
+}
+
+export function boundedLoopSpec(maxCycles: number): TelarSpecV1 {
+  return checkGateReleaseSpec({ maxCycles });
 }
 
 export function boundedLoop(params: BoundedLoopTemplateParams): ScenarioV1 {

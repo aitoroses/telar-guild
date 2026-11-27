@@ -4,6 +4,7 @@ export {
   boundedLoop,
   boundedLoopSpec,
   checkGateHappyPath,
+  checkGateReleaseSpec,
   refusalPreservesState,
   type BoundedLoopTemplateParams,
   type CheckGateTemplateParams,
@@ -40,3 +41,16 @@ export {
   type StoryEntry,
   type StoryGroup,
 } from "./lib/stories.ts";
+export {
+  TelarBinError,
+  TelarPinSchema,
+  invokeTelar,
+  loadTelarPin,
+  parseTelarPin,
+  resolvePinnedTelarBin,
+  type PinnedTelarBin,
+  type ResolveTelarOptions,
+  type TelarBinErrorCode,
+  type TelarExecResult,
+  type TelarPin,
+} from "./lib/telar-bin.ts";

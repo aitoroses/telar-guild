@@ -1,17 +1,22 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
 import {
-  CanonicalJsonSchema,
   CompiledVersionSchema,
+  PositiveNumber,
+  RosterCap,
   Sha256Hex,
-  type CanonicalJson,
   type CompiledVersion,
   type TelarSpecV1,
 } from "./types.ts";
 
-const decodeCanonicalJson = Schema.decodeUnknownSync(CanonicalJsonSchema);
+declare const CANONICAL_JSON_BRAND: unique symbol;
+export type CanonicalJson = string & { readonly [CANONICAL_JSON_BRAND]: "CanonicalJson" };
+
+const isCanonicalFromCompiler = (value: string): value is CanonicalJson => value.length > 0;
 const decodeSha256Hex = Schema.decodeUnknownSync(Sha256Hex);
 const decodeCompiledVersion = Schema.decodeUnknownSync(CompiledVersionSchema);
+const decodeRosterCap = Schema.decodeUnknownSync(RosterCap);
+const decodePositiveNumber = Schema.decodeUnknownSync(PositiveNumber);
 
 const JCS_ESCAPES: Readonly<Record<number, string>> = {
   0x22: '\\"',
@@ -88,16 +93,24 @@ function serializeJcsValue(value: unknown, seen: Set<object>): string {
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      return `[${value
-        .map((elem: unknown, index) => {
-          if (elem === undefined) {
-            throw new CanonicalJsonError(
-              `RFC 8785 rejects undefined array element at index ${index}`,
-            );
-          }
-          return serializeJcsValue(elem, seen);
-        })
-        .join(",")}]`;
+      const parts: string[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        if (!Object.hasOwn(value, index)) {
+          throw new CanonicalJsonError(`RFC 8785 rejects sparse array hole at index ${index}`);
+        }
+        const elem: unknown = value[index];
+        if (elem === undefined) {
+          throw new CanonicalJsonError(
+            `RFC 8785 rejects undefined array element at index ${index}`,
+          );
+        }
+        parts.push(serializeJcsValue(elem, seen));
+      }
+      return `[${parts.join(",")}]`;
+    }
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new CanonicalJsonError("RFC 8785 rejects non-plain object");
     }
     const entries = Object.entries(value)
       .filter(([, v]) => v !== undefined)
@@ -109,7 +122,11 @@ function serializeJcsValue(value: unknown, seen: Set<object>): string {
 }
 
 export function canonicalJcs(value: unknown): CanonicalJson {
-  return decodeCanonicalJson(serializeJcsValue(value, new Set()));
+  const serialized = serializeJcsValue(value, new Set());
+  if (!isCanonicalFromCompiler(serialized)) {
+    throw new CanonicalJsonError("RFC 8785 produced empty output");
+  }
+  return serialized;
 }
 
 function sha256OfCanonical(canonical: CanonicalJson): typeof Sha256Hex.Type {
@@ -147,6 +164,12 @@ export class CompiledSpec {
 }
 
 export function compileSpec(spec: TelarSpecV1): CompiledSpec {
+  for (const cap of Object.values(spec.roster.caps)) {
+    decodeRosterCap(cap);
+  }
+  if (spec.roster.spendCapUsd !== undefined) {
+    decodePositiveNumber(spec.roster.spendCapUsd);
+  }
   const { roster, ...casesPart } = spec;
   const canonical = canonicalJcs(spec);
   const casesCanonical = canonicalJcs(casesPart);

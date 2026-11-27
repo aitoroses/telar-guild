@@ -231,28 +231,55 @@ export const OutcomeAnswerSchema = Schema.Union([
 ]);
 ```
 
-### `conversation` and `outcome` Case Data (`modules/protocols`, F12)
+### `conversation` and `outcome` Case Data vs Caller `openData` (`modules/protocols`, F2, F12)
+
+Protocols explicitly separate **caller-initializable `openData`** from **`engineManagedFields`** (enforced live and on replay by T5a; standalone `open` rejects any engine-managed field with `FORBIDDEN_INITIAL_FIELD`):
 
 ```ts
+// Caller-initializable fields on standalone `open` for `conversation` (compiled as protocol.openData):
+export const ConversationOpenDataSchema = Schema.Struct({
+  kind: Schema.Literals(["subject", "person", "ritual"]),
+  title: Schema.NonEmptyString,
+  doneWhen: Schema.NonEmptyString,
+  area: Schema.NonEmptyString,
+  notes: Schema.Array(Schema.NonEmptyString),
+  previousCase: Schema.optionalKey(Schema.NonEmptyString),
+});
+
+// Full runtime `conversation` data (protocol.data); engineManagedFields:
+//   decisions: { default: [], allowFromParentEffect: false }
+//   pendingOperation: { allowFromParentEffect: false }
+//   pendingDecisionClass: { allowFromParentEffect: false }
+//   escalationQuestion: { allowFromParentEffect: true }
 export const ConversationDataSchema = Schema.Struct({
   kind: Schema.Literals(["subject", "person", "ritual"]),
   title: Schema.NonEmptyString,
   doneWhen: Schema.NonEmptyString,
   area: Schema.NonEmptyString,
-  escalationQuestion: Schema.optionalKey(Schema.NonEmptyString), // typed scalar field for Story 4 (F12)
+  escalationQuestion: Schema.optionalKey(Schema.NonEmptyString), // set only by outcome.escalate open-child (F12)
   notes: Schema.Array(Schema.NonEmptyString),
-  decisions: Schema.Array(RecordedDecisionSchema),
-  pendingOperation: Schema.optionalKey(PendingOperationSchema),
-  pendingDecisionClass: Schema.optionalKey(DecisionClassSchema),
+  decisions: Schema.Array(RecordedDecisionSchema), // engine-managed; defaults to []
+  pendingOperation: Schema.optionalKey(PendingOperationSchema), // engine-managed
+  pendingDecisionClass: Schema.optionalKey(DecisionClassSchema), // engine-managed
   previousCase: Schema.optionalKey(Schema.NonEmptyString),
 });
 
+// Caller-initializable fields on standalone `open` for `outcome` (compiled as protocol.openData):
+export const OutcomeOpenDataSchema = Schema.Struct({
+  project: Schema.NonEmptyString,
+  title: Schema.NonEmptyString,
+  doneWhen: Schema.NonEmptyString,
+});
+
+// Full runtime `outcome` data (protocol.data); engineManagedFields:
+//   governingDecisions: { default: [], allowFromParentEffect: true }
+//   summary: { allowFromParentEffect: false }
 export const OutcomeDataSchema = Schema.Struct({
   project: Schema.NonEmptyString,
   title: Schema.NonEmptyString,
   doneWhen: Schema.NonEmptyString,
-  governingDecisions: Schema.Array(RecordedDecisionSchema), // propagated via $field from parent conversation.decisions
-  summary: Schema.optionalKey(Schema.NonEmptyString),
+  governingDecisions: Schema.Array(RecordedDecisionSchema), // defaults to [] on standalone open; populated only by checked order-outcome open-child
+  summary: Schema.optionalKey(Schema.NonEmptyString), // engine-managed
 });
 ```
 
@@ -280,10 +307,10 @@ All bounded steps share `bound: { max: defaults.maxExchangesPerConversation, byF
 
 All `ordered` steps use `shape: "outcome-answer"` (F21):
 
-| Step       | From -> To             | Needs                                                                                                | Effects (`then`)                                                                                                                                                                                                                                      | Bound                         |
-| ---------- | ---------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `escalate` | `ordered` -> `ordered` | `answer([lead], outcome-answer, [LeadEscalation])`                                                   | `open-child(conversation, forRole: chief-of-staff, dataMap: { kind: $literal("subject"), title: $answer.title, doneWhen: $answer.doneWhen, area: $answer.area, escalationQuestion: $answer.question, notes: $literal([]), decisions: $literal([]) })` | project-scoped `maxExchanges` |
-| `complete` | `ordered` -> `closed`  | `answer([lead], outcome-answer, [OutcomeResult])` + `children(condition: "ended", allowEmpty: true)` | `record-data(set, summary, fromAnswerField: summary)`                                                                                                                                                                                                 | —                             |
+| Step       | From -> To             | Needs                                                                                                | Effects (`then`)                                                                                                                                                                                                                                                  | Bound                         |
+| ---------- | ---------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `escalate` | `ordered` -> `ordered` | `answer([lead], outcome-answer, [LeadEscalation])`                                                   | `open-child(conversation, forRole: chief-of-staff, dataMap: { kind: $literal("subject"), title: $answer.title, doneWhen: $answer.doneWhen, area: $answer.area, escalationQuestion: $answer.question, notes: $literal([]) })` (engine initializes `decisions: []`) | project-scoped `maxExchanges` |
+| `complete` | `ordered` -> `closed`  | `answer([lead], outcome-answer, [OutcomeResult])` + `children(condition: "ended", allowEmpty: true)` | `record-data(set, summary, fromAnswerField: summary)`                                                                                                                                                                                                             | —                             |
 
 ## 3. Module Map
 
@@ -332,7 +359,9 @@ Every scenario starts from `testConfig()`, links its `StoryId`, and passes pinne
    - User pays `UserReply` -> discharges the `waiting-on-you-answer` debt cleanly (moves to `talking`), `$c_esc` closes -> `$lead_alpha` now completes `$o1` to `closed`.
 5. **Story 5 (`guild/story-5-refuse-close-with-open-outcome`, `stories: ["story-5"]`, F8)**: Tests open child blocking `closing -> closed`, closed child completing parent, cancelled child (`ordered`, `Cancelled`) completing parent via `ChildEnded { Cancelled }`, and parent cancellation cascading atomically to open child.
 6. **Story 6 (`guild/story-6-ritual-series`, `stories: ["story-6"]`, F12)**: Closed ritual `$r1` with notes and decisions -> `$r2` opens with `previousCase: "$r1"` -> `$cos_r2` view exposes `$r1` in `visibleCases` and reads `$r1`'s `notes` and `decisions`.
-7. **Story 7 (`guild/story-7-decide-away-and-reserved-guard`, `stories: ["story-7"]`, F2, F21)**: Tests all six cases cleanly (respecting BN3):
+7. **Story 7 (`guild/story-7-decide-away-and-reserved-guard`, `stories: ["story-7"]`, F2, F21)**: Tests all eight cases cleanly (respecting BN3):
+   - Standalone `open` on `conversation` attempting to seed `decisions` with a forged `ApproveSpend` approval (or `pendingOperation`/`pendingDecisionClass`) -> refused (`FORBIDDEN_INITIAL_FIELD`, zero facts emitted).
+   - Standalone `open` on `outcome` attempting to seed `governingDecisions` with a forged `ApproveSpend` approval -> refused (`FORBIDDEN_INITIAL_FIELD`, zero facts emitted; Story 3 remains the positive proof that an authorized decision flows via the checked `order-outcome` effect).
    - Case-bound `$lead_on_c1` (`binding: "case", role: "lead", case: "$c1"`) submitting `Note` on `$c1` -> `WRONG_ROLE`.
    - `chief-of-staff` attempting to submit reserved `ApproveSpend` inside the delegated `AskNonReserved` or `DecideNonReserved` path -> refused (`INVALID_ANSWER_SHAPE`, zero authorized decision recorded).
    - `chief-of-staff` asks `AskSpend { brief, operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 } }` on `$c1` -> pins `pendingDecisionClass: "money"`; host sets `role-availability(user, false)`; `chief-of-staff` submits `ResolveDecision { outcome: "approve", rationale: "..." }` -> `UNAUTHORIZED_CLASS` (state stays `waiting-on-you`, debt `{ shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] }` remains open).

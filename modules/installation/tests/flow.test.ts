@@ -1,12 +1,10 @@
 // The conformance suite: each scenario is a promise the engine keeps. The Rust op must pass the same.
 import { describe, expect, it } from "vitest";
-import { Engine } from "telar-proto/op/engine.ts";
-import { SECRET } from "telar-proto/op/fake.ts";
-import { callerOf } from "telar-proto/op/identity.ts";
-import { actionSpec, bind, defineClass, installation, protocol, verdict } from "telar-proto/op/spec.ts";
-import operator from "../spec/operator.ts";
-import { people } from "../spec/classes.ts";
-import { user } from "../spec/roles.ts";
+import { Engine } from "telar-proto/core/case";
+import { actionSpec, bind, defineClass, installation, protocol, verdict } from "telar-proto/core/protocol";
+import { callerOf } from "telar-proto/core/seat/node";
+import { SECRET } from "telar-proto/std/testing";
+import operator, { people, user } from "../index.ts";
 import { readAll, runChange, world, type World } from "./world.ts";
 
 const spec3 = {

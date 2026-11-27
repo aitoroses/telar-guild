@@ -13,7 +13,7 @@ fmt-check:
 lint:
     {{bin}}/oxlint --type-aware --deny-warnings
 
-# scenarios/mistakes.ts must keep failing: each line carries an @ts-expect-error.
+# modules/installation/tests/mistakes.ts must keep failing: each line carries an @ts-expect-error.
 typecheck:
     {{bin}}/tsrs --noEmit -p . || {{bin}}/tsc -p .
 
@@ -25,7 +25,7 @@ watch:
 
 # The graph rules on our spec: every case can end, every loop is bounded, one step at a time.
 spec:
-    node {{telar}}/op/cli.ts check spec/operator.ts
+    node {{telar}}/cli/check.ts check modules/installation/index.ts
 
 # Runs the scenarios and opens a page to step through them, each case on its protocol's graph.
 viz out="/tmp/guild-story.html":
@@ -33,7 +33,7 @@ viz out="/tmp/guild-story.html":
 
 # Watch telar while it runs our first spec on this Mac.
 live:
-    TELAR_SPEC=spec/first.ts TELAR_HOST=hosts/this-mac.ts node {{telar}}/viz/live.ts
+    TELAR_SPEC=modules/installation/first.ts TELAR_HOST=modules/world/this-mac.ts node {{telar}}/viz/live.ts
 
 hygiene:
     typos

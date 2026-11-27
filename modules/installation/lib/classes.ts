@@ -1,5 +1,5 @@
 // operator's classes: who must authorize each kind of action. op enforces them; operator names them.
-import { defineClass, verdict } from "telar-proto/op/spec.ts";
+import { defineClass, verdict } from "telar-proto/core/protocol";
 import { user } from "./roles.ts";
 
 const userSaysYes = verdict(user, "yes");

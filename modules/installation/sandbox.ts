@@ -1,8 +1,8 @@
 // operator's work in the sandbox: the same lane, plan, delivery and readings, every role on sonnet in
 // this Mac's sandbox host, and an order from the desk opens a plan in a lane. For trying op end to end.
-import { contract, field, installation, path, role, runtime } from "telar-proto/op/spec.ts";
-import { specChange } from "./classes.ts";
-import { delivery, lane, plan, reading } from "./protocols.ts";
+import { contract, field, installation, path, role, runtime } from "telar-proto/core/protocol";
+import { specChange } from "./lib/classes.ts";
+import { delivery, lane, plan, reading } from "./lib/protocols.ts";
 
 const sonnet = runtime("claude.sandbox.sonnet", { account: "personal2", cap: 0.95 });
 const repo = field<string>("repo");

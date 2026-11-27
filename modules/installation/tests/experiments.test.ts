@@ -1,9 +1,9 @@
 // The User at the wheel: several lanes at once, follow-ups, and questions that cross other work.
 // Whoever holds the desk is woken with what reached the User; nobody polls.
 import { describe, expect, it } from "vitest";
-import { DESK } from "telar-proto/op/trail.ts";
-import first from "../spec/first.ts";
-import team from "../spec/team.ts";
+import { DESK } from "telar-proto/core/seat";
+import first from "../first.ts";
+import team from "../team.ts";
 import { world } from "./world.ts";
 
 const order = (what: string) => ({ what, why: "experiment", done: "one line" });

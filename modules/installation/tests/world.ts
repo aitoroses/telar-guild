@@ -1,11 +1,11 @@
 // Shared moves for scenarios: a fresh engine over the fake world, and the agents' answers. A seat
 // answers inside a turn: tick starts it, the seat runs `op answer`, the turn ends, tick reads it.
-import { Engine } from "telar-proto/op/engine.ts";
-import { DESK, type Caller } from "telar-proto/op/trail.ts";
-import { FakeHost, FakeWorld } from "telar-proto/op/fake.ts";
-import { apply, tick } from "telar-proto/op/turns.ts";
-import operator from "../spec/operator.ts";
-import type { Installation } from "telar-proto/op/spec.ts";
+import { Engine } from "telar-proto/core/case";
+import type { Installation } from "telar-proto/core/protocol";
+import { DESK, type Caller } from "telar-proto/core/seat";
+import { FakeHost, FakeWorld } from "telar-proto/std/testing";
+import { apply, tick } from "telar-proto/std/turns";
+import operator from "../index.ts";
 
 /** `reload`: each move starts from an op that took up the trail, as each real op process does. */
 export function world(installation: Installation = operator, opts: { reload?: boolean } = {}) {

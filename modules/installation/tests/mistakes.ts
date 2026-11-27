@@ -1,10 +1,9 @@
 // Seven mistakes an agent could make while writing a spec. The type checker must reject each one:
 // if a line below starts to compile, its @ts-expect-error fails `just typecheck`.
-import { bind, field, installation, protocol, verdict } from "telar-proto/op/spec.ts";
-import type { Sha } from "telar-proto/std/git.ts";
-import * as github from "telar-proto/std/github.ts";
-import { write } from "../spec/classes.ts";
-import { builder, lead, reviewer, user } from "../spec/roles.ts";
+import { bind, field, installation, protocol, verdict } from "telar-proto/core/protocol";
+import type { Sha } from "telar-proto/std/git";
+import * as github from "telar-proto/std/github";
+import { builder, lead, reviewer, user, write } from "../index.ts";
 
 const pr = field<github.PrNumber>("pr");
 const head = field<Sha>("head");

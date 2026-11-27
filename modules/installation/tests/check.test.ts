@@ -1,10 +1,16 @@
 // `op check` on operator, and on the graph mistakes that types cannot see.
 import { describe, expect, it } from "vitest";
-import { check } from "telar-proto/op/check.ts";
-import { actionSpec, bind, defineClass, installation, protocol, verdict, type Protocol } from "telar-proto/op/spec.ts";
-import operator from "../spec/operator.ts";
-import { specChange, write } from "../spec/classes.ts";
-import { architect, lead, reviewer, user } from "../spec/roles.ts";
+import {
+  actionSpec,
+  bind,
+  checkInstallation as check,
+  defineClass,
+  installation,
+  protocol,
+  verdict,
+  type Protocol,
+} from "telar-proto/core/protocol";
+import operator, { architect, lead, reviewer, specChange, user, write } from "../index.ts";
 
 const only = (...protocols: Protocol[]) =>
   installation({

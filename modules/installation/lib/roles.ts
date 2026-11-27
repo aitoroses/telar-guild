@@ -1,5 +1,5 @@
 // operator's roles. The judgment file holds only judgment; procedure lives in the guides.
-import { field, path, role } from "telar-proto/op/spec.ts";
+import { field, path, role } from "telar-proto/core/protocol";
 
 /** A case's worktree, once it has one: where builders and readers work. */
 const worktree = field<string>("path");

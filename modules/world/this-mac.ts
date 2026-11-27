@@ -2,8 +2,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claude } from "telar-proto/op/claude.ts";
-import type { Runtime } from "telar-proto/op/turns.ts";
+import { claude } from "telar-proto/std/claude";
+import type { Runtime } from "telar-proto/std/turns";
 
 const op = fileURLToPath(import.meta.resolve("telar-proto/bin/telar"));
 

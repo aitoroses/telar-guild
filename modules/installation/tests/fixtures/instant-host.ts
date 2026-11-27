@@ -1,6 +1,6 @@
 // A host whose one runtime ends each turn at once, as a turn that read its messages and did nothing.
 // For tests that drive the real op command with real processes and no model.
-import type { Runtime } from "telar-proto/op/turns.ts";
+import type { Runtime } from "telar-proto/std/turns";
 
 const instant: Runtime = {
   turn: (t) => ({

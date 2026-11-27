@@ -6,10 +6,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claude } from "telar-proto/op/claude.ts";
-import type { Data } from "telar-proto/op/machine.ts";
-import type { ActionPort } from "telar-proto/op/trail.ts";
-import type { Runtime } from "telar-proto/op/turns.ts";
+import type { Data } from "telar-proto/core/protocol";
+import type { ActionPort } from "telar-proto/core/world";
+import { claude } from "telar-proto/std/claude";
+import type { Runtime } from "telar-proto/std/turns";
 
 const op = fileURLToPath(import.meta.resolve("telar-proto/bin/telar"));
 const home = process.env.TELAR_HOME ?? join(homedir(), ".local/share/telar");

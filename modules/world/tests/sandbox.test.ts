@@ -5,11 +5,11 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Engine } from "telar-proto/op/engine.ts";
-import { FakeHost } from "telar-proto/op/fake.ts";
-import { DESK } from "telar-proto/op/trail.ts";
-import { apply, tick } from "telar-proto/op/turns.ts";
-import sandbox from "../spec/sandbox.ts";
+import { Engine } from "telar-proto/core/case";
+import { DESK } from "telar-proto/core/seat";
+import { FakeHost } from "telar-proto/std/testing";
+import { apply, tick } from "telar-proto/std/turns";
+import sandbox from "../../installation/sandbox.ts";
 
 const sh = (cwd: string, ...args: string[]) => execFileSync(args[0]!, args.slice(1), { cwd, encoding: "utf8" }).trim();
 
@@ -28,7 +28,7 @@ describe("the sandbox", () => {
   it("an order runs to production: worktree, commit, PR, readings, green, merge, seen on main", async () => {
     const home = mkdtempSync(join(tmpdir(), "op-sandbox-home-"));
     process.env.TELAR_HOME = home;
-    const world = await import("../hosts/sandbox.ts");
+    const world = await import("../sandbox.ts");
     const r = repo();
     const spec = join(home, "spec.json");
     writeFileSync(

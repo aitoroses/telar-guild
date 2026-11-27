@@ -1,9 +1,9 @@
 // The journal: op takes up the trail as it happened, so what a past op did stays true whatever the code
 // says today, and an op that takes it up goes on exactly as the one that wrote it.
 import { describe, expect, it } from "vitest";
-import { Engine } from "telar-proto/op/engine.ts";
-import { DESK, turnsRunning } from "telar-proto/op/trail.ts";
-import team, { order as orderCase } from "../spec/team.ts";
+import { Engine } from "telar-proto/core/case";
+import { DESK, turnsRunning } from "telar-proto/core/seat";
+import team, { order as orderCase } from "../team.ts";
 import { runChange, world, type World } from "./world.ts";
 
 const order = { what: "Summarize a file.", why: "test", done: "One line." };

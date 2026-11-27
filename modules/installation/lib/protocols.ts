@@ -19,10 +19,10 @@ import {
   verdict,
   type Path,
   type Reply,
-} from "telar-proto/op/spec.ts";
-import * as git from "telar-proto/std/git.ts";
-import * as github from "telar-proto/std/github.ts";
-import * as tickets from "telar-proto/std/tickets.ts";
+} from "telar-proto/core/protocol";
+import * as git from "telar-proto/std/git";
+import * as github from "telar-proto/std/github";
+import * as tickets from "telar-proto/std/tickets";
 import { write } from "./classes.ts";
 import { architect, builder, lead, reviewer, user, verifier } from "./roles.ts";
 

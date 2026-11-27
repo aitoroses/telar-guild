@@ -1,9 +1,9 @@
 // The first real test, in the fake world: the desk orders the lead of lane op2, op opens what is
 // needed, the lead answers in its turn, and the answer reaches the desk citing the order.
 import { describe, expect, it } from "vitest";
-import { DESK } from "telar-proto/op/trail.ts";
-import { field, type SeatPolicy } from "telar-proto/op/spec.ts";
-import first, { lead, user } from "../spec/first.ts";
+import { field, type SeatPolicy } from "telar-proto/core/protocol";
+import { DESK } from "telar-proto/core/seat";
+import first, { lead, user } from "../first.ts";
 import { world } from "./world.ts";
 
 const ask = {

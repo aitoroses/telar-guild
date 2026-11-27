@@ -2,11 +2,11 @@
 // Each step shows who acted, every case's state on its protocol's graph, what op did and who owes what.
 import { readFileSync, writeFileSync } from "node:fs";
 import { instance } from "@viz-js/viz";
-import type { Engine } from "telar-proto/op/engine.ts";
-import type { Owed } from "telar-proto/op/trail.ts";
-import operator from "../spec/operator.ts";
-import { world, type World } from "../scenarios/world.ts";
-import { toDot } from "telar-proto/viz/graph.ts";
+import type { Engine } from "telar-proto/core/case";
+import type { Owed } from "telar-proto/core/trail";
+import { toDot } from "telar-proto/viz";
+import operator from "../modules/installation/index.ts";
+import { world, type World } from "./lib/world.ts";
 
 interface CaseView {
   id: string;

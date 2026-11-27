@@ -1,7 +1,7 @@
 // `op spec` reads the installation as who does what, from the spec itself.
 import { describe as group, expect, it } from "vitest";
-import { describe } from "telar-proto/op/describe.ts";
-import first from "../spec/first.ts";
+import { describe } from "telar-proto/core/protocol";
+import first from "../first.ts";
 
 group("op spec", () => {
   it("names the kinds of work, who answers for each, and who decides each question", () => {

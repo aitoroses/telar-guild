@@ -7,10 +7,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { Engine } from "telar-proto/op/engine.ts";
-import { readJournal } from "telar-proto/op/journal.ts";
-import { turnsRunning } from "telar-proto/op/trail.ts";
-import first from "../spec/first.ts";
+import { Engine } from "telar-proto/core/case";
+import { turnsRunning } from "telar-proto/core/seat";
+import { readJournal } from "telar-proto/std/journal/node";
+import first from "../first.ts";
 
 const op = fileURLToPath(import.meta.resolve("telar-proto/bin/telar"));
 const run = promisify(execFile);
@@ -21,7 +21,7 @@ function home() {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
     TELAR_HOME: dir,
-    TELAR_SPEC: resolve(import.meta.dirname, "../spec/first.ts"),
+    TELAR_SPEC: resolve(import.meta.dirname, "../first.ts"),
     TELAR_HOST: resolve(import.meta.dirname, "fixtures/instant-host.ts"),
   };
   const desk = execFileSync(op, ["desk"], { env, encoding: "utf8" });

@@ -1,0 +1,5 @@
+[default.extend-words]
+# bb thread ids start with thr_
+thr = "thr"
+# Spanish, in the story page for the User
+responde = "responde"

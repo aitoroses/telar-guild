@@ -1,0 +1,424 @@
+<style>
+  .op {
+    --fg: var(--foreground, #1d1d1b);
+    --mut: var(--muted-foreground, #6b6b66);
+    --bd: var(--border, #d9d9d4);
+    --cardc: var(--card, #fbfbf8);
+    --acc: var(--primary, #2f5fd0);
+    --good: var(--success, #2e7d32);
+    --warn: var(--warning-text, #a15c00);
+    --bad: var(--destructive, #c62828);
+    color: var(--fg);
+    font: 14px var(--font-sans, system-ui);
+  }
+  .op .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .op .bar .count {
+    margin-left: auto;
+    color: var(--mut);
+    font-variant-numeric: tabular-nums;
+  }
+  .op .summary {
+    color: var(--mut);
+    margin: 0 0 10px;
+  }
+  .op .now {
+    border: 1px solid var(--bd);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: var(--cardc);
+  }
+  .op .now .who {
+    display: inline-block;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    margin-right: 8px;
+    background: color-mix(in srgb, var(--acc) 14%, transparent);
+    color: var(--acc);
+  }
+  .op .cols {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: flex-start;
+  }
+  .op .left {
+    flex: 1 1 300px;
+    min-width: 280px;
+  }
+  .op .right {
+    flex: 2 1 420px;
+    min-width: 320px;
+  }
+  .op h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--mut);
+    margin: 0 0 6px;
+    font-weight: 600;
+  }
+  .op .case {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 6px 8px;
+    margin: 0 0 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .op .case:hover {
+    border-color: var(--bd);
+  }
+  .op .case.focus {
+    border-color: var(--acc);
+    background: color-mix(in srgb, var(--acc) 6%, transparent);
+  }
+  .op .case .line {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .op .case .name {
+    font-weight: 500;
+  }
+  .op .pill {
+    font: 12px var(--font-mono, ui-monospace, Menlo, monospace);
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 1px solid var(--bd);
+  }
+  .op .pill.changed {
+    border-color: var(--acc);
+    color: var(--acc);
+    font-weight: 600;
+  }
+  .op .pill.done {
+    color: var(--good);
+    border-color: color-mix(in srgb, var(--good) 50%, transparent);
+  }
+  .op .pill.cancelled {
+    color: var(--bad);
+    border-color: color-mix(in srgb, var(--bad) 50%, transparent);
+  }
+  .op .owes,
+  .op .seats {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .op .owes {
+    color: var(--warn);
+  }
+  .op .seats {
+    color: var(--mut);
+  }
+  .op .ended {
+    opacity: 0.55;
+  }
+  .op .graphbox {
+    border: 1px solid var(--bd);
+    border-radius: 10px;
+    padding: 8px;
+    background: var(--cardc);
+  }
+  .op .graphtitle {
+    margin: 0 0 6px;
+  }
+  .op .graph svg {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+  }
+  .op .graph .node path,
+  .op .graph .node polygon,
+  .op .graph .node ellipse {
+    fill: var(--cardc);
+    stroke: var(--bd);
+  }
+  .op .graph text {
+    fill: var(--fg);
+  }
+  .op .graph .edge path {
+    stroke: var(--mut);
+  }
+  .op .graph .edge polygon {
+    fill: var(--mut);
+    stroke: var(--mut);
+  }
+  .op .graph .edge text {
+    fill: var(--mut);
+  }
+  .op .graph .edge.bounded path,
+  .op .graph .edge.bounded polygon {
+    stroke: var(--warn);
+  }
+  .op .graph .edge.bounded polygon,
+  .op .graph .edge.bounded text {
+    fill: var(--warn);
+  }
+  .op .graph .node.start ellipse {
+    fill: var(--mut);
+  }
+  .op .graph .node.current path,
+  .op .graph .node.current polygon {
+    fill: color-mix(in srgb, var(--acc) 22%, var(--cardc));
+    stroke: var(--acc);
+    stroke-width: 2.5;
+  }
+  .op .graph .node.current text {
+    font-weight: 700;
+  }
+  .op .graph .edge.fired path {
+    stroke: var(--acc);
+    stroke-width: 3;
+  }
+  .op .graph .edge.fired polygon {
+    fill: var(--acc);
+    stroke: var(--acc);
+  }
+  .op .graph .edge.fired text {
+    fill: var(--acc);
+  }
+  .op .log {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+    font: 12px/1.6 var(--font-mono, ui-monospace, Menlo, monospace);
+  }
+  .op .log li {
+    padding: 1px 0;
+    border-bottom: 1px dashed color-mix(in srgb, var(--bd) 60%, transparent);
+    white-space: pre-wrap;
+  }
+  .op .log .src {
+    display: inline-block;
+    width: 6.5em;
+    font-weight: 600;
+  }
+  .op .log .src.op {
+    color: var(--acc);
+  }
+  .op .log .src.plugin {
+    color: var(--good);
+  }
+  .op .log .src.bb {
+    color: var(--warn);
+  }
+  .op .empty {
+    color: var(--mut);
+    font-style: italic;
+  }
+</style>
+<div class="op">
+  <div class="bar">
+    <label for="story">Escenario</label>
+    <select id="story"></select>
+    <button type="button" id="prev">◀ Anterior</button>
+    <button type="button" id="next">Siguiente ▶</button>
+    <button type="button" id="play">Reproducir</button>
+    <span class="count" id="count" role="status"></span>
+  </div>
+  <p class="summary" id="summary"></p>
+  <div class="now" id="now"><span class="who" id="who"></span><span id="what"></span></div>
+  <div class="cols">
+    <div class="left">
+      <h3>Casos: estado y quién debe qué</h3>
+      <div id="cases"></div>
+    </div>
+    <div class="right">
+      <h3>Grafo del caso elegido</h3>
+      <div class="graphbox">
+        <p class="graphtitle" id="graphtitle"></p>
+        <!--GRAPHS-->
+      </div>
+    </div>
+  </div>
+  <h3 style="margin-top: 14px">Qué ha pasado en este paso</h3>
+  <ul class="log" id="log"></ul>
+</div>
+<script>
+  (function () {
+    // Unpack each step's cases: [id, state, ended, owes, seats], with the fixed facts from the story.
+    const STORIES = /*DATA*/ null;
+    for (const s of STORIES)
+      for (const f of s.frames)
+        f.cases = f.cases.map(([id, state, ended, owes, seats]) => {
+          const [protocol, parent, name] = s.cases[id];
+          return { id, protocol, parent, name, state, ended: ended === 1, owes, seats };
+        });
+    const $ = (id) => document.getElementById(id);
+    let story = 0,
+      step = 0,
+      focus = null,
+      timer = 0;
+
+    // Graphviz sizes in points; show each graph at 1.4× that, never wider than its box.
+    document.querySelectorAll(".op .graph svg").forEach((svg) => {
+      const w = parseFloat(svg.getAttribute("width") || "0");
+      svg.removeAttribute("height");
+      if (w > 0) svg.setAttribute("width", String(Math.round(w * 1.4)));
+    });
+
+    STORIES.forEach((s, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = s.title;
+      $("story").append(o);
+    });
+
+    function depth(cases, c) {
+      let d = 0;
+      for (let p = c.parent; p; p = (cases.find((x) => x.id === p) || {}).parent) d++;
+      return d;
+    }
+
+    function render() {
+      const s = STORIES[story];
+      const f = s.frames[step];
+      const prev = step > 0 ? s.frames[step - 1] : null;
+      $("summary").textContent = s.summary;
+      $("count").textContent = "Paso " + (step + 1) + " de " + s.frames.length;
+      $("who").textContent = f.actor;
+      $("what").textContent = f.text;
+      $("prev").disabled = step === 0;
+      $("next").disabled = step === s.frames.length - 1;
+      if (!focus || !f.cases.some((c) => c.id === focus)) focus = f.focus;
+
+      const list = $("cases");
+      list.replaceChildren();
+      for (const c of f.cases) {
+        const before = prev && prev.cases.find((x) => x.id === c.id);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "case" + (c.id === focus ? " focus" : "") + (c.ended ? " ended" : "");
+        b.style.marginLeft = depth(f.cases, c) * 18 + "px";
+        b.style.width = "calc(100% - " + depth(f.cases, c) * 18 + "px)";
+        const line = document.createElement("div");
+        line.className = "line";
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = c.name;
+        const pill = document.createElement("span");
+        pill.className =
+          "pill" +
+          (!before || before.state !== c.state ? " changed" : "") +
+          (c.state === "cancelled" ? " cancelled" : c.ended ? " done" : "");
+        pill.textContent = c.state;
+        const id = document.createElement("span");
+        id.className = "seats";
+        id.textContent = c.id;
+        line.append(name, pill, id);
+        b.append(line);
+        for (const o of c.owes) {
+          const d = document.createElement("div");
+          d.className = "owes";
+          d.textContent = "→ " + o;
+          b.append(d);
+        }
+        if (c.seats.length) {
+          const d = document.createElement("div");
+          d.className = "seats";
+          d.textContent = "seats: " + c.seats.join(", ");
+          b.append(d);
+        }
+        b.addEventListener("click", () => {
+          focus = c.id;
+          render();
+        });
+        list.append(b);
+      }
+
+      const c = f.cases.find((x) => x.id === focus);
+      document.querySelectorAll(".op .graph").forEach((g) => (g.hidden = !c || g.dataset.protocol !== c.protocol));
+      document
+        .querySelectorAll(".op .graph .current, .op .graph .fired")
+        .forEach((n) => n.classList.remove("current", "fired"));
+      if (c) {
+        $("graphtitle").textContent = c.protocol + " · " + c.name + " · estado: " + c.state;
+        const node = document.getElementById(c.protocol + "-s-" + c.state);
+        if (node) node.classList.add("current");
+        for (const x of f.fired) {
+          const [id, from, to] = x.split(" ");
+          if (id !== c.id) continue;
+          const edge = document.getElementById(c.protocol + "-e-" + from + "-" + to);
+          if (edge) edge.classList.add("fired");
+        }
+      }
+
+      const log = $("log");
+      log.replaceChildren();
+      if (!f.log.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "Nada más: op solo lo anota en el trail.";
+        log.append(li);
+      }
+      for (const l of f.log) {
+        const li = document.createElement("li");
+        const src = document.createElement("span");
+        const who = l.slice(0, 9).trim();
+        src.className = "src " + who;
+        src.textContent = who;
+        li.append(src, document.createTextNode(l.slice(10)));
+        log.append(li);
+      }
+    }
+
+    function go(n) {
+      const max = STORIES[story].frames.length - 1;
+      step = Math.max(0, Math.min(max, n));
+      focus = null;
+      render();
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = 0;
+      $("play").textContent = "Reproducir";
+    }
+    $("prev").addEventListener("click", () => {
+      stop();
+      go(step - 1);
+    });
+    $("next").addEventListener("click", () => {
+      stop();
+      go(step + 1);
+    });
+    $("play").addEventListener("click", () => {
+      if (timer) return stop();
+      $("play").textContent = "Pausa";
+      timer = setInterval(() => {
+        if (step >= STORIES[story].frames.length - 1) return stop();
+        go(step + 1);
+      }, 1800);
+    });
+    $("story").addEventListener("change", (e) => {
+      stop();
+      story = Number(e.target.value);
+      go(0);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.target && e.target.tagName === "SELECT") return;
+      if (e.key === "ArrowRight") {
+        stop();
+        go(step + 1);
+      }
+      if (e.key === "ArrowLeft") {
+        stop();
+        go(step - 1);
+      }
+    });
+    go(0);
+  })();
+</script>

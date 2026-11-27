@@ -8,4 +8,4 @@ On 2026-11-27 the User (Aitor) chose to keep each codebase's **ideal** in its ow
 - The architect also reads each outcome's design.
 - The health file is a view of the trail, never written by hand ([ADR 0035](0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md)).
 
-**Nothing measured gets worse** (decision 11): an outcome cannot close if any measure of the ideal got worse, unless an explicit decision with its class says otherwise. Each close leaves the codebase at least where it was.
+**Nothing measured gets worse** (decision 11): an outcome cannot close if any measure of the ideal got worse, unless an explicit decision with its class says otherwise.

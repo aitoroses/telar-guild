@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 65.
 
-On 2026-11-27 the User (Aitor) chose that the ack is declared and programmable, over a fixed delivery receipt.
+On 2026-11-27 the User (Aitor) chose that the ack is declared and programmable.
 
 - Each message kind, or protocol, declares its ack, resolved by specificity: none, read, an answer of shape `Ack` (understood, will-do, or cannot with a reason), or a shape of its own.
 - It also declares a deadline (`within`) and a policy for a miss (`onMiss`).

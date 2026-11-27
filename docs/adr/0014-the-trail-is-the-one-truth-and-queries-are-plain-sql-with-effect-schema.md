@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 14 and 27; [telar-proto#30](https://github.com/aitoroses/telar-proto/issues/30).
 
-On 2026-11-27 the User (Aitor) chose that the trail is the one truth: SQLite, append-only, with every fact typed. Everything else (state, health, decisions, views) is read from it.
+On 2026-11-27 the User (Aitor) chose that the trail is the one truth: SQLite, append-only, with every fact typed. Every other piece of state is derived from it. Data that lives elsewhere is joined on demand, not copied ([ADR 0016](0016-facts-carry-provenance-and-external-tables-are-joined-not-copied.md)).
 
 Queries have names and versions. The generic ones live in `telar-guild/queries/`, and a team's own in its configuration. Queries are held to the same quality as the code: a module with one public surface, tests beside it, and seams held.
 

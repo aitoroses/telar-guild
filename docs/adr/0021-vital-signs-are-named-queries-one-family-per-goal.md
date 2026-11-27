@@ -11,4 +11,4 @@ On 2026-11-27 the User (Aitor) chose to measure whether guild pays for itself wi
 
 The feedback loop of every project is measured too: build, lint, typecheck and test durations, and CI workflow durations.
 
-Each measure can have a **target** to steer toward, and gardening follows the principles catalog that ships with `telar-guild`. Both are programmable.
+Each measure can have a **target** to steer toward, and gardening follows a published set of engineering principles named in decision 34, which `telar-guild` ships as its principles catalog. Both are programmable.

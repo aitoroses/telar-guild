@@ -6,7 +6,6 @@ An installation of telar: roles, protocols, message kinds, judgments, reactions,
 
 - Before designing or changing a protocol, a message kind, a need or the data model: read [GLOSSARY.md](GLOSSARY.md), [telar's glossary](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and [docs/adr/](docs/adr/). Names in code use the glossary's terms.
 - Before building: read the spec, [telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1). Its implementation decisions link their ADRs.
-- Before writing Effect code, read `node_modules/effect/AGENTS.md` and import Effect via subpaths (for example `effect/Effect`).
 
 ## Rules
 
@@ -17,8 +16,15 @@ An installation of telar: roles, protocols, message kinds, judgments, reactions,
 - A message kind is an Effect Schema plus a logic-less template. Data goes in fields, never in the prose ([ADR](docs/adr/0003-each-message-kind-is-a-schema-and-a-logic-less-template.md)). A text a person reads is a Brief, and ids appear only as typed refs ([ADR](docs/adr/0029-every-text-a-person-reads-is-a-brief.md)).
 - Nobody writes state by hand. State is the trail or a view of it, and drafts live in their case's workspace ([ADR](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md)).
 - A query is plain SQL plus an Effect Schema for its row, tested on a trail a scenario produced ([ADR](docs/adr/0014-the-trail-is-the-one-truth-and-queries-are-plain-sql-with-effect-schema.md)).
+- A configuration is admitted only through `admitGuildConfig` ([ADR](docs/adr/0050-a-configuration-is-admitted-through-one-path.md)).
 - CI and scripts follow the code's organization and checks ([ADR](docs/adr/0040-ci-and-scripts-follow-the-codes-organization.md)).
 - No builder starts without a reviewed design ([ADR](docs/adr/0047-no-builder-starts-without-a-reviewed-design.md)).
 - A decision that is hard to reverse, would surprise a reader, or was a real trade-off gets an ADR in `docs/adr/`. A new term goes in `GLOSSARY.md` with the User's dated decision, or marked proposed ([ADR](docs/adr/0038-the-architecture-lives-in-the-repos-as-a-glossary-and-adrs.md)).
+
+## Repository rules
+
+These come from the repository's setup.
+
+- Before writing Effect code, read `node_modules/effect/AGENTS.md` and import Effect via subpaths (for example `effect/Effect`). Effect 4 with subpath imports is the code's convention ([ADR](docs/adr/0040-ci-and-scripts-follow-the-codes-organization.md)).
 - Run `just check` before every review.
 - Never an agent as co-author.

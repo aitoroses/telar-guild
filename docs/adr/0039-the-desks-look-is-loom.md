@@ -2,9 +2,14 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 59, 68, 83 and 84.
 
-On 2026-11-27 the User (Aitor) approved the Loom direction as the desk's final look (decision 84): a near-black base with a 12-step gray scale, white as the action color, red, amber and green for state only, six muted account dyes, the woven mark, the loom visualization, and a styleguide in the prototype's system view.
+On 2026-11-27 the User (Aitor) approved the Loom direction as the desk's final look (decision 84): a near-black base with a 12-step gray scale, white as the action color, red, amber and green for state only, six muted account dyes, the woven mark, the loom visualization, and the styleguide in `?view=system` (telar-guild branch `prototype/desk-v3-fable` at d30c7a6).
 
-It was reached in rounds. A first high-fidelity mock (decision 59) did not reach the bar. Three visual directions were then built in parallel for the same screen, on desktop and phone (decision 68), and the User approved a graft of the three (decision 83): one direction's structure, another's typography and calm, and the third's master-detail queue, quota bars and inline anomaly actions. The User then asked for a step up, toward a finished product rather than a generated dashboard: a distinctive design system and colors, no purple, a new logo, and more polished controls. Loom is that step.
+It was reached in rounds:
+
+1. A high-fidelity mock first (decision 59): animated and dark, with real data from the factory's store, to set the visual direction and the information (guild branch `prototype/desk-mock`). It did not reach the bar: invented data, the wrong context, too much scrolling and too many cards ([ADR 0028](0028-the-desks-first-screen-answers-three-questions-without-scrolling.md)).
+2. Three visual directions in parallel, by three builders on different models, of the same screen on desktop and phone (decision 68). The User would pick one or graft several, and the winner would be polished and animated.
+3. The User approved a graft of the three (decision 83, telar-guild branch `prototype/desk-v2-opus` at b059fd5): one direction's structure, a second's typography and calm, and the third's master-detail queue, quota bars and inline anomaly actions.
+4. The User then asked for a step up: a finished product, not a generated dashboard, with a distinctive design system and colors, no purple, a new logo, closer to Vercel, and more polished controls. A designer of the User's explicit choice took the second direction there with the data unchanged (branch `prototype/desk-v3-fable`), and its result is the final design for the desk's home. That result is Loom.
 
 ## Consequences
 

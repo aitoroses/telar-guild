@@ -14,10 +14,10 @@ ordered → designing → shaped → (go) → building, with the proof written b
 
 ## Why pruning is part of every outcome
 
-In operator, pruning fell from 0.22 to 0.09 deleted lines per added line, and tests grew faster than product code. Asking for subtraction in every order puts it in the work rather than in a cleanup that never comes.
+In operator, pruning fell from 0.22 to 0.09 deleted lines per added line, and tests grew faster than product code. Asking for subtraction in every order puts it in the work.
 
-## Open
+## Size
 
-The size of a change (Q20) stays open until judgment and Jev are modeled. The spec's user story 16 (a change over 1,000 lines triggers a judgment on whether to split it) is not yet a decision of the User's.
+Decision 22's note left the size of a change (Q20) open until judgment and Jev were modeled. It was decided later: a change above 1,000 changed lines triggers a judgment on whether to split it ([ADR 0051](0051-a-change-above-1000-lines-is-judged-for-a-split.md)).
 
 The merge and seen steps have their own ADRs: [0010](0010-a-merge-needs-green-ci-and-three-readings-on-the-same-head.md) and [0011](0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md).

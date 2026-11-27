@@ -10,10 +10,6 @@ On 2026-11-27 the User (Aitor) chose to move the architecture and its decisions 
 
 telar-guild holds guild's decisions, and telar holds the engine's. The spec ([telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1)) points to ADRs, not to the issue. The issue stays as the record of how the decisions were reached.
 
-## Why
-
-A builder reads the repo, not a long issue thread. Decisions kept only in comments are lost to whoever was not there.
-
 ## Consequences
 
 Before the first build slice, a cold reader with access to the repos alone must answer questions about the decisions correctly.

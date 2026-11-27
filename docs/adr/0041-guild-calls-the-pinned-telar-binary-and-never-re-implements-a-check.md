@@ -4,4 +4,4 @@
 
 On 2026-11-27 the maintainer, running the build on the User's (Aitor) handover, chose that telar ships one `telar` binary from its first engine slice, with commands such as `telar scenario run` and `telar check scenario`, and that guild calls a pinned version of that binary rather than re-implementing any check in TypeScript.
 
-Each rule then has one home. A scenario that guild's runner accepts but telar's refuses cannot exist, because there is only one runner. guild's TypeScript tooling builds scenarios and configurations; telar checks and runs them.
+Each rule then has one home. guild's CI runs scenarios in two partitions: `core` scenarios with no plugin, and `config` scenarios with guild's configuration plugin ([ADR 0048](0048-guilds-configuration-code-runs-in-scenarios-as-a-stdio-plugin.md)). guild's TypeScript tooling builds scenarios and configurations, and telar checks and runs them.

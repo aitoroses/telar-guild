@@ -6,7 +6,7 @@ On 2026-11-27 the User (Aitor) chose that every message kind is an Effect Schema
 
 Messages travel in English. What a person reads is rendered in their language. The user interface is in English (decision 57).
 
-The instructions an agent gets for a debt are generated from the schema of the answer it owes: each field's description, examples, limits and audience (decision 61). A message gets better by improving its schema, not by adding instructions beside it.
+The instructions an agent gets for a debt are generated from the schema of the answer it owes: each field's description, examples, limits and audience (decision 61). A message gets better by improving its schema.
 
 ## Why
 

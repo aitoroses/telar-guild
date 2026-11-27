@@ -1,27 +1,44 @@
 # Milestone A Design — telar-guild
 
-Design documents for Milestone A (tracer bullet) in `telar-guild`. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and open questions before production code is written.
+Design documents for Milestone A (tracer bullet) in `telar-guild`. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and resolved decisions before production code is written.
 
 ## Documents
 
-- [T3: Scenario authoring kit](t3-scenario-kit.md) — TypeScript builder, pattern templates, `fast-check` generators, `telar.spec/1` compiler, `telar check scenario`, and user-story coverage verification.
-- [T4: Configuration](t4-configuration.md) — `telar-guild-config` schema, composable project kinds, specificity resolution (`repo -> project -> area -> guild`), field-by-field validator, `n/a` never zero, and config assertions in scenarios (Stories 48–51).
-- [T5: Tracer bullet — conversation -> outcome -> closed](t5-tracer-bullet.md) — `conversation` protocol (`open -> talking <-> waiting-on-you -> closing -> closed`), typed messages with logic-less templates, debts, answers, child `outcome` cases, roles, views, and scripted seats (Stories 1–7).
+- [T3: Scenario authoring kit](t3-scenario-kit.md) — TypeScript builder, pattern templates, `fast-check` generators, `telar.spec/1` compiler verified against shared canonical SHA-256 vectors, pinned `telar` binary invocation (single Rust checker/runner), and milestone-gated 64-story coverage check.
+- [T4: Configuration](t4-configuration.md) — `telar-guild-config` schema, per-repo CI declarations, derived `evaluateMeasure` (`n/a` never zero), composable project kinds (union-dedupe then explicit replace), specificity resolution, field-by-field validator, cases-vs-roster separation, and stdio v1 config plugin contract (Stories 48–51).
+- [T5: Tracer bullet — conversation -> outcome -> closed](t5-tracer-bullet.md) — depends on `telar` T5a; `conversation` protocol (`open -> talking <-> waiting-on-you -> closing -> closed`), unforgeable seat-derived authorization (`DecideStandard` vs `DecideReserved`), `telar-std` Brief, scoped lead routing, lead escalation from open outcomes, ritual predecessor views, and all 7 stories passing in pinned `telar scenario run` (Stories 1–7).
 
 ## Module Dependency Direction
 
 ```text
-modules/config       (settings, presets, specificity resolver, validator)
+modules/config       (settings, presets, specificity resolver, evaluateMeasure, validator)
    ▲
-modules/messages     (typed refs, Brief, message kinds, logic-less templates)
+modules/messages     (GuildTypedRef, telar-std Brief mirror, NoAck, message kinds, logic-less templates)
    ▲
-modules/protocols    (roles, classes, conversation, outcome, telar.spec/1 compiler)
+modules/protocols    (roles, classes, conversation, outcome, telar.spec/1 compiler + canonical SHA-256)
    ▲
-modules/scenarios    (telar.scenario/1 schema, builder, templates, generators, checker, story coverage)
+modules/scenarios    (authoring builder, templates, generators, pinned telar invoker, configScenarioPack, 64-story coverage)
 ```
 
 Every module exposes one public surface (`modules/<name>/index.ts`), keeps internals under `modules/<name>/lib/`, and places tests in `modules/<name>/tests/` importing only through `index.ts` (enforced by `lint/module-seams.mjs`).
 
-## Companion Engine Design
+## Companion Engine Designs
 
-The shared wire schema (`telar.scenario.v1.schema.json`) and minimal Rust engine design live in `telar` under `docs/design/t2-minimal-engine.md`.
+The shared wire schemas (`telar.spec.v1.schema.json`, `telar.scenario.v1.schema.json`), canonical hash vectors (`examples/t2-spec-vectors.json`), minimal engine design (`t2-minimal-engine.md`), and T5a engine design (`t5a-engine.md`) live in `telar` under `docs/design/`.
+
+## Cold Review Findings Addressed (`telar-guild`)
+
+| Finding | What changed                                                                                                                                                                                                                                                                                                                                                                           | Where                                                                                            |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| F1      | Made T5 explicitly depend on `telar` T5a and require all 7 stories to pass pinned `telar scenario run` with mandatory replay and zero `--allow-unsupported`.                                                                                                                                                                                                                           | [t5-tracer-bullet.md](t5-tracer-bullet.md) §§1, 4–5                                              |
+| F2      | Deleted `DecisionAuthoritySchema` and `confirmedNonReserved`; restricted `exchange` to `Note \| Reply`; split `DecideStandard` (`decide-as-user`, delegated only when away) from `DecideReserved` (`user` seat only) and added all 4 authorization tests.                                                                                                                              | [t5-tracer-bullet.md](t5-tracer-bullet.md) §§2, 5                                                |
+| F3      | Aligned `TypeSchema` and `compileSpec` to `telar/docs/design/telar.spec.v1.schema.json` and wired `compile.test.ts` to `examples/t2-spec-vectors.json` (64-hex SHA-256 + brand retention).                                                                                                                                                                                             | [t3-scenario-kit.md](t3-scenario-kit.md) §§2, 4–5                                                |
+| F5      | Decided stdio v1 plugin contract (`scripts/guild-config-plugin.ts` via `telar scenario run --plugin guild=...`), fixed lowercase extension keys (`guild.config-errors`, `guild.resolved-settings`, `guild.measure-result`), moved `configScenarioPack` to `modules/scenarios/lib/config-pack.ts`, and added passing team-config pack + failing 3-error raw-config Rust-executed cases. | [t4-configuration.md](t4-configuration.md) §§3–5, [t3-scenario-kit.md](t3-scenario-kit.md) §3    |
+| F6      | Removed duplicate TS `checkScenario` validator; T3 invokes the pinned Rust `telar` binary (`telar check scenario` and `telar scenario run`) and fails hard if absent; activated Milestone A story coverage gate at T5 (not T3 merge).                                                                                                                                                  | [t3-scenario-kit.md](t3-scenario-kit.md) §§1, 3–5                                                |
+| F8      | Set `maxExchangesPerConversation` default `50` with `onLimit: "chief-of-staff"`; changed `finish` to `children(protocol: "outcome", condition: "ended", allowEmpty: true)` and added tests for zero, open, closed, cancelled children plus cascading parent cancel and exchange bound.                                                                                                 | [t5-tracer-bullet.md](t5-tracer-bullet.md) §§2, 5                                                |
+| F9      | Kept graph/bound settings (`maxExchangesPerConversation`, `maxReopenRounds`, etc.) in `cases` and restricted `roster` to live operational bindings (`seating`, `caps`, `spendCapUsd`, `grants`); verified paired hash vectors.                                                                                                                                                         | [t4-configuration.md](t4-configuration.md) §§2, 4, [t3-scenario-kit.md](t3-scenario-kit.md) §4–5 |
+| F10     | Added `ci: RepoCiConfigSchema` (`Checks \| NotApplicable`) to `RepoConfigSchema`, union-deduped `requiredChecks` across presets with explicit override replace, and asserted per-repo CI in Story 48.                                                                                                                                                                                  | [t4-configuration.md](t4-configuration.md) §§2, 5                                                |
+| F11     | Added pure `evaluateMeasure(repo, measureId, rawAmount, unit)` deriving `NotApplicable` from `repo.measures` + active recipe producers, rejecting `0` for absent measures while accepting `0` for declared ones; proved all 3 cases in Story 50.                                                                                                                                       | [t4-configuration.md](t4-configuration.md) §§2, 5                                                |
+| F12     | Strengthened Story 2 (2 exchanges + close `$cos1` + fresh `$cos2` view), Story 3 (2 projects `alpha`/`beta` with scoped lead seats + zero relays), Story 4 (escalation from existing open outcome `$o1`), and Story 6 (`$r2` seat view reading `$r1` notes/decisions).                                                                                                                 | [t5-tracer-bullet.md](t5-tracer-bullet.md) §§2, 5                                                |
+| F14     | Removed `replay` boolean toggle from TypeScript `ScenarioV1` authoring types so replay is unconditional.                                                                                                                                                                                                                                                                               | [t3-scenario-kit.md](t3-scenario-kit.md) §§1, 3                                                  |
+| F15     | Referenced `telar-std`'s `telar.std/brief/1` with `recommendation.optionId ∈ options[*].id` check and narrowed T5 ack shape to extensible `NoAck` (`{ kind: "none" }`).                                                                                                                                                                                                                | [t5-tracer-bullet.md](t5-tracer-bullet.md) §§1–2, 4–5                                            |

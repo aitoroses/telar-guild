@@ -2,21 +2,23 @@
 
 ## 1. Goal and Binding Decisions
 
-Give authors a strictly typed TypeScript kit to author installations and behavioral scenarios in code and compile them to canonical `telar.spec/1` and `telar.scenario/1` JSON data that any `telar` engine runs. Ship a field-by-field `telar check scenario` validator and a CI check proving every user story in the spec has at least one scenario.
+Give authors a strictly typed TypeScript kit to author installations and behavioral scenarios in code and compile them to canonical `telar.spec/1` and `telar.scenario/1` JSON data consumed by the pinned Rust `telar` binary (`telar check scenario` and `telar scenario run`). Ship the 64-story coverage inventory and milestone-gated CI coverage check.
 
 Binding decisions implemented:
 
-- **Scenarios authored in code, run as data (`telar.scenario/1`)**: `telar-proto#16` resolution, `telar-proto#29` decisions 71, 75, 81. Authoring uses templates, a typed builder, and `fast-check` generators; all compile to `telar.scenario/1` JSON.
-- **Core words only in core inputs; installation inputs namespaced**: `telar-proto#16` resolution, `telar/GLOSSARY.md`. Core inputs are `open`, `world-event`, `message`, `answer`, `clock`, `cancel`, `adopt`; guild-specific inputs use `<namespace>.<name>`.
-- **Spec compiled to data (`telar.spec/1`)**: `telar-proto#6`, `telar-proto#18`. Closed `TypeSchema` AST with explicit brands, two-part content hashes (`cases`, `roster`), no numeric protocol versions, no `retired` list.
-- **Every user story linked and checked**: `telar-proto#16` resolution, `telar-guild#1` Testing Decisions. Each scenario lists the story IDs it proves; CI fails when an expected story has no scenario.
+- **Scenarios authored in code, run as data (`telar.scenario/1`)**: `telar-proto#16`, `telar-proto#29` decisions 71, 75, 81. Authoring uses templates, a typed builder, and `fast-check` generators; all compile to `telar.scenario/1` JSON with mandatory replay (no `replay: false` opt-out, F14).
+- **One `telar` binary, zero duplicate wire checker (build log L16, F6)**: `telar` ships `telar check scenario` and `telar scenario run` over one Rust loader. `telar-guild` invokes the pinned `telar` binary and fails hard if it is absent — it never re-implements the wire validator in TypeScript.
+- **Complete versioned `telar.spec/1` wire contract (F3, F9)**: `compileSpec` emits JSON conforming to `telar/docs/design/telar.spec.v1.schema.json` and computes identical 64-hex SHA-256 `casesHash`, `rosterHash`, and `specHash` verified against `telar/docs/design/examples/t2-spec-vectors.json`.
+- **Milestone-gated story coverage over all 64 stories (build log L17, F6)**: `stories.ts` lists all 64 stories from `telar-guild#1` tagged by milestone (`A`..`D`). The Milestone A CI gate activates when Milestone A is reached (T5), not at T3 merge before T4–T5 exist, and prints total coverage `N / 64`.
 - **Strict TypeScript + Effect 4 subpath imports + module seams**: `telar-guild/AGENTS.md`, `telar-guild/.oxlintrc.json`, `telar-guild/lint/module-seams.mjs`.
 
 ## 2. Data Shapes
 
 All schemas use Effect 4 subpath imports (`effect/Schema`), named exports only, and `Schema.optionalKey` for `exactOptionalPropertyTypes: true`.
 
-### Closed `TypeSchema` and `telar.spec/1` (`modules/protocols`)
+### Closed `TypeSchema` and `telar.spec/1` Authoring Types (`modules/protocols`)
+
+Matches `telar/docs/design/telar.spec.v1.schema.json` one-to-one (including `union`, `ref`, `std-ref`, `authorizedRoles`, `delegatedWhenAway`, `children.condition`, `allowEmpty`, and `roster` containing only live operational bindings):
 
 ```ts
 import * as Schema from "effect/Schema";
@@ -30,6 +32,9 @@ export type ProtocolName = typeof ProtocolName.Type;
 export const StateName = Schema.NonEmptyString.pipe(Schema.brand("StateName"));
 export type StateName = typeof StateName.Type;
 
+export const StepName = Schema.NonEmptyString.pipe(Schema.brand("StepName"));
+export type StepName = typeof StepName.Type;
+
 export const RoleName = Schema.NonEmptyString.pipe(Schema.brand("RoleName"));
 export type RoleName = typeof RoleName.Type;
 
@@ -42,36 +47,55 @@ export type CheckId = typeof CheckId.Type;
 export const ActionId = Schema.NonEmptyString.pipe(Schema.brand("ActionId"));
 export type ActionId = typeof ActionId.Type;
 
-export const CasesHash = Schema.NonEmptyString.pipe(Schema.brand("CasesHash"));
-export type CasesHash = typeof CasesHash.Type;
-
-export const RosterHash = Schema.NonEmptyString.pipe(Schema.brand("RosterHash"));
-export type RosterHash = typeof RosterHash.Type;
+export const Sha256Hex = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+  Schema.brand("Sha256Hex"),
+);
+export type Sha256Hex = typeof Sha256Hex.Type;
 
 export type TypeSchema =
-  | { readonly kind: "string" | "number" | "boolean"; readonly brand?: string }
+  | {
+      readonly kind: "string";
+      readonly brand?: string;
+      readonly nonEmpty?: boolean;
+      readonly pattern?: string;
+    }
+  | {
+      readonly kind: "number";
+      readonly brand?: string;
+      readonly integer?: boolean;
+      readonly min?: number;
+      readonly max?: number;
+    }
+  | { readonly kind: "boolean"; readonly brand?: string }
   | { readonly kind: "literal"; readonly value: string | number | boolean }
   | { readonly kind: "enum"; readonly values: readonly [string, ...string[]] }
-  | { readonly kind: "array"; readonly item: TypeSchema }
+  | { readonly kind: "array"; readonly item: TypeSchema; readonly nonEmpty?: boolean }
   | {
       readonly kind: "struct";
       readonly fields: Readonly<
         Record<string, { readonly schema: TypeSchema; readonly optional?: true }>
       >;
-    };
-
-export const ViewPolicySchema = Schema.Literals(["lineage", "blind", "all"]);
-export type ViewPolicy = typeof ViewPolicySchema.Type;
+    }
+  | {
+      readonly kind: "union";
+      readonly tag: string;
+      readonly variants: Readonly<Record<string, TypeSchema>>;
+    }
+  | { readonly kind: "ref"; readonly schema: SchemaName }
+  | { readonly kind: "std-ref"; readonly std: "telar.std/brief/1" | "telar.std/typed-ref/1" };
 
 export const CompiledVersionSchema = Schema.Struct({
-  spec: Schema.NonEmptyString,
-  cases: CasesHash,
-  roster: RosterHash,
+  specHash: Sha256Hex,
+  casesHash: Sha256Hex,
+  rosterHash: Sha256Hex,
 });
 export type CompiledVersion = typeof CompiledVersionSchema.Type;
 ```
 
-### `telar.scenario/1` Schema and Builder Types (`modules/scenarios`)
+### `telar.scenario/1` Authoring Builder Types (`modules/scenarios`)
+
+TypeScript types serve **authoring ergonomics** only (autocompletion, compile-time alias tracking, `fast-check` generators). Wire validation runs once at the Rust `telar check scenario` boundary:
 
 ```ts
 import * as Schema from "effect/Schema";
@@ -97,33 +121,33 @@ export const NamespacedKind = Schema.String.pipe(
 );
 export type NamespacedKind = typeof NamespacedKind.Type;
 
-export const ScenarioFieldErrorSchema = Schema.Struct({
-  path: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
-  code: Schema.NonEmptyString,
-  message: Schema.NonEmptyString,
-  fix: Schema.NonEmptyString,
-});
-export type ScenarioFieldError = typeof ScenarioFieldErrorSchema.Type;
-
-export interface TypedCaseRef<P extends string> {
-  readonly kind: "case-ref";
-  readonly alias: CaseAlias;
-  readonly protocol: P;
-}
-
-export interface ScenarioBuilder<Bound extends Record<string, string>> {
-  world(world: WorldConfig): ScenarioBuilder<Bound>;
-  config(config: string | Readonly<Record<string, unknown>>): ScenarioBuilder<Bound>;
+export interface ScenarioBuilder<
+  Cases extends Record<string, string>,
+  Seats extends Record<string, string>,
+> {
+  world(world: WorldConfig): ScenarioBuilder<Cases, Seats>;
+  config(config: string | Readonly<Record<string, unknown>>): ScenarioBuilder<Cases, Seats>;
   open<Alias extends string, P extends string>(
     alias: Alias,
     input: {
       readonly protocol: P;
       readonly data?: Readonly<Record<string, unknown>>;
-      readonly parent?: keyof Bound & string;
+      readonly parent?: keyof Cases & string;
+      readonly scope?: string;
     },
     expect?: StepExpect,
-  ): ScenarioBuilder<Bound & Record<Alias, P>>;
-  step(step: ScenarioStep): ScenarioBuilder<Bound>;
+  ): ScenarioBuilder<Cases & Record<Alias, P>, Seats>;
+  bindSeat<Alias extends string, R extends string>(
+    alias: Alias,
+    input: {
+      readonly role: R;
+      readonly case: keyof Cases & string;
+      readonly scope?: string;
+    },
+    expect?: StepExpect,
+  ): ScenarioBuilder<Cases, Seats & Record<Alias, R>>;
+  closeSeat(seat: keyof Seats & string, expect?: StepExpect): ScenarioBuilder<Cases, Seats>;
+  step(step: ScenarioStep): ScenarioBuilder<Cases, Seats>;
   build(): ScenarioV1;
 }
 ```
@@ -148,9 +172,10 @@ export const StoryEntrySchema = Schema.Struct({
 export type StoryEntry = typeof StoryEntrySchema.Type;
 
 export interface StoryCoverageReport {
-  readonly total: number;
+  readonly total: number; // 64
+  readonly coveredCount: number;
   readonly covered: ReadonlyMap<StoryId, readonly ScenarioId[]>;
-  readonly missing: readonly StoryEntry[];
+  readonly missingForActiveMilestones: readonly StoryEntry[];
 }
 ```
 
@@ -160,63 +185,71 @@ export interface StoryCoverageReport {
 telar-guild/
 ├── modules/
 │   ├── protocols/
-│   │   ├── index.ts                 # Public surface: spec builders, compileSpec, hashSpec, TelarSpecV1
+│   │   ├── index.ts                 # Public surface: spec builders, compileSpec, canonicalJson, hashSpec, TelarSpecV1
 │   │   ├── lib/
-│   │   │   ├── types.ts             # Branded IDs, TypeSchema AST, Effect Schema -> TypeSchema helper
-│   │   │   ├── builder.ts           # Typed protocol/role/class/check/action/installation builders
-│   │   │   └── compile.ts           # Canonical JSON compiler + two-part SHA-256 hashing (cases, roster)
+│   │   │   ├── types.ts             # Branded IDs, TypeSchema AST, Effect Schema -> TypeSchema descriptor helper
+│   │   │   ├── builder.ts           # Typed protocol/role/class/check/action/message/installation builders
+│   │   │   └── compile.ts           # Canonical sorted-key JSON emitter + 64-hex SHA-256 hashing (cases, roster, spec)
 │   │   └── tests/
-│   │       └── compile.test.ts      # Round-trip compile, determinism, brand preservation
+│   │       └── compile.test.ts      # Vector parity against telar's t2-spec-vectors.json (hashes + brand retention)
 │   └── scenarios/
-│       ├── index.ts                 # Public surface: ScenarioV1 schema, scenario(), templates, generators, checkScenario, checkStoryCoverage
+│       ├── index.ts                 # Public surface: scenario(), templates, generators, configScenarioPack, checkStoryCoverage, invokeTelar
 │       ├── lib/
-│       │   ├── schema.ts            # Effect 4 Schema matching telar's telar.scenario.v1.schema.json
-│       │   ├── builder.ts           # Fluent typed ScenarioBuilder tracking bound case/seat aliases
-│       │   ├── templates.ts         # Reusable pattern templates (checkGateHappyPath, refusalPreservesState, reopenBound, ...)
+│       │   ├── types.ts             # Authoring TypeScript types mirroring telar.scenario.v1.schema.json (no replay flag)
+│       │   ├── builder.ts           # Fluent typed ScenarioBuilder tracking bound case & seat aliases
+│       │   ├── templates.ts         # Reusable pattern templates (checkGateHappyPath, refusalPreservesState, boundedLoop, ...)
 │       │   ├── generators.ts        # fast-check arbitraries producing seeded ScenarioV1 variants
-│       │   ├── check.ts             # Field-by-field validator (Schema decode + alias/protocol/state/role cross-refs)
+│       │   ├── telar-bin.ts         # Pinned `telar` binary resolver & invoker (fails hard if binary is missing or wrong version)
+│       │   ├── config-pack.ts       # Team-config scenario pack (populated in T4; owned here so config never imports scenarios)
 │       │   └── stories.ts           # 64-story manifest from telar-guild#1 + checkStoryCoverage
 │       └── tests/
-│           ├── builder.test.ts      # Emitted JSON validates against telar.scenario.v1.schema.json
-│           ├── check.test.ts        # Field-by-field errors with fix hints on malformed scenarios
-│           └── generators.test.ts   # fast-check property tests for schema validity and alias safety
+│           ├── builder.test.ts      # Emitted JSON passes pinned `telar check scenario` and `telar scenario run`
+│           ├── parity.test.ts       # Accepted and rejected wire fixtures verified through pinned `telar check scenario`
+│           └── generators.test.ts   # fast-check property tests checked by pinned `telar check scenario`
 ├── scripts/
-│   ├── check-scenario.ts            # CLI entrypoint (`telar check scenario <paths...>`)
-│   └── check-stories.ts             # CI gate checking story coverage against compiled scenarios
-└── scenarios/                       # Emitted or registered scenario modules compiled to JSON for telar-scenario
+│   ├── run-scenarios.ts             # Compiles scenario modules to JSON and invokes pinned `telar check scenario` & `telar scenario run`
+│   └── check-stories.ts             # Prints N/64 coverage; enforces active milestone gate once Milestone A is reached
+└── telar-pin.json                   # Pinned telar version / binary resolution metadata (checked by CI; missing binary is a hard error)
 ```
 
-Dependencies point strictly one way: `modules/scenarios` imports `modules/protocols/index.ts` and `modules/config/index.ts`. `modules/protocols` never imports `modules/scenarios`.
+Dependencies stay strictly one way: `modules/scenarios` imports `modules/protocols/index.ts` and `modules/config/index.ts`. `modules/config` and `modules/protocols` never import `modules/scenarios`.
 
 ## 4. Contracts Between `telar-guild` and `telar`
 
-1. **Spec Compilation (`modules/protocols` -> `telar-core::protocol`)**:
-   - `compileSpec(installation)` emits canonical JSON (`format: "telar.spec/1"`) matching `telar`'s `StoredInstallationSpec`.
-   - Every Effect 4 Schema used for case data, messages, checks, and actions carries its `TypeSchema` descriptor (including `brand`), so `telar` enforces nominal brands on data without needing Effect in Rust.
-   - `hashSpec(spec)` computes canonical sorted-key SHA-256 hashes for `cases` (everything except `roster`) and `roster` separately (`16`-char lowercase hex), identical to `telar-core::protocol`.
-2. **Scenario Emission (`modules/scenarios` -> `telar-scenario`)**:
-   - Every builder, template, and `fast-check` generator produces a `ScenarioV1` object that validates against both `ScenarioV1Schema` (Effect 4) and `telar`'s published `telar.scenario.v1.schema.json`.
-   - `telar check scenario <path>` validates a JSON scenario file field-by-field: schema shape, `$alias` bound before use, protocol/state/role/check names present in the referenced `telar.spec/1`, and non-empty `stories` when `--require-stories` is set.
-   - Exit codes: `0` when all scenarios pass validation; `1` with `path: message (fix: ...)` lines on failure.
+1. **Spec Compilation (`modules/protocols` -> `telar-core::protocol`, F3, F9)**:
+   - `compileSpec(installation)` emits canonical JSON matching `telar/docs/design/telar.spec.v1.schema.json`.
+   - `canonicalJson` and `hashSpec` implement the exact UTF-8 sorted-key canonical JSON + 64-hex SHA-256 algorithm verified against `telar/docs/design/examples/t2-spec-vectors.json` (`base`, `roster-only-change`, `bounded-loop-max-50`, `bounded-loop-max-10`).
+   - Only live operational bindings (`seating`, `caps`, `spendCapUsd`, `grants`) emit into `roster`; all protocol definitions, schemas, and loop bounds emit into `cases`.
+2. **Single Rust Boundary (`modules/scenarios` -> pinned `telar` binary, F6)**:
+   - `telar-guild` has **no** duplicate TypeScript `checkScenario` validator.
+   - `telar-bin.ts` resolves the pinned `telar` binary (`TELAR_BIN` or workspace build pinned by `telar-pin.json`). If the binary is missing, not executable, or mismatches the pinned version, `invokeTelar` **fails hard** — CI can never go green by skipping Rust execution.
+   - `just check-scenarios` runs:
+     1. `telar check scenario <emitted-dir>` (single wire & cross-reference checker).
+     2. `telar scenario run <emitted-dir>` (exits non-zero on `Failed`, `ReplayMismatch`, `Invalid`, or `Unsupported`; `--allow-unsupported` is never used in normal CI).
+3. **Milestone Story Coverage Gate (L17, F6)**:
+   - `stories.ts` contains all 64 stories from `telar-guild#1` tagged with milestones `A`..`D`.
+   - `check-stories.ts` always prints `Story coverage: N/64`.
+   - At T3 merge (before T4 and T5 exist), `check-stories.ts` runs in report-only mode for `N/64` plus unit tests proving the gate fails when an active-milestone story is missing.
+   - When Milestone A completes (T5 merge), `just check` enables `--require-milestone A`, failing hard unless all Milestone A stories (Stories 1–7 and 48–51) are covered by passing Rust-executed scenarios.
 
 ## 5. Test Seam and T3's First Scenarios
 
-1. **Schema parity fixture**: emit the T2 check-gated scenario through `modules/scenarios`'s `scenario()` builder and assert byte-for-byte canonical equivalence with `telar`'s `examples/t2-gated-check.scenario.json`, then run it through `telar-scenario` when the Rust binary is present.
-2. **Template tests**: `checkGateHappyPath`, `refusalPreservesState`, and `reopenBound` each emit valid `telar.scenario/1` JSON passing `checkScenario`.
-3. **Property-based generator tests (`fast-check`)**: 50 seeded generated check-gated scenarios all pass `checkScenario` with zero unbound aliases, zero unknown states, and valid `replay: true`.
-4. **Field-by-field checker tests**: malformed scenario (unknown state, unbound `$c9`, non-namespaced unknown input kind, invalid `StoryId`) returns every error at once, each with exact `path`, `code`, `message`, and actionable `fix`.
-5. **Story coverage test**: `checkStoryCoverage` passes when all active-milestone stories have linked scenarios and fails naming the exact missing `StoryId` when one is removed.
+1. **Shared canonical spec vector parity (F3, F9)**: `compile.test.ts` loads `telar/docs/design/examples/t2-spec-vectors.json` and asserts exact 64-hex `casesHash`, `rosterHash`, and `specHash` equality across all four vectors, proving `roster`-only edits leave `casesHash` unchanged and bound edits (`50 -> 10`) change `casesHash`.
+2. **End-to-end T2 scenario parity (F6)**: `builder.test.ts` builds the check-gated release scenario through `scenario()`, writes it to a temp file, runs pinned `telar check scenario` AND `telar scenario run` (default flags, no `--allow-unsupported`), and asserts exit code `0`.
+3. **Accepted and rejected wire parity fixtures (F6)**: `parity.test.ts` runs both valid scenarios and deliberately malformed fixtures (unknown state, unbound `$c9`, wrong-typed `open` data, non-namespaced unknown input kind, invalid `StoryId`) through pinned `telar check scenario` / `telar scenario run`, asserting exact non-zero exit codes and field-path diagnostics.
+4. **Property-based generator tests (`fast-check`)**: 50 seeded generated check-gated scenarios all pass pinned `telar check scenario` and `telar scenario run` with zero unbound aliases and mandatory replay.
+5. **Missing binary refusal test (F6)**: unit test proving `invokeTelar` with a nonexistent binary path returns a hard error (never silently passes).
+6. **Story coverage unit test (F6, L17)**: `checkStoryCoverage({ upToMilestone: "A" })` passes when Stories 1–7 and 48–51 are registered and fails naming the exact missing `StoryId` when any one is dropped.
 
 ## 6. What T3 Removes or Keeps Out
 
-- No TypeScript execution engine (scenarios run in `telar`'s Rust `telar-scenario` runner; guild does not reimplement the engine in TS).
+- No duplicate TypeScript `checkScenario` wire validator (Rust `telar check scenario` is the sole authority, F6).
+- No TypeScript execution engine (scenarios run in `telar`'s Rust runner).
+- No optional/skippable Rust runner fallback in CI.
 - No query, panel, or desk expectations implemented yet (reserved under `expect.extensions["guild.*"]` for later milestones).
-- No live world adapters or LLM calls.
-- Adds only one dev dependency: `fast-check` (no runtime dependencies beyond `effect`).
+- Adds only one dev dependency: `fast-check` (zero new runtime dependencies beyond `effect`).
 
-## 7. Open Questions
+## 7. Resolved Decisions (Formerly Open Questions)
 
-1. **Q1 (Story coverage scope during Milestone A):** `telar-guild#1` defines 64 user stories, while Milestone A covers Stories 1–7 (T5) and 48–51 (T4). Decision 75 step 4 also mentions writing all 64 stories as scenarios before the full engine exists.
-   - **Recommendation:** Ship `stories.ts` with all 64 stories tagged by milestone (`A`..`D`). In CI, `checkStoryCoverage({ upToMilestone: "A" })` fails hard for any uncovered Milestone A story (1–7, 48–51) and prints total coverage `N / 64` for visibility; flip the gate to `all` when all 64 story scenarios are authored.
-2. **Q2 (Where `telar check scenario` is invoked from before the Rust `telar` CLI ships):** T3 builds the TS validator before `telar`'s unified CLI exists.
-   - **Recommendation:** Expose `just check-scenarios` in `telar-guild/justfile` running `node scripts/check-scenario.ts` (and wire it into `just check`). Once `telar`'s CLI binary ships, `telar check scenario` delegates to the same schema and rules.
+1. **Q1 (Story coverage scope during Milestone A)**: Decided (build log L17, F6) — all 64 stories listed in `stories.ts` tagged by milestone; prints `N/64` always; active `--require-milestone A` CI gate turns on when Milestone A is reached (T5), not at T3 merge.
+2. **Q2 (Single `telar` CLI)**: Decided (build log L16, F6) — T2 ships one `telar` binary (`telar check scenario`, `telar scenario run`) over one Rust loader; T3 calls that pinned binary and fails hard if missing.

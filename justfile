@@ -22,7 +22,7 @@ scenarios:
     node scripts/run-scenarios.ts --report .telar/run-report.json
 
 stories:
-    node scripts/check-stories.ts --report .telar/run-report.json
+    node scripts/check-stories.ts
 
 watch:
     pnpm exec vitest --watch

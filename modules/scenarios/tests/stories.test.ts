@@ -1,16 +1,15 @@
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import * as scenarios from "../index.ts";
 import {
   STORY_INVENTORY,
-  boundedLoop,
-  boundedLoopSpec,
+  buildGeneratedReleaseScenario,
   checkGateHappyPath,
-  checkGatedReleaseScenarioArb,
+  checkGateReleaseSpec,
   checkStoryCoverage,
   configScenarioPack,
+  nonNegativeInt,
   parseRunReport,
   parseScenarioStoryHeader,
-  refusalPreservesState,
   scenarioId,
   storyId,
   type ScenarioRunRecord,
@@ -38,13 +37,38 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     expect(milestoneA).toEqual(MILESTONE_A_IDS);
   });
 
-  it("rejects unknown StoryIds in scenario story headers", () => {
-    expect(parseScenarioStoryHeader({ id: "t3/a", stories: ["story-1"] })).toEqual({
+  it("enforces StoryId membership and ADR 0033 config-origin on story headers while allowing config-free engine fixtures", () => {
+    expect(parseScenarioStoryHeader({ id: "t3/engine-fixture" })).toEqual({
+      id: "t3/engine-fixture",
+    });
+    expect(
+      parseScenarioStoryHeader({ id: "t3/a", stories: ["story-1"], config: { team: "demo" } }),
+    ).toEqual({
       id: "t3/a",
       stories: ["story-1"],
+      config: { team: "demo" },
     });
-    expect(() => parseScenarioStoryHeader({ id: "t3/bad", stories: ["story-999"] })).toThrow();
-    expect(() => parseScenarioStoryHeader({ id: "t3/bad", stories: ["story-0"] })).toThrow();
+    expect(
+      parseScenarioStoryHeader({ id: "t3/b", stories: ["story-2"], config: "./team.json" }),
+    ).toEqual({
+      id: "t3/b",
+      stories: ["story-2"],
+      config: "./team.json",
+    });
+    expect(parseScenarioStoryHeader({ id: "t3/compiled-story", stories: ["story-1"] })).toEqual({
+      id: "t3/compiled-story",
+      stories: ["story-1"],
+    });
+    expect(() =>
+      parseScenarioStoryHeader({ id: "t3/no-cfg", stories: ["story-1"] }, { requireConfig: true }),
+    ).toThrow(/ADR 0033/);
+    for (const bad of [
+      { id: "t3/empty-cfg", stories: ["story-1"], config: "" },
+      { id: "t3/bad", stories: ["story-999"], config: { team: "demo" } },
+      { id: "t3/bad", stories: ["story-0"], config: { team: "demo" } },
+    ]) {
+      expect(() => parseScenarioStoryHeader(bad)).toThrow();
+    }
   });
 
   it("passes Milestone A when all 11 Milestone A stories have passed runs and fails on missing or non-passing runs", () => {
@@ -129,12 +153,28 @@ describe("STORY_INVENTORY and story coverage gating", () => {
   });
 });
 
-describe("templates, configScenarioPack stub, and fast-check generator shape", () => {
-  it("constructs valid ScenarioV1 objects from templates and seeded fast-check variants", () => {
+describe("template, generator, and configScenarioPack invariants", () => {
+  it("rejects empty checkGateHappyPath checks (F6), invalid generator variants (F7), and removes dead wrappers (C4)", () => {
+    expect(configScenarioPack({})).toEqual([]);
+    expect("boundedLoopSpec" in scenarios).toBe(false);
+
+    expect(() =>
+      checkGateHappyPath({
+        id: scenarioId("t3/empty-checks"),
+        title: "empty",
+        spec: checkGateReleaseSpec(),
+        protocol: "release",
+        openData: { version: "1.0.0" },
+        startState: "boarded",
+        // @ts-expect-error checkGateHappyPath requires a non-empty check list
+        checks: [],
+      }),
+    ).toThrow(/at least one check/);
+
     const happy = checkGateHappyPath({
       id: scenarioId("t3/happy"),
       title: "happy",
-      spec: boundedLoopSpec(5),
+      spec: checkGateReleaseSpec(),
       protocol: "release",
       openData: { version: "1.0.0" },
       startState: "boarded",
@@ -143,39 +183,30 @@ describe("templates, configScenarioPack stub, and fast-check generator shape", (
           check: "release.ci-green",
           args: { version: "1.0.0" },
           nextState: "verified",
-          advanceMs: 5000,
+          advanceMs: nonNegativeInt(5000),
         },
         { check: "release.health-ok", args: { version: "1.0.0" }, nextState: "released" },
       ],
-      finalState: "released",
     });
-    const refusal = refusalPreservesState({
-      id: scenarioId("t3/refusal"),
-      title: "refusal",
-      spec: boundedLoopSpec(5),
-      protocol: "release",
-      invalidData: { version: 123 },
-      expectedCode: "INVALID_CASE_DATA",
-      reasonContains: "version",
-      validData: { version: "1.0.0" },
-      startState: "boarded",
+    expect(happy.steps.at(-1)?.expect).toMatchObject({
+      states: { $c1: "released" },
+      phases: { $c1: "closed" },
     });
-    const loop = boundedLoop({
-      id: scenarioId("t3/bounded"),
-      title: "bounded",
-      maxCycles: 3,
-      version: "2.0.0",
-    });
-    expect(happy.steps.length).toBe(4);
-    expect(refusal.steps.length).toBe(3);
-    expect(loop.steps.length).toBe(3);
-    expect(configScenarioPack({})).toEqual([]);
 
-    const samples = fc.sample(checkGatedReleaseScenarioArb, { seed: 42, numRuns: 10 });
-    expect(samples).toHaveLength(10);
-    for (const s of samples) {
-      expect(s.format).toBe("telar.scenario/1");
-      expect(s.steps.length).toBeGreaterThanOrEqual(5);
+    for (const badVariant of [
+      { suffix: "edge", version: "1", ignoredVersion: "1", advanceMs: 0, cancelSecond: false },
+      { suffix: "edge", version: "", ignoredVersion: "2", advanceMs: 0, cancelSecond: false },
+      { suffix: "edge", version: "1", ignoredVersion: "2", advanceMs: -1, cancelSecond: false },
+    ]) {
+      expect(() => buildGeneratedReleaseScenario(badVariant)).toThrow();
     }
+    const validGen = buildGeneratedReleaseScenario({
+      suffix: "edge",
+      version: "1.0.0",
+      ignoredVersion: "2.0.0",
+      advanceMs: 0,
+      cancelSecond: false,
+    });
+    expect(validGen.format).toBe("telar.scenario/1");
   });
 });

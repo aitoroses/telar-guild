@@ -2,61 +2,26 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  actionDecl,
-  actionId,
-  answerArg,
-  arraySchema,
-  booleanSchema,
-  boundDecl,
-  checkDecl,
-  checkId,
-  checkNeed,
-  classDecl,
-  className,
-  defineSpec,
-  enumSchema,
-  fieldArg,
-  finiteNumber,
-  literalArg,
-  literalSchema,
-  messageDecl,
-  messageKindName,
-  numberSchema,
-  positiveInt,
-  protocolDecl,
-  protocolName,
-  refSchema,
-  roleName,
-  rosterDecl,
-  schemaName,
-  seatBinding,
-  specName,
-  stateName,
-  stepDecl,
-  stepName,
-  stringSchema,
-  structSchema,
-  unionSchema,
-  validatorId,
-  viewPolicy,
-  type TelarSpecV1,
-} from "../../protocols/index.ts";
+import * as p from "../../protocols/index.ts";
+import type { TelarSpecV1 } from "../../protocols/index.ts";
 import {
   boundedLoop,
   checkGateHappyPath,
   checkGateReleaseSpec,
   invokeTelar,
+  nonNegativeInt,
   parseScenarioStoryHeader,
   refusalPreservesState,
   resolvePinnedTelarBin,
   scenario,
   scenarioId,
   storyId,
+  storyScenario,
 } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const STEP_THEN = "then" as const;
+const tagLit = (v: string): { readonly schema: p.TypeSchema } => ({ schema: p.literalSchema(v) });
 
 function withTempScenarios<T>(
   files: Readonly<Record<string, unknown>>,
@@ -76,7 +41,7 @@ function withTempScenarios<T>(
   }
 }
 
-function rawScenarioFixture(
+function rawFixture(
   overrides: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
   return {
@@ -90,115 +55,118 @@ function rawScenarioFixture(
 }
 
 function fullWireMatrixSpec(): TelarSpecV1 {
-  const [owner, lead, reviewer] = [roleName("owner"), roleName("lead"), roleName("reviewer")];
-  const [open, active, done] = [stateName("open"), stateName("active"), stateName("done")];
-  const [cOpen, cDone] = [stateName("ordered"), stateName("closed")];
-  const ci = checkId("release.ci-green");
-  const [dep, rev, cln] = [
-    actionId("release.deploy"),
-    actionId("release.rollback"),
-    actionId("release.cleanup"),
+  const [owner, lead, reviewer] = [p.roleName("owner"), p.roleName("lead"), p.roleName("reviewer")];
+  const [open, active, done] = [p.stateName("open"), p.stateName("active"), p.stateName("done")];
+  const [cOpen, cDone] = [p.stateName("ordered"), p.stateName("closed")];
+  const [ci, dep, rev, cln] = [
+    p.checkId("release.ci-green"),
+    p.actionId("release.deploy"),
+    p.actionId("release.rollback"),
+    p.actionId("release.cleanup"),
   ];
-  const noteMsg = messageKindName("status-note");
-  const nonEmptyStr = stringSchema({ nonEmpty: true });
-  const actIo = { input: schemaName("ci-in"), output: schemaName("act-out") };
-  return defineSpec({
+  const [noteMsg, specChange, childProto] = [
+    p.messageKindName("status-note"),
+    p.className("spec-change"),
+    p.protocolName("child"),
+  ];
+  const str = p.stringSchema({ nonEmpty: true });
+  const vArgs = { version: p.fieldArg("version") };
+  const actIo = { input: p.schemaName("ci-in"), output: p.schemaName("act-out") };
+  const vRef = { schema: p.refSchema(p.schemaName("version-str")) };
+  return p.defineSpec({
     profile: "m1",
-    name: specName("full-t2-wire-matrix"),
-    governedBy: className("spec-change"),
+    name: p.specName("full-t2-wire-matrix"),
+    governedBy: specChange,
     schemas: {
-      "version-str": stringSchema({ brand: "ReleaseVersion", nonEmpty: true }),
-      "all-types": structSchema(
+      "version-str": p.stringSchema({ brand: "ReleaseVersion", nonEmpty: true }),
+      "all-types": p.structSchema(
         {
-          version: { schema: refSchema(schemaName("version-str")) },
+          version: vRef,
           count: {
-            schema: numberSchema({
+            schema: p.numberSchema({
               brand: "Count",
               integer: true,
-              min: finiteNumber(1),
-              max: finiteNumber(100),
+              min: p.finiteNumber(1),
+              max: p.finiteNumber(100),
             }),
           },
-          flag: { schema: booleanSchema({ brand: "Flag" }), optional: true },
-          lit: { schema: literalSchema("v1") },
-          mode: { schema: enumSchema(["fast", "safe"]) },
-          tags: { schema: arraySchema(nonEmptyStr, { nonEmpty: true }) },
-          pendingClass: { schema: nonEmptyStr, optional: true },
-          prev: { schema: nonEmptyStr, optional: true },
+          flag: { schema: p.booleanSchema({ brand: "Flag" }), optional: true },
+          lit: tagLit("v1"),
+          mode: { schema: p.enumSchema(["fast", "safe"]) },
+          tags: { schema: p.arraySchema(str, { nonEmpty: true }) },
+          pendingClass: { schema: str, optional: true },
+          prev: { schema: str, optional: true },
           choice: {
-            schema: unionSchema("_tag", {
-              Yes: structSchema({ _tag: { schema: literalSchema("Yes") } }),
-              No: structSchema({ _tag: { schema: literalSchema("No") } }),
+            schema: p.unionSchema("_tag", {
+              Yes: p.structSchema({ _tag: tagLit("Yes") }),
+              No: p.structSchema({ _tag: tagLit("No") }),
             }),
           },
         },
-        { validator: validatorId("telar.std/brief/1") },
+        { validator: p.validatorId("telar.std/brief/1") },
       ),
-      "open-only": structSchema({ version: { schema: refSchema(schemaName("version-str")) } }),
-      "ci-in": structSchema({ version: { schema: nonEmptyStr } }),
-      "act-out": structSchema({ ok: { schema: booleanSchema() } }),
-      "note-payload": structSchema({ text: { schema: nonEmptyStr } }),
-      "ans-shape": unionSchema("_tag", {
-        Go: structSchema({ _tag: { schema: literalSchema("Go") }, text: { schema: nonEmptyStr } }),
-        Stop: structSchema({ _tag: { schema: literalSchema("Stop") } }),
+      "open-only": p.structSchema({ version: vRef }),
+      "ci-in": p.structSchema({ version: { schema: str } }),
+      "act-out": p.structSchema({ ok: { schema: p.booleanSchema() } }),
+      "note-payload": p.structSchema({ text: { schema: str } }),
+      "ans-shape": p.unionSchema("_tag", {
+        Go: p.structSchema({ _tag: tagLit("Go"), text: { schema: str } }),
+        Stop: p.structSchema({ _tag: tagLit("Stop") }),
       }),
     },
     classes: {
-      "spec-change": classDecl({
+      "spec-change": p.classDecl({
         authorizedRoles: [owner],
         delegatedWhenAway: [{ role: lead, forRole: owner }],
         requires: [ci],
       }),
     },
     roles: {
-      owner: viewPolicy("all"),
-      lead: viewPolicy("lineage", { includePredecessor: true }),
-      reviewer: viewPolicy("blind"),
+      owner: p.viewPolicy("all"),
+      lead: p.viewPolicy("lineage", { includePredecessor: true }),
+      reviewer: p.viewPolicy("blind"),
     },
-    checks: { "release.ci-green": checkDecl(schemaName("ci-in")) },
+    checks: { "release.ci-green": p.checkDecl(p.schemaName("ci-in")) },
     actions: {
-      "release.deploy": actionDecl({
+      "release.deploy": {
         ...actIo,
-        class: className("spec-change"),
+        class: specChange,
         revert: rev,
         release: cln,
         reversible: true,
-      }),
-      "release.rollback": actionDecl(actIo),
-      "release.cleanup": actionDecl(actIo),
+      },
+      "release.rollback": actIo,
+      "release.cleanup": actIo,
     },
     messages: {
-      "status-note": messageDecl({
-        payload: schemaName("note-payload"),
+      "status-note": p.messageDecl({
+        payload: p.schemaName("note-payload"),
         template: "Note: {{text}}",
       }),
     },
-    root: protocolName("parent"),
+    root: p.protocolName("parent"),
     protocols: {
-      parent: protocolDecl({
+      parent: p.protocolDecl({
         states: [open, active, done],
         start: open,
         final: [done],
-        data: schemaName("all-types"),
-        openData: schemaName("open-only"),
+        data: p.schemaName("all-types"),
+        openData: p.schemaName("open-only"),
         engineManagedFields: {
           pendingClass: { default: "spec-change", allowFromParentEffect: false },
         },
         predecessorField: "prev",
-        roleViews: { reviewer: viewPolicy("blind") },
-        children: [protocolName("child")],
+        roleViews: { reviewer: p.viewPolicy("blind") },
+        children: [childProto],
         steps: [
-          stepDecl({
-            name: stepName("start"),
+          p.stepDecl({
+            name: p.stepName("start"),
             from: open,
             to: active,
             needs: [
               {
                 kind: "any",
-                of: [
-                  checkNeed(ci, { version: fieldArg("version") }),
-                  { kind: "authorization", class: className("spec-change") },
-                ],
+                of: [p.checkNeed(ci, vArgs), { kind: "authorization", class: specChange }],
               },
             ],
             [STEP_THEN]: [
@@ -206,20 +174,25 @@ function fullWireMatrixSpec(): TelarSpecV1 {
                 kind: "record-data",
                 mode: "set",
                 targetField: "pendingClass",
-                value: literalArg("spec-change"),
+                value: p.literalArg("spec-change"),
               },
             ],
           }),
-          stepDecl({
-            name: stepName("work"),
+          p.stepDecl({
+            name: p.stepName("work"),
             from: active,
             to: active,
             needs: [
-              { kind: "answer", roles: [owner], shape: schemaName("ans-shape"), variants: ["Go"] },
+              {
+                kind: "answer",
+                roles: [owner],
+                shape: p.schemaName("ans-shape"),
+                variants: ["Go"],
+              },
               {
                 kind: "authorization",
                 classFromCaseField: "pendingClass",
-                allowedClasses: [className("spec-change")],
+                allowedClasses: [specChange],
               },
               { kind: "message", messageKind: noteMsg, fromRoles: [lead] },
             ],
@@ -229,79 +202,74 @@ function fullWireMatrixSpec(): TelarSpecV1 {
                 kind: "record-data",
                 mode: "set",
                 targetField: "choice",
-                valueMap: { _tag: literalArg("Yes") },
+                valueMap: { _tag: p.literalArg("Yes") },
               },
               {
                 kind: "open-child",
-                protocol: protocolName("child"),
+                protocol: childProto,
                 forRole: lead,
                 seatScopeFromField: "version",
-                dataMap: { version: fieldArg("version") },
+                dataMap: vArgs,
               },
               {
                 kind: "emit-message",
                 messageKind: noteMsg,
                 toRole: reviewer,
-                payloadMap: { text: answerArg("text") },
+                payloadMap: { text: p.answerArg("text") },
               },
-              { kind: "call-action", action: dep, args: { version: fieldArg("version") } },
+              { kind: "call-action", action: dep, args: vArgs },
             ],
-            bound: boundDecl({
-              max: positiveInt(5),
-              byField: { field: "version", values: { fast: positiveInt(2) } },
+            bound: {
+              max: p.positiveInt(5),
+              byField: { field: "version", values: { fast: p.positiveInt(2) } },
               onLimit: owner,
-            }),
+            },
             optional: true,
           }),
-          stepDecl({
-            name: stepName("finish"),
+          p.stepDecl({
+            name: p.stepName("finish"),
             from: active,
             to: done,
             needs: [
+              { kind: "children", protocol: childProto, condition: "ended", allowEmpty: true },
               {
                 kind: "children",
-                protocol: protocolName("child"),
-                condition: "ended",
-                allowEmpty: true,
-              },
-              {
-                kind: "children",
-                protocol: protocolName("child"),
+                protocol: childProto,
                 condition: "state",
                 state: cDone,
                 allowEmpty: true,
               },
-              { kind: "bound-reached", step: stepName("work") },
+              { kind: "bound-reached", step: p.stepName("work") },
             ],
           }),
         ],
       }),
-      child: protocolDecl({
+      child: p.protocolDecl({
         states: [cOpen, cDone],
         start: cOpen,
         final: [cDone],
-        data: schemaName("open-only"),
+        data: p.schemaName("open-only"),
         steps: [
-          stepDecl({
-            name: stepName("close-child"),
+          p.stepDecl({
+            name: p.stepName("close-child"),
             from: cOpen,
             to: cDone,
-            needs: [checkNeed(ci, { version: fieldArg("version") })],
+            needs: [p.checkNeed(ci, vArgs)],
           }),
         ],
       }),
     },
-    roster: rosterDecl({
+    roster: p.rosterDecl({
       seating: {
-        owner: seatBinding({
+        owner: {
           provider: "provider-a",
           model: "model-v1",
           effort: "medium",
           fallback: { provider: "provider-b", model: "model-v2", effort: "low" },
-        }),
+        },
       },
-      caps: { "account-a": finiteNumber(0.8) },
-      spendCapUsd: finiteNumber(100),
+      caps: { "account-a": p.rosterCap(0.8) },
+      spendCapUsd: p.positiveNumber(100),
       grants: { files: { readOnly: true } },
     }),
   });
@@ -311,14 +279,13 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
 
   it("admits every T2 spec and ScenarioBuilder construct via telar check scenario", () => {
-    const matrix = scenario({
+    const matrix = storyScenario({
       id: scenarioId("t3/full-wire-matrix"),
       title: "exercises every T2 spec and scenario wire shape",
       stories: [storyId("story-1")],
-      spec: fullWireMatrixSpec(),
+      origin: { kind: "plugin-config", config: { team: "matrix" }, spec: fullWireMatrixSpec() },
     })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
-      .config({ team: "matrix" })
       .open("$p1", { protocol: "parent", data: { version: "1.0.0" } }, { states: { $p1: "open" } })
       .bindSeat("$s1", { binding: "case", role: "owner", case: "$p1" })
       .bindSeat("$s2", { binding: "scope", role: "lead", scope: "alpha" })
@@ -342,7 +309,7 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
         payload: { text: "hi" },
       })
       .closeSeat("$s3")
-      .clock({ advanceMs: 500 })
+      .clock({ advanceMs: nonNegativeInt(500) })
       .worldEvent({
         kind: "check",
         check: "release.ci-green",
@@ -359,24 +326,84 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
     });
   });
 
+  it("verifies roster cap and clock acceptance/rejection edges against pinned telar (F4)", () => {
+    const baseSpec = checkGateReleaseSpec();
+    const edgeScenario = scenario({
+      id: scenarioId("t3/edges-ok"),
+      title: "valid roster cap and clock edges",
+      spec: {
+        ...baseSpec,
+        roster: p.rosterDecl({
+          seating: baseSpec.roster.seating,
+          caps: { lo: p.rosterCap(0.0001), hi: p.rosterCap(1) },
+          spendCapUsd: p.positiveNumber(1e-7),
+        }),
+      },
+    })
+      .open("$r1", { protocol: "release", data: { version: "1.0.0" } })
+      .clock({ advanceMs: nonNegativeInt(0) })
+      .clock({ advanceMs: nonNegativeInt(Number.MAX_SAFE_INTEGER) })
+      .build();
+    withTempScenarios(
+      {
+        "ok.scenario.json": edgeScenario,
+        "cap0.scenario.json": rawFixture({
+          spec: { ...baseSpec, roster: { ...baseSpec.roster, caps: { a: 0 } } },
+        }),
+        "cap2.scenario.json": rawFixture({
+          spec: { ...baseSpec, roster: { ...baseSpec.roster, caps: { a: 1.1 } } },
+        }),
+        "neg.scenario.json": rawFixture({ steps: [{ input: { kind: "clock", advanceMs: -1 } }] }),
+        "both.scenario.json": rawFixture({
+          steps: [{ input: { kind: "clock", at: "2026-01-01T00:00:00Z", advanceMs: 0 } }],
+        }),
+      },
+      (paths) => {
+        expect(
+          invokeTelar(bin, ["check", "scenario", paths["ok.scenario.json"] ?? ""]).exitCode,
+        ).toBe(0);
+        for (const bad of [
+          "cap0.scenario.json",
+          "cap2.scenario.json",
+          "neg.scenario.json",
+          "both.scenario.json",
+        ]) {
+          expect(invokeTelar(bin, ["check", "scenario", paths[bad] ?? ""]).exitCode).not.toBe(0);
+        }
+      },
+    );
+  });
+
   it("runs template scenarios end-to-end with mandatory replay and reports UNSUPPORTED on step.bound in T2", () => {
+    const v = { version: "1.0.0" };
     const happy = checkGateHappyPath({
       id: scenarioId("t3/happy-run"),
       title: "happy path",
       spec: checkGateReleaseSpec(),
       protocol: "release",
-      openData: { version: "1.0.0" },
+      openData: v,
       startState: "boarded",
       checks: [
         {
           check: "release.ci-green",
-          args: { version: "1.0.0" },
+          args: v,
           nextState: "verified",
-          advanceMs: 5000,
+          advanceMs: nonNegativeInt(5000),
         },
-        { check: "release.health-ok", args: { version: "1.0.0" }, nextState: "released" },
+        { check: "release.health-ok", args: v, nextState: "released" },
       ],
-      finalState: "released",
+    });
+    const wrongFinal = checkGateHappyPath({
+      id: scenarioId("t3/wrong-final"),
+      title: "wrong final state must fail",
+      spec: checkGateReleaseSpec(),
+      protocol: "release",
+      openData: v,
+      startState: "boarded",
+      checks: [
+        { check: "release.ci-green", args: v, nextState: "verified" },
+        { check: "release.health-ok", args: v, nextState: "never" },
+      ],
     });
     const refusal = refusalPreservesState({
       id: scenarioId("t3/refusal-run"),
@@ -386,7 +413,7 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
       invalidData: { version: 123 },
       expectedCode: "INVALID_CASE_DATA",
       reasonContains: "version",
-      validData: { version: "1.0.0" },
+      validData: v,
       startState: "boarded",
     });
     const loop = boundedLoop({
@@ -399,14 +426,26 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
     withTempScenarios(
       {
         "happy.scenario.json": happy,
+        "wrong.scenario.json": wrongFinal,
         "refusal.scenario.json": refusal,
         "loop.scenario.json": loop,
       },
       (paths) => {
-        const all = Object.values(paths).toSorted();
-        expect(invokeTelar(bin, ["check", "scenario", ...all]).exitCode).toBe(0);
-        const runnable = [paths["happy.scenario.json"] ?? "", paths["refusal.scenario.json"] ?? ""];
-        const ran = invokeTelar(bin, ["scenario", "run", ...runnable]);
+        const valid = [
+          paths["happy.scenario.json"] ?? "",
+          paths["refusal.scenario.json"] ?? "",
+          paths["loop.scenario.json"] ?? "",
+        ];
+        expect(invokeTelar(bin, ["check", "scenario", ...valid]).exitCode).toBe(0);
+        expect(
+          invokeTelar(bin, ["check", "scenario", paths["wrong.scenario.json"] ?? ""]).exitCode,
+        ).not.toBe(0);
+        const ran = invokeTelar(bin, [
+          "scenario",
+          "run",
+          paths["happy.scenario.json"] ?? "",
+          paths["refusal.scenario.json"] ?? "",
+        ]);
         expect(ran.exitCode, ran.stderr).toBe(0);
         const loopRun = invokeTelar(bin, ["scenario", "run", paths["loop.scenario.json"] ?? ""]);
         expect(loopRun.exitCode).toBe(2);
@@ -418,7 +457,7 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
   it("splits admission rejections (check scenario) from runtime value admission (scenario run) and rejects unknown StoryId", () => {
     withTempScenarios(
       {
-        "bad-state.scenario.json": rawScenarioFixture({
+        "bad-state.scenario.json": rawFixture({
           steps: [
             {
               input: { kind: "open", protocol: "release", data: { version: "1.0.0" }, as: "r1" },
@@ -426,12 +465,12 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
             },
           ],
         }),
-        "unbound.scenario.json": rawScenarioFixture({
+        "unbound.scenario.json": rawFixture({
           steps: [{ input: { kind: "cancel", case: "$c9", reason: "nope" } }],
         }),
         "malformed.scenario.json": { format: "wrong/1", id: "t3/bad" },
-        "unknown-kind.scenario.json": rawScenarioFixture({ steps: [{ input: { kind: "bogus" } }] }),
-        "bad-data.scenario.json": rawScenarioFixture({
+        "unknown-kind.scenario.json": rawFixture({ steps: [{ input: { kind: "bogus" } }] }),
+        "bad-data.scenario.json": rawFixture({
           steps: [
             {
               input: { kind: "open", protocol: "release", data: { version: 123 }, as: "r1" },
@@ -458,6 +497,8 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
         expect(runRes.stderr).toContain("INVALID_CASE_DATA");
       },
     );
-    expect(() => parseScenarioStoryHeader({ id: "t3/bad", stories: ["story-999"] })).toThrow();
+    expect(() =>
+      parseScenarioStoryHeader({ id: "t3/bad", stories: ["story-999"], config: { team: "x" } }),
+    ).toThrow();
   });
 });

@@ -6,8 +6,10 @@ import {
   FiniteNumber,
   MessageKindName,
   PositiveInt,
+  PositiveNumber,
   ProtocolName,
   RoleName,
+  RosterCap,
   SchemaName,
   SpecName,
   StateName,
@@ -15,7 +17,6 @@ import {
   ValidatorId,
   type ActionDecl,
   type ArgValue,
-  type BoundDecl,
   type CheckDecl,
   type ClassDecl,
   type EffectDecl,
@@ -25,7 +26,6 @@ import {
   type ProtocolDecl,
   type RoleDecl,
   type RosterDecl,
-  type SeatBindingDecl,
   type StepDecl,
   type StructFieldDecl,
   type TelarSpecV1,
@@ -48,6 +48,9 @@ export const actionId: (value: string) => ActionId = Schema.decodeUnknownSync(Ac
 export const validatorId: (value: string) => ValidatorId = Schema.decodeUnknownSync(ValidatorId);
 export const positiveInt: (value: number) => PositiveInt = Schema.decodeUnknownSync(PositiveInt);
 export const finiteNumber: (value: number) => FiniteNumber = Schema.decodeUnknownSync(FiniteNumber);
+export const positiveNumber: (value: number) => PositiveNumber =
+  Schema.decodeUnknownSync(PositiveNumber);
+export const rosterCap: (value: number) => RosterCap = Schema.decodeUnknownSync(RosterCap);
 
 const THEN_FIELD = "then" as const;
 
@@ -123,12 +126,10 @@ export function classDecl(
   };
 }
 export const checkDecl = (input: SchemaName): CheckDecl => ({ input });
-export const actionDecl = (input: ActionDecl): ActionDecl => input;
 export const messageDecl = (input: {
   readonly payload: SchemaName;
   readonly template: string;
 }): MessageDecl => ({ payload: input.payload, template: input.template, ack: { kind: "none" } });
-export const boundDecl = (input: BoundDecl): BoundDecl => input;
 export function stepDecl(
   input: Omit<StepDecl, "needs" | "then"> & {
     readonly needs?: readonly NeedDecl[];
@@ -145,11 +146,16 @@ export function protocolDecl(
   }
   return { ...input, children: input.children ?? [] };
 }
-export const seatBinding = (input: SeatBindingDecl): SeatBindingDecl => input;
 export function rosterDecl(
   input: Omit<RosterDecl, "grants"> & { readonly grants?: Readonly<Record<string, JsonValue>> },
 ): RosterDecl {
   checkKeys(input.seating, roleName);
+  for (const cap of Object.values(input.caps)) {
+    rosterCap(cap);
+  }
+  if (input.spendCapUsd !== undefined) {
+    positiveNumber(input.spendCapUsd);
+  }
   return { ...input, grants: input.grants ?? {} };
 }
 export function defineSpec(input: {

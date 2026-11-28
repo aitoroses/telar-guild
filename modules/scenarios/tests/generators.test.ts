@@ -3,11 +3,28 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { checkGatedReleaseScenarioArb, invokeTelar, resolvePinnedTelarBin } from "../index.ts";
+import {
+  buildGeneratedReleaseScenario,
+  checkGatedReleaseScenarioArb,
+  invokeTelar,
+  resolvePinnedTelarBin,
+} from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
 describe("fast-check generated scenarios through pinned telar", () => {
+  it("rejects invalid ReleaseScenarioVariant before emitting a scenario (F7)", () => {
+    expect(() =>
+      buildGeneratedReleaseScenario({
+        suffix: "edge",
+        version: "1",
+        ignoredVersion: "1",
+        advanceMs: 0,
+        cancelSecond: false,
+      }),
+    ).toThrow(/distinct/);
+  });
+
   it("checks and executes 50 seeded generated check-gated release scenarios under the unit budget", () => {
     const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
     const samples = fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 50 });

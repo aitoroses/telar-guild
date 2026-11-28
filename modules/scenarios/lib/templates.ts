@@ -1,5 +1,4 @@
 import {
-  boundDecl,
   checkDecl,
   checkId,
   checkNeed,
@@ -7,14 +6,13 @@ import {
   className,
   defineSpec,
   fieldArg,
-  finiteNumber,
   positiveInt,
   protocolDecl,
   protocolName,
   roleName,
+  rosterCap,
   rosterDecl,
   schemaName,
-  seatBinding,
   specName,
   stateName,
   stepDecl,
@@ -25,33 +23,31 @@ import {
   type TelarSpecV1,
 } from "../../protocols/index.ts";
 import { scenario } from "./builder.ts";
-import type { ScenarioId, ScenarioV1, StoryId } from "./types.ts";
+import type { NonNegativeInt, ScenarioId, ScenarioV1 } from "./types.ts";
+
+export interface CheckGateStep {
+  readonly check: string;
+  readonly args: Readonly<Record<string, unknown>>;
+  readonly nextState: string;
+  readonly advanceMs?: NonNegativeInt;
+}
 
 export interface CheckGateTemplateParams {
   readonly id: ScenarioId;
   readonly title: string;
-  readonly stories?: readonly StoryId[];
   readonly spec: string | TelarSpecV1;
   readonly protocol: string;
   readonly openData: Readonly<Record<string, unknown>>;
   readonly startState: string;
-  readonly checks: readonly {
-    readonly check: string;
-    readonly args: Readonly<Record<string, unknown>>;
-    readonly nextState: string;
-    readonly advanceMs?: number;
-  }[];
-  readonly finalState: string;
+  readonly checks: readonly [CheckGateStep, ...CheckGateStep[]];
   readonly clockStart?: string;
 }
 
 export function checkGateHappyPath(params: CheckGateTemplateParams): ScenarioV1 {
-  let b = scenario({
-    id: params.id,
-    title: params.title,
-    ...(params.stories !== undefined ? { stories: params.stories } : {}),
-    spec: params.spec,
-  })
+  if (params.checks.length === 0) {
+    throw new Error("checkGateHappyPath requires at least one check");
+  }
+  let b = scenario({ id: params.id, title: params.title, spec: params.spec })
     .world({ clockStart: params.clockStart ?? "2026-01-01T00:00:00Z" })
     .open(
       "$c1",
@@ -76,13 +72,12 @@ export function checkGateHappyPath(params: CheckGateTemplateParams): ScenarioV1 
       },
     );
   }
-  return (params.checks.length === 0 ? b.cancel({ case: "$c1", reason: "no checks" }) : b).build();
+  return b.build();
 }
 
 export interface RefusalTemplateParams {
   readonly id: ScenarioId;
   readonly title: string;
-  readonly stories?: readonly StoryId[];
   readonly spec: string | TelarSpecV1;
   readonly protocol: string;
   readonly invalidData: Readonly<Record<string, unknown>>;
@@ -93,12 +88,7 @@ export interface RefusalTemplateParams {
 }
 
 export function refusalPreservesState(params: RefusalTemplateParams): ScenarioV1 {
-  return scenario({
-    id: params.id,
-    title: params.title,
-    ...(params.stories !== undefined ? { stories: params.stories } : {}),
-    spec: params.spec,
-  })
+  return scenario({ id: params.id, title: params.title, spec: params.spec })
     .openUnbound(
       { protocol: params.protocol, data: params.invalidData },
       {
@@ -125,7 +115,6 @@ export function refusalPreservesState(params: RefusalTemplateParams): ScenarioV1
 export interface BoundedLoopTemplateParams {
   readonly id: ScenarioId;
   readonly title: string;
-  readonly stories?: readonly StoryId[];
   readonly maxCycles: number;
   readonly version: string;
 }
@@ -150,7 +139,7 @@ export function checkGateReleaseSpec(options?: { readonly maxCycles?: number }):
             from: verified,
             to: boarded,
             needs: [checkNeed(ciGreen, versionArgs)],
-            bound: boundDecl({ max: positiveInt(options.maxCycles), onLimit: owner }),
+            bound: { max: positiveInt(options.maxCycles), onLimit: owner },
             optional: true,
           }),
         ]
@@ -196,24 +185,17 @@ export function checkGateReleaseSpec(options?: { readonly maxCycles?: number }):
       }),
     },
     roster: rosterDecl({
-      seating: {
-        owner: seatBinding({ provider: "provider-a", model: "model-v1", effort: "medium" }),
-      },
-      caps: { "account-a": finiteNumber(0.9) },
+      seating: { owner: { provider: "provider-a", model: "model-v1", effort: "medium" } },
+      caps: { "account-a": rosterCap(0.9) },
     }),
   });
-}
-
-export function boundedLoopSpec(maxCycles: number): TelarSpecV1 {
-  return checkGateReleaseSpec({ maxCycles });
 }
 
 export function boundedLoop(params: BoundedLoopTemplateParams): ScenarioV1 {
   return checkGateHappyPath({
     id: params.id,
     title: params.title,
-    ...(params.stories !== undefined ? { stories: params.stories } : {}),
-    spec: boundedLoopSpec(params.maxCycles),
+    spec: checkGateReleaseSpec({ maxCycles: params.maxCycles }),
     protocol: "release",
     openData: { version: params.version },
     startState: "boarded",
@@ -221,6 +203,5 @@ export function boundedLoop(params: BoundedLoopTemplateParams): ScenarioV1 {
       { check: "release.ci-green", args: { version: params.version }, nextState: "verified" },
       { check: "release.health-ok", args: { version: params.version }, nextState: "released" },
     ],
-    finalState: "released",
   });
 }

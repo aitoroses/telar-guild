@@ -1,105 +1,52 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import {
-  invokeTelar,
-  parseScenarioStoryHeader,
-  resolvePinnedTelarBin,
-  type Partition,
-  type RunReport,
-  type ScenarioRunRecord,
-} from "../modules/scenarios/index.ts";
+import * as Schema from "effect/Schema";
+import { MilestoneSchema, type Milestone } from "../modules/scenarios/index.ts";
+import { printCoverageSummary, runScenarioSuite } from "./run-suite.ts";
 
-function parseReportPath(argv: readonly string[]): string {
-  const idx = argv.indexOf("--report");
-  if (idx === -1) {
-    return ".telar/run-report.json";
-  }
-  const next = argv[idx + 1];
-  if (next === undefined || next.startsWith("-")) {
-    throw new Error("--report requires a path");
-  }
-  return next;
-}
+const decodeMilestone = Schema.decodeUnknownSync(MilestoneSchema);
 
-function listSortedScenarios(dir: string): readonly string[] {
-  return existsSync(dir)
-    ? readdirSync(dir)
-        .filter((name) => name.endsWith(".scenario.json"))
-        .toSorted()
-        .map((name) => path.join(dir, name))
-    : [];
-}
-
-function runPartition(
-  partition: Partition,
-  files: readonly string[],
-  pluginArgs: readonly string[],
-  repoRoot: string,
-): { readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] } {
-  const bin = resolvePinnedTelarBin({ repoRoot });
-  const checked = invokeTelar(bin, ["check", "scenario", ...files], { cwd: repoRoot });
-  if (checked.exitCode !== 0) {
-    process.stderr.write(checked.stderr);
-  }
-  const batchRun = invokeTelar(bin, ["scenario", "run", ...pluginArgs, ...files], {
-    cwd: repoRoot,
-  });
-  process.stdout.write(batchRun.stdout);
-  process.stderr.write(batchRun.stderr);
-  const headers = files.map((file) => {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    return { file, header: parseScenarioStoryHeader(parsed) };
-  });
-  if (checked.exitCode === 0 && batchRun.exitCode === 0) {
-    return {
-      ok: true,
-      records: headers.map(({ header }) => ({
-        status: "passed",
-        id: header.id,
-        partition,
-        stories: header.stories ?? [],
-      })),
-    };
+function parseArgs(argv: readonly string[]): {
+  readonly writeReportPath: string;
+  readonly scenariosDir?: string;
+  readonly requireMilestone?: Milestone;
+} {
+  let writeReportPath = ".telar/run-report.json";
+  let scenariosDir: string | undefined;
+  let requireMilestone: Milestone | undefined;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--report") {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("-")) throw new Error("--report requires a path");
+      writeReportPath = next;
+      i += 1;
+    } else if (arg === "--scenarios-dir") {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("-")) {
+        throw new Error("--scenarios-dir requires a path");
+      }
+      scenariosDir = next;
+      i += 1;
+    } else if (arg === "--require-milestone") {
+      const next = argv[i + 1];
+      if (next === undefined) throw new Error("--require-milestone requires A, B, C, or D");
+      requireMilestone = decodeMilestone(next);
+      i += 1;
+    } else {
+      throw new Error(`Unknown argument: ${arg ?? ""}`);
+    }
   }
   return {
-    ok: false,
-    records: headers.map(({ file, header }) => {
-      const res = invokeTelar(bin, ["scenario", "run", ...pluginArgs, file], { cwd: repoRoot });
-      if (res.exitCode === 0) {
-        return { status: "passed", id: header.id, partition, stories: header.stories ?? [] };
-      }
-      return res.exitCode === 2
-        ? { status: "unsupported", id: header.id, partition, exitCode: 2 }
-        : { status: "failed", id: header.id, partition, exitCode: res.exitCode };
-    }),
+    writeReportPath,
+    ...(scenariosDir !== undefined ? { scenariosDir } : {}),
+    ...(requireMilestone !== undefined ? { requireMilestone } : {}),
   };
 }
 
 function main(): void {
-  const repoRoot = process.cwd();
-  const reportPath = path.resolve(repoRoot, parseReportPath(process.argv.slice(2)));
-  const coreFiles = listSortedScenarios(path.join(repoRoot, "scenarios", "core"));
-  if (coreFiles.length === 0) {
-    throw new Error("scenarios/core/ has no *.scenario.json files");
-  }
-  const core = runPartition("core", coreFiles, [], repoRoot);
-  const configFiles = listSortedScenarios(path.join(repoRoot, "scenarios", "config"));
-  const config =
-    configFiles.length > 0
-      ? runPartition(
-          "config",
-          configFiles,
-          ["--plugin", "guild", "--exec", "node", "--arg", "scripts/guild-config-plugin.ts", "--"],
-          repoRoot,
-        )
-      : { ok: true, records: [] };
-  const report: RunReport = {
-    format: "telar-guild.run-report/1",
-    runs: [...core.records, ...config.records],
-  };
-  mkdirSync(path.dirname(reportPath), { recursive: true });
-  writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-  if (!core.ok || !config.ok) {
+  const args = parseArgs(process.argv.slice(2));
+  const result = runScenarioSuite(args);
+  printCoverageSummary(result.coverage, args.requireMilestone);
+  if (!result.ok) {
     process.exitCode = 1;
   }
 }

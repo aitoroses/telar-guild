@@ -1,6 +1,7 @@
 import path from "node:path";
 
 const SURFACE_RE = /^(?:index(?:\.[cm]?[jt]sx?)?)?$/;
+const MODULE_RANK = { config: 0, messages: 1, protocols: 2, scenarios: 3 };
 
 function toPosix(filePath) {
   return filePath.split(path.sep).join("/");
@@ -79,42 +80,63 @@ function checkSpecifier(context, node, fromInfo, specifier, resolved) {
   });
 }
 
-const noDeepImportRule = {
-  create(context) {
-    const cwd = context.cwd ?? process.cwd();
-    const fromRel = toPosix(path.relative(cwd, context.filename));
-    const fromInfo = classifyPath(fromRel);
+function createImportRule(check) {
+  return {
+    create(context) {
+      const cwd = context.cwd ?? process.cwd();
+      const fromRel = toPosix(path.relative(cwd, context.filename));
+      const fromInfo = classifyPath(fromRel);
 
-    const inspect = (sourceNode) => {
-      if (!sourceNode || sourceNode.type !== "Literal" || typeof sourceNode.value !== "string") {
-        return;
-      }
-      const resolved = resolveImportPath(cwd, context.filename, sourceNode.value);
-      checkSpecifier(context, sourceNode, fromInfo, sourceNode.value, resolved);
-    };
+      const inspect = (sourceNode) => {
+        if (!sourceNode || sourceNode.type !== "Literal" || typeof sourceNode.value !== "string") {
+          return;
+        }
+        const resolved = resolveImportPath(cwd, context.filename, sourceNode.value);
+        check(context, sourceNode, fromInfo, sourceNode.value, resolved);
+      };
 
-    return {
-      ImportDeclaration(node) {
-        inspect(node.source);
-      },
-      ExportNamedDeclaration(node) {
-        inspect(node.source);
-      },
-      ExportAllDeclaration(node) {
-        inspect(node.source);
-      },
-      ImportExpression(node) {
-        inspect(node.source);
-      },
-    };
-  },
-};
+      return {
+        ImportDeclaration(node) {
+          inspect(node.source);
+        },
+        ExportNamedDeclaration(node) {
+          inspect(node.source);
+        },
+        ExportAllDeclaration(node) {
+          inspect(node.source);
+        },
+        ImportExpression(node) {
+          inspect(node.source);
+        },
+      };
+    },
+  };
+}
+
+function checkDependencyDirection(context, node, fromInfo, specifier, resolved) {
+  if (!resolved || fromInfo.module === null) {
+    return;
+  }
+  const targetInfo = classifyPath(resolved);
+  if (targetInfo.module === null || fromInfo.module === targetInfo.module) {
+    return;
+  }
+  const fromRank = MODULE_RANK[fromInfo.module];
+  const targetRank = MODULE_RANK[targetInfo.module];
+  if (fromRank !== undefined && targetRank !== undefined && targetRank > fromRank) {
+    context.report({
+      node,
+      message: `Module '${fromInfo.module}' cannot import from higher-layer module '${targetInfo.module}' via '${specifier}'; allowed direction is config <- messages <- protocols <- scenarios.`,
+    });
+  }
+}
 
 export default {
   meta: {
     name: "module-seams",
   },
   rules: {
-    "no-deep-import": noDeepImportRule,
+    "no-deep-import": createImportRule(checkSpecifier),
+    "no-reverse-dependency": createImportRule(checkDependencyDirection),
   },
 };

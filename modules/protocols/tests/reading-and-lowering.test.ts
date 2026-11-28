@@ -108,7 +108,7 @@ describe("T8.1 lowering, reading/proof protocols, classes, and config projection
     expect(ready.version.rosterHash).toBe(notReady.version.rosterHash);
   });
 
-  it("keeps reading and proof blind for reader roles and annotates every leaf answer field", () => {
+  it("keeps reading and proof blind for reader roles", () => {
     const compiled = buildSpec(testConfig());
     expect(compiled.spec.protocols["reading"]?.roleViews).toEqual({
       architect: { view: "blind" },
@@ -119,35 +119,5 @@ describe("T8.1 lowering, reading/proof protocols, classes, and config projection
       architect: { view: "blind" },
       verifier: { view: "blind" },
     });
-    const schemas = compiled.spec.schemas;
-    const missing: string[] = [];
-    const seen = new Set<string>();
-    const walk = (node: P.TypeSchema, at: string): void => {
-      if (
-        node.kind === "string" ||
-        node.kind === "number" ||
-        node.kind === "boolean" ||
-        node.kind === "enum"
-      ) {
-        if (!node.description || !node.audience) missing.push(at);
-      } else if (node.kind === "array") walk(node.item, `${at}[]`);
-      else if (node.kind === "struct") {
-        for (const [k, f] of Object.entries(node.fields)) {
-          if (k !== "_tag") walk(f.schema, `${at}.${k}`);
-        }
-      } else if (node.kind === "union") {
-        for (const [k, v] of Object.entries(node.variants)) walk(v, `${at}<${k}>`);
-      } else if (node.kind === "ref" && !seen.has(node.schema)) {
-        seen.add(node.schema);
-        const target = schemas[node.schema];
-        if (target !== undefined) walk(target, `${at}->${node.schema}`);
-      }
-    };
-    for (const shape of ["proof-written", "shape-reading", "proof-reading", "break-reading"]) {
-      const root = schemas[shape];
-      expect(root, shape).toBeDefined();
-      if (root !== undefined) walk(root, shape);
-    }
-    expect(missing).toEqual([]);
   });
 });

@@ -6,8 +6,15 @@ import {
   nonNegativeInt,
   scenario,
   scenarioId,
+  sliceThroughStep,
+  stepById,
+  stepId,
+  stepIdOf,
+  stepIndexById,
+  stepNoteOf,
   storyId,
   storyScenario,
+  validateScenarioAgainstPublishedSchema,
   type CaseBindingDescriptor,
   type ScenarioV1,
 } from "../index.ts";
@@ -52,6 +59,7 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       .answer(
         { case: "$c1", seat: "$s1", payload: { _tag: "Order" } },
         {
+          id: "open-child-outcome",
           note: "opens child outcome",
           bind: {
             $o1: { kind: "case", protocol: "outcome", parent: "$c1" },
@@ -86,12 +94,10 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       admitted.raw,
       ["story-1"],
     ]);
-    expect([
-      built.steps[0]?.input,
-      built.steps[0]?.expect,
-      built.steps[1]?.input,
-      built.steps[5]?.bind,
-    ]).toMatchObject([
+    const openStep = stepById(built, "open-c1");
+    const bindStep = stepById(built, "bind-s1");
+    const orderStep = stepById(built, "open-child-outcome");
+    expect([openStep.input, openStep.expect, bindStep.input, orderStep.bind]).toMatchObject([
       { kind: "open", as: "c1" },
       { states: { $c1: "open" } },
       { kind: "bind-seat", case: "$c1", as: "s1" },
@@ -100,6 +106,71 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
         lead: { kind: "seat", role: "lead", case: "$c1" },
       },
     ]);
+    expect(stepNoteOf(orderStep)).toBe("opens child outcome");
+    expect(built.steps.every((s) => stepIdOf(s) !== undefined)).toBe(true);
+  });
+
+  it("assigns stable step ids, refuses duplicate or malformed step ids, and addresses steps by id", () => {
+    const base = scenario({ id: scenarioId("t3/step-ids"), title: "ids", spec: "./spec.json" })
+      .open("$c1", { protocol: "conversation" }, undefined, { id: "start-c1" })
+      .bindSeat("$s1", { binding: "all", role: "user" });
+    expect(() =>
+      base.clock({ advanceMs: nonNegativeInt(10) }, undefined, { id: "start-c1" }),
+    ).toThrow(/Duplicate scenario step id "start-c1"/);
+    expect(() =>
+      base.clock({ advanceMs: nonNegativeInt(10) }, undefined, { id: "bind-s1" }),
+    ).toThrow(/Duplicate scenario step id "bind-s1"/);
+    expect(() =>
+      base.clock({ advanceMs: nonNegativeInt(10) }, undefined, { id: "Bad Id" }),
+    ).toThrow();
+    expect(() => stepId("Bad")).toThrow();
+
+    const built = base
+      .clock({ advanceMs: nonNegativeInt(5) }, undefined, { id: "tick", note: "advance clock" })
+      .cancel({ case: "$c1", reason: "done" })
+      .build();
+    expect(stepIndexById(built, "tick")).toBe(2);
+    expect(stepNoteOf(stepById(built, "tick"))).toBe("advance clock");
+    expect(sliceThroughStep(built, "tick")).toHaveLength(3);
+    expect(() => stepById(built, "missing-step")).toThrow(/missing-step/);
+
+    const withInserted = scenario({
+      id: scenarioId("t3/step-ids-inserted"),
+      title: "inserted",
+      spec: "./spec.json",
+    })
+      .clock({ advanceMs: nonNegativeInt(1) }, undefined, { id: "preamble" })
+      .open("$c1", { protocol: "conversation" }, undefined, { id: "start-c1" })
+      .bindSeat("$s1", { binding: "all", role: "user" })
+      .clock({ advanceMs: nonNegativeInt(5) }, undefined, { id: "tick" })
+      .build();
+    expect(stepById(withInserted, "tick").input).toEqual(stepById(built, "tick").input);
+
+    const dupRaw: ScenarioV1 = {
+      ...built,
+      steps: [stepById(built, "start-c1"), { ...stepById(built, "bind-s1"), note: "[start-c1]" }],
+    };
+    expect(() => validateScenarioAgainstPublishedSchema(dupRaw)).toThrow(
+      /duplicate step id "start-c1"/,
+    );
+
+    const scoped = base
+      .withScope("sub", { cases: { $c: "$c1" }, seats: { $u: "$s1" } }, (s) =>
+        s
+          .bindSeat("$local", { binding: "case", role: "chief-of-staff", case: "$c" })
+          .answer({ case: "$c", seat: "$local", payload: { _tag: "Note", understood: "ok" } }),
+      )
+      .build();
+    expect(stepById(scoped, "sub/bind-local").input).toMatchObject({
+      kind: "bind-seat",
+      case: "$c1",
+      as: "sub_local",
+    });
+    expect(stepById(scoped, "sub/answer-c-note").input).toMatchObject({
+      kind: "answer",
+      case: "$c1",
+      seat: "$sub_local",
+    });
   });
 
   it("refuses zero-step build, invalid clocks, widened embedded refs (F4/F5), duplicate aliases, and bad origins", () => {

@@ -29,8 +29,9 @@ import {
   OUTCOME_WORLD_CHECKS,
   OUTCOME_WORLD_SCHEMAS,
   SEEN_QUESTION,
-  compileFullOutcomeSchemas,
+  compileOutcomeSchemas,
   fullOutcomeProtocol,
+  type OutcomeConfigProjection,
 } from "./outcome-protocol.ts";
 import { compileReadingSchemas, proofProtocol, readingProtocol } from "./reading.ts";
 import { GUILD_ROLES } from "./roles.ts";
@@ -78,8 +79,7 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   const convFields = compileConversationFields({ refs });
   const triageFields = compileTriageFields(projection, { refs });
   const reading = compileReadingSchemas({ refs });
-  const outcome = compileFullOutcomeSchemas("outcome", projection, { refs });
-  const outcomeLight = compileFullOutcomeSchemas("outcome-light", projection, { refs });
+  const outcome = compileOutcomeSchemas(projection, { refs });
   const [first, ...rest] = Object.keys(projection.allowsFull);
   const talking = M.talkingAnswerSchema(
     first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
@@ -94,8 +94,6 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
     ...OUTCOME_WORLD_SCHEMAS,
     ...reading.schemas,
     ...outcome.schemas,
-    "outcome-light-open-data": outcomeLight.fields.openData,
-    "outcome-light-data": outcomeLight.fields.data,
   };
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
     schemas[k] = lowerEffectSchema(s, { refs });
@@ -103,23 +101,7 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   for (const msg of Object.values(GUILD_MESSAGES)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, convFields, triageFields, reading, outcome, outcomeLight };
-}
-
-export interface OutcomeConfigProjection {
-  readonly defaultMaxReopenRounds: PositiveInt;
-  readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
-  readonly defaultRequireDesignReview: boolean;
-  readonly requireDesignReview: Readonly<Record<string, boolean>>;
-  readonly seenBy: Readonly<Record<string, SeenPath>>;
-  readonly defaultArea: string;
-  readonly areaByProject: Readonly<Record<string, string>>;
-  readonly defaultRegressionClass: "accept-regression" | "decide-as-user";
-  readonly regressionClassByProject: Readonly<
-    Record<string, "accept-regression" | "decide-as-user">
-  >;
-  readonly allowsLight: Readonly<Record<string, boolean>>;
-  readonly allowsFull: Readonly<Record<string, boolean>>;
+  return { refs, schemas, convFields, triageFields, reading, outcome };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -217,7 +199,7 @@ export function guildInstallation(
   const caps: Record<string, RosterCap> = Object.fromEntries(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
-  const { refs, schemas, convFields, triageFields, reading, outcome, outcomeLight } =
+  const { refs, schemas, convFields, triageFields, reading, outcome } =
     compileGuildSchemas(projection);
   const spec = installJudgments(
     {
@@ -242,7 +224,7 @@ export function guildInstallation(
           defaultMaxExchanges,
           projectMaxExchanges,
           projection,
-          compiledFields: outcome.fields,
+          compiledFields: outcome.outcomeFields,
         }),
         "outcome-light": fullOutcomeProtocol({
           name: "outcome-light",
@@ -250,7 +232,7 @@ export function guildInstallation(
           defaultMaxExchanges,
           projectMaxExchanges,
           projection,
-          compiledFields: outcomeLight.fields,
+          compiledFields: outcome.lightFields,
         }),
         reading: readingProtocol(reading.readingFields),
         proof: proofProtocol(reading.proofFields),

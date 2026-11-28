@@ -2,8 +2,12 @@ import * as Schema from "effect/Schema";
 import { PersonText, RecordedDecisionSchema } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { compareBoolNeed } from "./compare.ts";
-import { compileProtocolFieldTable, type CompiledProtocolFields } from "./field-table.ts";
-import type { OutcomeConfigProjection } from "./guild.ts";
+import {
+  byFieldEngine,
+  compileProtocolFieldTable,
+  type CompiledProtocolFields,
+} from "./field-table.ts";
+import type { OutcomeConfigProjection } from "./outcome-protocol.ts";
 import { judgmentOpenDataMap } from "./judgment.ts";
 import type { LowerSchemaOptions } from "./lower-schema.ts";
 import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
@@ -27,18 +31,6 @@ export const TRIAGE_QUESTION: Question<TriageOutcome, string> = defineQuestion({
   requiresEvidence: false,
 });
 
-const byProject = <V extends string | boolean>(
-  schema: Schema.Top,
-  values: Readonly<Record<string, V>>,
-  def: V,
-) => ({
-  owner: "engine" as const,
-  schema,
-  byField: { field: "project", values },
-  default: def,
-  allowFromParentEffect: false as const,
-});
-
 export function compileTriageFields(
   proj: OutcomeConfigProjection,
   options?: LowerSchemaOptions,
@@ -55,9 +47,9 @@ export function compileTriageFields(
         default: [],
         allowFromParentEffect: true,
       },
-      area: byProject(NE, proj.areaByProject, proj.defaultArea),
-      allowsLight: byProject(Schema.Boolean, proj.allowsLight, false),
-      allowsFull: byProject(Schema.Boolean, proj.allowsFull, true),
+      area: byFieldEngine("project", NE, proj.areaByProject, proj.defaultArea),
+      allowsLight: byFieldEngine("project", Schema.Boolean, proj.allowsLight, false),
+      allowsFull: byFieldEngine("project", Schema.Boolean, proj.allowsFull, true),
     }),
     options,
   );

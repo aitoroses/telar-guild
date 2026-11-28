@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { GENERATED_SCENARIO_PACKS, findUnwiredScenarioPacks, storyId } from "../index.ts";
+import {
+  GENERATED_SCENARIO_PACKS,
+  findUnwiredScenarioPacks,
+  stepById,
+  stepIdOf,
+  storyId,
+} from "../index.ts";
 
 const SCENARIOS_LIB_DIR = path.resolve(import.meta.dirname, "../lib");
 
@@ -21,6 +27,15 @@ describe("GENERATED_SCENARIO_PACKS registry and unwired pack detection", () => {
         expect(fileNames.has(item.fileName), `duplicate fileName ${item.fileName}`).toBe(false);
         ids.add(item.scenario.id);
         fileNames.add(item.fileName);
+        const stepIds = new Set<string>();
+        for (const step of item.scenario.steps) {
+          const sid = stepIdOf(step);
+          expect(sid, `${item.scenario.id} step missing id`).toBeDefined();
+          if (sid !== undefined) {
+            expect(stepIds.has(sid), `${item.scenario.id} duplicate step id ${sid}`).toBe(false);
+            stepIds.add(sid);
+          }
+        }
       }
     }
   });
@@ -65,9 +80,12 @@ describe("Story 2 handover proof", () => {
       .map((i) => i.scenario)
       .filter((s) => s.stories?.includes(storyId("story-2")));
     const atMove = story2
-      .map((s) => s.steps.at(-1))
-      .filter((step) => step?.input["kind"] === "bind-seat" && step.input["as"] === "cos2");
-    expect(atMove.map((step) => step?.expect?.["seatDebts"])).toEqual([
+      .filter((s) => {
+        const last = s.steps.at(-1);
+        return last !== undefined && stepIdOf(last) === "bind-cos2";
+      })
+      .map((s) => stepById(s, "bind-cos2"));
+    expect(atMove.map((step) => step.expect?.["seatDebts"])).toEqual([
       { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
     ]);
   });

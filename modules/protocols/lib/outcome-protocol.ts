@@ -13,11 +13,11 @@ import * as B from "./builder.ts";
 import { guildClassName } from "./classes.ts";
 import { compareBoolNeed, compareStringNeed } from "./compare.ts";
 import {
+  byFieldEngine,
   compileProtocolFieldTable,
   type CompiledProtocolFields,
   type ProtocolFieldTable,
 } from "./field-table.ts";
-import type { OutcomeConfigProjection } from "./guild.ts";
 import { judgmentOpenDataMap } from "./judgment.ts";
 import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
 import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
@@ -113,7 +113,26 @@ const stp = (
     ...(bound !== undefined ? { bound } : {}),
   });
 
-function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTable {
+export interface OutcomeConfigProjection {
+  readonly defaultMaxReopenRounds: PositiveInt;
+  readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
+  readonly defaultRequireDesignReview: boolean;
+  readonly requireDesignReview: Readonly<Record<string, boolean>>;
+  readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
+  readonly defaultArea: string;
+  readonly areaByProject: Readonly<Record<string, string>>;
+  readonly defaultRegressionClass: "accept-regression" | "decide-as-user";
+  readonly regressionClassByProject: Readonly<
+    Record<string, "accept-regression" | "decide-as-user">
+  >;
+  readonly allowsLight: Readonly<Record<string, boolean>>;
+  readonly allowsFull: Readonly<Record<string, boolean>>;
+}
+
+function buildFullOutcomeFieldTable(
+  proj: OutcomeConfigProjection,
+  design: boolean,
+): ProtocolFieldTable {
   return Object.freeze({
     project: { owner: "caller", schema: NE },
     title: { owner: "caller", schema: NE },
@@ -125,42 +144,38 @@ function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFiel
       default: [],
       allowFromParentEffect: true,
     },
-    area: {
-      owner: "engine",
-      schema: NE,
-      byField: { field: "project", values: proj.areaByProject },
-      default: proj.defaultArea,
-      allowFromParentEffect: false,
-    },
-    requireDesignReview: {
-      owner: "engine",
-      schema: Schema.Boolean,
-      byField: { field: "project", values: proj.requireDesignReview },
-      default: proj.defaultRequireDesignReview,
-      allowFromParentEffect: false,
-    },
-    seenBy: {
-      owner: "engine",
-      schema: Schema.Literals(["check", "judgment", "none"]),
-      byField: { field: "project", values: proj.seenBy },
-      default: "none",
-      allowFromParentEffect: false,
-    },
-    regressionClass: {
-      owner: "engine",
-      schema: Schema.Literals(["accept-regression", "decide-as-user"]),
-      byField: { field: "project", values: proj.regressionClassByProject },
-      default: proj.defaultRegressionClass,
-      allowFromParentEffect: false,
-    },
+    area: byFieldEngine("project", NE, proj.areaByProject, proj.defaultArea),
+    ...(design
+      ? {
+          requireDesignReview: byFieldEngine(
+            "project",
+            Schema.Boolean,
+            proj.requireDesignReview,
+            proj.defaultRequireDesignReview,
+          ),
+        }
+      : {}),
+    seenBy: byFieldEngine(
+      "project",
+      Schema.Literals(["check", "judgment", "none"]),
+      proj.seenBy,
+      "none",
+    ),
+    regressionClass: byFieldEngine(
+      "project",
+      Schema.Literals(["accept-regression", "decide-as-user"]),
+      proj.regressionClassByProject,
+      proj.defaultRegressionClass,
+    ),
     sizeLimit: {
       owner: "engine",
       schema: ChangedLines,
       default: 1000,
       allowFromParentEffect: false,
     },
-    plan: optEngine(DesignPlanSchema),
-    estimatedLines: optEngine(ChangedLines),
+    ...(design
+      ? { plan: optEngine(DesignPlanSchema), estimatedLines: optEngine(ChangedLines) }
+      : {}),
     repo: optEngine(NE),
     head: optEngine(Head),
     changedLines: optEngine(ChangedLines),
@@ -174,22 +189,26 @@ function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFiel
   });
 }
 
-export interface CompiledFullOutcomeSchemas {
-  readonly fields: CompiledProtocolFields;
+export interface CompiledOutcomeSchemas {
+  readonly outcomeFields: CompiledProtocolFields;
+  readonly lightFields: CompiledProtocolFields;
   readonly schemas: Readonly<Record<string, TypeSchema>>;
 }
 
-export function compileFullOutcomeSchemas(
-  prefix: string,
+export function compileOutcomeSchemas(
   proj: OutcomeConfigProjection,
   options?: LowerSchemaOptions,
-): CompiledFullOutcomeSchemas {
-  const fields = compileProtocolFieldTable(buildFullOutcomeFieldTable(proj), options);
+): CompiledOutcomeSchemas {
+  const outcomeFields = compileProtocolFieldTable(buildFullOutcomeFieldTable(proj, true), options);
+  const lightFields = compileProtocolFieldTable(buildFullOutcomeFieldTable(proj, false), options);
   return {
-    fields,
+    outcomeFields,
+    lightFields,
     schemas: {
-      [`${prefix}-open-data`]: fields.openData,
-      [`${prefix}-data`]: fields.data,
+      "outcome-open-data": outcomeFields.openData,
+      "outcome-data": outcomeFields.data,
+      "outcome-light-open-data": lightFields.openData,
+      "outcome-light-data": lightFields.data,
       "outcome-design": lowerEffectSchema(OutcomeDesignSchema, options),
       "outcome-build-result": lowerEffectSchema(OutcomeBuildResultSchema, options),
       "outcome-lead-answer": lowerEffectSchema(LeadAnswerSchema, options),

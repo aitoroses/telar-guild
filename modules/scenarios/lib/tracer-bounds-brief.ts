@@ -3,8 +3,23 @@ import { scenario } from "./builder.ts";
 import { TRACER_SPEC_REL, TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-pack.ts";
 import { scenarioId } from "./types.ts";
 
+const convData = (title: string, doneWhen: string, area: string) => ({
+  protocol: "conversation",
+  data: { kind: "subject", title, doneWhen, area, notes: [] },
+});
+const boundErr = { ok: false, code: "BOUND_REACHED" } as const;
+const boundDebt = {
+  "chief-of-staff": { shape: "bound-resolution", reason: "bound-reached" },
+} as const;
+const holdTrail = {
+  scope: "step" as const,
+  contains: [{ kind: "bound-resolved", resolution: "hold" }],
+};
+
 export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
   const renderedValidBrief = AskBriefMessageKind.template.render({ brief: TRACER_VALID_BRIEF });
+  const betaAskOp = { _tag: "AcceptScope", project: "beta", scopeId: "v2" } as const;
+  const invalidShape = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } as const } };
 
   const boundsScenario = scenario({
     id: scenarioId("guild/per-scope-bounds-and-closing-limit"),
@@ -13,36 +28,9 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
     spec: TRACER_SPEC_REL,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .open("$a1", {
-      protocol: "conversation",
-      data: {
-        kind: "subject",
-        title: "Alpha closing limit",
-        doneWhen: "Closes via Hold",
-        area: "alpha",
-        notes: [],
-      },
-    })
-    .open("$a2", {
-      protocol: "conversation",
-      data: {
-        kind: "subject",
-        title: "Alpha talking limit",
-        doneWhen: "Closes via Hold",
-        area: "alpha",
-        notes: [],
-      },
-    })
-    .open("$b1", {
-      protocol: "conversation",
-      data: {
-        kind: "subject",
-        title: "Beta high limit",
-        doneWhen: "Passes 3 exchanges",
-        area: "beta",
-        notes: [],
-      },
-    })
+    .open("$a1", convData("Alpha closing limit", "Closes via Hold", "alpha"))
+    .open("$a2", convData("Alpha talking limit", "Closes via Hold", "alpha"))
+    .open("$b1", convData("Beta high limit", "Passes 3 exchanges", "beta"))
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
@@ -88,14 +76,7 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "Reopen", reason: "Attempt reopen past limit" },
       },
-      {
-        expect: {
-          result: { ok: false, code: "BOUND_REACHED" },
-          debts: {
-            $a1: { "chief-of-staff": { shape: "bound-resolution", reason: "bound-reached" } },
-          },
-        },
-      },
+      { expect: { result: boundErr, debts: { $a1: boundDebt } } },
     )
     .answer(
       {
@@ -103,12 +84,7 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "Hold", rationale: "Wait for child outcome to close" },
       },
-      {
-        expect: {
-          states: { $a1: "closing" },
-          trail: { scope: "step", contains: [{ kind: "bound-resolved", resolution: "hold" }] },
-        },
-      },
+      { expect: { states: { $a1: "closing" }, trail: holdTrail } },
     )
     .answer(
       {
@@ -150,22 +126,11 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "Note", understood: "Exchange 3 exceeds alpha=2" },
       },
-      {
-        expect: {
-          result: { ok: false, code: "BOUND_REACHED" },
-          debts: {
-            $a2: { "chief-of-staff": { shape: "bound-resolution", reason: "bound-reached" } },
-          },
-        },
-      },
+      { expect: { result: boundErr, debts: { $a2: boundDebt } } },
     )
     .answer(
       { case: "$a2", seat: "$cos", payload: { _tag: "Hold", rationale: "Close without abort" } },
-      {
-        expect: {
-          trail: { scope: "step", contains: [{ kind: "bound-resolved", resolution: "hold" }] },
-        },
-      },
+      { expect: { trail: holdTrail } },
     )
     .answer(
       { case: "$a2", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Done at limit" } },
@@ -206,50 +171,29 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
     spec: TRACER_SPEC_REL,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .open("$c1", {
-      protocol: "conversation",
-      data: {
-        kind: "subject",
-        title: "Brief parity",
-        doneWhen: "Valid brief emitted",
-        area: "beta",
-        notes: [],
-      },
-    })
+    .open("$c1", convData("Brief parity", "Valid brief emitted", "beta"))
     .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
     .answer(
       {
         case: "$c1",
         seat: "$cos",
-        payload: {
-          _tag: "AskNonReserved",
-          brief: badOptionBrief,
-          operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2" },
-        },
+        payload: { _tag: "AskNonReserved", brief: badOptionBrief, operation: betaAskOp },
       },
-      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+      invalidShape,
     )
     .answer(
       {
         case: "$c1",
         seat: "$cos",
-        payload: {
-          _tag: "AskNonReserved",
-          brief: dupOptionBrief,
-          operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2" },
-        },
+        payload: { _tag: "AskNonReserved", brief: dupOptionBrief, operation: betaAskOp },
       },
-      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+      invalidShape,
     )
     .answer(
       {
         case: "$c1",
         seat: "$cos",
-        payload: {
-          _tag: "AskNonReserved",
-          brief: TRACER_VALID_BRIEF,
-          operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2" },
-        },
+        payload: { _tag: "AskNonReserved", brief: TRACER_VALID_BRIEF, operation: betaAskOp },
       },
       {
         expect: {

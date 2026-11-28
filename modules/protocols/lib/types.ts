@@ -27,6 +27,8 @@ export const StateName: BStr<"StateName"> = IdentifierString.pipe(br("StateName"
 export type StateName = typeof StateName.Type;
 export const StepName: BStr<"StepName"> = IdentifierString.pipe(br("StepName"));
 export type StepName = typeof StepName.Type;
+export const BoundName: BStr<"BoundName"> = IdentifierString.pipe(br("BoundName"));
+export type BoundName = typeof BoundName.Type;
 export const RoleName: BStr<"RoleName"> = IdentifierString.pipe(br("RoleName"));
 export type RoleName = typeof RoleName.Type;
 export const ClassName: BStr<"ClassName"> = IdentifierString.pipe(br("ClassName"));
@@ -196,13 +198,15 @@ export type BoundDecl = {
   readonly byField?: BoundByFieldDecl;
   readonly onLimit: RoleName;
 };
+export type BoundRef = { readonly ref: BoundName };
+export type StepBoundDecl = BoundDecl | BoundRef;
 export type StepDecl = {
   readonly name: StepName;
   readonly from: StateName;
   readonly to: StateName;
   readonly needs: readonly NeedDecl[];
   readonly then: readonly EffectDecl[];
-  readonly bound?: BoundDecl;
+  readonly bound?: StepBoundDecl;
   readonly optional?: boolean;
 };
 export type EngineManagedFieldPolicy = {
@@ -219,6 +223,7 @@ export type ProtocolDecl = {
   readonly predecessorField?: string;
   readonly roleViews?: Rec<ViewPolicyDecl>;
   readonly children: readonly ProtocolName[];
+  readonly bounds?: Rec<BoundDecl>;
   readonly steps: NonEmpty<StepDecl>;
 };
 export type EffortLevel = "low" | "medium" | "high";

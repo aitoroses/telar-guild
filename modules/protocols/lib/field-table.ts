@@ -1,0 +1,61 @@
+import type * as Schema from "effect/Schema";
+import { structSchema } from "./builder.ts";
+import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
+import type { EngineManagedFieldPolicy, JsonValue, StructFieldDecl, TypeSchema } from "./types.ts";
+
+export type CallerFieldSpec = {
+  readonly owner: "caller";
+  readonly schema: Schema.Top;
+  readonly optional?: true;
+};
+
+export type EngineFieldSpec = {
+  readonly owner: "engine";
+  readonly schema: Schema.Top;
+  readonly optional?: true;
+  readonly default?: JsonValue;
+  readonly allowFromParentEffect: boolean;
+};
+
+export type ProtocolFieldSpec = CallerFieldSpec | EngineFieldSpec;
+export type ProtocolFieldTable = Readonly<Record<string, ProtocolFieldSpec>>;
+
+export interface CompiledProtocolFields {
+  readonly openData: TypeSchema;
+  readonly data: TypeSchema;
+  readonly engineManagedFields: Readonly<Record<string, EngineManagedFieldPolicy>>;
+}
+
+export function compileProtocolFieldTable(
+  table: ProtocolFieldTable,
+  options?: LowerSchemaOptions,
+): CompiledProtocolFields {
+  const openFields: Record<string, StructFieldDecl> = {};
+  const dataFields: Record<string, StructFieldDecl> = {};
+  const engineManagedFields: Record<string, EngineManagedFieldPolicy> = {};
+
+  for (const [name, spec] of Object.entries(table)) {
+    const refName = options?.refs?.get(spec.schema);
+    const lowered: TypeSchema =
+      refName !== undefined
+        ? { kind: "ref", schema: refName }
+        : lowerEffectSchema(spec.schema, options);
+    const decl: StructFieldDecl =
+      spec.optional === true ? { schema: lowered, optional: true } : { schema: lowered };
+    dataFields[name] = decl;
+    if (spec.owner === "caller") {
+      openFields[name] = decl;
+    } else {
+      engineManagedFields[name] = {
+        ...(spec.default !== undefined ? { default: spec.default } : {}),
+        allowFromParentEffect: spec.allowFromParentEffect,
+      };
+    }
+  }
+
+  return Object.freeze({
+    openData: structSchema(openFields),
+    data: structSchema(dataFields),
+    engineManagedFields,
+  });
+}

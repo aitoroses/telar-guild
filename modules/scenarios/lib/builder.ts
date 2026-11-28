@@ -11,8 +11,50 @@ import {
   type SchemaValidationIssue,
   type TelarSpecV1,
 } from "../../protocols/index.ts";
-import { NonNegativeInt, StoryId } from "./types.ts";
+import { NonNegativeInt, StoryId, stepId } from "./types.ts";
 import type * as T from "./types.ts";
+
+const STEP_NOTE_RE = /^\[([a-z0-9][a-z0-9/_.-]*)\](?: ([\s\S]*))?$/;
+const SCOPE_PREFIX_RE = /^[a-z0-9][a-z0-9_-]*$/;
+
+export function stepIdOf(step: Pick<T.ScenarioStepV1, "note">): T.StepId | undefined {
+  if (typeof step.note !== "string") return undefined;
+  const match = STEP_NOTE_RE.exec(step.note);
+  return match?.[1] !== undefined ? stepId(match[1]) : undefined;
+}
+
+export function stepNoteOf(step: Pick<T.ScenarioStepV1, "note">): string | undefined {
+  if (typeof step.note !== "string") return undefined;
+  const match = STEP_NOTE_RE.exec(step.note);
+  return match ? match[2] : step.note;
+}
+
+export function stepIndexById(sc: Pick<T.ScenarioV1, "steps">, id: string): number {
+  const target = stepId(id);
+  const idx = sc.steps.findIndex((s) => stepIdOf(s) === target);
+  if (idx < 0) throw new Error(`Scenario has no step with id "${target}"`);
+  return idx;
+}
+
+export function stepById<S extends Pick<T.ScenarioStepV1, "note">>(
+  sc: { readonly steps: readonly S[] },
+  id: string,
+): S {
+  const target = stepId(id);
+  const found = sc.steps.find((s) => stepIdOf(s) === target);
+  if (found === undefined) throw new Error(`Scenario has no step with id "${target}"`);
+  return found;
+}
+
+export function sliceThroughStep(
+  sc: T.ScenarioV1,
+  id: string,
+): readonly [T.ScenarioStepV1, ...T.ScenarioStepV1[]] {
+  const idx = stepIndexById(sc, id);
+  const [first, ...rest] = sc.steps.slice(0, idx + 1);
+  if (first === undefined) throw new Error(`Scenario has no step with id "${id}"`);
+  return [first, ...rest];
+}
 
 const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
 
@@ -163,12 +205,27 @@ function validateScenarioAliases(raw: unknown): void {
   if (out.length > 0) throw new SchemaValidationError(out);
 }
 
+function validateScenarioStepIds(raw: unknown): void {
+  if (!isRec(raw) || !Array.isArray(raw["steps"])) return;
+  const seen = new Set<string>();
+  const out: SchemaValidationIssue[] = [];
+  raw["steps"].forEach((step: unknown, i) => {
+    if (!isRec(step) || typeof step["note"] !== "string") return;
+    const id = stepIdOf({ note: step["note"] });
+    if (id === undefined) return;
+    if (seen.has(id)) out.push({ path: `steps[${i}].note`, message: `duplicate step id "${id}"` });
+    else seen.add(id);
+  });
+  if (out.length > 0) throw new SchemaValidationError(out);
+}
+
 export function validateScenarioAgainstPublishedSchema(
   scenarioValue: unknown,
   options?: ResolveTelarOptions,
 ): void {
   validateAgainstPublishedSchema("telar.scenario.v1.schema.json", scenarioValue, options);
   validateScenarioAliases(scenarioValue);
+  validateScenarioStepIds(scenarioValue);
 }
 
 const checkCfg = (cfg: T.ScenarioConfigInput): T.ScenarioConfigInput => {
@@ -249,13 +306,155 @@ const openInput = <C extends StrRec>(i: T.OpenInput<C, string>, a?: string): Rec
     as: a ? declAlias(a) : undefined,
   });
 
+const slug = (v: unknown): string =>
+  (typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : "")
+    .replace(/^\$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9/_.-]+/g, "-")
+    .replace(/^[^a-z0-9]+|[-_/.]+$/g, "") || "step";
+
+function defaultStepIdBase(input: Rec): string {
+  const kind = input["kind"];
+  if (kind === "open") {
+    return typeof input["as"] === "string"
+      ? `open-${slug(input["as"])}`
+      : `open-${slug(input["protocol"])}`;
+  }
+  if (kind === "bind-seat") return `bind-${slug(input["as"])}`;
+  if (kind === "close-seat") return `close-seat-${slug(input["seat"])}`;
+  if (kind === "role-availability") {
+    return `role-${slug(input["role"])}-${input["available"] === true ? "available" : "away"}`;
+  }
+  if (kind === "answer") {
+    const c = slug(input["case"]);
+    const p = isRec(input["payload"]) ? input["payload"] : undefined;
+    if (p && typeof p["_tag"] === "string") return `answer-${c}-${slug(p["_tag"])}`;
+    if (p && typeof p["option"] === "string") return `answer-${c}-${slug(p["option"])}`;
+    if (p && typeof p["head"] === "string") return `answer-${c}-result-${slug(p["head"])}`;
+    if (p && p["estimatedLines"] !== undefined) return `answer-${c}-design`;
+    if (p && p["scenarios"] !== undefined) return `answer-${c}-proof`;
+    return `answer-${c}-${slug(input["seat"])}`;
+  }
+  if (kind === "message") return `message-${slug(input["case"])}-${slug(input["messageKind"])}`;
+  if (kind === "cancel") return `cancel-${slug(input["case"])}`;
+  if (kind === "world-event") {
+    const ev = isRec(input["event"]) ? input["event"] : undefined;
+    if (ev?.["kind"] === "check") {
+      const args = isRec(ev["args"]) ? ev["args"] : undefined;
+      const head = args && typeof args["head"] === "string" ? `-${slug(args["head"])}` : "";
+      return `check-${slug(ev["check"])}${head}-${ev["ok"] === true ? "ok" : "fail"}`;
+    }
+    if (ev?.["kind"] === "source") return `source-${slug(ev["source"])}-${slug(ev["name"])}`;
+    return "world-event";
+  }
+  if (kind === "clock") {
+    return input["advanceMs"] !== undefined
+      ? `clock-advance-${slug(input["advanceMs"])}`
+      : "clock-at";
+  }
+  return `ext-${slug(kind)}`;
+}
+
+const formatStepNote = (id: T.StepId, note?: string): string =>
+  note !== undefined && note.length > 0 ? `[${id}] ${note}` : `[${id}]`;
+
+const parseMeta = (
+  meta: T.StepMeta | undefined,
+): { readonly id?: string; readonly note?: string } =>
+  typeof meta === "string" ? { note: meta } : (meta ?? {});
+
+function allocateStepId(
+  prev: ReadonlySet<string>,
+  input: Rec,
+  explicitId?: string,
+): { readonly id: T.StepId; readonly next: ReadonlySet<string> } {
+  const next = new Set(prev);
+  if (explicitId !== undefined) {
+    const id = stepId(explicitId);
+    if (next.has(id)) throw new Error(`Duplicate scenario step id "${id}"`);
+    next.add(id);
+    return { id, next };
+  }
+  const base = stepId(defaultStepIdBase(input));
+  let candidate: T.StepId = base;
+  let n = 2;
+  while (next.has(candidate)) {
+    candidate = stepId(`${base}-${n}`);
+    n += 1;
+  }
+  next.add(candidate);
+  return { id: candidate, next };
+}
+
+function rewriteEmbedded(val: unknown, map: ReadonlyMap<string, string>): unknown {
+  if (typeof val === "string") {
+    if (val.startsWith("$")) {
+      const mapped = map.get(val.slice(1));
+      if (mapped !== undefined) return `$${mapped}`;
+    }
+    return val;
+  }
+  if (Array.isArray(val)) return val.map((el) => rewriteEmbedded(el, map));
+  if (!isRec(val)) return val;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(val)) {
+    if (k === "$absent" || k === "$contains") {
+      out[k] = v;
+    } else {
+      const nk = k.startsWith("$") ? `$${map.get(k.slice(1)) ?? k.slice(1)}` : k;
+      out[nk] = rewriteEmbedded(v, map);
+    }
+  }
+  return out;
+}
+
+function rewriteScopedStep(
+  step: T.ScenarioStepV1,
+  prefix: string,
+  aliasMap: ReadonlyMap<string, string>,
+): { readonly step: T.ScenarioStepV1; readonly id: T.StepId } {
+  const rawId = stepIdOf(step);
+  if (rawId === undefined) throw new Error("Scoped step is missing a step id");
+  const prefixedId = stepId(`${prefix}/${rawId}`);
+  const humanNote = stepNoteOf(step);
+  const rawInput = rewriteEmbedded(step.input, aliasMap);
+  const input: Rec = isRec(rawInput)
+    ? {
+        ...rawInput,
+        ...(typeof rawInput["as"] === "string"
+          ? { as: aliasMap.get(rawInput["as"]) ?? rawInput["as"] }
+          : {}),
+      }
+    : step.input;
+  const bind: Readonly<Record<string, Rec>> | undefined = step.bind
+    ? Object.fromEntries(
+        Object.entries(step.bind).map(([k, v]) => {
+          const rewritten = rewriteEmbedded(v, aliasMap);
+          return [aliasMap.get(k) ?? k, isRec(rewritten) ? rewritten : v];
+        }),
+      )
+    : undefined;
+  const rewrittenExpect = step.expect ? rewriteEmbedded(step.expect, aliasMap) : undefined;
+  const expect = isRec(rewrittenExpect) ? rewrittenExpect : undefined;
+  return {
+    id: prefixedId,
+    step: {
+      note: formatStepNote(prefixedId, humanNote),
+      input,
+      ...(bind !== undefined ? { bind } : {}),
+      ...(expect !== undefined ? { expect } : {}),
+    },
+  };
+}
+
 const mkStep = (
   input: Rec,
   expect: Rec | undefined,
+  id: T.StepId,
   note: string | undefined,
   bind?: Readonly<Record<string, Rec>>,
 ): T.ScenarioStepV1 => ({
-  ...(note !== undefined ? { note } : {}),
+  note: formatStepNote(id, note),
   input,
   ...(bind !== undefined ? { bind } : {}),
   ...(expect !== undefined ? { expect } : {}),
@@ -269,8 +468,11 @@ type BuilderState = {
   readonly config?: T.ScenarioConfigInput;
   readonly world?: T.WorldConfig;
   readonly aliases: ReadonlySet<string>;
+  readonly stepIds: ReadonlySet<string>;
   readonly steps: readonly T.ScenarioStepV1[];
 };
+
+const builderStates = new WeakMap<object, BuilderState>();
 
 function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig extends boolean>(
   state: BuilderState,
@@ -282,11 +484,23 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
     ? T.ScenarioBuilder<NC, NS>
     : T.StoryScenarioBuilder<NC, NS>;
   const push = <NC extends StrRec = C, NS extends StrRec = S>(
-    step: T.ScenarioStepV1,
+    input: Rec,
+    expect: Rec | undefined,
+    meta: T.StepMeta | undefined,
     aliases = state.aliases,
-  ): Out<NC, NS> => wrap<NC, NS>({ ...state, aliases, steps: [...state.steps, step] });
-  const emit = (input: Rec, ex: T.StepExpect<C, S> | undefined, note: string | undefined) =>
-    push(mkStep(input, normExpect(ex), note));
+    bind?: Readonly<Record<string, Rec>>,
+  ): Out<NC, NS> => {
+    const parsed = parseMeta(meta);
+    const { id, next: stepIds } = allocateStepId(state.stepIds, input, parsed.id);
+    return wrap<NC, NS>({
+      ...state,
+      aliases,
+      stepIds,
+      steps: [...state.steps, mkStep(input, expect, id, parsed.note, bind)],
+    });
+  };
+  const emit = (input: Rec, ex: T.StepExpect<C, S> | undefined, meta: T.StepMeta | undefined) =>
+    push(input, normExpect(ex), meta);
 
   type BC<B extends T.StepBindMap<C>> = C & T.BoundCasesFrom<B>;
   type BS<B extends T.StepBindMap<C>> = S & T.BoundSeatsFrom<B>;
@@ -294,6 +508,7 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
   function answerImpl<const E extends T.StepExpect<C, S> = T.StepExpect<C, S>>(
     input: T.AnswerInput<C, S>,
     options: {
+      readonly id?: string;
       readonly note?: string;
       readonly bind?: never;
       readonly expect?: T.ExactStepExpect<C, S, E>;
@@ -305,6 +520,7 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
   >(
     input: T.AnswerInput<C, S>,
     options: {
+      readonly id?: string;
       readonly note?: string;
       readonly bind: T.LiteralBindMap<C, B, S>;
       readonly expect?: T.ExactStepExpect<BC<B>, BS<B>, E>;
@@ -313,6 +529,7 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
   function answerImpl(
     input: T.AnswerInput<C, S>,
     options?: {
+      readonly id?: string;
       readonly note?: string;
       readonly bind?: T.StepBindMap<C>;
       readonly expect?: T.StepExpect<StrRec, StrRec>;
@@ -322,46 +539,110 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
       ? addAliases(state.aliases, Object.keys(options.bind))
       : state.aliases;
     return push<StrRec, StrRec>(
-      mkStep(
-        { kind: "answer", ...input, case: refAlias(input.case), seat: refAlias(input.seat) },
-        normExpect(options?.expect),
-        options?.note,
-        options?.bind ? normBind(options.bind) : undefined,
-      ),
+      { kind: "answer", ...input, case: refAlias(input.case), seat: refAlias(input.seat) },
+      normExpect(options?.expect),
+      {
+        ...(options?.id !== undefined ? { id: options.id } : {}),
+        ...(options?.note !== undefined ? { note: options.note } : {}),
+      },
       next,
+      options?.bind ? normBind(options.bind) : undefined,
     );
+  }
+
+  function withScopeImpl<
+    const CM extends Readonly<Record<string, keyof C & string>>,
+    const SM extends Readonly<Record<string, keyof S & string>>,
+    NC extends StrRec,
+    NS extends StrRec,
+  >(
+    prefix: string,
+    map: { readonly cases: CM; readonly seats: SM },
+    fn: (sub: Out<T.ScopeAliasMap<C, CM>, T.ScopeAliasMap<S, SM>>) => Out<NC, NS>,
+  ): Out<C, S> {
+    if (!SCOPE_PREFIX_RE.test(prefix)) {
+      throw new Error(`Invalid scope prefix ${JSON.stringify(prefix)}`);
+    }
+    const aliasMap = new Map<string, string>();
+    const localInit = new Set<string>();
+    for (const [localAlias, outerAlias] of [
+      ...Object.entries(map.cases),
+      ...Object.entries(map.seats),
+    ]) {
+      const localName = declAlias(localAlias);
+      const outerName = declAlias(outerAlias);
+      if (!state.aliases.has(outerName)) {
+        throw new Error(`Unbound outer alias $${outerName} in withScope("${prefix}")`);
+      }
+      if (localInit.has(localName)) {
+        throw new Error(`Duplicate local alias $${localName} in withScope("${prefix}")`);
+      }
+      localInit.add(localName);
+      aliasMap.set(localName, outerName);
+    }
+    const sub = wrap<T.ScopeAliasMap<C, CM>, T.ScopeAliasMap<S, SM>>({
+      ...state,
+      aliases: localInit,
+      stepIds: new Set<string>(),
+      steps: [],
+    });
+    const result = fn(sub);
+    const inner = builderStates.get(result);
+    if (inner === undefined) {
+      throw new Error("withScope callback must return a builder derived from its argument");
+    }
+    const nextAliases = new Set(state.aliases);
+    for (const localName of inner.aliases) {
+      if (localInit.has(localName)) continue;
+      const wireName = `${prefix}_${localName}`;
+      if (nextAliases.has(wireName)) throw new Error(`Duplicate scenario alias $${wireName}`);
+      nextAliases.add(wireName);
+      aliasMap.set(localName, wireName);
+    }
+    const nextStepIds = new Set(state.stepIds);
+    const appended: T.ScenarioStepV1[] = [];
+    for (const step of inner.steps) {
+      const { step: rewritten, id } = rewriteScopedStep(step, prefix, aliasMap);
+      if (nextStepIds.has(id)) throw new Error(`Duplicate scenario step id "${id}"`);
+      nextStepIds.add(id);
+      appended.push(rewritten);
+    }
+    return wrap<C, S>({
+      ...state,
+      aliases: nextAliases,
+      stepIds: nextStepIds,
+      steps: [...state.steps, ...appended],
+    });
   }
 
   return {
     world: (world) => wrap<C, S>({ ...state, world }),
-    open: (a, i, ex, note) =>
-      push(mkStep(openInput(i, a), normExpect(ex), note), addAliases(state.aliases, [a])),
-    openUnbound: (i, ex, note) => emit(openInput(i), ex, note),
-    bindSeat: (a, i, ex, note) =>
+    open: (a, i, ex, meta) =>
+      push(openInput(i, a), normExpect(ex), meta, addAliases(state.aliases, [a])),
+    openUnbound: (i, ex, meta) => emit(openInput(i), ex, meta),
+    bindSeat: (a, i, ex, meta) =>
       push(
-        mkStep(
-          i.binding === "case"
-            ? { kind: "bind-seat", ...i, case: refAlias(i.case), as: declAlias(a) }
-            : { kind: "bind-seat", ...i, as: declAlias(a) },
-          normExpect(ex),
-          note,
-        ),
+        i.binding === "case"
+          ? { kind: "bind-seat", ...i, case: refAlias(i.case), as: declAlias(a) }
+          : { kind: "bind-seat", ...i, as: declAlias(a) },
+        normExpect(ex),
+        meta,
         addAliases(state.aliases, [a]),
       ),
-    closeSeat: (seat, ex, note) => emit({ kind: "close-seat", seat: refAlias(seat) }, ex, note),
-    roleAvailability: (i, ex, note) => emit({ kind: "role-availability", ...i }, ex, note),
+    closeSeat: (seat, ex, meta) => emit({ kind: "close-seat", seat: refAlias(seat) }, ex, meta),
+    roleAvailability: (i, ex, meta) => emit({ kind: "role-availability", ...i }, ex, meta),
     answer: answerImpl,
-    message: (i, ex, note) =>
-      emit({ kind: "message", ...i, case: refAlias(i.case), seat: refAlias(i.seat) }, ex, note),
-    cancel: (i, ex, note) =>
-      emit({ kind: "cancel", case: refAlias(i.case), reason: i.reason }, ex, note),
-    worldEvent: (event, ex, note) => emit({ kind: "world-event", event }, ex, note),
-    clock: (i, ex, note) => {
+    message: (i, ex, meta) =>
+      emit({ kind: "message", ...i, case: refAlias(i.case), seat: refAlias(i.seat) }, ex, meta),
+    cancel: (i, ex, meta) =>
+      emit({ kind: "cancel", case: refAlias(i.case), reason: i.reason }, ex, meta),
+    worldEvent: (event, ex, meta) => emit({ kind: "world-event", event }, ex, meta),
+    clock: (i, ex, meta) => {
       const hasAt = "at" in i && i.at !== undefined;
       if (hasAt === ("advanceMs" in i && i.advanceMs !== undefined)) {
         throw new Error("ClockInput requires exactly one of at or advanceMs");
       }
-      if (!hasAt) return emit({ kind: "clock", advanceMs: decNonNeg(i.advanceMs) }, ex, note);
+      if (!hasAt) return emit({ kind: "clock", advanceMs: decNonNeg(i.advanceMs) }, ex, meta);
       if (typeof i.at !== "string" || !isIsoUtcTimestamp(i.at)) {
         throw new SchemaValidationError([
           {
@@ -370,9 +651,10 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
           },
         ]);
       }
-      return emit({ kind: "clock", at: i.at }, ex, note);
+      return emit({ kind: "clock", at: i.at }, ex, meta);
     },
-    extension: (i, ex, note) => emit(i, ex, note),
+    extension: (i, ex, meta) => emit(i, ex, meta),
+    withScope: withScopeImpl,
     build(): T.ScenarioV1 {
       const [first, ...rest] = state.steps;
       if (first === undefined)
@@ -396,16 +678,20 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
 function createBuilder<C extends StrRec, S extends StrRec>(
   state: BuilderState,
 ): T.ScenarioBuilder<C, S> {
-  return {
+  const b: T.ScenarioBuilder<C, S> = {
     ...createCoreBuilder<C, S, true>(state, createBuilder),
     config: (config) => createBuilder<C, S>({ ...state, config: checkCfg(config) }),
   };
+  builderStates.set(b, state);
+  return b;
 }
 
 function createStoryBuilder<C extends StrRec, S extends StrRec>(
   state: BuilderState,
 ): T.StoryScenarioBuilder<C, S> {
-  return createCoreBuilder<C, S, false>(state, createStoryBuilder);
+  const b = createCoreBuilder<C, S, false>(state, createStoryBuilder);
+  builderStates.set(b, state);
+  return b;
 }
 
 export function scenario(init: {
@@ -417,7 +703,12 @@ export function scenario(init: {
   if ("stories" in init && init.stories !== undefined) {
     throw new Error("Engine-fixture scenario() forbids stories");
   }
-  return createBuilder({ ...init, aliases: new Set<string>(), steps: [] });
+  return createBuilder({
+    ...init,
+    aliases: new Set<string>(),
+    stepIds: new Set<string>(),
+    steps: [],
+  });
 }
 
 export function storyScenario(init: {
@@ -436,6 +727,7 @@ export function storyScenario(init: {
     title: init.title,
     stories: decStories(init.stories),
     aliases: new Set<string>(),
+    stepIds: new Set<string>(),
     steps: [],
   };
   if (origin.kind === "plugin-config") {

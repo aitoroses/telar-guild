@@ -22,6 +22,7 @@ import {
   refusalPreservesState,
   scenario,
   scenarioId,
+  stepById,
   storyId,
   storyScenario,
   validateScenarioAgainstPublishedSchema,
@@ -262,7 +263,7 @@ describe("template, generator, and configScenarioPack invariants", () => {
         { check: "release.health-ok", args: { version: "1.0.0" }, nextState: "released" },
       ],
     });
-    expect(happy.steps.at(-1)?.expect).toMatchObject({
+    expect(stepById(happy, "check-release.health-ok-ok").expect).toMatchObject({
       states: { $c1: "released" },
       phases: { $c1: "closed" },
     });

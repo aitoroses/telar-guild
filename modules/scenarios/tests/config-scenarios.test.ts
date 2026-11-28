@@ -15,6 +15,7 @@ import {
   configScenarioPack,
   invokeTelar,
   resolvePinnedTelarBin,
+  stepById,
   validateScenarioAgainstPublishedSchema,
 } from "../index.ts";
 
@@ -107,6 +108,7 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
       "01-multi-repo-project.scenario.json",
     );
     const StepSchema = Schema.Struct({
+      note: Schema.String,
       expect: Schema.Struct({
         extensions: Schema.Struct({
           "guild.resolved-repo": Schema.Struct({ recipes: RepoRecipesSchema }),
@@ -121,12 +123,16 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
           }),
         ),
       }),
-      steps: Schema.Tuple([StepSchema, StepSchema]),
+      steps: Schema.NonEmptyArray(StepSchema),
     });
     const rawDoc: unknown = JSON.parse(readFileSync(scenarioPath, "utf8"));
     const decoded = Schema.decodeUnknownSync(Scenario48Schema)(rawDoc);
-    const apiRecipes = decoded.steps[0].expect.extensions["guild.resolved-repo"].recipes;
-    const libRecipes = decoded.steps[1].expect.extensions["guild.resolved-repo"].recipes;
+    const apiRecipes = stepById(decoded, "resolve-api-service").expect.extensions[
+      "guild.resolved-repo"
+    ].recipes;
+    const libRecipes = stepById(decoded, "resolve-shared-lib").expect.extensions[
+      "guild.resolved-repo"
+    ].recipes;
     expect(apiRecipes).not.toEqual(libRecipes);
 
     const dir = mkdtempSync(path.join(tmpdir(), "telar-f6-probe-"));

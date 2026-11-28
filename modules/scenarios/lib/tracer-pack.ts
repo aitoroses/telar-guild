@@ -9,7 +9,7 @@ import {
   type ProjectDraft,
 } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
-import { storyScenario } from "./builder.ts";
+import { sliceThroughStep, storyScenario } from "./builder.ts";
 import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
 import {
   CLARITY_CLEAR_ANSWER,
@@ -305,14 +305,11 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $c1: "closed" }, phases: { $c1: "closed" } } },
     )
     .build();
-  const moved = story2.steps.findIndex((s) => s.input["as"] === "cos2");
-  const [m0, ...mRest] = story2.steps.slice(0, moved + 1);
-  if (moved < 0 || m0 === undefined) throw new Error("story 2 has no bind-seat $cos2");
   const story2Move = {
     ...story2,
     id: scenarioId("guild/story-2-debt-moves-on-handover"),
     title: "Story 2: the open debt moves to the fresh seat, live and on replay",
-    steps: [m0, ...mRest] as const,
+    steps: sliceThroughStep(story2, "bind-cos2"),
   };
 
   return [

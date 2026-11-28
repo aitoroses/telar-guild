@@ -64,6 +64,7 @@
   },
   "steps": [
     {
+      "note": "[resolve-api-service]",
       "input": {
         "kind": "guild.config-check",
         "resolveFor": { "projectId": "web-platform", "repoId": "api-service" }
@@ -92,6 +93,7 @@
       }
     },
     {
+      "note": "[resolve-shared-lib]",
       "input": {
         "kind": "guild.config-check",
         "resolveFor": { "projectId": "web-platform", "repoId": "shared-lib" }

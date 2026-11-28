@@ -3,6 +3,7 @@ import type { AdmittedGuildConfig, GuildConfigInput } from "../../config/index.t
 import type { JudgmentProtocol, TelarSpecV1 } from "../../protocols/index.ts";
 
 const SCENARIO_ID_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
+const STEP_ID_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
 const STORY_ID_RE = /^story-(?:[1-9]|[1-5][0-9]|6[0-4])$/;
 type Rec<V = unknown> = Readonly<Record<string, V>>;
 type StrRec = Record<string, string>;
@@ -16,6 +17,8 @@ type BStr<B extends string> = Schema.brand<Schema.String, B>;
 
 export const ScenarioId: BStr<"ScenarioId"> = S.pipe(chk(pat(SCENARIO_ID_RE)), br("ScenarioId"));
 export type ScenarioId = typeof ScenarioId.Type;
+export const StepId: BStr<"StepId"> = S.pipe(chk(pat(STEP_ID_RE)), br("StepId"));
+export type StepId = typeof StepId.Type;
 export const StoryId: BStr<"StoryId"> = S.pipe(chk(pat(STORY_ID_RE)), br("StoryId"));
 export type StoryId = typeof StoryId.Type;
 export const NonNegativeInt: Schema.brand<typeof Schema.Int, "NonNegativeInt"> = Schema.Int.pipe(
@@ -27,6 +30,7 @@ export type NonNegativeInt = typeof NonNegativeInt.Type;
 
 const dec = Schema.decodeUnknownSync;
 export const scenarioId: (v: string) => ScenarioId = dec(ScenarioId);
+export const stepId: (v: string) => StepId = dec(StepId);
 export const storyId: (v: string) => StoryId = dec(StoryId);
 export const nonNegativeInt: (v: number) => NonNegativeInt = dec(NonNegativeInt);
 
@@ -318,6 +322,15 @@ export type AnswerInput<C extends StrRec, S extends StrRec> = {
   readonly seat: keyof S & string;
   readonly payload: Rec;
 };
+export type StepMeta = string | { readonly id?: string; readonly note?: string };
+export type ScopeAliasMap<
+  Outer extends StrRec,
+  Local extends Readonly<Record<string, keyof Outer & string>>,
+> = {
+  readonly [K in keyof Local & string]: Local[K] extends keyof Outer & string
+    ? Outer[Local[K]]
+    : never;
+};
 type BuilderOf<
   C extends StrRec,
   S extends StrRec,
@@ -328,7 +341,7 @@ type StepFn<C extends StrRec, S extends StrRec, In, AllowConfig extends boolean 
 >(
   input: In,
   expect?: ExactStepExpect<C, S, E>,
-  note?: string,
+  meta?: StepMeta,
 ) => BuilderOf<C, S, AllowConfig>;
 type AC<C extends StrRec, A extends string, P extends string> = C & Record<A, P>;
 type AS<S extends StrRec, A extends string, R extends string> = S & Record<A, R>;
@@ -349,7 +362,7 @@ export interface ScenarioBuilderBase<
     alias: LiteralAlias<A, AllAliases<C, S>>,
     input: OpenInput<C, P>,
     expect?: ExactStepExpect<AC<C, A, P>, S, E>,
-    note?: string,
+    meta?: StepMeta,
   ): BuilderOf<AC<C, A, P>, S, AllowConfig>;
   readonly openUnbound: StepFn<C, S, OpenInput<C, string>, AllowConfig>;
   bindSeat<
@@ -360,7 +373,7 @@ export interface ScenarioBuilderBase<
     alias: LiteralAlias<A, AllAliases<C, S>>,
     input: BindSeatInput<C, R>,
     expect?: ExactStepExpect<C, AS<S, A, R>, E>,
-    note?: string,
+    meta?: StepMeta,
   ): BuilderOf<C, AS<S, A, R>, AllowConfig>;
   readonly closeSeat: StepFn<C, S, keyof S & string, AllowConfig>;
   readonly roleAvailability: StepFn<
@@ -373,6 +386,7 @@ export interface ScenarioBuilderBase<
   answer<const E extends StepExpect<C, S> = StepExpect<C, S>>(
     input: AnswerInput<C, S>,
     options: {
+      readonly id?: string;
       readonly note?: string;
       readonly bind?: never;
       readonly expect?: ExactStepExpect<C, S, E>;
@@ -384,6 +398,7 @@ export interface ScenarioBuilderBase<
   >(
     input: AnswerInput<C, S>,
     options: {
+      readonly id?: string;
       readonly note?: string;
       readonly bind: LiteralBindMap<C, B, S>;
       readonly expect?: ExactStepExpect<BC<C, B>, BS<S, B>, E>;
@@ -404,6 +419,18 @@ export interface ScenarioBuilderBase<
   readonly worldEvent: StepFn<C, S, WorldEventInput, AllowConfig>;
   readonly clock: StepFn<C, S, ClockInput, AllowConfig>;
   readonly extension: StepFn<C, S, NamespacedInput, AllowConfig>;
+  withScope<
+    const CM extends Readonly<Record<string, keyof C & string>>,
+    const SM extends Readonly<Record<string, keyof S & string>>,
+    NC extends StrRec,
+    NS extends StrRec,
+  >(
+    prefix: string,
+    map: { readonly cases: CM; readonly seats: SM },
+    fn: (
+      sub: BuilderOf<ScopeAliasMap<C, CM>, ScopeAliasMap<S, SM>, AllowConfig>,
+    ) => BuilderOf<NC, NS, AllowConfig>,
+  ): BuilderOf<C, S, AllowConfig>;
   build(): ScenarioV1;
 }
 

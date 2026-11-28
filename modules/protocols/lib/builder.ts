@@ -26,6 +26,8 @@ type NumOpts = {
   readonly integer?: boolean;
   readonly min?: T.FiniteNumber;
   readonly max?: T.FiniteNumber;
+  readonly exclusiveMin?: T.FiniteNumber;
+  readonly exclusiveMax?: T.FiniteNumber;
 };
 
 export const stringSchema = (o?: {

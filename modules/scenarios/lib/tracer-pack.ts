@@ -11,6 +11,7 @@ import {
 import type { StdBrief } from "../../messages/index.ts";
 import { guildInstallation, type CompiledSpec } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
+import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
 import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { buildTracerStories5And6 } from "./tracer-stories-5-6.ts";
 import { buildTracerStory7 } from "./tracer-story-7.ts";
@@ -318,5 +319,6 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     ...buildTracerStories3And4(cfg),
     ...buildTracerStories5And6(cfg),
     buildTracerStory7(cfg),
+    ...buildTracerEdgeProofs(),
   ];
 }

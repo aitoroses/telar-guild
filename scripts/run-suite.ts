@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   checkStoryCoverage,
@@ -28,6 +37,7 @@ function runPartition(
   files: readonly string[],
   pluginArgs: readonly string[],
   repoRoot: string,
+  exec: typeof invokeTelar,
 ): { readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] } {
   const headers = files.map((file) => {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -36,43 +46,40 @@ function runPartition(
       header: parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" }),
     };
   });
-  const checked = invokeTelar(bin, ["check", "scenario", ...files], { cwd: repoRoot });
-  if (checked.exitCode === 0) {
-    const batchRun = invokeTelar(bin, ["scenario", "run", ...pluginArgs, ...files], {
-      cwd: repoRoot,
+  const checked = exec(bin, ["check", "scenario", ...files], { cwd: repoRoot });
+  if (checked.exitCode !== 0) process.stderr.write(checked.stderr);
+  const trailDir = mkdtempSync(path.join(tmpdir(), `telar-trail-${partition}-`));
+  try {
+    const records: ScenarioRunRecord[] = headers.map(({ file, header }, index) => {
+      if (checked.exitCode !== 0) {
+        const checkOne = exec(bin, ["check", "scenario", file], { cwd: repoRoot });
+        if (checkOne.exitCode !== 0) {
+          return { status: "failed", id: header.id, partition, exitCode: checkOne.exitCode };
+        }
+      }
+      const trailPath = path.join(trailDir, `${index}.sqlite`);
+      const res = exec(bin, ["scenario", "run", "--trail", trailPath, ...pluginArgs, file], {
+        cwd: repoRoot,
+      });
+      process.stdout.write(res.stdout);
+      process.stderr.write(res.stderr);
+      if (res.exitCode !== 0) {
+        return res.exitCode === 2
+          ? { status: "unsupported", id: header.id, partition, exitCode: 2 }
+          : { status: "failed", id: header.id, partition, exitCode: res.exitCode };
+      }
+      const replay = exec(bin, ["scenario", "replay", trailPath], { cwd: repoRoot });
+      process.stdout.write(replay.stdout);
+      process.stderr.write(replay.stderr);
+      if (replay.exitCode !== 0) {
+        return { status: "failed", id: header.id, partition, exitCode: replay.exitCode };
+      }
+      return { status: "passed", id: header.id, partition, stories: header.stories ?? [] };
     });
-    process.stdout.write(batchRun.stdout);
-    process.stderr.write(batchRun.stderr);
-    if (batchRun.exitCode === 0) {
-      return {
-        ok: true,
-        records: headers.map(({ header }) => ({
-          status: "passed",
-          id: header.id,
-          partition,
-          stories: header.stories ?? [],
-        })),
-      };
-    }
-  } else {
-    process.stderr.write(checked.stderr);
+    return { ok: records.every((r) => r.status === "passed"), records };
+  } finally {
+    rmSync(trailDir, { recursive: true, force: true });
   }
-  return {
-    ok: false,
-    records: headers.map(({ file, header }) => {
-      const checkOne = invokeTelar(bin, ["check", "scenario", file], { cwd: repoRoot });
-      if (checkOne.exitCode !== 0) {
-        return { status: "failed", id: header.id, partition, exitCode: checkOne.exitCode };
-      }
-      const res = invokeTelar(bin, ["scenario", "run", ...pluginArgs, file], { cwd: repoRoot });
-      if (res.exitCode === 0) {
-        return { status: "passed", id: header.id, partition, stories: header.stories ?? [] };
-      }
-      return res.exitCode === 2
-        ? { status: "unsupported", id: header.id, partition, exitCode: 2 }
-        : { status: "failed", id: header.id, partition, exitCode: res.exitCode };
-    }),
-  };
 }
 
 export interface SuiteOptions {
@@ -80,6 +87,7 @@ export interface SuiteOptions {
   readonly scenariosDir?: string;
   readonly requireMilestone?: Milestone;
   readonly writeReportPath?: string;
+  readonly invoke?: typeof invokeTelar;
 }
 
 export interface SuiteResult {
@@ -96,7 +104,8 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
     throw new Error(`${path.join(scenariosDir, "core")} has no *.scenario.json files`);
   }
   const bin = resolvePinnedTelarBin({ repoRoot });
-  const core = runPartition(bin, "core", coreFiles, [], repoRoot);
+  const exec = options?.invoke ?? invokeTelar;
+  const core = runPartition(bin, "core", coreFiles, [], repoRoot, exec);
   const configFiles = listSortedScenarios(path.join(scenariosDir, "config"));
   const config =
     configFiles.length > 0
@@ -106,6 +115,7 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
           configFiles,
           ["--plugin", "guild", "--exec", "node", "--arg", "scripts/guild-config-plugin.ts", "--"],
           repoRoot,
+          exec,
         )
       : { ok: true, records: [] };
   const runs = [...core.records, ...config.records];

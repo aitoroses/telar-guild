@@ -519,6 +519,22 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         {
           expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" }, states: { $o1: "closing" } },
         },
+      )
+      .bindSeat("$user", { binding: "all", role: "user" })
+      .answer(
+        {
+          case: "$o1",
+          seat: "$user",
+          payload: { _tag: "CloseDespiteRegression", measure: "latency", reason: "User accepts" },
+        },
+        {
+          expect: {
+            states: { $o1: "closed" },
+            trail: {
+              contains: [{ kind: "authorization-recorded", case: "$o1", class: "decide-as-user" }],
+            },
+          },
+        },
       ),
     "override-ok",
     "head-19b",

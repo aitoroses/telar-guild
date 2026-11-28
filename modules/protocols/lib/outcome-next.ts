@@ -445,7 +445,9 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       "closing",
       "closed",
       [
-        leadNeed("CloseDespiteRegression"),
+        B.answerNeed([lead, guildRoleName("user"), guildRoleName("chief-of-staff")], leadShape, [
+          "CloseDespiteRegression",
+        ]),
         B.authFromFieldNeed("regressionClass", [
           guildClassName("accept-regression"),
           guildClassName("decide-as-user"),

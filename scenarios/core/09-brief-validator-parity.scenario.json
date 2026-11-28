@@ -1,0 +1,194 @@
+{
+  "format": "telar.scenario/1",
+  "id": "guild/brief-validator-parity",
+  "title": "Brief validator parity: rejects bad optionId/duplicates and renders valid pr-ref Brief",
+  "spec": "./guild.spec.jcs",
+  "world": {
+    "clockStart": "2026-01-01T00:00:00Z"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "open",
+        "protocol": "conversation",
+        "data": {
+          "kind": "subject",
+          "title": "Brief parity",
+          "doneWhen": "Valid brief emitted",
+          "area": "beta",
+          "notes": []
+        },
+        "as": "c1"
+      }
+    },
+    {
+      "input": {
+        "kind": "bind-seat",
+        "binding": "case",
+        "role": "chief-of-staff",
+        "case": "$c1",
+        "as": "cos"
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "AskNonReserved",
+          "brief": {
+            "headline": "Drop legacy v1 endpoint before launch",
+            "context": "Two integration suites still target v1 while v2 is green across all repos.",
+            "ask": "Approve dropping v1 now or keep a 30-day shim?",
+            "options": [
+              {
+                "id": "drop-v1",
+                "label": "Drop v1 now",
+                "consequence": "Removes shim maintenance immediately."
+              },
+              {
+                "id": "keep-shim",
+                "label": "Keep 30-day shim",
+                "consequence": "Delays cleanup by one cycle."
+              }
+            ],
+            "recommendation": {
+              "optionId": "missing-option",
+              "reason": "Not declared in options"
+            },
+            "evidence": [
+              {
+                "kind": "pr",
+                "id": "42",
+                "title": "Migrate integration tests to v2"
+              }
+            ],
+            "urgency": "normal"
+          },
+          "operation": {
+            "_tag": "AcceptScope",
+            "project": "beta",
+            "scopeId": "v2"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "ok": false,
+          "code": "INVALID_ANSWER_SHAPE"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "AskNonReserved",
+          "brief": {
+            "headline": "Drop legacy v1 endpoint before launch",
+            "context": "Two integration suites still target v1 while v2 is green across all repos.",
+            "ask": "Approve dropping v1 now or keep a 30-day shim?",
+            "options": [
+              {
+                "id": "dup",
+                "label": "First",
+                "consequence": "One"
+              },
+              {
+                "id": "dup",
+                "label": "Second",
+                "consequence": "Two"
+              }
+            ],
+            "recommendation": {
+              "optionId": "dup",
+              "reason": "Ambiguous id"
+            },
+            "evidence": [
+              {
+                "kind": "pr",
+                "id": "42",
+                "title": "Migrate integration tests to v2"
+              }
+            ],
+            "urgency": "normal"
+          },
+          "operation": {
+            "_tag": "AcceptScope",
+            "project": "beta",
+            "scopeId": "v2"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "ok": false,
+          "code": "INVALID_ANSWER_SHAPE"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "AskNonReserved",
+          "brief": {
+            "headline": "Drop legacy v1 endpoint before launch",
+            "context": "Two integration suites still target v1 while v2 is green across all repos.",
+            "ask": "Approve dropping v1 now or keep a 30-day shim?",
+            "options": [
+              {
+                "id": "drop-v1",
+                "label": "Drop v1 now",
+                "consequence": "Removes shim maintenance immediately."
+              },
+              {
+                "id": "keep-shim",
+                "label": "Keep 30-day shim",
+                "consequence": "Delays cleanup by one cycle."
+              }
+            ],
+            "recommendation": {
+              "optionId": "drop-v1",
+              "reason": "Zero live traffic on v1 for 14 days."
+            },
+            "evidence": [
+              {
+                "kind": "pr",
+                "id": "42",
+                "title": "Migrate integration tests to v2"
+              }
+            ],
+            "urgency": "normal"
+          },
+          "operation": {
+            "_tag": "AcceptScope",
+            "project": "beta",
+            "scopeId": "v2"
+          }
+        }
+      },
+      "expect": {
+        "states": {
+          "$c1": "waiting-on-you"
+        },
+        "trail": {
+          "scope": "step",
+          "contains": [
+            {
+              "kind": "message-recorded",
+              "message_kind": "ask-brief",
+              "to_role": "user",
+              "rendered": "Brief: {\"ask\":\"Approve dropping v1 now or keep a 30-day shim?\",\"context\":\"Two integration suites still target v1 while v2 is green across all repos.\",\"evidence\":[{\"id\":\"42\",\"kind\":\"pr\",\"title\":\"Migrate integration tests to v2\"}],\"headline\":\"Drop legacy v1 endpoint before launch\",\"options\":[{\"consequence\":\"Removes shim maintenance immediately.\",\"id\":\"drop-v1\",\"label\":\"Drop v1 now\"},{\"consequence\":\"Delays cleanup by one cycle.\",\"id\":\"keep-shim\",\"label\":\"Keep 30-day shim\"}],\"recommendation\":{\"optionId\":\"drop-v1\",\"reason\":\"Zero live traffic on v1 for 14 days.\"},\"urgency\":\"normal\"}"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -69,7 +69,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       ]);
       expect(runRes.exitCode, runRes.stderr).toBe(0);
       const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-      expect(report.runs.length).toBeGreaterThanOrEqual(14);
+      expect(report.runs.length).toBeGreaterThanOrEqual(16);
       expect(report.runs.every((r) => r.status === "passed")).toBe(true);
       expect(runRes.stdout).toContain("Story coverage: 11/64");
       expect(runRes.stdout).toContain("Uncovered stories (53):");

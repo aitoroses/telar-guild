@@ -22,7 +22,7 @@ scenarios:
     node scripts/run-scenarios.ts --report .telar/run-report.json
 
 stories:
-    node scripts/check-stories.ts
+    node scripts/check-stories.ts --require-milestone A
 
 watch:
     pnpm exec vitest --watch

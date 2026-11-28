@@ -56,24 +56,23 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
 }
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 8/64 coverage", () => {
+  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 10/64 coverage", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-repo-"));
     try {
       const reportPath = path.join(dir, "run-report.json");
       const runRes = runNode(["scripts/run-scenarios.ts", "--report", reportPath]);
       expect(runRes.exitCode, runRes.stderr).toBe(0);
       const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-      expect(report.runs.length).toBeGreaterThanOrEqual(11);
+      expect(report.runs.length).toBeGreaterThanOrEqual(13);
       expect(report.runs.every((r) => r.status === "passed")).toBe(true);
-      expect(runRes.stdout).toContain("Story coverage: 8/64");
-      expect(runRes.stdout).toContain("Uncovered stories (56):");
+      expect(runRes.stdout).toContain("Story coverage: 10/64");
+      expect(runRes.stdout).toContain("Uncovered stories (54):");
 
       const gatedFail = runNode(["scripts/check-stories.ts", "--require-milestone", "A"]);
       expect(gatedFail.exitCode).toBe(1);
-      expect(gatedFail.stderr).toContain("story-5");
       expect(gatedFail.stderr).toContain("story-7");
       expect(gatedFail.stderr).not.toContain("story-1");
-      expect(gatedFail.stderr).not.toContain("story-4");
+      expect(gatedFail.stderr).not.toContain("story-6");
       expect(gatedFail.stderr).not.toContain("story-48");
       expect(gatedFail.stderr).not.toContain("story-51");
     } finally {

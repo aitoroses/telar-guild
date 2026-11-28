@@ -1,0 +1,247 @@
+{
+  "format": "telar.scenario/1",
+  "id": "guild/story-5-refuse-close-with-open-outcome",
+  "title": "Story 5: conversation refuses close while outcome is open; handles closed, cancelled, and cascading cancel",
+  "spec": "./guild.spec.jcs",
+  "stories": ["story-5"],
+  "world": {
+    "clockStart": "2026-01-01T00:00:00Z"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "open",
+        "protocol": "conversation",
+        "data": {
+          "kind": "subject",
+          "title": "Close on child closed",
+          "doneWhen": "Outcome closed",
+          "area": "beta",
+          "notes": []
+        },
+        "as": "c1"
+      }
+    },
+    {
+      "input": {
+        "kind": "open",
+        "protocol": "conversation",
+        "data": {
+          "kind": "subject",
+          "title": "Close on child cancelled",
+          "doneWhen": "Outcome cancelled",
+          "area": "beta",
+          "notes": []
+        },
+        "as": "c2"
+      }
+    },
+    {
+      "input": {
+        "kind": "open",
+        "protocol": "conversation",
+        "data": {
+          "kind": "subject",
+          "title": "Parent cancel cascade",
+          "doneWhen": "Cancelled together",
+          "area": "beta",
+          "notes": []
+        },
+        "as": "c3"
+      }
+    },
+    {
+      "input": {
+        "kind": "bind-seat",
+        "binding": "all",
+        "role": "chief-of-staff",
+        "as": "cos"
+      }
+    },
+    {
+      "input": {
+        "kind": "bind-seat",
+        "binding": "scope",
+        "role": "lead",
+        "scope": "beta",
+        "as": "lead_beta"
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "Order",
+          "project": "beta",
+          "title": "Work 1",
+          "doneWhen": "Done 1"
+        }
+      },
+      "bind": {
+        "o1": {
+          "kind": "case",
+          "protocol": "outcome",
+          "parent": "$c1",
+          "scope": "beta"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "CloseRequest",
+          "reason": "Try close early"
+        }
+      },
+      "expect": {
+        "states": {
+          "$c1": "closing"
+        },
+        "phases": {
+          "$c1": "open",
+          "$o1": "open"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$o1",
+        "seat": "$lead_beta",
+        "payload": {
+          "_tag": "OutcomeResult",
+          "summary": "Finished 1"
+        }
+      },
+      "expect": {
+        "states": {
+          "$o1": "closed",
+          "$c1": "closed"
+        },
+        "phases": {
+          "$o1": "closed",
+          "$c1": "closed"
+        },
+        "trail": {
+          "scope": "step",
+          "contains": [
+            {
+              "kind": "child-ended",
+              "parent_case_id": "$c1",
+              "child_case_id": "$o1",
+              "outcome": "closed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c2",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "Order",
+          "project": "beta",
+          "title": "Work 2",
+          "doneWhen": "Done 2"
+        }
+      },
+      "bind": {
+        "o2": {
+          "kind": "case",
+          "protocol": "outcome",
+          "parent": "$c2",
+          "scope": "beta"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c2",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "CloseRequest",
+          "reason": "Wait on child 2"
+        }
+      },
+      "expect": {
+        "states": {
+          "$c2": "closing"
+        },
+        "phases": {
+          "$c2": "open",
+          "$o2": "open"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "cancel",
+        "case": "$o2",
+        "reason": "Scope dropped"
+      },
+      "expect": {
+        "states": {
+          "$o2": "ordered",
+          "$c2": "closed"
+        },
+        "phases": {
+          "$o2": "cancelled",
+          "$c2": "closed"
+        },
+        "trail": {
+          "scope": "step",
+          "contains": [
+            {
+              "kind": "child-ended",
+              "parent_case_id": "$c2",
+              "child_case_id": "$o2",
+              "outcome": "cancelled"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c3",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "Order",
+          "project": "beta",
+          "title": "Work 3",
+          "doneWhen": "Done 3"
+        }
+      },
+      "bind": {
+        "o3": {
+          "kind": "case",
+          "protocol": "outcome",
+          "parent": "$c3",
+          "scope": "beta"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "cancel",
+        "case": "$c3",
+        "reason": "Conversation aborted"
+      },
+      "expect": {
+        "phases": {
+          "$c3": "cancelled",
+          "$o3": "cancelled"
+        }
+      }
+    }
+  ]
+}

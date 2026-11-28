@@ -30,6 +30,7 @@ export interface JudgmentKind {
 
 export interface JudgmentGeneratorInput {
   readonly question: QuestionId;
+  readonly questionVersion: QuestionVersion;
   readonly input: Schema.Top;
   readonly rationale: Schema.Top;
   readonly kind: JudgmentKind;
@@ -91,8 +92,8 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
   const outcome = B.enumSchema(i.kind.outcomes);
   const answers = B.arraySchema(B.refSchema(name("record")));
   const openFields = {
-    question: field(NE),
-    questionVersion: field(NE),
+    question: field(B.literalSchema(q)),
+    questionVersion: field(B.literalSchema(i.questionVersion)),
     outcomes: field(B.arraySchema(outcome, { nonEmpty: true })),
     input: field(input),
     subject: optional(NE),
@@ -231,6 +232,7 @@ export function judgmentProtocol<O extends string, I, R extends string>(
   if (r0 === undefined) throw new JudgmentGeneratorError(`${q.id}: no rungs`);
   return generateJudgment({
     question: q.id,
+    questionVersion: q.version,
     input: q.input,
     rationale: options?.rationale ?? PersonText,
     kind: {
@@ -254,14 +256,14 @@ export interface JudgmentOpenData {
 
 export function judgmentOpenData<O extends string, I>(
   q: Question<O, I>,
-  input: I,
+  input: NoInfer<I>,
   subject?: string,
 ): JudgmentOpenData {
   return {
     question: q.id,
     questionVersion: q.version,
     outcomes: q.options.map((o) => o.id),
-    input: Schema.encodeSync(q.input)(input),
+    input: Schema.encodeSync(Schema.toType(q.input))(input),
     ...(subject !== undefined ? { subject } : {}),
   };
 }

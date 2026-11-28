@@ -86,6 +86,7 @@ export function scoreProtocol<I, R extends string>(
   const rationale = options?.rationale ?? PersonText;
   return generateJudgment({
     question: score.id,
+    questionVersion: score.version,
     input: score.input,
     rationale,
     kind: {

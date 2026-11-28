@@ -285,10 +285,20 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $c1: "closed" }, phases: { $c1: "closed" } } },
     )
     .build();
+  const moved = story2.steps.findIndex((s) => s.input["as"] === "cos2");
+  const [m0, ...mRest] = story2.steps.slice(0, moved + 1);
+  if (moved < 0 || m0 === undefined) throw new Error("story 2 has no bind-seat $cos2");
+  const story2Move = {
+    ...story2,
+    id: scenarioId("guild/story-2-debt-moves-on-handover"),
+    title: "Story 2: the open debt moves to the fresh seat, live and on replay",
+    steps: [m0, ...mRest] as const,
+  };
 
   return [
     { fileName: "01-story-1-conversation-context.scenario.json", scenario: story1 },
     { fileName: "02-story-2-understood-handover.scenario.json", scenario: story2 },
+    { fileName: "02-story-2-debt-moves-on-handover.scenario.json", scenario: story2Move },
     ...buildTracerStories3And4(cfg),
     ...buildTracerStories5And6(cfg),
     buildTracerStory7(cfg),

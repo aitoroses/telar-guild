@@ -66,6 +66,6 @@ describe("ladder", () => {
     expect(() => B.ladder([cheap, { ...cheap, threshold: 0.8 }], user)).toThrow(
       "share the label cheap",
     );
-    expect(B.ladder([cheap], user)).toEqual({ _tag: "Ladder", rungs: [cheap], last: user });
+    expect(B.ladder([cheap], user)).toMatchObject({ _tag: "Ladder", rungs: [cheap], last: user });
   });
 });

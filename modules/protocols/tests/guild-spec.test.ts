@@ -199,17 +199,45 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         if (target !== undefined) walk(target, `${at}->${node.schema}`);
       }
     };
-    for (const shape of [
-      "talking-answer",
-      "waiting-on-you-answer",
-      "reopen-request",
-      "outcome-answer",
-    ]) {
+    const shapes = new Set<string>();
+    const collectNeeds = (needs: readonly protocolsSurface.NeedDecl[]): void => {
+      for (const n of needs) {
+        if (n.kind === "answer") shapes.add(n.shape);
+        else if (n.kind === "any") collectNeeds(n.of);
+      }
+    };
+    for (const proto of Object.values(compiled.spec.protocols)) {
+      for (const step of proto.steps) collectNeeds(step.needs);
+    }
+    expect(shapes.has("clarity-answer")).toBe(true);
+    for (const shape of shapes) {
       const root = schemas[shape];
       expect(root, shape).toBeDefined();
       if (root !== undefined) walk(root, shape);
     }
     expect(missing).toEqual([]);
+
+    const conv = compiled.spec.protocols["conversation"];
+    expect(conv).toBeDefined();
+    if (conv !== undefined) {
+      const toWaiting = conv.steps.filter((s) => s.to === "waiting-on-you");
+      expect(toWaiting.map((s) => [s.name, s.from])).toEqual([["brief-clear", "checking-brief"]]);
+      for (const askStep of conv.steps.filter((s) => s.name.startsWith("ask-"))) {
+        expect(askStep.to).toBe("checking-brief");
+      }
+    }
+    expect(schemas["std-brief"]).toMatchObject({
+      kind: "struct",
+      fields: { recommendation: { schema: { kind: "ref", schema: "brief-recommendation" } } },
+    });
+    expect(schemas["conversation-data"]).toMatchObject({
+      kind: "struct",
+      fields: { pendingBrief: { schema: { kind: "ref", schema: "std-brief" } } },
+    });
+    expect(schemas["clarity-open"]).toMatchObject({
+      kind: "struct",
+      fields: { input: { schema: { kind: "ref", schema: "std-brief" } } },
+    });
   });
 
   it("emits hooks.send iff config.sendHook is set", () => {

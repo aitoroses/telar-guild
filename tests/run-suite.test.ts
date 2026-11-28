@@ -87,12 +87,13 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       c.at(-1)?.endsWith("05-invalid-multi-error.scenario.json"),
     );
     expect(invalidCfgRun?.includes("--config")).toBe(false);
-    expect(res.coverage.summary).toContain("Story coverage: 18/64");
+    expect(res.coverage.summary).toContain("Story coverage: 19/64");
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
     expect(res.coverage.covered).toContain(storyId("story-39"));
     expect(res.coverage.covered).toContain(storyId("story-40"));
     expect(res.coverage.covered).toContain(storyId("story-41"));
+    expect(res.coverage.covered).toContain(storyId("story-42"));
   });
 
   it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {

@@ -1,6 +1,7 @@
 import type { TelarSpecV1 } from "../../protocols/index.ts";
 import { scenario } from "./builder.ts";
 import {
+  CLARITY_CLEAR_ANSWER,
   TRACER_VALID_BRIEF,
   TRACER_VALID_BRIEF_MARKDOWN,
   type NamedScenarioFile,
@@ -55,6 +56,19 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
           operation: { _tag: "AcceptScope", project: "alpha", scopeId: "s1" },
         },
       },
+      {
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$a1", index: -1 } },
+        expect: { states: { $a1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$clarity1", payload: CLARITY_CLEAR_ANSWER },
       { expect: { states: { $a1: "waiting-on-you" } } },
     )
     .answer(
@@ -113,6 +127,19 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
           operation: { _tag: "SetPriority", project: "alpha", level: "high" },
         },
       },
+      {
+        bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$a2", index: -1 } },
+        expect: { states: { $a2: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity2", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl2",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl2", seat: "$clarity2", payload: CLARITY_CLEAR_ANSWER },
       { expect: { states: { $a2: "waiting-on-you" } } },
     )
     .answer(
@@ -198,6 +225,19 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
         seat: "$cos",
         payload: { _tag: "AskNonReserved", brief: TRACER_VALID_BRIEF, operation: betaAskOp },
       },
+      {
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+        expect: { states: { $c1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$clarity", payload: CLARITY_CLEAR_ANSWER },
       {
         expect: {
           states: { $c1: "waiting-on-you" },

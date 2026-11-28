@@ -77,7 +77,11 @@ function choiceFromVector(name: string, raw: unknown) {
   expect(B.policyEvaluation(policy).evaluator).toBe(v.policy.evaluator);
   return {
     question,
-    judgment: B.judgmentProtocol(question, policy, { rationale: PLAIN, typedRef: PlainRef }),
+    judgment: B.judgmentProtocol(question, policy, {
+      rationale: PLAIN,
+      typedRef: PlainRef,
+      annotated: false,
+    }),
   };
 }
 

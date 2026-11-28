@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
 import {
   AskBriefMessageKind,
+  BriefReturnedMessageKind,
+  BriefSchema,
   DecisionClassSchema,
   PendingOperationSchema,
   RecordedDecisionSchema,
@@ -8,6 +10,7 @@ import {
   type OperationClassOf,
   type PendingOperation,
   type RecordedDecision,
+  type StdBrief,
   type TalkingAnswer,
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
@@ -18,11 +21,39 @@ import {
   type ProtocolFieldTable,
 } from "./field-table.ts";
 import type { LowerSchemaOptions } from "./lower-schema.ts";
+import { ladder, rungLabel, type Policy } from "./policy.ts";
+import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
 import { guildRoleName } from "./roles.ts";
 import type { BoundDecl, PositiveInt, ProtocolDecl, StepDecl } from "./types.ts";
 
 const NE = Schema.NonEmptyString;
 const THEN = "then" as const;
+
+export const CLARITY_QUESTION: Question<"yes" | "missing", StdBrief> = defineQuestion({
+  id: questionId("clarity"),
+  text: questionText("Is this Brief clear, complete, and ready for the User?"),
+  input: BriefSchema,
+  options: [
+    { id: "yes", description: oneLine("Brief is clear and ready for the User") },
+    { id: "missing", description: oneLine("Brief is missing context, options, or evidence") },
+  ],
+  requiresEvidence: false,
+  onSettle: {
+    missing: [
+      {
+        kind: "emit-message",
+        messageKind: B.messageKindName(BriefReturnedMessageKind.name),
+        toRole: guildRoleName("chief-of-staff"),
+        payloadMap: { missing: B.fieldArg("lastRationale") },
+      },
+    ],
+  },
+});
+
+export const CLARITY_POLICY: Policy = ladder(
+  [{ role: "reviewer", label: rungLabel("cheap"), threshold: 0.9 }],
+  { role: "architect", label: rungLabel("strong") },
+);
 
 export type ConversationKind = "subject" | "person" | "ritual";
 export const ConversationKindSchema: Schema.Codec<ConversationKind> = Schema.Literals([
@@ -45,6 +76,8 @@ export interface ConversationData extends ConversationOpenData {
   readonly decisions: readonly RecordedDecision[];
   readonly pendingOperation?: PendingOperation;
   readonly pendingDecisionClass?: DecisionClass;
+  readonly pendingBrief?: StdBrief;
+  readonly pendingAsk?: string;
 }
 
 export const CONVERSATION_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
@@ -69,6 +102,18 @@ export const CONVERSATION_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
   pendingDecisionClass: {
     owner: "engine",
     schema: DecisionClassSchema,
+    optional: true,
+    allowFromParentEffect: false,
+  },
+  pendingBrief: {
+    owner: "engine",
+    schema: BriefSchema,
+    optional: true,
+    allowFromParentEffect: false,
+  },
+  pendingAsk: {
+    owner: "engine",
+    schema: NE,
     optional: true,
     allowFromParentEffect: false,
   },
@@ -128,14 +173,16 @@ export function conversationProtocol(options: {
   readonly areaMaxExchanges: Readonly<Record<string, PositiveInt>>;
   readonly compiledFields: CompiledProtocolFields;
 }): ProtocolDecl {
-  const [user, cos, lead] = [
+  const [user, cos, lead, reviewer] = [
     guildRoleName("user"),
     guildRoleName("chief-of-staff"),
     guildRoleName("lead"),
+    guildRoleName("reviewer"),
   ];
-  const [open, talking, waiting, closing, closed] = [
+  const [open, talking, checkingBrief, waiting, closing, closed] = [
     B.stateName("open"),
     B.stateName("talking"),
+    B.stateName("checking-brief"),
     B.stateName("waiting-on-you"),
     B.stateName("closing"),
     B.stateName("closed"),
@@ -148,6 +195,8 @@ export function conversationProtocol(options: {
   const exchanges = B.boundName("exchanges");
   const exRef = B.boundRef(exchanges);
   const askBrief = B.messageKindName(AskBriefMessageKind.name);
+  const clarityProto = B.protocolName(CLARITY_QUESTION.id);
+  const clarityWhere = { childField: "subject", parentField: "pendingAsk" } as const;
 
   const decideSteps: StepDecl[] = Object.entries(DECIDE_SPECS).map(([variant, spec]) =>
     B.stepDecl({
@@ -179,7 +228,7 @@ export function conversationProtocol(options: {
     B.stepDecl({
       name: B.stepName(spec.step),
       from: talking,
-      to: waiting,
+      to: checkingBrief,
       needs: [B.answerNeed([cos], talkingShape, [variant])],
       [THEN]: [
         {
@@ -195,10 +244,28 @@ export function conversationProtocol(options: {
           value: B.literalArg(spec.class),
         },
         {
-          kind: "emit-message",
-          messageKind: askBrief,
-          toRole: user,
-          payloadMap: { brief: B.answerArg("brief") },
+          kind: "record-data",
+          mode: "set",
+          targetField: "pendingBrief",
+          value: B.answerArg("brief"),
+        },
+        {
+          kind: "record-data",
+          mode: "set",
+          targetField: "pendingAsk",
+          value: B.causeArg("fact"),
+        },
+        {
+          kind: "open-child",
+          protocol: clarityProto,
+          forRole: reviewer,
+          dataMap: {
+            question: B.literalArg(CLARITY_QUESTION.id),
+            questionVersion: B.literalArg(CLARITY_QUESTION.version),
+            outcomes: B.literalArg(CLARITY_QUESTION.options.map((o) => o.id)),
+            input: B.answerArg("brief"),
+            subject: B.causeArg("fact"),
+          },
         },
       ],
       bound: exRef,
@@ -214,7 +281,7 @@ export function conversationProtocol(options: {
   };
 
   return B.protocolDecl({
-    states: [open, talking, waiting, closing, closed],
+    states: [open, talking, checkingBrief, waiting, closing, closed],
     start: open,
     final: [closed],
     data: B.schemaName("conversation-data"),
@@ -222,7 +289,7 @@ export function conversationProtocol(options: {
     engineManagedFields: options.compiledFields.engineManagedFields,
     predecessorField: "previousCase",
     roleViews: { "chief-of-staff": B.viewPolicy("lineage", { includePredecessor: true }) },
-    children: [B.protocolName("outcome")],
+    children: [B.protocolName("outcome"), clarityProto],
     bounds: { [exchanges]: exchangesBound },
     steps: [
       B.stepDecl({ name: B.stepName("start"), from: open, to: talking }),
@@ -264,6 +331,40 @@ export function conversationProtocol(options: {
         bound: exRef,
       }),
       ...askSteps,
+      B.stepDecl({
+        name: B.stepName("brief-clear"),
+        from: checkingBrief,
+        to: waiting,
+        needs: [
+          B.childrenEndedInNeed({
+            protocol: clarityProto,
+            state: B.stateName("settled-yes"),
+            where: clarityWhere,
+            allowEmpty: false,
+          }),
+        ],
+        [THEN]: [
+          {
+            kind: "emit-message",
+            messageKind: askBrief,
+            toRole: user,
+            payloadMap: { brief: B.fieldArg("pendingBrief") },
+          },
+        ],
+      }),
+      B.stepDecl({
+        name: B.stepName("brief-unclear"),
+        from: checkingBrief,
+        to: talking,
+        needs: [
+          B.childrenEndedInNeed({
+            protocol: clarityProto,
+            state: B.stateName("settled-missing"),
+            where: clarityWhere,
+            allowEmpty: false,
+          }),
+        ],
+      }),
       B.stepDecl({
         name: B.stepName("user-answers"),
         from: waiting,

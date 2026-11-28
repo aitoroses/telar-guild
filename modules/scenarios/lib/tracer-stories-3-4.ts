@@ -1,6 +1,7 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
+  CLARITY_CLEAR_ANSWER,
   TRACER_VALID_BRIEF,
   TRACER_VALID_BRIEF_MARKDOWN,
   type NamedScenarioFile,
@@ -193,6 +194,19 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           operation: { _tag: "AcceptScope", project: "alpha", scopeId: "drop-v1" },
         },
       },
+      {
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c_esc", index: -1 } },
+        expect: { states: { $c_esc: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$clarity", payload: CLARITY_CLEAR_ANSWER },
       {
         expect: {
           states: { $c_esc: "waiting-on-you" },

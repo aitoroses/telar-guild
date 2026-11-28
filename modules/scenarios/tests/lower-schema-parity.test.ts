@@ -194,6 +194,23 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
           payload: { _tag: "AskNonReserved", brief: validBrief, operation: askOp },
         },
         {
+          bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+          expect: { states: { $c1: "checking-brief" } },
+        },
+      )
+      .bindSeat("$clarity", {
+        binding: "case",
+        role: "reviewer",
+        case: "$cl1",
+        labels: { rung: "cheap" },
+      })
+      .answer(
+        {
+          case: "$cl1",
+          seat: "$clarity",
+          payload: { option: "yes", probability: 0.95, cost: 0.001, rationale: "Brief is clear" },
+        },
+        {
           expect: {
             states: { $c1: "waiting-on-you" },
             trail: {

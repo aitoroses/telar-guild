@@ -60,6 +60,18 @@ export const TRACER_SPEND_BRIEF: StdBrief = Object.freeze<StdBrief>({
   urgency: "blocking",
 });
 
+export const CLARITY_CLEAR_ANSWER: Readonly<{
+  readonly option: "yes";
+  readonly probability: number;
+  readonly cost: number;
+  readonly rationale: string;
+}> = Object.freeze({
+  option: "yes",
+  probability: 0.95,
+  cost: 0.001,
+  rationale: "Brief is clear and ready",
+});
+
 export const TRACER_SPEND_BRIEF_MARKDOWN: string =
   "# Approve Q4 infrastructure spend\n\n" +
   "Staging cluster hits memory ceiling under load tests.\n\n" +

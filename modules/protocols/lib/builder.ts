@@ -72,6 +72,7 @@ export const fieldArg = (name: string): T.ArgValue => ({ $field: name });
 export const answerArg = (name: string): T.ArgValue => ({ $answer: name });
 export const literalArg = (value: T.JsonValue): T.ArgValue => ({ $literal: value });
 export const seatArg = (part: "id" | "role"): T.ArgValue => ({ $seat: part });
+export const causeArg = (part: "fact"): T.ArgValue => ({ $cause: part });
 export const checkNeed = (check: T.CheckId, args: Rec<T.ArgValue>): T.NeedDecl => ({
   kind: "check",
   check,
@@ -97,12 +98,27 @@ export const authFromFieldNeed = (
 ): T.NeedDecl => ({ kind: "authorization", classFromCaseField, allowedClasses });
 export const childrenEndedNeed = (o: {
   readonly protocol?: T.ProtocolName;
+  readonly where?: T.ChildFilterDecl;
   readonly allowEmpty: boolean;
 }): T.NeedDecl => ({
   kind: "children",
   condition: "ended",
   allowEmpty: o.allowEmpty,
   ...(o.protocol !== undefined ? { protocol: o.protocol } : {}),
+  ...(o.where !== undefined ? { where: o.where } : {}),
+});
+export const childrenEndedInNeed = (o: {
+  readonly protocol?: T.ProtocolName;
+  readonly state: T.StateName;
+  readonly where?: T.ChildFilterDecl;
+  readonly allowEmpty: boolean;
+}): T.NeedDecl => ({
+  kind: "children",
+  condition: "ended-in",
+  state: o.state,
+  allowEmpty: o.allowEmpty,
+  ...(o.protocol !== undefined ? { protocol: o.protocol } : {}),
+  ...(o.where !== undefined ? { where: o.where } : {}),
 });
 export const viewPolicy = (
   view: T.ViewKind,

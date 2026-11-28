@@ -1,8 +1,56 @@
-# Milestone A Design — telar-guild
+# Design — telar-guild
 
-Design documents for Milestone A (tracer bullet) in `telar-guild`. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and builder notes before production code is written.
+Design documents for `telar-guild`, by milestone. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and builder notes before production code is written.
 
-## Documents
+## Milestone B
+
+Stories 8, 9, 12–19, 21–23, 32–36 and 39–44. Each document gives the goal and binding decisions, data shapes, module map, boundaries, invariants as types, cross-repo contracts, a size plan and the first failing tests. Each builds on the gardened Milestone A base: scenarios generated at run time and not committed, role ids and `canonicalJcs` at the base of the module graph, and `storyScenario` taking its spec from its configuration. Type sketches name Effect 4 APIs loosely. A builder uses the exact names in `node_modules/effect`, and the invariants are what binds.
+
+- [T6: Messages and the Brief](t6-messages-and-the-brief.md): `PersonText` and the Brief on `telar.std/brief/2`, instructions from schema annotations, draft/check/answer through telar, the team's send hook, and the clarity judgment before the User.
+- [T7: Judgments and ladders](t7-judgments-and-ladders.md): versioned questions, ladders of labelled seats, answer facts, overrides and accuracy, majority and score in user land.
+- [T8: The full outcome](t8-the-full-outcome.md): design to closed with blind readings, two reopen rounds, size judgments, the merge gate on one head, seen, the no-regression close, and triage.
+- [T9: Acks](t9-acks.md): ack declarations with deadlines and miss policies, and time to read and time to ack.
+
+Engine slices live in telar under `docs/design/`: T6a (answers by file and delivery), T7a (computed checks, seat labels and std judgment), T8a (child filters and projected fields) and T9a (acks and deadlines).
+
+### Order
+
+Engine PRs land on telar `main` in this order: T8a, T7a 1–4, T6a 1–5, T9a 1–4 (telar's design README). A guild PR pins a telar `main` merge commit that contains every telar PR in its row and in every earlier row, so the pin only moves forward and never drops a feature an earlier PR uses. Each PR runs the whole story pack at its pin (`just check`). Rows are in merge order; rows with no guild prerequisite between them may be built in parallel.
+
+| Guild PR | Needs guild PRs           | telar PRs its pin contains | Est. lines | Proof on its own                                                                                                          |
+| -------- | ------------------------- | -------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------- |
+| T10.1    | none                      | none (the pin of `main`)   |       ~550 | `defineQuery`, the trail helper, query proofs and `MeasureCatalogEntry` (ADR 0015's catalog type); story 10 marked C (Q2) |
+| T6.1     | none                      | T8a, T7a 1–4, T6a 1–3      |       ~800 | Stories 8, 9                                                                                                              |
+| T7.1     | T6.1                      | the same                   |       ~850 | Parity with telar's `choice` vectors                                                                                      |
+| T7.2     | T7.1                      | the same                   |       ~650 | Stories 32, 33                                                                                                            |
+| T6.2     | T6.1                      | + T6a 4–5                  |       ~650 | Stories 40, 41                                                                                                            |
+| T6.3     | T6.2                      | the same                   |       ~650 | Story 39, marked B (Q2)                                                                                                   |
+| T6.4     | T6.3, T7.2                | the same                   |       ~600 | Story 42                                                                                                                  |
+| T7.3     | T7.2                      | the same                   |       ~700 | Stories 34, 36                                                                                                            |
+| T7.4     | T7.3, T10.1               | the same                   |       ~500 | Story 35                                                                                                                  |
+| T8.1–5   | T7.2; each the one before | the same                   |     see T8 | Stories 12–19, 21–23                                                                                                      |
+| T9.1     | T6.4                      | + T9a 1–4                  |       ~700 | Compile tests                                                                                                             |
+| T9.2     | T9.1                      | the same                   |       ~700 | Story 43                                                                                                                  |
+| T9.3     | every row above           | the same                   |       ~450 | Story 44; the gate requires B                                                                                             |
+
+**The story gate.** A story counts only when a scenario linked to it passes in the same live pinned run (ADR 0042). T10.1 adds query proofs to that run: a story such as 35 or 44 links a scenario and a query assertion, the suite runs the scenario with `--trail` and then the query on that trail, and credits the story only when both pass. T10.1 also owns `MeasureCatalogEntry`, the one catalog type, so T9.3's entries compile against it; the rest of T10 stays in C. `just stories` keeps `--require-milestone A` until T9.3 switches it to `B`, when every Milestone B story has a passing proof.
+
+### Open questions
+
+Q1 to Q6 are decided as recommended. Each blocks one PR, not a whole ticket, and the designs proceed on the recommendation.
+
+| Q   | Question                                                                                                                                                                                              | Blocks                     | Recommendation                                                                                                                                                                                                                             |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Q1  | T7's accuracy query and T9's timing measures need `defineQuery`, which T10 builds in Milestone C.                                                                                                     | T7 PR 4, T9 PR 3           | Move T10's first PR forward: `defineQuery` over `node:sqlite` with an Effect Schema row, and a helper that runs one scenario with `telar scenario run --trail` and queries the trail. T10 keeps ownership, and the rest of T10 stays in C. |
+| Q2  | The story inventory disagrees with the tickets. Story 39 is in T6 but marked C. Story 10 is marked B, but no Milestone B ticket builds it. Story 35 is marked B, but its alert needs reactions (T13). | The Milestone B story gate | Mark 39 as B. Mark 10 as C, with the alerts and channels of T13. Keep 35 in B, credited by T7's accuracy query scenario, with its alert in T13.                                                                                            |
+| Q3  | ADR 0031 says "cannot" returns the debt to its sender. No decision says how.                                                                                                                          | Nothing in B's acceptance  | In B, `Cannot` meets the ack and is a fact. The return to the sender is a reaction on that fact, designed in T13.                                                                                                                          |
+| Q4  | Triage needs at least two protocols a project may allow. Only `outcome` is decided.                                                                                                                   | T8 PR 4                    | Add `outcome-light`: the outcome without designing and shaped, with the same readings and gates. Projects allow it by listing it.                                                                                                          |
+| Q5  | `brief-returned` goes to the chief of staff. ADR 0029 makes every text a person reads a Brief, and no decision says whether a person may hold the chief of staff's seat.                              | T6 PR 4                    | A person holds only `user` seats in Milestone B, so `brief-returned` stays `{ missing: PersonText }`, which `prose/1` still checks. If a person may hold the seat, it becomes a Brief built by the clarity question's `onSettle`.          |
+| Q6  | A production-ready project may mix repos with an Endpoint or LogQuery and repos with an AgentJudgment. ADRs 0011 and 0043 allow either and do not say which an outcome uses.                          | T8 PR 1                    | `check`: one live production check is enough (ADR 0043), and an observed check is cheaper than a judgment.                                                                                                                                 |
+
+## Milestone A
+
+### Documents
 
 - [T3: Scenario authoring kit](t3-scenario-kit.md) — TypeScript builder (with `case`/`scope`/`all` seat bindings), templates, `fast-check` generators, RFC 8785 (JCS) `telar.spec/1` compiler verified against shared canonical vectors, pinned `telar` binary invocation with partitioned CI runs (`scenarios/core/` vs `scenarios/config/`), and guild-owned 64-story coverage check.
 - [T4: Configuration](t4-configuration.md) — depends on `telar` T4a; `telar-guild-config` schema, per-repo CI declarations and `idealPath`, derived `evaluateMeasure` (`n/a` never zero), one public admission path (`admitGuildConfig`) composing team project drafts once and validating resolved projects in two partial-admission stages, per-scope `bound.byField` projection, and `#5` stdio v1 config plugin (Stories 48–51).
@@ -47,3 +95,48 @@ The shared wire schemas (`telar.spec.v1.schema.json`, `telar.scenario.v1.schema.
 | F19     | Defined one public admission path `admitGuildConfig(raw)` accepting team `ProjectDraft`s, composing presets once (projecting union-deduped `ci` and `measures` onto resolved repos with explicit overrides replacing), and validating in two partial-admission stages; routed Story 49 and team CI through `admitGuildConfig`.                                                                                                                                                                                                                   | [t4-configuration.md](t4-configuration.md) §§1–2, 4–5                                               |
 | F20     | Aligned `TypeSchema`, `actionDecl`, and `protocol.roleViews` authoring types with `telar.spec/1` profile `m1`.                                                                                                                                                                                                                                                                                                                                                                                                                                   | [t3-scenario-kit.md](t3-scenario-kit.md) §§1–2, [t5-tracer-bullet.md](t5-tracer-bullet.md) §2       |
 | F21     | Unified state answer schemas (`TalkingAnswer`, `WaitingOnYouAnswer`, `OutcomeAnswer`) so each `(case, role)` exposes ONE exact debt matching enumeration and payment; proved exact `waiting-on-you` User debt and discharge on both `UserReply` and `ResolveDecision`.                                                                                                                                                                                                                                                                           | [t5-tracer-bullet.md](t5-tracer-bullet.md) §§2, 4                                                   |
+
+## Milestone B review round 1
+
+| Finding | Change                                                                                                                                          | Section                    |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| D1      | Per-PR table of guild prerequisites and cumulative telar pins; T10.1 first, T7 after T6 PR 1, T9 PR 1 after T6 PR 4                             | [Order](#order)            |
+| D2      | telar's wire schema and vectors are the only send-hook codec; team API apart; CLI loads the plugin by flag; fresh-process draft deny and allow  | T6 §§2, 4, 6, 8            |
+| D3      | `brief/2` runs `prose/1` on every Brief text and evidence title; string nodes need `audience`; story 9 asserts the fix; Q5 for `brief-returned` | T6 §§2, 5, 8               |
+| D4      | Clarity matched by `pendingAsk = $cause.fact`, not content; T5's pending writes kept; story 42 retries the same Brief                           | T6 §2, §8                  |
+| D5      | Typed `input` per question; score on telar's judgment-kind seam with outcomes `agreed` and `decided`; story 36 scenario named                   | T7 §2, §8                  |
+| D6      | Every rung labelled, the last included; `majority()` admits only real quorums; `NO_DECISION` in telar                                           | T7 §§2, 5, 8               |
+| D7      | Override steps per higher rung, gated on `settledRungIndex` and version from the predecessor; accuracy over labelled predictions only           | T7 §§2, 5, 8               |
+| D8      | No answer names a head: readings and merge use `$field.head`, so no answer-derived check argument is needed                                     | T8 §2                      |
+| D9      | New protocol built as `outcome-next` in a test installation; PR 5 switches it and regenerates stories 3–5                                       | T8 §7                      |
+| D10     | Rounds keyed by `round = $cause.fact`; every reading need filters by round; `a → b → a` scenario                                                | T8 §§2, 5, 8               |
+| D11     | The `reopens` bound resolves through `loop-escalation` (T8a); `maxReopenRounds: Int 1..2`                                                       | T8 §2, §8                  |
+| D12     | `design-gate` opens the review on entry; `design-reopened`; `parts-done`; scenarios named                                                       | T8 §§2, 7, 8               |
+| D13     | `seenPath` switches on admitted tags; not ready gives `none`; mixed is Q6; check, judgment and missing-evidence scenarios                       | T8 §§2, 4, 8               |
+| D14     | `MissAction.Open.dataMap` mirrors telar's wire; `missed-ack` data asserted                                                                      | T9 §2, §8                  |
+| D15     | A read or ack needs a delivery to that seat; clock inputs and due misses replay (T9a)                                                           | T9 §8                      |
+| D16     | Long-format `AckMeasureRow` keyed by message, seat and measure; catalog entries; query proofs credit stories; T9.3 switches the gate            | T9 §2, §8, [Order](#order) |
+
+## Milestone B review round 2
+
+| Finding              | Change                                                                                                                                                                                                                                  | Section                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| D1                   | T7.1 proves only telar's `choice` vectors, with each vector's plain rationale schema through a generator parameter; score parity moves to T7.3; the annotated choice is first proved by T7.2's scenarios; T7.1 keeps the cumulative pin | T7 §§2, 7, 8; [Order](#order) |
+| D5                   | Flat answer record emitted by one value map; `guild.score` needs two answers to agree and the last rung decides first; story 36 asserts the second rung's debt after one score                                                          | T7 §2, §8                     |
+| D7                   | Override routes by `settledRungIndex` into `overriding-k`, one step per `(state, role)` with a label set; four-rung same-role scenario                                                                                                  | T7 §§2, 5, 8                  |
+| D9                   | `outcomeProtocol({ name })` names its own parts, so `outcome-next` opens `outcome-next`; the split test asserts the child protocol and its close gate                                                                                   | T8 §2, §7, §8                 |
+| D11                  | Telar only (T8a reducer)                                                                                                                                                                                                                | telar T8a                     |
+| D12                  | `plan` and `estimatedLines` top-level; separate `design-size` and `result-size` questions, each gate filtered by its round; `too-big` opens its child; `parts-done` needs every part closed, `parts-abandoned` ends in `abandoned`      | T8 §§2, 5, 7, 8               |
+| D16                  | `MeasureCatalogEntry` moves into T10.1; T9.3's entries `satisfies` it                                                                                                                                                                   | [Order](#order), T9 §2        |
+| D17                  | `seen-refused` waits in `seen-waiting`; only the lead's `RetrySeen` opens another judgment, matched by `seenAttempt`; `EndAtReleased` from there; two scenarios                                                                         | T8 §2, §8                     |
+| D18                  | Story 44 starts from the real unclear-Brief flow on a closed clarity case; telar keeps receipt debts payable after close                                                                                                                | T9 §8; telar T9a              |
+| Builder requirements | Copied into telar T7a §10 (sink states) and T9a §10 (deadline boundary) with their tests                                                                                                                                                | telar                         |
+
+## Milestone B review round 3
+
+| Finding              | Change                                                                                                                                                                         | Section               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| D1                   | telar's `kind-score-3` is data-only with evaluator `guild.score`; T7.3 compares it exactly and runs its settlement in story 36                                                 | T7 §8; telar T7a §2   |
+| D17                  | `judge-seen` gives the child `subject: $field.round` and `retry-seen` `subject: $cause.fact`, both with `input: $field.head`; no step reads a field it writes in the same step | T8 §2                 |
+| D18                  | Story 44 asserts seat B's null rows and no miss on the paid message, and proves redelivery with a second unanswered `brief-returned` from a closed clarity case                | T9 §8                 |
+| Builder requirements | One-rung override refused (T7 §10); escalated part is not done (T8 §10); record field collision (telar T7a §10)                                                                | T7 §10, T8 §10, telar |

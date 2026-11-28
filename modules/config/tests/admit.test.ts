@@ -1,11 +1,16 @@
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
+import * as configApi from "../index.ts";
 import {
+  GuildConfigInputSchema,
   admitGuildConfig,
   areaId,
+  composeProjectDraft,
   getAdmittedProject,
   getAdmittedRepo,
   isAdmittedGuildConfig,
+  isAdmittedRepo,
   kindId,
   measureId,
   projectId,
@@ -14,6 +19,14 @@ import {
   testConfigInput,
   type MeasureDecl,
 } from "../index.ts";
+
+function constructSameClass(target: object, args: readonly unknown[]): unknown {
+  const proto: unknown = Object.getPrototypeOf(target);
+  const ctor: unknown =
+    typeof proto === "object" && proto !== null ? Reflect.get(proto, "constructor") : undefined;
+  expect(typeof ctor).toBe("function");
+  return typeof ctor === "function" ? Reflect.construct(ctor, args) : undefined;
+}
 
 describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
   it("admits every ProductionCheck, RepoCiConfig, RecipeCommand, ScopedSettings, and ProjectDraft shape", () => {
@@ -298,5 +311,63 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     expect(() => {
       Object.defineProperty(repo.data, "measures", { value: [] });
     }).toThrow(TypeError);
+  });
+
+  it("proves admitted handles via private registry only and refuses direct construction (F1, C3)", () => {
+    expect("isAdmittedProject" in configApi).toBe(false);
+    const good = testConfig();
+    const goodRepo = getAdmittedRepo(good, projectId("demo-app"), repoId("api-service"));
+    if (goodRepo === undefined) throw new Error("missing repo");
+    const invalidRaw = {
+      ...good.raw,
+      projects: [{ ...good.raw.projects[0], area: areaId("undeclared") }],
+    };
+    const fake = constructSameClass(good, [good.data, good.projects, invalidRaw]);
+    expect(isAdmittedGuildConfig(fake)).toBe(false);
+    expect(isAdmittedGuildConfig(Object.create(good))).toBe(false);
+    expect(() => {
+      Reflect.apply(getAdmittedProject, undefined, [fake, projectId("demo-app")]);
+    }).toThrow(TypeError);
+    expect(isAdmittedRepo(constructSameClass(goodRepo, [goodRepo.data]))).toBe(false);
+  });
+
+  it("isolates public composition results from later admissions (F4) and rejects own defaults: undefined (F5)", () => {
+    const raw = testConfigInput();
+    const [firstProj] = raw.projects;
+    if (firstProj === undefined) throw new Error("missing project");
+    const composed = composeProjectDraft(firstProj);
+    expect(Result.isSuccess(composed)).toBe(true);
+    if (Result.isSuccess(composed)) {
+      expect(() => Object.assign(composed.success.repos[0].recipes.check, { command: "" })).toThrow(
+        TypeError,
+      );
+    }
+    const later = admitGuildConfig(raw);
+    expect(Result.isSuccess(later)).toBe(true);
+    if (Result.isSuccess(later)) {
+      expect(later.success.projects[0]?.repos[0].data.recipes.check).toEqual({
+        _tag: "Command",
+        command: "just check",
+      });
+    }
+
+    const withUndef = { ...raw, defaults: undefined };
+    expect(
+      Result.isFailure(
+        Schema.decodeUnknownResult(GuildConfigInputSchema)(withUndef, {
+          errors: "all",
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
+    const admitRes = admitGuildConfig(withUndef);
+    expect(Result.isFailure(admitRes)).toBe(true);
+    if (Result.isFailure(admitRes)) {
+      expect(admitRes.failure.some((e) => e.stage === "schema" && e.path[0] === "defaults")).toBe(
+        true,
+      );
+    }
+    const { defaults: _omitted, ...withoutDefaults } = raw;
+    expect(Result.isSuccess(admitGuildConfig(withoutDefaults))).toBe(true);
   });
 });

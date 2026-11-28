@@ -5,16 +5,22 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import { composeProjectDraft } from "./kinds.ts";
 import {
   AccountConfigSchema,
-  AdmittedGuildConfig,
-  AdmittedProject,
-  AdmittedRepo,
   AreaConfigSchema,
+  AreaId,
   GUILD_DEFAULT_SETTINGS,
   GuildConfigFormatSchema,
+  KindId,
+  MeasureDeclSchema,
+  ProductionCheckSchema,
   ProjectDraftSchema,
+  ProjectId,
+  RepoCiConfigSchema,
+  RepoId,
+  RepoRecipesSchema,
+  ResolvedSettingsSchema,
   ScopedSettingsSchema,
   SeatingConfigSchema,
-  isAdmittedGuildConfig,
+  deepFreeze,
   isLiveProductionCheck,
   type AccountConfig,
   type AreaConfig,
@@ -24,16 +30,104 @@ import {
   type GuildConfigInput,
   type ProjectConfigData,
   type ProjectDraft,
-  type ProjectId,
-  type RepoId,
+  type RepoConfigData,
   type ResolvedSettings,
   type ScopedSettings,
   type SeatingConfig,
 } from "./schema.ts";
 
+class AdmittedRepo {
+  readonly #repoData: RepoConfigData;
+  constructor(data: RepoConfigData) {
+    this.#repoData = deepFreeze(data);
+    Object.freeze(this);
+  }
+  get data(): RepoConfigData {
+    return this.#repoData;
+  }
+}
+
+class AdmittedProject {
+  readonly #projectData: ProjectConfigData;
+  readonly #projectRepos: readonly [AdmittedRepo, ...AdmittedRepo[]];
+  constructor(data: ProjectConfigData, repos: readonly [AdmittedRepo, ...AdmittedRepo[]]) {
+    this.#projectData = deepFreeze(data);
+    const list: readonly [AdmittedRepo, ...AdmittedRepo[]] = [repos[0], ...repos.slice(1)];
+    Object.freeze(list);
+    this.#projectRepos = list;
+    Object.freeze(this);
+  }
+  get data(): ProjectConfigData {
+    return this.#projectData;
+  }
+  get repos(): readonly [AdmittedRepo, ...AdmittedRepo[]] {
+    return this.#projectRepos;
+  }
+}
+
+class AdmittedGuildConfig {
+  readonly #configData: GuildConfigData;
+  readonly #configProjects: readonly AdmittedProject[];
+  readonly #rawInput: GuildConfigInput;
+  constructor(
+    data: GuildConfigData,
+    projects: readonly AdmittedProject[],
+    rawInput: GuildConfigInput,
+  ) {
+    this.#configData = deepFreeze(data);
+    this.#configProjects = Object.freeze([...projects]);
+    this.#rawInput = deepFreeze(rawInput);
+    Object.freeze(this);
+  }
+  get data(): GuildConfigData {
+    return this.#configData;
+  }
+  get projects(): readonly AdmittedProject[] {
+    return this.#configProjects;
+  }
+  get raw(): GuildConfigInput {
+    return this.#rawInput;
+  }
+}
+
+export type { AdmittedGuildConfig, AdmittedProject, AdmittedRepo };
+
+const admittedGuildConfigs = new WeakSet<object>();
+const admittedRepos = new WeakSet<object>();
+
+export const isAdmittedGuildConfig = (v: unknown): v is AdmittedGuildConfig =>
+  typeof v === "object" && v !== null && admittedGuildConfigs.has(v);
+export const isAdmittedRepo = (v: unknown): v is AdmittedRepo =>
+  typeof v === "object" && v !== null && admittedRepos.has(v);
+
 const ROOT_KEYS = new Set(["format", "defaults", "seating", "accounts", "areas", "projects"]);
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 const formatIssue = SchemaIssue.makeFormatterDefault();
+
+const NE = Schema.NonEmptyString;
+const opt = Schema.optionalKey;
+const ProjectConfigDataSchema = Schema.Struct({
+  id: ProjectId,
+  area: AreaId,
+  kinds: Schema.Array(KindId),
+  repos: Schema.NonEmptyArray(
+    Schema.Struct({
+      id: RepoId,
+      remote: NE,
+      defaultBranch: NE,
+      idealPath: NE,
+      recipes: RepoRecipesSchema,
+      ci: RepoCiConfigSchema,
+      productionCheck: ProductionCheckSchema,
+      measures: Schema.Array(MeasureDeclSchema),
+      overrides: opt(ScopedSettingsSchema),
+    }),
+  ),
+  doneWhen: NE,
+  protocols: Schema.NonEmptyArray(NE),
+  productionReady: Schema.Boolean,
+  overrides: opt(ScopedSettingsSchema),
+});
 
 const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
 const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
@@ -41,6 +135,8 @@ const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
 const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
 const decArea = Schema.decodeUnknownResult(AreaConfigSchema);
 const decProject = Schema.decodeUnknownResult(ProjectDraftSchema);
+const decResolvedDefaults = Schema.decodeUnknownResult(ResolvedSettingsSchema);
+const decResolvedProject = Schema.decodeUnknownResult(ProjectConfigDataSchema);
 
 function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   if (!Predicate.isObject(value) || Array.isArray(value)) return false;
@@ -68,6 +164,15 @@ function fixForSchemaIssue(code: string, path: readonly ConfigPathSegment[]): st
   return `Provide a valid value for "${path.join(".") || "root"}" matching the configuration schema`;
 }
 
+function schemaErr(
+  path: readonly ConfigPathSegment[],
+  code: string,
+  reason: string,
+  fix: string,
+): ConfigValidationError {
+  return { stage: "schema", path, code, reason, fix };
+}
+
 function flattenIssue(
   issue: SchemaIssue.Issue,
   path: readonly ConfigPathSegment[],
@@ -75,23 +180,11 @@ function flattenIssue(
 ): void {
   const tag = issue["_tag"];
   if (tag === "Pointer") {
-    const next = [...path, ...issue.path.map(toPathSegment)];
-    flattenIssue(issue.issue, next, out);
+    flattenIssue(issue.issue, [...path, ...issue.path.map(toPathSegment)], out);
     return;
   }
   if (tag === "Composite") {
     for (const child of issue.issues) flattenIssue(child, path, out);
-    return;
-  }
-  if (tag === "Filter" || tag === "Encoding") {
-    const reason = formatIssue(issue);
-    out.push({
-      stage: "schema",
-      path,
-      code: "InvalidValue",
-      reason,
-      fix: fixForSchemaIssue("InvalidValue", path),
-    });
     return;
   }
   if (tag === "AnyOf") {
@@ -100,15 +193,6 @@ function flattenIssue(
       flattenIssue(deeper, path, out);
       return;
     }
-    const reason = formatIssue(issue);
-    out.push({
-      stage: "schema",
-      path,
-      code: "InvalidValue",
-      reason,
-      fix: fixForSchemaIssue("InvalidValue", path),
-    });
-    return;
   }
   const code =
     tag === "MissingKey"
@@ -118,13 +202,7 @@ function flattenIssue(
         : tag === "InvalidType"
           ? "InvalidType"
           : "InvalidValue";
-  out.push({
-    stage: "schema",
-    path,
-    code,
-    reason: formatIssue(issue),
-    fix: fixForSchemaIssue(code, path),
-  });
+  out.push(schemaErr(path, code, formatIssue(issue), fixForSchemaIssue(code, path)));
 }
 
 function decodeSection<T>(
@@ -140,18 +218,9 @@ function decodeSection<T>(
 }
 
 function mergeDefaults(overrides: ScopedSettings | undefined): ResolvedSettings {
-  if (overrides === undefined) return GUILD_DEFAULT_SETTINGS;
-  return {
-    maxReopenRounds: overrides.maxReopenRounds ?? GUILD_DEFAULT_SETTINGS.maxReopenRounds,
-    maxOpenProposals: overrides.maxOpenProposals ?? GUILD_DEFAULT_SETTINGS.maxOpenProposals,
-    maxExchangesPerConversation:
-      overrides.maxExchangesPerConversation ?? GUILD_DEFAULT_SETTINGS.maxExchangesPerConversation,
-    allowNoRegressionOverride:
-      overrides.allowNoRegressionOverride ?? GUILD_DEFAULT_SETTINGS.allowNoRegressionOverride,
-    requireDesignReview:
-      overrides.requireDesignReview ?? GUILD_DEFAULT_SETTINGS.requireDesignReview,
-    spendCapUsd: overrides.spendCapUsd ?? GUILD_DEFAULT_SETTINGS.spendCapUsd,
-  };
+  return overrides === undefined
+    ? GUILD_DEFAULT_SETTINGS
+    : { ...GUILD_DEFAULT_SETTINGS, ...overrides };
 }
 
 function semErr(
@@ -170,24 +239,26 @@ function decodeArrayItems<T>(
   errors: ConfigValidationError[],
 ): readonly (readonly [number, T])[] {
   if (!Object.hasOwn(root, key) || root[key] === undefined) {
-    errors.push({
-      stage: "schema",
-      path: [key],
-      code: "MissingField",
-      reason: `Missing required top-level array "${key}"`,
-      fix: `Add "${key}: []" to the configuration`,
-    });
+    errors.push(
+      schemaErr(
+        [key],
+        "MissingField",
+        `Missing required top-level array "${key}"`,
+        `Add "${key}: []" to the configuration`,
+      ),
+    );
     return [];
   }
   const raw = root[key];
   if (!Array.isArray(raw)) {
-    errors.push({
-      stage: "schema",
-      path: [key],
-      code: "InvalidType",
-      reason: `Expected "${key}" to be an array`,
-      fix: `Set "${key}" to an array of ${key} entries`,
-    });
+    errors.push(
+      schemaErr(
+        [key],
+        "InvalidType",
+        `Expected "${key}" to be an array`,
+        `Set "${key}" to an array of ${key} entries`,
+      ),
+    );
     return [];
   }
   const decoded: [number, T][] = [];
@@ -227,14 +298,11 @@ export function admitGuildConfig(
   }
 
   const format = decodeSection(decFormat, ownProp(raw, "format"), ["format"], errors);
-  const rawDefaults = ownProp(raw, "defaults");
-  const defaultsOverrides =
-    rawDefaults !== undefined
-      ? decodeSection(decDefaults, rawDefaults, ["defaults"], errors)
-      : undefined;
-  const rawSeating = ownProp(raw, "seating");
+  const defaultsOverrides = Object.hasOwn(raw, "defaults")
+    ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
+    : undefined;
   let seating: SeatingConfig | undefined;
-  if (rawSeating === undefined) {
+  if (!Object.hasOwn(raw, "seating")) {
     errors.push({
       stage: "schema",
       path: ["seating"],
@@ -243,7 +311,7 @@ export function admitGuildConfig(
       fix: "Add seating mapping each role to { provider, model, effort }",
     });
   } else {
-    seating = decodeSection(decSeating, rawSeating, ["seating"], errors);
+    seating = decodeSection(decSeating, raw["seating"], ["seating"], errors);
   }
 
   const accounts = decodeArrayItems<AccountConfig>(raw, "accounts", decAccount, errors);
@@ -257,74 +325,80 @@ export function admitGuildConfig(
     else errors.push(...composed.failure);
   }
 
+  const addSem = (
+    path: readonly ConfigPathSegment[],
+    code: string,
+    reason: string,
+    fix: string,
+  ): void => {
+    errors.push(semErr(path, code, reason, fix));
+  };
+  const trackDup = (
+    seen: Set<string>,
+    id: string,
+    path: readonly ConfigPathSegment[],
+    code: string,
+    reason: string,
+    fix: string,
+  ): void => {
+    if (seen.has(id)) addSem(path, code, reason, fix);
+    seen.add(id);
+  };
+
   const seenAreas = new Set<string>();
   for (const [idx, area] of areas) {
-    if (seenAreas.has(area.id)) {
-      errors.push(
-        semErr(
-          ["areas", idx, "id"],
-          "DuplicateAreaId",
-          `Duplicate area id "${area.id}"`,
-          `Rename area at areas[${idx}] to a unique AreaId`,
-        ),
-      );
-    }
-    seenAreas.add(area.id);
+    trackDup(
+      seenAreas,
+      area.id,
+      ["areas", idx, "id"],
+      "DuplicateAreaId",
+      `Duplicate area id "${area.id}"`,
+      `Rename area at areas[${idx}] to a unique AreaId`,
+    );
   }
   const declaredAreasList = [...seenAreas].toSorted().join(", ") || "(none declared)";
 
   const seenAccounts = new Set<string>();
   const accountProviders = new Set<string>();
   for (const [idx, acct] of accounts) {
-    if (seenAccounts.has(acct.id)) {
-      errors.push(
-        semErr(
-          ["accounts", idx, "id"],
-          "DuplicateAccountId",
-          `Duplicate account id "${acct.id}"`,
-          `Rename account at accounts[${idx}] to a unique AccountId`,
-        ),
-      );
-    }
-    seenAccounts.add(acct.id);
+    trackDup(
+      seenAccounts,
+      acct.id,
+      ["accounts", idx, "id"],
+      "DuplicateAccountId",
+      `Duplicate account id "${acct.id}"`,
+      `Rename account at accounts[${idx}] to a unique AccountId`,
+    );
     accountProviders.add(acct.provider);
-    if (acct.allowedAreas !== undefined) {
-      acct.allowedAreas.forEach((aId, aIdx) => {
-        if (!seenAreas.has(aId)) {
-          errors.push(
-            semErr(
-              ["accounts", idx, "allowedAreas", aIdx],
-              "UnknownArea",
-              `Account "${acct.id}" references undeclared area "${aId}"`,
-              `Use one of the declared areas: ${declaredAreasList}`,
-            ),
-          );
-        }
-      });
-    }
+    acct.allowedAreas?.forEach((aId, aIdx) => {
+      if (!seenAreas.has(aId)) {
+        addSem(
+          ["accounts", idx, "allowedAreas", aIdx],
+          "UnknownArea",
+          `Account "${acct.id}" references undeclared area "${aId}"`,
+          `Use one of the declared areas: ${declaredAreasList}`,
+        );
+      }
+    });
   }
 
   const providerList = [...accountProviders].toSorted().join(", ") || "(none configured)";
   if (seating !== undefined) {
     for (const [role, entry] of Object.entries(seating)) {
       if (!accountProviders.has(entry.provider)) {
-        errors.push(
-          semErr(
-            ["seating", role, "provider"],
-            "MissingProviderAccount",
-            `Role "${role}" uses provider "${entry.provider}" which has no configured account`,
-            `Add an account for "${entry.provider}" or use a configured provider: ${providerList}`,
-          ),
+        addSem(
+          ["seating", role, "provider"],
+          "MissingProviderAccount",
+          `Role "${role}" uses provider "${entry.provider}" which has no configured account`,
+          `Add an account for "${entry.provider}" or use a configured provider: ${providerList}`,
         );
       }
       if (entry.fallback !== undefined && !accountProviders.has(entry.fallback.provider)) {
-        errors.push(
-          semErr(
-            ["seating", role, "fallback", "provider"],
-            "MissingProviderAccount",
-            `Role "${role}" fallback uses provider "${entry.fallback.provider}" which has no configured account`,
-            `Add an account for "${entry.fallback.provider}" or use a configured provider: ${providerList}`,
-          ),
+        addSem(
+          ["seating", role, "fallback", "provider"],
+          "MissingProviderAccount",
+          `Role "${role}" fallback uses provider "${entry.fallback.provider}" which has no configured account`,
+          `Add an account for "${entry.fallback.provider}" or use a configured provider: ${providerList}`,
         );
       }
     }
@@ -332,66 +406,50 @@ export function admitGuildConfig(
 
   const seenProjects = new Set<string>();
   for (const [idx, proj] of composedProjects) {
-    if (seenProjects.has(proj.id)) {
-      errors.push(
-        semErr(
-          ["projects", idx, "id"],
-          "DuplicateProjectId",
-          `Duplicate project id "${proj.id}"`,
-          `Rename project at projects[${idx}] to a unique ProjectId`,
-        ),
-      );
-    }
-    seenProjects.add(proj.id);
-
+    trackDup(
+      seenProjects,
+      proj.id,
+      ["projects", idx, "id"],
+      "DuplicateProjectId",
+      `Duplicate project id "${proj.id}"`,
+      `Rename project at projects[${idx}] to a unique ProjectId`,
+    );
     if (!seenAreas.has(proj.area)) {
-      errors.push(
-        semErr(
-          ["projects", idx, "area"],
-          "UnknownArea",
-          `Project "${proj.id}" references undeclared area "${proj.area}"`,
-          `Use one of the declared areas: ${declaredAreasList}`,
-        ),
+      addSem(
+        ["projects", idx, "area"],
+        "UnknownArea",
+        `Project "${proj.id}" references undeclared area "${proj.area}"`,
+        `Use one of the declared areas: ${declaredAreasList}`,
       );
     }
-
     if (proj.productionReady && !proj.repos.some((r) => isLiveProductionCheck(r.productionCheck))) {
-      errors.push(
-        semErr(
-          ["projects", idx, "productionReady"],
-          "MissingLiveProductionCheck",
-          `Project "${proj.id}" is marked productionReady but every repo is NotProductionReady`,
-          "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
-        ),
+      addSem(
+        ["projects", idx, "productionReady"],
+        "MissingLiveProductionCheck",
+        `Project "${proj.id}" is marked productionReady but every repo is NotProductionReady`,
+        "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
       );
     }
-
     const seenRepos = new Set<string>();
     proj.repos.forEach((repo, rIdx) => {
-      if (seenRepos.has(repo.id)) {
-        errors.push(
-          semErr(
-            ["projects", idx, "repos", rIdx, "id"],
-            "DuplicateRepoId",
-            `Duplicate repo id "${repo.id}" in project "${proj.id}"`,
-            `Rename repo at projects[${idx}].repos[${rIdx}] to a unique RepoId`,
-          ),
-        );
-      }
-      seenRepos.add(repo.id);
+      trackDup(
+        seenRepos,
+        repo.id,
+        ["projects", idx, "repos", rIdx, "id"],
+        "DuplicateRepoId",
+        `Duplicate repo id "${repo.id}" in project "${proj.id}"`,
+        `Rename repo at projects[${idx}].repos[${rIdx}] to a unique RepoId`,
+      );
       const seenMeasures = new Set<string>();
       repo.measures.forEach((m, mIdx) => {
-        if (seenMeasures.has(m.id)) {
-          errors.push(
-            semErr(
-              ["projects", idx, "repos", rIdx, "measures", mIdx, "id"],
-              "DuplicateMeasureId",
-              `Duplicate measure id "${m.id}" in repo "${repo.id}"`,
-              `Remove or rename the duplicate measure "${m.id}"`,
-            ),
-          );
-        }
-        seenMeasures.add(m.id);
+        trackDup(
+          seenMeasures,
+          m.id,
+          ["projects", idx, "repos", rIdx, "measures", mIdx, "id"],
+          "DuplicateMeasureId",
+          `Duplicate measure id "${m.id}" in repo "${repo.id}"`,
+          `Remove or rename the duplicate measure "${m.id}"`,
+        );
       });
     });
   }
@@ -400,16 +458,35 @@ export function admitGuildConfig(
     return Result.fail(errors);
   }
 
+  const resolvedDefaults = decodeSection(
+    decResolvedDefaults,
+    mergeDefaults(defaultsOverrides),
+    ["defaults"],
+    errors,
+  );
+  const checkedProjects: ProjectConfigData[] = [];
+  for (const [idx, proj] of composedProjects) {
+    const checked = decodeSection(decResolvedProject, proj, ["projects", idx], errors);
+    if (checked !== undefined) checkedProjects.push(checked);
+  }
+  if (errors.length > 0 || resolvedDefaults === undefined) {
+    return Result.fail(errors);
+  }
   const resolvedData: GuildConfigData = {
     format,
-    defaults: mergeDefaults(defaultsOverrides),
+    defaults: resolvedDefaults,
     seating,
     accounts: accounts.map(([, a]) => a),
     areas: areas.map(([, a]) => a),
-    projects: composedProjects.map(([, p]) => p),
+    projects: checkedProjects,
   };
   const admittedProjects = resolvedData.projects.map((p) => {
-    const [firstRepo, ...restRepos] = p.repos.map((r) => new AdmittedRepo(r));
+    const repos = p.repos.map((r) => {
+      const handle = new AdmittedRepo(r);
+      admittedRepos.add(handle);
+      return handle;
+    });
+    const [firstRepo, ...restRepos] = repos;
     if (firstRepo === undefined) {
       throw new Error(`Invariant violation: project ${p.id} has no repos`);
     }
@@ -423,7 +500,9 @@ export function admitGuildConfig(
     areas: areas.map(([, a]) => a),
     projects: projectDrafts.map(([, d]) => d),
   };
-  return Result.succeed(new AdmittedGuildConfig(resolvedData, admittedProjects, rawInput));
+  const admitted = new AdmittedGuildConfig(resolvedData, admittedProjects, rawInput);
+  admittedGuildConfigs.add(admitted);
+  return Result.succeed(admitted);
 }
 
 export function getAdmittedProject(

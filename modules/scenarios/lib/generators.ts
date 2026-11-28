@@ -36,6 +36,9 @@ export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): 
   if (variant.ignoredVersion === variant.version) {
     throw new Error("ReleaseScenarioVariant requires distinct version and ignoredVersion");
   }
+  if (variant.ignoredVersion.startsWith("$")) {
+    throw new Error("ReleaseScenarioVariant forbids $-prefixed ignoredVersion");
+  }
   const advanceMs = nonNegativeInt(variant.advanceMs);
   const b = scenario({
     id: scenarioId(`t3/gen/${variant.suffix}`),

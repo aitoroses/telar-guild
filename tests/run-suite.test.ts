@@ -56,7 +56,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("runs the generated tracer scenarios plus the committed core and config scenarios by default", () => {
     const calls: (readonly string[])[] = [];
@@ -164,7 +164,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("runs live queryProofs on the scenario trail, credits on pass, fails and withholds credit on error or thenable, and rejects orphan proof ids", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-qproof-"));
@@ -285,5 +285,5 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

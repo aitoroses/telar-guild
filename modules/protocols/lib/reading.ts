@@ -113,7 +113,7 @@ export function proofProtocol(compiledFields: CompiledProtocolFields): ProtocolD
     data: B.schemaName("proof-data"),
     openData: B.schemaName("proof-open-data"),
     engineManagedFields: compiledFields.engineManagedFields,
-    roleViews: { verifier: B.viewPolicy("blind") },
+    roleViews: { architect: B.viewPolicy("blind"), verifier: B.viewPolicy("blind") },
     steps: [
       B.stepDecl({
         name: B.stepName("write-proof"),

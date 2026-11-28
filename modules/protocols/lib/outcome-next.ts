@@ -88,10 +88,12 @@ const openChild = (
   protocol: string,
   forRole: "chief-of-staff" | "lead" | "verifier" | "architect" | "reviewer",
   dataMap: Readonly<Record<string, ArgValue>>,
+  seatScopeFromField?: string,
 ): EffectDecl => ({
   kind: "open-child",
   protocol: B.protocolName(protocol),
   forRole: guildRoleName(forRole),
+  ...(seatScopeFromField !== undefined ? { seatScopeFromField } : {}),
   dataMap,
 });
 const stp = (
@@ -168,6 +170,7 @@ function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFiel
     prune: optEngine(PersonText),
     regressionMeasure: optEngine(NE),
     regressionReason: optEngine(PersonText),
+    abandonedReason: optEngine(PersonText),
   });
 }
 
@@ -217,11 +220,12 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
   const [lead, builder] = [guildRoleName("lead"), guildRoleName("builder")];
   const s = B.stateName;
   const leadShape = B.schemaName("outcome-lead-answer");
-  const [convProto, readingProto, proofProto, seenProto] = [
+  const [convProto, readingProto, proofProto, seenProto, selfProto] = [
     B.protocolName("conversation"),
     B.protocolName("reading"),
     B.protocolName("proof"),
     B.protocolName(SEEN_QUESTION.id),
+    B.protocolName(options.name),
   ];
   const roundWhere = { childField: "round", parentField: "round" } as const;
   const seenWhere = { childField: "subject", parentField: "seenAttempt" } as const;
@@ -314,6 +318,30 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
           compareBoolNeed(B.fieldArg("requireDesignReview"), "eq", B.literalArg(false)),
         ]),
         stp("design-reviewed", "design-review", "shaped", [readingReady]),
+        stp(
+          "design-reopened",
+          "design-review",
+          "designing",
+          [
+            leadNeed("Reopen"),
+            B.childrenEndedInNeed({
+              protocol: readingProto,
+              state: s("reopen"),
+              where: roundWhere,
+              allowEmpty: false,
+            }),
+          ],
+          [],
+          reopensRef,
+        ),
+        stp(
+          "design-loop-escalation",
+          "design-review",
+          "escalated",
+          [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("reopen"))],
+          [loopEscalateEffect],
+        ),
+        escalateFrom("design-review"),
       ]
     : [];
   const steps: readonly StepDecl[] = [
@@ -455,7 +483,52 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       [setAns("regressionMeasure", "measure"), setAns("regressionReason", "reason")],
     ),
     escalateFrom("closing"),
-    stp("split-done", "splitting", "closed", [leadNeed("SplitDone")]),
+    stp(
+      "split-part",
+      "splitting",
+      "splitting",
+      [leadNeed("SplitPart")],
+      [
+        openChild(
+          options.name,
+          "lead",
+          {
+            project: B.fieldArg("project"),
+            title: B.answerArg("title"),
+            doneWhen: B.answerArg("doneWhen"),
+            subtraction: B.fieldArg("subtraction"),
+            governingDecisions: B.fieldArg("governingDecisions"),
+          },
+          "project",
+        ),
+      ],
+      B.boundRef(B.boundName("max-split-parts")),
+    ),
+    stp("split-done", "splitting", "waiting-parts", [leadNeed("SplitDone")]),
+    escalateFrom("splitting"),
+    stp(
+      "parts-done",
+      "waiting-parts",
+      "closed",
+      [
+        leadNeed("Close"),
+        B.childrenEndedInNeed({ protocol: selfProto, state: s("closed"), allowEmpty: false }),
+        B.childrenEndedNeed({ allowEmpty: true }),
+      ],
+      [setAns("prune")],
+    ),
+    stp(
+      "parts-abandoned",
+      "waiting-parts",
+      "abandoned",
+      [
+        leadNeed("AbandonParts"),
+        B.childrenEndedNeed({ protocol: selfProto, allowEmpty: false }),
+        B.childrenEndedNeed({ allowEmpty: true }),
+      ],
+      [setAns("abandonedReason", "reason")],
+    ),
+    escalateFrom("waiting-parts"),
   ];
   const [firstStep, ...restSteps] = steps;
   if (firstStep === undefined) throw new Error("fullOutcomeProtocol has no steps");
@@ -483,11 +556,13 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     "escalated",
     "escalation-closed",
     "splitting",
+    "waiting-parts",
+    "abandoned",
   ];
   return B.protocolDecl({
     states: [s("ordered"), s("closed"), ...extraStates.map(s)],
     start: s("ordered"),
-    final: [s("closed"), s("escalation-closed")],
+    final: [s("closed"), s("abandoned"), s("escalation-closed")],
     data: B.schemaName(`${options.name}-data`),
     openData: B.schemaName(`${options.name}-open-data`),
     engineManagedFields: options.compiledFields.engineManagedFields,
@@ -496,6 +571,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       readingProto,
       proofProto,
       seenProto,
+      selfProto,
       B.protocolName(RESULT_SIZE_QUESTION.id),
       ...(options.design ? [B.protocolName(DESIGN_SIZE_QUESTION.id)] : []),
     ],
@@ -514,6 +590,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
           : {}),
         onLimit: lead,
       },
+      "max-split-parts": { max: B.positiveInt(10), onLimit: lead },
     },
     steps: [firstStep, ...restSteps],
   });

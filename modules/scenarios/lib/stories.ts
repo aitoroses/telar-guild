@@ -224,15 +224,23 @@ export type RunReport = typeof RunReportSchema.Type;
 const decodeStoryHeader = Schema.decodeUnknownResult(ScenarioStoryHeaderSchema);
 const decodeRunReport = Schema.decodeUnknownResult(RunReportSchema);
 
-export function parseScenarioStoryHeader(raw: unknown): ScenarioStoryHeader {
+export function parseScenarioStoryHeader(
+  raw: unknown,
+  options?: { readonly requireConfig?: boolean },
+): ScenarioStoryHeader {
   const result = decodeStoryHeader(raw);
   if (Result.isFailure(result)) {
     throw new Error(`Invalid scenario story header: ${result.failure.message}`);
   }
   const header = result.success;
-  if (header.stories !== undefined && header.stories.length > 0 && header.config === undefined) {
+  if (
+    options?.requireConfig === true &&
+    header.stories !== undefined &&
+    header.stories.length > 0 &&
+    header.config === undefined
+  ) {
     throw new Error(
-      `Scenario ${header.id} declares user stories and must include a configuration (ADR 0033)`,
+      `Scenario ${header.id} declares user stories in config partition and must include a configuration (ADR 0033)`,
     );
   }
   return header;

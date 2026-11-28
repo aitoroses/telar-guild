@@ -55,8 +55,14 @@ describe("STORY_INVENTORY and story coverage gating", () => {
       stories: ["story-2"],
       config: "./team.json",
     });
+    expect(parseScenarioStoryHeader({ id: "t3/compiled-story", stories: ["story-1"] })).toEqual({
+      id: "t3/compiled-story",
+      stories: ["story-1"],
+    });
+    expect(() =>
+      parseScenarioStoryHeader({ id: "t3/no-cfg", stories: ["story-1"] }, { requireConfig: true }),
+    ).toThrow(/ADR 0033/);
     for (const bad of [
-      { id: "t3/no-cfg", stories: ["story-1"] },
       { id: "t3/empty-cfg", stories: ["story-1"], config: "" },
       { id: "t3/bad", stories: ["story-999"], config: { team: "demo" } },
       { id: "t3/bad", stories: ["story-0"], config: { team: "demo" } },

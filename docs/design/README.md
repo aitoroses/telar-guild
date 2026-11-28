@@ -74,6 +74,8 @@ Q1 to Q6 are decided as recommended. Each blocks one PR, not a whole ticket, and
 ## Module Dependency Direction
 
 ```text
+modules/primitives   (GuildRole, canonicalJcs, telar-pin, shared leaf brands)
+   ▲
 modules/config       (settings, presets, admitGuildConfig, specificity resolver, evaluateMeasure)
    ▲
 modules/messages     (StdTypedRef, telar-std Brief mirror, NoAck, PendingOperation, state answer unions, logic-less templates)

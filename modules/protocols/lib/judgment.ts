@@ -254,14 +254,14 @@ export interface JudgmentOpenData {
 
 export function judgmentOpenData<O extends string, I>(
   q: Question<O, I>,
-  input: I,
+  input: NoInfer<I>,
   subject?: string,
 ): JudgmentOpenData {
   return {
     question: q.id,
     questionVersion: q.version,
     outcomes: q.options.map((o) => o.id),
-    input: Schema.encodeSync(q.input)(input),
+    input: Schema.encodeSync(Schema.toType(q.input))(input),
     ...(subject !== undefined ? { subject } : {}),
   };
 }

@@ -23,12 +23,12 @@ export const PersonText = Schema.NonEmptyString.pipe(
   Schema.annotate({ telarValidator: "telar.std/prose/1", telarAudience: "person" }),
 );
 export const personText = (max: number, description: string) =>
-  PersonText.pipe(Schema.check(Schema.isMaxLength(max)), Schema.annotate({ description }));
+  PersonText.pipe(Schema.check(maxScalarLength(max)), Schema.annotate({ description }));
 
 // A string inside a Brief. telar.std/brief/2 runs prose/1 on it, so it carries no validator of its own.
 const briefText = (max: number, description: string) =>
   Schema.NonEmptyString.pipe(
-    Schema.check(Schema.isMaxLength(max)),
+    Schema.check(maxScalarLength(max)),
     Schema.annotate({ description, telarAudience: "person" }),
   );
 
@@ -171,7 +171,7 @@ Each PR's guild and telar prerequisites and its pin are in the [README](README.m
 
 ## 8. First Failing Tests
 
-1. `guild/story-9-bare-id-refused`: `AskNonReserved` whose `context` says "see c-000004" fails with exactly `{ path: "/brief/context", code: "validator:telar.std/brief/2", fix: <telar's fix naming the typed ref> }`, and one whose evidence title is `c-000004` (or contains a newline, refused by `brief/2`'s inline-text title check) fails at `/brief/evidence/0/title` (PR 1). For standalone `PersonText` fields, `code` is `"validator:telar.std/prose/1"`, which refuses any bare RFC 3986 scheme token (`scheme:`) as well as bare ids.
+1. `guild/story-9-bare-id-refused`: `AskNonReserved` whose `context` says "see c-000004" fails with exactly `{ path: "/brief/context", code: "validator:telar.std/prose/1", fix: <telar's fix naming the typed ref> }`, and one whose evidence title is `c-000004` fails at `/brief/evidence/0/title` with `code: "validator:telar.std/prose/1"`; an evidence title containing a newline fails at `/brief/evidence/0/title` with `code: "validator:telar.std/brief/2"` (the inline-text title check) (PR 1). For standalone `PersonText` fields, `code` is `"validator:telar.std/prose/1"`, which refuses any bare RFC 3986 scheme token (`scheme:`) as well as bare ids.
 2. `guild/story-8-brief-renders`: the recorded `ask-brief` `rendered` equals the expected Markdown (PR 1). On the T6.1 pin bump, T5 tracer scenarios tolerate the per-case `case-opened` delivery marker and `message-delivered` facts emitted on every T6a+ case even when `hooks.send` is absent.
 3. `draft-check-answer.test.ts`: a draft with one over-long `headline` gets exactly one problem; `telar check` rehearses staging and rollback identically to `telar answer` (catching step precondition/variant refusals without mutating the SQLite trail, and requiring `--plugin` whenever the trail's pinned spec declares `hooks.send` or plugin `check:` points) (PR 2).
 4. `guild/story-39-send-hook-withholds`: the reviewer's seat gets `message-withheld` with the hook's reason and the lead's seat gets `message-delivered`. Running the same spec without `--plugin guild` (or with a plugin omitting `hook:guild.send`) fails with `PLUGIN_REQUIRED`. Then, in a fresh process on that trail, `telar draft --plugin guild ...` for the reviewer's seat exits with `SEND_DENIED` and writes no file, and for the lead's seat writes the draft (PR 3).

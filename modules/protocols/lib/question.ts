@@ -38,7 +38,7 @@ export interface OptionDef<O extends string> {
 export interface QuestionDef<O extends string, I> {
   readonly id: QuestionId;
   readonly text: PersonText;
-  readonly input: Schema.Codec<I>;
+  readonly input: Schema.Decoder<I>;
   readonly options: readonly [OptionDef<O>, OptionDef<O>, ...OptionDef<O>[]];
   readonly requiresEvidence: boolean;
   readonly onSettle?: Partial<Record<O, readonly EffectDecl[]>>;

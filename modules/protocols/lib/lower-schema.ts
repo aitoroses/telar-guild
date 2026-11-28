@@ -14,26 +14,27 @@ import type {
 export class LowerSchemaError extends Error {
   override readonly name: string = "LowerSchemaError";
 }
-
 export interface LowerSchemaOptions {
   readonly refs?: ReadonlyMap<Schema.Top, SchemaName>;
 }
-
+interface LowerCtx {
+  readonly refBySchema: ReadonlyMap<unknown, SchemaName>;
+  readonly refByAst: ReadonlyMap<AST.AST, SchemaName>;
+}
 type FilterNode = AST.Filter<unknown>;
 
-function readRecord(v: unknown): Readonly<Record<string, unknown>> | undefined {
-  return Predicate.isObject(v) && !Array.isArray(v) ? v : undefined;
-}
+const isNode = (v: unknown): v is object => Predicate.isObject(v) || Predicate.isFunction(v);
+const readRecord = (v: unknown): Readonly<Record<string, unknown>> | undefined =>
+  Predicate.isObject(v) && !Array.isArray(v) ? v : undefined;
+const readProp = (node: unknown, key: string): unknown =>
+  isNode(node) ? Reflect.get(node, key) : undefined;
 
 function flattenChecks(checks: AST.Checks | undefined): readonly FilterNode[] {
   if (checks === undefined) return [];
   const out: FilterNode[] = [];
   const visit = (item: AST.Check<unknown>): void => {
-    if (item["_tag"] === "Filter") {
-      out.push(item);
-    } else {
-      for (const child of item.checks) visit(child);
-    }
+    if (item["_tag"] === "Filter") out.push(item);
+    else for (const child of item.checks) visit(child);
   };
   for (const c of checks) visit(c);
   return out;
@@ -43,14 +44,10 @@ function readRep(filter: FilterNode): {
   readonly id?: string;
   readonly payload?: Readonly<Record<string, unknown>>;
 } {
-  const ann = readRecord(filter.annotations);
-  const rep = readRecord(ann?.["representation"]);
+  const rep = readRecord(readRecord(filter.annotations)?.["representation"]);
   const id = typeof rep?.["id"] === "string" ? rep["id"] : undefined;
   const payload = readRecord(rep?.["payload"]);
-  return {
-    ...(id !== undefined ? { id } : {}),
-    ...(payload !== undefined ? { payload } : {}),
-  };
+  return { ...(id !== undefined ? { id } : {}), ...(payload !== undefined ? { payload } : {}) };
 }
 
 function readBrand(ast: AST.AST, outerBrand?: string): string | undefined {
@@ -69,20 +66,36 @@ function readBrand(ast: AST.AST, outerBrand?: string): string | undefined {
   return raw;
 }
 
-function extractOuterBrand(schema: Schema.Top): string | undefined {
-  if (!Predicate.isObject(schema) && !Predicate.isFunction(schema)) return undefined;
-  const id: unknown = Reflect.get(schema, "identifier");
-  if ("schema" in schema && typeof id === "string" && id.length > 0) {
-    return id;
+function extractOuterBrand(node: unknown): string | undefined {
+  let cur: unknown = node;
+  while (isNode(cur)) {
+    const id: unknown = Reflect.get(cur, "identifier");
+    if ("schema" in cur && typeof id === "string" && id.length > 0) return id;
+    if (!("schema" in cur)) break;
+    cur = Reflect.get(cur, "schema");
   }
   return undefined;
 }
 
-function findRef(ast: AST.AST, refByAst: ReadonlyMap<AST.AST, SchemaName>): SchemaName | undefined {
-  const direct = refByAst.get(ast);
+function unwrapSchemaWrapper(node: unknown): unknown {
+  let cur: unknown = node;
+  while (isNode(cur) && "schema" in cur) cur = Reflect.get(cur, "schema");
+  return cur;
+}
+
+function findRef(ast: AST.AST, ctx: LowerCtx, node: unknown): SchemaName | undefined {
+  let cur: unknown = node;
+  while (isNode(cur)) {
+    const bySchema = ctx.refBySchema.get(cur);
+    if (bySchema !== undefined) return bySchema;
+    if (!("schema" in cur)) break;
+    cur = Reflect.get(cur, "schema");
+  }
+  if (extractOuterBrand(node) !== undefined) return undefined;
+  const direct = ctx.refByAst.get(ast);
   if (direct !== undefined) return direct;
   if (ast.context?.isOptional !== true) return undefined;
-  for (const [refAst, name] of refByAst) {
+  for (const [refAst, name] of ctx.refByAst) {
     if (refAst["_tag"] !== ast["_tag"]) continue;
     if (
       ast["_tag"] === "Objects" &&
@@ -93,6 +106,21 @@ function findRef(ast: AST.AST, refByAst: ReadonlyMap<AST.AST, SchemaName>): Sche
       return name;
     }
     if (ast["_tag"] === "Union" && refAst["_tag"] === "Union" && ast.types === refAst.types) {
+      return name;
+    }
+    if (
+      (ast["_tag"] === "String" || ast["_tag"] === "Number" || ast["_tag"] === "Boolean") &&
+      ast.checks === refAst.checks &&
+      ast.annotations === refAst.annotations
+    ) {
+      return name;
+    }
+    if (
+      ast["_tag"] === "Literal" &&
+      refAst["_tag"] === "Literal" &&
+      ast.literal === refAst.literal &&
+      ast.checks === refAst.checks
+    ) {
       return name;
     }
   }
@@ -107,9 +135,7 @@ function lowerString(ast: AST.String, outerBrand?: string): TypeSchema {
       nonEmpty = true;
       continue;
     }
-    throw new LowerSchemaError(
-      `Unsupported string filter ${JSON.stringify(rep.id ?? "custom")} in telar.spec/1`,
-    );
+    throw new LowerSchemaError(`Unsupported string filter ${JSON.stringify(rep.id ?? "custom")}`);
   }
   const brand = readBrand(ast, outerBrand);
   return {
@@ -130,6 +156,11 @@ function readNumericBound(
   return finiteNumber(raw);
 }
 
+const maxBound = (a: FiniteNumber | undefined, b: FiniteNumber): FiniteNumber =>
+  a === undefined || b > a ? b : a;
+const minBound = (a: FiniteNumber | undefined, b: FiniteNumber): FiniteNumber =>
+  a === undefined || b < a ? b : a;
+
 function lowerNumber(ast: AST.Number, outerBrand?: string): TypeSchema {
   let hasFinite = false;
   let integer = false;
@@ -139,23 +170,20 @@ function lowerNumber(ast: AST.Number, outerBrand?: string): TypeSchema {
   let exclusiveMax: FiniteNumber | undefined;
   for (const filter of flattenChecks(ast.checks)) {
     const rep = readRep(filter);
-    if (rep.id === "effect/schema/isFinite") {
-      hasFinite = true;
-    } else if (rep.id === "effect/schema/isInt") {
+    if (rep.id === "effect/schema/isFinite") hasFinite = true;
+    else if (rep.id === "effect/schema/isInt") {
       hasFinite = true;
       integer = true;
     } else if (rep.id === "effect/schema/isGreaterThanOrEqualTo") {
-      min = readNumericBound(rep.payload, "minimum");
+      min = maxBound(min, readNumericBound(rep.payload, "minimum"));
     } else if (rep.id === "effect/schema/isLessThanOrEqualTo") {
-      max = readNumericBound(rep.payload, "maximum");
+      max = minBound(max, readNumericBound(rep.payload, "maximum"));
     } else if (rep.id === "effect/schema/isGreaterThan") {
-      exclusiveMin = readNumericBound(rep.payload, "exclusiveMinimum");
+      exclusiveMin = maxBound(exclusiveMin, readNumericBound(rep.payload, "exclusiveMinimum"));
     } else if (rep.id === "effect/schema/isLessThan") {
-      exclusiveMax = readNumericBound(rep.payload, "exclusiveMaximum");
+      exclusiveMax = minBound(exclusiveMax, readNumericBound(rep.payload, "exclusiveMaximum"));
     } else {
-      throw new LowerSchemaError(
-        `Unsupported number filter ${JSON.stringify(rep.id ?? "custom")} in telar.spec/1`,
-      );
+      throw new LowerSchemaError(`Unsupported number filter ${JSON.stringify(rep.id ?? "custom")}`);
     }
   }
   if (!hasFinite) {
@@ -186,9 +214,7 @@ function lowerLiteral(ast: AST.Literal): TypeSchema {
     throw new LowerSchemaError("Literal filters are unsupported in telar.spec/1");
   }
   const v = ast.literal;
-  if (typeof v === "string" || typeof v === "boolean") {
-    return { kind: "literal", value: v };
-  }
+  if (typeof v === "string" || typeof v === "boolean") return { kind: "literal", value: v };
   if (typeof v === "number" && Number.isFinite(v)) {
     return { kind: "literal", value: finiteNumber(v) };
   }
@@ -198,12 +224,9 @@ function lowerLiteral(ast: AST.Literal): TypeSchema {
 function extractStructValidator(ast: AST.Objects): ValidatorId | undefined {
   let found: ValidatorId | undefined;
   for (const filter of flattenChecks(ast.checks)) {
-    const ann = readRecord(filter.annotations);
-    const raw = ann?.["telarValidator"];
+    const raw = readRecord(filter.annotations)?.["telarValidator"];
     if (typeof raw !== "string") {
-      throw new LowerSchemaError(
-        "Custom struct filter must declare a valid telarValidator annotation",
-      );
+      throw new LowerSchemaError("Custom struct filter must declare a valid telarValidator");
     }
     let parsed: ValidatorId;
     try {
@@ -212,9 +235,7 @@ function extractStructValidator(ast: AST.Objects): ValidatorId | undefined {
       throw new LowerSchemaError(`Invalid telarValidator annotation ${JSON.stringify(raw)}`);
     }
     if (found !== undefined && found !== parsed) {
-      throw new LowerSchemaError(
-        `Struct declares multiple conflicting telarValidator annotations (${found}, ${parsed})`,
-      );
+      throw new LowerSchemaError(`Conflicting telarValidator annotations (${found}, ${parsed})`);
     }
     found = parsed;
   }
@@ -223,13 +244,15 @@ function extractStructValidator(ast: AST.Objects): ValidatorId | undefined {
 
 function lowerObjects(
   ast: AST.Objects,
-  refByAst: ReadonlyMap<AST.AST, SchemaName>,
+  ctx: LowerCtx,
+  node: unknown,
   omitTag?: string,
 ): TypeSchema {
   if (ast.indexSignatures.length > 0) {
     throw new LowerSchemaError("Record/index-signature schemas are unsupported in telar.spec/1");
   }
   const validator = extractStructValidator(ast);
+  const fieldsNode = readRecord(readProp(unwrapSchemaWrapper(node), "fields"));
   const fields: Record<string, StructFieldDecl> = {};
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== "string") {
@@ -237,59 +260,55 @@ function lowerObjects(
     }
     if (omitTag !== undefined && prop.name === omitTag) continue;
     const isOptional = prop.type.context?.isOptional === true;
-    const fieldSchema = lowerAst(prop.type, refByAst, false);
+    const fieldSchema = lowerAst(prop.type, ctx, false, fieldsNode?.[prop.name]);
     fields[prop.name] = isOptional
       ? { schema: fieldSchema, optional: true }
       : { schema: fieldSchema };
   }
-  return {
-    kind: "struct",
-    fields,
-    ...(validator !== undefined ? { validator } : {}),
-  };
+  return { kind: "struct", fields, ...(validator !== undefined ? { validator } : {}) };
 }
 
-function flattenUnionMembers(ast: AST.Union): readonly AST.AST[] {
+function flattenUnionMembers(
+  ast: AST.Union,
+  node: unknown,
+): readonly { readonly ast: AST.AST; readonly node: unknown }[] {
   if (flattenChecks(ast.checks).length > 0) {
     throw new LowerSchemaError("Union filters are unsupported in telar.spec/1");
   }
   if (ast.encoding !== undefined) {
     throw new LowerSchemaError("Union encoding transformations are unsupported in telar.spec/1");
   }
-  const out: AST.AST[] = [];
-  for (const member of ast.types) {
-    if (member["_tag"] === "Union") {
-      out.push(...flattenUnionMembers(member));
-    } else {
-      out.push(member);
-    }
+  const rawMembers = readProp(unwrapSchemaWrapper(node), "members");
+  const schemaMembers =
+    Array.isArray(rawMembers) && rawMembers.length === ast.types.length ? rawMembers : undefined;
+  const out: { readonly ast: AST.AST; readonly node: unknown }[] = [];
+  for (let i = 0; i < ast.types.length; i += 1) {
+    const member = ast.types[i];
+    if (member === undefined) continue;
+    const memberNode: unknown = schemaMembers?.[i];
+    if (member["_tag"] === "Union") out.push(...flattenUnionMembers(member, memberNode));
+    else out.push({ ast: member, node: memberNode });
   }
   return out;
 }
 
-function lowerUnion(ast: AST.Union, refByAst: ReadonlyMap<AST.AST, SchemaName>): TypeSchema {
-  const members = flattenUnionMembers(ast);
-  if (members.length === 0) {
+function lowerUnion(ast: AST.Union, ctx: LowerCtx, node: unknown): TypeSchema {
+  const members = flattenUnionMembers(ast, node);
+  if (members.length === 0)
     throw new LowerSchemaError("Empty union is unsupported in telar.spec/1");
-  }
-  if (
-    members.every((m): m is AST.Literal => m["_tag"] === "Literal" && typeof m.literal === "string")
-  ) {
+  if (members.every((m) => m.ast["_tag"] === "Literal" && typeof m.ast.literal === "string")) {
     const seen = new Set<string>();
     const values: string[] = [];
-    for (const m of members) {
+    for (const { ast: m } of members) {
+      if (m["_tag"] !== "Literal") continue;
       if (m.encoding !== undefined || flattenChecks(m.checks).length > 0) {
-        throw new LowerSchemaError(
-          "Filtered/encoded enum literals are unsupported in telar.spec/1",
-        );
+        throw new LowerSchemaError("Filtered/encoded enum literals are unsupported");
       }
       const s = m.literal;
       if (typeof s !== "string" || s.length === 0) {
         throw new LowerSchemaError("Enum literal values must be non-empty strings");
       }
-      if (seen.has(s)) {
-        throw new LowerSchemaError(`Duplicate enum literal ${JSON.stringify(s)}`);
-      }
+      if (seen.has(s)) throw new LowerSchemaError(`Duplicate enum literal ${JSON.stringify(s)}`);
       seen.add(s);
       values.push(s);
     }
@@ -298,11 +317,9 @@ function lowerUnion(ast: AST.Union, refByAst: ReadonlyMap<AST.AST, SchemaName>):
     return { kind: "enum", values: [first, ...rest] };
   }
   const variants: Record<string, TypeSchema> = {};
-  for (const member of members) {
+  for (const { ast: member, node: memberNode } of members) {
     if (member["_tag"] !== "Objects") {
-      throw new LowerSchemaError(
-        `Non-enum union member must be a _tag-discriminated struct (got ${member["_tag"]})`,
-      );
+      throw new LowerSchemaError(`Non-enum union member must be a struct (got ${member["_tag"]})`);
     }
     if (member.encoding !== undefined) {
       throw new LowerSchemaError("Encoded union member is unsupported in telar.spec/1");
@@ -315,63 +332,48 @@ function lowerUnion(ast: AST.Union, refByAst: ReadonlyMap<AST.AST, SchemaName>):
       typeof tagProp.type.literal !== "string" ||
       tagProp.type.literal.length === 0
     ) {
-      throw new LowerSchemaError(
-        "Union struct member must have a required non-empty string literal _tag",
-      );
+      throw new LowerSchemaError("Union struct member must have a required non-empty string _tag");
     }
     const tagValue = tagProp.type.literal;
     if (Object.hasOwn(variants, tagValue)) {
       throw new LowerSchemaError(`Duplicate union _tag variant ${JSON.stringify(tagValue)}`);
     }
-    variants[tagValue] = lowerObjects(member, refByAst, "_tag");
+    variants[tagValue] = lowerObjects(member, ctx, memberNode, "_tag");
   }
   return { kind: "union", tag: "_tag", variants };
 }
 
-function lowerArrays(ast: AST.Arrays, refByAst: ReadonlyMap<AST.AST, SchemaName>): TypeSchema {
+function lowerArrays(ast: AST.Arrays, ctx: LowerCtx, node: unknown): TypeSchema {
   if (flattenChecks(ast.checks).length > 0) {
     throw new LowerSchemaError("Array filters are unsupported in telar.spec/1");
   }
-  if (ast.rest.length !== 1) {
-    throw new LowerSchemaError("Fixed tuples are unsupported in telar.spec/1");
-  }
+  if (ast.rest.length !== 1) throw new LowerSchemaError("Fixed tuples are unsupported");
   const restNode = ast.rest[0];
-  if (restNode === undefined) {
-    throw new LowerSchemaError("Array schema missing rest item");
-  }
-  const item = lowerAst(restNode, refByAst, false);
-  if (ast.elements.length === 0) {
-    return { kind: "array", item };
-  }
+  if (restNode === undefined) throw new LowerSchemaError("Array schema missing rest item");
+  const itemNode = readProp(unwrapSchemaWrapper(node), "value");
+  const item = lowerAst(restNode, ctx, false, itemNode);
+  if (ast.elements.length === 0) return { kind: "array", item };
   if (ast.elements.length === 1) {
     const firstNode = ast.elements[0];
     if (
       firstNode !== undefined &&
-      canonicalJcs(lowerAst(firstNode, refByAst, false)) === canonicalJcs(item)
+      canonicalJcs(lowerAst(firstNode, ctx, false, itemNode)) === canonicalJcs(item)
     ) {
       return { kind: "array", item, nonEmpty: true };
     }
   }
-  throw new LowerSchemaError(
-    "Heterogeneous or multi-element tuples are unsupported in telar.spec/1",
-  );
+  throw new LowerSchemaError("Heterogeneous or multi-element tuples are unsupported");
 }
 
-function lowerAst(
-  ast: AST.AST,
-  refByAst: ReadonlyMap<AST.AST, SchemaName>,
-  isRoot: boolean,
-  outerBrand?: string,
-): TypeSchema {
+function lowerAst(ast: AST.AST, ctx: LowerCtx, isRoot: boolean, node: unknown): TypeSchema {
   if (!isRoot) {
-    const refName = findRef(ast, refByAst);
+    const refName = findRef(ast, ctx, node);
     if (refName !== undefined) return { kind: "ref", schema: refName };
   }
   if (ast.encoding !== undefined) {
-    throw new LowerSchemaError(
-      `Encoding transformation on ${ast["_tag"]} is unsupported in telar.spec/1`,
-    );
+    throw new LowerSchemaError(`Encoding transformation on ${ast["_tag"]} is unsupported`);
   }
+  const outerBrand = extractOuterBrand(node);
   switch (ast["_tag"]) {
     case "String":
       return lowerString(ast, outerBrand);
@@ -382,24 +384,24 @@ function lowerAst(
     case "Literal":
       return lowerLiteral(ast);
     case "Arrays":
-      return lowerArrays(ast, refByAst);
+      return lowerArrays(ast, ctx, node);
     case "Objects":
-      return lowerObjects(ast, refByAst);
+      return lowerObjects(ast, ctx, node);
     case "Union":
-      return lowerUnion(ast, refByAst);
+      return lowerUnion(ast, ctx, node);
     default:
-      throw new LowerSchemaError(
-        `Unsupported Effect Schema AST node ${ast["_tag"]} in telar.spec/1`,
-      );
+      throw new LowerSchemaError(`Unsupported Effect Schema AST node ${ast["_tag"]}`);
   }
 }
 
 export function lowerEffectSchema(schema: Schema.Top, options?: LowerSchemaOptions): TypeSchema {
+  const refBySchema = new Map<unknown, SchemaName>();
   const refByAst = new Map<AST.AST, SchemaName>();
   if (options?.refs !== undefined) {
     for (const [refSchema, name] of options.refs) {
-      refByAst.set(refSchema.ast, name);
+      refBySchema.set(refSchema, name);
+      if (extractOuterBrand(refSchema) === undefined) refByAst.set(refSchema.ast, name);
     }
   }
-  return lowerAst(schema.ast, refByAst, true, extractOuterBrand(schema));
+  return lowerAst(schema.ast, { refBySchema, refByAst }, true, schema);
 }

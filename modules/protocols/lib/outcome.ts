@@ -37,15 +37,6 @@ export const OUTCOME_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
   summary: { owner: "engine", schema: NE, optional: true, allowFromParentEffect: false },
 });
 
-const OPEN_FIELDS = { project: NE, title: NE, doneWhen: NE } as const;
-
-export const OutcomeOpenDataSchema: Schema.Codec<OutcomeOpenData> = Schema.Struct(OPEN_FIELDS);
-export const OutcomeDataSchema: Schema.Codec<OutcomeData> = Schema.Struct({
-  ...OPEN_FIELDS,
-  governingDecisions: Schema.Array(RecordedDecisionSchema),
-  summary: Schema.optionalKey(NE),
-});
-
 export function compileOutcomeFields(options?: LowerSchemaOptions): CompiledProtocolFields {
   return compileProtocolFieldTable(OUTCOME_FIELD_TABLE, options);
 }

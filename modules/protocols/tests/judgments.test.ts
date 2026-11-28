@@ -69,3 +69,34 @@ describe("ladder", () => {
     expect(B.ladder([cheap], user)).toMatchObject({ _tag: "Ladder", rungs: [cheap], last: user });
   });
 });
+
+const rung = (role: string, label: string) =>
+  ({ role, label: B.rungLabel(label), threshold: 0.8 }) as const;
+const user = { role: "user", label: B.rungLabel("user") } as const;
+const q = B.defineQuestion(base);
+const overrideSeats = (j: B.JudgmentProtocol, k: number) =>
+  (j.protocols["ship-it-override"]?.steps ?? [])
+    .filter((s) => s.from === `overriding-${k}`)
+    .flatMap((s) =>
+      s.needs.flatMap((n) => (n.kind === "answer" ? (n.seatLabel?.values ?? []) : [])),
+    )
+    .toSorted();
+
+describe("judgmentProtocol's override", () => {
+  it("comes from the judgment's own policy, so only the seats above a rung may override it", () => {
+    expect(Object.hasOwn(B, "overrideProtocol")).toBe(false);
+    const policy = B.ladder(
+      [rung("reviewer", "cheap"), rung("architect", "mid"), rung("architect", "strong")],
+      user,
+    );
+    const j = B.judgmentProtocol(q, policy);
+    expect(overrideSeats(j, 0)).toEqual(["mid", "strong", "user"]);
+    expect(overrideSeats(j, 1)).toEqual(["strong", "user"]);
+    expect(overrideSeats(j, 2)).toEqual(["user"]);
+    expect(j.protocols["ship-it-override"]?.predecessorProtocol).toBe("ship-it");
+  });
+
+  it("is absent for a one-rung policy, which has no higher rung", () => {
+    expect(B.judgmentProtocol(q, B.ladder([], user)).protocols["ship-it-override"]).toBeUndefined();
+  });
+});

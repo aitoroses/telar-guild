@@ -1,7 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import * as P from "../../protocols/index.ts";
 import { judgmentAccuracy, type JudgmentAccuracyRow, type TrailDb } from "../../queries/index.ts";
-import { judgmentStoryScenario, RELEASE_INPUT, RELEASE_READY } from "./judgments-pack.ts";
+import {
+  judgmentStoryScenario,
+  RELEASE_INPUT,
+  RELEASE_INPUT_HASH,
+  RELEASE_READY,
+} from "./judgments-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import type { ScenarioV1 } from "./types.ts";
 
@@ -49,14 +54,11 @@ function assertAccuracy(trail: TrailDb): undefined {
 }
 
 export function story35OverrideAuthority(): ScenarioV1 {
-  const judgments = [P.judgmentProtocol(RELEASE_READY, FOUR_RUNGS)];
-  const overrideJudgment = P.overrideProtocol(RELEASE_READY, FOUR_RUNGS);
-  if (overrideJudgment !== undefined) judgments.push(overrideJudgment);
   return judgmentStoryScenario({
     id: "guild/story-35-override-authority",
     title: "Story 35: only a higher rung overrides, and the latest override is the truth",
     stories: ["story-35"],
-    judgments,
+    judgments: [P.judgmentProtocol(RELEASE_READY, FOUR_RUNGS)],
   })
     .bindSeat("$mid", { binding: "all", role: "architect", labels: { rung: "mid" } })
     .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
@@ -120,20 +122,41 @@ export function story35OverrideAuthority(): ScenarioV1 {
 export const SINGLE_RUNG: P.Policy = P.ladder([], USER);
 
 export function story35SingleRung(): ScenarioV1 {
-  const solo = SINGLE_RUNG;
+  const answered = {
+    kind: "case-data-recorded",
+    case: "$j" as const,
+    field: "answers",
+    mode: "append",
+    value: {
+      question: RELEASE_READY.id,
+      questionVersion: RELEASE_READY.version,
+      inputHash: RELEASE_INPUT_HASH,
+      seat: "$user",
+      rung: 0,
+      option: "ready",
+      probability: 0.7,
+      cost: 0.01,
+    },
+  };
   return judgmentStoryScenario({
     id: "guild/story-35-single-rung-override-refused",
-    title: "Story 35: a one-rung judgment has no higher rung, so no override case opens",
+    title: "Story 35: a one-rung judgment has no higher rung, so it has no override protocol",
     stories: ["story-35"],
-    judgments: [P.judgmentProtocol(RELEASE_READY, solo)],
+    judgments: [P.judgmentProtocol(RELEASE_READY, SINGLE_RUNG)],
   })
     .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
     .open("$j", judgment)
     .answer(
       { case: "$j", seat: "$user", payload: choice("ready", 0.7) },
-      { expect: { states: { $j: "settled-ready" }, phases: { $j: "closed" } } },
+      {
+        expect: {
+          states: { $j: "settled-ready" },
+          phases: { $j: "closed" },
+          data: { $j: { settled: "ready", settledRungIndex: 0 } },
+          trail: { scope: "step", contains: [answered] },
+        },
+      },
     )
-    .openUnbound(override("$j"))
     .build();
 }
 
@@ -143,6 +166,10 @@ export function buildJudgmentOverrideScenarios(): readonly NamedScenarioFile[] {
       fileName: "24-story-35-override-authority.scenario.json",
       scenario: story35OverrideAuthority(),
       queryProofs: [{ name: "judgment-accuracy", assert: assertAccuracy }],
+    },
+    {
+      fileName: "25-story-35-single-rung-override-refused.scenario.json",
+      scenario: story35SingleRung(),
     },
   ];
 }

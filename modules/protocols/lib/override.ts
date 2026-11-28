@@ -7,6 +7,8 @@ import { policySeats, type Policy } from "./policy.ts";
 import type { JudgmentSchemaOptions, Question } from "./question.ts";
 import type * as T from "./types.ts";
 
+export type OverrideFragment = Omit<JudgmentProtocol, "roles">;
+
 const THEN = "then" as const;
 const NE = B.stringSchema({ nonEmpty: true });
 const RUNG_INDEX = B.numberSchema({ integer: true, min: B.finiteNumber(0) });
@@ -20,20 +22,16 @@ const fromJudgment = (name: string): T.EngineManagedFieldPolicy => ({
 
 const overriding = (k: number) => B.stateName(`overriding-${k}`);
 
-export const overrideProtocolName = (questionId: string): T.ProtocolName =>
-  B.protocolName(`${questionId}-override`);
-
-export function overrideProtocol<O extends string, I, R extends string>(
+export function judgmentOverride<O extends string, I, R extends string>(
   q: Question<O, I>,
   policy: Policy<R>,
   options?: Pick<JudgmentSchemaOptions, "rationale">,
-): JudgmentProtocol | undefined {
+): OverrideFragment | undefined {
   const seats = policySeats(policy);
   if (seats.length < 2) return undefined;
-  const p = overrideProtocolName(q.id);
+  const p = B.protocolName(`${q.id}-override`);
   const name = (suffix: string) => B.schemaName(`${p}-${suffix}`);
   const rungCheck = B.checkId(`${p}.rung`);
-  const versionCheck = B.checkId(`${p}.version`);
   const ids = q.options.map((o) => o.id);
   const rationale = options?.rationale ?? PersonText;
   const answer = Schema.Struct({ option: Schema.Literals(ids), rationale });
@@ -42,7 +40,6 @@ export function overrideProtocol<O extends string, I, R extends string>(
   const routing = B.stateName("routing");
   const overridden = B.stateName("overridden");
   const below = seats.slice(0, -1).map((_, k) => k);
-  const roles: Record<string, string[]> = {};
   const steps: T.StepDecl[] = [];
   for (const k of below) {
     steps.push(
@@ -55,11 +52,6 @@ export function overrideProtocol<O extends string, I, R extends string>(
             left: B.fieldArg("settledRungIndex"),
             op: B.literalArg("eq"),
             right: B.literalArg(k),
-          }),
-          B.checkNeed(versionCheck, {
-            left: B.fieldArg("questionVersion"),
-            op: B.literalArg("eq"),
-            right: B.literalArg(q.version),
           }),
         ],
       }),
@@ -74,7 +66,6 @@ export function overrideProtocol<O extends string, I, R extends string>(
     for (const [role, labels] of higher) {
       const [l0, ...lRest] = labels;
       if (l0 === undefined) continue;
-      roles[role] = [...new Set([...(roles[role] ?? []), ...labels])];
       steps.push(
         B.stepDecl({
           name: B.stepName(`override-${k}-${role}`),
@@ -110,7 +101,6 @@ export function overrideProtocol<O extends string, I, R extends string>(
   return {
     checks: {
       [rungCheck]: B.checkDecl(name("rung-args"), COMPARE),
-      [versionCheck]: B.checkDecl(name("version-args"), COMPARE),
     },
     protocols: {
       [p]: B.protocolDecl({
@@ -122,24 +112,16 @@ export function overrideProtocol<O extends string, I, R extends string>(
         predecessorField: "judgment",
         predecessorProtocol: B.protocolName(q.id),
         engineManagedFields: {
-          questionVersion: fromJudgment("questionVersion"),
           settled: fromJudgment("settled"),
           settledRungIndex: fromJudgment("settledRungIndex"),
         },
         steps: [first, ...rest],
       }),
     },
-    roles: Object.fromEntries(
-      Object.entries(roles).flatMap(([role, labels]) => {
-        const [l0, ...lRest] = labels;
-        return l0 === undefined ? [] : [[role, { seatLabels: { rung: [l0, ...lRest] } }]];
-      }),
-    ),
     schemas: {
       [name("answer")]: lowerEffectSchema(answer),
       [name("data")]: B.structSchema({
         ...openFields,
-        questionVersion: field(NE),
         settled: field(option),
         settledRungIndex: field(RUNG_INDEX),
         option: { schema: option, optional: true },
@@ -151,7 +133,6 @@ export function overrideProtocol<O extends string, I, R extends string>(
         op: field(OPS),
         right: field(RUNG_INDEX),
       }),
-      [name("version-args")]: B.structSchema({ left: field(NE), op: field(OPS), right: field(NE) }),
     },
   };
 }

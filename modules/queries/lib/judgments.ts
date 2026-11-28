@@ -60,7 +60,10 @@ overrides AS (
 ),
 latest AS (
   SELECT o.judgment, o.protocol, o.truth FROM overrides o
-  WHERE o.closedSeq = (SELECT MAX(x.closedSeq) FROM overrides x WHERE x.judgment = o.judgment)
+  WHERE o.closedSeq = (
+    SELECT MAX(x.closedSeq) FROM overrides x
+    WHERE x.judgment = o.judgment AND x.protocol = o.protocol
+  )
 ),
 labelled AS (
   SELECT p.question, p.questionVersion, p.rung, p.option, l.truth

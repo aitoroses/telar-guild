@@ -37,3 +37,4 @@ export {
   type MeasureCatalogEntry,
   type MeasureKind,
 } from "./lib/catalog.ts";
+export * from "./lib/judgments.ts";

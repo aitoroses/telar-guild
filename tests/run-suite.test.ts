@@ -82,6 +82,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       .reduce((sum, n) => sum + n, 0);
     expect(runCalls.filter((c) => c.includes("--plugin")).length).toBe(6 + generatedConfig);
     expect(res.coverage.summary).toContain("Story coverage: 17/64");
+    expect(res.coverage.covered).not.toContain(storyId("story-35"));
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
   });

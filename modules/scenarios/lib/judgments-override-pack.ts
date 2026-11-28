@@ -1,0 +1,148 @@
+import { isDeepStrictEqual } from "node:util";
+import * as P from "../../protocols/index.ts";
+import { judgmentAccuracy, type JudgmentAccuracyRow, type TrailDb } from "../../queries/index.ts";
+import { judgmentStoryScenario, RELEASE_INPUT, RELEASE_READY } from "./judgments-pack.ts";
+import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+import type { ScenarioV1 } from "./types.ts";
+
+const label = P.rungLabel;
+const USER = { role: "user", label: label("user") } as const;
+const FOUR_RUNGS = P.ladder(
+  [
+    { role: "reviewer", label: label("cheap"), threshold: 0.9 },
+    { role: "architect", label: label("mid"), threshold: 0.8 },
+    { role: "architect", label: label("strong"), threshold: 0.8 },
+  ],
+  USER,
+);
+const OVERRIDE = "release-ready-override";
+const judgment = {
+  protocol: "release-ready",
+  data: { ...P.judgmentOpenData(RELEASE_READY, RELEASE_INPUT) },
+};
+const override = (j: string) => ({ protocol: OVERRIDE, data: { judgment: j } });
+const choice = (option: string, probability: number) => ({
+  option,
+  probability,
+  cost: 0.01,
+  rationale: "Read the change",
+});
+const verdict = (option: string) => ({ option, rationale: "Ran the release checklist" });
+
+const row = (rung: number, labelled: number, correct: number, unlabelled: number) => ({
+  question: RELEASE_READY.id,
+  questionVersion: RELEASE_READY.version,
+  rung,
+  labelled,
+  correct,
+  unlabelled,
+  accuracy: labelled === 0 ? null : correct / labelled,
+});
+export const STORY_35_ACCURACY: readonly JudgmentAccuracyRow[] = [row(0, 1, 0, 1), row(1, 1, 1, 0)];
+
+function assertAccuracy(trail: TrailDb): undefined {
+  const rows = judgmentAccuracy.run(trail);
+  if (!isDeepStrictEqual(rows, STORY_35_ACCURACY)) {
+    throw new Error(`judgment-accuracy rows ${JSON.stringify(rows)}`);
+  }
+  return undefined;
+}
+
+export function story35OverrideAuthority(): ScenarioV1 {
+  const judgments = [P.judgmentProtocol(RELEASE_READY, FOUR_RUNGS)];
+  const overrideJudgment = P.overrideProtocol(RELEASE_READY, FOUR_RUNGS);
+  if (overrideJudgment !== undefined) judgments.push(overrideJudgment);
+  return judgmentStoryScenario({
+    id: "guild/story-35-override-authority",
+    title: "Story 35: only a higher rung overrides, and the latest override is the truth",
+    stories: ["story-35"],
+    judgments,
+  })
+    .bindSeat("$mid", { binding: "all", role: "architect", labels: { rung: "mid" } })
+    .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
+    .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
+    .open("$j1", judgment)
+    .bindSeat("$r1", { binding: "case", role: "reviewer", case: "$j1", labels: { rung: "cheap" } })
+    .answer(
+      { case: "$j1", seat: "$r1", payload: choice("ready", 0.95) },
+      { expect: { states: { $j1: "settled-ready" }, phases: { $j1: "closed" } } },
+    )
+    .open("$o1", override("$j1"), { states: { $o1: "overriding-0" } })
+    .answer(
+      { case: "$o1", seat: "$mid", payload: verdict("ready") },
+      { expect: { states: { $o1: "overridden" }, phases: { $o1: "closed" } } },
+    )
+    .open("$o2", override("$j1"), { states: { $o2: "overriding-0" } })
+    .answer(
+      { case: "$o2", seat: "$strong", payload: verdict("not-ready") },
+      { expect: { states: { $o2: "overridden" }, data: { $o2: { option: "not-ready" } } } },
+    )
+    .open("$j2", judgment)
+    .bindSeat("$r2", { binding: "case", role: "reviewer", case: "$j2", labels: { rung: "cheap" } })
+    .answer({ case: "$j2", seat: "$r2", payload: choice("ready", 0.6) })
+    .answer(
+      { case: "$j2", seat: "$mid", payload: choice("ready", 0.85) },
+      { expect: { states: { $j2: "settled-ready" }, data: { $j2: { settledRungIndex: 1 } } } },
+    )
+    .open("$o3", override("$j2"), { states: { $o3: "overriding-1" } })
+    .answer(
+      { case: "$o3", seat: "$mid", payload: verdict("not-ready") },
+      {
+        expect: {
+          result: { ok: false, code: "WRONG_SEAT_LABEL" },
+          states: { $o3: "overriding-1" },
+        },
+      },
+    )
+    .answer(
+      { case: "$o3", seat: "$strong", payload: verdict("ready") },
+      { expect: { states: { $o3: "overridden" } } },
+    )
+    .open("$j3", judgment)
+    .bindSeat("$r3", { binding: "case", role: "reviewer", case: "$j3", labels: { rung: "cheap" } })
+    .answer({ case: "$j3", seat: "$r3", payload: choice("ready", 0.5) })
+    .answer({ case: "$j3", seat: "$mid", payload: choice("ready", 0.5) })
+    .answer({ case: "$j3", seat: "$strong", payload: choice("ready", 0.5) })
+    .answer(
+      { case: "$j3", seat: "$user", payload: choice("not-ready", 0.5) },
+      { expect: { states: { $j3: "settled-not-ready" }, data: { $j3: { settledRungIndex: 3 } } } },
+    )
+    .openUnbound(override("$j3"), { result: { ok: false, code: "NO_DECISION" } })
+    .open("$j4", judgment)
+    .bindSeat("$r4", { binding: "case", role: "reviewer", case: "$j4", labels: { rung: "cheap" } })
+    .answer(
+      { case: "$j4", seat: "$r4", payload: choice("ready", 0.95) },
+      { expect: { states: { $j4: "settled-ready" } } },
+    )
+    .build();
+}
+
+export const SINGLE_RUNG: P.Policy = P.ladder([], USER);
+
+export function story35SingleRung(): ScenarioV1 {
+  const solo = SINGLE_RUNG;
+  return judgmentStoryScenario({
+    id: "guild/story-35-single-rung-override-refused",
+    title: "Story 35: a one-rung judgment has no higher rung, so no override case opens",
+    stories: ["story-35"],
+    judgments: [P.judgmentProtocol(RELEASE_READY, solo)],
+  })
+    .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
+    .open("$j", judgment)
+    .answer(
+      { case: "$j", seat: "$user", payload: choice("ready", 0.7) },
+      { expect: { states: { $j: "settled-ready" }, phases: { $j: "closed" } } },
+    )
+    .openUnbound(override("$j"))
+    .build();
+}
+
+export function buildJudgmentOverrideScenarios(): readonly NamedScenarioFile[] {
+  return [
+    {
+      fileName: "24-story-35-override-authority.scenario.json",
+      scenario: story35OverrideAuthority(),
+      queryProofs: [{ name: "judgment-accuracy", assert: assertAccuracy }],
+    },
+  ];
+}

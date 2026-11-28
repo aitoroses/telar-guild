@@ -13,3 +13,4 @@ export * from "./lib/question.ts";
 export * from "./lib/policy.ts";
 export * from "./lib/judgment.ts";
 export * from "./lib/score.ts";
+export * from "./lib/override.ts";

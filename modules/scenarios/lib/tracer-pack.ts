@@ -191,63 +191,59 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const handover = (id: string, title: string) =>
-    storyScenario({ id: scenarioId(id), title, stories: [storyId("story-2")], origin })
-      .world({ clockStart: "2026-01-01T00:00:00Z" })
-      .open("$c1", {
-        protocol: "conversation",
-        data: {
-          kind: "subject",
-          title: "Architecture handover",
-          doneWhen: "Fresh seat continues cleanly",
-          area: "beta",
-          notes: [],
-        },
-      })
-      .bindSeat("$cos1", { binding: "case", role: "chief-of-staff", case: "$c1" })
-      .answer({
-        case: "$c1",
-        seat: "$cos1",
-        payload: { _tag: "Note", understood: "Keep SQLite trail append-only" },
-      })
-      .answer({
-        case: "$c1",
-        seat: "$cos1",
-        payload: {
-          _tag: "Note",
-          understood: "Route decisions via debts without relays",
-          openQuestions: ["Confirm deploy window"],
-        },
-      })
-      .closeSeat("$cos1")
-      .bindSeat(
-        "$cos2",
-        { binding: "case", role: "chief-of-staff", case: "$c1" },
-        {
-          seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
-          views: {
-            $cos2: {
-              visibleCases: ["$c1"],
-              caseData: {
-                $c1: {
-                  notes: [
-                    "Keep SQLite trail append-only",
-                    "Route decisions via debts without relays",
-                  ],
-                },
+  const story2 = storyScenario({
+    id: scenarioId("guild/story-2-understood-handover"),
+    title: "Story 2: chief of staff records understood notes and a fresh seat continues from them",
+    stories: [storyId("story-2")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$c1", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Architecture handover",
+        doneWhen: "Fresh seat continues cleanly",
+        area: "beta",
+        notes: [],
+      },
+    })
+    .bindSeat("$cos1", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .answer({
+      case: "$c1",
+      seat: "$cos1",
+      payload: { _tag: "Note", understood: "Keep SQLite trail append-only" },
+    })
+    .answer({
+      case: "$c1",
+      seat: "$cos1",
+      payload: {
+        _tag: "Note",
+        understood: "Route decisions via debts without relays",
+        openQuestions: ["Confirm deploy window"],
+      },
+    })
+    .closeSeat("$cos1")
+    .bindSeat(
+      "$cos2",
+      { binding: "case", role: "chief-of-staff", case: "$c1" },
+      {
+        seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
+        views: {
+          $cos2: {
+            visibleCases: ["$c1"],
+            caseData: {
+              $c1: {
+                notes: [
+                  "Keep SQLite trail append-only",
+                  "Route decisions via debts without relays",
+                ],
               },
             },
           },
         },
-      );
-  const story2Move = handover(
-    "guild/story-2-debt-moves-on-handover",
-    "Story 2: the open debt moves to the fresh seat, live and on replay",
-  ).build();
-  const story2 = handover(
-    "guild/story-2-understood-handover",
-    "Story 2: chief of staff records understood notes and a fresh seat continues from them",
-  )
+      },
+    )
     .answer(
       {
         case: "$c1",
@@ -289,6 +285,15 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $c1: "closed" }, phases: { $c1: "closed" } } },
     )
     .build();
+  const moved = story2.steps.findIndex((s) => s.input["as"] === "cos2");
+  const [m0, ...mRest] = story2.steps.slice(0, moved + 1);
+  if (moved < 0 || m0 === undefined) throw new Error("story 2 has no bind-seat $cos2");
+  const story2Move = {
+    ...story2,
+    id: scenarioId("guild/story-2-debt-moves-on-handover"),
+    title: "Story 2: the open debt moves to the fresh seat, live and on replay",
+    steps: [m0, ...mRest] as const,
+  };
 
   return [
     { fileName: "01-story-1-conversation-context.scenario.json", scenario: story1 },

@@ -1,13 +1,16 @@
-import { getAdmittedProject, getAdmittedRepo } from "./admit.ts";
 import {
+  getAdmittedProject,
+  getAdmittedRepo,
   isAdmittedGuildConfig,
   type AdmittedGuildConfig,
-  type AreaId,
-  type ProjectId,
-  type RepoId,
-  type ResolvedSettings,
-  type ScopedSettings,
-  type SettingOrigin,
+} from "./admit.ts";
+import type {
+  AreaId,
+  ProjectId,
+  RepoId,
+  ResolvedSettings,
+  ScopedSettings,
+  SettingOrigin,
 } from "./schema.ts";
 
 declare const SETTING_ORIGIN_BRAND: unique symbol;

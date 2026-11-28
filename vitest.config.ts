@@ -5,7 +5,10 @@ const config: ViteUserConfig = defineConfig({
   test: {
     environment: "node",
     globalSetup: ["./modules/scenarios/tests/global-setup.ts"],
-    include: ["modules/*/tests/**/*.test.ts", "tests/**/*.test.ts"],
+    projects: [
+      { extends: true, test: { name: "modules", include: ["modules/*/tests/**/*.test.ts"] } },
+      { extends: true, test: { name: "repo", include: ["tests/**/*.test.ts"] } },
+    ],
   },
 });
 

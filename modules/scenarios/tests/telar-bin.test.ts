@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   TelarBinError,
@@ -52,6 +53,44 @@ describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/
     const isPlainAssignable: PlainPinCopy extends PinnedTelarBin ? true : false = false;
     expect(isPlainAssignable).toBe(false);
   });
+
+  it("keeps the resolved binary executable while other processes resolve it again", async () => {
+    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const surface = pathToFileURL(path.join(REPO_ROOT, "modules/scenarios/index.ts")).href;
+    const resolver = [
+      `import { resolvePinnedTelarBin } from ${JSON.stringify(surface)};`,
+      `for (let i = 0; i < 4; i += 1) resolvePinnedTelarBin({ repoRoot: ${JSON.stringify(REPO_ROOT)} });`,
+    ].join("\n");
+    const watcher = [
+      `import { accessSync, constants, existsSync } from "node:fs";`,
+      `while (!existsSync(process.argv[1])) accessSync(${JSON.stringify(bin.binPath)}, constants.X_OK);`,
+    ].join("\n");
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-bin-race-"));
+    const done = path.join(dir, "done");
+    const run = (source: string, args: readonly string[]) =>
+      new Promise<{ readonly code: number | null; readonly stderr: string }>((resolve) => {
+        const proc = spawn(process.execPath, ["--input-type=module", "-e", source, ...args], {
+          cwd: REPO_ROOT,
+          stdio: ["ignore", "ignore", "pipe"],
+        });
+        let stderr = "";
+        proc.stderr.on("data", (chunk: Buffer) => {
+          stderr += chunk.toString();
+        });
+        proc.on("close", (code) => resolve({ code, stderr }));
+      });
+    try {
+      const watching = run(watcher, [done]);
+      const resolvers = await Promise.all(Array.from({ length: 2 }, () => run(resolver, [])));
+      writeFileSync(done, "");
+      for (const result of [...resolvers, await watching]) {
+        expect(result.code, result.stderr).toBe(0);
+      }
+      expect(invokeTelar(bin, ["--version"]).stdout.trim()).toBe(`telar ${bin.pin.version}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("rejects malformed or extra-key telar-pin.json payloads", () => {
     const valid = {

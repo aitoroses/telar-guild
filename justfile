@@ -1,3 +1,5 @@
+export NODE_COMPILE_CACHE := justfile_directory() / "node_modules/.cache/node-compile"
+
 check: fmt-check lint typecheck test scenarios stories hygiene
 
 fmt:
@@ -17,6 +19,9 @@ typecheck-fallback:
 
 test:
     pnpm exec vitest run
+
+test-ci project:
+    pnpm exec vitest run --project '{{ project }}'
 
 scenarios:
     node scripts/run-scenarios.ts --report .telar/run-report.json

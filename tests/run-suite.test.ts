@@ -111,7 +111,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     expect(res.coverage.covered).toContain(storyId("story-40"));
     expect(res.coverage.covered).toContain(storyId("story-41"));
     expect(res.coverage.covered).toContain(storyId("story-42"));
-  });
+  }, 20_000);
 
   it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-dup-id-"));

@@ -1,12 +1,15 @@
 import * as Schema from "effect/Schema";
 import { personText, type PersonText } from "./brief.ts";
+import { LeadEscalationSchema, type LeadEscalation } from "./kinds.ts";
 import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
 
+const NE = Schema.NonEmptyString;
 const tag = Schema.TaggedStruct;
 const ann =
   (description: string, telarAudience: "person" | "agent") =>
   <S extends Schema.Top>(schema: S): S["Rebuild"] =>
     schema.annotate({ description, telarAudience });
+const agentText = (description: string) => NE.pipe(ann(description, "agent"));
 
 export const Head: Schema.brand<typeof Schema.NonEmptyString, "Head"> = Schema.NonEmptyString.pipe(
   Schema.brand("Head"),
@@ -116,3 +119,59 @@ export const BreakReadingSchema: Schema.Decoder<BreakReading> = Schema.Union([
   tag("Ready", { findings: readyFindings, testFindings: reviewerTests }),
   tag("Reopen", { findings: reopenFindings, testFindings: reviewerTests }),
 ]).pipe(Schema.annotate({ description: "Reviewer break reading verdict" }));
+
+export interface DesignPlanItem {
+  readonly title: PersonText;
+  readonly estLines: ChangedLines;
+}
+
+export const DesignPlanItemSchema: Schema.Decoder<DesignPlanItem> = Schema.Struct({
+  title: personText(120, "Short title for one planned PR or slice"),
+  estLines: ChangedLines,
+}).pipe(Schema.annotate({ description: "One planned slice in an outcome design" }));
+
+export const DesignPlanSchema: Schema.Decoder<readonly [DesignPlanItem, ...DesignPlanItem[]]> =
+  Schema.NonEmptyArray(DesignPlanItemSchema).pipe(
+    ann("Ordered plan of slices and line estimates for this design", "person"),
+  );
+
+export interface OutcomeDesign {
+  readonly summary: PersonText;
+  readonly removes: PersonText;
+  readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
+  readonly estimatedLines: ChangedLines;
+}
+
+export const OutcomeDesignSchema: Schema.Decoder<OutcomeDesign> = Schema.Struct({
+  summary: personText(600, "What the change builds and how it fits the codebase"),
+  removes: personText(300, "What this design removes or simplifies"),
+  plan: DesignPlanSchema,
+  estimatedLines: ChangedLines,
+}).pipe(Schema.annotate({ description: "Builder design for an outcome" }));
+
+export interface OutcomeBuildResult {
+  readonly repo: string;
+  readonly head: Head;
+  readonly changedLines: ChangedLines;
+  readonly removedLines: ChangedLines;
+}
+
+export const OutcomeBuildResultSchema: Schema.Decoder<OutcomeBuildResult> = Schema.Struct({
+  repo: agentText("Repository id where the change was built"),
+  head: Head,
+  changedLines: ChangedLines,
+  removedLines: ChangedLines,
+}).pipe(Schema.annotate({ description: "Builder result pointing to one commit head" }));
+
+export type LeadAnswer =
+  | { readonly _tag: "Accept" }
+  | { readonly _tag: "Go" }
+  | { readonly _tag: "SplitDone" }
+  | LeadEscalation;
+
+export const LeadAnswerSchema: Schema.Decoder<LeadAnswer> = Schema.Union([
+  tag("Accept", {}),
+  tag("Go", {}),
+  tag("SplitDone", {}),
+  LeadEscalationSchema,
+]).pipe(Schema.annotate({ description: "Lead decision on an outcome" }));

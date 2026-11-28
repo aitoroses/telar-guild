@@ -6,6 +6,7 @@ import {
   SchemaValidationError,
   guildInstallation,
   isIsoUtcTimestamp,
+  nextInstallation,
   validateAgainstPublishedSchema,
   type CompiledSpec,
   type SchemaValidationIssue,
@@ -446,9 +447,13 @@ export function storyScenario(init: {
       "compiled-from-config origin derives its spec from config and forbids a separate spec",
     );
   }
+  const buildSpec = origin.installation === "next" ? nextInstallation : guildInstallation;
   const spec =
-    origin.judgments === undefined
+    origin.judgments === undefined && origin.installation !== "next"
       ? compiledSpecForConfig(config).spec
-      : guildInstallation(config, { judgments: origin.judgments }).spec;
+      : buildSpec(
+          config,
+          origin.judgments !== undefined ? { judgments: origin.judgments } : undefined,
+        ).spec;
   return createStoryBuilder({ ...base, spec });
 }

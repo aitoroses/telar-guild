@@ -1,0 +1,243 @@
+import {
+  areaId,
+  kindId,
+  projectId,
+  repoId,
+  testConfig,
+  testConfigInput,
+  type AdmittedGuildConfig,
+  type ProductionCheck,
+  type ScopedSettings,
+} from "../../config/index.ts";
+import { storyScenario } from "./builder.ts";
+import { scenarioId, storyId, type StoryScenarioBuilder } from "./types.ts";
+
+type Rec = Readonly<Record<string, unknown>>;
+
+export interface OutcomeProjectSpec {
+  readonly id: string;
+  readonly area?: string;
+  readonly repo?: string;
+  readonly productionReady?: boolean;
+  readonly productionCheck?: ProductionCheck;
+  readonly overrides?: ScopedSettings;
+}
+
+export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): AdmittedGuildConfig {
+  const base = testConfigInput();
+  const baseRepo = base.projects[0]?.repos[0];
+  if (baseRepo === undefined) throw new Error("base config missing repo");
+  const areas = [...new Set(projects.map((p) => p.area ?? p.id))];
+  return testConfig({
+    accounts: base.accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: areas.map(areaId) } : a,
+    ),
+    areas: areas.map((a) => ({ id: areaId(a), folder: `areas/${a}` })),
+    projects: projects.map((p) => {
+      const repo = p.repo ?? `${p.id}-svc`;
+      return {
+        id: projectId(p.id),
+        area: areaId(p.area ?? p.id),
+        kinds: [kindId("service")],
+        repos: [
+          {
+            ...baseRepo,
+            id: repoId(repo),
+            remote: `git@example.invalid:team/${repo}.git`,
+            ...(p.productionCheck !== undefined ? { productionCheck: p.productionCheck } : {}),
+          },
+        ],
+        doneWhen: `${p.id} passes checks and is observed`,
+        productionReady: p.productionReady ?? true,
+        ...(p.overrides !== undefined ? { overrides: p.overrides } : {}),
+      };
+    }),
+  });
+}
+
+export const PROOF_REF: Readonly<{ kind: string; id: string; title: string }> = Object.freeze({
+  kind: "case",
+  id: "proof-1",
+  title: "Order acceptance proof",
+});
+
+export interface DesignFixture {
+  readonly summary: string;
+  readonly removes: string;
+  readonly plan: readonly { readonly title: string; readonly estLines: number }[];
+  readonly estimatedLines: number;
+}
+
+export const SMALL_DESIGN: DesignFixture = Object.freeze({
+  summary: "Replace legacy dispatch with typed table",
+  removes: "Removes legacy switch block and duplicate helper",
+  plan: [{ title: "Add typed table and remove switch", estLines: 240 }] as const,
+  estimatedLines: 240,
+});
+
+export const LARGE_DESIGN: DesignFixture = Object.freeze({
+  summary: "Rewrite pipeline with typed boundaries",
+  removes: "Removes hand-written wire decoder and fallback layer",
+  plan: [
+    { title: "Introduce schema boundary", estLines: 650 },
+    { title: "Wire runtime and delete legacy decoder", estLines: 550 },
+  ] as const,
+  estimatedLines: 1200,
+});
+
+export const buildResult = (repo: string, head: string, changedLines = 180): Rec => ({
+  repo,
+  head,
+  changedLines,
+  removedLines: 60,
+});
+
+export const judgeAnswer = (
+  option: string,
+  evidence?: readonly { readonly kind: string; readonly id: string; readonly title: string }[],
+): Rec => ({
+  option,
+  probability: 0.95,
+  cost: 0.002,
+  rationale: "Reviewed the plan and scope carefully",
+  ...(evidence ? { evidence } : {}),
+});
+
+export type OutcomeSeats = {
+  readonly $lead: "lead";
+  readonly $builder: "builder";
+  readonly $arch: "architect";
+};
+export type BuildingCases = { readonly $o1: string; readonly $proof: "proof" };
+export type ReadingCases = BuildingCases & {
+  readonly $r_arch: "reading";
+  readonly $r_ver: "reading";
+  readonly $r_rev: "reading";
+};
+
+export interface DriveOutcomeOptions {
+  readonly id: string;
+  readonly title: string;
+  readonly stories: readonly [string, ...string[]];
+  readonly config: AdmittedGuildConfig;
+  readonly project: string;
+  readonly repo?: string;
+  readonly head?: string;
+  readonly design?: DesignFixture;
+  readonly resultLines?: number;
+  readonly designReview?: boolean;
+}
+
+const bindChild = <P extends string>(protocol: P, forRole?: string) =>
+  ({ kind: "case", protocol, parent: "$o1", ...(forRole ? { forRole } : {}), index: -1 }) as const;
+
+const READING_BIND = {
+  $r_arch: bindChild("reading", "architect"),
+  $r_ver: bindChild("reading", "verifier"),
+  $r_rev: bindChild("reading", "reviewer"),
+} as const;
+
+const cheapSeat = <C extends string>(c: C) =>
+  ({ binding: "case", role: "reviewer", case: c, labels: { rung: "cheap" } }) as const;
+
+export function driveToBuilding(
+  o: DriveOutcomeOptions,
+): StoryScenarioBuilder<BuildingCases, OutcomeSeats> {
+  const design = o.design ?? SMALL_DESIGN;
+  const review = o.designReview !== false;
+  const [s0, ...sRest] = o.stories.map(storyId);
+  if (s0 === undefined) throw new Error(`${o.id}: no stories`);
+
+  const base = storyScenario({
+    id: scenarioId(o.id),
+    title: o.title,
+    stories: [s0, ...sRest],
+    origin: { kind: "compiled-from-config", config: o.config, installation: "next" },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome-next",
+        scope: o.project,
+        data: {
+          project: o.project,
+          title: o.title,
+          doneWhen: "Checks green and observed",
+          subtraction: "Remove superseded code path",
+        },
+      },
+      { states: { $o1: "designing" } },
+    )
+    .bindSeat("$lead", { binding: "scope", role: "lead", scope: o.project })
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$arch", { binding: "all", role: "architect" });
+
+  const designIn = { case: "$o1", seat: "$builder", payload: { ...design } } as const;
+  const drOpt = {
+    bind: { $dr: bindChild("reading", "architect") },
+    expect: { states: { $o1: "design-review" } },
+  } as const;
+  const readyDr = (
+    x: StoryScenarioBuilder<{ readonly $o1: string; readonly $dr: "reading" }, OutcomeSeats>,
+  ) =>
+    x.answer(
+      { case: "$dr", seat: "$arch", payload: { _tag: "Ready", findings: [] } },
+      { expect: { states: { $dr: "ready", $o1: "shaped" } } },
+    );
+  const shaped: StoryScenarioBuilder<{ readonly $o1: string }, OutcomeSeats> = (() => {
+    if (design.estimatedLines > 1000) {
+      const j = base
+        .answer(designIn, {
+          bind: { $ds: bindChild("design-size") },
+          expect: { states: { $o1: "design-size-judging" } },
+        })
+        .bindSeat("$ds_cheap", cheapSeat("$ds"));
+      const jIn = { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one") } as const;
+      return review
+        ? readyDr(j.answer(jIn, drOpt))
+        : j.answer(jIn, { expect: { states: { $o1: "shaped" } } });
+    }
+    return review
+      ? readyDr(base.answer(designIn, drOpt))
+      : base.answer(designIn, { expect: { states: { $o1: "shaped" } } });
+  })();
+  return shaped.answer(
+    { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+    {
+      bind: { $proof: bindChild("proof") },
+      expect: { states: { $o1: "building", $proof: "writing" } },
+    },
+  );
+}
+
+export function driveToReading(
+  o: DriveOutcomeOptions,
+): StoryScenarioBuilder<ReadingCases, OutcomeSeats> {
+  const repo = o.repo ?? `${o.project}-svc`;
+  const head = o.head ?? "head-a";
+  const resLines = o.resultLines ?? 180;
+  const proofDone = driveToBuilding(o)
+    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
+    .answer(
+      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
+      { expect: { states: { $proof: "written" } } },
+    );
+  const resIn = {
+    case: "$o1",
+    seat: "$builder",
+    payload: buildResult(repo, head, resLines),
+  } as const;
+  return resLines > 1000
+    ? proofDone
+        .answer(resIn, {
+          bind: { $rs: bindChild("result-size") },
+          expect: { states: { $o1: "size-judging" } },
+        })
+        .bindSeat("$rs_cheap", cheapSeat("$rs"))
+        .answer(
+          { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("one") },
+          { bind: READING_BIND, expect: { states: { $rs: "settled-one", $o1: "reading" } } },
+        )
+    : proofDone.answer(resIn, { bind: READING_BIND, expect: { states: { $o1: "reading" } } });
+}

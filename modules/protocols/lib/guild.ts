@@ -10,6 +10,7 @@ import * as M from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
+import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
 import {
   CLARITY_POLICY,
   CLARITY_QUESTION,
@@ -17,10 +18,18 @@ import {
   conversationProtocol,
 } from "./conversation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
-import { installJudgments, judgmentProtocol, type JudgmentProtocol } from "./judgment.ts";
+import {
+  DEFAULT_JUDGMENT_LADDER,
+  installJudgments,
+  judgmentProtocol,
+  type JudgmentProtocol,
+} from "./judgment.ts";
+import { compileFullOutcomeSchemas, fullOutcomeProtocol } from "./outcome-next.ts";
 import { compileOutcomeFields, outcomeProtocol } from "./outcome.ts";
+import { compileReadingSchemas, proofProtocol, readingProtocol } from "./reading.ts";
 import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import { GUILD_ROLES } from "./roles.ts";
+import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
 import type { PositiveInt, RosterCap, SchemaName, SeatBindingDecl, TypeSchema } from "./types.ts";
 
 const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
@@ -215,6 +224,54 @@ export function guildInstallation(
         : {}),
     },
     [clarityJudgment, ...(options?.judgments ?? [])],
+  );
+  return compileSpec(spec);
+}
+
+export function nextInstallation(
+  config: AdmittedGuildConfig,
+  options?: GuildInstallationOptions,
+): CompiledSpec {
+  const base = guildInstallation(config, options).spec;
+  const projection = projectOutcomeConfig(config);
+  const refs = new Map<Schema.Top, SchemaName>(
+    NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, B.schemaName(k)]),
+  );
+  const reading = compileReadingSchemas({ refs });
+  const outcomeNext = compileFullOutcomeSchemas("outcome-next", projection, { refs });
+  const defaultMaxExchanges = B.positiveInt(config.data.defaults.maxExchangesPerConversation);
+  const projectMaxExchanges: Record<string, PositiveInt> = Object.fromEntries(
+    config.projects.map((p) => [
+      p.data.id,
+      B.positiveInt(
+        resolveSettings(config, { areaId: p.data.area, projectId: p.data.id })
+          .maxExchangesPerConversation.value,
+      ),
+    ]),
+  );
+  const spec = installJudgments(
+    {
+      ...base,
+      schemas: { ...base.schemas, ...COMPARE_SCHEMAS, ...reading.schemas, ...outcomeNext.schemas },
+      checks: { ...base.checks, ...COMPARE_CHECKS },
+      protocols: {
+        ...base.protocols,
+        "outcome-next": fullOutcomeProtocol({
+          name: "outcome-next",
+          design: true,
+          defaultMaxExchanges,
+          projectMaxExchanges,
+          projection,
+          compiledFields: outcomeNext.fields,
+        }),
+        reading: readingProtocol(reading.readingFields),
+        proof: proofProtocol(reading.proofFields),
+      },
+    },
+    [
+      judgmentProtocol(DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
+      judgmentProtocol(RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
+    ],
   );
   return compileSpec(spec);
 }

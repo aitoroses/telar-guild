@@ -354,14 +354,16 @@ export type LeadEscalation = {
 };
 export type OutcomeAnswer = OutcomeResult | LeadEscalation;
 
+export const LeadEscalationSchema: Schema.Codec<LeadEscalation> = tag("LeadEscalation", {
+  title: agentText("Title for the escalation conversation"),
+  doneWhen: agentText("Condition that closes the escalation conversation"),
+  area: agentText("Area id owning the escalation conversation"),
+  question: agentText("Question the lead escalates to the chief of staff"),
+});
+
 export const OutcomeAnswerSchema: Schema.Codec<OutcomeAnswer> = Schema.Union([
   tag("OutcomeResult", { summary: agentText("Summary of the completed outcome") }),
-  tag("LeadEscalation", {
-    title: agentText("Title for the escalation conversation"),
-    doneWhen: agentText("Condition that closes the escalation conversation"),
-    area: agentText("Area id owning the escalation conversation"),
-    question: agentText("Question the lead escalates to the chief of staff"),
-  }),
+  LeadEscalationSchema,
 ]);
 
 export interface AskBriefPayload {

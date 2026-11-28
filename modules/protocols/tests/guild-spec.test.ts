@@ -17,6 +17,7 @@ import {
   compileOutcomeFields,
   defineReservedClass,
   guildInstallation,
+  nextInstallation,
   type AskSpecMap,
   type DecideSpecMap,
 } from "../index.ts";
@@ -172,7 +173,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   });
 
   it("annotates every leaf field in every guild answer schema with description and audience", () => {
-    const compiled = guildInstallation(testConfig());
+    const compiled = nextInstallation(testConfig());
     const schemas = compiled.spec.schemas;
     const missing: string[] = [];
     const seen = new Set<string>();
@@ -249,5 +250,24 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     });
     expect(guildInstallation(withHook).spec.hooks).toEqual({ send: "guild.send" });
+  });
+
+  it("changes casesHash (not rosterHash) when outcome-next config projections change", () => {
+    const base = testConfigInput();
+    const p0 = base.projects[0];
+    if (p0 === undefined) throw new Error("missing project");
+    const a = nextInstallation(testConfig(base));
+    const b = nextInstallation(
+      testConfig({ ...base, projects: [{ ...p0, productionReady: false }] }),
+    );
+    const c = nextInstallation(
+      testConfig({
+        ...base,
+        projects: [{ ...p0, overrides: { ...p0.overrides, requireDesignReview: false } }],
+      }),
+    );
+    expect(a.version.casesHash).not.toBe(b.version.casesHash);
+    expect(a.version.casesHash).not.toBe(c.version.casesHash);
+    expect(a.version.rosterHash).toBe(b.version.rosterHash);
   });
 });

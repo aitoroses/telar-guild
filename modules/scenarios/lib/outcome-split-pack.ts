@@ -9,6 +9,7 @@ import {
   buildResult,
   cheapSeat,
   driveToBuilding,
+  driveToReading,
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -517,6 +518,22 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const sizeBoundary = (lines: number) =>
+    driveToReading({
+      id: `guild/story-16-size-boundary-${lines}`,
+      title: `Story 16: a ${lines}-line design and result ${lines > 1000 ? "open" : "skip"} size judgments`,
+      stories: ["story-16"],
+      config: cfg,
+      project: "beta",
+      design: {
+        ...SMALL_DESIGN,
+        plan: [{ title: "One change", estLines: lines }],
+        estimatedLines: lines,
+      },
+      designReview: false,
+      resultLines: lines,
+    }).build();
+
   return [
     { fileName: "43-story-23-split-parts-end.scenario.json", scenario: splitPartsEnd },
     {
@@ -529,5 +546,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       scenario: escalatedPartNotDone,
     },
     { fileName: "47-story-16-architect-design-reopen.scenario.json", scenario: designReopen },
+    { fileName: "49-story-16-size-boundary-1000.scenario.json", scenario: sizeBoundary(1000) },
+    { fileName: "50-story-16-size-boundary-1001.scenario.json", scenario: sizeBoundary(1001) },
   ];
 }

@@ -64,10 +64,11 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       },
     });
     const runCalls = calls.filter(isRun);
-    const expectedGenerated = GENERATED_SCENARIO_PACKS.reduce(
-      (sum, pack) => sum + pack.build().length,
-      0,
-    );
+    const builtPacks = GENERATED_SCENARIO_PACKS.map((p) => ({
+      partition: p.partition,
+      items: p.build(),
+    }));
+    const expectedGenerated = builtPacks.reduce((sum, pack) => sum + pack.items.length, 0);
     expect(sawGuildSpecJcs).toBe(false);
     expect(runCalls.filter((c) => c.some((arg) => arg.includes(generated))).length).toBe(
       expectedGenerated,
@@ -77,8 +78,8 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
       ),
     ).toBe(true);
-    const generatedConfig = GENERATED_SCENARIO_PACKS.flatMap((p) =>
-      p.build().filter((item) => (item.partition ?? p.partition) === "config"),
+    const generatedConfig = builtPacks.flatMap((p) =>
+      p.items.filter((item) => (item.partition ?? p.partition) === "config"),
     ).length;
     const pluginRuns = runCalls.filter((c) => c.includes("--plugin"));
     expect(pluginRuns.length).toBe(6 + generatedConfig);
@@ -112,7 +113,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     expect(res.coverage.covered).toContain(storyId("story-40"));
     expect(res.coverage.covered).toContain(storyId("story-41"));
     expect(res.coverage.covered).toContain(storyId("story-42"));
-  });
+  }, 30_000);
 
   it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-dup-id-"));

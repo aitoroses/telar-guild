@@ -188,27 +188,37 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const readings = ["$r_arch", "$r_ver", "$r_rev"] as const;
+  const blindView = (own: (typeof readings)[number]) => ({
+    visibleCases: [own, "$o1" as const],
+    hiddenCases: [...readings.filter((r) => r !== own), "$proof" as const],
+  });
   const story14 = driveToReading({
     id: "guild/story-14-blind-readings",
-    title: "Story 14: verifier and reviewer see only their own reading and parent outcome",
+    title: "Story 14: each case-bound reader sees only its own reading and parent outcome",
     stories: ["story-14"],
     config: cfg,
     project: "beta",
     designReview: false,
   })
     .bindSeat(
+      "$arch_r",
+      { binding: "case", role: "architect", case: "$r_arch" },
+      { views: { $arch_r: blindView("$r_arch") } },
+    )
+    .bindSeat(
       "$ver_r",
       { binding: "case", role: "verifier", case: "$r_ver" },
-      {
-        views: { $ver_r: { visibleCases: ["$r_ver", "$o1"], hiddenCases: ["$r_arch", "$r_rev"] } },
-      },
+      { views: { $ver_r: blindView("$r_ver") } },
     )
     .bindSeat(
       "$rev_r",
       { binding: "case", role: "reviewer", case: "$r_rev" },
-      {
-        views: { $rev_r: { visibleCases: ["$r_rev", "$o1"], hiddenCases: ["$r_arch", "$r_ver"] } },
-      },
+      { views: { $rev_r: blindView("$r_rev") } },
+    )
+    .answer(
+      { case: "$r_arch", seat: "$arch_r", payload: readyShape },
+      { expect: { states: { $r_arch: "ready" } } },
     )
     .answer(
       { case: "$r_rev", seat: "$rev_r", payload: { _tag: "Ready", findings: [] } },

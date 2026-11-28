@@ -465,6 +465,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
       expect: {
         states: { $c1: "checking-brief", $cl1: "asking-0" },
+        data: { $c1: { pendingBrief: TRACER_SPEND_BRIEF }, $cl1: { input: TRACER_SPEND_BRIEF } },
         seatDebts: { $user: [] },
         trail: { scope: "step", absent: [{ kind: "message-recorded", message_kind: "ask-brief" }] },
       },
@@ -505,7 +506,10 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .answer(spendAsk, {
       note: "resubmit the exact same Brief; pendingAsk matches only the new clarity child",
       bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
-      expect: { states: { $c1: "checking-brief", $cl2: "asking-0" } },
+      expect: {
+        states: { $c1: "checking-brief", $cl2: "asking-0" },
+        data: { $c1: { pendingBrief: TRACER_SPEND_BRIEF }, $cl2: { input: TRACER_SPEND_BRIEF } },
+      },
     })
     .bindSeat("$rev2", {
       binding: "case",

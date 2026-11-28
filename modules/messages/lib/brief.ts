@@ -1,5 +1,6 @@
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { maxScalarLength } from "../../primitives/index.ts";
 import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
 
 export const PROSE_VALIDATOR_ID = "telar.std/prose/1" as const;
@@ -16,7 +17,7 @@ export function personText(
   max: number,
   description: string,
 ): Schema.brand<typeof Schema.NonEmptyString, "PersonText"> {
-  return PersonText.pipe(Schema.check(Schema.isMaxLength(max)), Schema.annotate({ description }));
+  return PersonText.pipe(Schema.check(maxScalarLength(max)), Schema.annotate({ description }));
 }
 
 export const OptionId: Schema.brand<typeof Schema.NonEmptyString, "OptionId"> =
@@ -29,7 +30,7 @@ export const optionId: (value: string) => OptionId = Schema.decodeUnknownSync(Op
 
 const briefText = (max: number, description: string): Schema.Codec<string> =>
   Schema.NonEmptyString.pipe(
-    Schema.check(Schema.isMaxLength(max)),
+    Schema.check(maxScalarLength(max)),
     Schema.annotate({ description, telarAudience: "person" }),
   );
 

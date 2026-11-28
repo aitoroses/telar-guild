@@ -1,7 +1,7 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
-import { CanonicalJsonError, canonicalJcs } from "../../primitives/index.ts";
+import { CanonicalJsonError, canonicalJcs, readMaxScalarLength } from "../../primitives/index.ts";
 import { finiteNumber, positiveInt, validatorId } from "./builder.ts";
 import type {
   Audience,
@@ -20,12 +20,10 @@ export class LowerSchemaError extends Error {
 }
 export interface LowerSchemaOptions {
   readonly refs?: ReadonlyMap<Schema.Top, SchemaName>;
-  readonly requireStringAudience?: boolean;
 }
 interface LowerCtx {
   readonly refBySchema: ReadonlyMap<unknown, SchemaName>;
   readonly refByAst: ReadonlyMap<AST.AST, SchemaName>;
-  readonly requireStringAudience: boolean;
 }
 type FilterNode = AST.Filter<unknown>;
 
@@ -56,31 +54,31 @@ function readRep(filter: FilterNode): {
   return { ...(id !== undefined ? { id } : {}), ...(payload !== undefined ? { payload } : {}) };
 }
 
-function toJsonValue(value: unknown): JsonValue {
+const fail = (msg: string): never => {
+  throw new LowerSchemaError(msg);
+};
+
+function toJsonValue(v: unknown): JsonValue {
   if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  ) {
-    return value;
-  }
-  if (Array.isArray(value)) return value.map(toJsonValue);
-  const rec = readRecord(value);
-  if (rec !== undefined) {
-    return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, toJsonValue(v)]));
-  }
-  throw new LowerSchemaError(`Unsupported non-JSON example value of type ${typeof value}`);
+    v === null ||
+    typeof v === "string" ||
+    typeof v === "boolean" ||
+    (typeof v === "number" && Number.isFinite(v))
+  )
+    return v;
+  if (Array.isArray(v)) return v.map(toJsonValue);
+  const rec = readRecord(v);
+  if (rec !== undefined)
+    return Object.fromEntries(Object.entries(rec).map(([k, x]) => [k, toJsonValue(x)]));
+  return fail(`Unsupported non-JSON example value of type ${typeof v}`);
 }
 
 function parseValidatorId(raw: unknown): ValidatorId {
-  if (typeof raw !== "string") {
-    throw new LowerSchemaError(`Invalid telarValidator annotation ${JSON.stringify(raw)}`);
-  }
+  if (typeof raw !== "string") return fail(`Invalid telarValidator ${String(raw)}`);
   try {
     return validatorId(raw);
   } catch {
-    throw new LowerSchemaError(`Invalid telarValidator annotation ${JSON.stringify(raw)}`);
+    return fail(`Invalid telarValidator ${JSON.stringify(raw)}`);
   }
 }
 
@@ -88,60 +86,44 @@ function extractNodeAnnotations(
   ast: AST.AST,
   allowValidator: boolean,
 ): { readonly annotations: SchemaAnnotations; readonly validator?: ValidatorId } {
-  const sources = [
+  const annotations: {
+    description?: string;
+    examples?: readonly JsonValue[];
+    audience?: Audience;
+  } = {};
+  let validator: ValidatorId | undefined;
+  for (const src of [
     readRecord(ast.annotations),
     ...flattenChecks(ast.checks).map((c) => readRecord(c.annotations)),
-  ].filter((s): s is Readonly<Record<string, unknown>> => s !== undefined);
-  let description: string | undefined;
-  let examples: readonly JsonValue[] | undefined;
-  let audience: Audience | undefined;
-  let validator: ValidatorId | undefined;
-  for (const src of sources) {
-    if (src["description"] !== undefined) {
-      if (typeof src["description"] !== "string" || src["description"].length === 0) {
-        throw new LowerSchemaError(
-          `Invalid description annotation ${JSON.stringify(src["description"])}`,
-        );
-      }
-      description = src["description"];
+  ]) {
+    if (src === undefined) continue;
+    const { description: d, examples: ex, telarAudience: a, telarValidator: v } = src;
+    if (d !== undefined) {
+      annotations.description =
+        typeof d === "string" && d.length > 0 ? d : fail("Invalid description");
     }
-    if (src["examples"] !== undefined) {
-      if (!Array.isArray(src["examples"])) {
-        throw new LowerSchemaError("examples annotation must be an array");
-      }
+    if (ex !== undefined) {
+      if (!Array.isArray(ex)) return fail("examples must be an array");
       try {
-        canonicalJcs(src["examples"]);
+        canonicalJcs(ex);
       } catch (err: unknown) {
-        if (err instanceof CanonicalJsonError) throw new LowerSchemaError(err.message);
+        if (err instanceof CanonicalJsonError) return fail(err.message);
         throw err;
       }
-      examples = src["examples"].map(toJsonValue);
+      annotations.examples = ex.map(toJsonValue);
     }
-    if (src["telarAudience"] !== undefined) {
-      const a = src["telarAudience"];
-      if (a !== "person" && a !== "agent") {
-        throw new LowerSchemaError(`Invalid telarAudience annotation ${JSON.stringify(a)}`);
-      }
-      audience = a;
+    if (a !== undefined) {
+      annotations.audience = a === "person" || a === "agent" ? a : fail("Invalid telarAudience");
     }
-    if (src["telarValidator"] !== undefined) {
-      if (!allowValidator)
-        throw new LowerSchemaError(`telarValidator unsupported on ${ast["_tag"]}`);
-      const parsed = parseValidatorId(src["telarValidator"]);
-      if (validator !== undefined && validator !== parsed) {
-        throw new LowerSchemaError(`Conflicting telarValidator (${validator}, ${parsed})`);
-      }
+    if (v !== undefined) {
+      if (!allowValidator) fail(`telarValidator unsupported on ${ast["_tag"]}`);
+      const parsed = parseValidatorId(v);
+      if (validator !== undefined && validator !== parsed)
+        fail(`Conflicting telarValidator (${validator}, ${parsed})`);
       validator = parsed;
     }
   }
-  return {
-    annotations: {
-      ...(description !== undefined ? { description } : {}),
-      ...(examples !== undefined ? { examples } : {}),
-      ...(audience !== undefined ? { audience } : {}),
-    },
-    ...(validator !== undefined ? { validator } : {}),
-  };
+  return { annotations, ...(validator !== undefined ? { validator } : {}) };
 }
 
 function readBrand(ast: AST.AST, outerBrand?: string): string | undefined {
@@ -191,18 +173,7 @@ function findRef(ast: AST.AST, ctx: LowerCtx, node: unknown): SchemaName | undef
   return extractOuterBrand(node) === undefined ? ctx.refByAst.get(ast) : undefined;
 }
 
-function readPositiveIntBound(
-  payload: Readonly<Record<string, unknown>> | undefined,
-  key: string,
-): PositiveInt {
-  const raw = payload?.[key];
-  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 1) {
-    throw new LowerSchemaError(`Invalid positive integer bound for ${key}`);
-  }
-  return positiveInt(raw);
-}
-
-function lowerString(ast: AST.String, ctx: LowerCtx, outerBrand?: string): TypeSchema {
+function lowerString(ast: AST.String, outerBrand?: string): TypeSchema {
   let nonEmpty = false;
   let maxLength: PositiveInt | undefined;
   for (const filter of flattenChecks(ast.checks)) {
@@ -211,23 +182,20 @@ function lowerString(ast: AST.String, ctx: LowerCtx, outerBrand?: string): TypeS
       nonEmpty = true;
       continue;
     }
-    if (rep.id === "effect/schema/isMaxLength") {
-      const bound = readPositiveIntBound(rep.payload, "maxLength");
+    const filterAnn = readRecord(filter.annotations);
+    const scalarMax = readMaxScalarLength(filterAnn);
+    if (scalarMax !== undefined) {
+      if (typeof scalarMax !== "number" || !Number.isSafeInteger(scalarMax) || scalarMax < 1) {
+        throw new LowerSchemaError("Invalid positive integer bound for maxLength");
+      }
+      const bound = positiveInt(scalarMax);
       maxLength = maxLength === undefined || bound < maxLength ? bound : maxLength;
       continue;
     }
-    const filterValidator = readRecord(filter.annotations)?.["telarValidator"];
-    if (rep.id === undefined && typeof filterValidator === "string") {
-      continue;
-    }
+    if (rep.id === undefined && typeof filterAnn?.["telarValidator"] === "string") continue;
     throw new LowerSchemaError(`Unsupported string filter ${JSON.stringify(rep.id ?? "custom")}`);
   }
   const { annotations, validator } = extractNodeAnnotations(ast, true);
-  if (ctx.requireStringAudience && annotations.audience === undefined) {
-    throw new LowerSchemaError(
-      'String node in message payload must declare telarAudience ("person" or "agent")',
-    );
-  }
   const brand = readBrand(ast, outerBrand);
   return {
     kind: "string",
@@ -473,7 +441,7 @@ function lowerAst(ast: AST.AST, ctx: LowerCtx, isRoot: boolean, node: unknown): 
   const outerBrand = extractOuterBrand(node);
   switch (ast["_tag"]) {
     case "String":
-      return lowerString(ast, ctx, outerBrand);
+      return lowerString(ast, outerBrand);
     case "Number":
       return lowerNumber(ast, outerBrand);
     case "Boolean":
@@ -497,30 +465,23 @@ export function assertMessagePayloadAudience(
 ): void {
   const visited = new Set<string>([rootSchema]);
   const walk = (node: TypeSchema, at: string): void => {
-    if (node.kind === "string") {
-      if (node.audience === undefined) {
-        throw new LowerSchemaError(
-          `Message payload string at ${at} must declare audience ("person" or "agent")`,
-        );
-      }
-    } else if (node.kind === "array") {
-      walk(node.item, `${at}[]`);
-    } else if (node.kind === "struct") {
+    if (node.kind === "string" && node.audience === undefined)
+      throw new LowerSchemaError(`Message payload string at ${at} must declare audience`);
+    if (node.kind === "array") walk(node.item, `${at}[]`);
+    else if (node.kind === "struct")
       for (const [k, f] of Object.entries(node.fields)) walk(f.schema, `${at}.${k}`);
-    } else if (node.kind === "union") {
+    else if (node.kind === "union")
       for (const [k, v] of Object.entries(node.variants)) walk(v, `${at}<${k}>`);
-    } else if (node.kind === "ref" && !visited.has(node.schema)) {
+    else if (node.kind === "ref" && !visited.has(node.schema)) {
       visited.add(node.schema);
       const target = schemas[node.schema];
-      if (target === undefined) {
+      if (target === undefined)
         throw new LowerSchemaError(`Message payload references unknown schema ${node.schema}`);
-      }
       walk(target, `${at}->${node.schema}`);
     }
   };
   const root = schemas[rootSchema];
-  if (root === undefined)
-    throw new LowerSchemaError(`Unknown message payload schema ${rootSchema}`);
+  if (root === undefined) throw new LowerSchemaError(`Unknown payload schema ${rootSchema}`);
   walk(root, rootSchema);
 }
 
@@ -544,14 +505,5 @@ export function lowerEffectSchema(schema: Schema.Top, options?: LowerSchemaOptio
       }
     }
   }
-  return lowerAst(
-    schema.ast,
-    {
-      refBySchema,
-      refByAst,
-      requireStringAudience: options?.requireStringAudience === true,
-    },
-    true,
-    schema,
-  );
+  return lowerAst(schema.ast, { refBySchema, refByAst }, true, schema);
 }

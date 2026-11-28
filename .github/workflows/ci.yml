@@ -46,6 +46,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       RUSTUP_TOOLCHAIN: "1.100.0"
+      TELAR_CHECKOUT: .telar/src
     strategy:
       fail-fast: false
       matrix:

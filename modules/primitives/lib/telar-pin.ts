@@ -1,6 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -64,10 +74,50 @@ const git = (cwd: string, args: readonly string[]): string | undefined => {
   const r = spawnSync("git", [...args], {
     cwd,
     encoding: "utf8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   return r.error === undefined && r.status === 0 ? r.stdout.trim() : undefined;
 };
+
+function fetchPinnedCheckout(dir: string, source: string, commit: string): boolean {
+  return (
+    git(dir, ["init", "-q"]) !== undefined &&
+    git(dir, ["fetch", "-q", "--depth", "1", source, commit]) !== undefined &&
+    git(dir, ["-c", "advice.detachedHead=false", "checkout", "-q", "--detach", "FETCH_HEAD"]) !==
+      undefined
+  );
+}
+
+function materializePinnedCheckout(root: string, pin: TelarPin): string {
+  const pinsDir = path.join(root, ".telar", "pins");
+  const dest = path.join(pinsDir, pin.commit);
+  if (isDir(dest)) return dest;
+  mkdirSync(pinsDir, { recursive: true });
+  const sibling = path.resolve(root, "..", "telar");
+  const sources = [
+    ...(isDir(sibling) ? [pathToFileURL(sibling).href] : []),
+    `https://github.com/${pin.repo}.git`,
+  ];
+  for (const source of sources) {
+    const staging = mkdtempSync(path.join(pinsDir, ".fetch-"));
+    if (!fetchPinnedCheckout(staging, source, pin.commit)) {
+      rmSync(staging, { recursive: true, force: true });
+      continue;
+    }
+    try {
+      renameSync(staging, dest);
+    } catch (e: unknown) {
+      rmSync(staging, { recursive: true, force: true });
+      if (!isDir(dest)) throw e;
+    }
+    return dest;
+  }
+  throw new TelarBinError(
+    "MISSING_CHECKOUT",
+    `Checkout missing: could not fetch ${pin.commit} from ${sources.join(", ")}`,
+  );
+}
 
 export function resolvePinnedTelarCheckout(options?: ResolveTelarOptions): {
   readonly checkoutDir: string;
@@ -80,13 +130,10 @@ export function resolvePinnedTelarCheckout(options?: ResolveTelarOptions): {
     options?.repoRoot === undefined || root === DEFAULT_ROOT
       ? process.env["TELAR_CHECKOUT"]
       : undefined;
-  const dirs = options?.checkoutDir
-    ? [path.resolve(root, options.checkoutDir)]
-    : env
-      ? [path.resolve(root, env)]
-      : [path.join(root, ".telar", "src"), path.resolve(root, "..", "telar")];
-  const found = dirs.find(isDir);
-  if (!found) throw new TelarBinError("MISSING_CHECKOUT", `Checkout missing: ${dirs.join(", ")}`);
+  const given = options?.checkoutDir ?? env;
+  const found =
+    given === undefined ? materializePinnedCheckout(root, pin) : path.resolve(root, given);
+  if (!isDir(found)) throw new TelarBinError("MISSING_CHECKOUT", `Checkout missing: ${found}`);
   const checkoutDir = realpathSync(found);
   const [top, head, dirty] = [
     git(checkoutDir, ["rev-parse", "--show-toplevel"]),

@@ -1,6 +1,14 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -92,6 +100,42 @@ describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/
     }
   }, 60_000);
 
+  it("materializes its own checkout at the pin when the sibling clone has moved on", () => {
+    const parent = mkdtempSync(path.join(tmpdir(), "telar-materialize-"));
+    try {
+      const root = path.join(parent, "guild");
+      mkdirSync(root);
+      const source = path.join(parent, "telar");
+      const pinned = initFakeCheckout(source, "telar 0.1.0").commit;
+      writeFileSync(path.join(source, "Cargo.toml"), "[workspace]\nmembers = []\n");
+      const git = (args: readonly string[]): string =>
+        spawnSync("git", ["-C", source, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.co" },
+        }).stdout.trim();
+      git(["-c", "user.name=t", "-c", "user.email=t@e.co", "commit", "-qam", "moved"]);
+      const moved = git(["rev-parse", "HEAD"]);
+      expect(moved).not.toBe(pinned);
+      writeFileSync(
+        path.join(root, "telar-pin.json"),
+        JSON.stringify({ repo: "aitoroses/telar", commit: pinned, version: "0.1.0" }),
+      );
+      const first = resolvePinnedTelarCheckout({ repoRoot: root });
+      const second = resolvePinnedTelarCheckout({ repoRoot: root });
+      expect(first.checkoutDir.startsWith(realpathSync(path.join(root, ".telar")))).toBe(true);
+      expect(second.checkoutDir).toBe(first.checkoutDir);
+      expect(
+        spawnSync("git", ["-C", first.checkoutDir, "rev-parse", "HEAD"], {
+          encoding: "utf8",
+        }).stdout.trim(),
+      ).toBe(pinned);
+      expect(git(["rev-parse", "HEAD"])).toBe(moved);
+      expect(git(["worktree", "list", "--porcelain"]).match(/^worktree /gm)?.length).toBe(1);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
   it("rejects malformed or extra-key telar-pin.json payloads", () => {
     const valid = {
       repo: "aitoroses/telar",
@@ -111,6 +155,7 @@ describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/
   it("refuses TELAR_BIN, pre-existing target doubles, wrong/dirty checkouts (F1), and design caches (F10)", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-pin-test-"));
     const prevTelarBin = process.env["TELAR_BIN"];
+    const prevAllowProtocol = process.env["GIT_ALLOW_PROTOCOL"];
     try {
       const { checkoutDir, pin } = resolvePinnedTelarCheckout({ repoRoot: REPO_ROOT });
       const pinPath = path.join(dir, "telar-pin.json");
@@ -172,10 +217,13 @@ describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/
         JSON.stringify({ repo: pin.repo, commit: pin.commit, binSha256 }),
       );
       writeFileSync(path.join(cacheRoot, ".telar", "design", "telar.spec.v1.schema.json"), "{}");
+      process.env["GIT_ALLOW_PROTOCOL"] = "file";
       expect(() => resolvePinnedTelarDesignDir({ repoRoot: cacheRoot })).toThrow(
         /Checkout missing/,
       );
     } finally {
+      if (prevAllowProtocol === undefined) delete process.env["GIT_ALLOW_PROTOCOL"];
+      else process.env["GIT_ALLOW_PROTOCOL"] = prevAllowProtocol;
       if (prevTelarBin === undefined) delete process.env["TELAR_BIN"];
       else process.env["TELAR_BIN"] = prevTelarBin;
       rmSync(dir, { recursive: true, force: true });

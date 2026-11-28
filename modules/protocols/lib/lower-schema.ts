@@ -1,5 +1,5 @@
 import * as Predicate from "effect/Predicate";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
 import { finiteNumber, validatorId } from "./builder.ts";
 import { canonicalJcs } from "./compile.ts";
@@ -66,13 +66,19 @@ function readBrand(ast: AST.AST, outerBrand?: string): string | undefined {
   return raw;
 }
 
+function unwrapRefWrapper(node: unknown): unknown {
+  if (!Schema.isSchema(node) || !("schema" in node) || "identifier" in node) return undefined;
+  const inner = readProp(node, "schema");
+  if (!Schema.isSchema(inner)) return undefined;
+  return node.ast === Schema.optionalKey(inner).ast || node.ast === Schema.mutableKey(inner).ast
+    ? inner
+    : undefined;
+}
+
 function extractOuterBrand(node: unknown): string | undefined {
-  let cur: unknown = node;
-  while (isNode(cur)) {
+  for (let cur: unknown = node; isNode(cur); cur = unwrapRefWrapper(cur)) {
     const id: unknown = Reflect.get(cur, "identifier");
     if ("schema" in cur && typeof id === "string" && id.length > 0) return id;
-    if (!("schema" in cur)) break;
-    cur = Reflect.get(cur, "schema");
   }
   return undefined;
 }
@@ -84,47 +90,11 @@ function unwrapSchemaWrapper(node: unknown): unknown {
 }
 
 function findRef(ast: AST.AST, ctx: LowerCtx, node: unknown): SchemaName | undefined {
-  let cur: unknown = node;
-  while (isNode(cur)) {
+  for (let cur: unknown = node; isNode(cur); cur = unwrapRefWrapper(cur)) {
     const bySchema = ctx.refBySchema.get(cur);
     if (bySchema !== undefined) return bySchema;
-    if (!("schema" in cur)) break;
-    cur = Reflect.get(cur, "schema");
   }
-  if (extractOuterBrand(node) !== undefined) return undefined;
-  const direct = ctx.refByAst.get(ast);
-  if (direct !== undefined) return direct;
-  if (ast.context?.isOptional !== true) return undefined;
-  for (const [refAst, name] of ctx.refByAst) {
-    if (refAst["_tag"] !== ast["_tag"]) continue;
-    if (
-      ast["_tag"] === "Objects" &&
-      refAst["_tag"] === "Objects" &&
-      ast.propertySignatures === refAst.propertySignatures &&
-      ast.checks === refAst.checks
-    ) {
-      return name;
-    }
-    if (ast["_tag"] === "Union" && refAst["_tag"] === "Union" && ast.types === refAst.types) {
-      return name;
-    }
-    if (
-      (ast["_tag"] === "String" || ast["_tag"] === "Number" || ast["_tag"] === "Boolean") &&
-      ast.checks === refAst.checks &&
-      ast.annotations === refAst.annotations
-    ) {
-      return name;
-    }
-    if (
-      ast["_tag"] === "Literal" &&
-      refAst["_tag"] === "Literal" &&
-      ast.literal === refAst.literal &&
-      ast.checks === refAst.checks
-    ) {
-      return name;
-    }
-  }
-  return undefined;
+  return extractOuterBrand(node) === undefined ? ctx.refByAst.get(ast) : undefined;
 }
 
 function lowerString(ast: AST.String, outerBrand?: string): TypeSchema {
@@ -366,12 +336,12 @@ function lowerArrays(ast: AST.Arrays, ctx: LowerCtx, node: unknown): TypeSchema 
 }
 
 function lowerAst(ast: AST.AST, ctx: LowerCtx, isRoot: boolean, node: unknown): TypeSchema {
+  if (ast.encoding !== undefined) {
+    throw new LowerSchemaError(`Encoding transformation on ${ast["_tag"]} is unsupported`);
+  }
   if (!isRoot) {
     const refName = findRef(ast, ctx, node);
     if (refName !== undefined) return { kind: "ref", schema: refName };
-  }
-  if (ast.encoding !== undefined) {
-    throw new LowerSchemaError(`Encoding transformation on ${ast["_tag"]} is unsupported`);
   }
   const outerBrand = extractOuterBrand(node);
   switch (ast["_tag"]) {
@@ -399,8 +369,19 @@ export function lowerEffectSchema(schema: Schema.Top, options?: LowerSchemaOptio
   const refByAst = new Map<AST.AST, SchemaName>();
   if (options?.refs !== undefined) {
     for (const [refSchema, name] of options.refs) {
+      if (refSchema.ast.encoding !== undefined) continue;
       refBySchema.set(refSchema, name);
-      if (extractOuterBrand(refSchema) === undefined) refByAst.set(refSchema.ast, name);
+      if (extractOuterBrand(refSchema) === undefined) {
+        const opt = Schema.optionalKey(refSchema);
+        for (const a of [
+          refSchema.ast,
+          opt.ast,
+          Schema.mutableKey(refSchema).ast,
+          Schema.mutableKey(opt).ast,
+        ]) {
+          if (!refByAst.has(a)) refByAst.set(a, name);
+        }
+      }
     }
   }
   return lowerAst(schema.ast, { refBySchema, refByAst }, true, schema);

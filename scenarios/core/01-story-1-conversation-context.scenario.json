@@ -1,0 +1,237 @@
+{
+  "format": "telar.scenario/1",
+  "id": "guild/story-1-conversation-context",
+  "title": "Story 1: conversation states open -> talking <-> waiting-on-you -> closing -> closed with scripted seat",
+  "spec": "./guild.spec.jcs",
+  "stories": ["story-1"],
+  "world": {
+    "clockStart": "2026-01-01T00:00:00Z",
+    "seats": {
+      "user": [
+        {
+          "onCase": "$c1",
+          "onShape": "waiting-on-you-answer",
+          "payload": {
+            "_tag": "UserReply",
+            "reply": "Ship v2 after green CI"
+          }
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "open",
+        "protocol": "conversation",
+        "data": {
+          "kind": "subject",
+          "title": "Launch readiness",
+          "doneWhen": "Agreed release plan recorded",
+          "area": "beta",
+          "notes": []
+        },
+        "as": "c1"
+      },
+      "expect": {
+        "states": {
+          "$c1": "talking"
+        },
+        "phases": {
+          "$c1": "open"
+        },
+        "trail": {
+          "scope": "step",
+          "contains": [
+            {
+              "kind": "step-taken",
+              "step": "start",
+              "from": "open",
+              "to": "talking"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "bind-seat",
+        "binding": "case",
+        "role": "chief-of-staff",
+        "case": "$c1",
+        "as": "cos"
+      }
+    },
+    {
+      "input": {
+        "kind": "bind-seat",
+        "binding": "all",
+        "role": "user",
+        "as": "user"
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "Reply",
+          "summary": "Checked release checklist",
+          "understood": "Release checklist reviewed"
+        }
+      },
+      "expect": {
+        "states": {
+          "$c1": "talking"
+        },
+        "data": {
+          "$c1": {
+            "notes": ["Release checklist reviewed"]
+          }
+        }
+      }
+    },
+    {
+      "note": "scripted user seat replies immediately on waiting-on-you-answer",
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "AskNonReserved",
+          "brief": {
+            "headline": "Drop legacy v1 endpoint before launch",
+            "context": "Two integration suites still target v1 while v2 is green across all repos.",
+            "ask": "Approve dropping v1 now or keep a 30-day shim?",
+            "options": [
+              {
+                "id": "drop-v1",
+                "label": "Drop v1 now",
+                "consequence": "Removes shim maintenance immediately."
+              },
+              {
+                "id": "keep-shim",
+                "label": "Keep 30-day shim",
+                "consequence": "Delays cleanup by one cycle."
+              }
+            ],
+            "recommendation": {
+              "optionId": "drop-v1",
+              "reason": "Zero live traffic on v1 for 14 days."
+            },
+            "evidence": [
+              {
+                "kind": "pr",
+                "id": "42",
+                "title": "Migrate integration tests to v2"
+              }
+            ],
+            "urgency": "normal"
+          },
+          "operation": {
+            "_tag": "ScheduleWindow",
+            "project": "beta",
+            "window": "now"
+          }
+        }
+      },
+      "expect": {
+        "states": {
+          "$c1": "talking"
+        },
+        "data": {
+          "$c1": {
+            "notes": ["Release checklist reviewed", "Ship v2 after green CI"]
+          }
+        },
+        "trail": {
+          "scope": "step",
+          "sequence": [
+            {
+              "kind": "step-taken",
+              "step": "ask-non-reserved",
+              "from": "talking",
+              "to": "waiting-on-you"
+            },
+            {
+              "kind": "step-taken",
+              "step": "user-answers",
+              "from": "waiting-on-you",
+              "to": "talking"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$user",
+        "payload": {
+          "_tag": "DecideNonReserved",
+          "operation": {
+            "_tag": "ScheduleWindow",
+            "project": "beta",
+            "window": "now"
+          },
+          "outcome": "approve",
+          "rationale": "Ready to proceed"
+        }
+      },
+      "expect": {
+        "states": {
+          "$c1": "talking"
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "answer",
+        "case": "$c1",
+        "seat": "$cos",
+        "payload": {
+          "_tag": "CloseRequest",
+          "reason": "Pure discussion finished"
+        }
+      },
+      "expect": {
+        "states": {
+          "$c1": "closed"
+        },
+        "phases": {
+          "$c1": "closed"
+        },
+        "data": {
+          "$c1": {
+            "notes": ["Release checklist reviewed", "Ship v2 after green CI"],
+            "decisions": [
+              {
+                "outcome": "approve",
+                "class": "decide-as-user"
+              }
+            ]
+          }
+        },
+        "trail": {
+          "scope": "step",
+          "sequence": [
+            {
+              "kind": "step-taken",
+              "step": "begin-close",
+              "from": "talking",
+              "to": "closing"
+            },
+            {
+              "kind": "step-taken",
+              "step": "finish",
+              "from": "closing",
+              "to": "closed"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

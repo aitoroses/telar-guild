@@ -1,0 +1,272 @@
+import * as Result from "effect/Result";
+import {
+  kindId,
+  measureId,
+  type ConfigPathSegment,
+  type ConfigValidationError,
+  type KindId,
+  type MeasureDecl,
+  type ProductionCheck,
+  type ProjectConfigData,
+  type ProjectDraft,
+  type RecipeCommand,
+  type RepoCiConfig,
+  type RepoConfigData,
+  type RepoRecipes,
+} from "./schema.ts";
+
+export interface ComposedKindDefaults {
+  readonly protocols: readonly string[];
+  readonly recipes?: RepoRecipes;
+  readonly ci?: RepoCiConfig;
+  readonly productionCheck?: ProductionCheck;
+  readonly measures: readonly MeasureDecl[];
+}
+export interface ProjectKindContribution {
+  readonly protocols?: readonly string[];
+  readonly recipes?: RepoRecipes;
+  readonly ci?: RepoCiConfig;
+  readonly productionCheck?: ProductionCheck;
+  readonly measures?: readonly MeasureDecl[];
+}
+export type ProjectKindPreset = (current: ComposedKindDefaults) => ComposedKindDefaults;
+export type BuiltInKindName = "service" | "library" | "cli" | "docs" | "monorepo";
+
+const cmd = (command: string): RecipeCommand => ({ _tag: "Command", command });
+const na = (reason: string): RecipeCommand => ({ _tag: "NotApplicable", reason });
+const EMPTY_DEFAULTS: ComposedKindDefaults = { protocols: [], measures: [] };
+
+function unionStrings(base: readonly string[], extra: readonly string[]): readonly string[] {
+  return [...new Set([...base, ...extra])];
+}
+
+function unionMeasures(
+  base: readonly MeasureDecl[],
+  extra: readonly MeasureDecl[],
+): readonly MeasureDecl[] {
+  const idxById = new Map<string, number>();
+  const out = [...base];
+  out.forEach((m, i) => idxById.set(m.id, i));
+  for (const item of extra) {
+    const idx = idxById.get(item.id);
+    if (idx === undefined) {
+      idxById.set(item.id, out.length);
+      out.push(item);
+    } else {
+      out[idx] = item;
+    }
+  }
+  return out;
+}
+
+function mergeCi(
+  base: RepoCiConfig | undefined,
+  next: RepoCiConfig | undefined,
+): RepoCiConfig | undefined {
+  if (next === undefined) return base;
+  if (base !== undefined && base["_tag"] === "Checks" && next["_tag"] === "Checks") {
+    const [first, ...rest] = unionStrings(base.requiredChecks, next.requiredChecks);
+    if (first === undefined) return next;
+    const workflowRef = next.workflowRef ?? base.workflowRef;
+    return {
+      _tag: "Checks",
+      requiredChecks: [first, ...rest],
+      ...(workflowRef !== undefined ? { workflowRef } : {}),
+    };
+  }
+  return next;
+}
+
+export function defineProjectKind(c: ProjectKindContribution): ProjectKindPreset {
+  return (cur: ComposedKindDefaults): ComposedKindDefaults => {
+    const recipes = c.recipes ?? cur.recipes;
+    const ci = mergeCi(cur.ci, c.ci);
+    const productionCheck = c.productionCheck ?? cur.productionCheck;
+    return {
+      protocols:
+        c.protocols !== undefined ? unionStrings(cur.protocols, c.protocols) : cur.protocols,
+      measures: c.measures !== undefined ? unionMeasures(cur.measures, c.measures) : cur.measures,
+      ...(recipes !== undefined ? { recipes } : {}),
+      ...(ci !== undefined ? { ci } : {}),
+      ...(productionCheck !== undefined ? { productionCheck } : {}),
+    };
+  };
+}
+
+const STANDARD_RECIPES: RepoRecipes = {
+  check: cmd("just check"),
+  build: cmd("just build"),
+  lint: cmd("just lint"),
+  typecheck: cmd("just typecheck"),
+  test: cmd("just test"),
+};
+const m = (id: string, producer: MeasureDecl["producer"], unit: string): MeasureDecl => ({
+  id: measureId(id),
+  producer,
+  unit,
+});
+const LINT_WARNINGS = m("lint-warnings", "lint", "warnings");
+const TEST_DURATION = m("test-duration", "test", "ms");
+const TYPECHECK_MS = m("typecheck-duration", "typecheck", "ms");
+const CLI_BIN_SIZE = m("cli-binary-size", "build", "bytes");
+const BUILD_MS = m("build-duration", "build", "ms");
+const notProd = (reason: string): ProductionCheck => ({ _tag: "NotProductionReady", reason });
+const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiConfig => ({
+  _tag: "Checks",
+  requiredChecks,
+});
+
+export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKindPreset>> = {
+  service: defineProjectKind({
+    protocols: ["outcome", "health"],
+    recipes: STANDARD_RECIPES,
+    ci: ciChecks(["ci/check", "ci/service-smoke"]),
+    productionCheck: {
+      _tag: "AgentJudgment",
+      instructions: "Verify service health and deployed version in production",
+    },
+    measures: [LINT_WARNINGS, TEST_DURATION],
+  }),
+  library: defineProjectKind({
+    protocols: ["outcome", "health"],
+    recipes: STANDARD_RECIPES,
+    ci: ciChecks(["ci/check", "ci/library-pack"]),
+    productionCheck: notProd("library repo has no standalone deployment"),
+    measures: [LINT_WARNINGS, TYPECHECK_MS],
+  }),
+  cli: defineProjectKind({
+    protocols: ["outcome", "release"],
+    recipes: STANDARD_RECIPES,
+    ci: ciChecks(["ci/check", "ci/cli-smoke"]),
+    productionCheck: notProd("cli repo is distributed as a binary"),
+    measures: [LINT_WARNINGS, CLI_BIN_SIZE],
+  }),
+  docs: defineProjectKind({
+    protocols: ["outcome"],
+    recipes: {
+      check: cmd("just check"),
+      build: na("docs repo has no compiled build artifact"),
+      lint: cmd("just lint"),
+      typecheck: na("docs repo has no typechecker"),
+      test: na("docs repo has no unit test suite"),
+    },
+    ci: ciChecks(["ci/docs-links"]),
+    productionCheck: notProd("docs repo does not run as a service"),
+    measures: [],
+  }),
+  monorepo: defineProjectKind({
+    protocols: ["outcome", "health", "release"],
+    recipes: STANDARD_RECIPES,
+    ci: ciChecks(["ci/check", "ci/workspace-affected"]),
+    productionCheck: notProd("monorepo packages declare per-repo production checks"),
+    measures: [BUILD_MS, TEST_DURATION],
+  }),
+};
+
+export const BUILT_IN_KIND_IDS: readonly KindId[] = Object.keys(BUILT_IN_PROJECT_KINDS).map(kindId);
+
+export interface ComposeProjectOptions {
+  readonly pathPrefix?: readonly ConfigPathSegment[];
+  readonly presets?: Readonly<Record<string, ProjectKindPreset>>;
+}
+
+function missingErr(
+  path: readonly ConfigPathSegment[],
+  reason: string,
+  fix: string,
+): ConfigValidationError {
+  return { stage: "composition", path, code: "MissingResolvedField", reason, fix };
+}
+
+export function composeProjectDraft(
+  draft: ProjectDraft,
+  options?: ComposeProjectOptions,
+): Result.Result<ProjectConfigData, readonly ConfigValidationError[]> {
+  const prefix = options?.pathPrefix ?? [];
+  const registry: Readonly<Record<string, ProjectKindPreset>> =
+    options?.presets ?? BUILT_IN_PROJECT_KINDS;
+  const known = Object.keys(registry).toSorted().join(", ");
+  const errors: ConfigValidationError[] = [];
+
+  let composed: ComposedKindDefaults = EMPTY_DEFAULTS;
+  for (let k = 0; k < draft.kinds.length; k += 1) {
+    const id = draft.kinds[k];
+    if (id === undefined) continue;
+    const preset = Object.hasOwn(registry, id) ? registry[id] : undefined;
+    if (preset === undefined) {
+      errors.push({
+        stage: "composition",
+        path: [...prefix, "kinds", k],
+        code: "UnknownProjectKind",
+        reason: `Unknown project kind "${id}"`,
+        fix: `Use one of the declared project kinds: ${known}`,
+      });
+    } else {
+      composed = preset(composed);
+    }
+  }
+
+  const [firstProto, ...restProtos] = draft.protocols ?? composed.protocols;
+  if (firstProto === undefined) {
+    errors.push(
+      missingErr(
+        [...prefix, "protocols"],
+        `Project "${draft.id}" has no resolved protocols`,
+        "Add a project kind supplying protocols or set projects[*].protocols",
+      ),
+    );
+  }
+
+  const resolvedRepos: RepoConfigData[] = [];
+  for (let r = 0; r < draft.repos.length; r += 1) {
+    const repo = draft.repos[r];
+    if (repo === undefined) continue;
+    const recipes = repo.recipes ?? composed.recipes;
+    const ci = repo.ci ?? composed.ci;
+    const productionCheck = repo.productionCheck ?? composed.productionCheck;
+    const measures = repo.measures ?? composed.measures;
+    const rp: readonly ConfigPathSegment[] = [...prefix, "repos", r];
+    const req = (field: string, val: unknown): void => {
+      if (val === undefined) {
+        errors.push(
+          missingErr(
+            [...rp, field],
+            `Repo "${repo.id}" has no resolved ${field}`,
+            `Add a project kind supplying ${field} or set repos[*].${field}`,
+          ),
+        );
+      }
+    };
+    req("recipes", recipes);
+    req("ci", ci);
+    req("productionCheck", productionCheck);
+    if (recipes !== undefined && ci !== undefined && productionCheck !== undefined) {
+      resolvedRepos.push({
+        id: repo.id,
+        remote: repo.remote,
+        defaultBranch: repo.defaultBranch,
+        idealPath: repo.idealPath,
+        recipes,
+        ci,
+        productionCheck,
+        measures: [...measures],
+        ...(repo.overrides !== undefined ? { overrides: repo.overrides } : {}),
+      });
+    }
+  }
+
+  const [firstRepo, ...restRepos] = resolvedRepos;
+  if (errors.length > 0 || firstProto === undefined || firstRepo === undefined) {
+    return Result.fail(errors);
+  }
+  return Result.succeed({
+    id: draft.id,
+    area: draft.area,
+    kinds: [...draft.kinds],
+    repos: [firstRepo, ...restRepos],
+    doneWhen: draft.doneWhen,
+    protocols: [firstProto, ...restProtos],
+    productionReady: draft.productionReady,
+    ...(draft.overrides !== undefined ? { overrides: draft.overrides } : {}),
+  });
+}

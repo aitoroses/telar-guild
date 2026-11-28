@@ -56,28 +56,32 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
 }
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 10/64 coverage", () => {
+  it("runs repo core and config scenarios, writes a valid RunReport, and passes Milestone A at 11/64 coverage", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-repo-"));
     try {
       const reportPath = path.join(dir, "run-report.json");
-      const runRes = runNode(["scripts/run-scenarios.ts", "--report", reportPath]);
+      const runRes = runNode([
+        "scripts/run-scenarios.ts",
+        "--report",
+        reportPath,
+        "--require-milestone",
+        "A",
+      ]);
       expect(runRes.exitCode, runRes.stderr).toBe(0);
       const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-      expect(report.runs.length).toBeGreaterThanOrEqual(13);
+      expect(report.runs.length).toBeGreaterThanOrEqual(14);
       expect(report.runs.every((r) => r.status === "passed")).toBe(true);
-      expect(runRes.stdout).toContain("Story coverage: 10/64");
-      expect(runRes.stdout).toContain("Uncovered stories (54):");
-
-      const gatedFail = runNode(["scripts/check-stories.ts", "--require-milestone", "A"]);
-      expect(gatedFail.exitCode).toBe(1);
-      expect(gatedFail.stderr).toContain("story-7");
-      expect(gatedFail.stderr).not.toContain("story-1");
-      expect(gatedFail.stderr).not.toContain("story-6");
-      expect(gatedFail.stderr).not.toContain("story-48");
-      expect(gatedFail.stderr).not.toContain("story-51");
+      expect(runRes.stdout).toContain("Story coverage: 11/64");
+      expect(runRes.stdout).toContain("Uncovered stories (53):");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("passes scripts/check-stories.ts --require-milestone A on the repo suite at 11/64 coverage", () => {
+    const milestoneAPass = runNode(["scripts/check-stories.ts", "--require-milestone", "A"]);
+    expect(milestoneAPass.exitCode, milestoneAPass.stderr).toBe(0);
+    expect(milestoneAPass.stdout).toContain("Story coverage: 11/64");
   });
 
   it("rejects fabricated --report gate input and gates Milestone A from live runs only (F2)", () => {

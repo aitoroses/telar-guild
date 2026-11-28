@@ -11,6 +11,7 @@ import {
 import type { StdBrief } from "../../messages/index.ts";
 import { guildInstallation, type CompiledSpec } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
+import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { scenarioId, storyId, type ScenarioV1 } from "./types.ts";
 
 export const TRACER_SPEC_REL = "./guild.spec.jcs" as const;
@@ -312,5 +313,6 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
   return [
     { fileName: "01-story-1-conversation-context.scenario.json", scenario: story1 },
     { fileName: "02-story-2-understood-handover.scenario.json", scenario: story2 },
+    ...buildTracerStories3And4(cfg),
   ];
 }

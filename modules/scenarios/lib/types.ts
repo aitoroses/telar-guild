@@ -129,10 +129,13 @@ export type ScenarioConfigOrigin =
       readonly config: AdmittedGuildConfig;
       readonly spec?: never;
     };
-export type BindSeatInput<Cases extends StrRec, R extends string> =
-  | { readonly binding: "case"; readonly role: R; readonly case: keyof Cases & string }
-  | { readonly binding: "scope"; readonly role: R; readonly scope: string }
-  | { readonly binding: "all"; readonly role: R };
+type SeatLabels = { readonly labels?: Readonly<Record<string, string>> };
+export type BindSeatInput<Cases extends StrRec, R extends string> = SeatLabels &
+  (
+    | { readonly binding: "case"; readonly role: R; readonly case: keyof Cases & string }
+    | { readonly binding: "scope"; readonly role: R; readonly scope: string }
+    | { readonly binding: "all"; readonly role: R }
+  );
 export type WorldEventInput =
   | {
       readonly kind: "check";

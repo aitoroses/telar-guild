@@ -99,16 +99,16 @@ The questions guild ships in Milestone B are `design-size` (T8, input: the plan)
 ## 3. Module Map
 
 ```text
-modules/judgments/          new, below protocols, above messages
-├── index.ts               defineQuestion, Rung, FinalRung, Policy, ladder(), majority(), defineScore, judgmentAnswerSchema, GUILD_QUESTIONS
-├── lib/question.ts        QuestionDef, version hash (canonicalJcs and sha256 from the DAG base)
-├── lib/policy.ts          Policy union, ladder(), majority()
-├── lib/score.ts           ScoreDef and its answer schema
-└── tests/judgments.test.ts
-modules/protocols/lib/judgment.ts   judgmentProtocol(q, policy) and overrideProtocol(q, policy): ProtocolDecl, per telar's std judgment contract
+modules/protocols/lib/question.ts   QuestionDef, defineQuestion, judgmentAnswerSchema, version hash (canonicalJcs of the lowered definition)
+modules/protocols/lib/policy.ts     Rung, FinalRung, Policy union, ladder(), majority()
+modules/protocols/lib/score.ts      ScoreDef, defineScore and its answer schema
+modules/protocols/lib/judgment.ts   judgmentProtocol(q, policy) and overrideProtocol(q, policy), per telar's std judgment contract
+modules/protocols/tests/            judgments.test.ts, compile-fail.test.ts
 modules/queries/                    owned by T10 (Q1): judgmentAccuracy is defined here, in queries/lib/judgments.ts
 scripts/guild-config-plugin.ts     T4's plugin gains fills check:guild.majority and check:guild.score
 ```
+
+The judgment files live in `modules/protocols`, not in a module of their own. The version hashes the lowered input and `onSettle` holds `EffectDecl`s, and both come from `protocols`. The conversation and outcome protocols open judgments with a question's version, so `protocols` also needs the questions. A separate module on either side of `protocols` would make a cycle.
 
 ## 4. Boundaries
 

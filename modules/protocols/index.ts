@@ -9,3 +9,6 @@ export * from "./lib/field-table.ts";
 export * from "./lib/conversation.ts";
 export * from "./lib/outcome.ts";
 export * from "./lib/guild.ts";
+export * from "./lib/question.ts";
+export * from "./lib/policy.ts";
+export * from "./lib/judgment.ts";

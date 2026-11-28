@@ -1,0 +1,145 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  TelarBinError,
+  invokeTelar,
+  parseTelarPin,
+  resolvePinnedTelarBin,
+  resolvePinnedTelarCheckout,
+  resolvePinnedTelarDesignDir,
+  type PinnedTelarBin,
+  type TelarPin,
+} from "../index.ts";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+
+function initFakeCheckout(dir: string, versionOutput: string): { commit: string; binPath: string } {
+  mkdirSync(dir, { recursive: true });
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@e.co",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@e.co",
+  };
+  const git = (args: readonly string[]): string => {
+    const r = spawnSync("git", [...args], { cwd: dir, encoding: "utf8", env });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return r.stdout.trim();
+  };
+  git(["init", "-q"]);
+  writeFileSync(path.join(dir, "Cargo.toml"), "[workspace]\n");
+  git(["add", "Cargo.toml"]);
+  git(["commit", "-q", "-m", "init"]);
+  const binPath = path.join(dir, "target", "debug", "telar");
+  mkdirSync(path.dirname(binPath), { recursive: true });
+  writeFileSync(binPath, `#!/bin/sh\nprintf "${versionOutput}\\n"\n`);
+  chmodSync(binPath, 0o755);
+  return { commit: git(["rev-parse", "HEAD"]), binPath };
+}
+
+describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/F10)", () => {
+  it("builds telar via cargo build --locked in the pinned checkout and locates design dir", () => {
+    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    expect(path.isAbsolute(bin.binPath)).toBe(true);
+    expect(invokeTelar(bin, ["--version"]).stdout.trim()).toBe(`telar ${bin.pin.version}`);
+    expect(path.isAbsolute(resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT }))).toBe(true);
+    type PlainPinCopy = { readonly binPath: string; readonly pin: TelarPin };
+    const isPlainAssignable: PlainPinCopy extends PinnedTelarBin ? true : false = false;
+    expect(isPlainAssignable).toBe(false);
+  });
+
+  it("rejects malformed or extra-key telar-pin.json payloads", () => {
+    const valid = {
+      repo: "aitoroses/telar",
+      commit: "78921c711134af631c73330fc0e41ee1672e73ed",
+      version: "0.1.0",
+    };
+    expect(parseTelarPin(valid)).toEqual(valid);
+    for (const bad of [
+      { ...valid, extra: true },
+      { ...valid, commit: "bad" },
+      { ...valid, version: "" },
+    ]) {
+      expect(() => parseTelarPin(bad)).toThrow(TelarBinError);
+    }
+  });
+
+  it("refuses TELAR_BIN, pre-existing target doubles, wrong/dirty checkouts (F1), and design caches (F10)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-pin-test-"));
+    const prevTelarBin = process.env["TELAR_BIN"];
+    try {
+      const { checkoutDir, pin } = resolvePinnedTelarCheckout({ repoRoot: REPO_ROOT });
+      const pinPath = path.join(dir, "telar-pin.json");
+      writeFileSync(pinPath, JSON.stringify(pin));
+
+      // F1: TELAR_BIN pointing to a standalone or target/ version-only double is always refused
+      const fakeDouble = path.join(dir, "version-only");
+      writeFileSync(fakeDouble, '#!/bin/sh\nprintf "telar 0.1.0\\n"\n');
+      chmodSync(fakeDouble, 0o755);
+      process.env["TELAR_BIN"] = fakeDouble;
+      expect(() => resolvePinnedTelarBin({ repoRoot: REPO_ROOT })).toThrow(/TELAR_BIN/);
+      delete process.env["TELAR_BIN"];
+
+      // F1: checkout with matching HEAD but fake Cargo.toml + fake target/debug/telar fails cargo build --locked
+      const fakeRepo = initFakeCheckout(path.join(dir, "fake-repo"), "telar 0.1.0");
+      const fakePinPath = path.join(dir, "fake-pin.json");
+      writeFileSync(fakePinPath, JSON.stringify({ ...pin, commit: fakeRepo.commit }));
+      expect(() =>
+        resolvePinnedTelarBin({ pinPath: fakePinPath, checkoutDir: path.join(dir, "fake-repo") }),
+      ).toThrow(/cargo build --locked/);
+
+      // Wrong commit checkout refused
+      expect(() =>
+        resolvePinnedTelarBin({ pinPath, checkoutDir: path.join(dir, "fake-repo") }),
+      ).toThrow(/commit mismatch/i);
+
+      // Missing checkout refused
+      expect(() =>
+        resolvePinnedTelarBin({ pinPath, checkoutDir: path.join(dir, "missing") }),
+      ).toThrow(/Checkout missing/);
+
+      // Dirty tracked file in a pinned checkout clone refused (F1/F10)
+      const dirtyClone = path.join(dir, "dirty-engine");
+      const cloned = spawnSync(
+        "git",
+        ["clone", "-q", "--shared", "--no-checkout", checkoutDir, dirtyClone],
+        {
+          encoding: "utf8",
+        },
+      );
+      expect(cloned.status).toBe(0);
+      expect(
+        spawnSync("git", ["-C", dirtyClone, "checkout", "-q", "--detach", pin.commit]).status,
+      ).toBe(0);
+      writeFileSync(path.join(dirtyClone, "docs", "design", "telar.spec.v1.schema.json"), "{}");
+      expect(() => resolvePinnedTelarDesignDir({ pinPath, checkoutDir: dirtyClone })).toThrow(
+        /commit mismatch/i,
+      );
+
+      // F10: .telar/design + .telar/manifest.json cache without a pinned checkout is never accepted
+      const cacheRoot = path.join(dir, "cache");
+      mkdirSync(path.join(cacheRoot, ".telar", "design"), { recursive: true });
+      mkdirSync(path.join(cacheRoot, ".telar", "bin"), { recursive: true });
+      writeFileSync(path.join(cacheRoot, "telar-pin.json"), JSON.stringify(pin));
+      writeFileSync(path.join(cacheRoot, ".telar", "bin", "telar"), readFileSync(fakeDouble));
+      const binSha256 = createHash("sha256").update(readFileSync(fakeDouble)).digest("hex");
+      writeFileSync(
+        path.join(cacheRoot, ".telar", "manifest.json"),
+        JSON.stringify({ repo: pin.repo, commit: pin.commit, binSha256 }),
+      );
+      writeFileSync(path.join(cacheRoot, ".telar", "design", "telar.spec.v1.schema.json"), "{}");
+      expect(() => resolvePinnedTelarDesignDir({ repoRoot: cacheRoot })).toThrow(
+        /Checkout missing/,
+      );
+    } finally {
+      if (prevTelarBin === undefined) delete process.env["TELAR_BIN"];
+      else process.env["TELAR_BIN"] = prevTelarBin;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

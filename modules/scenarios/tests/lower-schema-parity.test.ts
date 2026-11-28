@@ -144,22 +144,52 @@ function buildParitySpec(): p.TelarSpecV1 {
   });
 }
 
+function withRawScenario<T>(rawJson: string, fn: (file: string) => T): T {
+  const dir = mkdtempSync(path.join(tmpdir(), "telar-lower-parity-"));
+  try {
+    const file = path.join(dir, "parity.scenario.json");
+    writeFileSync(file, rawJson);
+    return fn(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function buildRawMaxUsdScenario(token: string): string {
+  const built = scenario({
+    id: scenarioId("t5/f2-underflow-parity"),
+    title: "F2 raw-JSON maxUsd exact-number parity",
+    spec: buildParitySpec(),
+  })
+    .open("$c1", { protocol: "probe", data: {} })
+    .bindSeat("$s1", { binding: "all", role: "actor" })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$s1",
+        payload: {
+          _tag: "CheckOp",
+          op: { _tag: "ApproveSpend", budgetRef: "q4", maxUsd: "__RAW_MAX_USD__" },
+        },
+      },
+      { expect: { result: { ok: true } } },
+    )
+    .build();
+  const raw = JSON.stringify(built).replace('"__RAW_MAX_USD__"', token);
+  expect(raw).toContain(`"maxUsd":${token}`);
+  return raw;
+}
+
 describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run", () => {
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
 
-  function runRawScenario(rawJson: string): void {
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-lower-parity-"));
-    try {
-      const file = path.join(dir, "parity.scenario.json");
-      writeFileSync(file, rawJson);
+  const runRawScenario = (rawJson: string): void =>
+    withRawScenario(rawJson, (file) => {
       const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
       expect(check.exitCode, check.stderr).toBe(0);
       const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
       expect(run.exitCode, run.stderr).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
+    });
 
   it("matches TS decode and Rust telar scenario run at maxUsd boundaries, repeated bounds, nested ops, extra keys, and Brief rendering", () => {
     const designDir = resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT });
@@ -300,32 +330,26 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     runRawScenario(JSON.stringify(built));
   });
 
-  // Waiting on telar runtime exact-number round-trip PR; flip to `it` when telar-pin.json advances.
-  it.fails("refuses raw-JSON maxUsd 1e-324 underflow on both TS and pinned telar (F2)", () => {
-    const rawJson =
-      '{"_tag":"CheckOp","op":{"_tag":"ApproveSpend","budgetRef":"q4","maxUsd":1e-324}}';
-    expect(
-      Result.isFailure(Schema.decodeUnknownResult(ProbeAnswerSchema)(JSON.parse(rawJson))),
-    ).toBe(true);
-    const built = scenario({
-      id: scenarioId("t5/f2-underflow-parity"),
-      title: "F2 raw-JSON 1e-324 underflow refusal parity",
-      spec: buildParitySpec(),
-    })
-      .open("$c1", { protocol: "probe", data: {} })
-      .bindSeat("$s1", { binding: "all", role: "actor" })
-      .answer(
-        {
-          case: "$c1",
-          seat: "$s1",
-          payload: {
-            _tag: "CheckOp",
-            op: { _tag: "ApproveSpend", budgetRef: "q4", maxUsd: "__RAW_1E_324__" },
-          },
-        },
-        { expect: { result: { ok: false } } },
-      )
-      .build();
-    runRawScenario(JSON.stringify(built).replace('"__RAW_1E_324__"', "1e-324"));
+  it("accepts raw-JSON maxUsd 5e-324 on both TS and pinned telar (F4 control)", () => {
+    const raw = '{"_tag":"CheckOp","op":{"_tag":"ApproveSpend","budgetRef":"q4","maxUsd":5e-324}}';
+    expect(Result.isSuccess(Schema.decodeUnknownResult(ProbeAnswerSchema)(JSON.parse(raw)))).toBe(
+      true,
+    );
+    runRawScenario(buildRawMaxUsdScenario("5e-324"));
+  });
+
+  // Waiting on telar#45 exact-number pin advance; flip to `it` when telar-pin.json advances.
+  it.fails("refuses raw-JSON maxUsd 1e-324 underflow on TS and telar check scenario (F2/F4)", () => {
+    const raw = '{"_tag":"CheckOp","op":{"_tag":"ApproveSpend","budgetRef":"q4","maxUsd":1e-324}}';
+    expect(Result.isFailure(Schema.decodeUnknownResult(ProbeAnswerSchema)(JSON.parse(raw)))).toBe(
+      true,
+    );
+    const check = withRawScenario(buildRawMaxUsdScenario("1e-324"), (file) =>
+      invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT }),
+    );
+    expect(check.exitCode).not.toBe(0);
+    const out = `${check.stdout}\n${check.stderr}`;
+    expect(out).toContain("steps[2].input.payload.op.maxUsd");
+    expect(out).toMatch(/number\s+1e-324.*canonical JSON/i);
   });
 });

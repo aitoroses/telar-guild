@@ -107,7 +107,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [36, "B", "Custom answer kinds authored in user land"],
     [37, "C", "Reactions start, classify, and route cases with dedupe and bound"],
     [38, "C", "Sources turn external events into typed facts at the boundary"],
-    [39, "C", "Programmable hook enforces per-project data policy before sending"],
+    [39, "B", "Programmable hook enforces per-project data policy before sending"],
   ]),
   ...groupStories("messages", [
     [40, "B", "Agent instructions generated from the owed answer schema"],

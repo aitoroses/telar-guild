@@ -71,9 +71,16 @@ drive_one() {
   trail="$out/trail.sqlite"
   rm -f "$trail"
   cp "$file" "$out/scenario.json"
-  # A guild.config-check step is filled by guild's stdio config plugin; replay never needs it.
-  if [[ "$(jq '[.steps[].input.kind] | index("guild.config-check") != null' "$file")" == "true" ]]; then
-    plugin=(--plugin guild --exec node --arg scripts/guild-config-plugin.ts --)
+  # Attach the stdio guild-config plugin for guild.config-check steps or hooks.send; replay never needs it.
+  if [[ "$(jq '([.steps[].input.kind] | index("guild.config-check") != null) or ((.spec | type) == "object" and .spec.hooks.send != null)' "$file")" == "true" ]]; then
+    plugin=(--plugin guild --exec node --arg scripts/guild-config-plugin.ts)
+    if [[ "$(jq 'has("config") and .config != null' "$file")" == "true" ]]; then
+      jq '.config' "$file" >"$out/config.json"
+      if node --input-type=module -e 'import { readFileSync } from "node:fs"; import * as Result from "effect/Result"; import { admitGuildConfig } from "./modules/config/index.ts"; process.exit(Result.isSuccess(admitGuildConfig(JSON.parse(readFileSync(process.argv[1], "utf8")))) ? 0 : 1);' "$out/config.json"; then
+        plugin+=(--arg --config --arg "$out/config.json")
+      fi
+    fi
+    plugin+=(--)
   fi
   {
     echo "\$ telar check scenario $file" && "$(bin)" check scenario "$file" &&

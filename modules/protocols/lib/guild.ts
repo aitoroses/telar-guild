@@ -140,6 +140,9 @@ export function guildInstallation(
         spendCapUsd: B.positiveNumber(config.data.defaults.spendCapUsd),
         grants: {},
       }),
+      ...(config.data.sendHook !== undefined
+        ? { hooks: { send: B.namespacedId("guild.send") } }
+        : {}),
     },
     options?.judgments ?? [],
   );

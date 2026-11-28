@@ -5,6 +5,14 @@ import { defineMessageKind, type MessageKindDef } from "./template.ts";
 const NE = Schema.NonEmptyString;
 const opt = Schema.optionalKey;
 const tag = Schema.TaggedStruct;
+const agentText = (description: string, examples?: readonly string[]) =>
+  NE.pipe(
+    Schema.annotate({
+      description,
+      telarAudience: "agent",
+      ...(examples !== undefined ? { examples } : {}),
+    }),
+  );
 
 export type DecisionClass = "decide-as-user" | "money" | "credentials" | "people" | "irreversible";
 
@@ -14,7 +22,12 @@ export const DecisionClassSchema: Schema.Codec<DecisionClass> = Schema.Literals(
   "credentials",
   "people",
   "irreversible",
-]);
+]).pipe(
+  Schema.annotate({
+    description: "Authorization class governing this decision",
+    telarAudience: "agent",
+  }),
+);
 
 export type SetPriorityOp = {
   readonly _tag: "SetPriority";
@@ -34,10 +47,28 @@ export type AcceptScopeOp = {
 export type NonReservedOperation = SetPriorityOp | ScheduleWindowOp | AcceptScopeOp;
 
 export const NonReservedOperationSchema: Schema.Codec<NonReservedOperation> = Schema.Union([
-  tag("SetPriority", { project: NE, level: Schema.Literals(["low", "normal", "high"]) }),
-  tag("ScheduleWindow", { project: NE, window: Schema.Literals(["now", "next", "later"]) }),
-  tag("AcceptScope", { project: NE, scopeId: NE }),
-]);
+  tag("SetPriority", {
+    project: agentText("Target project id", ["beta"]),
+    level: Schema.Literals(["low", "normal", "high"]).pipe(
+      Schema.annotate({ description: "New priority level", telarAudience: "agent" }),
+    ),
+  }),
+  tag("ScheduleWindow", {
+    project: agentText("Target project id", ["beta"]),
+    window: Schema.Literals(["now", "next", "later"]).pipe(
+      Schema.annotate({ description: "Scheduling window", telarAudience: "agent" }),
+    ),
+  }),
+  tag("AcceptScope", {
+    project: agentText("Target project id", ["beta"]),
+    scopeId: agentText("Scope identifier to accept", ["v2"]),
+  }),
+]).pipe(
+  Schema.annotate({
+    description: "Non-reserved operation delegable when the User is away",
+    telarAudience: "agent",
+  }),
+);
 
 export type ApproveSpendOp = {
   readonly _tag: "ApproveSpend";
@@ -60,23 +91,34 @@ export type RemoveContractOp = {
 };
 
 export const ApproveSpendOpSchema: Schema.Codec<ApproveSpendOp> = tag("ApproveSpend", {
-  budgetRef: NE,
-  maxUsd: Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0))),
-});
+  budgetRef: agentText("Budget reference to charge", ["infra-q4"]),
+  maxUsd: Schema.Finite.pipe(
+    Schema.check(Schema.isGreaterThan(0)),
+    Schema.annotate({
+      description: "Maximum spend authorized in USD",
+      telarAudience: "agent",
+      examples: [500],
+    }),
+  ),
+}).pipe(
+  Schema.annotate({ description: "Reserved money spend authorization", telarAudience: "agent" }),
+);
 export const GrantCredentialOpSchema: Schema.Codec<GrantCredentialOp> = tag("GrantCredential", {
-  secretRef: NE,
-  target: NE,
-});
+  secretRef: agentText("Secret reference to grant", ["env:PROD_KEY"]),
+  target: agentText("Target system receiving the credential", ["ci"]),
+}).pipe(Schema.annotate({ description: "Reserved credential grant", telarAudience: "agent" }));
 export const SendExternalMessageOpSchema: Schema.Codec<SendExternalMessageOp> = tag(
   "SendExternalMessage",
   {
-    recipientRef: NE,
-    channel: NE,
+    recipientRef: agentText("External recipient reference", ["ext:partner"]),
+    channel: agentText("Delivery channel for the external message", ["email"]),
   },
+).pipe(
+  Schema.annotate({ description: "Reserved external message to people", telarAudience: "agent" }),
 );
 export const RemoveContractOpSchema: Schema.Codec<RemoveContractOp> = tag("RemoveContract", {
-  contractRef: NE,
-});
+  contractRef: agentText("Irreversible contract or resource reference", ["ctr-9"]),
+}).pipe(Schema.annotate({ description: "Reserved irreversible removal", telarAudience: "agent" }));
 
 export type PendingOperation =
   | NonReservedOperation
@@ -130,7 +172,12 @@ export type DecisionOutcome = "approve" | "reject";
 export const DecisionOutcomeSchema: Schema.Codec<DecisionOutcome> = Schema.Literals([
   "approve",
   "reject",
-]);
+]).pipe(
+  Schema.annotate({
+    description: "Whether the pending operation is approved or rejected",
+    telarAudience: "agent",
+  }),
+);
 
 export interface RecordedDecision {
   readonly operation: PendingOperation;
@@ -142,9 +189,11 @@ export interface RecordedDecision {
 export const RecordedDecisionSchema: Schema.Codec<RecordedDecision> = Schema.Struct({
   operation: PendingOperationSchema,
   outcome: DecisionOutcomeSchema,
-  rationale: NE,
+  rationale: agentText("Why this decision was taken"),
   class: DecisionClassSchema,
-});
+}).pipe(
+  Schema.annotate({ description: "Recorded authorization decision", telarAudience: "agent" }),
+);
 
 export type TalkingAnswer =
   | {
@@ -214,12 +263,22 @@ export type TalkingAnswer =
   | { readonly _tag: "CloseRequest"; readonly reason: string };
 
 export const TalkingAnswerSchema: Schema.Decoder<TalkingAnswer> = Schema.Union([
-  tag("Note", { understood: NE, openQuestions: opt(Schema.Array(NE)) }),
-  tag("Reply", { summary: NE, understood: NE }),
+  tag("Note", {
+    understood: agentText("What the chief of staff understood from the conversation"),
+    openQuestions: opt(
+      Schema.Array(agentText("An open question still unresolved")).pipe(
+        Schema.annotate({ description: "Remaining open questions", telarAudience: "agent" }),
+      ),
+    ),
+  }),
+  tag("Reply", {
+    summary: agentText("Concise summary of the reply"),
+    understood: agentText("What the chief of staff understood and records"),
+  }),
   tag("Order", {
-    project: NE,
-    title: NE,
-    doneWhen: NE,
+    project: agentText("Project id that owns this outcome", ["demo-app"]),
+    title: agentText("Short outcome title"),
+    doneWhen: agentText("Observable condition that closes the outcome"),
     subtraction: opt(personText(280, "What this outcome removes or simplifies")),
   }),
   tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
@@ -230,29 +289,29 @@ export const TalkingAnswerSchema: Schema.Decoder<TalkingAnswer> = Schema.Union([
   tag("DecideNonReserved", {
     operation: NonReservedOperationSchema,
     outcome: DecisionOutcomeSchema,
-    rationale: NE,
+    rationale: agentText("Why this non-reserved operation is approved or rejected"),
   }),
   tag("DecideSpend", {
     operation: ApproveSpendOpSchema,
     outcome: DecisionOutcomeSchema,
-    rationale: NE,
+    rationale: agentText("Why this spend is approved or rejected"),
   }),
   tag("DecideCredential", {
     operation: GrantCredentialOpSchema,
     outcome: DecisionOutcomeSchema,
-    rationale: NE,
+    rationale: agentText("Why this credential grant is approved or rejected"),
   }),
   tag("DecideExternalMessage", {
     operation: SendExternalMessageOpSchema,
     outcome: DecisionOutcomeSchema,
-    rationale: NE,
+    rationale: agentText("Why this external message is approved or rejected"),
   }),
   tag("DecideIrreversible", {
     operation: RemoveContractOpSchema,
     outcome: DecisionOutcomeSchema,
-    rationale: NE,
+    rationale: agentText("Why this irreversible action is approved or rejected"),
   }),
-  tag("CloseRequest", { reason: NE }),
+  tag("CloseRequest", { reason: agentText("Why the conversation is ready to close") }),
 ]);
 
 export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
@@ -264,20 +323,25 @@ export type ResolveDecision = {
 export type WaitingOnYouAnswer = UserReply | ResolveDecision;
 
 export const WaitingOnYouAnswerSchema: Schema.Codec<WaitingOnYouAnswer> = Schema.Union([
-  tag("UserReply", { reply: NE }),
-  tag("ResolveDecision", { outcome: DecisionOutcomeSchema, rationale: NE }),
+  tag("UserReply", { reply: agentText("The User's reply to the pending question") }),
+  tag("ResolveDecision", {
+    outcome: DecisionOutcomeSchema,
+    rationale: agentText("Reason for approving or rejecting the pending operation"),
+  }),
 ]);
 
 export type ReopenRequest = { readonly _tag: "Reopen"; readonly reason: string };
-export const ReopenRequestSchema: Schema.Codec<ReopenRequest> = tag("Reopen", { reason: NE });
+export const ReopenRequestSchema: Schema.Codec<ReopenRequest> = tag("Reopen", {
+  reason: agentText("Why the closing conversation is reopened"),
+});
 
 export type BoundResolution =
   | { readonly _tag: "Hold"; readonly rationale: string }
   | { readonly _tag: "Abort"; readonly reason: string };
 
 export const BoundResolutionSchema: Schema.Codec<BoundResolution> = Schema.Union([
-  tag("Hold", { rationale: NE }),
-  tag("Abort", { reason: NE }),
+  tag("Hold", { rationale: agentText("Why the case stays open after hitting its bound") }),
+  tag("Abort", { reason: agentText("Why the case is aborted after hitting its bound") }),
 ]);
 
 export type OutcomeResult = { readonly _tag: "OutcomeResult"; readonly summary: string };
@@ -291,8 +355,13 @@ export type LeadEscalation = {
 export type OutcomeAnswer = OutcomeResult | LeadEscalation;
 
 export const OutcomeAnswerSchema: Schema.Codec<OutcomeAnswer> = Schema.Union([
-  tag("OutcomeResult", { summary: NE }),
-  tag("LeadEscalation", { title: NE, doneWhen: NE, area: NE, question: NE }),
+  tag("OutcomeResult", { summary: agentText("Summary of the completed outcome") }),
+  tag("LeadEscalation", {
+    title: agentText("Title for the escalation conversation"),
+    doneWhen: agentText("Condition that closes the escalation conversation"),
+    area: agentText("Area id owning the escalation conversation"),
+    question: agentText("Question the lead escalates to the chief of staff"),
+  }),
 ]);
 
 export interface AskBriefPayload {

@@ -179,11 +179,13 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     ).toThrow();
   });
 
-  it("marks Story 10 as Milestone C (Q2) and gates Stories 35 and 44 on passing queryProofs", () => {
+  it("marks Story 10 as Milestone C, Story 39 as Milestone B (Q2), and gates Stories 35 and 44 on passing queryProofs", () => {
     const s10 = STORY_INVENTORY.find((s) => s.id === storyId("story-10"));
     const s35 = STORY_INVENTORY.find((s) => s.id === storyId("story-35"));
+    const s39 = STORY_INVENTORY.find((s) => s.id === storyId("story-39"));
     const s44 = STORY_INVENTORY.find((s) => s.id === storyId("story-44"));
     expect(s10?.milestone).toBe("C");
+    expect(s39?.milestone).toBe("B");
     expect(s35?.requiresQueryProof).toBe(true);
     expect(s44?.requiresQueryProof).toBe(true);
 

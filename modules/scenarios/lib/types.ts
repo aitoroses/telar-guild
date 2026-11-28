@@ -195,11 +195,19 @@ export type ResultExpect = {
   readonly reasonContains?: string;
   readonly fields?: readonly FieldProblemExpect[];
 };
+export type FieldInstructionExpect = {
+  readonly path: string;
+  readonly description?: string;
+  readonly kind?: string;
+  readonly required?: boolean;
+  readonly audience?: "person" | "agent";
+};
 export type DebtExpect = {
   readonly shape: string;
   readonly scope?: string;
   readonly variants?: readonly string[];
   readonly reason?: string;
+  readonly instructions?: { readonly fields?: readonly FieldInstructionExpect[] };
 };
 export type SeatDebtExpect<C extends string> = {
   readonly case: C;

@@ -1,9 +1,11 @@
 import { optionId, type StdBrief } from "../../messages/index.ts";
+import type { Partition } from "./stories.ts";
 import type { ScenarioQueryProof } from "./trail-runner.ts";
 import type { ScenarioV1 } from "./types.ts";
 
 export interface NamedScenarioFile {
   readonly fileName: string;
+  readonly partition?: Partition;
   readonly scenario: ScenarioV1;
   readonly queryProofs?: readonly [ScenarioQueryProof, ...ScenarioQueryProof[]];
 }

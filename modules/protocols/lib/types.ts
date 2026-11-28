@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 const ID_RE = /^[a-z][a-z0-9-]*$/;
+const NS_ID_RE = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 const NS_OR_ID_RE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)?$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const VALIDATOR_RE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*\/[a-z][a-z0-9-]*\/[1-9][0-9]*$/;
@@ -41,6 +42,8 @@ export const CheckId: BStr<"CheckId"> = NamespacedOrIdString.pipe(br("CheckId"))
 export type CheckId = typeof CheckId.Type;
 export const ActionId: BStr<"ActionId"> = NamespacedOrIdString.pipe(br("ActionId"));
 export type ActionId = typeof ActionId.Type;
+export const NamespacedId: BStr<"NamespacedId"> = S.pipe(chk(pat(NS_ID_RE)), br("NamespacedId"));
+export type NamespacedId = typeof NamespacedId.Type;
 export const Sha256Hex: BStr<"Sha256Hex"> = S.pipe(chk(pat(SHA256_RE)), br("Sha256Hex"));
 export type Sha256Hex = typeof Sha256Hex.Type;
 export const ValidatorId: BStr<"ValidatorId"> = S.pipe(chk(pat(VALIDATOR_RE)), br("ValidatorId"));
@@ -259,6 +262,9 @@ export type RosterDecl = {
   readonly spendCapUsd?: PositiveNumber;
   readonly grants: Rec<JsonValue>;
 };
+export type HooksDecl = {
+  readonly send?: NamespacedId;
+};
 export interface TelarSpecV1 {
   readonly format: "telar.spec/1";
   readonly profile?: "m1";
@@ -273,6 +279,7 @@ export interface TelarSpecV1 {
   readonly root: ProtocolName;
   readonly protocols: Rec<ProtocolDecl>;
   readonly roster: RosterDecl;
+  readonly hooks?: HooksDecl;
 }
 export const CompiledVersionSchema: Schema.Struct<{
   readonly specHash: typeof Sha256Hex;

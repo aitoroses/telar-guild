@@ -338,8 +338,7 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     runRawScenario(buildRawMaxUsdScenario("5e-324"));
   });
 
-  // Waiting on telar#45 exact-number pin advance; flip to `it` when telar-pin.json advances.
-  it.fails("refuses raw-JSON maxUsd 1e-324 underflow on TS and telar check scenario (F2/F4)", () => {
+  it("refuses raw-JSON maxUsd 1e-324 underflow on TS and telar check scenario (F2/F4)", () => {
     const raw = '{"_tag":"CheckOp","op":{"_tag":"ApproveSpend","budgetRef":"q4","maxUsd":1e-324}}';
     expect(Result.isFailure(Schema.decodeUnknownResult(ProbeAnswerSchema)(JSON.parse(raw)))).toBe(
       true,

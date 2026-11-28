@@ -182,13 +182,13 @@ const mapKeys = <V>(
   rec: Readonly<Partial<Record<string, V>>> | undefined,
   fn: (v: V) => unknown = (v) => v,
 ): Rec | undefined =>
-  rec === undefined
-    ? undefined
-    : Object.fromEntries(
+  rec
+    ? Object.fromEntries(
         Object.entries(rec)
           .filter((e): e is [string, V] => e[1] !== undefined)
           .map(([k, v]) => [refAlias(k), fn(v)]),
-      );
+      )
+    : undefined;
 
 const normExpect = <C extends StrRec, S extends StrRec>(
   ex: T.StepExpect<C, S> | undefined,

@@ -221,12 +221,7 @@ export type TrailExpect<C extends string = string, S extends string = string> = 
 };
 export type WorldExpect = {
   readonly awaitedChecks?: readonly { readonly check: string; readonly args: Rec }[];
-  readonly calls?: {
-    readonly scope?: "step" | "all";
-    readonly contains?: readonly Rec[];
-    readonly counts?: readonly CountExpect[];
-    readonly absent?: readonly Rec[];
-  };
+  readonly calls?: Omit<TrailExpect, "sequence">;
 };
 export type StepExpect<C extends StrRec, S extends StrRec> = {
   readonly result?: ResultExpect;

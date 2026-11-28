@@ -1,12 +1,14 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import { AskBriefMessageKind } from "../../messages/index.ts";
 import { storyScenario } from "./builder.ts";
-import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
+import {
+  TRACER_VALID_BRIEF,
+  TRACER_VALID_BRIEF_MARKDOWN,
+  type NamedScenarioFile,
+} from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
 export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
-  const renderedValidBrief = AskBriefMessageKind.template.render({ brief: TRACER_VALID_BRIEF });
 
   const story3 = storyScenario({
     id: scenarioId("guild/story-3-order-to-lead-no-relay"),
@@ -208,7 +210,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
                 kind: "message-recorded",
                 message_kind: "ask-brief",
                 to_role: "user",
-                rendered: renderedValidBrief,
+                rendered: TRACER_VALID_BRIEF_MARKDOWN,
               },
             ],
           },

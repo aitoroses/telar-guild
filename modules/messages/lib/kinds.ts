@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { NO_ACK, StdBriefSchema, type StdBrief } from "./brief.ts";
+import { BriefSchema, NO_ACK, personText, type PersonText, type StdBrief } from "./brief.ts";
 import { defineMessageKind, type MessageKindDef } from "./template.ts";
 
 const NE = Schema.NonEmptyString;
@@ -158,7 +158,7 @@ export type TalkingAnswer =
       readonly project: string;
       readonly title: string;
       readonly doneWhen: string;
-      readonly subtraction?: string;
+      readonly subtraction?: PersonText;
     }
   | {
       readonly _tag: "AskNonReserved";
@@ -213,15 +213,20 @@ export type TalkingAnswer =
     }
   | { readonly _tag: "CloseRequest"; readonly reason: string };
 
-export const TalkingAnswerSchema: Schema.Codec<TalkingAnswer> = Schema.Union([
+export const TalkingAnswerSchema: Schema.Decoder<TalkingAnswer> = Schema.Union([
   tag("Note", { understood: NE, openQuestions: opt(Schema.Array(NE)) }),
   tag("Reply", { summary: NE, understood: NE }),
-  tag("Order", { project: NE, title: NE, doneWhen: NE, subtraction: opt(NE) }),
-  tag("AskNonReserved", { brief: StdBriefSchema, operation: NonReservedOperationSchema }),
-  tag("AskSpend", { brief: StdBriefSchema, operation: ApproveSpendOpSchema }),
-  tag("AskCredential", { brief: StdBriefSchema, operation: GrantCredentialOpSchema }),
-  tag("AskExternalMessage", { brief: StdBriefSchema, operation: SendExternalMessageOpSchema }),
-  tag("AskIrreversible", { brief: StdBriefSchema, operation: RemoveContractOpSchema }),
+  tag("Order", {
+    project: NE,
+    title: NE,
+    doneWhen: NE,
+    subtraction: opt(personText(280, "What this outcome removes or simplifies")),
+  }),
+  tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
+  tag("AskSpend", { brief: BriefSchema, operation: ApproveSpendOpSchema }),
+  tag("AskCredential", { brief: BriefSchema, operation: GrantCredentialOpSchema }),
+  tag("AskExternalMessage", { brief: BriefSchema, operation: SendExternalMessageOpSchema }),
+  tag("AskIrreversible", { brief: BriefSchema, operation: RemoveContractOpSchema }),
   tag("DecideNonReserved", {
     operation: NonReservedOperationSchema,
     outcome: DecisionOutcomeSchema,
@@ -294,13 +299,13 @@ export interface AskBriefPayload {
   readonly brief: StdBrief;
 }
 
-export const AskBriefPayloadSchema: Schema.Codec<AskBriefPayload> = Schema.Struct({
-  brief: StdBriefSchema,
+export const AskBriefPayloadSchema: Schema.Decoder<AskBriefPayload> = Schema.Struct({
+  brief: BriefSchema,
 });
 
 export const AskBriefMessageKind: MessageKindDef<AskBriefPayload> = defineMessageKind({
   name: "ask-brief",
   payloadSchema: AskBriefPayloadSchema,
-  template: "Brief: {{brief}}",
+  template: "{{brief}}",
   ack: NO_ACK,
 });

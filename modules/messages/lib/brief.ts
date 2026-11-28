@@ -1,17 +1,47 @@
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { maxScalarLength } from "../../primitives/index.ts";
 import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
 
-export const BRIEF_VALIDATOR_ID = "telar.std/brief/1" as const;
+export const PROSE_VALIDATOR_ID = "telar.std/prose/1" as const;
+export const BRIEF_VALIDATOR_ID = "telar.std/brief/2" as const;
+
+export const PersonText: Schema.brand<typeof Schema.NonEmptyString, "PersonText"> =
+  Schema.NonEmptyString.pipe(
+    Schema.brand("PersonText"),
+    Schema.annotate({ telarValidator: PROSE_VALIDATOR_ID, telarAudience: "person" }),
+  );
+export type PersonText = typeof PersonText.Type;
+
+export function personText(
+  max: number,
+  description: string,
+): Schema.brand<typeof Schema.NonEmptyString, "PersonText"> {
+  return PersonText.pipe(Schema.check(maxScalarLength(max)), Schema.annotate({ description }));
+}
+
+export const OptionId: Schema.brand<typeof Schema.NonEmptyString, "OptionId"> =
+  Schema.NonEmptyString.pipe(
+    Schema.brand("OptionId"),
+    Schema.annotate({ telarAudience: "agent", description: "Stable identifier for this option" }),
+  );
+export type OptionId = typeof OptionId.Type;
+export const optionId: (value: string) => OptionId = Schema.decodeUnknownSync(OptionId);
+
+const briefText = (max: number, description: string): Schema.Codec<string> =>
+  Schema.NonEmptyString.pipe(
+    Schema.check(maxScalarLength(max)),
+    Schema.annotate({ description, telarAudience: "person" }),
+  );
 
 export interface StdBriefOption {
-  readonly id: string;
+  readonly id: OptionId;
   readonly label: string;
   readonly consequence: string;
 }
 
 export interface StdBriefRecommendation {
-  readonly optionId: string;
+  readonly optionId: OptionId;
   readonly reason: string;
 }
 
@@ -27,15 +57,17 @@ export interface StdBrief {
   readonly urgency: StdBriefUrgency;
 }
 
-export const StdBriefOptionSchema: Schema.Codec<StdBriefOption> = Schema.Struct({
-  id: Schema.NonEmptyString,
-  label: Schema.NonEmptyString,
-  consequence: Schema.NonEmptyString,
+export type Brief = StdBrief;
+
+export const StdBriefOptionSchema: Schema.Decoder<StdBriefOption> = Schema.Struct({
+  id: OptionId,
+  label: briefText(40, "The option, in a few words"),
+  consequence: briefText(200, "What happens if this option is chosen"),
 });
 
-export const StdBriefRecommendationSchema: Schema.Codec<StdBriefRecommendation> = Schema.Struct({
-  optionId: Schema.NonEmptyString,
-  reason: Schema.NonEmptyString,
+export const StdBriefRecommendationSchema: Schema.Decoder<StdBriefRecommendation> = Schema.Struct({
+  optionId: OptionId,
+  reason: briefText(200, "Why this option"),
 });
 
 export const StdBriefUrgencySchema: Schema.Codec<StdBriefUrgency> = Schema.Literals([
@@ -44,34 +76,19 @@ export const StdBriefUrgencySchema: Schema.Codec<StdBriefUrgency> = Schema.Liter
   "blocking",
 ]);
 
-const briefOptionIntegrity = Schema.makeFilter<StdBrief>(
-  (b) => {
-    const ids = new Set(b.options.map((o) => o.id));
-    if (ids.size !== b.options.length) {
-      return "Brief options must have unique ids";
-    }
-    if (!ids.has(b.recommendation.optionId)) {
-      return `Brief recommendation optionId "${b.recommendation.optionId}" not found in options`;
-    }
-    return undefined;
-  },
-  {
-    identifier: "StdBriefOptionIntegrity",
-    telarValidator: BRIEF_VALIDATOR_ID,
-  },
-);
-
-export const StdBriefSchema: Schema.Codec<StdBrief> = Schema.Struct({
-  headline: Schema.NonEmptyString,
-  context: Schema.NonEmptyString,
-  ask: Schema.NonEmptyString,
+export const BriefSchema: Schema.Decoder<StdBrief> = Schema.Struct({
+  headline: briefText(80, "What happened, in one line"),
+  context: briefText(600, "Why it matters, with no id outside evidence"),
+  ask: briefText(140, "What is needed from the reader"),
   options: Schema.NonEmptyArray(StdBriefOptionSchema),
   recommendation: StdBriefRecommendationSchema,
   evidence: Schema.Array(StdTypedRefSchema),
   urgency: StdBriefUrgencySchema,
-}).pipe(Schema.check(briefOptionIntegrity));
+}).pipe(Schema.annotate({ telarValidator: BRIEF_VALIDATOR_ID }));
 
-const decodeBriefResult = Schema.decodeUnknownResult(StdBriefSchema);
+export const StdBriefSchema: Schema.Decoder<StdBrief> = BriefSchema;
+
+const decodeBriefResult = Schema.decodeUnknownResult(BriefSchema);
 
 export function decodeStdBrief(raw: unknown): Result.Result<StdBrief, Schema.SchemaError> {
   return decodeBriefResult(raw, { onExcessProperty: "error" });

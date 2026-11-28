@@ -180,10 +180,16 @@ export type WorldConfig = {
   readonly extensions?: Rec;
 };
 export type CasePhase = "open" | "final-pending-effects" | "closed" | "cancelled";
+export type FieldProblemExpect = {
+  readonly path: string;
+  readonly code: string;
+  readonly fix?: string;
+};
 export type ResultExpect = {
   readonly ok?: boolean;
   readonly code?: string;
   readonly reasonContains?: string;
+  readonly fields?: readonly FieldProblemExpect[];
 };
 export type DebtExpect = {
   readonly shape: string;

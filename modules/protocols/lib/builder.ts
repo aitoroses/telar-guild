@@ -31,10 +31,14 @@ type NumOpts = {
   readonly exclusiveMax?: T.FiniteNumber;
 };
 
-export const stringSchema = (o?: {
-  readonly brand?: string;
-  readonly nonEmpty?: boolean;
-}): T.TypeSchema => ({ kind: "string", ...o });
+export const stringSchema = (
+  o?: T.SchemaAnnotations & {
+    readonly brand?: string;
+    readonly nonEmpty?: boolean;
+    readonly maxLength?: T.PositiveInt;
+    readonly validator?: T.ValidatorId;
+  },
+): T.TypeSchema => ({ kind: "string", ...o });
 export const numberSchema = (o?: NumOpts): T.TypeSchema => ({ kind: "number", ...o });
 export const booleanSchema = (o?: { readonly brand?: string }): T.TypeSchema => ({
   kind: "boolean",

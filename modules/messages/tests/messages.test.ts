@@ -9,10 +9,10 @@ const VALID_BRIEF: m.StdBrief = {
   context: "Traffic is down to zero",
   ask: "Approve dropping v1 now or keep a 30-day shim?",
   options: [
-    { id: "drop", label: "Drop now", consequence: "Removes v1 immediately" },
-    { id: "shim", label: "Keep 30d shim", consequence: "Delays cleanup by 30 days" },
+    { id: m.optionId("drop"), label: "Drop now", consequence: "Removes v1 immediately" },
+    { id: m.optionId("shim"), label: "Keep 30d shim", consequence: "Delays cleanup by 30 days" },
   ],
-  recommendation: { optionId: "drop", reason: "No remaining callers" },
+  recommendation: { optionId: m.optionId("drop"), reason: "No remaining callers" },
   evidence: [m.repoRef("api", "API service")],
   urgency: "normal",
 };
@@ -48,25 +48,38 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
         { onExcessProperty: "error" },
       ),
     ).toThrow();
-    expect(m.BRIEF_VALIDATOR_ID).toBe("telar.std/brief/1");
+    expect(m.BRIEF_VALIDATOR_ID).toBe("telar.std/brief/2");
+    expect(m.PROSE_VALIDATOR_ID).toBe("telar.std/prose/1");
   });
 
-  it("validates StdBrief option uniqueness, recommendation membership, and closed keys", () => {
+  it("validates Brief phone-sized scalar limits, non-empty options, closed keys, and PersonText", () => {
     expect(Result.isSuccess(m.decodeStdBrief(VALID_BRIEF))).toBe(true);
+    expect(Result.isSuccess(m.decodeStdBrief({ ...VALID_BRIEF, headline: "🙂".repeat(41) }))).toBe(
+      true,
+    );
+    expect(Result.isSuccess(m.decodeStdBrief({ ...VALID_BRIEF, headline: "🙂".repeat(80) }))).toBe(
+      true,
+    );
     const badBriefs: readonly unknown[] = [
-      {
-        ...VALID_BRIEF,
-        options: [
-          { id: "dup", label: "A", consequence: "C1" },
-          { id: "dup", label: "B", consequence: "C2" },
-        ],
-        recommendation: { optionId: "dup", reason: "R" },
-      },
-      { ...VALID_BRIEF, recommendation: { optionId: "missing", reason: "R" } },
+      { ...VALID_BRIEF, headline: "a".repeat(81) },
+      { ...VALID_BRIEF, headline: "🙂".repeat(81) },
+      { ...VALID_BRIEF, headline: "bad\uD800surrogate" },
+      { ...VALID_BRIEF, context: "a".repeat(601) },
+      { ...VALID_BRIEF, ask: "a".repeat(141) },
+      { ...VALID_BRIEF, options: [{ id: "drop", label: "a".repeat(41), consequence: "ok" }] },
+      { ...VALID_BRIEF, options: [{ id: "drop", label: "ok", consequence: "a".repeat(201) }] },
+      { ...VALID_BRIEF, recommendation: { optionId: "drop", reason: "a".repeat(201) } },
       { ...VALID_BRIEF, options: [] },
       { ...VALID_BRIEF, extra: true },
     ];
     for (const bad of badBriefs) expect(Result.isFailure(m.decodeStdBrief(bad))).toBe(true);
+    const decodeProse = Schema.decodeUnknownResult(m.personText(80, "Short note"));
+    for (const ok of ["Clean prose", "🙂".repeat(41), "🙂".repeat(80)]) {
+      expect(Result.isSuccess(decodeProse(ok))).toBe(true);
+    }
+    for (const bad of ["", "🙂".repeat(81), "\uD800"]) {
+      expect(Result.isFailure(decodeProse(bad))).toBe(true);
+    }
   });
 
   it("validates BoundResolution variants and rejects malformed payloads", () => {
@@ -121,7 +134,7 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     meta: Schema.Struct({ b: Schema.NonEmptyString, a: Schema.NonEmptyString }),
   });
 
-  it("renders strings verbatim, booleans/numbers as JSON, and objects via shared RFC 8785 JCS", () => {
+  it("parses logic-less templates without exposing a local Brief JSON renderer", () => {
     expect("canonicalJcs" in m).toBe(false);
     expect(canonicalJcs({ b: 1, a: -0 })).toBe('{"a":0,"b":1}');
     expect(() => canonicalJcs(new Date(0))).toThrow(CanonicalJsonError);
@@ -130,25 +143,16 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
       "{{title}} (#{{count}}, urgent={{urgent}}) {{meta}}",
       SamplePayload,
     );
+    expect(tpl.raw).toBe("{{title}} (#{{count}}, urgent={{urgent}}) {{meta}}");
     expect(tpl.placeholders).toEqual(["title", "count", "urgent", "meta"]);
-    expect(
-      tpl.render({ title: "Ship v2", count: 3, urgent: true, meta: { b: "two", a: "one" } }),
-    ).toBe('Ship v2 (#3, urgent=true) {"a":"one","b":"two"}');
+    expect("render" in tpl).toBe(false);
 
-    const rawTpl = m.parseLogicLessTemplate(
-      "Raw: {{value}}",
-      Schema.Struct({ value: Schema.Unknown }),
-    );
-    expect(() => rawTpl.render({ value: new Date(0) })).toThrow(m.TemplateError);
-
-    const brief = Schema.decodeUnknownSync(m.StdBriefSchema)(VALID_BRIEF, {
-      onExcessProperty: "error",
-    });
-    const rendered = m.AskBriefMessageKind.template.render({ brief });
-    expect(rendered.startsWith("Brief: {")).toBe(true);
-    expect(rendered).toContain('"ask":"Approve dropping v1 now or keep a 30-day shim?"');
     expect(m.AskBriefMessageKind.name).toBe("ask-brief");
+    expect(m.AskBriefMessageKind.template.raw).toBe("{{brief}}");
+    expect(m.AskBriefMessageKind.template.placeholders).toEqual(["brief"]);
+    expect("render" in m.AskBriefMessageKind.template).toBe(false);
     expect(m.AskBriefMessageKind.payloadSchema).toBe(m.AskBriefPayloadSchema);
+    expect(Object.keys(m).filter((k) => k.toLowerCase().includes("render"))).toEqual([]);
   });
 
   it("rejects empty templates, undeclared fields, logic tags, unclosed braces, and invalid names", () => {

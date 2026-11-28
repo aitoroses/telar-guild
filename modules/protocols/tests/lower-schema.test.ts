@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import * as m from "../../messages/index.ts";
+import { maxScalarLength } from "../../primitives/index.ts";
 import * as p from "../index.ts";
 
 describe("lowerEffectSchema", () => {
@@ -17,11 +18,22 @@ describe("lowerEffectSchema", () => {
       [m.RecordedDecisionSchema, p.schemaName("recorded-decision")],
     ]);
 
-    const briefLowered = p.lowerEffectSchema(m.StdBriefSchema, { refs });
+    const briefLowered = p.lowerEffectSchema(m.BriefSchema, { refs });
     expect(briefLowered).toMatchObject({
       kind: "struct",
-      validator: m.BRIEF_VALIDATOR_ID,
+      validator: "telar.std/brief/2",
       fields: {
+        headline: {
+          schema: {
+            kind: "string",
+            nonEmpty: true,
+            maxLength: 80,
+            description: "What happened, in one line",
+            audience: "person",
+          },
+        },
+        context: { schema: { kind: "string", nonEmpty: true, maxLength: 600, audience: "person" } },
+        ask: { schema: { kind: "string", nonEmpty: true, maxLength: 140, audience: "person" } },
         options: { schema: { kind: "array", nonEmpty: true } },
         evidence: { schema: { kind: "array", item: { kind: "ref", schema: "typed-ref" } } },
         urgency: { schema: { kind: "enum", values: ["low", "normal", "blocking"] } },
@@ -227,7 +239,8 @@ describe("lowerEffectSchema", () => {
     const unsupported: readonly Schema.Top[] = [
       Schema.Number,
       Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z]+$/))),
-      Schema.String.pipe(Schema.check(Schema.isMaxLength(10))),
+      Schema.String.pipe(Schema.check(Schema.isMaxLength(80))),
+      Schema.String.pipe(Schema.check(maxScalarLength(0))),
       Schema.Finite.pipe(Schema.check(Schema.isMultipleOf(2))),
       Schema.Struct({ x: Schema.NonEmptyString }).pipe(
         Schema.check(Schema.makeFilter(() => true, { identifier: "Unannotated" })),
@@ -247,5 +260,68 @@ describe("lowerEffectSchema", () => {
       Schema.Unknown,
     ];
     for (const s of unsupported) expect(() => p.lowerEffectSchema(s)).toThrow(p.LowerSchemaError);
+  });
+
+  it("lowers maxLength, string validator, annotations, and enforces message-payload audience", () => {
+    expect(
+      p.lowerEffectSchema(
+        m
+          .personText(120, "Reason")
+          .pipe(Schema.annotate({ examples: [Schema.decodeUnknownSync(m.PersonText)("Go")] })),
+      ),
+    ).toEqual({
+      kind: "string",
+      brand: "PersonText",
+      nonEmpty: true,
+      maxLength: 120,
+      validator: "telar.std/prose/1",
+      description: "Reason",
+      examples: ["Go"],
+      audience: "person",
+    });
+    expect(
+      p.lowerEffectSchema(
+        Schema.NonEmptyString.pipe(
+          Schema.check(maxScalarLength(200), maxScalarLength(80)),
+          Schema.annotate({ telarAudience: "agent", description: "Id" }),
+        ),
+      ),
+    ).toEqual({
+      kind: "string",
+      nonEmpty: true,
+      maxLength: 80,
+      description: "Id",
+      audience: "agent",
+    });
+    expect(
+      p.lowerEffectSchema(
+        Schema.Boolean.pipe(
+          Schema.annotate({ description: "Ready", examples: [true], telarAudience: "agent" }),
+        ),
+      ),
+    ).toEqual({ kind: "boolean", description: "Ready", examples: [true], audience: "agent" });
+    for (const bad of [
+      Schema.String.pipe(Schema.annotate({ telarAudience: "everyone" })),
+      Schema.Boolean.pipe(Schema.annotate({ telarValidator: "telar.std/prose/1" })),
+      Schema.String.pipe(Schema.check(Schema.makeFilter(() => true, { identifier: "Custom" }))),
+    ])
+      expect(() => p.lowerEffectSchema(bad)).toThrow(p.LowerSchemaError);
+    const okMsg = p.lowerEffectSchema(
+      Schema.Struct({
+        body: m.PersonText,
+        refId: Schema.NonEmptyString.pipe(Schema.annotate({ telarAudience: "agent" })),
+      }),
+    );
+    expect(() => p.assertMessagePayloadAudience({ msg: okMsg }, p.schemaName("msg"))).not.toThrow();
+    const badMsg: Record<string, p.TypeSchema> = {
+      leaf: { kind: "string", nonEmpty: true },
+      msg: {
+        kind: "struct",
+        fields: { body: { schema: { kind: "ref", schema: p.schemaName("leaf") } } },
+      },
+    };
+    expect(() => p.assertMessagePayloadAudience(badMsg, p.schemaName("msg"))).toThrow(
+      p.LowerSchemaError,
+    );
   });
 });

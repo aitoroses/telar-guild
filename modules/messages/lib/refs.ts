@@ -7,9 +7,24 @@ export interface StdTypedRef {
 }
 
 export const StdTypedRefSchema: Schema.Codec<StdTypedRef> = Schema.Struct({
-  kind: Schema.NonEmptyString,
-  id: Schema.NonEmptyString,
-  title: Schema.NonEmptyString,
+  kind: Schema.NonEmptyString.pipe(
+    Schema.annotate({
+      telarAudience: "agent",
+      description: "Kind of referenced resource (for example, case, pr, project, repo)",
+    }),
+  ),
+  id: Schema.NonEmptyString.pipe(
+    Schema.annotate({
+      telarAudience: "agent",
+      description: "Identifier of the referenced resource within its kind",
+    }),
+  ),
+  title: Schema.NonEmptyString.pipe(
+    Schema.annotate({
+      telarAudience: "person",
+      description: "One-line human-readable title shown as the link label",
+    }),
+  ),
 });
 
 const decodeRef = Schema.decodeUnknownSync(StdTypedRefSchema);

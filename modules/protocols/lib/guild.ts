@@ -9,7 +9,7 @@ import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { compileConversationFields, conversationProtocol } from "./conversation.ts";
-import { lowerEffectSchema } from "./lower-schema.ts";
+import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
 import { compileOutcomeFields, outcomeProtocol } from "./outcome.ts";
 import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import { GUILD_ROLES } from "./roles.ts";
@@ -53,6 +53,7 @@ function compileGuildSchemas() {
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
     schemas[k] = lowerEffectSchema(s, { refs });
   }
+  assertMessagePayloadAudience(schemas, B.schemaName("ask-brief-payload"));
   return { schemas, convFields, outcomeFields };
 }
 

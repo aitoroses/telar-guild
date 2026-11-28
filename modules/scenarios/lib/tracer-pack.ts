@@ -13,6 +13,7 @@ import { guildInstallation, type CompiledSpec } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { buildTracerStories5And6 } from "./tracer-stories-5-6.ts";
+import { buildTracerStory7 } from "./tracer-story-7.ts";
 import { scenarioId, storyId, type ScenarioV1 } from "./types.ts";
 
 export const TRACER_SPEC_REL = "./guild.spec.jcs" as const;
@@ -316,5 +317,6 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     { fileName: "02-story-2-understood-handover.scenario.json", scenario: story2 },
     ...buildTracerStories3And4(cfg),
     ...buildTracerStories5And6(cfg),
+    buildTracerStory7(cfg),
   ];
 }

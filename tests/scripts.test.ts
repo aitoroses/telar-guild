@@ -82,13 +82,13 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
   let repoDir = "";
   let reportPath = "";
   let repoRun: NodeResult | undefined;
-  let repoGatedFail: NodeResult | undefined;
+  let repoCheckStories: NodeResult | undefined;
 
   beforeAll(async () => {
     repoDir = mkdtempSync(path.join(tmpdir(), "telar-scripts-repo-"));
     reportPath = path.join(repoDir, "run-report.json");
-    [repoRun, repoGatedFail] = await Promise.all([
-      runNode(["scripts/run-scenarios.ts", "--report", reportPath]),
+    [repoRun, repoCheckStories] = await Promise.all([
+      runNode(["scripts/run-scenarios.ts", "--report", reportPath, "--require-milestone", "A"]),
       runNode(["scripts/check-stories.ts", "--require-milestone", "A"]),
     ]);
   });
@@ -99,26 +99,22 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   });
 
-  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 10/64 coverage", () => {
+  it("runs repo core and config scenarios, writes a valid RunReport, and passes Milestone A at 11/64 coverage", () => {
     expect(repoRun).toBeDefined();
     if (repoRun === undefined) return;
     expect(repoRun.exitCode, repoRun.stderr).toBe(0);
     const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-    expect(report.runs.length).toBeGreaterThanOrEqual(13);
+    expect(report.runs.length).toBeGreaterThanOrEqual(14);
     expect(report.runs.every((r) => r.status === "passed")).toBe(true);
-    expect(repoRun.stdout).toContain("Story coverage: 10/64");
-    expect(repoRun.stdout).toContain("Uncovered stories (54):");
+    expect(repoRun.stdout).toContain("Story coverage: 11/64");
+    expect(repoRun.stdout).toContain("Uncovered stories (53):");
   });
 
-  it("gates Milestone A via scripts/check-stories.ts on the repo suite", () => {
-    expect(repoGatedFail).toBeDefined();
-    if (repoGatedFail === undefined) return;
-    expect(repoGatedFail.exitCode).toBe(1);
-    expect(repoGatedFail.stderr).toContain("story-7");
-    expect(repoGatedFail.stderr).not.toContain("story-1");
-    expect(repoGatedFail.stderr).not.toContain("story-6");
-    expect(repoGatedFail.stderr).not.toContain("story-48");
-    expect(repoGatedFail.stderr).not.toContain("story-51");
+  it("passes scripts/check-stories.ts --require-milestone A on the repo suite at 11/64 coverage", () => {
+    expect(repoCheckStories).toBeDefined();
+    if (repoCheckStories === undefined) return;
+    expect(repoCheckStories.exitCode, repoCheckStories.stderr).toBe(0);
+    expect(repoCheckStories.stdout).toContain("Story coverage: 11/64");
   });
 
   it("rejects fabricated --report gate input and gates Milestone A from live runs only (F2)", async () => {

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { PersonText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
+import { judgmentOverride } from "./override.ts";
 import { policyEvaluation, policySeats, type Policy } from "./policy.ts";
 import {
   judgmentAnswerSchema,
@@ -234,7 +235,7 @@ export function judgmentProtocol<O extends string, I, R extends string>(
   const evaluation = policyEvaluation(policy);
   const [r0, ...rRest] = policySeats(policy);
   if (r0 === undefined) throw new JudgmentGeneratorError(`${q.id}: no rungs`);
-  return generateJudgment({
+  const judgment = generateJudgment({
     question: q.id,
     questionVersion: q.version,
     input: q.input,
@@ -249,6 +250,14 @@ export function judgmentProtocol<O extends string, I, R extends string>(
     ...(q.onSettle !== undefined ? { outcomeEffects: q.onSettle } : {}),
     ...(options?.refs !== undefined ? { refs: options.refs } : {}),
   });
+  const override = judgmentOverride(q, policy, options);
+  if (override === undefined) return judgment;
+  return {
+    checks: mergeNew("check", judgment.checks, override.checks),
+    protocols: mergeNew("protocol", judgment.protocols, override.protocols),
+    roles: judgment.roles,
+    schemas: mergeNew("schema", judgment.schemas, override.schemas),
+  };
 }
 
 export interface JudgmentOpenData {

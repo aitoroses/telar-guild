@@ -56,7 +56,7 @@ type Policy =
       readonly last: FinalRung;
       readonly quorum: number;
       readonly [MajorityBrand]: true; // only majority() builds it
-    }; // guild.majority
+    }; // guild.majority: an answer is a vote when its probability is at or above its rung's threshold
 // Refuses quorum outside floor(n/2)+1 ..= n, with n = seats.length.
 declare function majority(
   seats: readonly [Rung, Rung, ...Rung[]],
@@ -76,8 +76,8 @@ interface ScoreDef<I> {
   readonly id: QuestionId;
   readonly text: PersonText;
   readonly input: Schema.Codec<I>;
-  readonly scale: { readonly min: number; readonly max: number }; // integers, min < max
-  readonly rungs: readonly [Rung, ...Rung[]]; // thresholds unused
+  readonly scale?: { readonly min: number; readonly max: number }; // integers, min < max; optional so kind-score-3 (unbounded) holds
+  readonly rungs: readonly [FinalRung, ...FinalRung[]]; // a score has no thresholds
   readonly last: FinalRung;
   readonly spread: number;
 }
@@ -92,7 +92,7 @@ Each question declares its input type, so a `design-size` judgment admits a Desi
 
 The questions guild ships in Milestone B are `design-size` (T8, input: the plan), `result-size` (T8, input: the head), `clarity` (T6), `seen` (T8, `requiresEvidence: true`) and `triage` (T8). Their ladders start conservative. The defaults are thresholds of 0.9 on the cheap rung and 0.8 on the strong rung, and the User is the last rung, except for `clarity`, whose last rung is the strong rung.
 
-**Overrides.** `overrideProtocol(q, policy)` is generated per question, with `predecessorField: "judgment"` and `predecessorProtocol` the question's judgment protocol. Its engine-managed fields come from the closed judgment case through T8a's `fromPredecessor`: `questionVersion`, `settled` and `settledRungIndex` (the settling rung's index, recorded by every settle step). Its start state `routing` is a deciding state with one exit per rung `k` below the last: `compare(settledRungIndex eq k)` and `compare(questionVersion eq <q.version>)` lead to `overriding-k`. In `overriding-k` there is one answer step per distinct role among the rungs above `k`, with `seatLabel { rung, values: <the labels of those rungs with that role> }` and the answer `{ option: Literals(q.options), rationale: PersonText }`. So each `(state, role)` has one step, as telar's admission requires, two higher rungs of one role share it, only a seat of a higher rung can pay, and the option set is the question's own. An override of a case that settled at the last rung, or of another version, has no exit from `routing` and is refused at open with `NO_DECISION`. A judgment case closes when it settles, so the override follows it as a new case. Several overrides may follow one judgment; the latest closed one is the truth.
+**Overrides.** `judgmentProtocol(q, policy)` generates the question's override protocol `<q>-override` in the same call and from the same policy, so the two cannot disagree on rungs. It has `predecessorField: "judgment"` and `predecessorProtocol` the question's judgment protocol, whose open data is pinned to `q.id` and `q.version`. Its engine-managed fields come from the closed judgment case through T8a's `fromPredecessor`: `settled` and `settledRungIndex` (the settling rung's index, recorded by every settle step). Its start state `routing` is a deciding state with one exit per rung `k` below the last: `compare(settledRungIndex eq k)` leads to `overriding-k`. In `overriding-k` there is one answer step per distinct role among the rungs above `k`, with `seatLabel { rung, values: <the labels of those rungs with that role> }` and the answer `{ option: Literals(q.options), rationale: PersonText }`. So each `(state, role)` has one step, as telar's admission requires, two higher rungs of one role share it, only a seat of a higher rung can pay, and the option set is the question's own. An override of a case that settled at the last rung has no exit from `routing` and is refused at open with `NO_DECISION`. A judgment case closes when it settles, so the override follows it as a new case. Several overrides may follow one judgment; the latest closed one is the truth.
 
 **Accuracy.** A prediction is one recorded answer at rung `k` whose probability is at or above rung `k`'s threshold. It is labelled when its judgment has at least one closed override, and its truth is the latest override's option. Accuracy per question, version and rung is correct labelled predictions over labelled predictions. Unlabelled predictions are counted separately as `unlabelled`, never as correct.
 
@@ -102,7 +102,7 @@ The questions guild ships in Milestone B are `design-size` (T8, input: the plan)
 modules/protocols/lib/question.ts   QuestionDef, defineQuestion, judgmentAnswerSchema, version hash (canonicalJcs of the lowered definition)
 modules/protocols/lib/policy.ts     Rung, FinalRung, Policy union, ladder(), majority()
 modules/protocols/lib/score.ts      ScoreDef, defineScore and its answer schema
-modules/protocols/lib/judgment.ts   judgmentProtocol(q, policy) and overrideProtocol(q, policy), per telar's std judgment contract
+modules/protocols/lib/judgment.ts   judgmentProtocol(q, policy) with its override, per telar's std judgment contract
 modules/protocols/tests/            judgments.test.ts, compile-fail.test.ts
 modules/queries/                    owned by T10 (Q1): judgmentAccuracy is defined here, in queries/lib/judgments.ts
 scripts/guild-config-plugin.ts     T4's plugin gains fills check:guild.majority and check:guild.score
@@ -142,7 +142,7 @@ Threat model: honest mistakes in guild's code and configuration. A seat that ans
 | `check:guild.majority`, `check:guild.score` args and answer | telar owns the stdio fill (T7a). guild owns these two evaluators' argument schemas | `scripts/guild-config-plugin.ts`               |
 | `judgmentAccuracy` query row                                | guild (this ticket), on T10's `defineQuery`                                        | Read by the maintainer's round later (T16)     |
 | Judgment-kind seam (answer shape, outcomes, record map)     | telar (T7a)                                                                        | `defineScore`                                  |
-| `fromPredecessor` managed fields                            | telar (T8a)                                                                        | `overrideProtocol`                             |
+| `fromPredecessor` managed fields                            | telar (T8a)                                                                        | `judgmentProtocol`'s override                  |
 
 ## 7. Size Plan
 
@@ -153,7 +153,7 @@ About 2,500 changed lines in 4 PRs, each at most 1,000 and green on `just check`
 | 1   | At the cumulative pin of the [README](README.md#order); lowering of `seatLabel`, `$seat`, `digestOf`, computed `checks`; `bindSeat` with `labels`; `modules/judgments` (question, policy, answer schema); `judgmentProtocol`; vector test                              |       ~850 | Parity with the `choice-struct-3` and `choice-string-1` vectors; `telar check scenario` on a generated judgment spec |
 | 2   | Scenarios: ladder with a scripted fake classifier climbing to the strong rung and stopping there; stopping at the cheap rung; a rung answer from a seat without its label refused; answer facts hold question, version, input hash, seat, option, probability and cost |       ~650 | Stories 32, 33 pass in pinned `telar scenario run` with replay                                                       |
 | 3   | User land: `majority()` and `defineScore` with their plugin evaluators on the judgment-kind seam; parity with the `kind-score-3` vector; scenarios in `scenarios/config/` (they need the plugin)                                                                       |       ~700 | Stories 34, 36 pass with `--plugin guild`, and replay passes without it                                              |
-| 4   | `overrideProtocol`; `judgmentAccuracy` query on `defineQuery`, as defined under Accuracy in §2; story 35 credited through the query proof of the story gate (README)                                                                                                   |       ~500 | Story 35's scenario passes and its query proof holds in the same run                                                 |
+| 4   | The override in `judgmentProtocol`; `judgmentAccuracy` query on `defineQuery`, as defined under Accuracy in §2; story 35 credited through the query proof of the story gate (README)                                                                                   |       ~500 | Story 35's scenario passes and its query proof holds in the same run                                                 |
 
 ## 8. First Failing Tests
 
@@ -178,5 +178,5 @@ From design review round 3. Each is binding and proved by its named test.
 
 | Requirement                                                                                                                                                                                                                                                                                         | Test                                                                                                                                                                                                                                                                                        |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A one-rung policy has no higher rung. `overrideProtocol` is not generated for it, and opening an override of such a judgment is refused before any case opens, because a `routing` state with no exit is a sink that telar admits rather than a `NO_DECISION`                                       | `guild/story-35-single-rung-override-refused`: a closed one-rung judgment, an override open refused, no `case-opened` recorded (PR 4)                                                                                                                                                       |
+| A one-rung policy has no higher rung. No override protocol is generated for it, so the spec has none to open, because a `routing` state with no exit is a sink that telar admits rather than a `NO_DECISION`                                                                                        | `guild/story-35-single-rung-override-refused`, in the judgments pack: a closed one-rung judgment and its answer fact, and a spec with no `release-ready-override` (PR 4)                                                                                                                    |
 | Role-owned open debts survive a seat move (conductor `m2648` class): whoever owes a decision is a role on a case, never a thread/seat. Closing seat `$cos1` and binding replacement seat `$cos2` while a debt is open moves the open debt to `$cos2`'s `seatDebts` and leaves `$cos1` unable to pay | `guild/story-2-understood-handover` (`modules/scenarios/lib/tracer-pack.ts`, PR 1): after `close-seat $cos1` + `bind-seat $cos2` with an open debt on the case, assert `$cos2`'s `seatDebts` hold the open debt (live and on replay), `$cos1` is refused `SEAT_CLOSED`, and `$cos2` pays it |

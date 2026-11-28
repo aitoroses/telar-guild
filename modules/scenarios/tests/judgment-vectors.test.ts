@@ -35,6 +35,7 @@ const decodeChoice = Schema.decodeUnknownSync(ChoiceVectorInput);
 const sha256Hex = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 const PLAIN = Schema.NonEmptyString;
+const scorer = (label: string) => ({ role: "scorer", label: B.rungLabel(label) });
 const PlainRef = Schema.Struct({ kind: PLAIN, id: PLAIN, title: PLAIN });
 const VECTOR_INPUTS: Readonly<Record<string, Schema.Codec<unknown>>> = {
   "choice-struct-3": Schema.Struct({ lines: Schema.Int, title: PLAIN }),
@@ -86,13 +87,16 @@ function choiceFromVector(name: string, raw: unknown) {
 }
 
 // Guild pins the open data to its question's id and version, where the std generator takes any
-// non-empty string. Check that pin, then undo exactly it to compare with the std vector.
+// non-empty string, and generates the judgment's override in the same call. Check the pin, then
+// undo exactly both to compare with the std vector.
 function stdForm(
   judgment: B.JudgmentProtocol,
   q: { readonly id: string; readonly version: string },
 ) {
   const generic = { schema: B.stringSchema({ nonEmpty: true }) };
-  const schemas = { ...judgment.schemas };
+  const keep = <V>(rec: Readonly<Record<string, V>>) =>
+    Object.fromEntries(Object.entries(rec).filter(([key]) => !key.startsWith(`${q.id}-override`)));
+  const schemas = keep(judgment.schemas);
   for (const key of [`${q.id}-open`, `${q.id}-data`]) {
     const s = schemas[key];
     if (s?.kind !== "struct") throw new Error(`${key} is not a struct`);
@@ -100,7 +104,12 @@ function stdForm(
     expect(s.fields["questionVersion"], key).toEqual({ schema: B.literalSchema(q.version) });
     schemas[key] = { ...s, fields: { ...s.fields, question: generic, questionVersion: generic } };
   }
-  return { ...judgment, schemas };
+  return {
+    ...judgment,
+    checks: keep(judgment.checks),
+    protocols: keep(judgment.protocols),
+    schemas,
+  };
 }
 
 const vectorSpec = (judgment: B.JudgmentProtocol, root: string) =>
@@ -144,6 +153,22 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
     if (vec === undefined) throw new Error(`missing vector ${name}`);
     const { question, judgment } = choiceFromVector(name, vec.input);
     const jcs = canonicalJcs(stdForm(judgment, question));
+    expect(jcs).toBe(vec.protocolJcs);
+    expect(sha256Hex(jcs)).toBe(vec.protocolHash);
+  });
+
+  it("defineScore equals kind-score-3, evaluator id guild.score included", () => {
+    const vec = vectors.find((v) => v.name === "kind-score-3");
+    if (vec === undefined) throw new Error("missing vector kind-score-3");
+    const score = B.defineScore({
+      id: B.questionId("score-it"),
+      text: B.questionText("How ready is it?"),
+      input: PLAIN,
+      rungs: [scorer("first"), scorer("second")],
+      last: scorer("third"),
+      spread: 1,
+    });
+    const jcs = canonicalJcs(stdForm(B.scoreProtocol(score, { rationale: PLAIN }), score));
     expect(jcs).toBe(vec.protocolJcs);
     expect(sha256Hex(jcs)).toBe(vec.protocolHash);
   });

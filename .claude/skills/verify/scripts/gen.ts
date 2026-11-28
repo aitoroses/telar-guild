@@ -10,8 +10,6 @@ import {
 const [outDir, configPath] = process.argv.slice(2);
 if (outDir === undefined) throw new Error("usage: gen.ts <outDir> [team-config.json]");
 
-const coreDir = path.join(outDir, "core");
-mkdirSync(coreDir, { recursive: true });
 const seenFiles = new Set<string>();
 const seenIds = new Set<string>();
 for (const pack of GENERATED_SCENARIO_PACKS) {
@@ -26,7 +24,9 @@ for (const pack of GENERATED_SCENARIO_PACKS) {
     }
     seenFiles.add(item.fileName);
     seenIds.add(item.scenario.id);
-    writeFileSync(path.join(coreDir, item.fileName), `${JSON.stringify(item.scenario, null, 2)}\n`);
+    const dir = path.join(outDir, item.partition ?? pack.partition);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, item.fileName), `${JSON.stringify(item.scenario, null, 2)}\n`);
   }
 }
 

@@ -77,8 +77,11 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
       ),
     ).toBe(true);
+    const generatedConfig = GENERATED_SCENARIO_PACKS.flatMap((p) =>
+      p.build().filter((item) => (item.partition ?? p.partition) === "config"),
+    ).length;
     const pluginRuns = runCalls.filter((c) => c.includes("--plugin"));
-    expect(pluginRuns.length).toBe(7);
+    expect(pluginRuns.length).toBe(6 + generatedConfig);
     const story39Run = pluginRuns.find((c) =>
       c.at(-1)?.endsWith("14-story-39-send-hook-withholds.scenario.json"),
     );
@@ -87,7 +90,8 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       c.at(-1)?.endsWith("05-invalid-multi-error.scenario.json"),
     );
     expect(invalidCfgRun?.includes("--config")).toBe(false);
-    expect(res.coverage.summary).toContain("Story coverage: 19/64");
+    expect(res.coverage.summary).toContain("Story coverage: 21/64");
+    expect(res.coverage.covered).not.toContain(storyId("story-35"));
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
     expect(res.coverage.covered).toContain(storyId("story-39"));

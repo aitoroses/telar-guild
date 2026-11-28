@@ -1,11 +1,6 @@
 import * as Result from "effect/Result";
-import {
-  isAdmittedRepo,
-  type AdmittedRepo,
-  type MeasureEvaluationError,
-  type MeasureId,
-  type MeasureReading,
-} from "./schema.ts";
+import { isAdmittedRepo, type AdmittedRepo } from "./admit.ts";
+import type { MeasureEvaluationError, MeasureId, MeasureReading } from "./schema.ts";
 
 export function evaluateMeasure(
   repo: AdmittedRepo,

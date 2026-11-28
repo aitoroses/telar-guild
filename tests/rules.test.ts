@@ -401,6 +401,58 @@ describe("module seams", () => {
       expect(bad.output).toContain("no-deep-import");
     }
   });
+
+  it("refuses non-index module surface imports and path-obfuscated lib imports", async () => {
+    const [bareDir, normalizedModules, querySuffix, templateDynamic, fromRootTests] =
+      await Promise.all([
+        lintSandbox({
+          ...baseFiles,
+          "modules/protocols/lib/bad.ts": [
+            'import { secret } from "../../config";',
+            "export const x: number = secret;",
+            "",
+          ].join("\n"),
+        }),
+        lintSandbox({
+          ...baseFiles,
+          "modules/protocols/lib/bad.ts": [
+            'import { secret } from "modules/config/index.ts/../lib/internal.ts";',
+            "export const x: number = secret;",
+            "",
+          ].join("\n"),
+        }),
+        lintSandbox({
+          ...baseFiles,
+          "modules/protocols/lib/bad.ts": [
+            'import { secret } from "../../config/lib/internal.ts?bypass=1";',
+            "export const x: number = secret;",
+            "",
+          ].join("\n"),
+        }),
+        lintSandbox({
+          ...baseFiles,
+          "modules/protocols/lib/bad.ts": [
+            "export async function load(): Promise<unknown> {",
+            "  return await import(`../../config/lib/internal.ts`);",
+            "}",
+            "",
+          ].join("\n"),
+        }),
+        lintSandbox({
+          ...baseFiles,
+          "tests/bypass.test.ts": [
+            'import { secret } from "../modules/config/lib/internal.ts";',
+            "export const x: number = secret;",
+            "",
+          ].join("\n"),
+        }),
+      ]);
+
+    for (const bad of [bareDir, normalizedModules, querySuffix, templateDynamic, fromRootTests]) {
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.output).toContain("no-deep-import");
+    }
+  });
 });
 
 describe("tsrs strict typechecking", () => {

@@ -63,24 +63,60 @@ const CallArgsSchema = Schema.Struct({
 
 const decodeCallArgs = Schema.decodeUnknownResult(CallArgsSchema);
 
-function hasLossyIntegerLiteral(rawJson: string): boolean {
-  const versionMatch = /"v"\s*:\s*(-?\d+(?:\.(\d+))?(?:[eE][+-]?\d+)?)/.exec(rawJson);
-  if (versionMatch === null) return false;
-  const frac = versionMatch[2];
-  return frac !== undefined && /[1-9]/.test(frac);
+interface JsonParseContext {
+  readonly source?: string;
+}
+
+function isExactDecimalOne(source: string): boolean {
+  if (source.startsWith("-")) return false;
+  const lower = source.toLowerCase();
+  const eIdx = lower.indexOf("e");
+  const mantissa = eIdx === -1 ? lower : lower.slice(0, eIdx);
+  const exp = eIdx === -1 ? 0n : BigInt(lower.slice(eIdx + 1));
+  const dotIdx = mantissa.indexOf(".");
+  const intPart = dotIdx === -1 ? mantissa : mantissa.slice(0, dotIdx);
+  const fracPart = dotIdx === -1 ? "" : mantissa.slice(dotIdx + 1);
+  let digits = `${intPart}${fracPart}`;
+  let start = 0;
+  while (start < digits.length && digits[start] === "0") start += 1;
+  digits = digits.slice(start);
+  if (digits.length === 0) return false;
+  let end = digits.length;
+  while (end > 0 && digits[end - 1] === "0") end -= 1;
+  const trailingZeros = BigInt(digits.length - end);
+  digits = digits.slice(0, end);
+  return digits === "1" && exp - BigInt(fracPart.length) + trailingZeros === 0n;
 }
 
 export function validateStdioFrameText(
   rawLine: string,
   options?: ResolveTelarOptions,
 ): Readonly<Record<string, unknown>> {
-  if (hasLossyIntegerLiteral(rawLine)) {
-    throw new Error("Non-integer fractional version literal in stdio frame");
-  }
-  const parsed: unknown = JSON.parse(rawLine);
+  const versionSources = new WeakMap<object, string>();
+  const parsed: unknown = JSON.parse(
+    rawLine,
+    function (this: unknown, key: string, value: unknown, context?: JsonParseContext): unknown {
+      if (
+        key === "v" &&
+        typeof value === "number" &&
+        Predicate.isObject(this) &&
+        context !== undefined &&
+        typeof context.source === "string"
+      ) {
+        versionSources.set(this, context.source);
+      }
+      return value;
+    },
+  );
   validateAgainstPublishedSchema("telar.stdio.v1.schema.json", parsed, options);
   if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
     throw new Error("Stdio frame must be a JSON object");
+  }
+  if (parsed["type"] === "declare") {
+    const vSource = versionSources.get(parsed);
+    if (vSource === undefined || !isExactDecimalOne(vSource)) {
+      throw new Error(`Invalid declare.v literal: ${String(vSource)}`);
+    }
   }
   return parsed;
 }

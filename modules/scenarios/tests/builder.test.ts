@@ -158,6 +158,35 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
     const badId = { kind: "compiled-from-config", configId: "demo", spec: "./s.json" } as const;
     // @ts-expect-error T3 F8: configId string is no longer accepted without AdmittedGuildConfig
     expect(() => storyScenario({ id, title: "b", stories, origin: badId })).toThrow(TypeError);
+
+    const proto: unknown = Object.getPrototypeOf(admitted);
+    const ctor: unknown =
+      typeof proto === "object" && proto !== null ? Reflect.get(proto, "constructor") : undefined;
+    const directFake: unknown =
+      typeof ctor === "function"
+        ? Reflect.construct(ctor, [admitted.data, admitted.projects, admitted.raw])
+        : undefined;
+    expect(() => {
+      Reflect.apply(storyScenario, undefined, [
+        {
+          id,
+          title: "b",
+          stories,
+          origin: { kind: "plugin-config", config: directFake, spec: "./s.json" },
+        },
+      ]);
+    }).toThrow(TypeError);
+
+    const sb = storyScenario({ id, title: "b", stories, origin: pluginOrigin });
+    expect("config" in sb).toBe(false);
+    // @ts-expect-error F2: storyScenario builder offers no .config() method to replace admitted config
+    expect(sb.config).toBeUndefined();
+    const chained = sb
+      .world({ clockStart: "2026-01-01T00:00:00Z" })
+      .extension({ kind: "guild.config-check" }, { extensions: {} });
+    expect("config" in chained).toBe(false);
+    // @ts-expect-error F2: story builder fluent chain never exposes .config()
+    expect(chained.config).toBeUndefined();
   });
 
   it("forbids unbound/widened aliases, non-fresh extra expect keys, unbound trail refs, and F2 widenings at compile time", () => {

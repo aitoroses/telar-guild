@@ -1,5 +1,5 @@
 import * as Result from "effect/Result";
-import { admitGuildConfig } from "./admit.ts";
+import { admitGuildConfig, type AdmittedGuildConfig } from "./admit.ts";
 import {
   accountId,
   areaId,
@@ -8,7 +8,6 @@ import {
   providerId,
   repoId,
   secretRef,
-  type AdmittedGuildConfig,
   type GuildConfigInput,
 } from "./schema.ts";
 

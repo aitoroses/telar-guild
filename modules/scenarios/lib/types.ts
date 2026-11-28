@@ -300,21 +300,29 @@ export type AnswerInput<C extends StrRec, S extends StrRec> = {
   readonly seat: keyof S & string;
   readonly payload: Rec;
 };
-type StepFn<C extends StrRec, S extends StrRec, In> = <
+type BuilderOf<
+  C extends StrRec,
+  S extends StrRec,
+  AllowConfig extends boolean,
+> = AllowConfig extends true ? ScenarioBuilder<C, S> : StoryScenarioBuilder<C, S>;
+type StepFn<C extends StrRec, S extends StrRec, In, AllowConfig extends boolean = true> = <
   const E extends StepExpect<C, S> = StepExpect<C, S>,
 >(
   input: In,
   expect?: ExactStepExpect<C, S, E>,
   note?: string,
-) => ScenarioBuilder<C, S>;
+) => BuilderOf<C, S, AllowConfig>;
 type AC<C extends StrRec, A extends string, P extends string> = C & Record<A, P>;
 type AS<S extends StrRec, A extends string, R extends string> = S & Record<A, R>;
 type BC<C extends StrRec, B extends StepBindMap<C>> = C & BoundCasesFrom<B>;
 type BS<S extends StrRec, B extends Rec<{ readonly kind: string }>> = S & BoundSeatsFrom<B>;
 
-export interface ScenarioBuilder<C extends StrRec, S extends StrRec> {
-  world(world: WorldConfig): ScenarioBuilder<C, S>;
-  config(config: ScenarioConfigInput): ScenarioBuilder<C, S>;
+export interface ScenarioBuilderBase<
+  C extends StrRec,
+  S extends StrRec,
+  AllowConfig extends boolean,
+> {
+  world(world: WorldConfig): BuilderOf<C, S, AllowConfig>;
   open<
     const A extends string,
     P extends string,
@@ -324,8 +332,8 @@ export interface ScenarioBuilder<C extends StrRec, S extends StrRec> {
     input: OpenInput<C, P>,
     expect?: ExactStepExpect<AC<C, A, P>, S, E>,
     note?: string,
-  ): ScenarioBuilder<AC<C, A, P>, S>;
-  readonly openUnbound: StepFn<C, S, OpenInput<C, string>>;
+  ): BuilderOf<AC<C, A, P>, S, AllowConfig>;
+  readonly openUnbound: StepFn<C, S, OpenInput<C, string>, AllowConfig>;
   bindSeat<
     const A extends string,
     R extends string,
@@ -335,14 +343,15 @@ export interface ScenarioBuilder<C extends StrRec, S extends StrRec> {
     input: BindSeatInput<C, R>,
     expect?: ExactStepExpect<C, AS<S, A, R>, E>,
     note?: string,
-  ): ScenarioBuilder<C, AS<S, A, R>>;
-  readonly closeSeat: StepFn<C, S, keyof S & string>;
+  ): BuilderOf<C, AS<S, A, R>, AllowConfig>;
+  readonly closeSeat: StepFn<C, S, keyof S & string, AllowConfig>;
   readonly roleAvailability: StepFn<
     C,
     S,
-    { readonly role: string; readonly available: boolean; readonly reason?: string }
+    { readonly role: string; readonly available: boolean; readonly reason?: string },
+    AllowConfig
   >;
-  answer(input: AnswerInput<C, S>): ScenarioBuilder<C, S>;
+  answer(input: AnswerInput<C, S>): BuilderOf<C, S, AllowConfig>;
   answer<const E extends StepExpect<C, S> = StepExpect<C, S>>(
     input: AnswerInput<C, S>,
     options: {
@@ -350,7 +359,7 @@ export interface ScenarioBuilder<C extends StrRec, S extends StrRec> {
       readonly bind?: never;
       readonly expect?: ExactStepExpect<C, S, E>;
     },
-  ): ScenarioBuilder<C, S>;
+  ): BuilderOf<C, S, AllowConfig>;
   answer<
     const B extends StepBindMap<C>,
     const E extends StepExpect<BC<C, B>, BS<S, B>> = StepExpect<BC<C, B>, BS<S, B>>,
@@ -361,15 +370,35 @@ export interface ScenarioBuilder<C extends StrRec, S extends StrRec> {
       readonly bind: LiteralBindMap<C, B, S>;
       readonly expect?: ExactStepExpect<BC<C, B>, BS<S, B>, E>;
     },
-  ): ScenarioBuilder<BC<C, B>, BS<S, B>>;
+  ): BuilderOf<BC<C, B>, BS<S, B>, AllowConfig>;
   readonly message: StepFn<
     C,
     S,
-    AnswerInput<C, S> & { readonly toRole: string; readonly messageKind: string }
+    AnswerInput<C, S> & { readonly toRole: string; readonly messageKind: string },
+    AllowConfig
   >;
-  readonly cancel: StepFn<C, S, { readonly case: keyof C & string; readonly reason: string }>;
-  readonly worldEvent: StepFn<C, S, WorldEventInput>;
-  readonly clock: StepFn<C, S, ClockInput>;
-  readonly extension: StepFn<C, S, NamespacedInput>;
+  readonly cancel: StepFn<
+    C,
+    S,
+    { readonly case: keyof C & string; readonly reason: string },
+    AllowConfig
+  >;
+  readonly worldEvent: StepFn<C, S, WorldEventInput, AllowConfig>;
+  readonly clock: StepFn<C, S, ClockInput, AllowConfig>;
+  readonly extension: StepFn<C, S, NamespacedInput, AllowConfig>;
   build(): ScenarioV1;
+}
+
+export type StoryScenarioBuilder<C extends StrRec, S extends StrRec> = ScenarioBuilderBase<
+  C,
+  S,
+  false
+>;
+
+export interface ScenarioBuilder<C extends StrRec, S extends StrRec> extends ScenarioBuilderBase<
+  C,
+  S,
+  true
+> {
+  config(config: ScenarioConfigInput): ScenarioBuilder<C, S>;
 }

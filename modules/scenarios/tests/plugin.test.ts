@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { testConfigInput } from "../../config/index.ts";
 import {
@@ -14,46 +15,58 @@ import {
 } from "../../../scripts/guild-config-plugin.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const NestedVAnswerSchema = Schema.Struct({
+  type: Schema.Literal("answer"),
+  id: Schema.Literal("c-nested-v"),
+  value: Schema.Struct({
+    extensions: Schema.Struct({
+      "guild.config-errors": Schema.NonEmptyArray(
+        Schema.Struct({
+          stage: Schema.String,
+          path: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
+          code: Schema.String,
+        }),
+      ),
+    }),
+  }),
+});
+const FixtureListSchema = Schema.Struct({
+  validFrames: Schema.Array(Schema.Struct({ name: Schema.String, frame: Schema.Unknown })),
+  invalidFrames: Schema.Array(Schema.Struct({ name: Schema.String, frame: Schema.Unknown })),
+});
 
-function extractFixtureFrameLines(rawJson: string): {
+function loadFixtureFrameLines(rawJson: string): {
   readonly valid: readonly { readonly name: string; readonly line: string }[];
   readonly invalid: readonly { readonly name: string; readonly line: string }[];
 } {
-  const valid: { name: string; line: string }[] = [];
-  const invalid: { name: string; line: string }[] = [];
-  let section: "valid" | "invalid" | undefined;
-  for (const rawLine of rawJson.split("\n")) {
-    if (rawLine.includes('"validFrames"')) {
-      section = "valid";
-      continue;
-    }
-    if (rawLine.includes('"invalidFrames"')) {
-      section = "invalid";
-      continue;
-    }
-    if (section === undefined) continue;
-    const nameMatch = /"name":\s*"([^"]+)"/.exec(rawLine);
-    const frameIdx = rawLine.indexOf('"frame":');
-    if (nameMatch === null || frameIdx < 0) continue;
-    const name = nameMatch[1];
-    if (name === undefined) continue;
-    const start = rawLine.indexOf("{", frameIdx);
-    const end = rawLine.lastIndexOf("}");
-    const line = rawLine
-      .slice(start, end)
-      .trim()
-      .replace(/\}\s*,?$/, "}");
-    if (section === "valid") valid.push({ name, line });
-    else invalid.push({ name, line });
-  }
-  return { valid, invalid };
+  const rawJsonFn: unknown = Reflect.get(JSON, "rawJSON");
+  const parsed: unknown = JSON.parse(
+    rawJson,
+    (_key: string, value: unknown, context?: { readonly source?: string }): unknown => {
+      if (
+        typeof value === "number" &&
+        context !== undefined &&
+        typeof context.source === "string" &&
+        typeof rawJsonFn === "function"
+      ) {
+        const rawVal: unknown = Reflect.apply(rawJsonFn, JSON, [context.source]);
+        return rawVal;
+      }
+      return value;
+    },
+  );
+  const decoded = Schema.decodeUnknownSync(FixtureListSchema)(parsed);
+  return {
+    valid: decoded.validFrames.map((f) => ({ name: f.name, line: JSON.stringify(f.frame) })),
+    invalid: decoded.invalidFrames.map((f) => ({ name: f.name, line: JSON.stringify(f.frame) })),
+  };
 }
 
 describe("guild-config stdio v1 plugin conformance against telar.stdio.v1.schema.json", () => {
   it("validates every fixture in pinned t4a-stdio-frames.json and DECLARE_FRAME", () => {
     const designDir = resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT });
     const raw = readFileSync(path.join(designDir, "examples", "t4a-stdio-frames.json"), "utf8");
-    const fixtures = extractFixtureFrameLines(raw);
+    const fixtures = loadFixtureFrameLines(raw);
     expect(fixtures.valid.length).toBeGreaterThanOrEqual(15);
     expect(fixtures.invalid.length).toBeGreaterThanOrEqual(14);
 
@@ -69,10 +82,39 @@ describe("guild-config stdio v1 plugin conformance against telar.stdio.v1.schema
     for (const item of fixtures.invalid) {
       expect(() => validateStdioFrameText(item.line, { repoRoot: REPO_ROOT }), item.name).toThrow();
     }
+    expect(() =>
+      validateStdioFrameText('{"type":"declare","v":100000000000000001e-17,"name":"x"}', {
+        repoRoot: REPO_ROOT,
+      }),
+    ).toThrow();
+    expect(() =>
+      validateStdioFrameText('{"type":"declare","v":0.99999999999999999,"name":"x"}', {
+        repoRoot: REPO_ROOT,
+      }),
+    ).toThrow();
+    expect(() =>
+      validateStdioFrameText('{"type":"declare","v":0.1e1,"name":"x"}', { repoRoot: REPO_ROOT }),
+    ).not.toThrow();
+    expect(() =>
+      validateStdioFrameText('{"type":"declare","v":10e-1,"name":"x"}', { repoRoot: REPO_ROOT }),
+    ).not.toThrow();
   });
 
-  it("handles declare, wrap refusal, unknown point, invalid input, and valid config-check over real stdio pipes", () => {
+  it("handles declare, wrap refusal, unknown point, invalid input, valid call with fractional nested v, and valid config-check over real stdio pipes", () => {
     const validConfig = testConfigInput();
+    const nestedVersionCall = {
+      type: "call",
+      id: "c-nested-v",
+      point: "input:guild.config-check",
+      args: {
+        stepIndex: 4,
+        scenarioConfig: {},
+        input: { kind: "guild.config-check", rawConfig: { v: 1.5 } },
+      },
+    };
+    validateAgainstPublishedSchema("telar.stdio.v1.schema.json", nestedVersionCall, {
+      repoRoot: REPO_ROOT,
+    });
     const calls = [
       {
         type: "call",
@@ -110,6 +152,7 @@ describe("guild-config stdio v1 plugin conformance against telar.stdio.v1.schema
           scenarioConfig: validConfig,
         },
       },
+      nestedVersionCall,
     ];
 
     const res = spawnSync(process.execPath, ["scripts/guild-config-plugin.ts"], {
@@ -140,6 +183,16 @@ describe("guild-config stdio v1 plugin conformance against telar.stdio.v1.schema
         },
       },
     });
+    for (const candidate of [
+      parsed[5],
+      JSON.parse(handleStdioCallLine(JSON.stringify(nestedVersionCall), { repoRoot: REPO_ROOT })),
+    ]) {
+      const reply = Schema.decodeUnknownSync(NestedVAnswerSchema)(candidate);
+      const errs = reply.value.extensions["guild.config-errors"];
+      expect(
+        errs.some((e) => e.stage === "schema" && e.code === "UnexpectedField" && e.path[0] === "v"),
+      ).toBe(true);
+    }
 
     const badJsonReply: unknown = JSON.parse(
       handleStdioCallLine("{not json", { repoRoot: REPO_ROOT }),

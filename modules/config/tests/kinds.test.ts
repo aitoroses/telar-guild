@@ -192,4 +192,42 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     expect(docsResult.success.repos[0].recipes.build["_tag"]).toBe("NotApplicable");
     expect(docsResult.success.repos[0].measures).toEqual([]);
   });
+
+  it("deeply freezes composed results and presets so mutations cannot poison later compositions (F4)", () => {
+    const first = composeProjectDraft(makeBaseDraft({ kinds: [kindId("service")] }));
+    expect(Result.isSuccess(first)).toBe(true);
+    if (Result.isFailure(first)) return;
+    expect(() => {
+      Object.assign(first.success.repos[0].recipes.check, { command: "" });
+    }).toThrow(TypeError);
+
+    const second = composeProjectDraft(makeBaseDraft({ kinds: [kindId("service")] }));
+    expect(Result.isSuccess(second)).toBe(true);
+    if (Result.isFailure(second)) return;
+    expect(second.success.repos[0].recipes.check).toEqual({
+      _tag: "Command",
+      command: "just check",
+    });
+
+    const mutableProtocols = ["outcome"];
+    const customPreset = defineProjectKind({
+      protocols: mutableProtocols,
+      recipes: {
+        check: { _tag: "Command", command: "just check" },
+        build: { _tag: "Command", command: "just build" },
+        lint: { _tag: "Command", command: "just lint" },
+        typecheck: { _tag: "Command", command: "just typecheck" },
+        test: { _tag: "Command", command: "just test" },
+      },
+      ci: { _tag: "NotApplicable", reason: "local" },
+      productionCheck: { _tag: "NotProductionReady", reason: "local" },
+    });
+    mutableProtocols.push("mutated-after-define");
+    const customRes = composeProjectDraft(makeBaseDraft({ kinds: [kindId("custom")] }), {
+      presets: { custom: customPreset },
+    });
+    expect(Result.isSuccess(customRes)).toBe(true);
+    if (Result.isFailure(customRes)) return;
+    expect(customRes.success.protocols).toEqual(["outcome"]);
+  });
 });

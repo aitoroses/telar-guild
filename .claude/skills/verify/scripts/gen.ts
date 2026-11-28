@@ -24,7 +24,7 @@ for (const pack of GENERATED_SCENARIO_PACKS) {
     }
     seenFiles.add(item.fileName);
     seenIds.add(item.scenario.id);
-    const dir = path.join(outDir, pack.partition);
+    const dir = path.join(outDir, item.partition ?? pack.partition);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, item.fileName), `${JSON.stringify(item.scenario, null, 2)}\n`);
   }

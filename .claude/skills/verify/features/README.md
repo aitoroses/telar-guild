@@ -33,4 +33,5 @@ Each feature file starts with an H1 title and one paragraph. It then has four H2
 - [Decide-away and reserved kinds](./decide-away-reserved.md) covers Story 7: the chief of staff decides a non-reserved question while the User is away, and the four reserved classes stay with the User.
 - [Configuration resolution and n/a](./config-resolution.md) covers Stories 48 to 51 and the team configuration pack through the stdio guild-config plugin.
 - [Judgments and ladders](./judgments-and-ladders.md) covers Stories 32 to 36: answer facts, the ladder, majority, overrides and the accuracy query, and the score kind through the stdio guild plugin.
+- [Messages, the Brief, draft/check/answer, and send hooks](./messages-and-brief.md) covers Stories 8, 9, 39, 40 and 41: Brief Markdown rendering, bare-id refusals, schema-derived debt instructions, draft/check/answer on a real trail, and `hook:guild.send` with `--config`.
 - [Milestone A gate](./milestone-gate.md) covers `just scenarios` and `just stories`, plus rituals (Story 6), exchange bounds and Brief parity.

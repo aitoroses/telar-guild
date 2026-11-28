@@ -398,4 +398,27 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     const { defaults: _omitted, ...withoutDefaults } = raw;
     expect(Result.isSuccess(admitGuildConfig(withoutDefaults))).toBe(true);
   });
+
+  it("admits valid sendHook references and rejects escaping or malformed sendHook paths", () => {
+    const base = testConfigInput();
+    const ok = admitGuildConfig({
+      ...base,
+      sendHook: { module: "scenarios/config/lead-only-send-hook.ts", export: "restrictBetaToLead" },
+    });
+    expect(Result.isSuccess(ok)).toBe(true);
+    if (Result.isSuccess(ok)) {
+      expect(ok.success.data.sendHook).toEqual({
+        module: "scenarios/config/lead-only-send-hook.ts",
+        export: "restrictBetaToLead",
+      });
+    }
+    for (const badHook of [
+      { module: "../outside.ts", export: "fn" },
+      { module: "/etc/passwd", export: "fn" },
+      { module: "hooks/send.ts", export: "" },
+    ]) {
+      const res = admitGuildConfig({ ...base, sendHook: badHook });
+      expect(Result.isFailure(res), JSON.stringify(badHook)).toBe(true);
+    }
+  });
 });

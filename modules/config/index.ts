@@ -28,11 +28,13 @@ export {
   RepoDraftSchema,
   RepoId,
   RepoRecipesSchema,
+  RepoRelativePath,
   ResolvedSettingsSchema,
   RoleSeatingSchema,
   ScopedSettingsSchema,
   SeatingConfigSchema,
   SecretRef,
+  SendHookRefSchema,
   SettingOriginSchema,
   accountId,
   areaId,
@@ -42,6 +44,7 @@ export {
   projectId,
   providerId,
   repoId,
+  repoRelativePath,
   secretRef,
   type AccountConfig,
   type AreaConfig,
@@ -70,6 +73,11 @@ export {
   type RoleSeating,
   type ScopedSettings,
   type SeatingConfig,
+  type SendHook,
+  type SendHookInput,
+  type SendHookRef,
+  type SendHookSubject,
+  type SendVerdict,
   type SettingOrigin,
 } from "./lib/schema.ts";
 export * from "./lib/kinds.ts";
@@ -77,3 +85,4 @@ export * from "./lib/admit.ts";
 export * from "./lib/fixtures.ts";
 export * from "./lib/resolve.ts";
 export * from "./lib/measure.ts";
+export * from "./lib/send-hook-wire.ts";

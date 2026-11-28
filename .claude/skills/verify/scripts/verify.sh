@@ -71,12 +71,20 @@ drive_one() {
   trail="$out/trail.sqlite"
   rm -f "$trail"
   cp "$file" "$out/scenario.json"
-  # A guild.config-check step or a guild.* computed check is filled by guild's stdio plugin;
-  # replay never needs it.
+  # Attach the stdio guild plugin for a guild.config-check step, a guild.* computed check such as
+  # guild.majority or guild.score, or hooks.send; replay never needs it.
   if jq -e '([.steps[].input.kind] | index("guild.config-check") != null)
-      or ([(.spec | objects | .checks // {})[] | .evaluator // empty] | any(startswith("guild.")))' \
+      or ([(.spec | objects | .checks // {})[] | .evaluator // empty] | any(startswith("guild.")))
+      or ((.spec | type) == "object" and .spec.hooks.send != null)' \
       "$file" >/dev/null; then
-    plugin=(--plugin guild --exec node --arg scripts/guild-config-plugin.ts --)
+    plugin=(--plugin guild --exec node --arg scripts/guild-config-plugin.ts)
+    if [[ "$(jq 'has("config") and .config != null' "$file")" == "true" ]]; then
+      jq '.config' "$file" >"$out/config.json"
+      if node --input-type=module -e 'import { readFileSync } from "node:fs"; import * as Result from "effect/Result"; import { admitGuildConfig } from "./modules/config/index.ts"; process.exit(Result.isSuccess(admitGuildConfig(JSON.parse(readFileSync(process.argv[1], "utf8")))) ? 0 : 1);' "$out/config.json"; then
+        plugin+=(--arg --config --arg "$out/config.json")
+      fi
+    fi
+    plugin+=(--)
   fi
   {
     echo "\$ telar check scenario $file" && "$(bin)" check scenario "$file" &&

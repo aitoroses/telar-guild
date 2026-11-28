@@ -131,6 +131,9 @@ export function guildInstallation(config: AdmittedGuildConfig): CompiledSpec {
       spendCapUsd: B.positiveNumber(config.data.defaults.spendCapUsd),
       grants: {},
     }),
+    ...(config.data.sendHook !== undefined
+      ? { hooks: { send: B.namespacedId("guild.send") } }
+      : {}),
   });
   return compileSpec(spec);
 }

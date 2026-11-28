@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -9,15 +11,23 @@ import {
   ProjectId,
   RepoId,
   admitGuildConfig,
+  decodeSendHookArgsWire,
   evaluateMeasure,
   getAdmittedProject,
   getAdmittedRepo,
   resolveSettings,
+  toTeam,
+  toWire,
+  type AdmittedGuildConfig,
+  type SendHook,
+  type SendHookRef,
+  type SendVerdict,
 } from "../modules/config/index.ts";
 import type { ResolveTelarOptions } from "../modules/primitives/index.ts";
 import { validateAgainstPublishedSchema } from "../modules/protocols/index.ts";
 
 const POINT_CONFIG_CHECK = "input:guild.config-check";
+const POINT_SEND_HOOK = "hook:guild.send";
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 
 export const DECLARE_FRAME: Readonly<{
@@ -34,7 +44,7 @@ export const DECLARE_FRAME: Readonly<{
   name: "guild-config",
   capabilities: [],
   opens: [],
-  fills: [POINT_CONFIG_CHECK],
+  fills: [POINT_CONFIG_CHECK, POINT_SEND_HOOK],
   wraps: [],
 });
 
@@ -136,7 +146,54 @@ function errorFrame(
   return encodeValidatedFrame({ type: "error", id, code, message }, options);
 }
 
-export function handleStdioCallLine(rawLine: string, options?: ResolveTelarOptions): string {
+export interface PluginRuntimeState {
+  admittedConfig?: AdmittedGuildConfig;
+  loadedHookKey?: string;
+  loadedHook?: SendHook;
+}
+
+function isSendVerdict(value: unknown): value is SendVerdict {
+  if (!Predicate.isObject(value) || Array.isArray(value)) return false;
+  if (value["_tag"] === "Allow") return true;
+  return value["_tag"] === "Deny" && typeof value["reason"] === "string";
+}
+
+function isSendHookFn(value: unknown): value is SendHook {
+  return typeof value === "function";
+}
+
+async function resolveSendHook(
+  ref: SendHookRef,
+  state: PluginRuntimeState,
+  repoRoot: string,
+): Promise<SendHook> {
+  const key = `${ref.module}#${ref.export}`;
+  if (state.loadedHookKey === key && state.loadedHook !== undefined) {
+    return state.loadedHook;
+  }
+  const absRoot = path.resolve(repoRoot);
+  const absMod = path.resolve(absRoot, ref.module);
+  if (absMod !== absRoot && !absMod.startsWith(`${absRoot}${path.sep}`)) {
+    throw new Error(`Send hook module ${ref.module} escapes repository root`);
+  }
+  const modUrl = pathToFileURL(absMod).href;
+  // Team hook path comes from admitted config.sendHook.module (T6 §4, ADR 0020).
+  // oxlint-disable-next-line module-seams/no-deep-import
+  const mod: unknown = await import(modUrl);
+  const exported: unknown = Predicate.isObject(mod) ? Reflect.get(mod, ref.export) : undefined;
+  if (!isSendHookFn(exported)) {
+    throw new Error(`Send hook export "${ref.export}" not found as a function in ${ref.module}`);
+  }
+  state.loadedHookKey = key;
+  state.loadedHook = exported;
+  return exported;
+}
+
+export function handleStdioCallLine(
+  rawLine: string,
+  options?: ResolveTelarOptions,
+  state?: PluginRuntimeState,
+): string {
   let frame: Readonly<Record<string, unknown>>;
   try {
     frame = validateStdioFrameText(rawLine, options);
@@ -185,6 +242,9 @@ export function handleStdioCallLine(rawLine: string, options?: ResolveTelarOptio
     return encodeValidatedFrame({ type: "answer", id: callId, value: { extensions } }, options);
   }
 
+  if (state !== undefined && input.rawConfig === undefined) {
+    state.admittedConfig = admitted.success;
+  }
   extensions["guild.config-errors"] = [];
 
   if (input.resolveFor !== undefined) {
@@ -253,12 +313,111 @@ export function handleStdioCallLine(rawLine: string, options?: ResolveTelarOptio
   return encodeValidatedFrame({ type: "answer", id: callId, value: { extensions } }, options);
 }
 
+export async function handleStdioCallLineAsync(
+  rawLine: string,
+  state: PluginRuntimeState,
+  options?: ResolveTelarOptions,
+): Promise<string> {
+  let frame: Readonly<Record<string, unknown>>;
+  try {
+    frame = validateStdioFrameText(rawLine, options);
+  } catch (err: unknown) {
+    return errorFrame(
+      "unknown",
+      "INVALID_FRAME",
+      err instanceof Error ? err.message : String(err),
+      options,
+    );
+  }
+  if (frame["type"] !== "call" || frame["point"] !== POINT_SEND_HOOK) {
+    return handleStdioCallLine(rawLine, options, state);
+  }
+  const callId = typeof frame["id"] === "string" ? frame["id"] : "unknown";
+  if (frame["wrap"] === true) {
+    return errorFrame(callId, "UNSUPPORTED_WRAP", "wrap calls are not supported", options);
+  }
+  const wireArgs = decodeSendHookArgsWire(frame["args"]);
+  if (Result.isFailure(wireArgs)) {
+    return errorFrame(callId, "INVALID_INPUT", wireArgs.failure.message, options);
+  }
+  const teamInput = toTeam(wireArgs.success);
+  if (Result.isFailure(teamInput)) {
+    return errorFrame(callId, "INVALID_INPUT", teamInput.failure.message, options);
+  }
+  const hookRef = state.admittedConfig?.data.sendHook;
+  if (hookRef === undefined) {
+    return errorFrame(
+      callId,
+      "MISSING_SEND_HOOK",
+      "No admitted configuration with sendHook is loaded for hook:guild.send",
+      options,
+    );
+  }
+  const repoRoot = options?.repoRoot ?? process.cwd();
+  let hookFn: SendHook;
+  try {
+    hookFn = await resolveSendHook(hookRef, state, repoRoot);
+  } catch (err: unknown) {
+    return errorFrame(
+      callId,
+      "MISSING_HOOK_EXPORT",
+      err instanceof Error ? err.message : String(err),
+      options,
+    );
+  }
+  let rawVerdict: unknown;
+  try {
+    rawVerdict = await Effect.runPromise(hookFn(teamInput.success));
+  } catch (err: unknown) {
+    return errorFrame(
+      callId,
+      "HOOK_ERROR",
+      err instanceof Error ? err.message : String(err),
+      options,
+    );
+  }
+  if (!isSendVerdict(rawVerdict)) {
+    return errorFrame(callId, "HOOK_ERROR", "Send hook returned an invalid SendVerdict", options);
+  }
+  const wireVerdict = toWire(rawVerdict);
+  if (Result.isFailure(wireVerdict)) {
+    return errorFrame(callId, "HOOK_ERROR", wireVerdict.failure.message, options);
+  }
+  return encodeValidatedFrame({ type: "answer", id: callId, value: wireVerdict.success }, options);
+}
+
+function loadStartupConfig(argv: readonly string[]): AdmittedGuildConfig | undefined {
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] !== "--config") continue;
+    const cfgPath = argv[i + 1];
+    if (cfgPath === undefined || cfgPath.length === 0) {
+      throw new Error("--config requires a path");
+    }
+    const raw: unknown = JSON.parse(readFileSync(cfgPath, "utf8"));
+    const admitted = admitGuildConfig(raw);
+    if (Result.isFailure(admitted)) {
+      throw new Error(
+        `Invalid --config ${cfgPath}: ${admitted.failure.map((e) => e.reason).join("; ")}`,
+      );
+    }
+    return admitted.success;
+  }
+  return undefined;
+}
+
 function runStdioServer(): void {
+  const startupConfig = loadStartupConfig(process.argv.slice(2));
+  const state: PluginRuntimeState =
+    startupConfig !== undefined ? { admittedConfig: startupConfig } : {};
   process.stdout.write(`${encodeValidatedFrame(DECLARE_FRAME)}\n`);
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  let chain = Promise.resolve();
   rl.on("line", (line) => {
     if (line.trim().length === 0) return;
-    process.stdout.write(`${handleStdioCallLine(line)}\n`);
+    chain = chain.then(async () => {
+      const reply = await handleStdioCallLineAsync(line, state);
+      process.stdout.write(`${reply}\n`);
+    });
   });
 }
 

@@ -8,6 +8,7 @@ import { optionId } from "../../messages/index.ts";
 import { defineQuery, withTrail } from "../../queries/index.ts";
 import {
   guildInstallation,
+  namespacedId,
   validateAgainstPublishedSchema,
   type TelarSpecV1,
 } from "../../protocols/index.ts";
@@ -279,9 +280,9 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
     const dir = mkdtempSync(path.join(tmpdir(), "telar-t6-check-plugin-"));
     try {
       const baseSpec = guildInstallation(testConfig()).spec;
-      const hookSpec: TelarSpecV1 & { readonly hooks: { readonly send: string } } = {
+      const hookSpec: TelarSpecV1 = {
         ...baseSpec,
-        hooks: { send: "guild.send" },
+        hooks: { send: namespacedId("guild.send") },
       };
       const allowAllScript = [
         `printf '%s\\n' '{"type":"declare","v":1,"name":"allow","fills":["hook:guild.send"]}';`,

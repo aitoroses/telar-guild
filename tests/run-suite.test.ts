@@ -77,10 +77,11 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
       ),
     ).toBe(true);
-    expect(runCalls.filter((c) => c.includes("--plugin")).length).toBe(6);
-    expect(res.coverage.summary).toContain("Story coverage: 15/64");
+    expect(runCalls.filter((c) => c.includes("--plugin")).length).toBe(7);
+    expect(res.coverage.summary).toContain("Story coverage: 16/64");
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
+    expect(res.coverage.covered).toContain(storyId("story-39"));
     expect(res.coverage.covered).toContain(storyId("story-40"));
     expect(res.coverage.covered).toContain(storyId("story-41"));
   });

@@ -127,7 +127,7 @@ export type ScenarioConfigOrigin =
   | {
       readonly kind: "compiled-from-config";
       readonly config: AdmittedGuildConfig;
-      readonly spec: string | TelarSpecV1;
+      readonly spec?: never;
     };
 export type BindSeatInput<Cases extends StrRec, R extends string> =
   | { readonly binding: "case"; readonly role: R; readonly case: keyof Cases & string }

@@ -1,6 +1,7 @@
 import { AskBriefMessageKind } from "../../messages/index.ts";
+import type { TelarSpecV1 } from "../../protocols/index.ts";
 import { scenario } from "./builder.ts";
-import { TRACER_SPEC_REL, TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-pack.ts";
+import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId } from "./types.ts";
 
 const convData = (title: string, doneWhen: string, area: string) => ({
@@ -16,7 +17,7 @@ const holdTrail = {
   contains: [{ kind: "bound-resolved", resolution: "hold" }],
 };
 
-export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
+export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenarioFile[] {
   const renderedValidBrief = AskBriefMessageKind.template.render({ brief: TRACER_VALID_BRIEF });
   const betaAskOp = { _tag: "AcceptScope", project: "beta", scopeId: "v2" } as const;
   const invalidShape = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } as const } };
@@ -25,7 +26,7 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
     id: scenarioId("guild/per-scope-bounds-and-closing-limit"),
     title:
       "Shared exchanges budget with area overrides (alpha=2, beta=50), closing limit, and non-abort Hold",
-    spec: TRACER_SPEC_REL,
+    spec,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$a1", convData("Alpha closing limit", "Closes via Hold", "alpha"))
@@ -168,7 +169,7 @@ export function buildTracerEdgeProofs(): readonly NamedScenarioFile[] {
   const briefParity = scenario({
     id: scenarioId("guild/brief-validator-parity"),
     title: "Brief validator parity: rejects bad optionId/duplicates and renders valid pr-ref Brief",
-    spec: TRACER_SPEC_REL,
+    spec,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", convData("Brief parity", "Valid brief emitted", "beta"))

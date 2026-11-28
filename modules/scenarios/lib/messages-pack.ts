@@ -153,8 +153,203 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const story40 = storyScenario({
+    id: scenarioId("guild/story-40-instructions-from-schema"),
+    title: "Story 40: open debt instructions are derived from the owed answer schema annotations",
+    stories: [storyId("story-40")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$c1", convData("Schema instructions", "Debts carry descriptions and audiences"), {
+      states: { $c1: "talking" },
+      debts: {
+        $c1: {
+          "chief-of-staff": {
+            shape: "talking-answer",
+            instructions: {
+              fields: [
+                {
+                  path: "/brief/headline",
+                  description: "What happened, in one line",
+                  kind: "string",
+                  required: true,
+                  audience: "person",
+                },
+                {
+                  path: "/brief/context",
+                  description: "Why it matters, with no id outside evidence",
+                  kind: "string",
+                  required: true,
+                  audience: "person",
+                },
+                {
+                  path: "/subtraction",
+                  description: "What this outcome removes or simplifies",
+                  kind: "string",
+                  required: false,
+                  audience: "person",
+                },
+                {
+                  path: "/understood",
+                  description: "What the chief of staff understood from the conversation",
+                  kind: "string",
+                  required: true,
+                  audience: "agent",
+                },
+              ],
+            },
+          },
+          user: {
+            shape: "talking-answer",
+            variants: [
+              "CloseRequest",
+              "DecideCredential",
+              "DecideExternalMessage",
+              "DecideIrreversible",
+              "DecideNonReserved",
+              "DecideSpend",
+            ],
+            instructions: {
+              fields: [
+                {
+                  path: "/reason",
+                  description: "Why the conversation is ready to close",
+                  kind: "string",
+                  required: true,
+                  audience: "agent",
+                },
+              ],
+            },
+          },
+        },
+      },
+    })
+    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .answer(ask(TRACER_VALID_BRIEF), {
+      expect: {
+        states: { $c1: "waiting-on-you" },
+        debts: {
+          $c1: {
+            user: {
+              shape: "waiting-on-you-answer",
+              variants: ["ResolveDecision", "UserReply"],
+              instructions: {
+                fields: [
+                  {
+                    path: "/reply",
+                    description: "The User's reply to the pending question",
+                    kind: "string",
+                    required: true,
+                    audience: "agent",
+                  },
+                  {
+                    path: "/rationale",
+                    description: "Reason for approving or rejecting the pending operation",
+                    kind: "string",
+                    required: true,
+                    audience: "agent",
+                  },
+                ],
+              },
+            },
+            "chief-of-staff": {
+              shape: "waiting-on-you-answer",
+              variants: ["ResolveDecision"],
+              instructions: {
+                fields: [
+                  {
+                    path: "/rationale",
+                    description: "Reason for approving or rejecting the pending operation",
+                    kind: "string",
+                    required: true,
+                    audience: "agent",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    })
+    .build();
+
+  const story41 = storyScenario({
+    id: scenarioId("guild/story-41-field-by-field-fixes"),
+    title:
+      "Story 41: invalid answers return only the failing fields with fixes and pass once fixed",
+    stories: [storyId("story-41")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$c1", convData("Field fixes", "Failing fields are reported precisely"))
+    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .answer(ask({ ...TRACER_VALID_BRIEF, headline: "x".repeat(81) }), {
+      expect: {
+        result: {
+          ok: false,
+          code: "INVALID_ANSWER_SHAPE",
+          fields: [{ path: "/brief/headline", code: "too-long" }],
+        },
+        states: { $c1: "talking" },
+      },
+    })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: { _tag: "Order", project: "demo-app", title: "Missing doneWhen" },
+      },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/doneWhen", code: "missing" }],
+          },
+          states: { $c1: "talking" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Done", extraKey: true },
+      },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/extraKey", code: "unknown-field" }],
+          },
+          states: { $c1: "talking" },
+        },
+      },
+    )
+    .answer(
+      { case: "$c1", seat: "$cos", payload: { _tag: "BogusVariant" } },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/_tag", code: "wrong-variant" }],
+          },
+          states: { $c1: "talking" },
+        },
+      },
+    )
+    .answer(ask(TRACER_VALID_BRIEF), {
+      expect: { states: { $c1: "waiting-on-you" } },
+    })
+    .build();
+
   return [
     { fileName: "10-story-8-brief-renders.scenario.json", scenario: story8 },
     { fileName: "11-story-9-bare-id-refused.scenario.json", scenario: story9 },
+    { fileName: "12-story-40-instructions-from-schema.scenario.json", scenario: story40 },
+    { fileName: "13-story-41-field-by-field-fixes.scenario.json", scenario: story41 },
   ];
 }

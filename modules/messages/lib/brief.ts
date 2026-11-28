@@ -73,17 +73,43 @@ export const StdBriefUrgencySchema: Schema.Codec<StdBriefUrgency> = Schema.Liter
   "low",
   "normal",
   "blocking",
-]);
+]).pipe(
+  Schema.annotate({
+    description: "How urgently the reader must respond",
+    telarAudience: "person",
+    examples: ["normal", "blocking"],
+  }),
+);
 
 export const BriefSchema: Schema.Decoder<StdBrief> = Schema.Struct({
   headline: briefText(80, "What happened, in one line"),
   context: briefText(600, "Why it matters, with no id outside evidence"),
   ask: briefText(140, "What is needed from the reader"),
-  options: Schema.NonEmptyArray(StdBriefOptionSchema),
-  recommendation: StdBriefRecommendationSchema,
-  evidence: Schema.Array(StdTypedRefSchema),
+  options: Schema.NonEmptyArray(StdBriefOptionSchema).pipe(
+    Schema.annotate({
+      description: "Distinct choices with their consequences",
+      telarAudience: "person",
+    }),
+  ),
+  recommendation: StdBriefRecommendationSchema.pipe(
+    Schema.annotate({
+      description: "Recommended option id and why it wins",
+      telarAudience: "person",
+    }),
+  ),
+  evidence: Schema.Array(StdTypedRefSchema).pipe(
+    Schema.annotate({
+      description: "Typed references backing this Brief",
+      telarAudience: "person",
+    }),
+  ),
   urgency: StdBriefUrgencySchema,
-}).pipe(Schema.annotate({ telarValidator: BRIEF_VALIDATOR_ID }));
+}).pipe(
+  Schema.annotate({
+    telarValidator: BRIEF_VALIDATOR_ID,
+    description: "Structured Brief for a person",
+  }),
+);
 
 export const StdBriefSchema: Schema.Decoder<StdBrief> = BriefSchema;
 

@@ -312,6 +312,95 @@ describe("module seams", () => {
     expect(dynamicImport.exitCode).not.toBe(0);
     expect(dynamicImport.output).toContain("module-seams");
   });
+
+  it("enforces module dependency DAG config <- messages <- protocols <- scenarios", async () => {
+    const dagFiles = {
+      ...baseFiles,
+      "modules/messages/index.ts": 'export { secret } from "../config/index.ts";\n',
+      "modules/protocols/index.ts": 'export { secret } from "../messages/index.ts";\n',
+      "modules/scenarios/index.ts": 'export { secret } from "../protocols/index.ts";\n',
+    };
+    const [allowed, cfgToMsg, cfgToProto, msgToProto, protoToScen] = await Promise.all([
+      lintSandbox(dagFiles),
+      lintSandbox({
+        ...dagFiles,
+        "modules/config/lib/bad.ts":
+          'import { secret } from "../../messages/index.ts";\nexport const x: number = secret;\n',
+      }),
+      lintSandbox({
+        ...dagFiles,
+        "modules/config/lib/bad.ts":
+          'import { secret } from "../../protocols/index.ts";\nexport const x: number = secret;\n',
+      }),
+      lintSandbox({
+        ...dagFiles,
+        "modules/messages/lib/bad.ts":
+          'import { secret } from "../../protocols/index.ts";\nexport const x: number = secret;\n',
+      }),
+      lintSandbox({
+        ...dagFiles,
+        "modules/protocols/lib/bad.ts":
+          'import { secret } from "../../scenarios/index.ts";\nexport const x: number = secret;\n',
+      }),
+    ]);
+
+    expect(allowed.exitCode, allowed.output).toBe(0);
+    for (const bad of [cfgToMsg, cfgToProto, msgToProto, protoToScen]) {
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.output).toContain("no-reverse-dependency");
+    }
+  });
+
+  it("catches inline TS import(), import type, and import { type X } across DAG and deep-import rules (F9)", async () => {
+    const dagFiles = {
+      ...baseFiles,
+      "modules/config/lib/internal.ts": "export type Secret = number;\nexport const secret = 1;\n",
+      "modules/config/index.ts": 'export { secret, type Secret } from "./lib/internal.ts";\n',
+      "modules/scenarios/index.ts": "export type ScenarioId = string;\n",
+    };
+    const [revInline, revImportType, revInlineType, deepInline, deepImportType, deepInlineType] =
+      await Promise.all([
+        lintSandbox({
+          ...dagFiles,
+          "modules/config/probe.ts":
+            'export type Probe = import("../scenarios/index.ts").ScenarioId;\n',
+        }),
+        lintSandbox({
+          ...dagFiles,
+          "modules/config/probe.ts":
+            'import type { ScenarioId } from "../scenarios/index.ts";\nexport type Probe = ScenarioId;\n',
+        }),
+        lintSandbox({
+          ...dagFiles,
+          "modules/config/probe.ts":
+            'import { type ScenarioId } from "../scenarios/index.ts";\nexport type Probe = ScenarioId;\n',
+        }),
+        lintSandbox({
+          ...dagFiles,
+          "modules/protocols/lib/probe.ts":
+            'export type Probe = import("../../config/lib/internal.ts").Secret;\n',
+        }),
+        lintSandbox({
+          ...dagFiles,
+          "modules/protocols/lib/probe.ts":
+            'import type { Secret } from "../../config/lib/internal.ts";\nexport type Probe = Secret;\n',
+        }),
+        lintSandbox({
+          ...dagFiles,
+          "modules/protocols/lib/probe.ts":
+            'import { type Secret } from "../../config/lib/internal.ts";\nexport type Probe = Secret;\n',
+        }),
+      ]);
+
+    for (const bad of [revInline, revImportType, revInlineType]) {
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.output).toContain("no-reverse-dependency");
+    }
+    for (const bad of [deepInline, deepImportType, deepInlineType]) {
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.output).toContain("no-deep-import");
+    }
+  });
 });
 
 describe("tsrs strict typechecking", () => {

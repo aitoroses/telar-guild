@@ -1,4 +1,4 @@
-check: fmt-check lint typecheck test hygiene
+check: fmt-check lint typecheck test scenarios stories hygiene
 
 fmt:
     pnpm exec oxfmt .
@@ -17,6 +17,12 @@ typecheck-fallback:
 
 test:
     pnpm exec vitest run
+
+scenarios:
+    node scripts/run-scenarios.ts --report .telar/run-report.json
+
+stories:
+    node scripts/check-stories.ts
 
 watch:
     pnpm exec vitest --watch

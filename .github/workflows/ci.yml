@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        recipe: [fmt-check, lint, typecheck, test, hygiene]
+        recipe: [fmt-check, lint, typecheck, test, scenarios, hygiene]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,13 +37,13 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - if: matrix.recipe != 'hygiene'
         run: pnpm install --frozen-lockfile
-      - if: matrix.recipe == 'test'
+      - if: matrix.recipe == 'test' || matrix.recipe == 'scenarios'
         id: telar-pin
         shell: bash
         run: |
           commit="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("telar-pin.json", "utf8")); console.log(p.commit);')"
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
-      - if: matrix.recipe == 'test'
+      - if: matrix.recipe == 'test' || matrix.recipe == 'scenarios'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: aitoroses/telar
@@ -51,11 +51,14 @@ jobs:
           ssh-key: ${{ secrets.TELAR_DEPLOY_KEY }}
           path: .telar/src
           persist-credentials: false
-      - if: matrix.recipe == 'test'
+      - if: matrix.recipe == 'test' || matrix.recipe == 'scenarios'
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: "1.100.0"
-      - if: matrix.recipe == 'test'
+      - if: matrix.recipe == 'test' || matrix.recipe == 'scenarios'
         name: Build pinned telar binary
         run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; resolvePinnedTelarBin();'
-      - run: just ${{ matrix.recipe }}
+      - if: matrix.recipe != 'scenarios'
+        run: just ${{ matrix.recipe }}
+      - if: matrix.recipe == 'scenarios'
+        run: just scenarios && just stories

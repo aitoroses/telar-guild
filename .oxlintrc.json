@@ -30,7 +30,8 @@
     "typescript/no-unsafe-member-access": "error",
     "typescript/no-unsafe-return": "error",
     "typescript/no-unsafe-type-assertion": "error",
-    "module-seams/no-deep-import": "error"
+    "module-seams/no-deep-import": "error",
+    "module-seams/no-reverse-dependency": "error"
   },
   "ignorePatterns": ["node_modules", "dist", "coverage"],
   "overrides": [

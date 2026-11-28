@@ -77,13 +77,25 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
       ),
     ).toBe(true);
-    const generatedConfig = GENERATED_SCENARIO_PACKS.filter((p) => p.partition === "config")
-      .map((p) => p.build().length)
-      .reduce((sum, n) => sum + n, 0);
-    expect(runCalls.filter((c) => c.includes("--plugin")).length).toBe(6 + generatedConfig);
-    expect(res.coverage.summary).toContain("Story coverage: 17/64");
+    const generatedConfig = GENERATED_SCENARIO_PACKS.flatMap((p) =>
+      p.build().filter((item) => (item.partition ?? p.partition) === "config"),
+    ).length;
+    const pluginRuns = runCalls.filter((c) => c.includes("--plugin"));
+    expect(pluginRuns.length).toBe(6 + generatedConfig);
+    const story39Run = pluginRuns.find((c) =>
+      c.at(-1)?.endsWith("14-story-39-send-hook-withholds.scenario.json"),
+    );
+    expect(story39Run?.includes("--config")).toBe(true);
+    const invalidCfgRun = pluginRuns.find((c) =>
+      c.at(-1)?.endsWith("05-invalid-multi-error.scenario.json"),
+    );
+    expect(invalidCfgRun?.includes("--config")).toBe(false);
+    expect(res.coverage.summary).toContain("Story coverage: 20/64");
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
+    expect(res.coverage.covered).toContain(storyId("story-39"));
+    expect(res.coverage.covered).toContain(storyId("story-40"));
+    expect(res.coverage.covered).toContain(storyId("story-41"));
   });
 
   it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {

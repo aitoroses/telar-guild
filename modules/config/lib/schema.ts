@@ -1,3 +1,4 @@
+import type * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { GuildRoleSchema, type GuildRole } from "../../primitives/index.ts";
@@ -32,6 +33,67 @@ export const SecretRef: BId<"SecretRef"> = Schema.String.pipe(
 );
 export type SecretRef = typeof SecretRef.Type;
 
+const isSafeRepoRelativePath = (value: string): boolean => {
+  if (
+    value.length === 0 ||
+    value.trim() !== value ||
+    value.startsWith("/") ||
+    value.includes("\\") ||
+    value.includes("\0")
+  ) {
+    return false;
+  }
+  const segments = value.split("/");
+  return segments.every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+};
+
+export const RepoRelativePath: BId<"RepoRelativePath"> = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter<string>(
+      (v) =>
+        isSafeRepoRelativePath(v)
+          ? undefined
+          : "must be a clean repo-relative path without leading '/', '.', '..', or backslashes",
+      { identifier: "RepoRelativePath" },
+    ),
+  ),
+  Schema.brand("RepoRelativePath"),
+);
+export type RepoRelativePath = typeof RepoRelativePath.Type;
+
+export interface SendHookRef {
+  readonly module: RepoRelativePath;
+  readonly export: string;
+}
+export const SendHookRefSchema: Schema.Decoder<SendHookRef> = Schema.Struct({
+  module: RepoRelativePath,
+  export: NE,
+});
+
+export type SendHookSubject =
+  | { readonly _tag: "Message"; readonly messageKind: string }
+  | { readonly _tag: "Draft"; readonly shape: string };
+export type SendHookInput = {
+  readonly subject: SendHookSubject;
+  readonly case: {
+    readonly id: string;
+    readonly protocol: string;
+    readonly project?: string;
+    readonly scope?: string;
+  };
+  readonly toRole: GuildRole;
+  readonly seat: {
+    readonly id: string;
+    readonly role: GuildRole;
+    readonly labels: Readonly<Record<string, string>>;
+  };
+  readonly rendered: string;
+};
+export type SendVerdict =
+  | { readonly _tag: "Allow" }
+  | { readonly _tag: "Deny"; readonly reason: string };
+export type SendHook = (input: SendHookInput) => Effect.Effect<SendVerdict>;
+
 export const PositiveInt: typeof Schema.Int = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThanOrEqualTo(1)),
   Schema.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
@@ -55,6 +117,7 @@ export const kindId: (v: string) => KindId = dec(KindId);
 export const providerId: (v: string) => ProviderId = dec(ProviderId);
 export const accountId: (v: string) => AccountId = dec(AccountId);
 export const secretRef: (v: string) => SecretRef = dec(SecretRef);
+export const repoRelativePath: (v: string) => RepoRelativePath = dec(RepoRelativePath);
 export const measureId: (v: string) => MeasureId = dec(MeasureId);
 
 export type MeasureProducer = "build" | "lint" | "typecheck" | "test" | "check";
@@ -326,6 +389,7 @@ export const GuildConfigFormatSchema: Schema.Decoder<"telar-guild.config/1"> =
 export interface GuildConfigInput {
   readonly format: "telar-guild.config/1";
   readonly defaults?: ScopedSettings;
+  readonly sendHook?: SendHookRef;
   readonly seating: SeatingConfig;
   readonly accounts: readonly AccountConfig[];
   readonly areas: readonly AreaConfig[];
@@ -334,6 +398,7 @@ export interface GuildConfigInput {
 export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.Struct({
   format: GuildConfigFormatSchema,
   defaults: opt(ScopedSettingsSchema),
+  sendHook: opt(SendHookRefSchema),
   seating: SeatingConfigSchema,
   accounts: Schema.Array(AccountConfigSchema),
   areas: Schema.Array(AreaConfigSchema),

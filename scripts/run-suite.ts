@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import { admitGuildConfig } from "../modules/config/index.ts";
 import { withTrail } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
@@ -48,10 +50,12 @@ function materializeScenarios(runDir: string): {
   const fileNames = new Set<string>();
   const files: Record<Partition, string[]> = { core: [], config: [] };
   for (const pack of GENERATED_SCENARIO_PACKS) {
-    const dir = path.join(runDir, pack.partition);
-    mkdirSync(dir, { recursive: true });
     for (const item of pack.build()) {
-      if (fileNames.has(item.fileName)) {
+      const partition = item.partition ?? pack.partition;
+      const dir = path.join(runDir, partition);
+      mkdirSync(dir, { recursive: true });
+      const fileKey = `${partition}/${item.fileName}`;
+      if (fileNames.has(fileKey)) {
         throw new Error(
           `Generated scenario pack ${pack.name} duplicates fileName ${item.fileName}`,
         );
@@ -63,12 +67,12 @@ function materializeScenarios(runDir: string): {
       }
       const outPath = path.join(dir, item.fileName);
       writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
-      fileNames.add(item.fileName);
+      fileNames.add(fileKey);
       ids.set(item.scenario.id, item.fileName);
       if (item.queryProofs !== undefined) {
         queryProofs.set(item.scenario.id, item.queryProofs);
       }
-      files[pack.partition].push(outPath);
+      files[partition].push(outPath);
     }
   }
   return { files, ids, queryProofs };
@@ -116,8 +120,17 @@ function runPartition(
 ): { readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] } {
   const headers = files.map((file) => {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const rawConfig =
+      Predicate.isObject(parsed) && !Array.isArray(parsed) ? parsed["config"] : undefined;
+    const admittedConfig =
+      partition === "config" &&
+      rawConfig !== undefined &&
+      Result.isSuccess(admitGuildConfig(rawConfig))
+        ? rawConfig
+        : undefined;
     return {
       file,
+      admittedConfig,
       header: parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" }),
     };
   });
@@ -125,7 +138,7 @@ function runPartition(
   if (checked.exitCode !== 0) process.stderr.write(checked.stderr);
   const trailDir = mkdtempSync(path.join(tmpdir(), `telar-trail-${partition}-`));
   try {
-    const records: ScenarioRunRecord[] = headers.map(({ file, header }, index) => {
+    const records: ScenarioRunRecord[] = headers.map(({ file, admittedConfig, header }, index) => {
       seenScenarioIds.add(header.id);
       if (checked.exitCode !== 0) {
         const checkOne = exec(bin, ["check", "scenario", file], { cwd: repoRoot });
@@ -134,7 +147,13 @@ function runPartition(
         }
       }
       const trailPath = path.join(trailDir, `${index}.sqlite`);
-      const res = exec(bin, ["scenario", "run", "--trail", trailPath, ...pluginArgs, file], {
+      let runPluginArgs = pluginArgs;
+      if (admittedConfig !== undefined && pluginArgs.length > 0) {
+        const cfgPath = path.join(trailDir, `${index}.config.json`);
+        writeFileSync(cfgPath, `${JSON.stringify(admittedConfig)}\n`);
+        runPluginArgs = [...pluginArgs.slice(0, -1), "--arg", "--config", "--arg", cfgPath, "--"];
+      }
+      const res = exec(bin, ["scenario", "run", "--trail", trailPath, ...runPluginArgs, file], {
         cwd: repoRoot,
       });
       process.stdout.write(res.stdout);

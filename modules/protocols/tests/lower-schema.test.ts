@@ -43,10 +43,28 @@ describe("lowerEffectSchema", () => {
     const spendLowered = p.lowerEffectSchema(m.ApproveSpendOpSchema, { refs });
     expect(spendLowered).toEqual({
       kind: "struct",
+      description: "Reserved money spend authorization",
+      audience: "agent",
       fields: {
         _tag: { schema: { kind: "literal", value: "ApproveSpend" } },
-        budgetRef: { schema: { kind: "string", nonEmpty: true } },
-        maxUsd: { schema: { kind: "number", exclusiveMin: 0 } },
+        budgetRef: {
+          schema: {
+            kind: "string",
+            nonEmpty: true,
+            description: "Budget reference to charge",
+            examples: ["infra-q4"],
+            audience: "agent",
+          },
+        },
+        maxUsd: {
+          schema: {
+            kind: "number",
+            exclusiveMin: 0,
+            description: "Maximum spend authorized in USD",
+            examples: [500],
+            audience: "agent",
+          },
+        },
       },
     });
 
@@ -65,9 +83,27 @@ describe("lowerEffectSchema", () => {
       ]);
       expect(pendingLowered.variants["ApproveSpend"]).toEqual({
         kind: "struct",
+        description: "Reserved money spend authorization",
+        audience: "agent",
         fields: {
-          budgetRef: { schema: { kind: "string", nonEmpty: true } },
-          maxUsd: { schema: { kind: "number", exclusiveMin: 0 } },
+          budgetRef: {
+            schema: {
+              kind: "string",
+              nonEmpty: true,
+              description: "Budget reference to charge",
+              examples: ["infra-q4"],
+              audience: "agent",
+            },
+          },
+          maxUsd: {
+            schema: {
+              kind: "number",
+              exclusiveMin: 0,
+              description: "Maximum spend authorized in USD",
+              examples: [500],
+              audience: "agent",
+            },
+          },
         },
       });
     }

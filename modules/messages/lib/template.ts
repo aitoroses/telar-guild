@@ -2,11 +2,10 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { NoAckSchema, type NoAck } from "./brief.ts";
+import { CanonicalJsonError, canonicalJcs } from "./jcs.ts";
 
 const MESSAGE_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const LOGIC_PREFIXES = new Set(["#", "/", "^", "!", ">", "&"]);
-const ESC_CHARS = '"\\\b\f\n\r\t';
-const ESC_REPL = ['\\"', "\\\\", "\\b", "\\f", "\\n", "\\r", "\\t"];
 
 export class TemplateError extends Error {
   override readonly name: string = "TemplateError";
@@ -27,59 +26,6 @@ export interface MessageKindDef<Payload> {
   readonly payloadSchema: Schema.Codec<Payload>;
   readonly template: ParsedMessageTemplate<Payload>;
   readonly ack: NoAck;
-}
-
-function jcsString(v: string): string {
-  let out = '"';
-  for (let i = 0; i < v.length; i += 1) {
-    const c = v.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff) {
-      const next = i + 1 < v.length ? v.charCodeAt(i + 1) : -1;
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += v.slice(i, i + 2);
-        i += 1;
-        continue;
-      }
-      throw new TemplateError(`Lone high surrogate at ${i}`);
-    }
-    if (c >= 0xdc00 && c <= 0xdfff) throw new TemplateError(`Lone low surrogate at ${i}`);
-    const ch = v[i] ?? "";
-    const ei = ESC_CHARS.indexOf(ch);
-    out +=
-      ei >= 0 ? (ESC_REPL[ei] ?? ch) : c < 0x20 ? `\\u00${c.toString(16).padStart(2, "0")}` : ch;
-  }
-  return `${out}"`;
-}
-
-function jcsValue(v: unknown, seen: Set<object>): string {
-  if (v === null) return "null";
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "number") {
-    if (!Number.isFinite(v)) throw new TemplateError(`Non-finite number in payload: ${String(v)}`);
-    return Object.is(v, -0) || v === 0 ? "0" : String(v);
-  }
-  if (typeof v === "string") return jcsString(v);
-  if (typeof v !== "object") throw new TemplateError(`Unsupported payload value: ${typeof v}`);
-  if (seen.has(v)) throw new TemplateError("Circular payload value");
-  seen.add(v);
-  try {
-    if (Array.isArray(v)) {
-      const items: string[] = [];
-      for (let i = 0; i < v.length; i += 1) {
-        if (!Object.hasOwn(v, i) || v[i] === undefined) {
-          throw new TemplateError(`Sparse array at ${i}`);
-        }
-        items.push(jcsValue(v[i], seen));
-      }
-      return `[${items.join(",")}]`;
-    }
-    const entries = Object.entries(v)
-      .filter(([, val]) => val !== undefined)
-      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, val]) => `${jcsString(k)}:${jcsValue(val, seen)}`).join(",")}}`;
-  } finally {
-    seen.delete(v);
-  }
 }
 
 function extractStructFields(schema: Schema.Top): ReadonlySet<string> {
@@ -117,7 +63,14 @@ function pushLiteral(text: string, parts: TemplatePart[]): void {
 function renderFieldValue(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "true" : "false";
-  return jcsValue(value, new Set());
+  try {
+    return canonicalJcs(value);
+  } catch (err: unknown) {
+    if (err instanceof CanonicalJsonError) {
+      throw new TemplateError(err.message);
+    }
+    throw err;
+  }
 }
 
 export function parseLogicLessTemplate<Payload>(

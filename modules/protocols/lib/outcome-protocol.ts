@@ -418,8 +418,11 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       B.authNeed(guildClassName("merge")),
     ]),
     escalateFrom("merging"),
-    stp("seen-by-check", "released", "seen", [
+    stp("await-seen-check", "released", "seen-checking", [
       compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("check")),
+    ]),
+    escalateFrom("seen-checking"),
+    stp("seen-by-check", "seen-checking", "seen", [
       B.checkNeed(B.checkId("production.seen"), {
         project: B.fieldArg("project"),
         head: B.fieldArg("head"),
@@ -551,6 +554,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     "reading",
     "merging",
     "released",
+    "seen-checking",
     "seen-judging",
     "seen-waiting",
     "seen",

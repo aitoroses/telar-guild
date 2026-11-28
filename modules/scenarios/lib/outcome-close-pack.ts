@@ -31,6 +31,7 @@ const prodSeen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
 const refusedAt = (path: string, code: string) =>
   ({ ok: false, code: "INVALID_ANSWER_SHAPE", fields: [{ path, code }] }) as const;
+const leadOwes = (...variants: string[]) => ({ shape: "outcome-lead-answer", variants });
 const noRegression = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "health.no-regression", args: { repo, head }, ok }) as const;
 
@@ -91,6 +92,7 @@ function openSecondToReleased(
   b: StoryScenarioBuilder<ReadingCases, OutcomeSeats>,
   project: string,
   head: string,
+  afterMerge: "released" | "seen-checking",
 ) {
   const repo = `${project}-svc`;
   return b
@@ -136,7 +138,7 @@ function openSecondToReleased(
     .worldEvent(ciGreen(repo, head))
     .answer(
       { case: "$o2", seat: "$lead2", payload: { _tag: "Merge" } },
-      { expect: { states: { $o2: "released" } } },
+      { expect: { states: { $o2: afterMerge } } },
     );
 }
 
@@ -164,7 +166,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .worldEvent(ciGreen("alpha-svc", "head-12"))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { expect: { states: { $o1: "released" } } },
+      { expect: { states: { $o1: "seen-checking" } } },
     )
     .worldEvent(prodSeen("alpha", "head-12"), {
       states: { $o1: "closing" },
@@ -186,27 +188,37 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const readings = ["$r_arch", "$r_ver", "$r_rev"] as const;
+  const blindView = (own: (typeof readings)[number]) => ({
+    visibleCases: [own, "$o1" as const],
+    hiddenCases: [...readings.filter((r) => r !== own), "$proof" as const],
+  });
   const story14 = driveToReading({
     id: "guild/story-14-blind-readings",
-    title: "Story 14: verifier and reviewer see only their own reading and parent outcome",
+    title: "Story 14: each case-bound reader sees only its own reading and parent outcome",
     stories: ["story-14"],
     config: cfg,
     project: "beta",
     designReview: false,
   })
     .bindSeat(
+      "$arch_r",
+      { binding: "case", role: "architect", case: "$r_arch" },
+      { views: { $arch_r: blindView("$r_arch") } },
+    )
+    .bindSeat(
       "$ver_r",
       { binding: "case", role: "verifier", case: "$r_ver" },
-      {
-        views: { $ver_r: { visibleCases: ["$r_ver", "$o1"], hiddenCases: ["$r_arch", "$r_rev"] } },
-      },
+      { views: { $ver_r: blindView("$r_ver") } },
     )
     .bindSeat(
       "$rev_r",
       { binding: "case", role: "reviewer", case: "$r_rev" },
-      {
-        views: { $rev_r: { visibleCases: ["$r_rev", "$o1"], hiddenCases: ["$r_arch", "$r_ver"] } },
-      },
+      { views: { $rev_r: blindView("$r_rev") } },
+    )
+    .answer(
+      { case: "$r_arch", seat: "$arch_r", payload: readyShape },
+      { expect: { states: { $r_arch: "ready" } } },
     )
     .answer(
       { case: "$r_rev", seat: "$rev_r", payload: { _tag: "Ready", findings: [] } },
@@ -321,7 +333,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "seen-checking" },
           trail: {
             contains: [
               { kind: "authorization-recorded", case: "$o1", class: "merge", by_role: "lead" },
@@ -355,7 +367,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .worldEvent(ciGreen("beta-svc", "head-a"))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { expect: { states: { $o1: "released" } } },
+      { expect: { states: { $o1: "seen-checking" } } },
     )
     .build();
 
@@ -373,7 +385,12 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       .worldEvent(ciGreen("beta-svc", "head-18c"))
       .answer(
         { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-        { expect: { states: { $o1: "released" } } },
+        {
+          expect: {
+            states: { $o1: "seen-checking" },
+            debts: { $o1: { lead: leadOwes("LeadEscalation") } },
+          },
+        },
       )
       .answer(
         {
@@ -382,7 +399,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
           payload: { _tag: "EndAtReleased", reason: "Skip seen check" },
         },
         {
-          expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o1: "released" } },
+          expect: {
+            result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
+            states: { $o1: "seen-checking" },
+          },
         },
       )
       .worldEvent(prodSeen("beta", "head-18c"), {
@@ -391,6 +411,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       }),
     "unready",
     "head-u1",
+    "released",
   )
     .answer(
       {
@@ -562,6 +583,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       ),
     "override-ok",
     "head-19b",
+    "seen-checking",
   )
     .worldEvent(prodSeen("override-ok", "head-19b"))
     .worldEvent(noRegression("override-ok-svc", "head-19b", false))

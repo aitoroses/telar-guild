@@ -154,22 +154,22 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
 
     const baseProj = testConfigInput().projects[0];
     if (baseProj === undefined) throw new Error("missing base project");
-    const noOutcomeProto = admitGuildConfig(
-      testConfigInput({
-        projects: [{ ...baseProj, protocols: ["conversation"] }],
-      }),
-    );
-    expect(Result.isFailure(noOutcomeProto)).toBe(true);
-    if (Result.isFailure(noOutcomeProto)) {
-      expect(noOutcomeProto.failure).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            stage: "semantic",
-            code: "MissingOutcomeProtocol",
-            path: ["projects", 0, "protocols"],
-          }),
-        ]),
+    for (const protocols of [["conversation"], ["health"]] as const) {
+      const noOutcomeProto = admitGuildConfig(
+        testConfigInput({ projects: [{ ...baseProj, protocols }] }),
       );
+      expect(Result.isFailure(noOutcomeProto), protocols[0]).toBe(true);
+      if (Result.isFailure(noOutcomeProto)) {
+        expect(noOutcomeProto.failure).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              stage: "semantic",
+              code: "MissingOutcomeProtocol",
+              path: ["projects", 0, "protocols"],
+            }),
+          ]),
+        );
+      }
     }
   });
 

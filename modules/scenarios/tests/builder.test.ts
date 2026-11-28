@@ -10,8 +10,8 @@ import {
   type ScenarioV1,
 } from "../index.ts";
 
-describe("ScenarioId, StoryId, NonNegativeInt, and public surface", () => {
-  it("accepts valid values, rejects malformed inputs, and hides internal constants", () => {
+describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
+  it("accepts valid IDs, rejects malformed values, and hides internals", () => {
     expect([
       scenarioId("t3/check-gated_release.v1"),
       storyId("story-1"),
@@ -22,15 +22,13 @@ describe("ScenarioId, StoryId, NonNegativeInt, and public surface", () => {
     for (const bad of ["BadId", ""]) expect(() => scenarioId(bad)).toThrow();
     for (const bad of ["story-0", "story-65", "story-999", "story-abc"])
       expect(() => storyId(bad)).toThrow();
-    for (const bad of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN])
+    for (const bad of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN])
       expect(() => nonNegativeInt(bad)).toThrow();
     expect(
       ["SCENARIO_ID_PATTERN", "STORY_ID_PATTERN", "EMPTY_BINDINGS"].some((k) => k in scenarios),
     ).toBe(false);
   });
-});
 
-describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story boundary", () => {
   it("emits decl aliases without $ and ref aliases with $ across every step kind", () => {
     const built: ScenarioV1 = storyScenario({
       id: scenarioId("t3/full-builder-wire"),
@@ -75,31 +73,49 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
       .extension({ kind: "guild.config-check", rawConfig: {} })
       .cancel({ case: "$c1", reason: "done" }, { phases: { $c1: "cancelled" } })
       .build();
-
     expect([built.format, "replay" in built, built.config, built.stories]).toEqual([
       "telar.scenario/1",
       false,
       { team: "demo" },
       ["story-1"],
     ]);
-    expect(built.steps[0]?.input).toMatchObject({ kind: "open", as: "c1" });
-    expect(built.steps[0]?.expect).toEqual({ states: { $c1: "open" } });
-    expect(built.steps[1]?.input).toMatchObject({ kind: "bind-seat", case: "$c1", as: "s1" });
-    expect(built.steps[5]?.bind).toEqual({
-      o1: { kind: "case", protocol: "outcome", parent: "$c1" },
-      lead: { kind: "seat", role: "lead", case: "$c1" },
-    });
+    expect([
+      built.steps[0]?.input,
+      built.steps[0]?.expect,
+      built.steps[1]?.input,
+      built.steps[5]?.bind,
+    ]).toMatchObject([
+      { kind: "open", as: "c1" },
+      { states: { $c1: "open" } },
+      { kind: "bind-seat", case: "$c1", as: "s1" },
+      {
+        o1: { kind: "case", protocol: "outcome", parent: "$c1" },
+        lead: { kind: "seat", role: "lead", case: "$c1" },
+      },
+    ]);
   });
 
-  it("refuses zero-step build(), invalid clocks, duplicate/bare aliases, and unconfigured story scenarios at runtime", () => {
+  it("refuses zero-step build, invalid clocks, widened embedded refs (F4/F5), duplicate aliases, and bad origins", () => {
     const empty = scenario({ id: scenarioId("t3/empty"), title: "empty", spec: "./spec.json" });
     expect(() => empty.build()).toThrow("at least one step");
     const withCase = empty.open("$case", { protocol: "release" });
-    const bothClock = { at: "2026-01-01T00:00:00Z", advanceMs: nonNegativeInt(0) };
+    const z = nonNegativeInt(0);
     // @ts-expect-error negative advanceMs is not a NonNegativeInt
     expect(() => withCase.clock({ advanceMs: -1 })).toThrow();
     // @ts-expect-error ClockInput variants are mutually exclusive
-    expect(() => withCase.clock(bothClock)).toThrow();
+    expect(() => withCase.clock({ at: "2026-01-01T00:00:00Z", advanceMs: z })).toThrow();
+    expect(() => withCase.clock({ at: "xxxxxxxxxxxxxxxxxxxx" })).toThrow(/steps\[1\]\.input\.at/);
+    expect(() => withCase.world({ clockStart: "xxxxxxxxxxxxxxxxxxxx" }).build()).toThrow(
+      /world\.clockStart/,
+    );
+    const ghost: string = "$ghost";
+    expect(() =>
+      withCase.clock({ advanceMs: z }, { data: { $case: { version: ghost } } }).build(),
+    ).toThrow(/steps\[1\]\.expect\.data\.\$case\.version/);
+    const badAw = { awaitedChecks: [{ check: "release.ci-green", args: { version: ghost } }] };
+    expect(() => withCase.clock({ advanceMs: z }, { world: badAw }).build()).toThrow(
+      /steps\[1\]\.expect\.world\.awaitedChecks\[0\]\.args\.version/,
+    );
     // @ts-expect-error bare alias without $ is forbidden
     expect(() => withCase.open("case", { protocol: "release" })).toThrow();
     // @ts-expect-error duplicate alias $case is forbidden
@@ -114,33 +130,19 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
       config: { team: "d" },
       spec: "./s.json",
     } as const;
-    for (const badCall of [
-      // @ts-expect-error engine-fixture scenario() forbids stories; use storyScenario() with config
-      () => scenario({ id, title: "b", spec: "./s.json", stories }),
-      () =>
-        storyScenario({
-          id,
-          title: "b",
-          stories: [storyId("story-1")],
-          origin: { kind: "plugin-config", config: "", spec: "./s.json" },
-        }),
+    // @ts-expect-error engine-fixture scenario() forbids stories
+    expect(() => scenario({ id, title: "b", spec: "./s.json", stories })).toThrow();
+    const badCfg = { kind: "plugin-config", config: "", spec: "./s.json" } as const;
+    expect(() => storyScenario({ id, title: "b", stories, origin: badCfg })).toThrow();
+    const noStories = () =>
       // @ts-expect-error storyScenario requires at least one story
-      () => storyScenario({ id, title: "b", stories: emptyStories, origin: pluginOrigin }),
-      () =>
-        storyScenario({
-          id,
-          title: "b",
-          stories: [storyId("story-1")],
-          origin: { kind: "compiled-from-config", configId: "", spec: "./s.json" },
-        }),
-    ]) {
-      expect(badCall).toThrow();
-    }
+      storyScenario({ id, title: "b", stories: emptyStories, origin: pluginOrigin });
+    expect(noStories).toThrow();
+    const badId = { kind: "compiled-from-config", configId: "", spec: "./s.json" } as const;
+    expect(() => storyScenario({ id, title: "b", stories, origin: badId })).toThrow();
   });
-});
 
-describe("ScenarioBuilder compile-time alias, F2 binding, and F5 expectation guards", () => {
-  it("forbids unbound/widened aliases, non-fresh extra expect keys, unbound trail refs, and F2 widenings", () => {
+  it("forbids unbound/widened aliases, non-fresh extra expect keys, unbound trail refs, and F2 widenings at compile time", () => {
     const base = scenario({
       id: scenarioId("t3/type-guards"),
       title: "guards",
@@ -183,7 +185,6 @@ describe("ScenarioBuilder compile-time alias, F2 binding, and F5 expectation gua
     base.open(openPatternAlias, { protocol: "conversation" });
     // @ts-expect-error plain string alias rejected in bindSeat
     base.bindSeat(widenedAlias, { binding: "all", role: "user" });
-
     // @ts-expect-error widened string map is forbidden in answer bind
     const afterWidened = base.answer(answerInput, { bind: widenedBindMap });
     // @ts-expect-error widened map must never bind arbitrary aliases

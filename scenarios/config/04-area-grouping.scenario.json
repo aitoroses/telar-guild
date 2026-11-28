@@ -13,8 +13,8 @@
       { "id": "acct-a", "provider": "provider-a", "secretRef": "env:KEY_A", "cap": 0.9 }
     ],
     "areas": [
-      { "id": "alpha", "folder": "areas/alpha", "overrides": { "maxReopenRounds": 3 } },
-      { "id": "beta", "folder": "areas/beta", "overrides": { "maxReopenRounds": 4 } }
+      { "id": "alpha", "folder": "areas/alpha", "overrides": { "maxReopenRounds": 1 } },
+      { "id": "beta", "folder": "areas/beta", "overrides": { "maxReopenRounds": 2 } }
     ],
     "projects": [
       {
@@ -59,7 +59,7 @@
         "extensions": {
           "guild.config-errors": [],
           "guild.resolved-repo": {
-            "settings": { "maxReopenRounds": { "value": 3, "origin": "area" } }
+            "settings": { "maxReopenRounds": { "value": 1, "origin": "area" } }
           }
         }
       }
@@ -73,7 +73,7 @@
         "extensions": {
           "guild.config-errors": [],
           "guild.resolved-repo": {
-            "settings": { "maxReopenRounds": { "value": 4, "origin": "area" } }
+            "settings": { "maxReopenRounds": { "value": 2, "origin": "area" } }
           }
         }
       }

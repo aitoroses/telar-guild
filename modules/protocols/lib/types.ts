@@ -235,8 +235,14 @@ export type StepDecl = {
   readonly bound?: StepBoundDecl;
   readonly optional?: boolean;
 };
+export type FieldByFieldDecl = { readonly field: string; readonly values: Rec<JsonValue> };
 export type EngineManagedFieldPolicy =
   | { readonly default?: JsonValue; readonly allowFromParentEffect?: boolean }
+  | {
+      readonly byField: FieldByFieldDecl;
+      readonly default: JsonValue;
+      readonly allowFromParentEffect?: false;
+    }
   | { readonly digestOf: string; readonly allowFromParentEffect?: boolean }
   | { readonly fromPredecessor: string; readonly allowFromParentEffect?: false };
 export type ProtocolDecl = {

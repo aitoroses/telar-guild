@@ -20,7 +20,7 @@
     ],
     "areas": [
       { "id": "core", "folder": "areas/core" },
-      { "id": "platform", "folder": "areas/platform", "overrides": { "maxReopenRounds": 3 } }
+      { "id": "platform", "folder": "areas/platform", "overrides": { "maxReopenRounds": 1 } }
     ],
     "projects": [
       {

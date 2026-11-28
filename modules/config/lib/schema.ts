@@ -99,6 +99,11 @@ export const PositiveInt: typeof Schema.Int = Schema.Int.pipe(
   Schema.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
 );
 export type PositiveInt = typeof PositiveInt.Type;
+export const MaxReopenRounds: typeof Schema.Int = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(1)),
+  Schema.check(Schema.isLessThanOrEqualTo(2)),
+);
+export type MaxReopenRounds = typeof MaxReopenRounds.Type;
 export const PositiveFinite: typeof Schema.Finite = Schema.Finite.pipe(
   Schema.check(Schema.isGreaterThan(0)),
 );
@@ -184,7 +189,7 @@ export interface ResolvedSettings {
 }
 export type ScopedSettings = { readonly [K in keyof ResolvedSettings]?: ResolvedSettings[K] };
 export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struct({
-  maxReopenRounds: opt(PositiveInt),
+  maxReopenRounds: opt(MaxReopenRounds),
   maxOpenProposals: opt(PositiveInt),
   maxExchangesPerConversation: opt(PositiveInt),
   allowNoRegressionOverride: opt(Schema.Boolean),
@@ -192,7 +197,7 @@ export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struc
   spendCapUsd: opt(PositiveFinite),
 });
 export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.Struct({
-  maxReopenRounds: PositiveInt,
+  maxReopenRounds: MaxReopenRounds,
   maxOpenProposals: PositiveInt,
   maxExchangesPerConversation: PositiveInt,
   allowNoRegressionOverride: Schema.Boolean,

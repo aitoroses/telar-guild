@@ -12,6 +12,7 @@ export {
   IdentifierString,
   KindId,
   LiveProductionCheckSchema,
+  MaxReopenRounds,
   MeasureDeclSchema,
   MeasureEvaluationErrorSchema,
   MeasureId,
@@ -85,4 +86,5 @@ export * from "./lib/admit.ts";
 export * from "./lib/fixtures.ts";
 export * from "./lib/resolve.ts";
 export * from "./lib/measure.ts";
+export * from "./lib/seen-path.ts";
 export * from "./lib/send-hook-wire.ts";

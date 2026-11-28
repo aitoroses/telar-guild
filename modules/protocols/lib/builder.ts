@@ -79,6 +79,10 @@ export const checkNeed = (check: T.CheckId, args: Rec<T.ArgValue>): T.NeedDecl =
   args,
 });
 export const boundRef = (ref: T.BoundName): T.BoundRef => ({ ref });
+export const boundReachedNeed = (step: T.StepName): T.NeedDecl => ({
+  kind: "bound-reached",
+  step,
+});
 export const answerNeed = (
   roles: readonly [T.RoleName, ...T.RoleName[]],
   shape: T.SchemaName,

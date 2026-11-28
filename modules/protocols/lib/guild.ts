@@ -2,7 +2,9 @@ import type * as Schema from "effect/Schema";
 import {
   isAdmittedGuildConfig,
   resolveSettings,
+  seenPath,
   type AdmittedGuildConfig,
+  type SeenPath,
 } from "../../config/index.ts";
 import * as M from "../../messages/index.ts";
 import * as B from "./builder.ts";
@@ -75,6 +77,59 @@ function compileGuildSchemas() {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
   return { refs, schemas, convFields, outcomeFields };
+}
+
+export interface OutcomeConfigProjection {
+  readonly defaultMaxReopenRounds: PositiveInt;
+  readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
+  readonly defaultRequireDesignReview: boolean;
+  readonly requireDesignReview: Readonly<Record<string, boolean>>;
+  readonly seenBy: Readonly<Record<string, SeenPath>>;
+  readonly defaultArea: string;
+  readonly areaByProject: Readonly<Record<string, string>>;
+  readonly defaultRegressionClass: "accept-regression" | "decide-as-user";
+  readonly regressionClassByProject: Readonly<
+    Record<string, "accept-regression" | "decide-as-user">
+  >;
+}
+
+export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
+  if (!isAdmittedGuildConfig(config)) {
+    throw new TypeError(
+      "projectOutcomeConfig requires an AdmittedGuildConfig from admitGuildConfig",
+    );
+  }
+  const maxReopenRounds: Record<string, PositiveInt> = {};
+  const requireDesignReview: Record<string, boolean> = {};
+  const seenBy: Record<string, SeenPath> = {};
+  const areaByProject: Record<string, string> = {};
+  const regressionClassByProject: Record<string, "accept-regression" | "decide-as-user"> = {};
+  for (const project of config.projects) {
+    const settings = resolveSettings(config, {
+      areaId: project.data.area,
+      projectId: project.data.id,
+    });
+    maxReopenRounds[project.data.id] = B.positiveInt(settings.maxReopenRounds.value);
+    requireDesignReview[project.data.id] = settings.requireDesignReview.value;
+    seenBy[project.data.id] = seenPath(project);
+    areaByProject[project.data.id] = project.data.area;
+    regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
+      ? "accept-regression"
+      : "decide-as-user";
+  }
+  return Object.freeze({
+    defaultMaxReopenRounds: B.positiveInt(config.data.defaults.maxReopenRounds),
+    maxReopenRounds: Object.freeze(maxReopenRounds),
+    defaultRequireDesignReview: config.data.defaults.requireDesignReview,
+    requireDesignReview: Object.freeze(requireDesignReview),
+    seenBy: Object.freeze(seenBy),
+    defaultArea: config.data.areas[0]?.id ?? "default",
+    areaByProject: Object.freeze(areaByProject),
+    defaultRegressionClass: config.data.defaults.allowNoRegressionOverride
+      ? "accept-regression"
+      : "decide-as-user",
+    regressionClassByProject: Object.freeze(regressionClassByProject),
+  });
 }
 
 export interface GuildInstallationOptions {

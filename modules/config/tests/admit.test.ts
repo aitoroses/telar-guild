@@ -94,7 +94,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           area: areaId("platform"),
           kinds: [],
           doneWhen: "Explicit project with zero kinds",
-          protocols: ["conversation"],
+          protocols: ["outcome-light"],
           productionReady: false,
           repos: [
             {
@@ -151,6 +151,26 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       getAdmittedRepo(admitted.success, projectId("explicit-zero-kind"), repoId("standalone"))?.data
         .measures,
     ).toEqual([]);
+
+    const baseProj = testConfigInput().projects[0];
+    if (baseProj === undefined) throw new Error("missing base project");
+    const noOutcomeProto = admitGuildConfig(
+      testConfigInput({
+        projects: [{ ...baseProj, protocols: ["conversation"] }],
+      }),
+    );
+    expect(Result.isFailure(noOutcomeProto)).toBe(true);
+    if (Result.isFailure(noOutcomeProto)) {
+      expect(noOutcomeProto.failure).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            stage: "semantic",
+            code: "MissingOutcomeProtocol",
+            path: ["projects", 0, "protocols"],
+          }),
+        ]),
+      );
+    }
   });
 
   it("rejects non-object roots and excess unknown keys at every nesting level including areas.roles", () => {

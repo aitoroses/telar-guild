@@ -193,7 +193,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                   path: "/subtraction",
                   description: "What this outcome removes or simplifies",
                   kind: "string",
-                  required: false,
+                  required: true,
                   audience: "person",
                 },
                 {
@@ -318,7 +318,12 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$c1",
         seat: "$cos",
-        payload: { _tag: "Order", project: "demo-app", title: "Missing doneWhen" },
+        payload: {
+          _tag: "Order",
+          project: "demo-app",
+          title: "Missing doneWhen",
+          subtraction: "Remove old route",
+        },
       },
       {
         expect: {
@@ -407,7 +412,12 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .open("$o1", {
       protocol: "outcome",
       scope: "beta",
-      data: { project: "beta", title: "Beta release", doneWhen: "Beta verified" },
+      data: {
+        project: "beta",
+        title: "Beta release",
+        doneWhen: "Beta verified",
+        subtraction: "Drop legacy beta handler",
+      },
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })

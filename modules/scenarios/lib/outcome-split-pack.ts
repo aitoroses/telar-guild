@@ -43,13 +43,13 @@ function startDesignSplit(
     id: scenarioId(id),
     title,
     stories: [s0, ...sRest],
-    origin: { kind: "compiled-from-config", config, installation: "next" },
+    origin: { kind: "compiled-from-config", config },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
       "$o1",
       {
-        protocol: "outcome-next",
+        protocol: "outcome",
         scope: project,
         data: {
           project,
@@ -79,7 +79,7 @@ function startDesignSplit(
 
 function closePart(
   b: StoryScenarioBuilder<
-    { readonly $o1: string; readonly $p1: "outcome-next"; readonly $p2: "outcome-next" },
+    { readonly $o1: string; readonly $p1: "outcome"; readonly $p2: "outcome" },
     SplitSeats
   >,
   project: string,
@@ -157,7 +157,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     driveToBuilding({
       id: "guild/story-23-split-parts-end",
       title:
-        "Story 23: split opens outcome-next parts, part close requires no regression, parts-done closes parent",
+        "Story 23: split opens outcome parts, part close requires no regression, parts-done closes parent",
       stories: ["story-23"],
       config: cfg,
       project: "beta",
@@ -185,7 +185,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           },
         },
         {
-          bind: { $p1: bindChild("outcome-next") },
+          bind: { $p1: bindChild("outcome") },
           expect: { states: { $o1: "splitting", $p1: "designing" } },
         },
       )
@@ -200,7 +200,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           },
         },
         {
-          bind: { $p2: bindChild("outcome-next") },
+          bind: { $p2: bindChild("outcome") },
           expect: { states: { $o1: "splitting", $p2: "designing" } },
         },
       )
@@ -302,7 +302,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           seat: "$lead",
           payload: { _tag: "SplitPart", title: "Part one", doneWhen: "Part one closed" },
         },
-        { bind: { $p1: bindChild("outcome-next") } },
+        { bind: { $p1: bindChild("outcome") } },
       )
       .answer(
         {
@@ -310,7 +310,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           seat: "$lead",
           payload: { _tag: "SplitPart", title: "Part two", doneWhen: "Part two closed" },
         },
-        { bind: { $p2: bindChild("outcome-next") } },
+        { bind: { $p2: bindChild("outcome") } },
       )
       .answer(
         { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
@@ -358,7 +358,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: { _tag: "SplitPart", title: "Tight part", doneWhen: "Closed cleanly" },
       },
-      { bind: { $p1: bindChild("outcome-next") } },
+      { bind: { $p1: bindChild("outcome") } },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
@@ -447,13 +447,13 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 16: architect reopen in design-review returns outcome to designing for a second design",
     stories: [storyId("story-16")],
-    origin: { kind: "compiled-from-config", config: cfg, installation: "next" },
+    origin: { kind: "compiled-from-config", config: cfg },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
       "$o1",
       {
-        protocol: "outcome-next",
+        protocol: "outcome",
         scope: "alpha",
         data: {
           project: "alpha",

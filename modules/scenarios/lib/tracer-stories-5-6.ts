@@ -1,12 +1,21 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
+import {
+  SMALL_DESIGN,
+  bindChildOn,
+  cheapSeat,
+  driveShapedToClosing,
+  judgeAnswer,
+} from "./outcome-template.ts";
 import { type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
+
+const latestTriageJudge = { kind: "case", protocol: "triage-judgment", index: -1 } as const;
 
 export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
 
-  const story5 = storyScenario({
+  const story5Pre = storyScenario({
     id: scenarioId("guild/story-5-refuse-close-with-open-outcome"),
     title:
       "Story 5: conversation refuses close while outcome is open; handles closed, cancelled, and cascading cancel",
@@ -45,67 +54,38 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       },
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead_beta", { binding: "scope", role: "lead", scope: "beta" })
-    .answer(
-      {
-        case: "$c1",
-        seat: "$cos",
-        payload: { _tag: "Order", project: "beta", title: "Work 1", doneWhen: "Done 1" },
-      },
-      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$c1", scope: "beta" } } },
-    )
-    .answer(
-      { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Try close early" } },
-      { expect: { states: { $c1: "closing" }, phases: { $c1: "open", $o1: "open" } } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead_beta",
-        payload: { _tag: "OutcomeResult", summary: "Finished 1" },
-      },
-      {
-        expect: {
-          states: { $o1: "closed", $c1: "closed" },
-          phases: { $o1: "closed", $c1: "closed" },
-          trail: {
-            scope: "step",
-            contains: [
-              {
-                kind: "child-ended",
-                parent_case_id: "$c1",
-                child_case_id: "$o1",
-                outcome: "closed",
-              },
-            ],
-          },
-        },
-      },
-    )
+    .bindSeat("$arch", { binding: "all", role: "architect" })
+    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .answer(
       {
         case: "$c2",
         seat: "$cos",
-        payload: { _tag: "Order", project: "beta", title: "Work 2", doneWhen: "Done 2" },
+        payload: {
+          _tag: "Order",
+          project: "beta",
+          title: "Work 2",
+          doneWhen: "Done 2",
+          subtraction: "Remove old path 2",
+        },
       },
-      { bind: { $o2: { kind: "case", protocol: "outcome", parent: "$c2", scope: "beta" } } },
+      { bind: { $t2: bindChildOn("$c2", "triage") } },
     )
     .answer(
       { case: "$c2", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Wait on child 2" } },
-      { expect: { states: { $c2: "closing" }, phases: { $c2: "open", $o2: "open" } } },
+      { expect: { states: { $c2: "closing" }, phases: { $c2: "open", $t2: "open" } } },
     )
     .cancel(
-      { case: "$o2", reason: "Scope dropped" },
+      { case: "$t2", reason: "Scope dropped" },
       {
-        states: { $o2: "ordered", $c2: "closed" },
-        phases: { $o2: "cancelled", $c2: "closed" },
+        states: { $t2: "judging", $c2: "closed" },
+        phases: { $t2: "cancelled", $c2: "closed" },
         trail: {
           scope: "step",
           contains: [
             {
               kind: "child-ended",
               parent_case_id: "$c2",
-              child_case_id: "$o2",
+              child_case_id: "$t2",
               outcome: "cancelled",
             },
           ],
@@ -116,13 +96,56 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       {
         case: "$c3",
         seat: "$cos",
-        payload: { _tag: "Order", project: "beta", title: "Work 3", doneWhen: "Done 3" },
+        payload: {
+          _tag: "Order",
+          project: "beta",
+          title: "Work 3",
+          doneWhen: "Done 3",
+          subtraction: "Remove old path 3",
+        },
       },
-      { bind: { $o3: { kind: "case", protocol: "outcome", parent: "$c3", scope: "beta" } } },
+      { bind: { $t3: bindChildOn("$c3", "triage") } },
     )
     .cancel(
       { case: "$c3", reason: "Conversation aborted" },
-      { phases: { $c3: "cancelled", $o3: "cancelled" } },
+      { phases: { $c3: "cancelled", $t3: "cancelled" } },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "Order",
+          project: "beta",
+          title: "Work 1",
+          doneWhen: "Done 1",
+          subtraction: "Remove old path 1",
+        },
+      },
+      { bind: { $t1: bindChildOn("$c1", "triage"), $tj1: latestTriageJudge } },
+    )
+    .bindSeat("$rtj1", cheapSeat("$tj1"))
+    .answer(
+      { case: "$tj1", seat: "$rtj1", payload: judgeAnswer("full") },
+      { bind: { $o1: bindChildOn("$t1", "outcome") } },
+    )
+    .answer(
+      { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Try close early" } },
+      { expect: { states: { $c1: "closing" }, phases: { $c1: "open", $t1: "open", $o1: "open" } } },
+    )
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .answer({ case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } });
+
+  const story5 = driveShapedToClosing(story5Pre, "beta", "head-s5")
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Finished 1" } },
+      {
+        expect: {
+          states: { $o1: "closed" },
+          phases: { $o1: "closed" },
+          trail: { scope: "step", contains: [{ kind: "child-ended", outcome: "closed" }] },
+        },
+      },
     )
     .build();
 

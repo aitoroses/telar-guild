@@ -29,6 +29,8 @@ const ciGreen = (repo: string, head: string) =>
   ({ kind: "check", check: "ci.green", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
+const refusedAt = (path: string, code: string) =>
+  ({ ok: false, code: "INVALID_ANSWER_SHAPE", fields: [{ path, code }] }) as const;
 const noRegression = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "health.no-regression", args: { repo, head }, ok }) as const;
 
@@ -204,6 +206,28 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { binding: "case", role: "reviewer", case: "$r_rev" },
       {
         views: { $rev_r: { visibleCases: ["$r_rev", "$o1"], hiddenCases: ["$r_arch", "$r_ver"] } },
+      },
+    )
+    .answer(
+      { case: "$r_rev", seat: "$rev_r", payload: { _tag: "Ready", findings: [] } },
+      {
+        expect: {
+          result: refusedAt("/testFindings", "missing"),
+          states: { $r_rev: "reading-reviewer" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$r_rev",
+        seat: "$rev_r",
+        payload: { _tag: "Reopen", findings: [], testFindings: [] },
+      },
+      {
+        expect: {
+          result: refusedAt("/findings", "too-short"),
+          states: { $r_rev: "reading-reviewer" },
+        },
       },
     )
     .build();

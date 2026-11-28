@@ -108,6 +108,10 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     const trails = runCalls.map((c) => c[c.indexOf("--trail") + 1]);
     expect(runCalls.length).toBeGreaterThanOrEqual(16);
     expect(runCalls.every((c) => c.includes("--trail"))).toBe(true);
+    expect(
+      runCalls.filter((c) => c.some((arg) => arg.includes(`${path.sep}.telar${path.sep}run-`)))
+        .length,
+    ).toBe(9);
     expect(new Set(trails).size).toBe(runCalls.length);
     expect(replayCalls.map((c) => c[2])).toEqual(trails);
     expect(runCalls.some((c) => c.includes("--plugin") && c.includes("guild"))).toBe(true);

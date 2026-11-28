@@ -129,9 +129,15 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
       mkdirSync(telarDir, { recursive: true });
       generatedRunDir = mkdtempSync(path.join(telarDir, "run-"));
       const materialized = materializeCoreScenarios(generatedRunDir);
-      const handWritten = listSortedScenarios(path.join(scenariosDir, "core")).filter(
-        (file) => !materialized.fileNames.has(path.basename(file)),
-      );
+      const handWritten = listSortedScenarios(path.join(scenariosDir, "core"));
+      for (const file of handWritten) {
+        const base = path.basename(file);
+        if (materialized.fileNames.has(base)) {
+          throw new Error(
+            `Committed scenario ${file} duplicates generated scenario ${base}; keep generated scenarios in TypeScript builders only`,
+          );
+        }
+      }
       coreFiles = [...materialized.files, ...handWritten].toSorted((a, b) =>
         path.basename(a).localeCompare(path.basename(b)),
       );

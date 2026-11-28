@@ -11,18 +11,21 @@ import {
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { guildClassName } from "./classes.ts";
-import { compareBoolNeed } from "./compare.ts";
+import { compareBoolNeed, compareStringNeed } from "./compare.ts";
 import {
   compileProtocolFieldTable,
   type CompiledProtocolFields,
   type ProtocolFieldTable,
 } from "./field-table.ts";
 import type { OutcomeConfigProjection } from "./guild.ts";
+import { judgmentOpenDataMap } from "./judgment.ts";
 import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
+import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
 import { guildRoleName } from "./roles.ts";
 import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION, sizingStates } from "./sizing.ts";
 import type {
   ArgValue,
+  CheckDecl,
   EffectDecl,
   NeedDecl,
   PositiveInt,
@@ -35,17 +38,45 @@ import type {
 const NE = Schema.NonEmptyString;
 const THEN = "then" as const;
 
+export const SEEN_QUESTION: Question<"yes" | "no", Head> = defineQuestion({
+  id: questionId("seen"),
+  text: questionText("Has this head been observed working in production with evidence?"),
+  input: Head,
+  options: [
+    { id: "yes", description: oneLine("Observed working in production with concrete evidence") },
+    { id: "no", description: oneLine("Not yet observed working in production") },
+  ],
+  requiresEvidence: true,
+});
+
+export const OUTCOME_WORLD_SCHEMAS: Readonly<Record<string, TypeSchema>> = Object.freeze({
+  "repo-head-check": B.structSchema({
+    repo: { schema: B.stringSchema({ nonEmpty: true }) },
+    head: { schema: B.stringSchema({ nonEmpty: true }) },
+  }),
+  "project-head-check": B.structSchema({
+    project: { schema: B.stringSchema({ nonEmpty: true }) },
+    head: { schema: B.stringSchema({ nonEmpty: true }) },
+  }),
+});
+
+export const OUTCOME_WORLD_CHECKS: Readonly<Record<string, CheckDecl>> = Object.freeze({
+  "ci.green": B.checkDecl(B.schemaName("repo-head-check")),
+  "production.seen": B.checkDecl(B.schemaName("project-head-check")),
+  "health.no-regression": B.checkDecl(B.schemaName("repo-head-check")),
+});
+
 const optEngine = (schema: Schema.Top) => ({
   owner: "engine" as const,
   schema,
   optional: true as const,
   allowFromParentEffect: false as const,
 });
-const setAns = (field: string): EffectDecl => ({
+const setAns = (targetField: string, fromAnswerField = targetField): EffectDecl => ({
   kind: "record-data",
   mode: "set",
-  targetField: field,
-  fromAnswerField: field,
+  targetField,
+  fromAnswerField,
 });
 const setVal = (targetField: string, value: ArgValue): EffectDecl => ({
   kind: "record-data",
@@ -92,6 +123,13 @@ function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFiel
       default: [],
       allowFromParentEffect: true,
     },
+    area: {
+      owner: "engine",
+      schema: NE,
+      byField: { field: "project", values: proj.areaByProject },
+      default: proj.defaultArea,
+      allowFromParentEffect: false,
+    },
     requireDesignReview: {
       owner: "engine",
       schema: Schema.Boolean,
@@ -106,6 +144,13 @@ function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFiel
       default: "none",
       allowFromParentEffect: false,
     },
+    regressionClass: {
+      owner: "engine",
+      schema: Schema.Literals(["accept-regression", "decide-as-user"]),
+      byField: { field: "project", values: proj.regressionClassByProject },
+      default: proj.defaultRegressionClass,
+      allowFromParentEffect: false,
+    },
     sizeLimit: {
       owner: "engine",
       schema: ChangedLines,
@@ -118,6 +163,11 @@ function buildFullOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFiel
     head: optEngine(Head),
     changedLines: optEngine(ChangedLines),
     round: optEngine(NE),
+    seenAttempt: optEngine(NE),
+    endAtReleasedReason: optEngine(PersonText),
+    prune: optEngine(PersonText),
+    regressionMeasure: optEngine(NE),
+    regressionReason: optEngine(PersonText),
   });
 }
 
@@ -167,12 +217,23 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
   const [lead, builder] = [guildRoleName("lead"), guildRoleName("builder")];
   const s = B.stateName;
   const leadShape = B.schemaName("outcome-lead-answer");
-  const [readingProto, proofProto] = [B.protocolName("reading"), B.protocolName("proof")];
+  const [convProto, readingProto, proofProto, seenProto] = [
+    B.protocolName("conversation"),
+    B.protocolName("reading"),
+    B.protocolName("proof"),
+    B.protocolName(SEEN_QUESTION.id),
+  ];
   const roundWhere = { childField: "round", parentField: "round" } as const;
+  const seenWhere = { childField: "subject", parentField: "seenAttempt" } as const;
   const leadNeed = (v: string) => B.answerNeed([lead], leadShape, [v]);
   const readingReady = B.childrenEndedInNeed({
     protocol: readingProto,
     state: s("ready"),
+    where: roundWhere,
+    allowEmpty: false,
+  });
+  const readingEnded = B.childrenEndedNeed({
+    protocol: readingProto,
     where: roundWhere,
     allowEmpty: false,
   });
@@ -182,7 +243,16 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     doneWhen: B.fieldArg("doneWhen"),
     subtraction: B.fieldArg("subtraction"),
   });
+  const openSeen = (attempt: ArgValue): readonly EffectDecl[] => [
+    setVal("seenAttempt", attempt),
+    openChild(
+      SEEN_QUESTION.id,
+      "reviewer",
+      judgmentOpenDataMap(SEEN_QUESTION, B.fieldArg("head"), attempt),
+    ),
+  ];
   const escRef = B.boundRef(B.boundName("escalations"));
+  const reopensRef = B.boundRef(B.boundName("reopens"));
   const goFrom = options.design ? "shaped" : "ordered";
   const escalateFrom = (from: string): StepDecl =>
     stp(
@@ -202,6 +272,14 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       ],
       escRef,
     );
+  const loopEscalateEffect = openChild("conversation", "chief-of-staff", {
+    kind: B.literalArg("subject"),
+    title: B.fieldArg("title"),
+    doneWhen: B.fieldArg("doneWhen"),
+    area: B.fieldArg("area"),
+    escalationQuestion: B.answerArg("question"),
+    notes: B.literalArg([]),
+  });
   const designSteps: readonly StepDecl[] = options.design
     ? [
         stp("start", "ordered", "designing"),
@@ -270,7 +348,115 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       ],
       onSplitState: s("splitting"),
     }),
-    stp("accept", "reading", "closed", [leadNeed("Accept"), readingReady]),
+    stp("accept", "reading", "merging", [leadNeed("Accept"), readingReady]),
+    stp("reopen", "reading", "building", [leadNeed("Reopen"), readingEnded], [], reopensRef),
+    stp(
+      "loop-escalation",
+      "reading",
+      "escalated",
+      [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("reopen"))],
+      [loopEscalateEffect],
+    ),
+    escalateFrom("reading"),
+    stp("escalation-ended", "escalated", "escalation-closed", [
+      B.childrenEndedNeed({ protocol: convProto, allowEmpty: false }),
+    ]),
+    stp("merge", "merging", "released", [
+      leadNeed("Merge"),
+      B.checkNeed(B.checkId("ci.green"), { repo: B.fieldArg("repo"), head: B.fieldArg("head") }),
+      readingReady,
+      B.authNeed(guildClassName("merge")),
+    ]),
+    escalateFrom("merging"),
+    stp("seen-by-check", "released", "seen", [
+      compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("check")),
+      B.checkNeed(B.checkId("production.seen"), {
+        project: B.fieldArg("project"),
+        head: B.fieldArg("head"),
+      }),
+    ]),
+    stp(
+      "judge-seen",
+      "released",
+      "seen-judging",
+      [compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("judgment"))],
+      openSeen(B.fieldArg("round")),
+    ),
+    stp(
+      "end-at-released",
+      "released",
+      "closing",
+      [
+        leadNeed("EndAtReleased"),
+        compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("none")),
+      ],
+      [setAns("endAtReleasedReason", "reason")],
+    ),
+    escalateFrom("released"),
+    stp("seen-by-judgment", "seen-judging", "seen", [
+      B.childrenEndedInNeed({
+        protocol: seenProto,
+        state: s("settled-yes"),
+        where: seenWhere,
+        allowEmpty: false,
+      }),
+    ]),
+    stp("seen-refused", "seen-judging", "seen-waiting", [
+      B.childrenEndedInNeed({
+        protocol: seenProto,
+        state: s("settled-no"),
+        where: seenWhere,
+        allowEmpty: false,
+      }),
+    ]),
+    stp(
+      "retry-seen",
+      "seen-waiting",
+      "seen-judging",
+      [leadNeed("RetrySeen")],
+      openSeen(B.causeArg("fact")),
+      { max: B.positiveInt(5), onLimit: lead },
+    ),
+    stp(
+      "end-at-released-waiting",
+      "seen-waiting",
+      "closing",
+      [leadNeed("EndAtReleased")],
+      [setAns("endAtReleasedReason", "reason")],
+    ),
+    escalateFrom("seen-waiting"),
+    stp("to-close", "seen", "closing"),
+    stp(
+      "close",
+      "closing",
+      "closed",
+      [
+        leadNeed("Close"),
+        B.checkNeed(B.checkId("health.no-regression"), {
+          repo: B.fieldArg("repo"),
+          head: B.fieldArg("head"),
+        }),
+        B.childrenEndedNeed({ allowEmpty: true }),
+      ],
+      [setAns("prune")],
+    ),
+    stp(
+      "close-despite-regression",
+      "closing",
+      "closed",
+      [
+        B.answerNeed([lead, guildRoleName("user"), guildRoleName("chief-of-staff")], leadShape, [
+          "CloseDespiteRegression",
+        ]),
+        B.authFromFieldNeed("regressionClass", [
+          guildClassName("accept-regression"),
+          guildClassName("decide-as-user"),
+        ]),
+        B.childrenEndedNeed({ allowEmpty: true }),
+      ],
+      [setAns("regressionMeasure", "measure"), setAns("regressionReason", "reason")],
+    ),
+    escalateFrom("closing"),
     stp("split-done", "splitting", "closed", [leadNeed("SplitDone")]),
   ];
   const [firstStep, ...restSteps] = steps;
@@ -290,19 +476,28 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     "result-sizing",
     "size-judging",
     "reading",
+    "merging",
+    "released",
+    "seen-judging",
+    "seen-waiting",
+    "seen",
+    "closing",
+    "escalated",
+    "escalation-closed",
     "splitting",
   ];
   return B.protocolDecl({
     states: [s("ordered"), s("closed"), ...extraStates.map(s)],
     start: s("ordered"),
-    final: [s("closed")],
+    final: [s("closed"), s("escalation-closed")],
     data: B.schemaName(`${options.name}-data`),
     openData: B.schemaName(`${options.name}-open-data`),
     engineManagedFields: options.compiledFields.engineManagedFields,
     children: [
-      B.protocolName("conversation"),
+      convProto,
       readingProto,
       proofProto,
+      seenProto,
       B.protocolName(RESULT_SIZE_QUESTION.id),
       ...(options.design ? [B.protocolName(DESIGN_SIZE_QUESTION.id)] : []),
     ],
@@ -311,6 +506,13 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
         max: options.defaultMaxExchanges,
         ...(Object.keys(options.projectMaxExchanges).length > 0
           ? { byField: { field: "project", values: options.projectMaxExchanges } }
+          : {}),
+        onLimit: lead,
+      },
+      reopens: {
+        max: options.projection.defaultMaxReopenRounds,
+        ...(Object.keys(options.projection.maxReopenRounds).length > 0
+          ? { byField: { field: "project", values: options.projection.maxReopenRounds } }
           : {}),
         onLimit: lead,
       },

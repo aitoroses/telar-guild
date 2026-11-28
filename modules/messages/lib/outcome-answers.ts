@@ -165,13 +165,40 @@ export const OutcomeBuildResultSchema: Schema.Decoder<OutcomeBuildResult> = Sche
 
 export type LeadAnswer =
   | { readonly _tag: "Accept" }
+  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] }
+  | { readonly _tag: "LoopEscalation"; readonly question: PersonText }
   | { readonly _tag: "Go" }
+  | { readonly _tag: "Merge" }
+  | { readonly _tag: "EndAtReleased"; readonly reason: PersonText }
+  | { readonly _tag: "Close"; readonly prune: PersonText }
+  | {
+      readonly _tag: "CloseDespiteRegression";
+      readonly measure: string;
+      readonly reason: PersonText;
+    }
+  | { readonly _tag: "RetrySeen" }
   | { readonly _tag: "SplitDone" }
   | LeadEscalation;
 
 export const LeadAnswerSchema: Schema.Decoder<LeadAnswer> = Schema.Union([
   tag("Accept", {}),
+  tag("Reopen", { findings: reopenFindings }),
+  tag("LoopEscalation", {
+    question: personText(300, "Question for the conversation after hitting the reopen limit"),
+  }),
   tag("Go", {}),
+  tag("Merge", {}),
+  tag("EndAtReleased", {
+    reason: personText(300, "Why this outcome ends at released without a seen proof"),
+  }),
+  tag("Close", {
+    prune: personText(300, "What was pruned or simplified while closing this outcome"),
+  }),
+  tag("CloseDespiteRegression", {
+    measure: agentText("Name of the regressed measure"),
+    reason: personText(300, "Why closing despite this regression is accepted"),
+  }),
+  tag("RetrySeen", {}),
   tag("SplitDone", {}),
   LeadEscalationSchema,
 ]).pipe(Schema.annotate({ description: "Lead decision on an outcome" }));

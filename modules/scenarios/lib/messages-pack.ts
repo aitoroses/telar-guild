@@ -9,6 +9,7 @@ import { caseRef } from "../../messages/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
+  CLARITY_CLEAR_ANSWER,
   TRACER_SPEND_BRIEF,
   TRACER_SPEND_BRIEF_MARKDOWN,
   TRACER_VALID_BRIEF,
@@ -55,20 +56,38 @@ const msg = (rendered: unknown, extra: readonly Readonly<Record<string, unknown>
 
 export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: testConfig() };
-  const start = (id: string, title: string, story: string) =>
+  const start = (id: string, title: string, story: string, writer: "case" | "all" = "case") =>
     storyScenario({ id: scenarioId(id), title, stories: [storyId(story)], origin })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$c1", {
         protocol: "conversation",
         data: { kind: "subject", title, doneWhen: "Done", area: "core", notes: [] },
       })
-      .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+      .bindSeat(
+        "$cos",
+        writer === "all"
+          ? { binding: "all", role: "chief-of-staff" }
+          : { binding: "case", role: "chief-of-staff", case: "$c1" },
+      )
       .bindSeat("$user", { binding: "all", role: "user" });
 
   const delivered = [{ kind: "message-delivered", case_id: "$c1", seat_id: "$user", attempt: 1 }];
   const s8Title = "Story 8: Brief renders from structured fields as Markdown with titled links";
   const story8 = start("guild/story-8-brief-renders", s8Title, "story-8")
-    .answer(ask(TRACER_VALID_BRIEF), msg(TRACER_VALID_BRIEF_MARKDOWN, delivered))
+    .answer(ask(TRACER_VALID_BRIEF), {
+      bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      expect: { states: { $c1: "checking-brief" } },
+    })
+    .bindSeat("$rev1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$rev1", payload: CLARITY_CLEAR_ANSWER },
+      msg(TRACER_VALID_BRIEF_MARKDOWN, delivered),
+    )
     .answer(
       { case: "$c1", seat: "$user", payload: { _tag: "UserReply", reply: "Drop v1 now" } },
       { expect: { states: { $c1: "talking" } } },
@@ -79,6 +98,19 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "AskSpend", brief: TRACER_SPEND_BRIEF, operation: SPEND },
       },
+      {
+        bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+        expect: { states: { $c1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$rev2", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl2",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl2", seat: "$rev2", payload: CLARITY_CLEAR_ANSWER },
       msg(TRACER_SPEND_BRIEF_MARKDOWN),
     )
     .build();
@@ -111,6 +143,19 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         context: "Waiting on the release blocker review before shipping.",
         evidence: [caseRef("c-000004", "Release blocker review")],
       }),
+      {
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+        expect: { states: { $c1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$rev1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$rev1", payload: CLARITY_CLEAR_ANSWER },
       msg({ $contains: "- [Release blocker review](telar:case/c-000004)" }),
     )
     .build();
@@ -189,51 +234,64 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(ask(TRACER_VALID_BRIEF), {
-      expect: {
-        states: { $c1: "waiting-on-you" },
-        debts: {
-          $c1: {
-            user: {
-              shape: "waiting-on-you-answer",
-              variants: ["ResolveDecision", "UserReply"],
-              instructions: {
-                fields: [
-                  {
-                    path: "/reply",
-                    description: "The User's reply to the pending question",
-                    kind: "string",
-                    required: true,
-                    audience: "agent",
-                  },
-                  {
-                    path: "/rationale",
-                    description: "Reason for approving or rejecting the pending operation",
-                    kind: "string",
-                    required: true,
-                    audience: "agent",
-                  },
-                ],
+      bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      expect: { states: { $c1: "checking-brief" } },
+    })
+    .bindSeat("$rev1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$rev1", payload: CLARITY_CLEAR_ANSWER },
+      {
+        expect: {
+          states: { $c1: "waiting-on-you" },
+          debts: {
+            $c1: {
+              user: {
+                shape: "waiting-on-you-answer",
+                variants: ["ResolveDecision", "UserReply"],
+                instructions: {
+                  fields: [
+                    {
+                      path: "/reply",
+                      description: "The User's reply to the pending question",
+                      kind: "string",
+                      required: true,
+                      audience: "agent",
+                    },
+                    {
+                      path: "/rationale",
+                      description: "Reason for approving or rejecting the pending operation",
+                      kind: "string",
+                      required: true,
+                      audience: "agent",
+                    },
+                  ],
+                },
               },
-            },
-            "chief-of-staff": {
-              shape: "waiting-on-you-answer",
-              variants: ["ResolveDecision"],
-              instructions: {
-                fields: [
-                  {
-                    path: "/rationale",
-                    description: "Reason for approving or rejecting the pending operation",
-                    kind: "string",
-                    required: true,
-                    audience: "agent",
-                  },
-                ],
+              "chief-of-staff": {
+                shape: "waiting-on-you-answer",
+                variants: ["ResolveDecision"],
+                instructions: {
+                  fields: [
+                    {
+                      path: "/rationale",
+                      description: "Reason for approving or rejecting the pending operation",
+                      kind: "string",
+                      required: true,
+                      audience: "agent",
+                    },
+                  ],
+                },
               },
             },
           },
         },
       },
-    })
+    )
     .build();
 
   const story41 = storyScenario({
@@ -304,8 +362,19 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(ask(TRACER_VALID_BRIEF), {
-      expect: { states: { $c1: "waiting-on-you" } },
+      bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      expect: { states: { $c1: "checking-brief" } },
     })
+    .bindSeat("$rev1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$rev1", payload: CLARITY_CLEAR_ANSWER },
+      { expect: { states: { $c1: "waiting-on-you" } } },
+    )
     .build();
 
   const baseInput = testConfigInput();
@@ -385,6 +454,142 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const spendAsk = {
+    case: "$c1" as const,
+    seat: "$cos" as const,
+    payload: { _tag: "AskSpend", brief: TRACER_SPEND_BRIEF, operation: SPEND },
+  };
+  const missingMsg = "Missing rollback plan and monthly cap context";
+  const story42 = start(
+    "guild/story-42-unclear-brief-returns",
+    "Story 42: unclear Brief returns with missing rationale; resubmitted Brief clears and enforces pendingDecisionClass",
+    "story-42",
+    "all",
+  )
+    .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
+    .answer(spendAsk, {
+      bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      expect: {
+        states: { $c1: "checking-brief", $cl1: "asking-0" },
+        data: { $c1: { pendingBrief: TRACER_SPEND_BRIEF }, $cl1: { input: TRACER_SPEND_BRIEF } },
+        seatDebts: { $user: [] },
+        trail: { scope: "step", absent: [{ kind: "message-recorded", message_kind: "ask-brief" }] },
+      },
+    })
+    .bindSeat("$rev1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      {
+        case: "$cl1",
+        seat: "$rev1",
+        payload: { option: "missing", probability: 0.95, cost: 0.001, rationale: missingMsg },
+      },
+      {
+        expect: {
+          states: { $cl1: "settled-missing", $c1: "talking" },
+          phases: { $cl1: "closed", $c1: "open" },
+          seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$cl1",
+                message_kind: "brief-returned",
+                to_role: "chief-of-staff",
+                rendered: missingMsg,
+              },
+              { kind: "message-delivered", case_id: "$cl1", seat_id: "$cos", attempt: 1 },
+            ],
+            absent: [{ kind: "message-recorded", message_kind: "ask-brief" }],
+          },
+        },
+      },
+    )
+    .answer(spendAsk, {
+      note: "resubmit the exact same Brief; pendingAsk matches only the new clarity child",
+      bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      expect: {
+        states: { $c1: "checking-brief", $cl2: "asking-0" },
+        data: { $c1: { pendingBrief: TRACER_SPEND_BRIEF }, $cl2: { input: TRACER_SPEND_BRIEF } },
+      },
+    })
+    .bindSeat("$rev2", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl2",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      {
+        case: "$cl2",
+        seat: "$rev2",
+        payload: { option: "yes", probability: 0.6, cost: 0.001, rationale: "Unsure, escalate" },
+      },
+      { expect: { states: { $cl2: "asking-1", $c1: "checking-brief" } } },
+    )
+    .answer(
+      {
+        case: "$cl2",
+        seat: "$strong",
+        payload: { option: "yes", probability: 0.9, cost: 0.02, rationale: "Clear for the User" },
+      },
+      {
+        expect: {
+          states: { $cl2: "settled-yes", $c1: "waiting-on-you" },
+          phases: { $cl2: "closed" },
+          seatDebts: { $user: [{ case: "$c1", shape: "waiting-on-you-answer" }] },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$c1",
+                message_kind: "ask-brief",
+                to_role: "user",
+                rendered: TRACER_SPEND_BRIEF_MARKDOWN,
+              },
+            ],
+          },
+        },
+      },
+    )
+    .roleAvailability({ role: "user", available: false, reason: "offline" })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: { _tag: "ResolveDecision", outcome: "approve", rationale: "Cannot pay money" },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "UNAUTHORIZED_CLASS" },
+          states: { $c1: "waiting-on-you" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$user",
+        payload: { _tag: "ResolveDecision", outcome: "approve", rationale: "Approved Q4 spend" },
+      },
+      {
+        expect: {
+          states: { $c1: "talking" },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "authorization-recorded", class: "money", by_role: "user" }],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "10-story-8-brief-renders.scenario.json", scenario: story8 },
     { fileName: "11-story-9-bare-id-refused.scenario.json", scenario: story9 },
@@ -395,5 +600,6 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       partition: "config",
       scenario: story39,
     },
+    { fileName: "15-story-42-unclear-brief-returns.scenario.json", scenario: story42 },
   ];
 }

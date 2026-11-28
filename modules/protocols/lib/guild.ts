@@ -8,9 +8,14 @@ import * as M from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
-import { compileConversationFields, conversationProtocol } from "./conversation.ts";
+import {
+  CLARITY_POLICY,
+  CLARITY_QUESTION,
+  compileConversationFields,
+  conversationProtocol,
+} from "./conversation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
-import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
+import { installJudgments, judgmentProtocol, type JudgmentProtocol } from "./judgment.ts";
 import { compileOutcomeFields, outcomeProtocol } from "./outcome.ts";
 import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import { GUILD_ROLES } from "./roles.ts";
@@ -37,7 +42,19 @@ const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
   ["reopen-request", M.ReopenRequestSchema],
   ["outcome-answer", M.OutcomeAnswerSchema],
   ["ask-brief-payload", M.AskBriefPayloadSchema],
+  ["brief-returned-payload", M.BriefReturnedPayloadSchema],
 ];
+
+const GUILD_MESSAGES = {
+  [M.AskBriefMessageKind.name]: B.messageDecl({
+    payload: B.schemaName("ask-brief-payload"),
+    template: M.AskBriefMessageKind.template.raw,
+  }),
+  [M.BriefReturnedMessageKind.name]: B.messageDecl({
+    payload: B.schemaName("brief-returned-payload"),
+    template: M.BriefReturnedMessageKind.template.raw,
+  }),
+};
 
 function compileGuildSchemas() {
   const refs = new Map<Schema.Top, SchemaName>(
@@ -54,8 +71,10 @@ function compileGuildSchemas() {
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
     schemas[k] = lowerEffectSchema(s, { refs });
   }
-  assertMessagePayloadAudience(schemas, B.schemaName("ask-brief-payload"));
-  return { schemas, convFields, outcomeFields };
+  for (const msg of Object.values(GUILD_MESSAGES)) {
+    assertMessagePayloadAudience(schemas, msg.payload);
+  }
+  return { refs, schemas, convFields, outcomeFields };
 }
 
 export interface GuildInstallationOptions {
@@ -107,7 +126,8 @@ export function guildInstallation(
   const caps: Record<string, RosterCap> = Object.fromEntries(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
-  const { schemas, convFields, outcomeFields } = compileGuildSchemas();
+  const { refs, schemas, convFields, outcomeFields } = compileGuildSchemas();
+  const clarityJudgment = judgmentProtocol(CLARITY_QUESTION, CLARITY_POLICY, { refs });
   const spec = installJudgments(
     {
       name: B.specName("guild"),
@@ -115,12 +135,7 @@ export function guildInstallation(
       schemas,
       classes: GUILD_CLASSES,
       roles: GUILD_ROLES,
-      messages: {
-        [M.AskBriefMessageKind.name]: B.messageDecl({
-          payload: B.schemaName("ask-brief-payload"),
-          template: M.AskBriefMessageKind.template.raw,
-        }),
-      },
+      messages: GUILD_MESSAGES,
       root: B.protocolName("conversation"),
       protocols: {
         conversation: conversationProtocol({
@@ -144,7 +159,7 @@ export function guildInstallation(
         ? { hooks: { send: B.namespacedId("guild.send") } }
         : {}),
     },
-    options?.judgments ?? [],
+    [clarityJudgment, ...(options?.judgments ?? [])],
   );
   return compileSpec(spec);
 }

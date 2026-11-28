@@ -68,7 +68,12 @@ export const StdBriefOptionSchema: Schema.Decoder<StdBriefOption> = Schema.Struc
 export const StdBriefRecommendationSchema: Schema.Decoder<StdBriefRecommendation> = Schema.Struct({
   optionId: OptionId,
   reason: briefText(200, "Why this option"),
-});
+}).pipe(
+  Schema.annotate({
+    description: "Recommended option id and why it wins",
+    telarAudience: "person",
+  }),
+);
 
 export const StdBriefUrgencySchema: Schema.Codec<StdBriefUrgency> = Schema.Literals([
   "low",
@@ -92,12 +97,7 @@ export const BriefSchema: Schema.Decoder<StdBrief> = Schema.Struct({
       telarAudience: "person",
     }),
   ),
-  recommendation: StdBriefRecommendationSchema.pipe(
-    Schema.annotate({
-      description: "Recommended option id and why it wins",
-      telarAudience: "person",
-    }),
-  ),
+  recommendation: StdBriefRecommendationSchema,
   evidence: Schema.Array(StdTypedRefSchema).pipe(
     Schema.annotate({
       description: "Typed references backing this Brief",

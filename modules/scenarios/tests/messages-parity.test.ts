@@ -8,7 +8,13 @@ import { testConfig } from "../../config/index.ts";
 import { BoundResolutionSchema, decodeStdBrief } from "../../messages/index.ts";
 import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
-import { invokeTelar, resolvePinnedTelarBin, scenario, scenarioId } from "../index.ts";
+import {
+  invokeTelar,
+  resolvePinnedTelarBin,
+  scenario,
+  scenarioId,
+  type ScenarioStepV1,
+} from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const NE = Schema.NonEmptyString;
@@ -38,10 +44,13 @@ const order = (subtraction: string) => ({
   seat: "$cos" as const,
   payload: { _tag: "Order", project: "demo-app", title: "Prose", doneWhen: "Done", subtraction },
 });
-const reply = {
-  case: "$c1" as const,
-  seat: "$user" as const,
-  payload: { _tag: "UserReply", reply: "ok" },
+const replyStep: ScenarioStepV1 = {
+  input: {
+    kind: "answer",
+    case: "$c1",
+    seat: "$user",
+    payload: { _tag: "UserReply", reply: "ok" },
+  },
 };
 
 describe("pinned telar message parity fixtures", () => {
@@ -76,15 +85,17 @@ describe("pinned telar message parity fixtures", () => {
       "std-prose-parity.json",
     );
     let p = baseSc("t6/std-prose-parity");
-    for (const c of prose.valid)
+    for (const c of prose.valid) {
       p = p.answer(order(c.value), { note: c.name, expect: { result: { ok: true } } });
-    for (const c of prose.invalid)
+    }
+    for (const c of prose.invalid) {
       p = p.answer(order(c.value), {
         note: c.name,
         expect: badShape([
           { path: "/subtraction", code: "validator:telar.std/prose/1", fix: c.fix },
         ]),
       });
+    }
     runSc(p.build());
 
     const fx = load(
@@ -96,39 +107,75 @@ describe("pinned telar message parity fixtures", () => {
       }),
       "std-brief-parity.json",
     );
-    let b = baseSc("t6/std-brief-parity");
-    for (const c of fx.valid)
-      b = b
-        .answer(ask(c.payload), { note: c.name, expect: { states: { $c1: "waiting-on-you" } } })
-        .answer(reply);
-    for (const c of fx.invalid) b = b.answer(ask(c.payload), { note: c.name, expect: badShape() });
+    const seed = baseSc("t6/std-brief-parity").build();
+    const steps: ScenarioStepV1[] = [...seed.steps];
+    let seq = 0;
+    const pushClear = (
+      brief: Readonly<Record<string, unknown>>,
+      note: string,
+      expectOnClear: Readonly<Record<string, unknown>>,
+    ): void => {
+      seq += 1;
+      const cl = `cl${seq}`;
+      const rev = `rev${seq}`;
+      steps.push(
+        {
+          note,
+          input: { kind: "answer", ...ask(brief) },
+          bind: { [cl]: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+          expect: { states: { $c1: "checking-brief" } },
+        },
+        {
+          input: {
+            kind: "bind-seat",
+            binding: "case",
+            role: "reviewer",
+            case: `$${cl}`,
+            labels: { rung: "cheap" },
+            as: rev,
+          },
+        },
+        {
+          note: `${note} clarity`,
+          input: {
+            kind: "answer",
+            case: `$${cl}`,
+            seat: `$${rev}`,
+            payload: { option: "yes", probability: 0.95, cost: 0.001, rationale: "Clear" },
+          },
+          expect: expectOnClear,
+        },
+        replyStep,
+      );
+    };
+    const pushReject = (
+      brief: Readonly<Record<string, unknown>>,
+      note: string,
+      expectObj: Readonly<Record<string, unknown>>,
+    ): void => {
+      steps.push({ note, input: { kind: "answer", ...ask(brief) }, expect: expectObj });
+    };
+    for (const c of fx.valid) pushClear(c.payload, c.name, { states: { $c1: "waiting-on-you" } });
+    for (const c of fx.invalid) pushReject(c.payload, c.name, badShape());
     for (const c of fx.v2Invalid) {
       const code =
         c.token === "one line" ? "validator:telar.std/brief/2" : "validator:telar.std/prose/1";
-      b = b.answer(ask(c.payload), {
-        note: c.name,
-        expect: badShape([{ path: `/brief${c.expectedPath}`, code }]),
-      });
+      pushReject(c.payload, c.name, badShape([{ path: `/brief${c.expectedPath}`, code }]));
     }
     for (const c of fx.v2Render) {
-      b = b
-        .answer(ask(c.payload), {
-          note: c.name,
-          expect: {
-            trail: {
-              scope: "step",
-              contains: [
-                {
-                  kind: "message-recorded",
-                  message_kind: "ask-brief",
-                  to_role: "user",
-                  rendered: c.rendered,
-                },
-              ],
+      pushClear(c.payload, c.name, {
+        trail: {
+          scope: "step",
+          contains: [
+            {
+              kind: "message-recorded",
+              message_kind: "ask-brief",
+              to_role: "user",
+              rendered: c.rendered,
             },
-          },
-        })
-        .answer(reply);
+          ],
+        },
+      });
     }
     for (const [h, ok] of [
       ["🙂".repeat(41), true],
@@ -137,13 +184,15 @@ describe("pinned telar message parity fixtures", () => {
     ] as const) {
       const candidate = { ...fx.valid[0].payload, headline: h };
       expect(Result.isSuccess(decodeStdBrief(candidate))).toBe(ok);
-      b = ok
-        ? b.answer(ask(candidate), { expect: { states: { $c1: "waiting-on-you" } } }).answer(reply)
-        : b.answer(ask(candidate), {
-            expect: badShape([{ path: "/brief/headline", code: "too-long" }]),
-          });
+      if (ok) pushClear(candidate, `scalar ${h.length}`, { states: { $c1: "waiting-on-you" } });
+      else
+        pushReject(
+          candidate,
+          `scalar ${h.length}`,
+          badShape([{ path: "/brief/headline", code: "too-long" }]),
+        );
     }
-    runSc(b.build());
+    runSc({ ...seed, steps });
 
     const bound = load(
       Schema.Struct({
@@ -153,13 +202,15 @@ describe("pinned telar message parity fixtures", () => {
       "bound-resolution-parity.json",
     );
     const decodeBound = Schema.decodeUnknownResult(BoundResolutionSchema);
-    for (const c of bound.valid)
+    for (const c of bound.valid) {
       expect(Result.isSuccess(decodeBound(c.payload, { onExcessProperty: "error" })), c.name).toBe(
         true,
       );
-    for (const c of bound.invalid)
+    }
+    for (const c of bound.invalid) {
       expect(Result.isFailure(decodeBound(c.payload, { onExcessProperty: "error" })), c.name).toBe(
         true,
       );
+    }
   });
 });

@@ -141,8 +141,10 @@ export type ArgValue =
   | { readonly $field: string }
   | { readonly $answer: string }
   | { readonly $seat: "id" | "role" }
+  | { readonly $cause: "fact" }
   | { readonly $literal: JsonValue };
 export type SeatLabelNeed = { readonly key: string; readonly values: NonEmpty<string> };
+export type ChildFilterDecl = { readonly childField: string; readonly parentField: string };
 export type NeedDecl =
   | { readonly kind: "check"; readonly check: CheckId; readonly args: Rec<ArgValue> }
   | { readonly kind: "any"; readonly of: readonly [NeedDecl, NeedDecl, ...NeedDecl[]] }
@@ -163,13 +165,15 @@ export type NeedDecl =
       readonly kind: "children";
       readonly protocol?: ProtocolName;
       readonly condition: "ended";
+      readonly where?: ChildFilterDecl;
       readonly allowEmpty: boolean;
     }
   | {
       readonly kind: "children";
       readonly protocol?: ProtocolName;
-      readonly condition: "state";
+      readonly condition: "state" | "ended-in";
       readonly state: StateName;
+      readonly where?: ChildFilterDecl;
       readonly allowEmpty: boolean;
     }
   | {

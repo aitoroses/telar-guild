@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { BriefSchema, NO_ACK, personText, type PersonText, type StdBrief } from "./brief.ts";
+import { BriefSchema, NO_ACK, PersonText, personText, type StdBrief } from "./brief.ts";
 import { defineMessageKind, type MessageKindDef } from "./template.ts";
 
 const NE = Schema.NonEmptyString;
@@ -376,5 +376,22 @@ export const AskBriefMessageKind: MessageKindDef<AskBriefPayload> = defineMessag
   name: "ask-brief",
   payloadSchema: AskBriefPayloadSchema,
   template: "{{brief}}",
+  ack: NO_ACK,
+});
+
+export interface BriefReturnedPayload {
+  readonly missing: PersonText;
+}
+
+export const BriefReturnedPayloadSchema: Schema.Decoder<BriefReturnedPayload> = Schema.Struct({
+  missing: PersonText.pipe(
+    Schema.annotate({ description: "What is missing from the Brief before it can reach the User" }),
+  ),
+});
+
+export const BriefReturnedMessageKind: MessageKindDef<BriefReturnedPayload> = defineMessageKind({
+  name: "brief-returned",
+  payloadSchema: BriefReturnedPayloadSchema,
+  template: "{{missing}}",
   ack: NO_ACK,
 });

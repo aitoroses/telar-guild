@@ -42,6 +42,7 @@ export interface JudgmentGeneratorInput {
     readonly paramsSchema: Schema.Top;
   };
   readonly outcomeEffects?: Partial<Rec<readonly T.EffectDecl[]>>;
+  readonly refs?: ReadonlyMap<Schema.Top, T.SchemaName>;
 }
 
 export class JudgmentGeneratorError extends Error {
@@ -74,7 +75,8 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
   const n = i.rungs.length;
   const name = (suffix: string) => B.schemaName(`${q}-${suffix}`);
   const policyCheck = B.checkId(`${q}.policy`);
-  const answerFields = structFields(lowerEffectSchema(i.kind.answer), `${q}-answer`);
+  const lowerOpts = i.refs !== undefined ? { refs: i.refs } : undefined;
+  const answerFields = structFields(lowerEffectSchema(i.kind.answer, lowerOpts), `${q}-answer`);
   const recordFields: Record<string, T.StructFieldDecl> = {
     question: field(NE),
     questionVersion: field(NE),
@@ -89,7 +91,9 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
     }
     recordFields[key] = decl;
   }
-  const input = lowerEffectSchema(i.input);
+  const inputRef = i.refs?.get(i.input);
+  const input =
+    inputRef !== undefined ? B.refSchema(inputRef) : lowerEffectSchema(i.input, lowerOpts);
   const outcome = B.enumSchema(i.kind.outcomes);
   const answers = B.arraySchema(B.refSchema(name("record")));
   const openFields = {
@@ -244,6 +248,7 @@ export function judgmentProtocol<O extends string, I, R extends string>(
     rungs: [r0, ...rRest],
     policy: evaluation,
     ...(q.onSettle !== undefined ? { outcomeEffects: q.onSettle } : {}),
+    ...(options?.refs !== undefined ? { refs: options.refs } : {}),
   });
   const override = judgmentOverride(q, policy, options);
   if (override === undefined) return judgment;

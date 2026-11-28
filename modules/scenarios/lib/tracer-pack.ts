@@ -11,7 +11,11 @@ import {
 import { guildInstallation } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
-import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
+import {
+  CLARITY_CLEAR_ANSWER,
+  TRACER_VALID_BRIEF,
+  type NamedScenarioFile,
+} from "./tracer-fixtures.ts";
 import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { buildTracerStories5And6 } from "./tracer-stories-5-6.ts";
 import { buildTracerStory7 } from "./tracer-story-7.ts";
@@ -131,7 +135,20 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
         },
       },
       {
-        note: "scripted user seat replies immediately on waiting-on-you-answer",
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+        expect: { states: { $c1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$clarity", payload: CLARITY_CLEAR_ANSWER },
+      {
+        note: "clarity clears and scripted user seat replies immediately on waiting-on-you-answer",
         expect: {
           states: { $c1: "talking" },
           data: { $c1: { notes: ["Release checklist reviewed", "Ship v2 after green CI"] } },
@@ -140,8 +157,8 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
             sequence: [
               {
                 kind: "step-taken",
-                step: "ask-non-reserved",
-                from: "talking",
+                step: "brief-clear",
+                from: "checking-brief",
                 to: "waiting-on-you",
               },
               { kind: "step-taken", step: "user-answers", from: "waiting-on-you", to: "talking" },

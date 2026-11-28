@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
 import { PersonText, StdTypedRefSchema, type StdTypedRef } from "../../messages/index.ts";
-import { canonicalJcs } from "../../primitives/index.ts";
+import { canonicalJcs, maxScalarLength } from "../../primitives/index.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
-import { IdentifierString, Sha256Hex, type EffectDecl } from "./types.ts";
+import { IdentifierString, Sha256Hex, type EffectDecl, type SchemaName } from "./types.ts";
 
 export const QuestionId: Schema.brand<Schema.String, "QuestionId"> = IdentifierString.pipe(
   Schema.brand("QuestionId"),
@@ -16,7 +16,7 @@ export const QuestionVersion: Schema.brand<typeof Sha256Hex, "QuestionVersion"> 
 );
 export type QuestionVersion = typeof QuestionVersion.Type;
 
-export const OneLine: typeof PersonText = PersonText.pipe(Schema.check(Schema.isMaxLength(120)));
+export const OneLine: typeof PersonText = PersonText.pipe(Schema.check(maxScalarLength(120)));
 export type OneLine = typeof OneLine.Type;
 export const oneLine: (value: string) => OneLine = Schema.decodeUnknownSync(OneLine);
 
@@ -88,6 +88,8 @@ export function defineQuestion<const O extends string, I>(def: QuestionDef<O, I>
 export interface JudgmentSchemaOptions {
   readonly rationale?: Schema.Codec<string>;
   readonly typedRef?: Schema.Codec<StdTypedRef>;
+  readonly annotated?: boolean;
+  readonly refs?: ReadonlyMap<Schema.Top, SchemaName>;
 }
 
 export interface JudgmentAnswer<O extends string> {
@@ -103,13 +105,63 @@ export function judgmentAnswerSchema<O extends string, I>(
   options?: JudgmentSchemaOptions,
 ): Schema.Codec<JudgmentAnswer<O>> {
   const ref = options?.typedRef ?? StdTypedRefSchema;
+  const ann = options?.annotated !== false;
+  const optionBase = Schema.Literals(q.options.map((o) => o.id));
+  const rationaleBase = options?.rationale ?? PersonText;
   const common = {
-    option: Schema.Literals(q.options.map((o) => o.id)),
-    probability: Probability,
-    cost: Usd,
-    rationale: options?.rationale ?? PersonText,
+    option: ann
+      ? optionBase.pipe(
+          Schema.annotate({
+            description: "Chosen option id from the question",
+            telarAudience: "agent",
+          }),
+        )
+      : optionBase,
+    probability: ann
+      ? Probability.pipe(
+          Schema.annotate({
+            description: "Confidence in the chosen option between 0 and 1",
+            telarAudience: "agent",
+          }),
+        )
+      : Probability,
+    cost: ann
+      ? Usd.pipe(
+          Schema.annotate({
+            description: "Estimated cost of this answer in USD",
+            telarAudience: "agent",
+          }),
+        )
+      : Usd,
+    rationale: ann
+      ? rationaleBase.pipe(Schema.annotate({ description: "Why this option was chosen" }))
+      : rationaleBase,
   };
+  const reqEv = Schema.NonEmptyArray(ref);
+  const optEv = Schema.Array(ref);
   return q.requiresEvidence
-    ? Schema.Struct({ ...common, evidence: Schema.NonEmptyArray(ref) })
-    : Schema.Struct({ ...common, evidence: Schema.optionalKey(Schema.Array(ref)) });
+    ? Schema.Struct({
+        ...common,
+        evidence: ann
+          ? reqEv.pipe(
+              Schema.annotate({
+                description: "Typed references supporting this judgment",
+                telarAudience: "person",
+              }),
+            )
+          : reqEv,
+      })
+    : Schema.Struct({
+        ...common,
+        evidence: Schema.optionalKey(
+          ann
+            ? optEv.pipe(
+                Schema.annotate({
+                  description: "Optional typed references supporting this judgment",
+                  telarAudience: "person",
+                }),
+              )
+            : optEv,
+        ),
+      });
 }

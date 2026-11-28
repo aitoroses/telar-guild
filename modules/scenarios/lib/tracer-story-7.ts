@@ -1,6 +1,7 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
+  CLARITY_CLEAR_ANSWER,
   TRACER_SPEND_BRIEF,
   TRACER_VALID_BRIEF,
   type NamedScenarioFile,
@@ -135,6 +136,19 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
         },
       },
+      {
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+        expect: { states: { $c1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$clarity1", payload: CLARITY_CLEAR_ANSWER },
       { expect: { states: { $c1: "waiting-on-you" } } },
     )
     .roleAvailability({ role: "user", available: false, reason: "offline" })
@@ -223,6 +237,19 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           operation: { _tag: "SetPriority", project: "alpha", level: "high" },
         },
       },
+      {
+        bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$c2", index: -1 } },
+        expect: { states: { $c2: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity2", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl2",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl2", seat: "$clarity2", payload: CLARITY_CLEAR_ANSWER },
       { expect: { states: { $c2: "waiting-on-you" } } },
     )
     .answer(

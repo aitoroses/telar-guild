@@ -1,13 +1,12 @@
 import * as fc from "fast-check";
 import { scenario } from "./builder.ts";
-import { boundedLoopSpec } from "./templates.ts";
-import { scenarioId, type ScenarioV1 } from "./types.ts";
+import { checkGateReleaseSpec } from "./templates.ts";
+import { nonNegativeInt, scenarioId, type ScenarioV1 } from "./types.ts";
 
 export interface ReleaseScenarioVariant {
   readonly suffix: string;
   readonly version: string;
   readonly ignoredVersion: string;
-  readonly maxCycles: number;
   readonly advanceMs: number;
   readonly cancelSecond: boolean;
 }
@@ -25,17 +24,23 @@ export const releaseScenarioVariantArb: fc.Arbitrary<ReleaseScenarioVariant> = f
     suffix: fc.stringMatching(/^[a-z0-9]{4,10}$/),
     version: semverArb,
     ignoredVersion: semverArb,
-    maxCycles: fc.integer({ min: 1, max: 50 }),
     advanceMs: fc.integer({ min: 0, max: 600_000 }),
     cancelSecond: fc.boolean(),
   })
   .filter((variant) => variant.ignoredVersion !== variant.version);
 
 export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): ScenarioV1 {
-  let b = scenario({
+  if (variant.version.length === 0 || variant.ignoredVersion.length === 0) {
+    throw new Error("ReleaseScenarioVariant requires non-empty version and ignoredVersion");
+  }
+  if (variant.ignoredVersion === variant.version) {
+    throw new Error("ReleaseScenarioVariant requires distinct version and ignoredVersion");
+  }
+  const advanceMs = nonNegativeInt(variant.advanceMs);
+  const b = scenario({
     id: scenarioId(`t3/gen/${variant.suffix}`),
     title: `generated check-gated release ${variant.version}`,
-    spec: boundedLoopSpec(variant.maxCycles),
+    spec: checkGateReleaseSpec(),
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -63,7 +68,7 @@ export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): 
         trail: { absent: [{ kind: "check-observed", case: "$r1" }] },
       },
     )
-    .clock({ advanceMs: variant.advanceMs })
+    .clock({ advanceMs })
     .worldEvent(
       { kind: "check", check: "release.ci-green", args: { version: variant.version }, ok: true },
       {
@@ -78,7 +83,7 @@ export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): 
       { states: { $r1: "released" }, phases: { $r1: "closed" }, world: { awaitedChecks: [] } },
     );
   if (variant.cancelSecond) {
-    const second = b
+    return b
       .open(
         "$r2",
         { protocol: "release", data: { version: variant.ignoredVersion } },
@@ -87,8 +92,8 @@ export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): 
       .cancel(
         { case: "$r2", reason: "generated cancel" },
         { result: { ok: true }, states: { $r2: "boarded" }, phases: { $r2: "cancelled" } },
-      );
-    return second.build();
+      )
+      .build();
   }
   return b.build();
 }

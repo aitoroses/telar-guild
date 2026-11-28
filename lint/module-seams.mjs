@@ -2,7 +2,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SURFACE_RE = /^index\.ts$/;
-const MODULE_RANK = { primitives: 0, config: 1, messages: 2, protocols: 3, scenarios: 4 };
+const MODULE_RANK = {
+  primitives: 0,
+  config: 1,
+  messages: 2,
+  protocols: 3,
+  queries: 4,
+  scenarios: 5,
+};
 
 function toPosix(filePath) {
   return filePath.split(path.sep).join("/");
@@ -172,7 +179,7 @@ function checkDependencyDirection(context, node, fromInfo, specifier, resolved) 
   if (fromRank !== undefined && targetRank !== undefined && targetRank > fromRank) {
     context.report({
       node,
-      message: `Module '${fromInfo.module}' cannot import from higher-layer module '${targetInfo.module}' via '${specifier}'; allowed direction is primitives <- config <- messages <- protocols <- scenarios.`,
+      message: `Module '${fromInfo.module}' cannot import from higher-layer module '${targetInfo.module}' via '${specifier}'; allowed direction is primitives <- config <- messages <- protocols <- queries <- scenarios.`,
     });
   }
 }

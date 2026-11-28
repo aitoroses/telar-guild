@@ -91,6 +91,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     );
     expect(invalidCfgRun?.includes("--config")).toBe(false);
     expect(res.coverage.summary).toContain("Story coverage: 20/64");
+    expect(res.coverage.covered).not.toContain(storyId("story-35"));
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
     expect(res.coverage.covered).toContain(storyId("story-39"));

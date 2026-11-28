@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { buildJudgmentConfigScenarios } from "./judgments-config-pack.ts";
+import { buildJudgmentOverrideScenarios } from "./judgments-override-pack.ts";
 import { buildJudgmentScenarios } from "./judgments-pack.ts";
 import { buildMessagesScenarios } from "./messages-pack.ts";
 import type { Partition } from "./stories.ts";
@@ -34,6 +35,12 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     file: "judgments-pack.ts",
     partition: "core",
     build: buildJudgmentScenarios,
+  },
+  {
+    name: "judgments-override",
+    file: "judgments-override-pack.ts",
+    partition: "core",
+    build: buildJudgmentOverrideScenarios,
   },
   {
     name: "judgments-config",

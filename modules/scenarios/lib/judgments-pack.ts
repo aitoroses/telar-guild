@@ -41,7 +41,9 @@ export const DEFAULT_LADDER: P.Policy = P.ladder(
 export const RELEASE_INPUT = { head: "4f2a9c1" } as const;
 const INPUT = RELEASE_INPUT;
 const ANSWER_SHAPE = "release-ready-answer";
-const inputHash = createHash("sha256").update(canonicalJcs(INPUT), "utf8").digest("hex");
+export const RELEASE_INPUT_HASH: string = createHash("sha256")
+  .update(canonicalJcs(INPUT), "utf8")
+  .digest("hex");
 const answer = (option: string, probability: number, cost: number) => ({
   option,
   probability,
@@ -186,7 +188,7 @@ function story32AnswerFacts(): ScenarioV1 {
     value: {
       question: RELEASE_READY.id,
       questionVersion: RELEASE_READY.version,
-      inputHash,
+      inputHash: RELEASE_INPUT_HASH,
       seat,
       rung,
       option,

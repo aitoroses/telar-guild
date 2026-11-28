@@ -233,7 +233,8 @@ export type StepDecl = {
 };
 export type EngineManagedFieldPolicy =
   | { readonly default?: JsonValue; readonly allowFromParentEffect?: boolean }
-  | { readonly digestOf: string; readonly allowFromParentEffect?: boolean };
+  | { readonly digestOf: string; readonly allowFromParentEffect?: boolean }
+  | { readonly fromPredecessor: string; readonly allowFromParentEffect?: false };
 export type ProtocolDecl = {
   readonly states: readonly [StateName, StateName, ...StateName[]];
   readonly start: StateName;
@@ -242,6 +243,7 @@ export type ProtocolDecl = {
   readonly openData?: SchemaName;
   readonly engineManagedFields?: Rec<EngineManagedFieldPolicy>;
   readonly predecessorField?: string;
+  readonly predecessorProtocol?: ProtocolName;
   readonly roleViews?: Rec<ViewPolicyDecl>;
   readonly children: readonly ProtocolName[];
   readonly bounds?: Rec<BoundDecl>;

@@ -1,0 +1,66 @@
+{
+  "format": "telar.scenario/1",
+  "id": "config/team-config-pack",
+  "title": "Passing team-config pack scenario admits and resolves a multi-repo team config",
+  "spec": "./spec.json",
+  "config": {
+    "format": "telar-guild.config/1",
+    "seating": {
+      "chief-of-staff": { "provider": "provider-a", "model": "model-v1", "effort": "medium" },
+      "lead": { "provider": "provider-a", "model": "model-v1", "effort": "high" }
+    },
+    "accounts": [
+      {
+        "id": "account-primary",
+        "provider": "provider-a",
+        "secretRef": "env:PROVIDER_A_KEY",
+        "cap": 0.9,
+        "allowedAreas": ["core", "platform"]
+      }
+    ],
+    "areas": [
+      { "id": "core", "folder": "areas/core" },
+      { "id": "platform", "folder": "areas/platform", "overrides": { "maxReopenRounds": 3 } }
+    ],
+    "projects": [
+      {
+        "id": "demo-app",
+        "area": "core",
+        "kinds": ["service"],
+        "doneWhen": "Checks pass and api-service is observed live",
+        "productionReady": true,
+        "repos": [
+          {
+            "id": "api-service",
+            "remote": "git@example.invalid:team/api-service.git",
+            "defaultBranch": "main",
+            "idealPath": "docs/api-ideal.md",
+            "ci": { "_tag": "Checks", "requiredChecks": ["deploy-smoke"] },
+            "productionCheck": {
+              "_tag": "Endpoint",
+              "url": "https://api.example.invalid/health",
+              "expectStatus": 200
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "guild.config-check",
+        "resolveFor": { "projectId": "demo-app", "repoId": "api-service" }
+      },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            "repoId": "api-service",
+            "idealPath": "docs/api-ideal.md"
+          }
+        }
+      }
+    }
+  ]
+}

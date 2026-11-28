@@ -1,0 +1,128 @@
+{
+  "format": "telar.scenario/1",
+  "id": "config/area-grouping",
+  "title": "Story 51: areas group projects with area-origin settings and unknown area reports fix",
+  "stories": ["story-51"],
+  "spec": "./spec.json",
+  "config": {
+    "format": "telar-guild.config/1",
+    "seating": {
+      "lead": { "provider": "provider-a", "model": "model-v1", "effort": "high" }
+    },
+    "accounts": [
+      { "id": "acct-a", "provider": "provider-a", "secretRef": "env:KEY_A", "cap": 0.9 }
+    ],
+    "areas": [
+      { "id": "alpha", "folder": "areas/alpha", "overrides": { "maxReopenRounds": 3 } },
+      { "id": "beta", "folder": "areas/beta", "overrides": { "maxReopenRounds": 4 } }
+    ],
+    "projects": [
+      {
+        "id": "alpha-proj",
+        "area": "alpha",
+        "kinds": ["library"],
+        "doneWhen": "Alpha checks pass",
+        "productionReady": false,
+        "repos": [
+          {
+            "id": "alpha-repo",
+            "remote": "git@example.invalid:org/alpha.git",
+            "defaultBranch": "main",
+            "idealPath": "docs/ideal.md"
+          }
+        ]
+      },
+      {
+        "id": "beta-proj",
+        "area": "beta",
+        "kinds": ["library"],
+        "doneWhen": "Beta checks pass",
+        "productionReady": false,
+        "repos": [
+          {
+            "id": "beta-repo",
+            "remote": "git@example.invalid:org/beta.git",
+            "defaultBranch": "main",
+            "idealPath": "docs/ideal.md"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "guild.config-check",
+        "resolveFor": { "projectId": "alpha-proj", "repoId": "alpha-repo" }
+      },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            "settings": { "maxReopenRounds": { "value": 3, "origin": "area" } }
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "guild.config-check",
+        "resolveFor": { "projectId": "beta-proj", "repoId": "beta-repo" }
+      },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            "settings": { "maxReopenRounds": { "value": 4, "origin": "area" } }
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "guild.config-check",
+        "rawConfig": {
+          "format": "telar-guild.config/1",
+          "seating": {
+            "lead": { "provider": "provider-a", "model": "model-v1", "effort": "high" }
+          },
+          "accounts": [
+            { "id": "acct-a", "provider": "provider-a", "secretRef": "env:KEY_A", "cap": 0.9 }
+          ],
+          "areas": [
+            { "id": "alpha", "folder": "areas/alpha" },
+            { "id": "beta", "folder": "areas/beta" }
+          ],
+          "projects": [
+            {
+              "id": "orphan",
+              "area": "gamma",
+              "kinds": ["library"],
+              "doneWhen": "Never admits",
+              "productionReady": false,
+              "repos": [
+                {
+                  "id": "orphan-repo",
+                  "remote": "git@example.invalid:org/orphan.git",
+                  "defaultBranch": "main",
+                  "idealPath": "docs/ideal.md"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [
+            {
+              "path": ["projects", 0, "area"],
+              "code": "UnknownArea",
+              "fix": { "$contains": "alpha, beta" }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

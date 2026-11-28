@@ -168,7 +168,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
 
 describe("template, generator, and configScenarioPack invariants", () => {
   it("rejects empty checkGateHappyPath checks (F6), invalid generator variants (F7), and removes dead wrappers (C4)", () => {
-    expect(configScenarioPack({})).toEqual([]);
+    expect(configScenarioPack(testConfig())).toHaveLength(1);
     expect("boundedLoopSpec" in scenarios).toBe(false);
 
     expect(() =>

@@ -1,0 +1,52 @@
+{
+  "format": "telar.scenario/1",
+  "id": "config/invalid-multi-error",
+  "title": "Partial admission reports Stage 1 and Stage 2 errors together in one pass",
+  "spec": "./spec.json",
+  "config": {
+    "format": "telar-guild.config/1",
+    "seating": {
+      "lead": { "provider": "provider-a", "model": "model-v1", "effort": "high" }
+    },
+    "accounts": [
+      { "id": "acct-bad", "provider": "provider-a", "secretRef": "env:A1", "cap": 1.5 },
+      { "id": "acct-ok", "provider": "provider-a", "secretRef": "env:A2", "cap": 0.8 }
+    ],
+    "areas": [{ "id": "core", "folder": "areas/core" }],
+    "projects": [
+      {
+        "id": "broken-prod",
+        "area": "ghost-area",
+        "kinds": ["library"],
+        "doneWhen": "done",
+        "productionReady": true,
+        "repos": [
+          {
+            "id": "only-lib",
+            "remote": "git@example.invalid:org/lib.git",
+            "defaultBranch": "main",
+            "idealPath": "docs/ideal.md"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "input": { "kind": "guild.config-check" },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [
+            { "stage": "schema", "path": ["accounts", 0, "cap"] },
+            { "stage": "semantic", "path": ["projects", 0, "area"], "code": "UnknownArea" },
+            {
+              "stage": "semantic",
+              "path": ["projects", 0, "productionReady"],
+              "code": "MissingLiveProductionCheck"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "format": "telar.scenario/1",
+  "id": "config/multi-repo-project",
+  "title": "Story 48: production-ready project with api-service and shared-lib resolves both repos",
+  "stories": ["story-48"],
+  "spec": "./spec.json",
+  "config": {
+    "format": "telar-guild.config/1",
+    "seating": {
+      "lead": { "provider": "provider-a", "model": "model-v1", "effort": "high" }
+    },
+    "accounts": [
+      { "id": "acct-a", "provider": "provider-a", "secretRef": "env:KEY_A", "cap": 0.9 }
+    ],
+    "areas": [{ "id": "core", "folder": "areas/core" }],
+    "projects": [
+      {
+        "id": "web-platform",
+        "area": "core",
+        "kinds": ["service"],
+        "doneWhen": "Both repos pass checks and api-service is observed in production",
+        "productionReady": true,
+        "repos": [
+          {
+            "id": "api-service",
+            "remote": "git@example.invalid:org/api-service.git",
+            "defaultBranch": "main",
+            "idealPath": "docs/api-ideal.md",
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just api-check" },
+              "build": { "_tag": "Command", "command": "just api-build" },
+              "lint": { "_tag": "Command", "command": "just api-lint" },
+              "typecheck": { "_tag": "Command", "command": "just api-typecheck" },
+              "test": { "_tag": "Command", "command": "just api-test" }
+            },
+            "ci": { "_tag": "Checks", "requiredChecks": ["deploy-smoke"] },
+            "productionCheck": {
+              "_tag": "Endpoint",
+              "url": "https://api.example.invalid/health",
+              "expectStatus": 200
+            }
+          },
+          {
+            "id": "shared-lib",
+            "remote": "git@example.invalid:org/shared-lib.git",
+            "defaultBranch": "main",
+            "idealPath": "docs/lib-ideal.md",
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just lib-check" },
+              "build": { "_tag": "Command", "command": "just lib-build" },
+              "lint": { "_tag": "Command", "command": "just lib-lint" },
+              "typecheck": { "_tag": "Command", "command": "just lib-typecheck" },
+              "test": { "_tag": "Command", "command": "just lib-test" }
+            },
+            "ci": { "_tag": "Checks", "requiredChecks": ["library-tests"] },
+            "productionCheck": {
+              "_tag": "NotProductionReady",
+              "reason": "library has no production endpoint"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "guild.config-check",
+        "resolveFor": { "projectId": "web-platform", "repoId": "api-service" }
+      },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            "repoId": "api-service",
+            "idealPath": "docs/api-ideal.md",
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just api-check" },
+              "build": { "_tag": "Command", "command": "just api-build" },
+              "lint": { "_tag": "Command", "command": "just api-lint" },
+              "typecheck": { "_tag": "Command", "command": "just api-typecheck" },
+              "test": { "_tag": "Command", "command": "just api-test" }
+            },
+            "ci": { "_tag": "Checks", "requiredChecks": ["deploy-smoke"] },
+            "productionCheck": {
+              "_tag": "Endpoint",
+              "url": "https://api.example.invalid/health",
+              "expectStatus": 200
+            }
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "guild.config-check",
+        "resolveFor": { "projectId": "web-platform", "repoId": "shared-lib" }
+      },
+      "expect": {
+        "extensions": {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            "repoId": "shared-lib",
+            "idealPath": "docs/lib-ideal.md",
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just lib-check" },
+              "build": { "_tag": "Command", "command": "just lib-build" },
+              "lint": { "_tag": "Command", "command": "just lib-lint" },
+              "typecheck": { "_tag": "Command", "command": "just lib-typecheck" },
+              "test": { "_tag": "Command", "command": "just lib-test" }
+            },
+            "ci": { "_tag": "Checks", "requiredChecks": ["library-tests"] },
+            "productionCheck": {
+              "_tag": "NotProductionReady",
+              "reason": "library has no production endpoint"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

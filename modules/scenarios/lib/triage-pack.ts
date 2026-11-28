@@ -45,6 +45,16 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$lead_both", { binding: "scope", role: "lead", scope: "both" })
+    .answer(cosOrder("btoh", "Typo project"), {
+      expect: {
+        result: {
+          ok: false,
+          code: "INVALID_ANSWER_SHAPE",
+          fields: [{ path: "/project", code: "not-in-enum" }],
+        },
+        trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+      },
+    })
     .answer(cosOrder("both", "Row 1 light"), {
       bind: { $t1: bindChildOn("$c1", "triage"), $tj1: latestJudge },
     })

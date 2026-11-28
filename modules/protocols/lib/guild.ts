@@ -54,7 +54,6 @@ const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
 ];
 
 const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
-  ["talking-answer", M.TalkingAnswerSchema],
   ["waiting-on-you-answer", M.WaitingOnYouAnswerSchema],
   ["reopen-request", M.ReopenRequestSchema],
   ["ask-brief-payload", M.AskBriefPayloadSchema],
@@ -81,7 +80,12 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   const reading = compileReadingSchemas({ refs });
   const outcome = compileFullOutcomeSchemas("outcome", projection, { refs });
   const outcomeLight = compileFullOutcomeSchemas("outcome-light", projection, { refs });
+  const [first, ...rest] = Object.keys(projection.allowsFull);
+  const talking = M.talkingAnswerSchema(
+    first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
+  );
   const schemas: Record<string, TypeSchema> = {
+    "talking-answer": lowerEffectSchema(talking, { refs }),
     "conversation-open-data": convFields.openData,
     "conversation-data": convFields.data,
     "triage-open-data": triageFields.openData,

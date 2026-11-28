@@ -86,6 +86,20 @@ describe("runScenarioWithTrail over pinned telar", () => {
         expect(err.code).toBe("ROW_DECODE_ERROR");
       }
     }
+    try {
+      runScenarioWithTrail(
+        tracerScenario,
+        // @ts-expect-error runScenarioWithTrail callback must be synchronous
+        async (trail) => tableInfoQuery.run(trail),
+        { bin },
+      );
+      expect.unreachable("Expected TrailQueryError(INVALID_TRAIL)");
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(TrailQueryError);
+      if (err instanceof TrailQueryError) {
+        expect(err.code).toBe("INVALID_TRAIL");
+      }
+    }
   });
 
   it("raises ScenarioTrailError when the scenario fails in telar", () => {

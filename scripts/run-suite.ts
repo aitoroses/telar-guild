@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import * as Predicate from "effect/Predicate";
 import { withTrail } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
@@ -87,7 +88,12 @@ function runQueryProofsOnTrail(
     withTrail(trailPath, (trail) => {
       for (const proof of proofs) {
         currentName = proof.name;
-        proof.assert(trail);
+        const returned: unknown = proof.assert(trail);
+        if (Predicate.isPromiseLike(returned)) {
+          throw new Error(
+            `Query proof ${proof.name} must be synchronous and must not return a thenable`,
+          );
+        }
       }
     });
     return { ok: true, names: proofs.map((p) => p.name) };

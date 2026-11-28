@@ -1,10 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { defineQuery } from "../modules/queries/index.ts";
-import { invokeTelar, scenarioId, storyId } from "../modules/scenarios/index.ts";
+import {
+  invokeTelar,
+  parseRunReport,
+  scenarioId,
+  storyId,
+  type ScenarioQueryProof,
+} from "../modules/scenarios/index.ts";
 import { runScenarioSuite } from "../scripts/run-suite.ts";
 import { REPO_ROOT, passingStoryFixture, writeSuiteFixture } from "./suite-fixtures.ts";
 
@@ -88,7 +94,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   });
 
-  it("runs live queryProofs on the scenario trail, credits on pass, fails and withholds credit on error, and rejects orphan proof ids", () => {
+  it("runs live queryProofs on the scenario trail, credits on pass, fails and withholds credit on error or thenable, and rejects orphan proof ids", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-qproof-"));
     try {
       const scenariosDir = path.join(dir, "scenarios");
@@ -159,6 +165,41 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         status: "failed",
         queryProof: "bad-decode-proof",
       });
+
+      const reportPath = path.join(dir, "report.json");
+      let rejectPending: ((reason?: unknown) => void) | undefined;
+      const pending = new Promise<void>((_, fail) => {
+        rejectPending = fail;
+      });
+      const observed = pending.catch((err: unknown) =>
+        err instanceof Error ? err.message : String(err),
+      );
+      const asyncProof: ScenarioQueryProof = {
+        name: "async-failing-proof",
+        // @ts-expect-error Promise-returning query proof must be rejected at compile time
+        assert: () => pending,
+      };
+      const asyncRes = runScenarioSuite({
+        repoRoot: REPO_ROOT,
+        scenariosDir,
+        writeReportPath: reportPath,
+        queryProofs: new Map([[scenarioId("fixture/qproof"), [asyncProof]]]),
+      });
+      expect(asyncRes.ok).toBe(false);
+      expect(asyncRes.coverage.covered).not.toContain(storyId("story-35"));
+      expect(asyncRes.report.runs[0]).toMatchObject({
+        status: "failed",
+        queryProof: "async-failing-proof",
+      });
+      const writtenReport = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
+      expect(writtenReport.runs[0]).toMatchObject({
+        status: "failed",
+        queryProof: "async-failing-proof",
+      });
+      expect(writtenReport.runs[0]).not.toHaveProperty("stories");
+      expect(writtenReport.runs[0]).not.toHaveProperty("queryProofs");
+      rejectPending?.(new Error("proof failed after return"));
+      await expect(observed).resolves.toBe("proof failed after return");
 
       expect(() =>
         runScenarioSuite({

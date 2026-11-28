@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { withTrail, type TrailDb } from "../../queries/index.ts";
+import { withTrail, type SyncTrailResult, type TrailDb } from "../../queries/index.ts";
 import { invokeTelar, resolvePinnedTelarBin, type PinnedTelarBin } from "./telar-bin.ts";
 import type { ScenarioV1 } from "./types.ts";
 
@@ -22,7 +22,7 @@ export class ScenarioTrailError extends Error {
 
 export interface ScenarioQueryProof {
   readonly name: string;
-  readonly assert: (trail: TrailDb) => void;
+  readonly assert: (trail: TrailDb) => undefined;
 }
 
 export interface RunScenarioWithTrailOptions {
@@ -34,7 +34,7 @@ export interface RunScenarioWithTrailOptions {
 
 export function runScenarioWithTrail<A>(
   scenario: ScenarioV1,
-  fn: (trail: TrailDb) => A,
+  fn: (trail: TrailDb) => SyncTrailResult<A>,
   options?: RunScenarioWithTrailOptions,
 ): A {
   const repoRoot = path.resolve(options?.repoRoot ?? process.cwd());

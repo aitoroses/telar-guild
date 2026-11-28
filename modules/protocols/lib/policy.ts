@@ -19,10 +19,13 @@ export interface Rung<R extends string = GuildRole> extends FinalRung<R> {
   readonly threshold: number;
 }
 
+const LadderBrand: unique symbol = Symbol("telar-guild/Ladder");
+
 export type Policy<R extends string = GuildRole> = {
   readonly _tag: "Ladder";
   readonly rungs: readonly Rung<R>[];
   readonly last: FinalRung<R>;
+  readonly [LadderBrand]: true;
 };
 
 export class PolicyDefinitionError extends Error {
@@ -52,7 +55,7 @@ export function ladder<R extends string = GuildRole>(
     }
   }
   assertSeats([...rungs, last]);
-  return { _tag: "Ladder", rungs, last };
+  return { _tag: "Ladder", rungs, last, [LadderBrand]: true };
 }
 
 export const policySeats = <R extends string>(policy: Policy<R>): readonly FinalRung<R>[] => [

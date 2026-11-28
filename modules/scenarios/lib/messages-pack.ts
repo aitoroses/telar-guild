@@ -10,6 +10,10 @@ import {
 } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
+const convData = (title: string, doneWhen: string) => ({
+  protocol: "conversation",
+  data: { kind: "subject", title, doneWhen, area: "core", notes: [] },
+});
 const PROSE = "validator:telar.std/prose/1";
 const BRIEF = "validator:telar.std/brief/2";
 const OP = { _tag: "AcceptScope", project: "demo-app", scopeId: "v2" } as const;

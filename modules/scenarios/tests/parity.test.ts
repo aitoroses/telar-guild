@@ -241,6 +241,7 @@ function fullWireMatrixSpec(): TelarSpecV1 {
                 allowEmpty: true,
               },
               { kind: "bound-reached", step: p.stepName("work") },
+              p.answerNeed([owner], p.schemaName("ans-shape"), ["Stop"]),
             ],
           }),
         ],

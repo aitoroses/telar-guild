@@ -1,4 +1,4 @@
-import type { StdBrief } from "../../messages/index.ts";
+import { optionId, type StdBrief } from "../../messages/index.ts";
 import type { ScenarioQueryProof } from "./trail-runner.ts";
 import type { ScenarioV1 } from "./types.ts";
 
@@ -13,22 +13,55 @@ export const TRACER_VALID_BRIEF: StdBrief = Object.freeze<StdBrief>({
   context: "Two integration suites still target v1 while v2 is green across all repos.",
   ask: "Approve dropping v1 now or keep a 30-day shim?",
   options: [
-    { id: "drop-v1", label: "Drop v1 now", consequence: "Removes shim maintenance immediately." },
-    { id: "keep-shim", label: "Keep 30-day shim", consequence: "Delays cleanup by one cycle." },
+    {
+      id: optionId("drop-v1"),
+      label: "Drop v1 now",
+      consequence: "Removes shim maintenance immediately.",
+    },
+    {
+      id: optionId("keep-shim"),
+      label: "Keep 30-day shim",
+      consequence: "Delays cleanup by one cycle.",
+    },
   ],
-  recommendation: { optionId: "drop-v1", reason: "Zero live traffic on v1 for 14 days." },
+  recommendation: {
+    optionId: optionId("drop-v1"),
+    reason: "Zero live traffic on v1 for 14 days.",
+  },
   evidence: [{ kind: "pr", id: "42", title: "Migrate integration tests to v2" }],
   urgency: "normal",
 });
+
+export const TRACER_VALID_BRIEF_MARKDOWN: string =
+  "# Drop legacy v1 endpoint before launch\n\n" +
+  "Two integration suites still target v1 while v2 is green across all repos.\n\n" +
+  "## Ask\nApprove dropping v1 now or keep a 30-day shim?\n\n" +
+  "## Options\n1. **Drop v1 now** - Removes shim maintenance immediately.\n" +
+  "2. **Keep 30-day shim** - Delays cleanup by one cycle.\n\n" +
+  "## Recommendation\n**Drop v1 now** - Zero live traffic on v1 for 14 days.\n\n" +
+  "## Evidence\n- [Migrate integration tests to v2](telar:pr/42)\n\n" +
+  "Urgency: normal";
 
 export const TRACER_SPEND_BRIEF: StdBrief = Object.freeze<StdBrief>({
   headline: "Approve Q4 infrastructure spend",
   context: "Staging cluster hits memory ceiling under load tests.",
   ask: "Authorize $500 monthly increase?",
   options: [
-    { id: "approve", label: "Approve increase", consequence: "Adds $500/mo to infra budget." },
+    {
+      id: optionId("approve"),
+      label: "Approve increase",
+      consequence: "Adds $500/mo to infra budget.",
+    },
   ],
-  recommendation: { optionId: "approve", reason: "Unblocks release verification." },
+  recommendation: { optionId: optionId("approve"), reason: "Unblocks release verification." },
   evidence: [],
   urgency: "blocking",
 });
+
+export const TRACER_SPEND_BRIEF_MARKDOWN: string =
+  "# Approve Q4 infrastructure spend\n\n" +
+  "Staging cluster hits memory ceiling under load tests.\n\n" +
+  "## Ask\nAuthorize $500 monthly increase?\n\n" +
+  "## Options\n1. **Approve increase** - Adds $500/mo to infra budget.\n\n" +
+  "## Recommendation\n**Approve increase** - Unblocks release verification.\n\n" +
+  "Urgency: blocking";

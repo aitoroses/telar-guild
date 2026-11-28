@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { defineQuery } from "../modules/queries/index.ts";
 import {
+  GENERATED_SCENARIO_PACKS,
   invokeTelar,
   parseRunReport,
   scenarioId,
@@ -63,15 +64,23 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       },
     });
     const runCalls = calls.filter(isRun);
+    const expectedGenerated = GENERATED_SCENARIO_PACKS.reduce(
+      (sum, pack) => sum + pack.build().length,
+      0,
+    );
     expect(sawGuildSpecJcs).toBe(false);
-    expect(runCalls.filter((c) => c.some((arg) => arg.includes(generated))).length).toBe(9);
+    expect(runCalls.filter((c) => c.some((arg) => arg.includes(generated))).length).toBe(
+      expectedGenerated,
+    );
     expect(
       runCalls.some((c) =>
         c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
       ),
     ).toBe(true);
     expect(runCalls.filter((c) => c.includes("--plugin")).length).toBe(6);
-    expect(res.coverage.summary).toContain("Story coverage: 11/64");
+    expect(res.coverage.summary).toContain("Story coverage: 13/64");
+    expect(res.coverage.covered).toContain(storyId("story-8"));
+    expect(res.coverage.covered).toContain(storyId("story-9"));
   });
 
   it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {

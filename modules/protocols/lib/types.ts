@@ -70,9 +70,21 @@ export type JsonValue = JsonPrimitive | readonly JsonValue[] | JsonObject;
 export interface JsonObject {
   readonly [key: string]: JsonValue;
 }
+export type Audience = "person" | "agent";
+export type SchemaAnnotations = {
+  readonly description?: string;
+  readonly examples?: readonly JsonValue[];
+  readonly audience?: Audience;
+};
 export type StructFieldDecl = { readonly schema: TypeSchema; readonly optional?: true };
-export type TypeSchema =
-  | { readonly kind: "string"; readonly brand?: string; readonly nonEmpty?: boolean }
+export type TypeSchema = (
+  | {
+      readonly kind: "string";
+      readonly brand?: string;
+      readonly nonEmpty?: boolean;
+      readonly maxLength?: PositiveInt;
+      readonly validator?: ValidatorId;
+    }
   | {
       readonly kind: "number";
       readonly brand?: string;
@@ -92,7 +104,9 @@ export type TypeSchema =
       readonly validator?: ValidatorId;
     }
   | { readonly kind: "union"; readonly tag: string; readonly variants: Rec<TypeSchema> }
-  | { readonly kind: "ref"; readonly schema: SchemaName };
+  | { readonly kind: "ref"; readonly schema: SchemaName }
+) &
+  SchemaAnnotations;
 
 export type DelegationDecl = { readonly role: RoleName; readonly forRole: RoleName };
 export type ClassDecl = {

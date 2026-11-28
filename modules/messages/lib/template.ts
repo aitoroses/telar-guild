@@ -23,7 +23,7 @@ export interface ParsedMessageTemplate<Payload> {
 
 export interface MessageKindDef<Payload> {
   readonly name: string;
-  readonly payloadSchema: Schema.Codec<Payload>;
+  readonly payloadSchema: Schema.Decoder<Payload>;
   readonly template: ParsedMessageTemplate<Payload>;
   readonly ack: NoAck;
 }
@@ -46,7 +46,7 @@ function extractStructFields(schema: Schema.Top): ReadonlySet<string> {
 function isDeclaredPayloadKey<Payload>(
   key: string,
   declared: ReadonlySet<string>,
-  schema: Schema.Codec<Payload>,
+  schema: Schema.Decoder<Payload>,
 ): key is keyof Payload & string {
   return schema.ast["_tag"] === "Objects" && declared.has(key);
 }
@@ -75,7 +75,7 @@ function renderFieldValue(value: unknown): string {
 
 export function parseLogicLessTemplate<Payload>(
   template: string,
-  payloadSchema: Schema.Codec<Payload>,
+  payloadSchema: Schema.Decoder<Payload>,
 ): ParsedMessageTemplate<Payload> {
   if (template.length === 0) {
     throw new TemplateError("Template must not be empty");
@@ -150,7 +150,7 @@ const decodeNoAck = Schema.decodeUnknownResult(NoAckSchema);
 
 export function defineMessageKind<Payload>(input: {
   readonly name: string;
-  readonly payloadSchema: Schema.Codec<Payload>;
+  readonly payloadSchema: Schema.Decoder<Payload>;
   readonly template: string;
   readonly ack: NoAck;
 }): MessageKindDef<Payload> {

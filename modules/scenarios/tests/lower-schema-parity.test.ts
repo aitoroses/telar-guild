@@ -82,7 +82,7 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     const designDir = resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT });
     const BriefFixtureSchema = Schema.Struct({
       valid: Schema.NonEmptyArray(
-        Schema.Struct({ name: Schema.NonEmptyString, payload: m.StdBriefSchema }),
+        Schema.Struct({ name: Schema.NonEmptyString, payload: m.BriefSchema }),
       ),
       invalid: Schema.NonEmptyArray(
         Schema.Struct({
@@ -90,13 +90,20 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
           payload: Schema.Record(Schema.String, Schema.Unknown),
         }),
       ),
+      v2Render: Schema.NonEmptyArray(
+        Schema.Struct({
+          name: Schema.NonEmptyString,
+          payload: m.BriefSchema,
+          rendered: Schema.NonEmptyString,
+        }),
+      ),
     });
     const briefFixture = Schema.decodeUnknownSync(BriefFixtureSchema)(
       JSON.parse(readFileSync(path.join(designDir, "examples", "std-brief-parity.json"), "utf8")),
     );
-    const validBrief = briefFixture.valid[0].payload;
+    const validBrief = briefFixture.v2Render[0].payload;
     const invalidBrief = briefFixture.invalid[0].payload;
-    const expectedRendered = m.AskBriefMessageKind.template.render({ brief: validBrief });
+    const expectedRendered = briefFixture.v2Render[0].rendered;
     const decodeTalking = Schema.decodeUnknownResult(m.TalkingAnswerSchema);
     const decodeWait = Schema.decodeUnknownResult(m.WaitingOnYouAnswerSchema);
 
@@ -137,7 +144,7 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     for (const op of nestedOps) {
       expect(Result.isSuccess(decodeTalking(op, { onExcessProperty: "error" }))).toBe(true);
     }
-    expect(Result.isFailure(m.decodeStdBrief(invalidBrief))).toBe(true);
+    expect(Result.isFailure(m.decodeStdBrief({ ...validBrief, options: [] }))).toBe(true);
     expect(Result.isFailure(decodeWait(extraResolve, { onExcessProperty: "error" }))).toBe(true);
 
     const built = scenario({

@@ -1,7 +1,10 @@
-import { AskBriefMessageKind } from "../../messages/index.ts";
 import type { TelarSpecV1 } from "../../protocols/index.ts";
 import { scenario } from "./builder.ts";
-import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
+import {
+  TRACER_VALID_BRIEF,
+  TRACER_VALID_BRIEF_MARKDOWN,
+  type NamedScenarioFile,
+} from "./tracer-fixtures.ts";
 import { scenarioId } from "./types.ts";
 
 const convData = (title: string, doneWhen: string, area: string) => ({
@@ -18,7 +21,6 @@ const holdTrail = {
 };
 
 export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenarioFile[] {
-  const renderedValidBrief = AskBriefMessageKind.template.render({ brief: TRACER_VALID_BRIEF });
   const betaAskOp = { _tag: "AcceptScope", project: "beta", scopeId: "v2" } as const;
   const invalidShape = { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } as const } };
 
@@ -206,7 +208,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
                 kind: "message-recorded",
                 message_kind: "ask-brief",
                 to_role: "user",
-                rendered: renderedValidBrief,
+                rendered: TRACER_VALID_BRIEF_MARKDOWN,
               },
             ],
           },

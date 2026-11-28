@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { buildMessagesScenarios } from "./messages-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { buildTracerScenarios } from "./tracer-pack.ts";
 
@@ -16,6 +17,11 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     name: "tracer",
     file: "tracer-pack.ts",
     build: buildTracerScenarios,
+  },
+  {
+    name: "messages",
+    file: "messages-pack.ts",
+    build: buildMessagesScenarios,
   },
 ]);
 

@@ -100,7 +100,7 @@ export const ackMeasures = defineQuery({
   sql: "...",
 });
 
-// The catalog entries for these two measures (ADR 0015), on T10's catalog type
+// The catalog entries for these two measures (ADR 0015), checked against T10.1's MeasureCatalogEntry
 export const ACK_MEASURE_CATALOG = [
   {
     name: "time-to-read",
@@ -114,7 +114,7 @@ export const ACK_MEASURE_CATALOG = [
     kind: "duration",
     aggregations: ["count", "p50", "p90", "max"],
   },
-] as const;
+] as const satisfies readonly MeasureCatalogEntry[];
 ```
 
 A duration runs from the first `message-delivered` to that seat to its `message-read` or `message-acked`, so a redelivery adds to `attempts`, not a second row. A withheld message has no row for that seat.
@@ -158,7 +158,7 @@ Threat model: honest mistakes. A runtime that reports `read` falsely is trusted.
 | `messageDecl.ack`, `protocol.acks`, built-in `ack`, `std-ack.md` default policy            | telar (T9a)                                                  | `AckDecl`, `defaultMissPolicy`    |
 | `message-read`, `message-acked`, `ack-missed`, `message-delivered`, `clock-advanced` facts | telar (T9a, T6a)                                             | `ackMeasures` SQL                 |
 | `MissAction::Open.dataMap` and `$message` args                                             | telar (T9a)                                                  | `MissAction`, `defaultMissPolicy` |
-| Measure catalog type                                                                       | guild (T10)                                                  | `ACK_MEASURE_CATALOG`             |
+| `MeasureCatalogEntry`, the one catalog type                                                | guild (T10.1, in Milestone B)                                | `ACK_MEASURE_CATALOG`             |
 | Seat labels `runtime`, `model`, `account`                                                  | guild (this ticket) names the keys. telar (T7a) carries them | scenarios now, seating in T12     |
 
 ## 7. Size Plan
@@ -176,7 +176,7 @@ About 1,700 changed lines in 3 PRs. Generated files: none committed.
 1. `guild/story-43-miss-fires-once`: `ask-brief` at t=0, clock to 4 h + 1 ms gives one `ack-missed` attempt 1 and a redelivery, clock to 8 h + 2 ms gives attempt 2 and one `missed-ack` case whose data is `{ message: <the message's id>, messageKind: "ask-brief", toRole: "user" }`, clock to 24 h gives nothing new (PR 2).
 2. `guild/story-43-read-prevents-miss` (PR 2).
 3. `guild/story-43-withheld-read-refused`: a `read` from a seat whose delivery was withheld is refused with `MESSAGE_NOT_DELIVERED`, and the miss still fires (PR 2).
-4. `guild/story-44-ack-measures`: on its scenario's trail, a `brief-returned` (ack `answer`) reaches two chief-of-staff seats with different `model` and `account` labels; one reads after 90 s and acks `Understood` after 150 s, the other neither reads nor acks. The rows are `time-to-read` `[90000, null]` and `time-to-ack` `[150000, null]`, each with its message, seat and every fixed dimension (PR 3).
+4. `guild/story-44-ack-measures`: the scenario runs the shipped path. The chief of staff submits an unclear Brief, the clarity judgment settles `missing` and closes, and its `brief-returned` (ack `answer`) reaches two chief-of-staff seats with different `model` and `account` labels. The ack debt is listed for both seats although the clarity case is closed. One seat reads after 90 s and acks `Understood` after 150 s; the other neither reads nor acks, and its miss redelivers. The rows are `time-to-read` `[90000, null]` and `time-to-ack` `[150000, null]`, each with its message, seat and every fixed dimension (PR 3).
 
 ## 9. Out of Scope
 

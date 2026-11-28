@@ -17,27 +17,27 @@ Engine slices live in telar under `docs/design/`: T6a (answers by file and deliv
 
 Engine PRs land on telar `main` in this order: T8a, T7a 1–4, T6a 1–5, T9a 1–4 (telar's design README). A guild PR pins a telar `main` merge commit that contains every telar PR in its row and in every earlier row, so the pin only moves forward and never drops a feature an earlier PR uses. Each PR runs the whole story pack at its pin (`just check`). Rows are in merge order; rows with no guild prerequisite between them may be built in parallel.
 
-| Guild PR | Needs guild PRs           | telar PRs its pin contains | Est. lines | Proof on its own                                                         |
-| -------- | ------------------------- | -------------------------- | ---------: | ------------------------------------------------------------------------ |
-| T10.1    | none                      | none (the pin of `main`)   |       ~500 | `defineQuery`, the trail helper and query proofs; story 10 marked C (Q2) |
-| T6.1     | none                      | T8a, T7a 1–4, T6a 1–3      |       ~800 | Stories 8, 9                                                             |
-| T7.1     | T6.1                      | the same                   |       ~850 | Vector parity                                                            |
-| T7.2     | T7.1                      | the same                   |       ~650 | Stories 32, 33                                                           |
-| T6.2     | T6.1                      | + T6a 4–5                  |       ~650 | Stories 40, 41                                                           |
-| T6.3     | T6.2                      | the same                   |       ~650 | Story 39, marked B (Q2)                                                  |
-| T6.4     | T6.3, T7.2                | the same                   |       ~600 | Story 42                                                                 |
-| T7.3     | T7.2                      | the same                   |       ~700 | Stories 34, 36                                                           |
-| T7.4     | T7.3, T10.1               | the same                   |       ~500 | Story 35                                                                 |
-| T8.1–5   | T7.2; each the one before | the same                   |     see T8 | Stories 12–19, 21–23                                                     |
-| T9.1     | T6.4                      | + T9a 1–4                  |       ~700 | Compile tests                                                            |
-| T9.2     | T9.1                      | the same                   |       ~700 | Story 43                                                                 |
-| T9.3     | every row above           | the same                   |       ~450 | Story 44; the gate requires B                                            |
+| Guild PR | Needs guild PRs           | telar PRs its pin contains | Est. lines | Proof on its own                                                                                                          |
+| -------- | ------------------------- | -------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------- |
+| T10.1    | none                      | none (the pin of `main`)   |       ~550 | `defineQuery`, the trail helper, query proofs and `MeasureCatalogEntry` (ADR 0015's catalog type); story 10 marked C (Q2) |
+| T6.1     | none                      | T8a, T7a 1–4, T6a 1–3      |       ~800 | Stories 8, 9                                                                                                              |
+| T7.1     | T6.1                      | the same                   |       ~850 | Parity with telar's `choice` vectors                                                                                      |
+| T7.2     | T7.1                      | the same                   |       ~650 | Stories 32, 33                                                                                                            |
+| T6.2     | T6.1                      | + T6a 4–5                  |       ~650 | Stories 40, 41                                                                                                            |
+| T6.3     | T6.2                      | the same                   |       ~650 | Story 39, marked B (Q2)                                                                                                   |
+| T6.4     | T6.3, T7.2                | the same                   |       ~600 | Story 42                                                                                                                  |
+| T7.3     | T7.2                      | the same                   |       ~700 | Stories 34, 36                                                                                                            |
+| T7.4     | T7.3, T10.1               | the same                   |       ~500 | Story 35                                                                                                                  |
+| T8.1–5   | T7.2; each the one before | the same                   |     see T8 | Stories 12–19, 21–23                                                                                                      |
+| T9.1     | T6.4                      | + T9a 1–4                  |       ~700 | Compile tests                                                                                                             |
+| T9.2     | T9.1                      | the same                   |       ~700 | Story 43                                                                                                                  |
+| T9.3     | every row above           | the same                   |       ~450 | Story 44; the gate requires B                                                                                             |
 
-**The story gate.** A story counts only when a scenario linked to it passes in the same live pinned run (ADR 0042). T10.1 adds query proofs to that run: a story such as 35 or 44 links a scenario and a query assertion, the suite runs the scenario with `--trail` and then the query on that trail, and credits the story only when both pass. `just stories` keeps `--require-milestone A` until T9.3 switches it to `B`, when every Milestone B story has a passing proof.
+**The story gate.** A story counts only when a scenario linked to it passes in the same live pinned run (ADR 0042). T10.1 adds query proofs to that run: a story such as 35 or 44 links a scenario and a query assertion, the suite runs the scenario with `--trail` and then the query on that trail, and credits the story only when both pass. T10.1 also owns `MeasureCatalogEntry`, the one catalog type, so T9.3's entries compile against it; the rest of T10 stays in C. `just stories` keeps `--require-milestone A` until T9.3 switches it to `B`, when every Milestone B story has a passing proof.
 
 ### Open questions
 
-Q1 to Q4 are decided as recommended. Q5 and Q6 are open. Each blocks one PR, not a whole ticket, and the designs proceed on the recommendation.
+Q1 to Q6 are decided as recommended. Each blocks one PR, not a whole ticket, and the designs proceed on the recommendation.
 
 | Q   | Question                                                                                                                                                                                              | Blocks                     | Recommendation                                                                                                                                                                                                                             |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -116,3 +116,18 @@ The shared wire schemas (`telar.spec.v1.schema.json`, `telar.scenario.v1.schema.
 | D14     | `MissAction.Open.dataMap` mirrors telar's wire; `missed-ack` data asserted                                                                      | T9 §2, §8                  |
 | D15     | A read or ack needs a delivery to that seat; clock inputs and due misses replay (T9a)                                                           | T9 §8                      |
 | D16     | Long-format `AckMeasureRow` keyed by message, seat and measure; catalog entries; query proofs credit stories; T9.3 switches the gate            | T9 §2, §8, [Order](#order) |
+
+## Milestone B review round 2
+
+| Finding              | Change                                                                                                                                                                                                                                  | Section                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| D1                   | T7.1 proves only telar's `choice` vectors, with each vector's plain rationale schema through a generator parameter; score parity moves to T7.3; the annotated choice is first proved by T7.2's scenarios; T7.1 keeps the cumulative pin | T7 §§2, 7, 8; [Order](#order) |
+| D5                   | Flat answer record emitted by one value map; `guild.score` needs two answers to agree and the last rung decides first; story 36 asserts the second rung's debt after one score                                                          | T7 §2, §8                     |
+| D7                   | Override routes by `settledRungIndex` into `overriding-k`, one step per `(state, role)` with a label set; four-rung same-role scenario                                                                                                  | T7 §§2, 5, 8                  |
+| D9                   | `outcomeProtocol({ name })` names its own parts, so `outcome-next` opens `outcome-next`; the split test asserts the child protocol and its close gate                                                                                   | T8 §2, §7, §8                 |
+| D11                  | Telar only (T8a reducer)                                                                                                                                                                                                                | telar T8a                     |
+| D12                  | `plan` and `estimatedLines` top-level; separate `design-size` and `result-size` questions, each gate filtered by its round; `too-big` opens its child; `parts-done` needs every part closed, `parts-abandoned` ends in `abandoned`      | T8 §§2, 5, 7, 8               |
+| D16                  | `MeasureCatalogEntry` moves into T10.1; T9.3's entries `satisfies` it                                                                                                                                                                   | [Order](#order), T9 §2        |
+| D17                  | `seen-refused` waits in `seen-waiting`; only the lead's `RetrySeen` opens another judgment, matched by `seenAttempt`; `EndAtReleased` from there; two scenarios                                                                         | T8 §2, §8                     |
+| D18                  | Story 44 starts from the real unclear-Brief flow on a closed clarity case; telar keeps receipt debts payable after close                                                                                                                | T9 §8; telar T9a              |
+| Builder requirements | Copied into telar T7a §10 (sink states) and T9a §10 (deadline boundary) with their tests                                                                                                                                                | telar                         |

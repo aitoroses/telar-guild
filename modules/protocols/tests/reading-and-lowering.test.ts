@@ -115,7 +115,10 @@ describe("T8.1 lowering, reading/proof protocols, classes, and config projection
       verifier: { view: "blind" },
       reviewer: { view: "blind" },
     });
-    expect(compiled.spec.protocols["proof"]?.roleViews).toEqual({ verifier: { view: "blind" } });
+    expect(compiled.spec.protocols["proof"]?.roleViews).toEqual({
+      architect: { view: "blind" },
+      verifier: { view: "blind" },
+    });
     const schemas = compiled.spec.schemas;
     const missing: string[] = [];
     const seen = new Set<string>();

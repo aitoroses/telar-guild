@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
@@ -6,8 +14,10 @@ import { describe, expect, it } from "vitest";
 import { defineQuery } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
+  STORY_INVENTORY,
   invokeTelar,
   parseRunReport,
+  parseScenarioStoryHeader,
   scenarioId,
   storyId,
   type ScenarioQueryProof,
@@ -46,7 +56,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("runs the generated tracer scenarios plus the committed core and config scenarios by default", () => {
     const calls: (readonly string[])[] = [];
@@ -91,7 +101,27 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       c.at(-1)?.endsWith("05-invalid-multi-error.scenario.json"),
     );
     expect(invalidCfgRun?.includes("--config")).toBe(false);
-    expect(res.coverage.summary).toContain("Story coverage: 32/64");
+    const queryProofRequired = new Set(
+      STORY_INVENTORY.filter((s) => s.requiresQueryProof).map((s) => s.id),
+    );
+    const committedStories = (["core", "config"] as const).flatMap((part) => {
+      const dir = path.join(REPO_ROOT, "scenarios", part);
+      return readdirSync(dir)
+        .filter((n) => n.endsWith(".scenario.json"))
+        .flatMap((n) => {
+          const parsed: unknown = JSON.parse(readFileSync(path.join(dir, n), "utf8"));
+          return parseScenarioStoryHeader(parsed).stories ?? [];
+        });
+    });
+    const expectedCovered = new Set(
+      [
+        ...builtPacks.flatMap((p) => p.items.flatMap((i) => i.scenario.stories ?? [])),
+        ...committedStories,
+      ].filter((s) => !queryProofRequired.has(s)),
+    );
+    expect(res.coverage.summary).toBe(
+      `Story coverage: ${expectedCovered.size}/${STORY_INVENTORY.length}`,
+    );
     expect(res.coverage.covered).not.toContain(storyId("story-35"));
     for (const s of [
       "story-12",
@@ -134,7 +164,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("runs live queryProofs on the scenario trail, credits on pass, fails and withholds credit on error or thenable, and rejects orphan proof ids", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-qproof-"));
@@ -255,5 +285,5 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

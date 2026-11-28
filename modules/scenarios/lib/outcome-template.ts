@@ -179,6 +179,25 @@ export const READING_BIND: {
   $r_rev: bindChild("reading", "reviewer"),
 };
 
+export const LATEST_TRIAGE_JUDGE: {
+  readonly kind: "case";
+  readonly protocol: "triage-judgment";
+  readonly index: -1;
+} = {
+  kind: "case",
+  protocol: "triage-judgment",
+  index: -1,
+};
+
+export const READY_SHAPE: Rec = Object.freeze({ _tag: "Ready", findings: [] });
+export const READY_PROOF: Rec = Object.freeze({ _tag: "Ready", findings: [], ran: [PROOF_REF] });
+export const READY_BREAK: Rec = Object.freeze({ _tag: "Ready", findings: [], testFindings: [] });
+export const REOPEN_BREAK: Rec = Object.freeze({
+  _tag: "Reopen",
+  findings: [FINDING],
+  testFindings: [],
+});
+
 export const cheapSeat = <C extends string>(
   c: C,
 ): {
@@ -297,23 +316,15 @@ export function driveToMerging(
     .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
-      { case: "$r_arch", seat: "$arch", payload: { _tag: "Ready", findings: [] } },
+      { case: "$r_arch", seat: "$arch", payload: READY_SHAPE },
       { expect: { states: { $r_arch: "ready" } } },
     )
     .answer(
-      {
-        case: "$r_ver",
-        seat: "$ver_r",
-        payload: { _tag: "Ready", findings: [], ran: [PROOF_REF] },
-      },
+      { case: "$r_ver", seat: "$ver_r", payload: READY_PROOF },
       { expect: { states: { $r_ver: "ready" } } },
     )
     .answer(
-      {
-        case: "$r_rev",
-        seat: "$rev_r",
-        payload: { _tag: "Ready", findings: [], testFindings: [] },
-      },
+      { case: "$r_rev", seat: "$rev_r", payload: READY_BREAK },
       { expect: { states: { $r_rev: "ready" } } },
     )
     .answer(
@@ -322,45 +333,177 @@ export function driveToMerging(
     );
 }
 
-export function driveShapedToClosing(
-  b: StoryScenarioBuilder<
-    { readonly $o1: string },
-    { readonly $lead: "lead"; readonly $builder: "builder"; readonly $arch: "architect" }
-  >,
+type ArchSeats = { readonly $arch: "architect" } & Record<string, string>;
+type ScopedOutcomeBuilder = StoryScenarioBuilder<
+  { readonly $c: string },
+  { readonly $lead: string; readonly $builder: string; readonly $arch: "architect" }
+>;
+const checkEv = (check: string, args: Rec, ok = true) => ({
+  kind: "check" as const,
+  check,
+  args,
+  ok,
+});
+
+function runReadingRoundSteps(
+  sub: ScopedOutcomeBuilder,
+  o: {
+    readonly repo: string;
+    readonly head: string;
+    readonly reviewerPayload?: Rec;
+    readonly afterReading?: "accept" | "reopen";
+    readonly expectReading?: boolean;
+  },
+) {
+  const done = sub
+    .answer(
+      { case: "$c", seat: "$builder", payload: buildResult(o.repo, o.head) },
+      {
+        bind: {
+          $ra: bindChildOn("$c", "reading", "architect"),
+          $rv: bindChildOn("$c", "reading", "verifier"),
+          $rr: bindChildOn("$c", "reading", "reviewer"),
+        },
+        ...(o.expectReading ? { expect: { states: { $c: "reading" } } } : {}),
+      },
+    )
+    .bindSeat("$vr", { binding: "case", role: "verifier", case: "$rv" })
+    .bindSeat("$rrs", { binding: "case", role: "reviewer", case: "$rr" })
+    .answer({ case: "$ra", seat: "$arch", payload: READY_SHAPE })
+    .answer({ case: "$rv", seat: "$vr", payload: READY_PROOF })
+    .answer({ case: "$rr", seat: "$rrs", payload: o.reviewerPayload ?? READY_BREAK });
+  if (o.afterReading === "accept") {
+    return done.answer({ case: "$c", seat: "$lead", payload: { _tag: "Accept" } });
+  }
+  if (o.afterReading === "reopen") {
+    return done.answer(
+      { case: "$c", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      o.expectReading ? { expect: { states: { $c: "building" } } } : {},
+    );
+  }
+  return done;
+}
+
+export function driveReadingRound<C extends Record<string, string>, S extends ArchSeats>(
+  b: StoryScenarioBuilder<C, S>,
+  o: {
+    readonly case: keyof C & string;
+    readonly lead: keyof S & string;
+    readonly builder: keyof S & string;
+    readonly prefix: string;
+    readonly repo: string;
+    readonly head: string;
+    readonly reviewerPayload?: Rec;
+    readonly afterReading?: "accept" | "reopen";
+    readonly expectReading?: boolean;
+  },
+): StoryScenarioBuilder<C, S> {
+  return b.withScope(
+    o.prefix,
+    { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder, $arch: "$arch" } },
+    (sub) => runReadingRoundSteps(sub, o),
+  );
+}
+
+export function driveOutcome<C extends Record<string, string>, S extends ArchSeats>(
+  b: StoryScenarioBuilder<C, S>,
+  o: {
+    readonly case: keyof C & string;
+    readonly lead: keyof S & string;
+    readonly builder?: keyof S & string;
+    readonly prefix: string;
+    readonly project: string;
+    readonly head: string;
+    readonly from?: "designing" | "shaped";
+    readonly to: "building" | "released" | "closing" | "closed";
+    readonly reviewerPayload?: Rec;
+    readonly afterMerge?: "released" | "seen-checking";
+    readonly checkRegressionBlock?: boolean;
+    readonly prune?: string;
+  },
+): StoryScenarioBuilder<C, S> {
+  const repo = `${o.project}-svc`;
+  const runScoped = <NC extends Record<string, string>, NS extends Record<string, string>>(
+    fn: (withBuilder: ScopedOutcomeBuilder) => StoryScenarioBuilder<NC, NS>,
+  ): StoryScenarioBuilder<C, S> =>
+    o.builder !== undefined
+      ? b.withScope(
+          o.prefix,
+          { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder, $arch: "$arch" } },
+          fn,
+        )
+      : b.withScope(
+          o.prefix,
+          { cases: { $c: o.case }, seats: { $lead: o.lead, $arch: "$arch" } },
+          (sub) => fn(sub.bindSeat("$builder", { binding: "case", role: "builder", case: "$c" })),
+        );
+  const toBuilt = (withBuilder: ScopedOutcomeBuilder) => {
+    const shaped =
+      (o.from ?? "shaped") === "designing"
+        ? withBuilder.answer({ case: "$c", seat: "$builder", payload: { ...SMALL_DESIGN } })
+        : withBuilder;
+    return shaped
+      .answer(
+        { case: "$c", seat: "$lead", payload: { _tag: "Go" } },
+        { bind: { $proof: bindChildOn("$c", "proof") } },
+      )
+      .bindSeat("$vp", { binding: "case", role: "verifier", case: "$proof" })
+      .answer({ case: "$proof", seat: "$vp", payload: { scenarios: [PROOF_REF] } });
+  };
+  if (o.to === "building") return runScoped(toBuilt);
+  return runScoped((withBuilder) => {
+    const merged = runReadingRoundSteps(toBuilt(withBuilder), {
+      repo,
+      head: o.head,
+      ...(o.reviewerPayload !== undefined ? { reviewerPayload: o.reviewerPayload } : {}),
+      afterReading: "accept",
+    })
+      .worldEvent(checkEv("ci.green", { repo, head: o.head }))
+      .answer(
+        { case: "$c", seat: "$lead", payload: { _tag: "Merge" } },
+        o.afterMerge !== undefined ? { expect: { states: { $c: o.afterMerge } } } : {},
+      );
+    if (o.to === "released") return merged;
+    const prune = o.prune ?? "Removed legacy path";
+    const atClosing = merged.worldEvent(
+      checkEv("production.seen", { project: o.project, head: o.head }),
+    );
+    const checked = o.checkRegressionBlock
+      ? atClosing.worldEvent(checkEv("health.no-regression", { repo, head: o.head }, false)).answer(
+          { case: "$c", seat: "$lead", payload: { _tag: "Close", prune } },
+          {
+            expect: {
+              result: { ok: false, code: "UNSATISFIED_NEED" },
+              states: { $c: "closing" },
+            },
+          },
+        )
+      : atClosing;
+    const healthy = checked.worldEvent(checkEv("health.no-regression", { repo, head: o.head }));
+    return o.to === "closed"
+      ? healthy.answer(
+          { case: "$c", seat: "$lead", payload: { _tag: "Close", prune } },
+          { expect: { states: { $c: "closed" } } },
+        )
+      : healthy;
+  });
+}
+
+export const driveShapedToClosing = <
+  C extends { readonly $o1: string } & Record<string, string>,
+  S extends OutcomeSeats & Record<string, string>,
+>(
+  b: StoryScenarioBuilder<C, S>,
   project: string,
   head: string,
-): StoryScenarioBuilder<
-  { readonly $o1: string },
-  { readonly $lead: "lead"; readonly $builder: "builder"; readonly $arch: "architect" }
-> {
-  const repo = `${project}-svc`;
-  return b
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
-      { bind: { $p1: bindChild("proof") } },
-    )
-    .bindSeat("$vp1", { binding: "case", role: "verifier", case: "$p1" })
-    .answer({ case: "$p1", seat: "$vp1", payload: { scenarios: [PROOF_REF] } })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(repo, head) },
-      { bind: READING_BIND },
-    )
-    .bindSeat("$v1", { binding: "case", role: "verifier", case: "$r_ver" })
-    .bindSeat("$rv1", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_arch", seat: "$arch", payload: { _tag: "Ready", findings: [] } })
-    .answer({
-      case: "$r_ver",
-      seat: "$v1",
-      payload: { _tag: "Ready", findings: [], ran: [PROOF_REF] },
-    })
-    .answer({
-      case: "$r_rev",
-      seat: "$rv1",
-      payload: { _tag: "Ready", findings: [], testFindings: [] },
-    })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Accept" } })
-    .worldEvent({ kind: "check", check: "ci.green", args: { repo, head }, ok: true })
-    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
-    .worldEvent({ kind: "check", check: "production.seen", args: { project, head }, ok: true })
-    .worldEvent({ kind: "check", check: "health.no-regression", args: { repo, head }, ok: true });
-}
+): StoryScenarioBuilder<C, S> =>
+  driveOutcome(b, {
+    case: "$o1",
+    lead: "$lead",
+    builder: "$builder",
+    prefix: "o1",
+    project,
+    head,
+    from: "shaped",
+    to: "closing",
+  });

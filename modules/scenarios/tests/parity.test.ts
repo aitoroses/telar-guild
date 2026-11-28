@@ -375,7 +375,7 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
     );
   });
 
-  it("runs template scenarios end-to-end with mandatory replay and reports UNSUPPORTED on step.bound in T2", () => {
+  it("runs template scenarios end-to-end with mandatory replay and reports UNSUPPORTED on unconfigured plugin steps", () => {
     const v = { version: "1.0.0" };
     const happy = checkGateHappyPath({
       id: scenarioId("t3/happy-run"),
@@ -423,6 +423,13 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
       maxCycles: 10,
       version: "2.3.4",
     });
+    const noPlugin = scenario({
+      id: scenarioId("t3/unconfigured-plugin"),
+      title: "unconfigured plugin reports UNSUPPORTED",
+      spec: checkGateReleaseSpec(),
+    })
+      .extension({ kind: "guild.config-check" })
+      .build();
 
     withTempScenarios(
       {
@@ -430,12 +437,14 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
         "wrong.scenario.json": wrongFinal,
         "refusal.scenario.json": refusal,
         "loop.scenario.json": loop,
+        "no-plugin.scenario.json": noPlugin,
       },
       (paths) => {
         const valid = [
           paths["happy.scenario.json"] ?? "",
           paths["refusal.scenario.json"] ?? "",
           paths["loop.scenario.json"] ?? "",
+          paths["no-plugin.scenario.json"] ?? "",
         ];
         expect(invokeTelar(bin, ["check", "scenario", ...valid]).exitCode).toBe(0);
         expect(
@@ -446,11 +455,16 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
           "run",
           paths["happy.scenario.json"] ?? "",
           paths["refusal.scenario.json"] ?? "",
+          paths["loop.scenario.json"] ?? "",
         ]);
         expect(ran.exitCode, ran.stderr).toBe(0);
-        const loopRun = invokeTelar(bin, ["scenario", "run", paths["loop.scenario.json"] ?? ""]);
-        expect(loopRun.exitCode).toBe(2);
-        expect(loopRun.stderr).toContain("UNSUPPORTED");
+        const unsupRun = invokeTelar(bin, [
+          "scenario",
+          "run",
+          paths["no-plugin.scenario.json"] ?? "",
+        ]);
+        expect(unsupRun.exitCode).toBe(2);
+        expect(unsupRun.stderr).toContain("UNSUPPORTED");
       },
     );
   });

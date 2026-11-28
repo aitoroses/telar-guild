@@ -333,7 +333,7 @@ describe("module seams", () => {
     expect(dynamicImport.output).toContain("module-seams");
   });
 
-  it("enforces module dependency DAG primitives <- config <- messages <- protocols <- scenarios", async () => {
+  it("enforces module dependency DAG primitives <- config <- messages <- protocols <- queries <- scenarios", async () => {
     const dagFiles = {
       ...baseFiles,
       "modules/primitives/lib/base.ts": "export const base = 1;\n",
@@ -342,9 +342,19 @@ describe("module seams", () => {
         'export { base } from "../primitives/index.ts";\nexport { secret } from "./lib/internal.ts";\n',
       "modules/messages/index.ts": 'export { secret } from "../config/index.ts";\n',
       "modules/protocols/index.ts": 'export { secret } from "../messages/index.ts";\n',
-      "modules/scenarios/index.ts": 'export { secret } from "../protocols/index.ts";\n',
+      "modules/queries/index.ts": 'export { secret } from "../protocols/index.ts";\n',
+      "modules/scenarios/index.ts": 'export { secret } from "../queries/index.ts";\n',
     };
-    const [allowed, primToCfg, cfgToMsg, cfgToProto, msgToProto, protoToScen] = await Promise.all([
+    const [
+      allowed,
+      primToCfg,
+      cfgToMsg,
+      cfgToProto,
+      msgToProto,
+      protoToQueries,
+      protoToScen,
+      queriesToScen,
+    ] = await Promise.all([
       lintSandbox(dagFiles),
       lintSandbox({
         ...dagFiles,
@@ -369,12 +379,30 @@ describe("module seams", () => {
       lintSandbox({
         ...dagFiles,
         "modules/protocols/lib/bad.ts":
+          'import { secret } from "../../queries/index.ts";\nexport const x: number = secret;\n',
+      }),
+      lintSandbox({
+        ...dagFiles,
+        "modules/protocols/lib/bad.ts":
+          'import { secret } from "../../scenarios/index.ts";\nexport const x: number = secret;\n',
+      }),
+      lintSandbox({
+        ...dagFiles,
+        "modules/queries/lib/bad.ts":
           'import { secret } from "../../scenarios/index.ts";\nexport const x: number = secret;\n',
       }),
     ]);
 
     expect(allowed.exitCode, allowed.output).toBe(0);
-    for (const bad of [primToCfg, cfgToMsg, cfgToProto, msgToProto, protoToScen]) {
+    for (const bad of [
+      primToCfg,
+      cfgToMsg,
+      cfgToProto,
+      msgToProto,
+      protoToQueries,
+      protoToScen,
+      queriesToScen,
+    ]) {
       expect(bad.exitCode).not.toBe(0);
       expect(bad.output).toContain("no-reverse-dependency");
     }

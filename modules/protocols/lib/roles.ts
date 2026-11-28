@@ -1,13 +1,6 @@
-import {
-  GUILD_ROLE_NAMES,
-  GuildRoleSchema,
-  isGuildRole,
-  type GuildRole,
-} from "../../primitives/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
 import { roleName, viewPolicy } from "./builder.ts";
 import type { RoleDecl, RoleName } from "./types.ts";
-
-export { GUILD_ROLE_NAMES, GuildRoleSchema, isGuildRole, type GuildRole };
 
 export function guildRoleName(role: GuildRole): RoleName {
   return roleName(role);

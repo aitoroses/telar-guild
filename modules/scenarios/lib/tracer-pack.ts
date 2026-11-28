@@ -8,7 +8,7 @@ import {
   type AdmittedGuildConfig,
   type ProjectDraft,
 } from "../../config/index.ts";
-import { guildInstallation, type CompiledSpec } from "../../protocols/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -16,8 +16,6 @@ import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { buildTracerStories5And6 } from "./tracer-stories-5-6.ts";
 import { buildTracerStory7 } from "./tracer-story-7.ts";
 import { scenarioId, storyId } from "./types.ts";
-
-export type { NamedScenarioFile };
 
 function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
   return {
@@ -45,7 +43,7 @@ function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
   };
 }
 
-export function tracerConfig(): AdmittedGuildConfig {
+function tracerConfig(): AdmittedGuildConfig {
   const base = testConfigInput();
   return testConfig({
     accounts: base.accounts.map((a) =>
@@ -57,10 +55,6 @@ export function tracerConfig(): AdmittedGuildConfig {
     ],
     projects: [mkTracerProject("alpha", 5), mkTracerProject("beta")],
   });
-}
-
-export function tracerCompiledSpec(): CompiledSpec {
-  return guildInstallation(tracerConfig());
 }
 
 export function buildTracerScenarios(): readonly NamedScenarioFile[] {

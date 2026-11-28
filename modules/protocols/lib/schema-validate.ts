@@ -3,27 +3,9 @@ import path from "node:path";
 import * as Predicate from "effect/Predicate";
 import {
   TelarBinError,
-  TelarPinSchema,
-  loadTelarPin,
-  parseTelarPin,
-  resolvePinnedTelarCheckout,
   resolvePinnedTelarDesignDir,
   type ResolveTelarOptions,
-  type TelarBinErrorCode,
-  type TelarPin,
 } from "../../primitives/index.ts";
-
-export {
-  TelarBinError,
-  TelarPinSchema,
-  loadTelarPin,
-  parseTelarPin,
-  resolvePinnedTelarCheckout,
-  resolvePinnedTelarDesignDir,
-  type ResolveTelarOptions,
-  type TelarBinErrorCode,
-  type TelarPin,
-};
 
 const ISO_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
 

@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
+import { CanonicalJsonError, canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
 import * as p from "../index.ts";
-import type { CanonicalJson, CompiledSpec, TelarSpecV1 } from "../index.ts";
+import type { CompiledSpec, TelarSpecV1 } from "../index.ts";
 
 const ver = p.structSchema({
   version: { schema: p.stringSchema({ brand: "ReleaseVersion", nonEmpty: true }) },
@@ -47,30 +48,30 @@ const sparse = (n: number): number[] => Object.assign([] as number[], { length: 
 
 describe("canonicalJcs & compileSpec", () => {
   it("matches JCS byte vectors, UTF-16 order, and rejects invalid inputs", () => {
-    expect(p.canonicalJcs({ b: "Revisión — café 日本語", a: '"q" \\s\n\t\u001f' })).toBe(
+    expect(canonicalJcs({ b: "Revisión — café 日本語", a: '"q" \\s\n\t\u001f' })).toBe(
       '{"a":"\\"q\\" \\\\s\\n\\t\\u001f","b":"Revisión — café 日本語"}',
     );
     const nums = { tiny: 1e-7, small: 0.000001, huge: 1e21, whole: 42, negZero: -0, frac: 0.75 };
-    expect(p.canonicalJcs(nums)).toBe(
+    expect(canonicalJcs(nums)).toBe(
       '{"frac":0.75,"huge":1e+21,"negZero":0,"small":0.000001,"tiny":1e-7,"whole":42}',
     );
     const rawNums = '{"negZero":-0.0,"whole":42.0,"tiny":1e-07,"huge":1E+21,"small":0.0000010}';
-    expect(p.canonicalJcs(JSON.parse(rawNums))).toBe(
+    expect(canonicalJcs(JSON.parse(rawNums))).toBe(
       '{"huge":1e+21,"negZero":0,"small":0.000001,"tiny":1e-7,"whole":42}',
     );
-    expect(p.canonicalJcs({ "\uE000": 1, "😀": 2 })).toBe('{"😀":2,"\uE000":1}');
+    expect(canonicalJcs({ "\uE000": 1, "😀": 2 })).toBe('{"😀":2,"\uE000":1}');
     const holey: unknown[] = [1];
     holey.length = 3;
     for (const x of [NaN, Infinity, -Infinity, "\uD800", "\uDC00", "ok\uD800x"]) {
-      expect(() => p.canonicalJcs(x)).toThrow(p.CanonicalJsonError);
+      expect(() => canonicalJcs(x)).toThrow(CanonicalJsonError);
     }
     for (const x of [{ "\uD800": "k" }, sparse(1), sparse(2), holey, new Date(0)]) {
-      expect(() => p.canonicalJcs(x)).toThrow(p.CanonicalJsonError);
+      expect(() => canonicalJcs(x)).toThrow(CanonicalJsonError);
     }
     const base = baseSpec();
     expect(() =>
       p.compileSpec({ ...base, roster: { ...base.roster, grants: { x: sparse(2) } } }),
-    ).toThrow(p.CanonicalJsonError);
+    ).toThrow(CanonicalJsonError);
   });
 
   it("matches exact cases/roster/spec hashes", () => {
@@ -158,7 +159,14 @@ describe("canonicalJcs & compileSpec", () => {
     const isPlain: Plain extends CompiledSpec ? true : false = false;
     const checks = [isPlain, typeof badCanonical, typeof forgedCanonical];
     expect(checks).toEqual([false, "string", "string"]);
-    const banned = ["CanonicalJsonSchema", "IDENTIFIER_PATTERN", "actionDecl"];
+    const banned = [
+      "CanonicalJsonSchema",
+      "IDENTIFIER_PATTERN",
+      "actionDecl",
+      "canonicalJcs",
+      "GUILD_ROLE_NAMES",
+      "resolvePinnedTelarDesignDir",
+    ];
     expect(banned.some((k) => k in p)).toBe(false);
     expect(p.compileSpec(base).canonical).toContain('"format":"telar.spec/1"');
   });

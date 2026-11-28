@@ -1,13 +1,13 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { isAdmittedGuildConfig, type AdmittedGuildConfig } from "../../config/index.ts";
+import type { ResolveTelarOptions } from "../../primitives/index.ts";
 import {
   SchemaValidationError,
   guildInstallation,
   isIsoUtcTimestamp,
   validateAgainstPublishedSchema,
   type CompiledSpec,
-  type ResolveTelarOptions,
   type SchemaValidationIssue,
   type TelarSpecV1,
 } from "../../protocols/index.ts";

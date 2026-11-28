@@ -10,12 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  buildTracerScenarios,
+  GENERATED_SCENARIO_PACKS,
   checkStoryCoverage,
   invokeTelar,
   parseScenarioStoryHeader,
   resolvePinnedTelarBin,
-  tracerCompiledSpec,
   type Milestone,
   type Partition,
   type PinnedTelarBin,
@@ -35,21 +34,33 @@ function listSortedScenarios(dir: string): readonly string[] {
 
 function materializeCoreScenarios(runDir: string): {
   readonly files: readonly string[];
-  readonly fileNames: ReadonlySet<string>;
+  readonly ids: ReadonlyMap<string, string>;
 } {
   const coreDir = path.join(runDir, "core");
   mkdirSync(coreDir, { recursive: true });
-  writeFileSync(path.join(coreDir, "guild.spec.jcs"), `${tracerCompiledSpec().canonical}\n`);
-  const generated = buildTracerScenarios();
+  const ids = new Map<string, string>();
   const fileNames = new Set<string>();
   const files: string[] = [];
-  for (const item of generated) {
-    const outPath = path.join(coreDir, item.fileName);
-    writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
-    fileNames.add(item.fileName);
-    files.push(outPath);
+  for (const pack of GENERATED_SCENARIO_PACKS) {
+    for (const item of pack.build()) {
+      if (fileNames.has(item.fileName)) {
+        throw new Error(
+          `Generated scenario pack ${pack.name} duplicates fileName ${item.fileName}`,
+        );
+      }
+      if (ids.has(item.scenario.id)) {
+        throw new Error(
+          `Generated scenario pack ${pack.name} duplicates scenario id ${item.scenario.id}`,
+        );
+      }
+      const outPath = path.join(coreDir, item.fileName);
+      writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
+      fileNames.add(item.fileName);
+      ids.set(item.scenario.id, item.fileName);
+      files.push(outPath);
+    }
   }
-  return { files, fileNames };
+  return { files, ids };
 }
 
 function runPartition(
@@ -131,10 +142,12 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
       const materialized = materializeCoreScenarios(generatedRunDir);
       const handWritten = listSortedScenarios(path.join(scenariosDir, "core"));
       for (const file of handWritten) {
-        const base = path.basename(file);
-        if (materialized.fileNames.has(base)) {
+        const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+        const header = parseScenarioStoryHeader(parsed);
+        const generatedFile = materialized.ids.get(header.id);
+        if (generatedFile !== undefined) {
           throw new Error(
-            `Committed scenario ${file} duplicates generated scenario ${base}; keep generated scenarios in TypeScript builders only`,
+            `Committed scenario ${file} duplicates generated scenario id ${header.id} (${generatedFile}); keep generated scenarios in TypeScript builders only`,
           );
         }
       }

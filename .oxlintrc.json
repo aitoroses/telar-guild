@@ -18,6 +18,7 @@
         ]
       }
     ],
+    "import/no-cycle": "error",
     "import/no-default-export": "error",
     "unicorn/require-module-specifiers": "off",
     "typescript/no-explicit-any": "error",

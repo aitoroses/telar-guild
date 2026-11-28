@@ -228,6 +228,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       "$cos2",
       { binding: "case", role: "chief-of-staff", case: "$c1" },
       {
+        seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
         views: {
           $cos2: {
             visibleCases: ["$c1"],
@@ -242,6 +243,14 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
           },
         },
       },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos1",
+        payload: { _tag: "Reply", summary: "Still here", understood: "Old seat answers" },
+      },
+      { expect: { result: { ok: false, code: "SEAT_CLOSED" }, states: { $c1: "talking" } } },
     )
     .answer(
       {

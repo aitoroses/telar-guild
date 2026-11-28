@@ -120,8 +120,10 @@ export type ClassDecl = {
 };
 export type ViewKind = "lineage" | "blind" | "all";
 export type ViewPolicyDecl = { readonly view: ViewKind; readonly includePredecessor?: boolean };
-export type RoleDecl = ViewPolicyDecl;
-export type CheckDecl = { readonly input: SchemaName };
+export type SeatLabelsDecl = Rec<NonEmpty<string>>;
+export type RoleDecl = ViewPolicyDecl & { readonly seatLabels?: SeatLabelsDecl };
+export type EvaluatorId = ValidatorId | CheckId;
+export type CheckDecl = { readonly input: SchemaName; readonly evaluator?: EvaluatorId };
 export type ActionDecl = {
   readonly input: SchemaName;
   readonly output: SchemaName;
@@ -138,7 +140,9 @@ export type MessageDecl = {
 export type ArgValue =
   | { readonly $field: string }
   | { readonly $answer: string }
+  | { readonly $seat: "id" | "role" }
   | { readonly $literal: JsonValue };
+export type SeatLabelNeed = { readonly key: string; readonly values: NonEmpty<string> };
 export type NeedDecl =
   | { readonly kind: "check"; readonly check: CheckId; readonly args: Rec<ArgValue> }
   | { readonly kind: "any"; readonly of: readonly [NeedDecl, NeedDecl, ...NeedDecl[]] }
@@ -147,6 +151,7 @@ export type NeedDecl =
       readonly roles: NonEmpty<RoleName>;
       readonly shape: SchemaName;
       readonly variants?: NonEmpty<string>;
+      readonly seatLabel?: SeatLabelNeed;
     }
   | { readonly kind: "authorization"; readonly class: ClassName }
   | {
@@ -226,10 +231,9 @@ export type StepDecl = {
   readonly bound?: StepBoundDecl;
   readonly optional?: boolean;
 };
-export type EngineManagedFieldPolicy = {
-  readonly default?: JsonValue;
-  readonly allowFromParentEffect?: boolean;
-};
+export type EngineManagedFieldPolicy =
+  | { readonly default?: JsonValue; readonly allowFromParentEffect?: boolean }
+  | { readonly digestOf: string; readonly allowFromParentEffect?: boolean };
 export type ProtocolDecl = {
   readonly states: readonly [StateName, StateName, ...StateName[]];
   readonly start: StateName;

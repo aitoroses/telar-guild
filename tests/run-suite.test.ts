@@ -87,7 +87,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       c.at(-1)?.endsWith("05-invalid-multi-error.scenario.json"),
     );
     expect(invalidCfgRun?.includes("--config")).toBe(false);
-    expect(res.coverage.summary).toContain("Story coverage: 16/64");
+    expect(res.coverage.summary).toContain("Story coverage: 18/64");
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
     expect(res.coverage.covered).toContain(storyId("story-39"));

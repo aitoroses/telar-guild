@@ -71,6 +71,7 @@ export const refSchema = (schema: T.SchemaName): T.TypeSchema => ({ kind: "ref",
 export const fieldArg = (name: string): T.ArgValue => ({ $field: name });
 export const answerArg = (name: string): T.ArgValue => ({ $answer: name });
 export const literalArg = (value: T.JsonValue): T.ArgValue => ({ $literal: value });
+export const seatArg = (part: "id" | "role"): T.ArgValue => ({ $seat: part });
 export const checkNeed = (check: T.CheckId, args: Rec<T.ArgValue>): T.NeedDecl => ({
   kind: "check",
   check,
@@ -81,11 +82,13 @@ export const answerNeed = (
   roles: readonly [T.RoleName, ...T.RoleName[]],
   shape: T.SchemaName,
   variants?: readonly [string, ...string[]],
+  seatLabel?: T.SeatLabelNeed,
 ): T.NeedDecl => ({
   kind: "answer",
   roles,
   shape,
   ...(variants !== undefined ? { variants } : {}),
+  ...(seatLabel !== undefined ? { seatLabel } : {}),
 });
 export const authNeed = (cls: T.ClassName): T.NeedDecl => ({ kind: "authorization", class: cls });
 export const authFromFieldNeed = (
@@ -115,7 +118,10 @@ export const classDecl = (
   requires: i.requires ?? [],
   admitsImpossible: i.admitsImpossible ?? false,
 });
-export const checkDecl = (input: T.SchemaName): T.CheckDecl => ({ input });
+export const checkDecl = (input: T.SchemaName, evaluator?: T.EvaluatorId): T.CheckDecl => ({
+  input,
+  ...(evaluator !== undefined ? { evaluator } : {}),
+});
 export const messageDecl = (i: {
   readonly payload: T.SchemaName;
   readonly template: string;
@@ -133,13 +139,13 @@ export const rosterDecl = (
   i: Omit<T.RosterDecl, "grants"> & { readonly grants?: Rec<T.JsonValue> },
 ): T.RosterDecl => ({ ...i, grants: i.grants ?? {} });
 
-export function defineSpec(
-  i: Omit<T.TelarSpecV1, "format" | "checks" | "actions" | "messages"> & {
-    readonly checks?: Rec<T.CheckDecl>;
-    readonly actions?: Rec<T.ActionDecl>;
-    readonly messages?: Rec<T.MessageDecl>;
-  },
-): T.TelarSpecV1 {
+export type SpecInput = Omit<T.TelarSpecV1, "format" | "checks" | "actions" | "messages"> & {
+  readonly checks?: Rec<T.CheckDecl>;
+  readonly actions?: Rec<T.ActionDecl>;
+  readonly messages?: Rec<T.MessageDecl>;
+};
+
+export function defineSpec(i: SpecInput): T.TelarSpecV1 {
   const spec: T.TelarSpecV1 = {
     ...i,
     format: "telar.spec/1",

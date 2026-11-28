@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { AdmittedGuildConfig, GuildConfigInput } from "../../config/index.ts";
-import type { TelarSpecV1 } from "../../protocols/index.ts";
+import type { JudgmentProtocol, TelarSpecV1 } from "../../protocols/index.ts";
 
 const SCENARIO_ID_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
 const STORY_ID_RE = /^story-(?:[1-9]|[1-5][0-9]|6[0-4])$/;
@@ -127,12 +127,16 @@ export type ScenarioConfigOrigin =
   | {
       readonly kind: "compiled-from-config";
       readonly config: AdmittedGuildConfig;
+      readonly judgments?: readonly JudgmentProtocol[];
       readonly spec?: never;
     };
-export type BindSeatInput<Cases extends StrRec, R extends string> =
-  | { readonly binding: "case"; readonly role: R; readonly case: keyof Cases & string }
-  | { readonly binding: "scope"; readonly role: R; readonly scope: string }
-  | { readonly binding: "all"; readonly role: R };
+type SeatLabels = { readonly labels?: Readonly<Record<string, string>> };
+export type BindSeatInput<Cases extends StrRec, R extends string> = SeatLabels &
+  (
+    | { readonly binding: "case"; readonly role: R; readonly case: keyof Cases & string }
+    | { readonly binding: "scope"; readonly role: R; readonly scope: string }
+    | { readonly binding: "all"; readonly role: R }
+  );
 export type WorldEventInput =
   | {
       readonly kind: "check";

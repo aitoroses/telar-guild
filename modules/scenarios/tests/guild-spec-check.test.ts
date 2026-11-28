@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
-import { guildInstallation } from "../../protocols/index.ts";
 import {
   invokeTelar,
   resolvePinnedTelarBin,
@@ -44,7 +43,6 @@ describe("guildInstallation pinned telar check scenario", () => {
       origin: {
         kind: "compiled-from-config",
         config: admitted,
-        spec: guildInstallation(admitted).spec,
       },
     })
       .open(

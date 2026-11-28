@@ -1,24 +1,6 @@
+import type { GuildRole } from "../../primitives/index.ts";
 import { roleName, viewPolicy } from "./builder.ts";
 import type { RoleDecl, RoleName } from "./types.ts";
-
-export const GUILD_ROLE_NAMES = [
-  "user",
-  "chief-of-staff",
-  "lead",
-  "builder",
-  "verifier",
-  "reviewer",
-  "architect",
-  "maintainer",
-] as const;
-
-export type GuildRole = (typeof GUILD_ROLE_NAMES)[number];
-
-const GUILD_ROLE_SET: ReadonlySet<string> = new Set<string>(GUILD_ROLE_NAMES);
-
-export function isGuildRole(value: string): value is GuildRole {
-  return GUILD_ROLE_SET.has(value);
-}
 
 export function guildRoleName(role: GuildRole): RoleName {
   return roleName(role);

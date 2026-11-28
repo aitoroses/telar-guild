@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { canonicalJcs, compileSpec } from "../../protocols/index.ts";
-import { checkGateReleaseSpec, resolvePinnedTelarDesignDir } from "../index.ts";
+import { canonicalJcs, resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
+import { compileSpec } from "../../protocols/index.ts";
+import { checkGateReleaseSpec } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 

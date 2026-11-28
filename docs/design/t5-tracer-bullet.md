@@ -1,5 +1,7 @@
 # T5 Design: Tracer Bullet — Conversation -> Outcome -> Closed
 
+> Update (lesson 18, garden M-A): generated core scenarios are not committed under `scenarios/core/` and `tracer-bullet.test.ts` is gone. At run time, `scripts/run-suite.ts` materializes `GENERATED_SCENARIO_PACKS` into a git-ignored `.telar/run-*` directory, runs and replays them in pinned `telar`, and deletes the directory on exit.
+
 ## 1. Goal and Binding Decisions
 
 Model and execute the end-to-end tracer bullet in `telar-guild`: the User opens a `conversation` with `chief-of-staff`, exchanges typed notes preserved across fresh seat rebinds, proposes admitted typed operations whose authorization class the installation derives (never caller-chosen or prose-selected), orders a child `outcome` routed to the target project's scoped `lead` seat carrying the structured recorded decisions with zero relays, escalates from an open `outcome` by opening a normal `conversation` with a typed scalar `escalationQuestion` while blocking premature parent closure, refuses conversation close with open children while closing cleanly for zero/closed/cancelled children, cascades parent cancellation, resolves exhausted loop bounds from every bounded state (including `closing`), and reads prior ritual context through lineage views.

@@ -3,27 +3,10 @@ import { realpathSync } from "node:fs";
 import * as Predicate from "effect/Predicate";
 import {
   TelarBinError,
-  TelarPinSchema,
-  loadTelarPin,
-  parseTelarPin,
   resolvePinnedTelarCheckout,
-  resolvePinnedTelarDesignDir,
   type ResolveTelarOptions,
-  type TelarBinErrorCode,
   type TelarPin,
-} from "../../protocols/index.ts";
-
-export {
-  TelarBinError,
-  TelarPinSchema,
-  loadTelarPin,
-  parseTelarPin,
-  resolvePinnedTelarCheckout,
-  resolvePinnedTelarDesignDir,
-  type ResolveTelarOptions,
-  type TelarBinErrorCode,
-  type TelarPin,
-};
+} from "../../primitives/index.ts";
 
 export class PinnedTelarBin {
   readonly #binPath: string;

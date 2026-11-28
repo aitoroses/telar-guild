@@ -1,5 +1,6 @@
+import type { GuildRole } from "../../primitives/index.ts";
 import { classDecl, className } from "./builder.ts";
-import { guildRoleName, type GuildRole } from "./roles.ts";
+import { guildRoleName } from "./roles.ts";
 import type { CheckId, ClassDecl, ClassName } from "./types.ts";
 
 export const RESERVED_CLASS_NAMES = ["money", "credentials", "people", "irreversible"] as const;

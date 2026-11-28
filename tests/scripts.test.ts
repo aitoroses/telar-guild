@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -61,21 +61,22 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
     id: scenarioId(id),
     title: `live passing proof ${id}`,
     stories,
-    origin: { kind: "compiled-from-config", config: testConfig(), spec: checkGateReleaseSpec() },
+    origin: { kind: "compiled-from-config", config: testConfig() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
-      "$r1",
-      { protocol: "release", data: { version: "1.0.0" } },
-      { states: { $r1: "boarded" } },
-    )
-    .worldEvent(
-      { kind: "check", check: "release.ci-green", args: { version: "1.0.0" }, ok: true },
-      { states: { $r1: "verified" } },
-    )
-    .worldEvent(
-      { kind: "check", check: "release.health-ok", args: { version: "1.0.0" }, ok: true },
-      { states: { $r1: "released" }, phases: { $r1: "closed" } },
+      "$c1",
+      {
+        protocol: "conversation",
+        data: {
+          kind: "subject",
+          title: `Check ${id}`,
+          doneWhen: "Done",
+          area: "core",
+          notes: [],
+        },
+      },
+      { states: { $c1: "talking" }, phases: { $c1: "open" } },
     )
     .build();
 }
@@ -123,10 +124,15 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
 
   it("runs each scenario with a fresh --trail plus separate replay and refuses to credit replay failures (F1)", () => {
     const calls: (readonly string[])[] = [];
+    let sawGuildSpecJcs = false;
     const res = runScenarioSuite({
       repoRoot: REPO_ROOT,
       invoke: (bin, args, opts) => {
         calls.push(args);
+        const runArg = args.find((arg) => arg.includes(`${path.sep}.telar${path.sep}run-`));
+        if (runArg !== undefined && existsSync(path.join(path.dirname(runArg), "guild.spec.jcs"))) {
+          sawGuildSpecJcs = true;
+        }
         if (args[0] === "scenario" && args[1] === "replay" && args[2] !== undefined) {
           if (calls.filter((c) => c[0] === "scenario" && c[1] === "replay").length === 1) {
             writeFileSync(args[2], "corrupted-sqlite-trail");
@@ -138,8 +144,13 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     const runCalls = calls.filter((c) => c[0] === "scenario" && c[1] === "run");
     const replayCalls = calls.filter((c) => c[0] === "scenario" && c[1] === "replay");
     const trails = runCalls.map((c) => c[c.indexOf("--trail") + 1]);
+    expect(sawGuildSpecJcs).toBe(false);
     expect(runCalls.length).toBeGreaterThanOrEqual(16);
     expect(runCalls.every((c) => c.includes("--trail"))).toBe(true);
+    expect(
+      runCalls.filter((c) => c.some((arg) => arg.includes(`${path.sep}.telar${path.sep}run-`)))
+        .length,
+    ).toBe(9);
     expect(new Set(trails).size).toBe(runCalls.length);
     expect(replayCalls.map((c) => c[2])).toEqual(trails);
     expect(runCalls.some((c) => c.includes("--plugin") && c.includes("guild"))).toBe(true);
@@ -212,10 +223,9 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         origin: {
           kind: "compiled-from-config",
           config: testConfig(),
-          spec: checkGateReleaseSpec(),
         },
       })
-        .open("$r1", { protocol: "release", data: { version: 123 } }, { result: { ok: true } })
+        .open("$c1", { protocol: "conversation", data: { title: 123 } }, { result: { ok: true } })
         .build();
       writeFileSync(path.join(failCoreDir, "01-part-a.scenario.json"), partAJson);
       writeFileSync(
@@ -290,6 +300,26 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       ]);
       expect(rejectedNoCfg.exitCode).not.toBe(0);
       expect(rejectedNoCfg.stderr).toContain("ADR 0033");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-dup-id-"));
+    try {
+      const coreDir = path.join(dir, "scenarios", "core");
+      mkdirSync(coreDir, { recursive: true });
+      const renamedCopy = passingStoryFixture("guild/story-1-conversation-context", [
+        storyId("story-1"),
+      ]);
+      writeFileSync(
+        path.join(coreDir, "99-renamed-copy.scenario.json"),
+        JSON.stringify(renamedCopy),
+      );
+      expect(() => runScenarioSuite({ repoRoot: dir })).toThrow(
+        /guild\/story-1-conversation-context/,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

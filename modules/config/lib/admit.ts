@@ -2,6 +2,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
+import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import { composeProjectDraft } from "./kinds.ts";
 import {
   AccountConfigSchema,
@@ -156,7 +157,12 @@ function toPathSegment(seg: PropertyKey): ConfigPathSegment {
 function fixForSchemaIssue(code: string, path: readonly ConfigPathSegment[]): string {
   const leaf = path.at(-1);
   if (code === "MissingField") return `Add required field "${String(leaf ?? "value")}"`;
-  if (code === "UnexpectedField") return `Remove unsupported field "${String(leaf ?? "value")}"`;
+  if (code === "UnexpectedField") {
+    if (path[0] === "seating" && path.length === 2) {
+      return `Remove unknown or retired role "${String(leaf ?? "")}"; allowed roles are ${GUILD_ROLE_NAMES.join(", ")}`;
+    }
+    return `Remove unsupported field "${String(leaf ?? "value")}"`;
+  }
   if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
   if (leaf === "secretRef") return "Set secretRef to a non-empty trimmed reference string";
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
@@ -384,7 +390,9 @@ export function admitGuildConfig(
 
   const providerList = [...accountProviders].toSorted().join(", ") || "(none configured)";
   if (seating !== undefined) {
-    for (const [role, entry] of Object.entries(seating)) {
+    for (const role of GUILD_ROLE_NAMES) {
+      const entry = seating[role];
+      if (entry === undefined) continue;
       if (!accountProviders.has(entry.provider)) {
         addSem(
           ["seating", role, "provider"],

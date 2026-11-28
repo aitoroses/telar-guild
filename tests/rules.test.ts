@@ -188,6 +188,26 @@ describe("oxlint strict bans", () => {
     expect(bad.output).toContain("no-restricted-imports");
     expect(good.exitCode).toBe(0);
   });
+
+  it("forbids circular imports within a module and allows acyclic imports", async () => {
+    const [bad, good] = await Promise.all([
+      lintSandbox({
+        "modules/scenarios/lib/a.ts":
+          'import { b } from "./b.ts";\nexport const a: number = b + 1;\n',
+        "modules/scenarios/lib/b.ts":
+          'import { a } from "./a.ts";\nexport const b: number = a + 1;\n',
+      }),
+      lintSandbox({
+        "modules/scenarios/lib/a.ts": "export const a: number = 1;\n",
+        "modules/scenarios/lib/b.ts":
+          'import { a } from "./a.ts";\nexport const b: number = a + 1;\n',
+      }),
+    ]);
+
+    expect(bad.exitCode).not.toBe(0);
+    expect(bad.output).toContain("no-cycle");
+    expect(good.exitCode, good.output).toBe(0);
+  });
 });
 
 describe("module seams", () => {
@@ -313,15 +333,24 @@ describe("module seams", () => {
     expect(dynamicImport.output).toContain("module-seams");
   });
 
-  it("enforces module dependency DAG config <- messages <- protocols <- scenarios", async () => {
+  it("enforces module dependency DAG primitives <- config <- messages <- protocols <- scenarios", async () => {
     const dagFiles = {
       ...baseFiles,
+      "modules/primitives/lib/base.ts": "export const base = 1;\n",
+      "modules/primitives/index.ts": 'export { base } from "./lib/base.ts";\n',
+      "modules/config/index.ts":
+        'export { base } from "../primitives/index.ts";\nexport { secret } from "./lib/internal.ts";\n',
       "modules/messages/index.ts": 'export { secret } from "../config/index.ts";\n',
       "modules/protocols/index.ts": 'export { secret } from "../messages/index.ts";\n',
       "modules/scenarios/index.ts": 'export { secret } from "../protocols/index.ts";\n',
     };
-    const [allowed, cfgToMsg, cfgToProto, msgToProto, protoToScen] = await Promise.all([
+    const [allowed, primToCfg, cfgToMsg, cfgToProto, msgToProto, protoToScen] = await Promise.all([
       lintSandbox(dagFiles),
+      lintSandbox({
+        ...dagFiles,
+        "modules/primitives/lib/bad.ts":
+          'import { secret } from "../../config/index.ts";\nexport const x: number = secret;\n',
+      }),
       lintSandbox({
         ...dagFiles,
         "modules/config/lib/bad.ts":
@@ -345,7 +374,7 @@ describe("module seams", () => {
     ]);
 
     expect(allowed.exitCode, allowed.output).toBe(0);
-    for (const bad of [cfgToMsg, cfgToProto, msgToProto, protoToScen]) {
+    for (const bad of [primToCfg, cfgToMsg, cfgToProto, msgToProto, protoToScen]) {
       expect(bad.exitCode).not.toBe(0);
       expect(bad.output).toContain("no-reverse-dependency");
     }
@@ -452,6 +481,55 @@ describe("module seams", () => {
       expect(bad.exitCode).not.toBe(0);
       expect(bad.output).toContain("no-deep-import");
     }
+  });
+
+  it("refuses dynamic import() whose source is not a string literal and allows literal surface imports (T4 F9)", async () => {
+    const [fromConst, fromTemplateExpr, fromConcat, literalSurface] = await Promise.all([
+      lintSandbox({
+        ...baseFiles,
+        "modules/scenarios/lib/bad.ts": [
+          'const specifier = "../../config/lib/internal.ts";',
+          "export async function load(): Promise<unknown> {",
+          "  return await import(specifier);",
+          "}",
+          "",
+        ].join("\n"),
+      }),
+      lintSandbox({
+        ...baseFiles,
+        "modules/scenarios/lib/bad.ts": [
+          'const sub = "internal.ts";',
+          "export async function load(): Promise<unknown> {",
+          "  return await import(`../../config/lib/${sub}`);",
+          "}",
+          "",
+        ].join("\n"),
+      }),
+      lintSandbox({
+        ...baseFiles,
+        "modules/scenarios/lib/bad.ts": [
+          "export async function load(): Promise<unknown> {",
+          '  return await import("../../config/" + "index.ts");',
+          "}",
+          "",
+        ].join("\n"),
+      }),
+      lintSandbox({
+        ...baseFiles,
+        "modules/scenarios/lib/good.ts": [
+          "export async function load(): Promise<unknown> {",
+          '  return await import("../../config/index.ts");',
+          "}",
+          "",
+        ].join("\n"),
+      }),
+    ]);
+
+    for (const bad of [fromConst, fromTemplateExpr, fromConcat]) {
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.output).toContain("no-deep-import");
+    }
+    expect(literalSurface.exitCode, literalSurface.output).toBe(0);
   });
 });
 

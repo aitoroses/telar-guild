@@ -5,8 +5,10 @@ import {
   PendingOperationSchema,
   RecordedDecisionSchema,
   type DecisionClass,
+  type OperationClassOf,
   type PendingOperation,
   type RecordedDecision,
+  type TalkingAnswer,
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { guildClassName, type GuildClass } from "./classes.ts";
@@ -77,21 +79,38 @@ export function compileConversationFields(options?: LowerSchemaOptions): Compile
   return compileProtocolFieldTable(CONVERSATION_FIELD_TABLE, options);
 }
 
-const DECIDE_SPECS: readonly (readonly [string, string, GuildClass])[] = [
-  ["decide-non-reserved", "DecideNonReserved", "decide-as-user"],
-  ["decide-money", "DecideSpend", "money"],
-  ["decide-credentials", "DecideCredential", "credentials"],
-  ["decide-people", "DecideExternalMessage", "people"],
-  ["decide-irreversible", "DecideIrreversible", "irreversible"],
-];
+export type DecideAnswerTag = Extract<TalkingAnswer, { readonly _tag: `Decide${string}` }>["_tag"];
+export type AskAnswerTag = Extract<TalkingAnswer, { readonly _tag: `Ask${string}` }>["_tag"];
 
-const ASK_SPECS: readonly (readonly [string, string, GuildClass])[] = [
-  ["ask-non-reserved", "AskNonReserved", "decide-as-user"],
-  ["ask-money", "AskSpend", "money"],
-  ["ask-credentials", "AskCredential", "credentials"],
-  ["ask-people", "AskExternalMessage", "people"],
-  ["ask-irreversible", "AskIrreversible", "irreversible"],
-];
+type AnswerStepSpecMap<A extends { readonly _tag: string; readonly operation: PendingOperation }> =
+  {
+    readonly [Tag in A["_tag"]]: {
+      readonly step: string;
+      readonly class: OperationClassOf<Extract<A, { readonly _tag: Tag }>["operation"]> &
+        GuildClass;
+    };
+  };
+
+export type DecideSpecMap = AnswerStepSpecMap<
+  Extract<TalkingAnswer, { readonly _tag: DecideAnswerTag }>
+>;
+export type AskSpecMap = AnswerStepSpecMap<Extract<TalkingAnswer, { readonly _tag: AskAnswerTag }>>;
+
+const DECIDE_SPECS: DecideSpecMap = {
+  DecideNonReserved: { step: "decide-non-reserved", class: "decide-as-user" },
+  DecideSpend: { step: "decide-money", class: "money" },
+  DecideCredential: { step: "decide-credentials", class: "credentials" },
+  DecideExternalMessage: { step: "decide-people", class: "people" },
+  DecideIrreversible: { step: "decide-irreversible", class: "irreversible" },
+};
+
+const ASK_SPECS: AskSpecMap = {
+  AskNonReserved: { step: "ask-non-reserved", class: "decide-as-user" },
+  AskSpend: { step: "ask-money", class: "money" },
+  AskCredential: { step: "ask-credentials", class: "credentials" },
+  AskExternalMessage: { step: "ask-people", class: "people" },
+  AskIrreversible: { step: "ask-irreversible", class: "irreversible" },
+};
 
 const ALLOWED_DECISION_CLASSES: readonly [
   ReturnType<typeof guildClassName>,
@@ -130,12 +149,15 @@ export function conversationProtocol(options: {
   const exRef = B.boundRef(exchanges);
   const askBrief = B.messageKindName(AskBriefMessageKind.name);
 
-  const decideSteps: StepDecl[] = DECIDE_SPECS.map(([name, variant, cls]) =>
+  const decideSteps: StepDecl[] = Object.entries(DECIDE_SPECS).map(([variant, spec]) =>
     B.stepDecl({
-      name: B.stepName(name),
+      name: B.stepName(spec.step),
       from: talking,
       to: talking,
-      needs: [B.answerNeed([user, cos], talkingShape, [variant]), B.authNeed(guildClassName(cls))],
+      needs: [
+        B.answerNeed([user, cos], talkingShape, [variant]),
+        B.authNeed(guildClassName(spec.class)),
+      ],
       [THEN]: [
         {
           kind: "record-data",
@@ -145,7 +167,7 @@ export function conversationProtocol(options: {
             operation: B.answerArg("operation"),
             outcome: B.answerArg("outcome"),
             rationale: B.answerArg("rationale"),
-            class: B.literalArg(cls),
+            class: B.literalArg(spec.class),
           },
         },
       ],
@@ -153,9 +175,9 @@ export function conversationProtocol(options: {
     }),
   );
 
-  const askSteps: StepDecl[] = ASK_SPECS.map(([name, variant, cls]) =>
+  const askSteps: StepDecl[] = Object.entries(ASK_SPECS).map(([variant, spec]) =>
     B.stepDecl({
-      name: B.stepName(name),
+      name: B.stepName(spec.step),
       from: talking,
       to: waiting,
       needs: [B.answerNeed([cos], talkingShape, [variant])],
@@ -170,7 +192,7 @@ export function conversationProtocol(options: {
           kind: "record-data",
           mode: "set",
           targetField: "pendingDecisionClass",
-          value: B.literalArg(cls),
+          value: B.literalArg(spec.class),
         },
         {
           kind: "emit-message",

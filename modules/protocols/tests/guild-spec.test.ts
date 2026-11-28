@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areaId, providerId, testConfig, testConfigInput } from "../../config/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   CONVERSATION_FIELD_TABLE,
@@ -10,7 +11,8 @@ import {
   compileOutcomeFields,
   defineReservedClass,
   guildInstallation,
-  type GuildRole,
+  type AskSpecMap,
+  type DecideSpecMap,
 } from "../index.ts";
 
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
@@ -90,6 +92,24 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     // @ts-expect-error retired role words are rejected by GuildRole
     const badRole: GuildRole = "hub";
     expect(typeof badRole).toBe("string");
+
+    const badDecideMap: DecideSpecMap = {
+      DecideNonReserved: { step: "decide-non-reserved", class: "decide-as-user" },
+      // @ts-expect-error DecideSpend must pair with money, never decide-as-user
+      DecideSpend: { step: "decide-money", class: "decide-as-user" },
+      DecideCredential: { step: "decide-credentials", class: "credentials" },
+      DecideExternalMessage: { step: "decide-people", class: "people" },
+      DecideIrreversible: { step: "decide-irreversible", class: "irreversible" },
+    };
+    const badAskMap: AskSpecMap = {
+      AskNonReserved: { step: "ask-non-reserved", class: "decide-as-user" },
+      AskSpend: { step: "ask-money", class: "money" },
+      // @ts-expect-error AskCredential must pair with credentials, never money
+      AskCredential: { step: "ask-credentials", class: "money" },
+      AskExternalMessage: { step: "ask-people", class: "people" },
+      AskIrreversible: { step: "ask-irreversible", class: "irreversible" },
+    };
+    expect([badDecideMap, badAskMap]).toHaveLength(2);
 
     expect(() =>
       defineReservedClass({

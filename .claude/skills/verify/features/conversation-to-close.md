@@ -19,7 +19,7 @@ A conversation is a case that holds one of the User's subjects. It moves through
 
 Preconditions:
 
-- `$V doctor` prints only `OK` lines.
+- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`).
 - `$V gen` has run, and `E=$($V evidence)` is set.
 
 - **States.** Run `$V drive .telar/verify/scenarios/core/01-story-1-conversation-context.scenario.json`. The transcript shows `PASSED … (guild/story-1-conversation-context, 7 steps, replay ok)`. Run `jq -c 'select(.kind=="step-taken") | [.payload.from,.payload.step,.payload.to]' $E/guild-story-1-conversation-context/facts.jsonl`. It lists the path from `open` to `closed`.
@@ -31,6 +31,6 @@ Preconditions:
 
 ## Gotchas
 
-- A spec path is resolved relative to its scenario file. Drive the generated files from `.telar/verify/scenarios/core/`, which contains `guild.spec.jcs`, and do not copy them to another directory.
+- Generated core scenarios embed their compiled `spec` inline (`storyScenario` with `origin.kind === "compiled-from-config"`), so `.telar/verify/scenarios/core/` has no `guild.spec.jcs` file and generated core files are self-contained.
 - Case ids such as `c-000001` are assigned in opening order for each trail. Read them from that trail's facts and do not carry them across scenarios.
 - Story 5's refusal is not an error code. The close request is accepted into `closing`, and the guard is the missing `finish` until `child-ended`.

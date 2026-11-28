@@ -8,7 +8,7 @@ A team's configuration is admitted only through `admitGuildConfig`. In scenarios
 - `cfg-kinds` covers composed kinds, which merge their lists with duplicates removed, while a project's or repo's own list replaces them (Story 49).
 - `cfg-na` covers an undeclared measure: `null` reads as `NotApplicable`, `0` is refused with `UndeclaredMeasureForRepo`, and a declared measure accepts `0` (Story 50).
 - `cfg-areas` covers areas that group projects, with settings whose origin is the area, and an unknown area reported with its fix (Story 51).
-- `cfg-multi-error` covers partial admission, which reports Stage 1 and Stage 2 errors together.
+- `cfg-multi-error` covers partial admission, which reports `schema` and `semantic` (Stage 1 and Stage 2) errors together in one pass.
 - `cfg-team-pack` covers `configScenarioPack(raw)`, which turns a team's own raw configuration into one scenario that admits it and resolves every project and repo.
 
 ## How to get to it (user POV)
@@ -20,7 +20,7 @@ A team's configuration is admitted only through `admitGuildConfig`. In scenarios
 
 Preconditions:
 
-- `$V doctor` prints only `OK` lines, and `E=$($V evidence)` is set.
+- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`), and `E=$($V evidence)` is set.
 - `node` is on `PATH`, because the plugin runs as `node scripts/guild-config-plugin.ts` from the checkout root.
 
 - **n/a never zero.** Run `$V drive scenarios/config/03-measure-na-never-zero.scenario.json`. The transcript shows `telar scenario run … --plugin guild --exec node --arg scripts/guild-config-plugin.ts --` and `PASSED … replay ok`. Run `jq -c '.payload.extensions["guild.measure-result"]' $E/config-measure-na-never-zero/facts.jsonl`. It shows three readings in order: `{"ok":true,"reading":{"_tag":"NotApplicable",…}}`, then `{"ok":false,"error":{"code":"UndeclaredMeasureForRepo",…}}`, then `{"ok":true,"reading":{"_tag":"Value","amount":0,…}}`.
@@ -33,3 +33,4 @@ Preconditions:
 - Without the plugin, `scenario run` exits 2 (unsupported). `drive` adds the plugin only when a step has `guild.config-check`. A plugin failure shows on stderr in the transcript.
 - Replay reads the plugin's recorded output and does not start the plugin. `REPLAY_OK … 0 cases` is normal here, because config scenarios open no cases.
 - The committed `06-team-config-pack.scenario.json` has 1 step. The `gen` pack for `testConfigInput()` has 3 steps, because it comes from a different configuration.
+- Committed `scenarios/config/*.scenario.json` files reference `"spec": "./spec.json"` relative to their directory, so drive them in place. Generated `configScenarioPack` files embed their spec inline.

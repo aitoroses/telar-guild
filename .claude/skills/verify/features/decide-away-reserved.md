@@ -20,7 +20,7 @@ While the User is away, the chief of staff may decide a non-reserved question on
 
 Preconditions:
 
-- `$V doctor` prints only `OK` lines.
+- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`).
 - `$V gen` has run, and `E=$($V evidence)` is set.
 
 - **Drive.** Run `$V drive .telar/verify/scenarios/core/07-story-7-decide-away-and-reserved-guard.scenario.json`. The transcript shows `PASSED … (guild/story-7-decide-away-and-reserved-guard, 21 steps, replay ok)` and `REPLAY_OK … 2 cases, 26 entries`.

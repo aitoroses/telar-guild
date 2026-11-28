@@ -18,12 +18,12 @@ $V launch
 
 `launch` does four things:
 
-1. It makes `.telar/src` a detached git worktree of the telar clone at the commit in `telar-pin.json`, when `.telar/src` is missing. The clone defaults to `../telar`. Set `TELAR_REPO=<path>` to use another clone. It records that it created the worktree, so `cleanup --checkout` removes only its own worktree.
+1. It makes `.telar/src` a private detached git worktree of the telar clone at the commit in `telar-pin.json`, when `.telar/src` is missing. The clone defaults to `../telar`. Set `TELAR_REPO=<path>` to use another clone. It records that it created the worktree, so `cleanup --checkout` removes only its own worktree.
 2. It runs `pnpm install --frozen-lockfile` when `node_modules` is missing.
-3. It builds telar with `resolvePinnedTelarBin()`, the same path CI and `just scenarios` use: `cargo build --locked` in the pinned checkout, then a `--version` check against the pin. A cold build in a fresh checkout took 23 s on this machine.
+3. It builds telar with `resolvePinnedTelarBin()` (which resolves the private pinned checkout through `resolvePinnedTelarCheckout()` in `modules/primitives`), the same path CI and `just scenarios` use: `cargo build --locked` in the pinned checkout, then a `--version` check against the pin. A cold build in a fresh checkout took 23 s on this machine.
 4. It starts a run and prints `READY bin=<path> pin=<commit> evidence=<dir>`.
 
-Ready means the line `READY` printed. `TELAR_BIN` must be unset, because guild refuses a prebuilt binary.
+Ready means the line `READY` printed. `TELAR_BIN` must be unset, because guild refuses a prebuilt binary. `TELAR_CHECKOUT` must also be unset, so `resolvePinnedTelarCheckout()` uses this checkout's private `.telar/src`.
 
 ## Doctor
 
@@ -31,12 +31,12 @@ Ready means the line `READY` printed. `TELAR_BIN` must be unset, because guild r
 $V doctor
 ```
 
-This is read-only. Run it first whenever something looks wrong. Every line must start with `OK`:
+This is read-only. Run it first whenever something looks wrong. Every check line must start with `OK` (followed by a final `INFO` line with the run id and evidence path):
 
 - `.telar/src` is at the pinned commit and has no tracked changes.
 - The binary reports `telar <pin.version>` and is newer than the checkout's `Cargo.lock`.
 - `node_modules` is installed.
-- `TELAR_BIN` is unset.
+- `TELAR_BIN` and `TELAR_CHECKOUT` are unset.
 
 A `FAIL` line names what to fix. Rerun `launch` after you advance the pin or change the checkout.
 
@@ -45,16 +45,16 @@ A `FAIL` line names what to fix. Rerun `launch` after you advance the pin or cha
 Generate the scenarios from source, then drive them:
 
 ```sh
-$V gen                          # tracer installation + configScenarioPack(testConfigInput())
+$V gen                          # GENERATED_SCENARIO_PACKS + configScenarioPack(testConfigInput())
 $V gen path/to/team-config.json # configScenarioPack on a team's own raw configuration
 $V drive .telar/verify/scenarios/core/05-story-5-refuse-close-with-open-outcome.scenario.json
 $V drive scenarios/config/03-measure-na-never-zero.scenario.json
 $V gate                         # just scenarios && just stories (Milestone A gate)
 ```
 
-- `gen` writes `.telar/verify/scenarios/core/` and `.telar/verify/scenarios/config/`. Core comes from `tracerConfig()` through `guildInstallation()` and `buildTracerScenarios()`, together with `guild.spec.jcs`. Config comes from `configScenarioPack(raw)`. `gen` prints `admitGuildConfig: admitted` or each admission error with its fix. The committed `scenarios/` files must match the generated core files as JSON. A unit test enforces that, but `gen` output is the source of truth.
+- `gen` writes `.telar/verify/scenarios/core/` and `.telar/verify/scenarios/config/`. Core materializes every pack in `GENERATED_SCENARIO_PACKS` (`modules/scenarios/index.ts`), the same exported list `scripts/run-suite.ts` uses at run time. Each generated scenario embeds its compiled spec inline, so `gen` writes no `guild.spec.jcs` file. Generated core scenarios live only in TypeScript builders and are not committed under `scenarios/core/`; `scripts/run-suite.ts` refuses committed core files that duplicate a generated scenario id. Config comes from `configScenarioPack(raw)`, and `gen` prints `admitGuildConfig: admitted` or each admission error with its fix.
 - `drive <file>...` runs, for each file, `telar check scenario`, then `telar scenario run --trail <fresh sqlite>`, then `telar scenario replay <trail>`. It stops at the first command that fails. A scenario with a `guild.config-check` step gets `--plugin guild --exec node --arg scripts/guild-config-plugin.ts --`, which is the stdio guild-config plugin. Replay never loads the plugin. Exit 0 means all three passed. Exit 1 means a check or expectation failed, and the transcript names the step. Exit 2 from `scenario run` means a step needed a plugin that was not passed.
-- `gate` runs `just scenarios` and then `just stories`. `just stories` requires every Milestone A story to be covered by a scenario that passed with replay in the same run. Today the gate prints `Story coverage: 11/64`.
+- `gate` runs `just scenarios` and then `just stories`. Both materialize `GENERATED_SCENARIO_PACKS` into a temporary git-ignored `.telar/run-*` directory, add committed `scenarios/core/*.scenario.json` and `scenarios/config/*.scenario.json`, and remove the run directory and trails on exit. `just stories` requires every Milestone A story to be covered by a scenario that passed with replay in the same run. Today the gate prints `Story coverage: 11/64`.
 
 The journeys, with their exact commands and the trail facts that prove them, are in the [feature map](features/README.md).
 

@@ -4,14 +4,14 @@ This directory is the maintained source for verifying what telar-guild does for 
 
 ## Baseline preconditions
 
-- Run `$V launch`, with `V=.claude/skills/verify/scripts/verify.sh`, from the guild checkout root. Then run `$V doctor` and require every line to start with `OK`.
+- Run `$V launch`, with `V=.claude/skills/verify/scripts/verify.sh`, from the guild checkout root. Then run `$V doctor` and require every check line to start with `OK` (zero `FAIL` lines).
 - Run `$V gen` before you drive the generated scenarios under `.telar/verify/scenarios/`. Commands that name a file under `scenarios/` drive the committed scenarios.
 - Set `E=$($V evidence)` to get the run's evidence directory. Each drive writes `$E/<scenario-id with / as ->/`.
-- Never pass `TELAR_BIN` or a prebuilt binary. Only the binary that `launch` built from the pin counts.
+- Never pass `TELAR_BIN` or `TELAR_CHECKOUT`. Only the binary that `launch` built from the private pinned `.telar/src` checkout counts.
 
 ## Driving conventions
 
-- Drive the generated scenarios for core journeys. They come from `tracerConfig()` → `guildInstallation()` → `buildTracerScenarios()`.
+- Drive the generated scenarios for core journeys. They come from `GENERATED_SCENARIO_PACKS`, whose TypeScript builders admit a configuration and embed the compiled installation inline in each scenario.
 - Config journeys run the committed `scenarios/config/*.scenario.json` files, or `configScenarioPack` output from `$V gen [team-config.json]`. `drive` adds the stdio guild-config plugin when a step has `guild.config-check`.
 - Query the trail with `jq` on `$E/<id>/facts.jsonl`. Use `sqlite3 $E/<id>/trail.sqlite` only for reads.
 - Never edit a scenario to make it pass. A negative control is a copy with a new `id` and one changed expectation, and it must exit 1.

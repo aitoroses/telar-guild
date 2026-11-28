@@ -3,10 +3,8 @@ import path from "node:path";
 import * as Result from "effect/Result";
 import { admitGuildConfig, testConfigInput } from "../../../../modules/config/index.ts";
 import {
-  TRACER_SPEC_REL,
-  buildTracerScenarios,
+  GENERATED_SCENARIO_PACKS,
   configScenarioPack,
-  tracerCompiledSpec,
 } from "../../../../modules/scenarios/index.ts";
 
 const [outDir, configPath] = process.argv.slice(2);
@@ -14,9 +12,22 @@ if (outDir === undefined) throw new Error("usage: gen.ts <outDir> [team-config.j
 
 const coreDir = path.join(outDir, "core");
 mkdirSync(coreDir, { recursive: true });
-writeFileSync(path.resolve(coreDir, TRACER_SPEC_REL), `${tracerCompiledSpec().canonical}\n`);
-for (const item of buildTracerScenarios()) {
-  writeFileSync(path.join(coreDir, item.fileName), `${JSON.stringify(item.scenario, null, 2)}\n`);
+const seenFiles = new Set<string>();
+const seenIds = new Set<string>();
+for (const pack of GENERATED_SCENARIO_PACKS) {
+  for (const item of pack.build()) {
+    if (seenFiles.has(item.fileName)) {
+      throw new Error(`Generated scenario pack ${pack.name} duplicates fileName ${item.fileName}`);
+    }
+    if (seenIds.has(item.scenario.id)) {
+      throw new Error(
+        `Generated scenario pack ${pack.name} duplicates scenario id ${item.scenario.id}`,
+      );
+    }
+    seenFiles.add(item.fileName);
+    seenIds.add(item.scenario.id);
+    writeFileSync(path.join(coreDir, item.fileName), `${JSON.stringify(item.scenario, null, 2)}\n`);
+  }
 }
 
 const raw: unknown =

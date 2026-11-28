@@ -19,6 +19,7 @@ bin() { cat "$STATE/telar-bin" 2>/dev/null || die "no binary; run launch first";
 
 launch() {
   [[ -z "${TELAR_BIN:-}" ]] || die "unset TELAR_BIN; guild refuses a prebuilt binary"
+  [[ -z "${TELAR_CHECKOUT:-}" ]] || die "unset TELAR_CHECKOUT; verify.sh manages the private checkout at .telar/src"
   mkdir -p "$STATE"
   if [[ ! -d "$CHECKOUT" ]]; then
     local telar_repo="${TELAR_REPO:-$ROOT/../telar}"
@@ -51,6 +52,7 @@ doctor() {
   else echo "FAIL no binary at $(bin)"; ok=1; fi
   if [[ -d node_modules/effect ]]; then echo "OK   node_modules installed"; else echo "FAIL node_modules missing"; ok=1; fi
   if [[ -z "${TELAR_BIN:-}" ]]; then echo "OK   TELAR_BIN unset"; else echo "FAIL TELAR_BIN set"; ok=1; fi
+  if [[ -z "${TELAR_CHECKOUT:-}" ]]; then echo "OK   TELAR_CHECKOUT unset"; else echo "FAIL TELAR_CHECKOUT set"; ok=1; fi
   echo "INFO run $(run_id), evidence $(evidence)"
   return "$ok"
 }

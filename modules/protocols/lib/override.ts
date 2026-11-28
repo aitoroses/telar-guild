@@ -34,7 +34,17 @@ export function judgmentOverride<O extends string, I, R extends string>(
   const rungCheck = B.checkId(`${p}.rung`);
   const ids = q.options.map((o) => o.id);
   const rationale = options?.rationale ?? PersonText;
-  const answer = Schema.Struct({ option: Schema.Literals(ids), rationale });
+  const answer = Schema.Struct({
+    option: Schema.Literals(ids).pipe(
+      Schema.annotate({
+        description: "Option id that replaces the settled option",
+        telarAudience: "agent",
+      }),
+    ),
+    rationale: rationale.pipe(
+      Schema.annotate({ description: "Why this option replaces the settled one" }),
+    ),
+  });
   const option = B.enumSchema([q.options[0].id, ...ids.slice(1)]);
   const openFields = { judgment: field(NE) };
   const routing = B.stateName("routing");

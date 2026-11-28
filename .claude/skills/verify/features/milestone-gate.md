@@ -21,7 +21,7 @@ Preconditions:
 
 - `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`), and `E=$($V evidence)` is set.
 
-- **Gate.** Run `$V gate`. It ends with `Story coverage: 21/64`, a list of the 43 uncovered stories from later milestones, and `evidence: $E/gate.txt (exit 0)`. Any `Missing stories for milestone A:` line, or exit 1, fails the gate.
+- **Gate.** Run `$V gate`. It ends with `Story coverage: 22/64`, a list of the 42 uncovered stories from later milestones, and `evidence: $E/gate.txt (exit 0)`. Any `Missing stories for milestone A:` line, or exit 1, fails the gate.
 - **Ritual, bounds and Brief.** Run `$V gen`, then `$V drive .telar/verify/scenarios/core/0{6,8,9}-*.scenario.json`. Each prints `PASSED … replay ok`. For bounds, `jq -c 'select(.kind=="step-taken") | [.case_id,.payload.step,.payload.to]' $E/guild-per-scope-bounds-and-closing-limit/facts.jsonl` shows where each conversation stopped.
 
 ## Gotchas

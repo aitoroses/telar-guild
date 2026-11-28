@@ -174,6 +174,7 @@ function fixForSchemaIssue(code: string, path: readonly ConfigPathSegment[]): st
     return `Remove unsupported field "${String(leaf ?? "value")}"`;
   }
   if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
+  if (leaf === "maxReopenRounds") return "Set maxReopenRounds to an integer between 1 and 2";
   if (leaf === "secretRef") return "Set secretRef to a non-empty trimmed reference string";
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
   if (leaf === "format") return 'Set format to "telar-guild.config/1"';

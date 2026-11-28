@@ -1,0 +1,118 @@
+import * as Schema from "effect/Schema";
+import { personText, type PersonText } from "./brief.ts";
+import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
+
+const tag = Schema.TaggedStruct;
+const ann =
+  (description: string, telarAudience: "person" | "agent") =>
+  <S extends Schema.Top>(schema: S): S["Rebuild"] =>
+    schema.annotate({ description, telarAudience });
+
+export const Head: Schema.brand<typeof Schema.NonEmptyString, "Head"> = Schema.NonEmptyString.pipe(
+  Schema.brand("Head"),
+  ann("Commit id of the outcome result", "agent"),
+);
+export type Head = typeof Head.Type;
+export const head: (value: string) => Head = Schema.decodeUnknownSync(Head);
+
+export const ChangedLines: typeof Schema.Int = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+  ann("Non-negative count of changed lines", "agent"),
+);
+export type ChangedLines = typeof ChangedLines.Type;
+
+export interface Finding {
+  readonly title: PersonText;
+  readonly detail: PersonText;
+  readonly evidence: readonly StdTypedRef[];
+}
+
+export const FindingSchema: Schema.Decoder<Finding> = Schema.Struct({
+  title: personText(120, "Short title summarizing the finding"),
+  detail: personText(600, "What the finding observed and why it matters"),
+  evidence: Schema.Array(StdTypedRefSchema).pipe(
+    ann("Typed references supporting the finding", "person"),
+  ),
+}).pipe(Schema.annotate({ description: "One concrete finding from a reading" }));
+
+export type TestFindingKind = "duplicate" | "forbidden-state";
+
+export interface TestFinding {
+  readonly test: StdTypedRef;
+  readonly kind: TestFindingKind;
+  readonly reason: PersonText;
+}
+
+export const TestFindingSchema: Schema.Decoder<TestFinding> = Schema.Struct({
+  test: StdTypedRefSchema,
+  kind: Schema.Literals(["duplicate", "forbidden-state"]).pipe(
+    ann("Why the test is flagged as unjustified", "agent"),
+  ),
+  reason: personText(300, "Why the test duplicates another or tests an impossible state"),
+}).pipe(Schema.annotate({ description: "One unjustified test flagged by the reviewer" }));
+
+export interface ProofWritten {
+  readonly scenarios: readonly [StdTypedRef, ...StdTypedRef[]];
+}
+
+export const ProofWrittenSchema: Schema.Decoder<ProofWritten> = Schema.Struct({
+  scenarios: Schema.NonEmptyArray(StdTypedRefSchema).pipe(
+    ann("Typed references to proof scenarios written from the order", "person"),
+  ),
+}).pipe(Schema.annotate({ description: "Proof scenarios authored from the order" }));
+
+const readyFindings = Schema.Array(FindingSchema).pipe(
+  ann("Non-blocking findings noted during the reading", "person"),
+);
+const reopenFindings = Schema.NonEmptyArray(FindingSchema).pipe(
+  ann("Blocking findings explaining why the outcome must reopen", "person"),
+);
+const ranProofs = Schema.NonEmptyArray(StdTypedRefSchema).pipe(
+  ann("Typed references to proof scenarios run during verification", "person"),
+);
+const reviewerTests = Schema.Array(TestFindingSchema).pipe(
+  ann("Tests flagged as duplicate or impossible-state; empty when all are justified", "person"),
+);
+
+export type ShapeReading =
+  | { readonly _tag: "Ready"; readonly findings: readonly Finding[] }
+  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] };
+
+export const ShapeReadingSchema: Schema.Decoder<ShapeReading> = Schema.Union([
+  tag("Ready", { findings: readyFindings }),
+  tag("Reopen", { findings: reopenFindings }),
+]).pipe(Schema.annotate({ description: "Architect shape reading verdict" }));
+
+export type ProofReading =
+  | {
+      readonly _tag: "Ready";
+      readonly findings: readonly Finding[];
+      readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
+    }
+  | {
+      readonly _tag: "Reopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
+    };
+
+export const ProofReadingSchema: Schema.Decoder<ProofReading> = Schema.Union([
+  tag("Ready", { findings: readyFindings, ran: ranProofs }),
+  tag("Reopen", { findings: reopenFindings, ran: ranProofs }),
+]).pipe(Schema.annotate({ description: "Verifier proof reading verdict" }));
+
+export type BreakReading =
+  | {
+      readonly _tag: "Ready";
+      readonly findings: readonly Finding[];
+      readonly testFindings: readonly TestFinding[];
+    }
+  | {
+      readonly _tag: "Reopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly testFindings: readonly TestFinding[];
+    };
+
+export const BreakReadingSchema: Schema.Decoder<BreakReading> = Schema.Union([
+  tag("Ready", { findings: readyFindings, testFindings: reviewerTests }),
+  tag("Reopen", { findings: reopenFindings, testFindings: reviewerTests }),
+]).pipe(Schema.annotate({ description: "Reviewer break reading verdict" }));

@@ -7,7 +7,13 @@ export const RESERVED_CLASS_NAMES = ["money", "credentials", "people", "irrevers
 export type ReservedClass = (typeof RESERVED_CLASS_NAMES)[number];
 
 export type NonReservedClass = "decide-as-user";
-export type GuildClass = NonReservedClass | ReservedClass | "work";
+export type GuildClass =
+  | NonReservedClass
+  | ReservedClass
+  | "work"
+  | "go"
+  | "merge"
+  | "accept-regression";
 
 export function guildClassName(cls: GuildClass): ClassName {
   return className(cls);
@@ -67,5 +73,14 @@ export const GUILD_CLASSES: Readonly<Record<GuildClass, ClassDecl>> = Object.fre
       guildRoleName("lead"),
       guildRoleName("maintainer"),
     ],
+  }),
+  go: classDecl({
+    authorizedRoles: [guildRoleName("lead"), guildRoleName("user")],
+  }),
+  merge: classDecl({
+    authorizedRoles: [guildRoleName("lead"), guildRoleName("user")],
+  }),
+  "accept-regression": classDecl({
+    authorizedRoles: [guildRoleName("lead"), guildRoleName("user")],
   }),
 });

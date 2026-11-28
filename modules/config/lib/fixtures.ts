@@ -49,7 +49,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
     ],
     areas: [
       { id: areaId("core"), folder: "areas/core" },
-      { id: areaId("platform"), folder: "areas/platform", overrides: { maxReopenRounds: 3 } },
+      { id: areaId("platform"), folder: "areas/platform", overrides: { maxReopenRounds: 1 } },
     ],
     projects: [
       {

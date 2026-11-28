@@ -29,7 +29,7 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
         hasProject: false,
         hasArea: false,
         hasDefault: false,
-        expectedValue: GUILD_DEFAULT_SETTINGS.maxReopenRounds,
+        expectedValue: GUILD_DEFAULT_SETTINGS.maxOpenProposals,
         expectedOrigin: "default",
       },
       {
@@ -163,12 +163,12 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
       const { defaults: _omitted, ...baseNoDefaults } = base;
       const raw = {
         ...baseNoDefaults,
-        ...(row.hasDefault ? { defaults: { maxReopenRounds: 10 } } : {}),
+        ...(row.hasDefault ? { defaults: { maxOpenProposals: 10 } } : {}),
         areas: [
           {
             id: areaId("core"),
             folder: "areas/core",
-            ...(row.hasArea ? { overrides: { maxReopenRounds: 20 } } : {}),
+            ...(row.hasArea ? { overrides: { maxOpenProposals: 20 } } : {}),
           },
         ],
         accounts: [
@@ -178,11 +178,11 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
         projects: [
           {
             ...proj,
-            ...(row.hasProject ? { overrides: { maxReopenRounds: 30 } } : {}),
+            ...(row.hasProject ? { overrides: { maxOpenProposals: 30 } } : {}),
             repos: [
               {
                 ...r0,
-                ...(row.hasRepo ? { overrides: { maxReopenRounds: 40 } } : {}),
+                ...(row.hasRepo ? { overrides: { maxOpenProposals: 40 } } : {}),
               },
               ...proj.repos.slice(1),
             ],
@@ -197,15 +197,15 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
         projectId: projectId("demo-app"),
         repoId: repoId("api-service"),
       });
-      expect(resolved.maxReopenRounds.value).toBe(row.expectedValue);
-      expect(resolved.maxReopenRounds.origin).toBe(row.expectedOrigin);
+      expect(resolved.maxOpenProposals.value).toBe(row.expectedValue);
+      expect(resolved.maxOpenProposals.origin).toBe(row.expectedOrigin);
     }
   });
 
   it("resolves all six settings across scopes and enforces admitted-handle and branded-origin types", () => {
     const cfg = testConfig();
     const areaOnly = resolveSettings(cfg, { areaId: areaId("platform") });
-    expect(areaOnly.maxReopenRounds).toEqual({ value: 3, origin: "area" });
+    expect(areaOnly.maxReopenRounds).toEqual({ value: 1, origin: "area" });
     expect(areaOnly.maxExchangesPerConversation).toEqual({ value: 50, origin: "default" });
     expect(areaOnly.spendCapUsd).toEqual({ value: 100, origin: "default" });
 

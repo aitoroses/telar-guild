@@ -1,7 +1,13 @@
 import type * as Schema from "effect/Schema";
 import { structSchema } from "./builder.ts";
 import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
-import type { EngineManagedFieldPolicy, JsonValue, StructFieldDecl, TypeSchema } from "./types.ts";
+import type {
+  EngineManagedFieldPolicy,
+  FieldByFieldDecl,
+  JsonValue,
+  StructFieldDecl,
+  TypeSchema,
+} from "./types.ts";
 
 export type CallerFieldSpec = {
   readonly owner: "caller";
@@ -9,13 +15,23 @@ export type CallerFieldSpec = {
   readonly optional?: true;
 };
 
-export type EngineFieldSpec = {
-  readonly owner: "engine";
-  readonly schema: Schema.Top;
-  readonly optional?: true;
-  readonly default?: JsonValue;
-  readonly allowFromParentEffect: boolean;
-};
+export type EngineFieldSpec =
+  | {
+      readonly owner: "engine";
+      readonly schema: Schema.Top;
+      readonly optional?: true;
+      readonly default?: JsonValue;
+      readonly byField?: undefined;
+      readonly allowFromParentEffect: boolean;
+    }
+  | {
+      readonly owner: "engine";
+      readonly schema: Schema.Top;
+      readonly optional?: undefined;
+      readonly byField: FieldByFieldDecl;
+      readonly default: JsonValue;
+      readonly allowFromParentEffect: false;
+    };
 
 export type ProtocolFieldSpec = CallerFieldSpec | EngineFieldSpec;
 export type ProtocolFieldTable = Readonly<Record<string, ProtocolFieldSpec>>;
@@ -45,6 +61,12 @@ export function compileProtocolFieldTable(
     dataFields[name] = decl;
     if (spec.owner === "caller") {
       openFields[name] = decl;
+    } else if (spec.byField !== undefined) {
+      engineManagedFields[name] = {
+        byField: spec.byField,
+        default: spec.default,
+        allowFromParentEffect: false,
+      };
     } else {
       engineManagedFields[name] = {
         ...(spec.default !== undefined ? { default: spec.default } : {}),

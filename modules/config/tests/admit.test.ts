@@ -42,7 +42,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           doneWhen: "All four production check variants validated",
           productionReady: true,
           overrides: {
-            maxReopenRounds: 4,
+            maxReopenRounds: 1,
             maxOpenProposals: 8,
             maxExchangesPerConversation: 25,
             allowNoRegressionOverride: true,
@@ -419,6 +419,27 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     ]) {
       const res = admitGuildConfig({ ...base, sendHook: badHook });
       expect(Result.isFailure(res), JSON.stringify(badHook)).toBe(true);
+    }
+  });
+
+  it("enforces maxReopenRounds in Int 1..2 (ADR 0009)", () => {
+    const base = testConfigInput();
+    for (const bad of [0, 3, 1.5]) {
+      const res = admitGuildConfig({
+        ...base,
+        defaults: { ...base.defaults, maxReopenRounds: bad },
+      });
+      expect(Result.isFailure(res), String(bad)).toBe(true);
+      if (Result.isFailure(res)) {
+        expect(res.failure.some((e) => e.path.at(-1) === "maxReopenRounds")).toBe(true);
+      }
+    }
+    for (const ok of [1, 2]) {
+      const res = admitGuildConfig({
+        ...base,
+        defaults: { ...base.defaults, maxReopenRounds: ok },
+      });
+      expect(Result.isSuccess(res), String(ok)).toBe(true);
     }
   });
 });

@@ -4,41 +4,8 @@ import path from "node:path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import {
-  ApproveSpendOpSchema,
-  AskBriefMessageKind,
-  AskBriefPayloadSchema,
-  NonReservedOperationSchema,
-  PendingOperationSchema,
-  StdBriefSchema,
-  StdTypedRefSchema,
-  WaitingOnYouAnswerSchema,
-  decodeStdBrief,
-} from "../../messages/index.ts";
-import {
-  answerArg,
-  classDecl,
-  className,
-  defineSpec,
-  lowerEffectSchema,
-  messageDecl,
-  messageKindName,
-  positiveInt,
-  protocolDecl,
-  protocolName,
-  roleName,
-  rosterCap,
-  rosterDecl,
-  schemaName,
-  specName,
-  stateName,
-  stepDecl,
-  stepName,
-  structSchema,
-  viewPolicy,
-  type SchemaName,
-  type TelarSpecV1,
-} from "../../protocols/index.ts";
+import * as m from "../../messages/index.ts";
+import * as p from "../../protocols/index.ts";
 import {
   invokeTelar,
   resolvePinnedTelarBin,
@@ -50,113 +17,119 @@ import {
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const THEN = "then" as const;
 
+const TightBoundNumberSchema = Schema.Finite.pipe(
+  Schema.check(Schema.isGreaterThan(10)),
+  Schema.check(Schema.isGreaterThan(0)),
+);
 const ProbeAnswerSchema = Schema.Union([
-  Schema.TaggedStruct("CheckOp", { op: PendingOperationSchema }),
-  Schema.TaggedStruct("CheckBrief", { brief: StdBriefSchema }),
+  Schema.TaggedStruct("CheckOp", { op: m.PendingOperationSchema }),
+  Schema.TaggedStruct("CheckTightBound", { amount: TightBoundNumberSchema }),
+  Schema.TaggedStruct("CheckBrief", { brief: m.StdBriefSchema }),
   Schema.TaggedStruct("Done", {}),
 ]);
 
-function buildParitySpec(): TelarSpecV1 {
-  const refs = new Map<Schema.Top, SchemaName>([
-    [StdTypedRefSchema, schemaName("typed-ref")],
-    [StdBriefSchema, schemaName("std-brief")],
-    [NonReservedOperationSchema, schemaName("non-reserved-op")],
-    [ApproveSpendOpSchema, schemaName("approve-spend-op")],
-    [PendingOperationSchema, schemaName("pending-op")],
+function buildParitySpec(): p.TelarSpecV1 {
+  const refs = new Map<Schema.Top, p.SchemaName>([
+    [m.StdTypedRefSchema, p.schemaName("typed-ref")],
+    [m.StdBriefSchema, p.schemaName("std-brief")],
+    [m.NonReservedOperationSchema, p.schemaName("non-reserved-op")],
+    [m.ApproveSpendOpSchema, p.schemaName("approve-spend-op")],
+    [m.PendingOperationSchema, p.schemaName("pending-op")],
   ]);
-  const actor = roleName("actor");
-  const open = stateName("open");
-  const waiting = stateName("waiting");
-  const closed = stateName("closed");
-
-  return defineSpec({
-    name: specName("lower-schema-parity"),
-    governedBy: className("ops"),
+  const [actor, open, waiting, closed] = [
+    p.roleName("actor"),
+    p.stateName("open"),
+    p.stateName("waiting"),
+    p.stateName("closed"),
+  ];
+  return p.defineSpec({
+    name: p.specName("lower-schema-parity"),
+    governedBy: p.className("ops"),
     schemas: {
-      "case-data": structSchema({}),
-      "typed-ref": lowerEffectSchema(StdTypedRefSchema, { refs }),
-      "std-brief": lowerEffectSchema(StdBriefSchema, { refs }),
-      "non-reserved-op": lowerEffectSchema(NonReservedOperationSchema, { refs }),
-      "approve-spend-op": lowerEffectSchema(ApproveSpendOpSchema, { refs }),
-      "pending-op": lowerEffectSchema(PendingOperationSchema, { refs }),
-      "probe-answer": lowerEffectSchema(ProbeAnswerSchema, { refs }),
-      "wait-answer": lowerEffectSchema(WaitingOnYouAnswerSchema, { refs }),
-      "ask-brief-payload": lowerEffectSchema(AskBriefPayloadSchema, { refs }),
+      "case-data": p.structSchema({}),
+      "typed-ref": p.lowerEffectSchema(m.StdTypedRefSchema, { refs }),
+      "std-brief": p.lowerEffectSchema(m.StdBriefSchema, { refs }),
+      "non-reserved-op": p.lowerEffectSchema(m.NonReservedOperationSchema, { refs }),
+      "approve-spend-op": p.lowerEffectSchema(m.ApproveSpendOpSchema, { refs }),
+      "pending-op": p.lowerEffectSchema(m.PendingOperationSchema, { refs }),
+      "probe-answer": p.lowerEffectSchema(ProbeAnswerSchema, { refs }),
+      "wait-answer": p.lowerEffectSchema(m.WaitingOnYouAnswerSchema, { refs }),
+      "ask-brief-payload": p.lowerEffectSchema(m.AskBriefPayloadSchema, { refs }),
     },
-    classes: { ops: classDecl({ authorizedRoles: [actor] }) },
-    roles: { actor: viewPolicy("all") },
+    classes: { ops: p.classDecl({ authorizedRoles: [actor] }) },
+    roles: { actor: p.viewPolicy("all") },
     messages: {
-      [AskBriefMessageKind.name]: messageDecl({
-        payload: schemaName("ask-brief-payload"),
-        template: AskBriefMessageKind.template.raw,
+      [m.AskBriefMessageKind.name]: p.messageDecl({
+        payload: p.schemaName("ask-brief-payload"),
+        template: m.AskBriefMessageKind.template.raw,
       }),
     },
-    root: protocolName("probe"),
+    root: p.protocolName("probe"),
     protocols: {
-      probe: protocolDecl({
+      probe: p.protocolDecl({
         states: [open, waiting, closed],
         start: open,
         final: [closed],
-        data: schemaName("case-data"),
+        data: p.schemaName("case-data"),
         steps: [
-          stepDecl({
-            name: stepName("check-op"),
+          p.stepDecl({
+            name: p.stepName("check-op"),
             from: open,
             to: open,
             needs: [
               {
                 kind: "answer",
                 roles: [actor],
-                shape: schemaName("probe-answer"),
-                variants: ["CheckOp"],
+                shape: p.schemaName("probe-answer"),
+                variants: ["CheckOp", "CheckTightBound"],
               },
             ],
-            bound: { max: positiveInt(10), onLimit: actor },
+            bound: { max: p.positiveInt(12), onLimit: actor },
           }),
-          stepDecl({
-            name: stepName("check-brief"),
+          p.stepDecl({
+            name: p.stepName("check-brief"),
             from: open,
             to: waiting,
             needs: [
               {
                 kind: "answer",
                 roles: [actor],
-                shape: schemaName("probe-answer"),
+                shape: p.schemaName("probe-answer"),
                 variants: ["CheckBrief"],
               },
             ],
             [THEN]: [
               {
                 kind: "emit-message",
-                messageKind: messageKindName(AskBriefMessageKind.name),
+                messageKind: p.messageKindName(m.AskBriefMessageKind.name),
                 toRole: actor,
-                payloadMap: { brief: answerArg("brief") },
+                payloadMap: { brief: p.answerArg("brief") },
               },
             ],
-            bound: { max: positiveInt(10), onLimit: actor },
+            bound: { max: p.positiveInt(10), onLimit: actor },
           }),
-          stepDecl({
-            name: stepName("resolve-wait"),
+          p.stepDecl({
+            name: p.stepName("resolve-wait"),
             from: waiting,
             to: open,
             needs: [
               {
                 kind: "answer",
                 roles: [actor],
-                shape: schemaName("wait-answer"),
+                shape: p.schemaName("wait-answer"),
                 variants: ["ResolveDecision"],
               },
             ],
           }),
-          stepDecl({
-            name: stepName("finish"),
+          p.stepDecl({
+            name: p.stepName("finish"),
             from: open,
             to: closed,
             needs: [
               {
                 kind: "answer",
                 roles: [actor],
-                shape: schemaName("probe-answer"),
+                shape: p.schemaName("probe-answer"),
                 variants: ["Done"],
               },
             ],
@@ -164,9 +137,9 @@ function buildParitySpec(): TelarSpecV1 {
         ],
       }),
     },
-    roster: rosterDecl({
+    roster: p.rosterDecl({
       seating: { actor: { provider: "provider-a", model: "model-v1", effort: "medium" } },
-      caps: { "account-a": rosterCap(0.9) },
+      caps: { "account-a": p.rosterCap(0.9) },
     }),
   });
 }
@@ -174,11 +147,25 @@ function buildParitySpec(): TelarSpecV1 {
 describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run", () => {
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
 
-  it("matches TS decode and Rust telar scenario run at maxUsd boundaries, nested ops, extra keys, and Brief rendering", () => {
+  function runRawScenario(rawJson: string): void {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-lower-parity-"));
+    try {
+      const file = path.join(dir, "parity.scenario.json");
+      writeFileSync(file, rawJson);
+      const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
+      expect(check.exitCode, check.stderr).toBe(0);
+      const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
+      expect(run.exitCode, run.stderr).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("matches TS decode and Rust telar scenario run at maxUsd boundaries, repeated bounds, nested ops, extra keys, and Brief rendering", () => {
     const designDir = resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT });
     const BriefFixtureSchema = Schema.Struct({
       valid: Schema.NonEmptyArray(
-        Schema.Struct({ name: Schema.NonEmptyString, payload: StdBriefSchema }),
+        Schema.Struct({ name: Schema.NonEmptyString, payload: m.StdBriefSchema }),
       ),
       invalid: Schema.NonEmptyArray(
         Schema.Struct({
@@ -192,10 +179,9 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     );
     const validBrief = briefFixture.valid[0].payload;
     const invalidBrief = briefFixture.invalid[0].payload;
-    const expectedRendered = AskBriefMessageKind.template.render({ brief: validBrief });
-
+    const expectedRendered = m.AskBriefMessageKind.template.render({ brief: validBrief });
     const decodeProbe = Schema.decodeUnknownResult(ProbeAnswerSchema);
-    const decodeWait = Schema.decodeUnknownResult(WaitingOnYouAnswerSchema);
+    const decodeWait = Schema.decodeUnknownResult(m.WaitingOnYouAnswerSchema);
 
     const zeroSpend = {
       _tag: "CheckOp",
@@ -224,10 +210,12 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     expect(Result.isFailure(decodeProbe(zeroSpend, { onExcessProperty: "error" }))).toBe(true);
     expect(Result.isSuccess(decodeProbe(tinySpend, { onExcessProperty: "error" }))).toBe(true);
     expect(Result.isSuccess(decodeProbe(centSpend, { onExcessProperty: "error" }))).toBe(true);
+    expect(Result.isFailure(decodeProbe({ _tag: "CheckTightBound", amount: 5 }))).toBe(true);
+    expect(Result.isSuccess(decodeProbe({ _tag: "CheckTightBound", amount: 11 }))).toBe(true);
     for (const op of nestedOps) {
       expect(Result.isSuccess(decodeProbe(op, { onExcessProperty: "error" }))).toBe(true);
     }
-    expect(Result.isFailure(decodeStdBrief(invalidBrief))).toBe(true);
+    expect(Result.isFailure(m.decodeStdBrief(invalidBrief))).toBe(true);
     expect(Result.isFailure(decodeWait(extraResolve, { onExcessProperty: "error" }))).toBe(true);
 
     const built = scenario({
@@ -247,6 +235,14 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
       )
       .answer(
         { case: "$c1", seat: "$s1", payload: centSpend },
+        { expect: { result: { ok: true } } },
+      )
+      .answer(
+        { case: "$c1", seat: "$s1", payload: { _tag: "CheckTightBound", amount: 5 } },
+        { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+      )
+      .answer(
+        { case: "$c1", seat: "$s1", payload: { _tag: "CheckTightBound", amount: 11 } },
         { expect: { result: { ok: true } } },
       )
       .answer(
@@ -301,16 +297,35 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
       )
       .build();
 
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-lower-parity-"));
-    try {
-      const file = path.join(dir, "parity.scenario.json");
-      writeFileSync(file, JSON.stringify(built));
-      const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
-      expect(check.exitCode, check.stderr).toBe(0);
-      const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
-      expect(run.exitCode, run.stderr).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    runRawScenario(JSON.stringify(built));
+  });
+
+  // Waiting on telar runtime exact-number round-trip PR; flip to `it` when telar-pin.json advances.
+  it.fails("refuses raw-JSON maxUsd 1e-324 underflow on both TS and pinned telar (F2)", () => {
+    const rawJson =
+      '{"_tag":"CheckOp","op":{"_tag":"ApproveSpend","budgetRef":"q4","maxUsd":1e-324}}';
+    expect(
+      Result.isFailure(Schema.decodeUnknownResult(ProbeAnswerSchema)(JSON.parse(rawJson))),
+    ).toBe(true);
+    const built = scenario({
+      id: scenarioId("t5/f2-underflow-parity"),
+      title: "F2 raw-JSON 1e-324 underflow refusal parity",
+      spec: buildParitySpec(),
+    })
+      .open("$c1", { protocol: "probe", data: {} })
+      .bindSeat("$s1", { binding: "all", role: "actor" })
+      .answer(
+        {
+          case: "$c1",
+          seat: "$s1",
+          payload: {
+            _tag: "CheckOp",
+            op: { _tag: "ApproveSpend", budgetRef: "q4", maxUsd: "__RAW_1E_324__" },
+          },
+        },
+        { expect: { result: { ok: false } } },
+      )
+      .build();
+    runRawScenario(JSON.stringify(built).replace('"__RAW_1E_324__"', "1e-324"));
   });
 });

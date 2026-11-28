@@ -283,8 +283,7 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
       id: scenarioId("t3/full-wire-matrix"),
       title: "exercises every T2 spec and scenario wire shape",
       stories: [storyId("story-1")],
-      config: { team: "matrix" },
-      spec: fullWireMatrixSpec(),
+      origin: { kind: "plugin-config", config: { team: "matrix" }, spec: fullWireMatrixSpec() },
     })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$p1", { protocol: "parent", data: { version: "1.0.0" } }, { states: { $p1: "open" } })

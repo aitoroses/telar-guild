@@ -81,6 +81,24 @@ function choiceFromVector(name: string, raw: unknown) {
   };
 }
 
+// Guild pins the open data to its question's id and version, where the std generator takes any
+// non-empty string. Check that pin, then undo exactly it to compare with the std vector.
+function stdForm(
+  judgment: B.JudgmentProtocol,
+  q: { readonly id: string; readonly version: string },
+) {
+  const generic = { schema: B.stringSchema({ nonEmpty: true }) };
+  const schemas = { ...judgment.schemas };
+  for (const key of [`${q.id}-open`, `${q.id}-data`]) {
+    const s = schemas[key];
+    if (s?.kind !== "struct") throw new Error(`${key} is not a struct`);
+    expect(s.fields["question"], key).toEqual({ schema: B.literalSchema(q.id) });
+    expect(s.fields["questionVersion"], key).toEqual({ schema: B.literalSchema(q.version) });
+    schemas[key] = { ...s, fields: { ...s.fields, question: generic, questionVersion: generic } };
+  }
+  return { ...judgment, schemas };
+}
+
 const vectorSpec = (judgment: B.JudgmentProtocol, root: string) =>
   B.installJudgments(
     {
@@ -120,8 +138,8 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
   it.each(["choice-struct-3", "choice-string-1"])("equals %s over its four members", (name) => {
     const vec = vectors.find((v) => v.name === name);
     if (vec === undefined) throw new Error(`missing vector ${name}`);
-    const { judgment } = choiceFromVector(name, vec.input);
-    const jcs = canonicalJcs(judgment);
+    const { question, judgment } = choiceFromVector(name, vec.input);
+    const jcs = canonicalJcs(stdForm(judgment, question));
     expect(jcs).toBe(vec.protocolJcs);
     expect(sha256Hex(jcs)).toBe(vec.protocolHash);
   });
@@ -163,6 +181,31 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
   it("admits and runs the generated choice-struct-3 spec in pinned telar", () => {
     const spec = vectorSpec(judgment, "ship-it");
     const { check, ran } = runTelar(ladderScenario(spec), true);
+    expect(check.exitCode, check.stderr + check.stdout).toBe(0);
+    expect(ran?.exitCode, `${ran?.stderr ?? ""}${ran?.stdout ?? ""}`).toBe(0);
+  });
+
+  it("refuses at open data that names another question or an older version of it", () => {
+    const older = B.defineQuestion({ ...question, text: B.questionText("Ship this change?") });
+    expect(older.version).not.toBe(question.version);
+    const input = { lines: 12, title: "Ship the fix" };
+    const refused = { result: { ok: false as const, code: "INVALID_CASE_DATA" } };
+    const value = scenario({
+      id: scenarioId("t7/judgment-pins-its-question"),
+      title: "ship-it refuses open data of another question or version",
+      spec: vectorSpec(judgment, "ship-it"),
+    })
+      .openUnbound({ protocol: "ship-it", data: { ...B.judgmentOpenData(older, input) } }, refused)
+      .openUnbound(
+        {
+          protocol: "ship-it",
+          data: { ...B.judgmentOpenData(question, input), question: "shp-it" },
+        },
+        refused,
+      )
+      .open("$j", { protocol: "ship-it", data: { ...B.judgmentOpenData(question, input) } })
+      .build();
+    const { check, ran } = runTelar(value, true);
     expect(check.exitCode, check.stderr + check.stdout).toBe(0);
     expect(ran?.exitCode, `${ran?.stderr ?? ""}${ran?.stdout ?? ""}`).toBe(0);
   });

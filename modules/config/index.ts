@@ -79,3 +79,5 @@ export {
   type SettingOrigin,
 } from "./lib/schema.ts";
 export * from "./lib/kinds.ts";
+export * from "./lib/admit.ts";
+export * from "./lib/fixtures.ts";

@@ -16,12 +16,14 @@ import { NonNegativeInt, StoryId } from "./types.ts";
 import type * as T from "./types.ts";
 
 const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
+const compiledNextSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
 
-function compiledSpecForConfig(config: AdmittedGuildConfig): CompiledSpec {
-  const cached = compiledGuildSpecs.get(config);
+function compiledSpecForConfig(config: AdmittedGuildConfig, next = false): CompiledSpec {
+  const cache = next ? compiledNextSpecs : compiledGuildSpecs;
+  const cached = cache.get(config);
   if (cached !== undefined) return cached;
-  const compiled = guildInstallation(config);
-  compiledGuildSpecs.set(config, compiled);
+  const compiled = next ? nextInstallation(config) : guildInstallation(config);
+  cache.set(config, compiled);
   return compiled;
 }
 
@@ -449,11 +451,8 @@ export function storyScenario(init: {
   }
   const buildSpec = origin.installation === "next" ? nextInstallation : guildInstallation;
   const spec =
-    origin.judgments === undefined && origin.installation !== "next"
-      ? compiledSpecForConfig(config).spec
-      : buildSpec(
-          config,
-          origin.judgments !== undefined ? { judgments: origin.judgments } : undefined,
-        ).spec;
+    origin.judgments === undefined
+      ? compiledSpecForConfig(config, origin.installation === "next").spec
+      : buildSpec(config, { judgments: origin.judgments }).spec;
   return createStoryBuilder({ ...base, spec });
 }

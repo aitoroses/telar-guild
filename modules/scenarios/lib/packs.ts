@@ -6,6 +6,7 @@ import { buildJudgmentScenarios } from "./judgments-pack.ts";
 import { buildMessagesScenarios } from "./messages-pack.ts";
 import { buildOutcomeCloseScenarios } from "./outcome-close-pack.ts";
 import { buildOutcomeScenarios } from "./outcome-pack.ts";
+import { buildOutcomeSplitScenarios } from "./outcome-split-pack.ts";
 import type { Partition } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { buildTracerScenarios } from "./tracer-pack.ts";
@@ -61,6 +62,12 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     file: "outcome-close-pack.ts",
     partition: "core",
     build: buildOutcomeCloseScenarios,
+  },
+  {
+    name: "outcome-split",
+    file: "outcome-split-pack.ts",
+    partition: "core",
+    build: buildOutcomeSplitScenarios,
   },
 ]);
 

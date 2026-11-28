@@ -177,7 +177,9 @@ export type LeadAnswer =
       readonly reason: PersonText;
     }
   | { readonly _tag: "RetrySeen" }
+  | { readonly _tag: "SplitPart"; readonly title: PersonText; readonly doneWhen: PersonText }
   | { readonly _tag: "SplitDone" }
+  | { readonly _tag: "AbandonParts"; readonly reason: PersonText }
   | LeadEscalation;
 
 export const LeadAnswerSchema: Schema.Decoder<LeadAnswer> = Schema.Union([
@@ -199,6 +201,13 @@ export const LeadAnswerSchema: Schema.Decoder<LeadAnswer> = Schema.Union([
     reason: personText(300, "Why closing despite this regression is accepted"),
   }),
   tag("RetrySeen", {}),
+  tag("SplitPart", {
+    title: personText(120, "Short title for one split child outcome"),
+    doneWhen: personText(300, "Done criteria for this split child outcome"),
+  }),
   tag("SplitDone", {}),
+  tag("AbandonParts", {
+    reason: personText(300, "Why the split parent is abandoned after parts ended without closing"),
+  }),
   LeadEscalationSchema,
 ]).pipe(Schema.annotate({ description: "Lead decision on an outcome" }));

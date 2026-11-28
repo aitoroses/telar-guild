@@ -16,3 +16,9 @@ In operator, messages pasted between sessions were cut, quoted wrong, sent to th
 
 - Only what moves into guild is polished. The inventory of travelling texts (telar-proto#28) lists what to rewrite as each piece moves.
 - Texts a person reads use the Brief ([ADR 0029](0029-every-text-a-person-reads-is-a-brief.md)).
+
+## Briefs to seats are worded neutrally
+
+2026-11-28 · lessons from building Milestone A.
+
+On 2026-11-28 the maintainer, on the User's order to learn from the build, chose that what a seat is asked to do (an order, a reading) comes only from guild's template for its message kind, worded neutrally: it names what to check and what holds, not what to attack. A provider's content filter stopped two reviewers, one asked to "find how it breaks" and one whose checklist listed authority and provenance. A seat refused this way is re-seated from the template ([ADR 0005](0005-seating-and-account-pools-replace-the-roster.md#fresh-seats)).

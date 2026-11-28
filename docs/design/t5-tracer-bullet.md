@@ -1,6 +1,6 @@
 # T5 Design: Tracer Bullet — Conversation -> Outcome -> Closed
 
-> Update (lesson 18, garden M-A): generated core scenarios are not committed under `scenarios/core/` and `tracer-bullet.test.ts` is gone. At run time, `scripts/run-suite.ts` materializes `GENERATED_SCENARIO_PACKS` into a git-ignored `.telar/run-*` directory, runs and replays them in pinned `telar`, and deletes the directory on exit.
+> Update ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart), garden M-A): generated core scenarios are not committed under `scenarios/core/` and `tracer-bullet.test.ts` is gone. At run time, `scripts/run-suite.ts` materializes `GENERATED_SCENARIO_PACKS` into a git-ignored `.telar/run-*` directory, runs and replays them in pinned `telar`, and deletes the directory on exit.
 
 ## 1. Goal and Binding Decisions
 

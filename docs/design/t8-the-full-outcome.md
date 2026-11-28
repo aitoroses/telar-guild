@@ -10,7 +10,7 @@ Depends on T7 (judgments), telar T8a (`children.where`, `ended-in`, `byField` fi
 - A merge needs green CI and three ready readings on the same head. The merge's authorization is a class ([ADR 0010](../adr/0010-a-merge-needs-green-ci-and-three-readings-on-the-same-head.md)).
 - Seen is a production check or a judgment with evidence. A project with neither ends at released with an explicit decision ([ADR 0011](../adr/0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md), [ADR 0043](../adr/0043-a-project-is-production-ready-when-one-of-its-repos-has-a-production-check.md)).
 - Nothing measured may get worse at close, unless a decision with its class allows it ([ADR 0012](../adr/0012-each-repo-keeps-its-ideal-and-nothing-measured-may-get-worse.md)).
-- Above 1,000 changed lines, std's judgment "Can this be reviewed as one?" (one or split) runs, and split opens child outcomes ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md)). It runs on the design's estimate first and on the result again (lesson 4).
+- Above 1,000 changed lines, std's judgment "Can this be reviewed as one?" (one or split) runs, and split opens child outcomes ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md)). It runs on the design's estimate first and on the result again.
 - Readings are blind: their case and its parent ([ADR 0027](../adr/0027-a-seat-sees-its-case-its-parents-and-its-children.md)).
 - Projects declare allowed protocols and triage picks one ([ADR 0006](../adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)). Q4 in the [README](README.md) covers the second protocol.
 
@@ -129,21 +129,21 @@ modules/scenarios/lib/outcome-template.ts  driveOutcome(scripted seats, stop at 
 
 ## 5. Invariants as Types
 
-| Type or rule                                                                                                        | Invariant shown in the sketch                                                                             | Failure it rules out                                                       |
-| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `Reading*` as `Ready` or `Reopen` with `NonEmptyArray<Finding>`                                                     | A reopen always says why                                                                                  | A reopen nobody can act on                                                 |
-| `head` written only by `result`, copied into each reading at open                                                   | Readings and merge see one head per round                                                                 | A head that moves while readings run (lesson 7, protocol half)             |
-| `round` from `$cause.fact`, and every reading need `where round = round`                                            | Only the current round's readings count, even in rounds `a → b → a`                                       | A merge on an older round's readings, or a round blocked by them           |
-| `Merge {}` names no head; `ci.green` takes `$field.head`                                                            | The merged head is the read head                                                                          | Merging a head other than the read one                                     |
-| Size and seen judgment needs filter `where subject = <occurrence>`; `parts-done` needs every part `ended-in closed` | A judgment counts only for its own occurrence, and only parts that passed their close gate end the parent | An earlier verdict deciding a later gate, or a cancelled part read as done |
-| `design-gate` and `result-sizing` exits are computed only                                                           | Each entry into review opens its reading in the step that enters                                          | A review gate waiting on a child nobody opened                             |
-| `result` needs `proof ended-in written`                                                                             | The proof exists before any result                                                                        | A proof written from the code                                              |
-| `Order.subtraction` and `Design.removes` required                                                                   | Every order and design states what it removes                                                             | Pruning left out of the work                                               |
-| `BreakReading.testFindings` key required, may be empty                                                              | The reviewer answers about tests every time                                                               | Tests never questioned                                                     |
-| `seenBy` from `seenPath`, an exhaustive switch on admitted tags                                                     | Exactly one path out of `released`, the one the project's checks support                                  | An AgentJudgment-only project owing a world check                          |
-| `maxReopenRounds: Int 1..2`; `reopens` resolved by `loop-escalation`                                                | The third reopen is refused and only `loop-escalation` is owed                                            | Endless review loops, or a third reopen stuck on `BoundResolution`         |
+| Type or rule                                                                                                        | Invariant shown in the sketch                                                                             | Failure it rules out                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `Reading*` as `Ready` or `Reopen` with `NonEmptyArray<Finding>`                                                     | A reopen always says why                                                                                  | A reopen nobody can act on                                                                                                |
+| `head` written only by `result`, copied into each reading at open                                                   | Readings and merge see one head per round                                                                 | A head that moves while readings run (protocol half of [ADR 0054](../adr/0054-a-rule-that-matters-is-held-by-a-power.md)) |
+| `round` from `$cause.fact`, and every reading need `where round = round`                                            | Only the current round's readings count, even in rounds `a → b → a`                                       | A merge on an older round's readings, or a round blocked by them                                                          |
+| `Merge {}` names no head; `ci.green` takes `$field.head`                                                            | The merged head is the read head                                                                          | Merging a head other than the read one                                                                                    |
+| Size and seen judgment needs filter `where subject = <occurrence>`; `parts-done` needs every part `ended-in closed` | A judgment counts only for its own occurrence, and only parts that passed their close gate end the parent | An earlier verdict deciding a later gate, or a cancelled part read as done                                                |
+| `design-gate` and `result-sizing` exits are computed only                                                           | Each entry into review opens its reading in the step that enters                                          | A review gate waiting on a child nobody opened                                                                            |
+| `result` needs `proof ended-in written`                                                                             | The proof exists before any result                                                                        | A proof written from the code                                                                                             |
+| `Order.subtraction` and `Design.removes` required                                                                   | Every order and design states what it removes                                                             | Pruning left out of the work                                                                                              |
+| `BreakReading.testFindings` key required, may be empty                                                              | The reviewer answers about tests every time                                                               | Tests never questioned                                                                                                    |
+| `seenBy` from `seenPath`, an exhaustive switch on admitted tags                                                     | Exactly one path out of `released`, the one the project's checks support                                  | An AgentJudgment-only project owing a world check                                                                         |
+| `maxReopenRounds: Int 1..2`; `reopens` resolved by `loop-escalation`                                                | The third reopen is refused and only `loop-escalation` is owed                                            | Endless review loops, or a third reopen stuck on `BoundResolution`                                                        |
 
-Threat model: honest mistakes in guild and team code. A builder's push grant while readings run is T12's (the git power half of lesson 7).
+Threat model: honest mistakes in guild and team code. A builder's push grant while readings run is T12's (the git power half of [ADR 0054](../adr/0054-a-rule-that-matters-is-held-by-a-power.md)).
 
 ## 6. Cross-Repo Contracts
 
@@ -157,7 +157,7 @@ Threat model: honest mistakes in guild and team code. A builder's push grant whi
 
 ## 7. Size Plan
 
-About 4,400 changed lines in 5 PRs. Generated files: none committed (lesson 18).
+About 4,400 changed lines in 5 PRs. Generated files: none committed ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)).
 
 T5's `outcome` stays installed, and stories 3–5 keep running against it, until PR 5. PRs 2 to 4 build the new protocol as `outcomeProtocol({ name: "outcome-next", design: true })`, installed only by `nextInstallation(config)`, a test installation the new scenarios start from. Its parts are `outcome-next` too, so no new scenario touches T5's protocol. It runs in pinned `telar scenario run` like any other. PR 5 is the switch: `outcome-next` becomes `outcome` in `guildInstallation`, T5's protocol is deleted, and stories 3–5 are regenerated in the same PR.
 
@@ -189,7 +189,7 @@ T5's `outcome` stays installed, and stories 3–5 keep running against it, until
 ## 9. Out of Scope
 
 - Actions on the world: opening the PR, merging, deploying. The merge here is the authorized decision. The git power that performs it and refuses a non-fast-forward push is T12's.
-- Cross-repo outcomes (T15). The health round after close (T14). Runnable reproductions on findings (lesson 6, not decided).
+- Cross-repo outcomes (T15). The health round after close (T14). Runnable reproductions on findings ([ADR 0009](../adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#findings-carry-a-reproduction)), not built here.
 
 ## 10. Binding Builder Requirements
 

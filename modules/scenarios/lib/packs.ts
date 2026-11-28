@@ -25,6 +25,7 @@ const NON_SUITE_SCENARIO_FILES: ReadonlySet<string> = new Set([
   "generators.ts",
   "packs.ts",
   "templates.ts",
+  "trail-runner.ts",
 ]);
 
 const RELATIVE_IMPORT_RE = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']\.\/([^"']+\.ts)["']/g;

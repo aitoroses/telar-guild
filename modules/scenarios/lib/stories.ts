@@ -36,11 +36,13 @@ export const StoryEntrySchema: Schema.Struct<{
   readonly group: typeof StoryGroupSchema;
   readonly title: typeof Schema.NonEmptyString;
   readonly milestone: typeof MilestoneSchema;
+  readonly requiresQueryProof: Schema.optionalKey<Schema.Literal<true>>;
 }> = Schema.Struct({
   id: StoryId,
   group: StoryGroupSchema,
   title: Schema.NonEmptyString,
   milestone: MilestoneSchema,
+  requiresQueryProof: Schema.optionalKey(Schema.Literal(true)),
 });
 export type StoryEntry = typeof StoryEntrySchema.Type;
 
@@ -48,13 +50,14 @@ const MILESTONE_ORDER: Readonly<Record<Milestone, number>> = { A: 0, B: 1, C: 2,
 
 function groupStories(
   group: StoryGroup,
-  rows: readonly (readonly [number, Milestone, string])[],
+  rows: readonly (readonly [number, Milestone, string, true?])[],
 ): readonly StoryEntry[] {
-  return rows.map(([num, milestone, title]) => ({
+  return rows.map(([num, milestone, title, requiresQueryProof]) => ({
     id: storyId(`story-${num}`),
     group,
     milestone,
     title,
+    ...(requiresQueryProof === true ? { requiresQueryProof: true as const } : {}),
   }));
 }
 
@@ -69,7 +72,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [7, "A", "Chief of staff decides when away except reserved classes"],
     [8, "B", "Every text a person reads is a Brief"],
     [9, "B", "IDs appear only as titled links"],
-    [10, "B", "Notifications go out only for what blocks"],
+    [10, "C", "Notifications go out only for what blocks"],
     [11, "D", "Approve a merge or answer a question from the desk"],
   ]),
   ...groupStories("delivering-software", [
@@ -100,7 +103,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [32, "B", "Closed questions with option descriptions as versioned templates"],
     [33, "B", "Seat ladder per question climbs from cheap to strong to person"],
     [34, "B", "Programmable ladder policies replace the default ladder"],
-    [35, "B", "Question accuracy measured against later corrections with alerts"],
+    [35, "B", "Question accuracy measured against later corrections with alerts", true],
     [36, "B", "Custom answer kinds authored in user land"],
     [37, "C", "Reactions start, classify, and route cases with dedupe and bound"],
     [38, "C", "Sources turn external events into typed facts at the boundary"],
@@ -111,7 +114,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [41, "B", "Agents draft, check with field-by-field fixes, and submit answers"],
     [42, "B", "Every Brief passes a clarity judgment before reaching the User"],
     [43, "B", "Each message kind declares its ack, deadline, and miss policy"],
-    [44, "B", "Time to read and time to ack measured per runtime, model, account"],
+    [44, "B", "Time to read and time to ack measured per runtime, model, account", true],
   ]),
   ...groupStories("seating-accounts-and-projects", [
     [45, "C", "Seating maps roles to models and effort separate from rules"],
@@ -168,11 +171,13 @@ export const PassedScenarioRunRecordSchema: Schema.Struct<{
   readonly id: typeof ScenarioId;
   readonly partition: typeof PartitionSchema;
   readonly stories: Schema.$Array<typeof StoryId>;
+  readonly queryProofs: Schema.optionalKey<Schema.$Array<typeof Schema.NonEmptyString>>;
 }> = Schema.Struct({
   status: Schema.Literal("passed"),
   id: ScenarioId,
   partition: PartitionSchema,
   stories: Schema.Array(StoryId),
+  queryProofs: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
 });
 
 export const FailedScenarioRunRecordSchema: Schema.Struct<{
@@ -180,11 +185,13 @@ export const FailedScenarioRunRecordSchema: Schema.Struct<{
   readonly id: typeof ScenarioId;
   readonly partition: typeof PartitionSchema;
   readonly exitCode: typeof Schema.Int;
+  readonly queryProof: Schema.optionalKey<typeof Schema.NonEmptyString>;
 }> = Schema.Struct({
   status: Schema.Literal("failed"),
   id: ScenarioId,
   partition: PartitionSchema,
   exitCode: Schema.Int,
+  queryProof: Schema.optionalKey(Schema.NonEmptyString),
 });
 
 export const UnsupportedScenarioRunRecordSchema: Schema.Struct<{
@@ -269,7 +276,7 @@ export function checkStoryCoverage(
   records: readonly ScenarioRunRecord[],
   options?: { readonly upToMilestone?: Milestone },
 ): StoryCoverageResult {
-  const knownIds = new Set<StoryId>(STORY_INVENTORY.map((item) => item.id));
+  const storyById = new Map<StoryId, StoryEntry>(STORY_INVENTORY.map((item) => [item.id, item]));
   const coveredSet = new Set<StoryId>();
   const nonPassingRuns: ScenarioId[] = [];
   for (const record of records) {
@@ -277,9 +284,14 @@ export function checkStoryCoverage(
       nonPassingRuns.push(record.id);
       continue;
     }
+    const hasQueryProof = record.queryProofs !== undefined && record.queryProofs.length > 0;
     for (const id of record.stories) {
-      if (!knownIds.has(id)) {
+      const entry = storyById.get(id);
+      if (entry === undefined) {
         throw new Error(`Unknown story id in scenario ${record.id}: ${id}`);
+      }
+      if (entry.requiresQueryProof === true && !hasQueryProof) {
+        continue;
       }
       coveredSet.add(id);
     }

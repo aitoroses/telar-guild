@@ -9,6 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import * as Predicate from "effect/Predicate";
+import { withTrail } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   checkStoryCoverage,
@@ -19,6 +21,8 @@ import {
   type Partition,
   type PinnedTelarBin,
   type RunReport,
+  type ScenarioId,
+  type ScenarioQueryProof,
   type ScenarioRunRecord,
   type StoryCoverageResult,
 } from "../modules/scenarios/index.ts";
@@ -35,10 +39,12 @@ function listSortedScenarios(dir: string): readonly string[] {
 function materializeCoreScenarios(runDir: string): {
   readonly files: readonly string[];
   readonly ids: ReadonlyMap<string, string>;
+  readonly queryProofs: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>;
 } {
   const coreDir = path.join(runDir, "core");
   mkdirSync(coreDir, { recursive: true });
   const ids = new Map<string, string>();
+  const queryProofs = new Map<ScenarioId, readonly ScenarioQueryProof[]>();
   const fileNames = new Set<string>();
   const files: string[] = [];
   for (const pack of GENERATED_SCENARIO_PACKS) {
@@ -57,10 +63,43 @@ function materializeCoreScenarios(runDir: string): {
       writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
       fileNames.add(item.fileName);
       ids.set(item.scenario.id, item.fileName);
+      if (item.queryProofs !== undefined) {
+        queryProofs.set(item.scenario.id, item.queryProofs);
+      }
       files.push(outPath);
     }
   }
-  return { files, ids };
+  return { files, ids, queryProofs };
+}
+
+function runQueryProofsOnTrail(
+  trailPath: string,
+  proofs: readonly ScenarioQueryProof[],
+):
+  | { readonly ok: true; readonly names: readonly string[] }
+  | { readonly ok: false; readonly failedProof: string; readonly error: unknown } {
+  for (const proof of proofs) {
+    if (proof.name.trim().length === 0) {
+      throw new Error("ScenarioQueryProof.name must be non-empty");
+    }
+  }
+  let currentName = proofs[0]?.name ?? "query-proof";
+  try {
+    withTrail(trailPath, (trail) => {
+      for (const proof of proofs) {
+        currentName = proof.name;
+        const returned: unknown = proof.assert(trail);
+        if (Predicate.isPromiseLike(returned)) {
+          throw new Error(
+            `Query proof ${proof.name} must be synchronous and must not return a thenable`,
+          );
+        }
+      }
+    });
+    return { ok: true, names: proofs.map((p) => p.name) };
+  } catch (error: unknown) {
+    return { ok: false, failedProof: currentName, error };
+  }
 }
 
 function runPartition(
@@ -70,6 +109,8 @@ function runPartition(
   pluginArgs: readonly string[],
   repoRoot: string,
   exec: typeof invokeTelar,
+  queryProofs: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>,
+  seenScenarioIds: Set<ScenarioId>,
 ): { readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] } {
   const headers = files.map((file) => {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -83,6 +124,7 @@ function runPartition(
   const trailDir = mkdtempSync(path.join(tmpdir(), `telar-trail-${partition}-`));
   try {
     const records: ScenarioRunRecord[] = headers.map(({ file, header }, index) => {
+      seenScenarioIds.add(header.id);
       if (checked.exitCode !== 0) {
         const checkOne = exec(bin, ["check", "scenario", file], { cwd: repoRoot });
         if (checkOne.exitCode !== 0) {
@@ -106,6 +148,31 @@ function runPartition(
       if (replay.exitCode !== 0) {
         return { status: "failed", id: header.id, partition, exitCode: replay.exitCode };
       }
+      const proofs = queryProofs.get(header.id);
+      if (proofs !== undefined && proofs.length > 0) {
+        const proofRes = runQueryProofsOnTrail(trailPath, proofs);
+        if (!proofRes.ok) {
+          const msg =
+            proofRes.error instanceof Error ? proofRes.error.message : String(proofRes.error);
+          process.stderr.write(
+            `Query proof ${proofRes.failedProof} failed for ${header.id}: ${msg}\n`,
+          );
+          return {
+            status: "failed",
+            id: header.id,
+            partition,
+            exitCode: 1,
+            queryProof: proofRes.failedProof,
+          };
+        }
+        return {
+          status: "passed",
+          id: header.id,
+          partition,
+          stories: header.stories ?? [],
+          queryProofs: proofRes.names,
+        };
+      }
       return { status: "passed", id: header.id, partition, stories: header.stories ?? [] };
     });
     return { ok: records.every((r) => r.status === "passed"), records };
@@ -120,6 +187,7 @@ export interface SuiteOptions {
   readonly requireMilestone?: Milestone;
   readonly writeReportPath?: string;
   readonly invoke?: typeof invokeTelar;
+  readonly queryProofs?: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>;
 }
 
 export interface SuiteResult {
@@ -135,11 +203,15 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
   let generatedRunDir: string | undefined;
   try {
     let coreFiles: readonly string[];
+    const allQueryProofs = new Map<ScenarioId, readonly ScenarioQueryProof[]>();
     if (isDefaultDir) {
       const telarDir = path.join(repoRoot, ".telar");
       mkdirSync(telarDir, { recursive: true });
       generatedRunDir = mkdtempSync(path.join(telarDir, "run-"));
       const materialized = materializeCoreScenarios(generatedRunDir);
+      for (const [id, proofs] of materialized.queryProofs) {
+        allQueryProofs.set(id, proofs);
+      }
       const handWritten = listSortedScenarios(path.join(scenariosDir, "core"));
       for (const file of handWritten) {
         const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
@@ -157,12 +229,30 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
     } else {
       coreFiles = listSortedScenarios(path.join(scenariosDir, "core"));
     }
+    if (options?.queryProofs !== undefined) {
+      for (const [id, proofs] of options.queryProofs) {
+        if (allQueryProofs.has(id)) {
+          throw new Error(`Duplicate query proofs registered for scenario ${id}`);
+        }
+        allQueryProofs.set(id, proofs);
+      }
+    }
     if (coreFiles.length === 0) {
       throw new Error(`${path.join(scenariosDir, "core")} has no *.scenario.json files`);
     }
     const bin = resolvePinnedTelarBin({ repoRoot });
     const exec = options?.invoke ?? invokeTelar;
-    const core = runPartition(bin, "core", coreFiles, [], repoRoot, exec);
+    const seenScenarioIds = new Set<ScenarioId>();
+    const core = runPartition(
+      bin,
+      "core",
+      coreFiles,
+      [],
+      repoRoot,
+      exec,
+      allQueryProofs,
+      seenScenarioIds,
+    );
     const configFiles = listSortedScenarios(path.join(scenariosDir, "config"));
     const config =
       configFiles.length > 0
@@ -181,8 +271,15 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
             ],
             repoRoot,
             exec,
+            allQueryProofs,
+            seenScenarioIds,
           )
         : { ok: true, records: [] };
+    for (const id of allQueryProofs.keys()) {
+      if (!seenScenarioIds.has(id)) {
+        throw new Error(`Orphaned query proof registered for missing scenario ${id}`);
+      }
+    }
     const runs = [...core.records, ...config.records];
     const report: RunReport = { format: "telar-guild.run-report/1", runs };
     if (options?.writeReportPath !== undefined) {

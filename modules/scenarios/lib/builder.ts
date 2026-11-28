@@ -446,5 +446,9 @@ export function storyScenario(init: {
       "compiled-from-config origin derives its spec from config and forbids a separate spec",
     );
   }
-  return createStoryBuilder({ ...base, spec: compiledSpecForConfig(config).spec });
+  const spec =
+    origin.judgments === undefined
+      ? compiledSpecForConfig(config).spec
+      : guildInstallation(config, { judgments: origin.judgments }).spec;
+  return createStoryBuilder({ ...base, spec });
 }

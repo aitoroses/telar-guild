@@ -10,6 +10,7 @@ import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { compileConversationFields, conversationProtocol } from "./conversation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
+import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
 import { compileOutcomeFields, outcomeProtocol } from "./outcome.ts";
 import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import { GUILD_ROLES } from "./roles.ts";
@@ -57,7 +58,14 @@ function compileGuildSchemas() {
   return { schemas, convFields, outcomeFields };
 }
 
-export function guildInstallation(config: AdmittedGuildConfig): CompiledSpec {
+export interface GuildInstallationOptions {
+  readonly judgments?: readonly JudgmentProtocol[];
+}
+
+export function guildInstallation(
+  config: AdmittedGuildConfig,
+  options?: GuildInstallationOptions,
+): CompiledSpec {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
@@ -100,37 +108,40 @@ export function guildInstallation(config: AdmittedGuildConfig): CompiledSpec {
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
   const { schemas, convFields, outcomeFields } = compileGuildSchemas();
-  const spec = B.defineSpec({
-    name: B.specName("guild"),
-    governedBy: guildClassName("decide-as-user"),
-    schemas,
-    classes: GUILD_CLASSES,
-    roles: GUILD_ROLES,
-    messages: {
-      [M.AskBriefMessageKind.name]: B.messageDecl({
-        payload: B.schemaName("ask-brief-payload"),
-        template: M.AskBriefMessageKind.template.raw,
+  const spec = installJudgments(
+    {
+      name: B.specName("guild"),
+      governedBy: guildClassName("decide-as-user"),
+      schemas,
+      classes: GUILD_CLASSES,
+      roles: GUILD_ROLES,
+      messages: {
+        [M.AskBriefMessageKind.name]: B.messageDecl({
+          payload: B.schemaName("ask-brief-payload"),
+          template: M.AskBriefMessageKind.template.raw,
+        }),
+      },
+      root: B.protocolName("conversation"),
+      protocols: {
+        conversation: conversationProtocol({
+          defaultMaxExchanges,
+          areaMaxExchanges,
+          compiledFields: convFields,
+        }),
+        outcome: outcomeProtocol({
+          defaultMaxExchanges,
+          projectMaxExchanges,
+          compiledFields: outcomeFields,
+        }),
+      },
+      roster: B.rosterDecl({
+        seating,
+        caps,
+        spendCapUsd: B.positiveNumber(config.data.defaults.spendCapUsd),
+        grants: {},
       }),
     },
-    root: B.protocolName("conversation"),
-    protocols: {
-      conversation: conversationProtocol({
-        defaultMaxExchanges,
-        areaMaxExchanges,
-        compiledFields: convFields,
-      }),
-      outcome: outcomeProtocol({
-        defaultMaxExchanges,
-        projectMaxExchanges,
-        compiledFields: outcomeFields,
-      }),
-    },
-    roster: B.rosterDecl({
-      seating,
-      caps,
-      spendCapUsd: B.positiveNumber(config.data.defaults.spendCapUsd),
-      grants: {},
-    }),
-  });
+    options?.judgments ?? [],
+  );
   return compileSpec(spec);
 }

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { AdmittedGuildConfig, GuildConfigInput } from "../../config/index.ts";
-import type { TelarSpecV1 } from "../../protocols/index.ts";
+import type { JudgmentProtocol, TelarSpecV1 } from "../../protocols/index.ts";
 
 const SCENARIO_ID_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
 const STORY_ID_RE = /^story-(?:[1-9]|[1-5][0-9]|6[0-4])$/;
@@ -127,6 +127,7 @@ export type ScenarioConfigOrigin =
   | {
       readonly kind: "compiled-from-config";
       readonly config: AdmittedGuildConfig;
+      readonly judgments?: readonly JudgmentProtocol[];
       readonly spec?: never;
     };
 type SeatLabels = { readonly labels?: Readonly<Record<string, string>> };

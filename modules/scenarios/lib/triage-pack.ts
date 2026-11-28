@@ -1,9 +1,14 @@
 import { storyScenario } from "./builder.ts";
-import { bindChildOn, cheapSeat, judgeAnswer, outcomeConfig } from "./outcome-template.ts";
+import {
+  LATEST_TRIAGE_JUDGE,
+  bindChildOn,
+  cheapSeat,
+  judgeAnswer,
+  outcomeConfig,
+} from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
-const latestJudge = { kind: "case", protocol: "triage-judgment", index: -1 } as const;
 const cosOrder = (project: string, title: string) => ({
   case: "$c1" as const,
   seat: "$cos" as const,
@@ -56,7 +61,7 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
       },
     })
     .answer(cosOrder("both", "Row 1 light"), {
-      bind: { $t1: bindChildOn("$c1", "triage"), $tj1: latestJudge },
+      bind: { $t1: bindChildOn("$c1", "triage"), $tj1: LATEST_TRIAGE_JUDGE },
     })
     .bindSeat("$r1", cheapSeat("$tj1"))
     .answer(
@@ -71,7 +76,7 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o1: "building" } } },
     )
     .answer(cosOrder("full-only", "Row 2 light"), {
-      bind: { $t2: bindChildOn("$c1", "triage"), $tj2: latestJudge },
+      bind: { $t2: bindChildOn("$c1", "triage"), $tj2: LATEST_TRIAGE_JUDGE },
     })
     .bindSeat("$r2", cheapSeat("$tj2"))
     .answer(
@@ -82,7 +87,7 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(cosOrder("both", "Row 3 full"), {
-      bind: { $t3: bindChildOn("$c1", "triage"), $tj3: latestJudge },
+      bind: { $t3: bindChildOn("$c1", "triage"), $tj3: LATEST_TRIAGE_JUDGE },
     })
     .bindSeat("$r3", cheapSeat("$tj3"))
     .answer(
@@ -93,7 +98,7 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(cosOrder("light-only", "Row 4 full"), {
-      bind: { $t4: bindChildOn("$c1", "triage"), $tj4: latestJudge },
+      bind: { $t4: bindChildOn("$c1", "triage"), $tj4: LATEST_TRIAGE_JUDGE },
     })
     .bindSeat("$r4", cheapSeat("$tj4"))
     .answer(

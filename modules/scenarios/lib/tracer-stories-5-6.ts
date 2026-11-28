@@ -1,6 +1,7 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
+  LATEST_TRIAGE_JUDGE,
   SMALL_DESIGN,
   bindChildOn,
   cheapSeat,
@@ -9,8 +10,6 @@ import {
 } from "./outcome-template.ts";
 import { type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
-
-const latestTriageJudge = { kind: "case", protocol: "triage-judgment", index: -1 } as const;
 
 export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
@@ -122,7 +121,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
           subtraction: "Remove old path 1",
         },
       },
-      { bind: { $t1: bindChildOn("$c1", "triage"), $tj1: latestTriageJudge } },
+      { bind: { $t1: bindChildOn("$c1", "triage"), $tj1: LATEST_TRIAGE_JUDGE } },
     )
     .bindSeat("$rtj1", cheapSeat("$tj1"))
     .answer(

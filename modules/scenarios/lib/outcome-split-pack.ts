@@ -3,33 +3,28 @@ import {
   FINDING,
   LARGE_DESIGN,
   PROOF_REF,
+  READY_SHAPE,
+  REOPEN_BREAK,
   SMALL_DESIGN,
   bindChild,
   bindChildOn,
   buildResult,
   cheapSeat,
+  driveOutcome,
+  driveReadingRound,
   driveToBuilding,
   driveToReading,
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import { scenarioId, storyId, type StoryScenarioBuilder } from "./types.ts";
+import { scenarioId, storyId } from "./types.ts";
 
-const readyShape = { _tag: "Ready", findings: [] } as const;
-const readyProof = { _tag: "Ready", findings: [], ran: [PROOF_REF] } as const;
-const readyBreak = { _tag: "Ready", findings: [], testFindings: [] } as const;
-const reopenBreak = { _tag: "Reopen", findings: [FINDING], testFindings: [] } as const;
 const TEST_FINDINGS = [
   { test: PROOF_REF, kind: "duplicate", reason: "Duplicates the main acceptance proof" },
   { test: PROOF_REF, kind: "forbidden-state", reason: "Asserts an impossible negative state" },
 ] as const;
-
-type SplitSeats = {
-  readonly $lead: "lead";
-  readonly $builder: "builder";
-  readonly $arch: "architect";
-};
+const PART_ONE_REVIEW = { _tag: "Ready", findings: [], testFindings: [...TEST_FINDINGS] } as const;
 
 function startDesignSplit(
   id: string,
@@ -78,75 +73,6 @@ function startDesignSplit(
     );
 }
 
-function closePart(
-  b: StoryScenarioBuilder<
-    { readonly $o1: string; readonly $p1: "outcome"; readonly $p2: "outcome" },
-    SplitSeats
-  >,
-  project: string,
-  head: string,
-  checkRegressionBlock: boolean,
-) {
-  const repo = `${project}-svc`;
-  const atClosing = b
-    .bindSeat("$pb1", { binding: "case", role: "builder", case: "$p1" })
-    .answer({ case: "$p1", seat: "$pb1", payload: { ...SMALL_DESIGN } })
-    .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Go" } },
-      { bind: { $pp1: bindChildOn("$p1", "proof") } },
-    )
-    .bindSeat("$pvp1", { binding: "case", role: "verifier", case: "$pp1" })
-    .answer({ case: "$pp1", seat: "$pvp1", payload: { scenarios: [PROOF_REF] } })
-    .answer(
-      { case: "$p1", seat: "$pb1", payload: buildResult(repo, head) },
-      {
-        bind: {
-          $p1_a: bindChildOn("$p1", "reading", "architect"),
-          $p1_v: bindChildOn("$p1", "reading", "verifier"),
-          $p1_r: bindChildOn("$p1", "reading", "reviewer"),
-        },
-      },
-    )
-    .bindSeat("$pv1", { binding: "case", role: "verifier", case: "$p1_v" })
-    .bindSeat("$pr1", { binding: "case", role: "reviewer", case: "$p1_r" })
-    .answer({ case: "$p1_a", seat: "$arch", payload: readyShape })
-    .answer({ case: "$p1_v", seat: "$pv1", payload: readyProof })
-    .answer({
-      case: "$p1_r",
-      seat: "$pr1",
-      payload: { _tag: "Ready", findings: [], testFindings: [...TEST_FINDINGS] },
-    })
-    .answer({ case: "$p1", seat: "$lead", payload: { _tag: "Accept" } })
-    .worldEvent({ kind: "check", check: "ci.green", args: { repo, head }, ok: true })
-    .answer({ case: "$p1", seat: "$lead", payload: { _tag: "Merge" } })
-    .worldEvent({ kind: "check", check: "production.seen", args: { project, head }, ok: true });
-  const checked = checkRegressionBlock
-    ? atClosing
-        .worldEvent({
-          kind: "check",
-          check: "health.no-regression",
-          args: { repo, head },
-          ok: false,
-        })
-        .answer(
-          {
-            case: "$p1",
-            seat: "$lead",
-            payload: { _tag: "Close", prune: "Removed part one legacy" },
-          },
-          {
-            expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $p1: "closing" } },
-          },
-        )
-    : atClosing;
-  return checked
-    .worldEvent({ kind: "check", check: "health.no-regression", args: { repo, head }, ok: true })
-    .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Close", prune: "Removed part one legacy" } },
-      { expect: { states: { $p1: "closed" } } },
-    );
-}
-
 export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
     { id: "alpha", overrides: { requireDesignReview: true } },
@@ -154,112 +80,84 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     { id: "tight", overrides: { requireDesignReview: false, maxReopenRounds: 1 } },
   ]);
 
-  const splitPartsEnd = closePart(
-    driveToBuilding({
-      id: "guild/story-23-split-parts-end",
-      title:
-        "Story 23: split opens outcome parts, part close requires no regression, parts-done closes parent",
-      stories: ["story-23"],
-      config: cfg,
-      project: "beta",
-      designReview: false,
-    })
-      .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
-      .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
-      .answer(
-        { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-big", 1500) },
-        { bind: { $rs: bindChild("result-size") }, expect: { states: { $o1: "size-judging" } } },
-      )
-      .bindSeat("$rs_cheap", cheapSeat("$rs"))
-      .answer(
-        { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("split") },
-        { expect: { states: { $rs: "settled-split", $o1: "splitting" } } },
-      )
-      .answer(
-        {
-          case: "$o1",
-          seat: "$lead",
-          payload: {
-            _tag: "SplitPart",
-            title: "Part one schema boundary",
-            doneWhen: "Part one closed",
-          },
-        },
-        {
-          bind: { $p1: bindChild("outcome") },
-          expect: { states: { $o1: "parts-open", $p1: "designing" } },
-        },
-      )
-      .answer(
-        {
-          case: "$o1",
-          seat: "$lead",
-          payload: {
-            _tag: "SplitPart",
-            title: "Part two runtime wiring",
-            doneWhen: "Part two closed",
-          },
-        },
-        {
-          bind: { $p2: bindChild("outcome") },
-          expect: { states: { $o1: "parts-open", $p2: "designing" } },
-        },
-      )
-      .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
-        { expect: { states: { $o1: "waiting-parts" } } },
-      ),
-    "beta",
-    "head-p1",
-    true,
-  )
-    .bindSeat("$pb2", { binding: "case", role: "builder", case: "$p2" })
-    .answer({ case: "$p2", seat: "$pb2", payload: { ...SMALL_DESIGN } })
+  const splitPartsOpen = driveToBuilding({
+    id: "guild/story-23-split-parts-end",
+    title:
+      "Story 23: split opens outcome parts, part close requires no regression, parts-done closes parent",
+    stories: ["story-23"],
+    config: cfg,
+    project: "beta",
+    designReview: false,
+  })
+    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
+    .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
     .answer(
-      { case: "$p2", seat: "$lead", payload: { _tag: "Go" } },
-      { bind: { $pp2: bindChildOn("$p2", "proof") } },
+      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-big", 1500) },
+      { bind: { $rs: bindChild("result-size") }, expect: { states: { $o1: "size-judging" } } },
     )
-    .bindSeat("$pvp2", { binding: "case", role: "verifier", case: "$pp2" })
-    .answer({ case: "$pp2", seat: "$pvp2", payload: { scenarios: [PROOF_REF] } })
+    .bindSeat("$rs_cheap", cheapSeat("$rs"))
     .answer(
-      { case: "$p2", seat: "$pb2", payload: buildResult("beta-svc", "head-p2") },
+      { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("split") },
+      { expect: { states: { $rs: "settled-split", $o1: "splitting" } } },
+    )
+    .answer(
       {
-        bind: {
-          $p2_a: bindChildOn("$p2", "reading", "architect"),
-          $p2_v: bindChildOn("$p2", "reading", "verifier"),
-          $p2_r: bindChildOn("$p2", "reading", "reviewer"),
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "SplitPart",
+          title: "Part one schema boundary",
+          doneWhen: "Part one closed",
         },
       },
+      {
+        bind: { $p1: bindChild("outcome") },
+        expect: { states: { $o1: "parts-open", $p1: "designing" } },
+      },
     )
-    .bindSeat("$pv2", { binding: "case", role: "verifier", case: "$p2_v" })
-    .bindSeat("$pr2", { binding: "case", role: "reviewer", case: "$p2_r" })
-    .answer({ case: "$p2_a", seat: "$arch", payload: readyShape })
-    .answer({ case: "$p2_v", seat: "$pv2", payload: readyProof })
-    .answer({ case: "$p2_r", seat: "$pr2", payload: readyBreak })
-    .answer({ case: "$p2", seat: "$lead", payload: { _tag: "Accept" } })
-    .worldEvent({
-      kind: "check",
-      check: "ci.green",
-      args: { repo: "beta-svc", head: "head-p2" },
-      ok: true,
-    })
-    .answer({ case: "$p2", seat: "$lead", payload: { _tag: "Merge" } })
-    .worldEvent({
-      kind: "check",
-      check: "production.seen",
-      args: { project: "beta", head: "head-p2" },
-      ok: true,
-    })
-    .worldEvent({
-      kind: "check",
-      check: "health.no-regression",
-      args: { repo: "beta-svc", head: "head-p2" },
-      ok: true,
-    })
     .answer(
-      { case: "$p2", seat: "$lead", payload: { _tag: "Close", prune: "Removed part two legacy" } },
-      { expect: { states: { $p2: "closed" } } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "SplitPart",
+          title: "Part two runtime wiring",
+          doneWhen: "Part two closed",
+        },
+      },
+      {
+        bind: { $p2: bindChild("outcome") },
+        expect: { states: { $o1: "parts-open", $p2: "designing" } },
+      },
     )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
+      { expect: { states: { $o1: "waiting-parts" } } },
+    );
+
+  const splitPartsP1 = driveOutcome(splitPartsOpen, {
+    case: "$p1",
+    lead: "$lead",
+    prefix: "p1",
+    project: "beta",
+    head: "head-p1",
+    from: "designing",
+    to: "closed",
+    reviewerPayload: PART_ONE_REVIEW,
+    checkRegressionBlock: true,
+    prune: "Removed part one legacy",
+  });
+
+  const splitPartsEnd = driveOutcome(splitPartsP1, {
+    case: "$p2",
+    lead: "$lead",
+    prefix: "p2",
+    project: "beta",
+    head: "head-p2",
+    from: "designing",
+    to: "closed",
+    prune: "Removed part two legacy",
+  })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Both split parts closed" } },
       { expect: { states: { $o1: "closed" } } },
@@ -307,7 +205,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const cancelledPart = closePart(
+  const cancelledPart = driveOutcome(
     startDesignSplit(
       "guild/story-23-cancelled-part",
       "Story 23: cancelled split part blocks parts-done and ends parent in abandoned via AbandonParts",
@@ -335,9 +233,17 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
         { expect: { states: { $o1: "waiting-parts" } } },
       ),
-    "beta",
-    "head-c1",
-    false,
+    {
+      case: "$p1",
+      lead: "$lead",
+      prefix: "p1",
+      project: "beta",
+      head: "head-c1",
+      from: "designing",
+      to: "closed",
+      reviewerPayload: PART_ONE_REVIEW,
+      prune: "Removed part one legacy",
+    },
   )
     .cancel({ case: "$p2", reason: "Part two superseded" }, { phases: { $p2: "cancelled" } })
     .answer(
@@ -364,64 +270,57 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const escalatedPartNotDone = startDesignSplit(
-    "guild/story-23-escalated-part-is-not-done",
-    "Story 23: a split part ending in escalation-closed does not satisfy parts-done",
-    ["story-23"],
-    cfg,
-    "tight",
-  )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: { _tag: "SplitPart", title: "Tight part", doneWhen: "Closed cleanly" },
-      },
-      { bind: { $p1: bindChild("outcome") } },
+  const tightPartBuilt = driveOutcome(
+    startDesignSplit(
+      "guild/story-23-escalated-part-is-not-done",
+      "Story 23: a split part ending in escalation-closed does not satisfy parts-done",
+      ["story-23"],
+      cfg,
+      "tight",
     )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
-      { expect: { states: { $o1: "waiting-parts" } } },
-    )
-    .bindSeat("$pb1", { binding: "case", role: "builder", case: "$p1" })
-    .answer({ case: "$p1", seat: "$pb1", payload: { ...SMALL_DESIGN } })
-    .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Go" } },
-      { bind: { $pp1: bindChildOn("$p1", "proof") } },
-    )
-    .bindSeat("$pvp1", { binding: "case", role: "verifier", case: "$pp1" })
-    .answer({ case: "$pp1", seat: "$pvp1", payload: { scenarios: [PROOF_REF] } })
-    .answer(
-      { case: "$p1", seat: "$pb1", payload: buildResult("tight-svc", "head-t1") },
-      {
-        bind: {
-          $t1_a: bindChildOn("$p1", "reading", "architect"),
-          $t1_v: bindChildOn("$p1", "reading", "verifier"),
-          $t1_r: bindChildOn("$p1", "reading", "reviewer"),
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "SplitPart", title: "Tight part", doneWhen: "Closed cleanly" },
         },
-      },
-    )
-    .bindSeat("$tv1", { binding: "case", role: "verifier", case: "$t1_v" })
-    .bindSeat("$tr1", { binding: "case", role: "reviewer", case: "$t1_r" })
-    .answer({ case: "$t1_a", seat: "$arch", payload: readyShape })
-    .answer({ case: "$t1_v", seat: "$tv1", payload: readyProof })
-    .answer({ case: "$t1_r", seat: "$tr1", payload: reopenBreak })
-    .answer({ case: "$p1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } })
-    .answer(
-      { case: "$p1", seat: "$pb1", payload: buildResult("tight-svc", "head-t2") },
-      {
-        bind: {
-          $t2_a: bindChildOn("$p1", "reading", "architect"),
-          $t2_v: bindChildOn("$p1", "reading", "verifier"),
-          $t2_r: bindChildOn("$p1", "reading", "reviewer"),
-        },
-      },
-    )
-    .bindSeat("$tv2", { binding: "case", role: "verifier", case: "$t2_v" })
-    .bindSeat("$tr2", { binding: "case", role: "reviewer", case: "$t2_r" })
-    .answer({ case: "$t2_a", seat: "$arch", payload: readyShape })
-    .answer({ case: "$t2_v", seat: "$tv2", payload: readyProof })
-    .answer({ case: "$t2_r", seat: "$tr2", payload: reopenBreak })
+        { bind: { $p1: bindChild("outcome") } },
+      )
+      .answer(
+        { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
+        { expect: { states: { $o1: "waiting-parts" } } },
+      )
+      .bindSeat("$pb1", { binding: "case", role: "builder", case: "$p1" }),
+    {
+      case: "$p1",
+      lead: "$lead",
+      builder: "$pb1",
+      prefix: "p1",
+      project: "tight",
+      head: "head-t1",
+      from: "designing",
+      to: "building",
+    },
+  );
+  const tightPartRound1 = driveReadingRound(tightPartBuilt, {
+    case: "$p1",
+    lead: "$lead",
+    builder: "$pb1",
+    prefix: "t1",
+    repo: "tight-svc",
+    head: "head-t1",
+    reviewerPayload: REOPEN_BREAK,
+    afterReading: "reopen",
+  });
+  const escalatedPartNotDone = driveReadingRound(tightPartRound1, {
+    case: "$p1",
+    lead: "$lead",
+    builder: "$pb1",
+    prefix: "t2",
+    repo: "tight-svc",
+    head: "head-t2",
+    reviewerPayload: REOPEN_BREAK,
+  })
     .answer(
       { case: "$p1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
       { expect: { result: { ok: false, code: "BOUND_REACHED" } } },
@@ -513,7 +412,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$dr2", seat: "$arch", payload: readyShape },
+      { case: "$dr2", seat: "$arch", payload: READY_SHAPE },
       { expect: { states: { $dr2: "ready", $o1: "shaped" } } },
     )
     .build();

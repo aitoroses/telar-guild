@@ -1,12 +1,15 @@
 import {
   FINDING,
-  PROOF_REF,
+  READY_BREAK,
+  READY_PROOF,
+  READY_SHAPE,
+  REOPEN_BREAK,
   SEEN_EVIDENCE,
-  SMALL_DESIGN,
   bindChild,
-  bindChildOn,
   buildResult,
   cheapSeat,
+  driveOutcome,
+  driveReadingRound,
   driveToMerging,
   driveToReading,
   judgeAnswer,
@@ -21,10 +24,6 @@ const AGENT_CHECK = {
   _tag: "AgentJudgment" as const,
   instructions: "Verify this head is serving requests in production with evidence",
 };
-const readyShape = { _tag: "Ready", findings: [] } as const;
-const readyProof = { _tag: "Ready", findings: [], ran: [PROOF_REF] } as const;
-const readyBreak = { _tag: "Ready", findings: [], testFindings: [] } as const;
-const reopenBreak = { _tag: "Reopen", findings: [FINDING], testFindings: [] } as const;
 const ciGreen = (repo: string, head: string) =>
   ({ kind: "check", check: "ci.green", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
@@ -41,36 +40,27 @@ function driveTwoReopens(
   head2: string,
   head3: string,
 ) {
-  return b
+  const afterR1 = b
     .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_arch", seat: "$arch", payload: readyShape })
-    .answer({ case: "$r_ver", seat: "$ver1", payload: readyProof })
-    .answer({ case: "$r_rev", seat: "$rev1", payload: reopenBreak })
+    .answer({ case: "$r_arch", seat: "$arch", payload: READY_SHAPE })
+    .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF })
+    .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
       { expect: { states: { $o1: "building" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(repo, head2) },
-      {
-        bind: {
-          $r2_arch: bindChild("reading", "architect"),
-          $r2_ver: bindChild("reading", "verifier"),
-          $r2_rev: bindChild("reading", "reviewer"),
-        },
-        expect: { states: { $o1: "reading" } },
-      },
-    )
-    .bindSeat("$ver2", { binding: "case", role: "verifier", case: "$r2_ver" })
-    .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
-    .answer({ case: "$r2_arch", seat: "$arch", payload: readyShape })
-    .answer({ case: "$r2_ver", seat: "$ver2", payload: readyProof })
-    .answer({ case: "$r2_rev", seat: "$rev2", payload: reopenBreak })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
-      { expect: { states: { $o1: "building" } } },
-    )
+    );
+  return driveReadingRound(afterR1, {
+    case: "$o1",
+    lead: "$lead",
+    builder: "$builder",
+    prefix: "r2",
+    repo,
+    head: head2,
+    reviewerPayload: REOPEN_BREAK,
+    afterReading: "reopen",
+    expectReading: true,
+  })
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult(repo, head3) },
       {
@@ -84,62 +74,44 @@ function driveTwoReopens(
     )
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
-    .answer({ case: "$r3_arch", seat: "$arch", payload: readyShape })
-    .answer({ case: "$r3_ver", seat: "$ver3", payload: readyProof });
+    .answer({ case: "$r3_arch", seat: "$arch", payload: READY_SHAPE })
+    .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF });
 }
 
-function openSecondToReleased(
+function openSecondOutcome(
   b: StoryScenarioBuilder<ReadingCases, OutcomeSeats>,
   project: string,
   head: string,
   afterMerge: "released" | "seen-checking",
 ) {
-  const repo = `${project}-svc`;
-  return b
-    .open(
-      "$o2",
-      {
-        protocol: "outcome",
-        scope: project,
-        data: {
-          project,
-          title: `Outcome for ${project}`,
-          doneWhen: "Merged",
-          subtraction: "Drop dead code",
+  return driveOutcome(
+    b
+      .open(
+        "$o2",
+        {
+          protocol: "outcome",
+          scope: project,
+          data: {
+            project,
+            title: `Outcome for ${project}`,
+            doneWhen: "Merged",
+            subtraction: "Drop dead code",
+          },
         },
-      },
-      { states: { $o2: "designing" } },
-    )
-    .bindSeat("$lead2", { binding: "scope", role: "lead", scope: project })
-    .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
-    .answer({ case: "$o2", seat: "$b2", payload: { ...SMALL_DESIGN } })
-    .answer(
-      { case: "$o2", seat: "$lead2", payload: { _tag: "Go" } },
-      { bind: { $p2: bindChildOn("$o2", "proof") } },
-    )
-    .bindSeat("$vp2", { binding: "case", role: "verifier", case: "$p2" })
-    .answer({ case: "$p2", seat: "$vp2", payload: { scenarios: [PROOF_REF] } })
-    .answer(
-      { case: "$o2", seat: "$b2", payload: buildResult(repo, head) },
-      {
-        bind: {
-          $o2_arch: bindChildOn("$o2", "reading", "architect"),
-          $o2_ver: bindChildOn("$o2", "reading", "verifier"),
-          $o2_rev: bindChildOn("$o2", "reading", "reviewer"),
-        },
-      },
-    )
-    .bindSeat("$v2", { binding: "case", role: "verifier", case: "$o2_ver" })
-    .bindSeat("$rv2", { binding: "case", role: "reviewer", case: "$o2_rev" })
-    .answer({ case: "$o2_arch", seat: "$arch", payload: readyShape })
-    .answer({ case: "$o2_ver", seat: "$v2", payload: readyProof })
-    .answer({ case: "$o2_rev", seat: "$rv2", payload: readyBreak })
-    .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Accept" } })
-    .worldEvent(ciGreen(repo, head))
-    .answer(
-      { case: "$o2", seat: "$lead2", payload: { _tag: "Merge" } },
-      { expect: { states: { $o2: afterMerge } } },
-    );
+        { states: { $o2: "designing" } },
+      )
+      .bindSeat("$lead2", { binding: "scope", role: "lead", scope: project }),
+    {
+      case: "$o2",
+      lead: "$lead2",
+      prefix: "o2",
+      project,
+      head,
+      from: "designing",
+      to: "released",
+      afterMerge,
+    },
+  );
 }
 
 export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
@@ -217,7 +189,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { views: { $rev_r: blindView("$r_rev") } },
     )
     .answer(
-      { case: "$r_arch", seat: "$arch_r", payload: readyShape },
+      { case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE },
       { expect: { states: { $r_arch: "ready" } } },
     )
     .answer(
@@ -259,7 +231,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     "head-r2",
     "head-r3",
   )
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: reopenBreak })
+    .answer({ case: "$r3_rev", seat: "$rev3", payload: REOPEN_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
       {
@@ -359,7 +331,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     "head-b",
     "head-a",
   )
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: readyBreak })
+    .answer({ case: "$r3_rev", seat: "$rev3", payload: READY_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       { expect: { states: { $o1: "merging" } } },
@@ -371,7 +343,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const story18Check = openSecondToReleased(
+  const story18Check = openSecondOutcome(
     driveToMerging({
       id: "guild/story-18-seen-by-check",
       title:
@@ -532,7 +504,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const story19 = openSecondToReleased(
+  const story19 = openSecondOutcome(
     driveToMerging({
       id: "guild/story-19-regression-blocks-close",
       title:

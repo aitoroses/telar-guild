@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
+import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import {
   CompiledVersionSchema,
-  PositiveNumber,
-  RosterCap,
   Sha256Hex,
   type CompiledVersion,
   type TelarSpecV1,
@@ -12,176 +11,110 @@ import {
 declare const CANONICAL_JSON_BRAND: unique symbol;
 export type CanonicalJson = string & { readonly [CANONICAL_JSON_BRAND]: "CanonicalJson" };
 
-const isCanonicalFromCompiler = (value: string): value is CanonicalJson => value.length > 0;
-const decodeSha256Hex = Schema.decodeUnknownSync(Sha256Hex);
-const decodeCompiledVersion = Schema.decodeUnknownSync(CompiledVersionSchema);
-const decodeRosterCap = Schema.decodeUnknownSync(RosterCap);
-const decodePositiveNumber = Schema.decodeUnknownSync(PositiveNumber);
-
-const JCS_ESCAPES: Readonly<Record<number, string>> = {
-  0x22: '\\"',
-  0x5c: "\\\\",
-  0x08: "\\b",
-  0x0c: "\\f",
-  0x0a: "\\n",
-  0x0d: "\\r",
-  0x09: "\\t",
-};
+const isCanonical = (v: string): v is CanonicalJson => v.length > 0;
+const decHex = Schema.decodeUnknownSync(Sha256Hex);
+const decVer = Schema.decodeUnknownSync(CompiledVersionSchema);
+const ESC_CHARS = '"\\\b\f\n\r\t';
+const ESC_REPL = ['\\"', "\\\\", "\\b", "\\f", "\\n", "\\r", "\\t"];
 
 export class CanonicalJsonError extends Error {
   override readonly name: string = "CanonicalJsonError";
 }
 
-function serializeJcsString(value: string): string {
+function jcsStr(v: string): string {
   let out = '"';
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : -1;
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += value.slice(i, i + 2);
+  for (let i = 0; i < v.length; i += 1) {
+    const c = v.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const n = i + 1 < v.length ? v.charCodeAt(i + 1) : -1;
+      if (n >= 0xdc00 && n <= 0xdfff) {
+        out += v.slice(i, i + 2);
         i += 1;
         continue;
       }
-      throw new CanonicalJsonError(
-        `RFC 8785 rejects lone high surrogate U+${code.toString(16).toUpperCase()} at index ${i}`,
-      );
+      throw new CanonicalJsonError(`Lone high surrogate at ${i}`);
     }
-    if (code >= 0xdc00 && code <= 0xdfff) {
-      throw new CanonicalJsonError(
-        `RFC 8785 rejects lone low surrogate U+${code.toString(16).toUpperCase()} at index ${i}`,
-      );
-    }
-    const escaped = JCS_ESCAPES[code];
-    if (escaped !== undefined) {
-      out += escaped;
-    } else if (code < 0x20) {
-      out += `\\u00${code.toString(16).padStart(2, "0")}`;
-    } else {
-      out += value[i] ?? "";
-    }
+    if (c >= 0xdc00 && c <= 0xdfff) throw new CanonicalJsonError(`Lone low surrogate at ${i}`);
+    const ch = v[i] ?? "";
+    const ei = ESC_CHARS.indexOf(ch);
+    out +=
+      ei >= 0 ? (ESC_REPL[ei] ?? ch) : c < 0x20 ? `\\u00${c.toString(16).padStart(2, "0")}` : ch;
   }
   return `${out}"`;
 }
 
-function serializeJcsNumber(value: number): string {
-  if (!Number.isFinite(value)) {
-    throw new CanonicalJsonError(`RFC 8785 rejects non-finite number: ${String(value)}`);
+function jcsVal(v: unknown, seen: Set<object>): string {
+  if (v === null) return "null";
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) throw new CanonicalJsonError(`Non-finite: ${String(v)}`);
+    return Object.is(v, -0) || v === 0 ? "0" : String(v);
   }
-  return Object.is(value, -0) || value === 0 ? "0" : String(value);
-}
-
-function serializeJcsValue(value: unknown, seen: Set<object>): string {
-  if (value === null) {
-    return "null";
-  }
-  if (typeof value === "boolean") {
-    return value ? "true" : "false";
-  }
-  if (typeof value === "number") {
-    return serializeJcsNumber(value);
-  }
-  if (typeof value === "string") {
-    return serializeJcsString(value);
-  }
-  if (typeof value !== "object") {
-    throw new CanonicalJsonError(`RFC 8785 rejects unsupported value type: ${typeof value}`);
-  }
-  if (seen.has(value)) {
-    throw new CanonicalJsonError("RFC 8785 cannot serialize circular reference");
-  }
-  seen.add(value);
+  if (typeof v === "string") return jcsStr(v);
+  if (typeof v !== "object") throw new CanonicalJsonError(`Unsupported: ${typeof v}`);
+  if (seen.has(v)) throw new CanonicalJsonError("Circular reference");
+  seen.add(v);
   try {
-    if (Array.isArray(value)) {
+    if (Array.isArray(v)) {
       const parts: string[] = [];
-      for (let index = 0; index < value.length; index += 1) {
-        if (!Object.hasOwn(value, index)) {
-          throw new CanonicalJsonError(`RFC 8785 rejects sparse array hole at index ${index}`);
-        }
-        const elem: unknown = value[index];
-        if (elem === undefined) {
-          throw new CanonicalJsonError(
-            `RFC 8785 rejects undefined array element at index ${index}`,
-          );
-        }
-        parts.push(serializeJcsValue(elem, seen));
+      for (let i = 0; i < v.length; i += 1) {
+        if (!Object.hasOwn(v, i) || v[i] === undefined)
+          throw new CanonicalJsonError(`Sparse at ${i}`);
+        parts.push(jcsVal(v[i], seen));
       }
       return `[${parts.join(",")}]`;
     }
-    const proto: unknown = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) {
-      throw new CanonicalJsonError("RFC 8785 rejects non-plain object");
-    }
-    const entries = Object.entries(value)
-      .filter(([, v]) => v !== undefined)
+    const proto: unknown = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null)
+      throw new CanonicalJsonError("Non-plain object");
+    const entries = Object.entries(v)
+      .filter(([, x]) => x !== undefined)
       .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${serializeJcsString(k)}:${serializeJcsValue(v, seen)}`).join(",")}}`;
+    return `{${entries.map(([k, x]) => `${jcsStr(k)}:${jcsVal(x, seen)}`).join(",")}}`;
   } finally {
-    seen.delete(value);
+    seen.delete(v);
   }
 }
 
 export function canonicalJcs(value: unknown): CanonicalJson {
-  const serialized = serializeJcsValue(value, new Set());
-  if (!isCanonicalFromCompiler(serialized)) {
-    throw new CanonicalJsonError("RFC 8785 produced empty output");
-  }
-  return serialized;
+  const s = jcsVal(value, new Set());
+  if (!isCanonical(s)) throw new CanonicalJsonError("Empty output");
+  return s;
 }
 
-function sha256OfCanonical(canonical: CanonicalJson): typeof Sha256Hex.Type {
-  return decodeSha256Hex(createHash("sha256").update(canonical, "utf8").digest("hex"));
-}
+const sha256 = (c: CanonicalJson): typeof Sha256Hex.Type =>
+  decHex(createHash("sha256").update(c, "utf8").digest("hex"));
 
-interface CompiledSpecParts {
-  readonly spec: TelarSpecV1;
+export class CompiledSpec {
+  readonly #spec: TelarSpecV1;
   readonly canonical: CanonicalJson;
   readonly casesCanonical: CanonicalJson;
   readonly rosterCanonical: CanonicalJson;
   readonly version: CompiledVersion;
-}
-
-export class CompiledSpec {
-  readonly #parts: CompiledSpecParts;
-  constructor(parts: CompiledSpecParts) {
-    this.#parts = parts;
+  constructor(
+    s: TelarSpecV1,
+    c: CanonicalJson,
+    cc: CanonicalJson,
+    rc: CanonicalJson,
+    v: CompiledVersion,
+  ) {
+    this.#spec = s;
+    this.canonical = c;
+    this.casesCanonical = cc;
+    this.rosterCanonical = rc;
+    this.version = v;
   }
   get spec(): TelarSpecV1 {
-    return this.#parts.spec;
-  }
-  get canonical(): CanonicalJson {
-    return this.#parts.canonical;
-  }
-  get casesCanonical(): CanonicalJson {
-    return this.#parts.casesCanonical;
-  }
-  get rosterCanonical(): CanonicalJson {
-    return this.#parts.rosterCanonical;
-  }
-  get version(): CompiledVersion {
-    return this.#parts.version;
+    return this.#spec;
   }
 }
 
 export function compileSpec(spec: TelarSpecV1): CompiledSpec {
-  for (const cap of Object.values(spec.roster.caps)) {
-    decodeRosterCap(cap);
-  }
-  if (spec.roster.spendCapUsd !== undefined) {
-    decodePositiveNumber(spec.roster.spendCapUsd);
-  }
+  validateSpecAgainstPublishedSchema(spec);
   const { roster, ...casesPart } = spec;
-  const canonical = canonicalJcs(spec);
-  const casesCanonical = canonicalJcs(casesPart);
-  const rosterCanonical = canonicalJcs(roster);
-  const version = decodeCompiledVersion({
-    specHash: sha256OfCanonical(canonical),
-    casesHash: sha256OfCanonical(casesCanonical),
-    rosterHash: sha256OfCanonical(rosterCanonical),
-  });
-  return new CompiledSpec({ spec, canonical, casesCanonical, rosterCanonical, version });
+  const [c, cc, rc] = [canonicalJcs(spec), canonicalJcs(casesPart), canonicalJcs(roster)];
+  const version = decVer({ specHash: sha256(c), casesHash: sha256(cc), rosterHash: sha256(rc) });
+  return new CompiledSpec(spec, c, cc, rc, version);
 }
 
-export function hashSpec(spec: TelarSpecV1): CompiledVersion {
-  return compileSpec(spec).version;
-}
+export const hashSpec = (spec: TelarSpecV1): CompiledVersion => compileSpec(spec).version;

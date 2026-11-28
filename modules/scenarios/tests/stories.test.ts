@@ -1,17 +1,29 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import {
+  compileSpec,
+  enumSchema,
+  validateSpecAgainstPublishedSchema,
+} from "../../protocols/index.ts";
 import * as scenarios from "../index.ts";
 import {
   STORY_INVENTORY,
+  boundedLoop,
   buildGeneratedReleaseScenario,
   checkGateHappyPath,
   checkGateReleaseSpec,
+  checkGatedReleaseScenarioArb,
   checkStoryCoverage,
   configScenarioPack,
   nonNegativeInt,
   parseRunReport,
   parseScenarioStoryHeader,
+  refusalPreservesState,
+  scenario,
   scenarioId,
   storyId,
+  storyScenario,
+  validateScenarioAgainstPublishedSchema,
   type ScenarioRunRecord,
 } from "../index.ts";
 
@@ -197,6 +209,8 @@ describe("template, generator, and configScenarioPack invariants", () => {
       { suffix: "edge", version: "1", ignoredVersion: "1", advanceMs: 0, cancelSecond: false },
       { suffix: "edge", version: "", ignoredVersion: "2", advanceMs: 0, cancelSecond: false },
       { suffix: "edge", version: "1", ignoredVersion: "2", advanceMs: -1, cancelSecond: false },
+      { suffix: "edge", version: "$ghost", ignoredVersion: "1", advanceMs: 0, cancelSecond: false },
+      { suffix: "edge", version: "1", ignoredVersion: "$ghost", advanceMs: 0, cancelSecond: false },
     ]) {
       expect(() => buildGeneratedReleaseScenario(badVariant)).toThrow();
     }
@@ -208,5 +222,69 @@ describe("template, generator, and configScenarioPack invariants", () => {
       cancelSecond: false,
     });
     expect(validGen.format).toBe("telar.scenario/1");
+  });
+
+  it("routes every builder, template, and generator output through the pinned published schema validator (F4/F5/F7)", () => {
+    const specs = [checkGateReleaseSpec(), checkGateReleaseSpec({ maxCycles: 5 })];
+    for (const spec of specs) {
+      validateSpecAgainstPublishedSchema(spec);
+      expect(compileSpec(spec).spec).toEqual(spec);
+    }
+    const baseSpec = checkGateReleaseSpec();
+    expect(() =>
+      compileSpec({ ...baseSpec, schemas: { ...baseSpec.schemas, dupe: enumSchema(["x", "x"]) } }),
+    ).toThrow(/schemas\.dupe\.values\[1\]/);
+
+    const emitted = [
+      scenario({ id: scenarioId("t3/conf-builder"), title: "builder", spec: baseSpec })
+        .open("$r1", { protocol: "release", data: { version: "1.0.0" } })
+        .cancel({ case: "$r1", reason: "done" })
+        .build(),
+      storyScenario({
+        id: scenarioId("t3/conf-story"),
+        title: "story",
+        stories: [storyId("story-1")],
+        origin: { kind: "plugin-config", config: { team: "demo" }, spec: baseSpec },
+      })
+        .open("$r1", { protocol: "release", data: { version: "1.0.0" } })
+        .cancel({ case: "$r1", reason: "done" })
+        .build(),
+      checkGateHappyPath({
+        id: scenarioId("t3/conf-happy"),
+        title: "happy",
+        spec: baseSpec,
+        protocol: "release",
+        openData: { version: "1.0.0" },
+        startState: "boarded",
+        checks: [{ check: "release.ci-green", args: { version: "1.0.0" }, nextState: "verified" }],
+      }),
+      refusalPreservesState({
+        id: scenarioId("t3/conf-refusal"),
+        title: "refusal",
+        spec: baseSpec,
+        protocol: "release",
+        invalidData: { version: 1 },
+        expectedCode: "INVALID_CASE_DATA",
+        validData: { version: "1.0.0" },
+        startState: "boarded",
+      }),
+      boundedLoop({
+        id: scenarioId("t3/conf-loop"),
+        title: "loop",
+        maxCycles: 3,
+        version: "1.0.0",
+      }),
+      buildGeneratedReleaseScenario({
+        suffix: "one",
+        version: "1.0.0",
+        ignoredVersion: "2.0.0",
+        advanceMs: 0,
+        cancelSecond: true,
+      }),
+      ...fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 10 }),
+    ];
+    for (const sc of emitted) {
+      expect(() => validateScenarioAgainstPublishedSchema(sc)).not.toThrow();
+    }
   });
 });

@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testConfig } from "../modules/config/index.ts";
 import {
   checkGateReleaseSpec,
@@ -15,20 +16,42 @@ import {
   type StoryId,
 } from "../modules/scenarios/index.ts";
 
+const execFileAsync = promisify(execFile);
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 
-function runNode(args: readonly string[]): {
+interface NodeResult {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
-} {
-  const res = spawnSync(process.execPath, [...args], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (res.error !== undefined) throw res.error;
-  return { exitCode: res.status ?? 1, stdout: res.stdout, stderr: res.stderr };
+}
+
+interface ExecError {
+  readonly code?: number | string;
+  readonly stdout?: string;
+  readonly stderr?: string;
+}
+
+function isExecError(value: unknown): value is ExecError {
+  return typeof value === "object" && value !== null;
+}
+
+async function runNode(args: readonly string[]): Promise<NodeResult> {
+  try {
+    const { stdout, stderr } = await execFileAsync(process.execPath, [...args], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    });
+    return { exitCode: 0, stdout, stderr };
+  } catch (error: unknown) {
+    if (isExecError(error) && typeof error.code === "number") {
+      return {
+        exitCode: error.code,
+        stdout: typeof error.stdout === "string" ? error.stdout : "",
+        stderr: typeof error.stderr === "string" ? error.stderr : "",
+      };
+    }
+    throw error;
+  }
 }
 
 function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[]]): ScenarioV1 {
@@ -56,30 +79,48 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
 }
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 4/64 coverage", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-repo-"));
-    try {
-      const reportPath = path.join(dir, "run-report.json");
-      const runRes = runNode(["scripts/run-scenarios.ts", "--report", reportPath]);
-      expect(runRes.exitCode, runRes.stderr).toBe(0);
-      const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-      expect(report.runs.length).toBeGreaterThanOrEqual(7);
-      expect(report.runs.every((r) => r.status === "passed")).toBe(true);
-      expect(runRes.stdout).toContain("Story coverage: 4/64");
-      expect(runRes.stdout).toContain("Uncovered stories (60):");
+  let repoDir = "";
+  let reportPath = "";
+  let repoRun: NodeResult | undefined;
+  let repoGatedFail: NodeResult | undefined;
 
-      const gatedFail = runNode(["scripts/check-stories.ts", "--require-milestone", "A"]);
-      expect(gatedFail.exitCode).toBe(1);
-      expect(gatedFail.stderr).toContain("story-1");
-      expect(gatedFail.stderr).toContain("story-7");
-      expect(gatedFail.stderr).not.toContain("story-48");
-      expect(gatedFail.stderr).not.toContain("story-51");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+  beforeAll(async () => {
+    repoDir = mkdtempSync(path.join(tmpdir(), "telar-scripts-repo-"));
+    reportPath = path.join(repoDir, "run-report.json");
+    [repoRun, repoGatedFail] = await Promise.all([
+      runNode(["scripts/run-scenarios.ts", "--report", reportPath]),
+      runNode(["scripts/check-stories.ts", "--require-milestone", "A"]),
+    ]);
+  });
+
+  afterAll(() => {
+    if (repoDir.length > 0) {
+      rmSync(repoDir, { recursive: true, force: true });
     }
   });
 
-  it("rejects fabricated --report gate input and gates Milestone A from live runs only (F2)", () => {
+  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 4/64 coverage", () => {
+    expect(repoRun).toBeDefined();
+    if (repoRun === undefined) return;
+    expect(repoRun.exitCode, repoRun.stderr).toBe(0);
+    const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
+    expect(report.runs.length).toBeGreaterThanOrEqual(7);
+    expect(report.runs.every((r) => r.status === "passed")).toBe(true);
+    expect(repoRun.stdout).toContain("Story coverage: 4/64");
+    expect(repoRun.stdout).toContain("Uncovered stories (60):");
+  });
+
+  it("gates Milestone A via scripts/check-stories.ts on the repo suite", () => {
+    expect(repoGatedFail).toBeDefined();
+    if (repoGatedFail === undefined) return;
+    expect(repoGatedFail.exitCode).toBe(1);
+    expect(repoGatedFail.stderr).toContain("story-1");
+    expect(repoGatedFail.stderr).toContain("story-7");
+    expect(repoGatedFail.stderr).not.toContain("story-48");
+    expect(repoGatedFail.stderr).not.toContain("story-51");
+  });
+
+  it("rejects fabricated --report gate input and gates Milestone A from live runs only (F2)", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-gate-"));
     try {
       const fabricatedPath = path.join(dir, "fabricated.json");
@@ -109,18 +150,14 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
           ],
         }),
       );
-      const rejectedFake = runNode([
-        "scripts/check-stories.ts",
-        "--report",
-        fabricatedPath,
-        "--require-milestone",
-        "A",
-      ]);
-      expect(rejectedFake.exitCode).not.toBe(0);
 
-      const liveDir = path.join(dir, "live-scenarios");
-      const coreDir = path.join(liveDir, "core");
-      mkdirSync(coreDir, { recursive: true });
+      const passDir = path.join(dir, "live-pass");
+      const passCoreDir = path.join(passDir, "core");
+      mkdirSync(passCoreDir, { recursive: true });
+      const failDir = path.join(dir, "live-fail");
+      const failCoreDir = path.join(failDir, "core");
+      mkdirSync(failCoreDir, { recursive: true });
+
       const firstTen: readonly [StoryId, ...StoryId[]] = [
         storyId("story-1"),
         storyId("story-2"),
@@ -133,24 +170,12 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         storyId("story-49"),
         storyId("story-50"),
       ];
+      const partAJson = JSON.stringify(passingStoryFixture("live/part-a", firstTen));
+      writeFileSync(path.join(passCoreDir, "01-part-a.scenario.json"), partAJson);
       writeFileSync(
-        path.join(coreDir, "01-part-a.scenario.json"),
-        JSON.stringify(passingStoryFixture("live/part-a", firstTen)),
-      );
-      const partBPath = path.join(coreDir, "02-part-b.scenario.json");
-      writeFileSync(
-        partBPath,
+        path.join(passCoreDir, "02-part-b.scenario.json"),
         JSON.stringify(passingStoryFixture("live/part-b", [storyId("story-51")])),
       );
-      const livePass = runNode([
-        "scripts/check-stories.ts",
-        "--scenarios-dir",
-        liveDir,
-        "--require-milestone",
-        "A",
-      ]);
-      expect(livePass.exitCode, livePass.stderr).toBe(0);
-      expect(livePass.stdout).toContain("Story coverage: 11/64");
 
       const failingScenario = storyScenario({
         id: scenarioId("live/part-b-fail"),
@@ -164,14 +189,39 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       })
         .open("$r1", { protocol: "release", data: { version: 123 } }, { result: { ok: true } })
         .build();
-      writeFileSync(partBPath, JSON.stringify(failingScenario));
-      const liveFail = runNode([
-        "scripts/check-stories.ts",
-        "--scenarios-dir",
-        liveDir,
-        "--require-milestone",
-        "A",
+      writeFileSync(path.join(failCoreDir, "01-part-a.scenario.json"), partAJson);
+      writeFileSync(
+        path.join(failCoreDir, "02-part-b.scenario.json"),
+        JSON.stringify(failingScenario),
+      );
+
+      const [rejectedFake, livePass, liveFail] = await Promise.all([
+        runNode([
+          "scripts/check-stories.ts",
+          "--report",
+          fabricatedPath,
+          "--require-milestone",
+          "A",
+        ]),
+        runNode([
+          "scripts/check-stories.ts",
+          "--scenarios-dir",
+          passDir,
+          "--require-milestone",
+          "A",
+        ]),
+        runNode([
+          "scripts/check-stories.ts",
+          "--scenarios-dir",
+          failDir,
+          "--require-milestone",
+          "A",
+        ]),
       ]);
+
+      expect(rejectedFake.exitCode).not.toBe(0);
+      expect(livePass.exitCode, livePass.stderr).toBe(0);
+      expect(livePass.stdout).toContain("Story coverage: 11/64");
       expect(liveFail.exitCode).toBe(1);
       expect(liveFail.stdout).toContain("Story coverage: 10/64");
       expect(liveFail.stderr).toContain("story-51");
@@ -181,7 +231,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   });
 
-  it("rejects config-partition story scenarios that omit a configuration (ADR 0033)", () => {
+  it("rejects config-partition story scenarios that omit a configuration (ADR 0033)", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-cfg-"));
     try {
       const noCfgDir = path.join(dir, "no-cfg-scenarios");
@@ -205,7 +255,11 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         path.join(noCfgDir, "config", "01-no-cfg.scenario.json"),
         JSON.stringify(rawNoCfg),
       );
-      const rejectedNoCfg = runNode(["scripts/check-stories.ts", "--scenarios-dir", noCfgDir]);
+      const rejectedNoCfg = await runNode([
+        "scripts/check-stories.ts",
+        "--scenarios-dir",
+        noCfgDir,
+      ]);
       expect(rejectedNoCfg.exitCode).not.toBe(0);
       expect(rejectedNoCfg.stderr).toContain("ADR 0033");
     } finally {

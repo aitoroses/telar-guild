@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import path from "node:path";
 import * as Predicate from "effect/Predicate";
 import {
   TelarBinError,
@@ -84,25 +85,39 @@ export function resolvePinnedTelarBin(options?: ResolveTelarOptions): PinnedTela
     );
   }
   const { checkoutDir, pin } = resolvePinnedTelarCheckout(options);
-  const build = spawnSync(
-    "cargo",
-    ["build", "--locked", "--bin", "telar", "--message-format=json"],
-    { cwd: checkoutDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  );
-  if (build.error !== undefined || build.status !== 0) {
-    throw new TelarBinError(
-      "BUILD_ERROR",
-      `cargo build --locked failed in ${checkoutDir}: ${build.error?.message ?? build.stderr.trim()}`,
+  const buildDir = path.join(checkoutDir, "target");
+  const guildDir = path.join(buildDir, "guild");
+  mkdirSync(guildDir, { recursive: true });
+  const artifactDir = mkdtempSync(path.join(guildDir, "build-"));
+  const resolvedBin = path.join(guildDir, "telar");
+  try {
+    const build = spawnSync(
+      "cargo",
+      ["build", "--locked", "--bin", "telar", "--target-dir", artifactDir, "--message-format=json"],
+      {
+        cwd: checkoutDir,
+        env: { ...process.env, CARGO_BUILD_BUILD_DIR: buildDir },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
     );
+    if (build.error !== undefined || build.status !== 0) {
+      throw new TelarBinError(
+        "BUILD_ERROR",
+        `cargo build --locked failed in ${checkoutDir}: ${build.error?.message ?? build.stderr.trim()}`,
+      );
+    }
+    const builtPath = extractBuiltTelarPath(build.stdout);
+    if (builtPath === undefined) {
+      throw new TelarBinError(
+        "BUILD_ERROR",
+        `cargo build --locked in ${checkoutDir} produced no telar binary artifact`,
+      );
+    }
+    renameSync(builtPath, resolvedBin);
+  } finally {
+    rmSync(artifactDir, { recursive: true, force: true });
   }
-  const builtPath = extractBuiltTelarPath(build.stdout);
-  if (builtPath === undefined) {
-    throw new TelarBinError(
-      "BUILD_ERROR",
-      `cargo build --locked in ${checkoutDir} produced no telar binary artifact`,
-    );
-  }
-  const resolvedBin = realpathSync(builtPath);
   const probe = execBinary(resolvedBin, ["--version"]);
   const actual = probe.stdout.trim();
   const expected = `telar ${pin.version}`;

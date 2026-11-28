@@ -163,6 +163,65 @@ describe("STORY_INVENTORY and story coverage gating", () => {
         ],
       }),
     ).toThrow();
+    expect(() =>
+      parseRunReport({
+        format: "telar-guild.run-report/1",
+        runs: [
+          {
+            status: "failed",
+            id: "core/f",
+            partition: "core",
+            exitCode: 1,
+            queryProofs: ["ack-measures"],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+
+  it("marks Story 10 as Milestone C (Q2) and gates Stories 35 and 44 on passing queryProofs", () => {
+    const s10 = STORY_INVENTORY.find((s) => s.id === storyId("story-10"));
+    const s35 = STORY_INVENTORY.find((s) => s.id === storyId("story-35"));
+    const s44 = STORY_INVENTORY.find((s) => s.id === storyId("story-44"));
+    expect(s10?.milestone).toBe("C");
+    expect(s35?.requiresQueryProof).toBe(true);
+    expect(s44?.requiresQueryProof).toBe(true);
+
+    const withoutProof = checkStoryCoverage([
+      {
+        status: "passed",
+        id: scenarioId("guild/story-35"),
+        partition: "core",
+        stories: [storyId("story-35")],
+      },
+      {
+        status: "passed",
+        id: scenarioId("guild/story-44"),
+        partition: "core",
+        stories: [storyId("story-44")],
+      },
+    ]);
+    expect(withoutProof.covered).not.toContain(storyId("story-35"));
+    expect(withoutProof.covered).not.toContain(storyId("story-44"));
+
+    const withProof = checkStoryCoverage([
+      {
+        status: "passed",
+        id: scenarioId("guild/story-35"),
+        partition: "core",
+        stories: [storyId("story-35")],
+        queryProofs: ["judgment-accuracy"],
+      },
+      {
+        status: "passed",
+        id: scenarioId("guild/story-44"),
+        partition: "core",
+        stories: [storyId("story-44")],
+        queryProofs: ["ack-measures"],
+      },
+    ]);
+    expect(withProof.covered).toContain(storyId("story-35"));
+    expect(withProof.covered).toContain(storyId("story-44"));
   });
 });
 

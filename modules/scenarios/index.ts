@@ -11,3 +11,4 @@ export {
 } from "./lib/packs.ts";
 export * from "./lib/stories.ts";
 export * from "./lib/telar-bin.ts";
+export * from "./lib/trail-runner.ts";

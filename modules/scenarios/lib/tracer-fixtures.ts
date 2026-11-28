@@ -1,9 +1,11 @@
 import type { StdBrief } from "../../messages/index.ts";
+import type { ScenarioQueryProof } from "./trail-runner.ts";
 import type { ScenarioV1 } from "./types.ts";
 
 export interface NamedScenarioFile {
   readonly fileName: string;
   readonly scenario: ScenarioV1;
+  readonly queryProofs?: readonly [ScenarioQueryProof, ...ScenarioQueryProof[]];
 }
 
 export const TRACER_VALID_BRIEF: StdBrief = Object.freeze<StdBrief>({

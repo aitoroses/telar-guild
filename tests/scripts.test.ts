@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { testConfig } from "../modules/config/index.ts";
 import {
   checkGateReleaseSpec,
   parseRunReport,
@@ -35,7 +36,7 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
     id: scenarioId(id),
     title: `live passing proof ${id}`,
     stories,
-    origin: { kind: "compiled-from-config", configId: "demo-team", spec: checkGateReleaseSpec() },
+    origin: { kind: "compiled-from-config", config: testConfig(), spec: checkGateReleaseSpec() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
@@ -154,7 +155,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         stories: [storyId("story-51")],
         origin: {
           kind: "compiled-from-config",
-          configId: "demo-team",
+          config: testConfig(),
           spec: checkGateReleaseSpec(),
         },
       })

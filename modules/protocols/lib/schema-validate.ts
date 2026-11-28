@@ -226,7 +226,6 @@ function checkNode(
     return add(at, `expected ${tys.join("|")}`);
   }
   if (typeof val === "string") {
-    if (!val.isWellFormed()) add(at, "lone surrogate");
     const ml = num(sc, "minLength");
     if (ml !== undefined && Array.from(val).length < ml) add(at, `minLength ${ml}`);
     if (typeof sc["pattern"] === "string" && !new RegExp(sc["pattern"]).test(val))
@@ -264,7 +263,6 @@ function checkNode(
     const props = isRec(sc["properties"]) ? sc["properties"] : undefined;
     for (const [k, v] of entries) {
       const kp = join(at, k);
-      if (!k.isWellFormed()) add(kp, "lone surrogate");
       if (sc["propertyNames"] !== undefined) checkNode(ctx, sc["propertyNames"], k, kp, out);
       if (props && Object.hasOwn(props, k)) checkNode(ctx, props[k], v, kp, out);
       else if (sc["additionalProperties"] === false) add(kp, `unknown field ${k}`);
@@ -286,6 +284,27 @@ function checkNode(
   }
 }
 
+function checkUnicodeScalars(val: unknown, at: string, out: SchemaValidationIssue[]): void {
+  if (typeof val === "string") {
+    if (!val.isWellFormed()) out.push({ path: at, message: "lone surrogate" });
+    return;
+  }
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i += 1) {
+      if (Object.hasOwn(val, i)) checkUnicodeScalars(val[i], `${at}[${i}]`, out);
+    }
+    return;
+  }
+  if (isRec(val)) {
+    for (const [k, v] of Object.entries(val)) {
+      if (v === undefined) continue;
+      const kp = join(at, k);
+      if (!k.isWellFormed()) out.push({ path: kp, message: "lone surrogate" });
+      checkUnicodeScalars(v, kp, out);
+    }
+  }
+}
+
 export function validateAgainstPublishedSchema(
   schemaFile: string,
   value: unknown,
@@ -297,6 +316,7 @@ export function validateAgainstPublishedSchema(
   const root = loadDoc(cache.dir, schemaFile, cache.docs);
   const issues: SchemaValidationIssue[] = [];
   checkNode({ dir: cache.dir, doc: root, docs: cache.docs }, root, value, "", issues);
+  if (issues.length === 0) checkUnicodeScalars(value, "", issues);
   if (issues.length > 0) throw new SchemaValidationError(issues);
 }
 

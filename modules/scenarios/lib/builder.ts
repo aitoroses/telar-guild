@@ -1,5 +1,6 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { isAdmittedGuildConfig } from "../../config/index.ts";
 import {
   SchemaValidationError,
   isIsoUtcTimestamp,
@@ -259,20 +260,25 @@ type BuilderState = {
   readonly steps: readonly T.ScenarioStepV1[];
 };
 
-function createBuilder<C extends StrRec, S extends StrRec>(
+function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig extends boolean>(
   state: BuilderState,
-): T.ScenarioBuilder<C, S> {
+  wrap: <NC extends StrRec, NS extends StrRec>(
+    next: BuilderState,
+  ) => AllowConfig extends true ? T.ScenarioBuilder<NC, NS> : T.StoryScenarioBuilder<NC, NS>,
+): T.ScenarioBuilderBase<C, S, AllowConfig> {
+  type Out<NC extends StrRec, NS extends StrRec> = AllowConfig extends true
+    ? T.ScenarioBuilder<NC, NS>
+    : T.StoryScenarioBuilder<NC, NS>;
   const push = <NC extends StrRec = C, NS extends StrRec = S>(
     step: T.ScenarioStepV1,
     aliases = state.aliases,
-  ): T.ScenarioBuilder<NC, NS> =>
-    createBuilder<NC, NS>({ ...state, aliases, steps: [...state.steps, step] });
+  ): Out<NC, NS> => wrap<NC, NS>({ ...state, aliases, steps: [...state.steps, step] });
   const emit = (input: Rec, ex: T.StepExpect<C, S> | undefined, note: string | undefined) =>
     push(mkStep(input, normExpect(ex), note));
 
   type BC<B extends T.StepBindMap<C>> = C & T.BoundCasesFrom<B>;
   type BS<B extends T.StepBindMap<C>> = S & T.BoundSeatsFrom<B>;
-  function answerImpl(input: T.AnswerInput<C, S>): T.ScenarioBuilder<C, S>;
+  function answerImpl(input: T.AnswerInput<C, S>): Out<C, S>;
   function answerImpl<const E extends T.StepExpect<C, S> = T.StepExpect<C, S>>(
     input: T.AnswerInput<C, S>,
     options: {
@@ -280,7 +286,7 @@ function createBuilder<C extends StrRec, S extends StrRec>(
       readonly bind?: never;
       readonly expect?: T.ExactStepExpect<C, S, E>;
     },
-  ): T.ScenarioBuilder<C, S>;
+  ): Out<C, S>;
   function answerImpl<
     const B extends T.StepBindMap<C>,
     const E extends T.StepExpect<BC<B>, BS<B>> = T.StepExpect<BC<B>, BS<B>>,
@@ -291,7 +297,7 @@ function createBuilder<C extends StrRec, S extends StrRec>(
       readonly bind: T.LiteralBindMap<C, B, S>;
       readonly expect?: T.ExactStepExpect<BC<B>, BS<B>, E>;
     },
-  ): T.ScenarioBuilder<BC<B>, BS<B>>;
+  ): Out<BC<B>, BS<B>>;
   function answerImpl(
     input: T.AnswerInput<C, S>,
     options?: {
@@ -299,7 +305,7 @@ function createBuilder<C extends StrRec, S extends StrRec>(
       readonly bind?: T.StepBindMap<C>;
       readonly expect?: T.StepExpect<StrRec, StrRec>;
     },
-  ): T.ScenarioBuilder<StrRec, StrRec> {
+  ): Out<StrRec, StrRec> {
     const next = options?.bind
       ? addAliases(state.aliases, Object.keys(options.bind))
       : state.aliases;
@@ -315,8 +321,7 @@ function createBuilder<C extends StrRec, S extends StrRec>(
   }
 
   return {
-    world: (world) => createBuilder<C, S>({ ...state, world }),
-    config: (config) => createBuilder<C, S>({ ...state, config: checkCfg(config) }),
+    world: (world) => wrap<C, S>({ ...state, world }),
     open: (a, i, ex, note) =>
       push(mkStep(openInput(i, a), normExpect(ex), note), addAliases(state.aliases, [a])),
     openUnbound: (i, ex, note) => emit(openInput(i), ex, note),
@@ -376,6 +381,21 @@ function createBuilder<C extends StrRec, S extends StrRec>(
   };
 }
 
+function createBuilder<C extends StrRec, S extends StrRec>(
+  state: BuilderState,
+): T.ScenarioBuilder<C, S> {
+  return {
+    ...createCoreBuilder<C, S, true>(state, createBuilder),
+    config: (config) => createBuilder<C, S>({ ...state, config: checkCfg(config) }),
+  };
+}
+
+function createStoryBuilder<C extends StrRec, S extends StrRec>(
+  state: BuilderState,
+): T.StoryScenarioBuilder<C, S> {
+  return createCoreBuilder<C, S, false>(state, createStoryBuilder);
+}
+
 export function scenario(init: {
   readonly id: T.ScenarioId;
   readonly title: string;
@@ -393,7 +413,10 @@ export function storyScenario(init: {
   readonly title: string;
   readonly stories: readonly [T.StoryId, ...T.StoryId[]];
   readonly origin: T.ScenarioConfigOrigin;
-}): T.ScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
+}): T.StoryScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
+  if (!isAdmittedGuildConfig(init.origin.config)) {
+    throw new TypeError("storyScenario requires an AdmittedGuildConfig (ADR 0033)");
+  }
   const base = {
     id: init.id,
     title: init.title,
@@ -402,8 +425,7 @@ export function storyScenario(init: {
     steps: [],
   };
   if (init.origin.kind === "plugin-config") {
-    return createBuilder({ ...base, config: checkCfg(init.origin.config), spec: init.origin.spec });
+    return createStoryBuilder({ ...base, config: init.origin.config.raw, spec: init.origin.spec });
   }
-  if (init.origin.configId.length === 0) throw new Error("Empty configId");
-  return createBuilder({ ...base, spec: init.origin.spec });
+  return createStoryBuilder({ ...base, spec: init.origin.spec });
 }

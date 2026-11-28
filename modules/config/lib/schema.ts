@@ -1,5 +1,6 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { GuildRoleSchema, type GuildRole } from "../../primitives/index.ts";
 
 const ID_RE = /^[a-z][a-z0-9-]*$/;
 const NE = Schema.NonEmptyString;
@@ -288,10 +289,10 @@ export const RoleSeatingSchema: Schema.Decoder<RoleSeating> = Schema.Struct({
   effort: EffortSchema,
   fallback: opt(FallbackSeatingSchema),
 });
-export type SeatingConfig = Readonly<Record<string, RoleSeating>>;
+export type SeatingConfig = Readonly<Partial<Record<GuildRole, RoleSeating>>>;
 export const SeatingConfigSchema: Schema.Decoder<SeatingConfig> = Schema.Record(
-  IdentifierString,
-  RoleSeatingSchema,
+  GuildRoleSchema,
+  opt(RoleSeatingSchema),
 );
 
 export interface AccountConfig {

@@ -10,10 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  buildTracerScenarios,
   checkStoryCoverage,
   invokeTelar,
   parseScenarioStoryHeader,
   resolvePinnedTelarBin,
+  tracerCompiledSpec,
   type Milestone,
   type Partition,
   type PinnedTelarBin,
@@ -29,6 +31,25 @@ function listSortedScenarios(dir: string): readonly string[] {
         .toSorted()
         .map((name) => path.join(dir, name))
     : [];
+}
+
+function materializeCoreScenarios(runDir: string): {
+  readonly files: readonly string[];
+  readonly fileNames: ReadonlySet<string>;
+} {
+  const coreDir = path.join(runDir, "core");
+  mkdirSync(coreDir, { recursive: true });
+  writeFileSync(path.join(coreDir, "guild.spec.jcs"), `${tracerCompiledSpec().canonical}\n`);
+  const generated = buildTracerScenarios();
+  const fileNames = new Set<string>();
+  const files: string[] = [];
+  for (const item of generated) {
+    const outPath = path.join(coreDir, item.fileName);
+    writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
+    fileNames.add(item.fileName);
+    files.push(outPath);
+  }
+  return { files, fileNames };
 }
 
 function runPartition(
@@ -99,39 +120,75 @@ export interface SuiteResult {
 export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
   const repoRoot = path.resolve(options?.repoRoot ?? process.cwd());
   const scenariosDir = path.resolve(repoRoot, options?.scenariosDir ?? "scenarios");
-  const coreFiles = listSortedScenarios(path.join(scenariosDir, "core"));
-  if (coreFiles.length === 0) {
-    throw new Error(`${path.join(scenariosDir, "core")} has no *.scenario.json files`);
+  const isDefaultDir = options?.scenariosDir === undefined;
+  let generatedRunDir: string | undefined;
+  try {
+    let coreFiles: readonly string[];
+    if (isDefaultDir) {
+      const telarDir = path.join(repoRoot, ".telar");
+      mkdirSync(telarDir, { recursive: true });
+      generatedRunDir = mkdtempSync(path.join(telarDir, "run-"));
+      const materialized = materializeCoreScenarios(generatedRunDir);
+      const handWritten = listSortedScenarios(path.join(scenariosDir, "core"));
+      for (const file of handWritten) {
+        const base = path.basename(file);
+        if (materialized.fileNames.has(base)) {
+          throw new Error(
+            `Committed scenario ${file} duplicates generated scenario ${base}; keep generated scenarios in TypeScript builders only`,
+          );
+        }
+      }
+      coreFiles = [...materialized.files, ...handWritten].toSorted((a, b) =>
+        path.basename(a).localeCompare(path.basename(b)),
+      );
+    } else {
+      coreFiles = listSortedScenarios(path.join(scenariosDir, "core"));
+    }
+    if (coreFiles.length === 0) {
+      throw new Error(`${path.join(scenariosDir, "core")} has no *.scenario.json files`);
+    }
+    const bin = resolvePinnedTelarBin({ repoRoot });
+    const exec = options?.invoke ?? invokeTelar;
+    const core = runPartition(bin, "core", coreFiles, [], repoRoot, exec);
+    const configFiles = listSortedScenarios(path.join(scenariosDir, "config"));
+    const config =
+      configFiles.length > 0
+        ? runPartition(
+            bin,
+            "config",
+            configFiles,
+            [
+              "--plugin",
+              "guild",
+              "--exec",
+              "node",
+              "--arg",
+              "scripts/guild-config-plugin.ts",
+              "--",
+            ],
+            repoRoot,
+            exec,
+          )
+        : { ok: true, records: [] };
+    const runs = [...core.records, ...config.records];
+    const report: RunReport = { format: "telar-guild.run-report/1", runs };
+    if (options?.writeReportPath !== undefined) {
+      const outPath = path.resolve(repoRoot, options.writeReportPath);
+      mkdirSync(path.dirname(outPath), { recursive: true });
+      writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`);
+    }
+    const coverage = checkStoryCoverage(
+      runs,
+      options?.requireMilestone !== undefined
+        ? { upToMilestone: options.requireMilestone }
+        : undefined,
+    );
+    return { ok: core.ok && config.ok && coverage.ok, report, coverage };
+  } finally {
+    if (generatedRunDir !== undefined) {
+      rmSync(generatedRunDir, { recursive: true, force: true });
+    }
   }
-  const bin = resolvePinnedTelarBin({ repoRoot });
-  const exec = options?.invoke ?? invokeTelar;
-  const core = runPartition(bin, "core", coreFiles, [], repoRoot, exec);
-  const configFiles = listSortedScenarios(path.join(scenariosDir, "config"));
-  const config =
-    configFiles.length > 0
-      ? runPartition(
-          bin,
-          "config",
-          configFiles,
-          ["--plugin", "guild", "--exec", "node", "--arg", "scripts/guild-config-plugin.ts", "--"],
-          repoRoot,
-          exec,
-        )
-      : { ok: true, records: [] };
-  const runs = [...core.records, ...config.records];
-  const report: RunReport = { format: "telar-guild.run-report/1", runs };
-  if (options?.writeReportPath !== undefined) {
-    const outPath = path.resolve(repoRoot, options.writeReportPath);
-    mkdirSync(path.dirname(outPath), { recursive: true });
-    writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`);
-  }
-  const coverage = checkStoryCoverage(
-    runs,
-    options?.requireMilestone !== undefined
-      ? { upToMilestone: options.requireMilestone }
-      : undefined,
-  );
-  return { ok: core.ok && config.ok && coverage.ok, report, coverage };
 }
 
 export function printCoverageSummary(

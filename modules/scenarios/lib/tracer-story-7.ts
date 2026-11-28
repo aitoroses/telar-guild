@@ -1,15 +1,14 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
-  TRACER_SPEC_REL,
   TRACER_SPEND_BRIEF,
   TRACER_VALID_BRIEF,
   type NamedScenarioFile,
-} from "./tracer-pack.ts";
+} from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
 export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
-  const origin = { kind: "compiled-from-config" as const, config: cfg, spec: TRACER_SPEC_REL };
+  const origin = { kind: "compiled-from-config" as const, config: cfg };
   const forgedDecision = {
     operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
     outcome: "approve",

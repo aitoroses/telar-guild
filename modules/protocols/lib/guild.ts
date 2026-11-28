@@ -11,7 +11,8 @@ import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { compileConversationFields, conversationProtocol } from "./conversation.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { compileOutcomeFields, outcomeProtocol } from "./outcome.ts";
-import { GUILD_ROLES, isGuildRole } from "./roles.ts";
+import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
+import { GUILD_ROLES } from "./roles.ts";
 import type { PositiveInt, RosterCap, SchemaName, SeatBindingDecl, TypeSchema } from "./types.ts";
 
 const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
@@ -76,10 +77,9 @@ export function guildInstallation(config: AdmittedGuildConfig): CompiledSpec {
     ]),
   );
   const seating: Record<string, SeatBindingDecl> = {};
-  for (const [role, b] of Object.entries(config.data.seating)) {
-    if (!isGuildRole(role)) {
-      throw new Error(`Unknown guild role ${JSON.stringify(role)} in seating configuration`);
-    }
+  for (const role of GUILD_ROLE_NAMES) {
+    const b = config.data.seating[role];
+    if (b === undefined) continue;
     seating[role] = {
       provider: b.provider,
       model: b.model,

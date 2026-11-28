@@ -12,7 +12,7 @@ import {
   type ResolveTelarOptions,
   type TelarBinErrorCode,
   type TelarPin,
-} from "../../protocols/index.ts";
+} from "../../primitives/index.ts";
 
 export {
   TelarBinError,

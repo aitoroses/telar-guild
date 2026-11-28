@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { testConfig, type AdmittedGuildConfig } from "../../config/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
 import * as scenarios from "../index.ts";
 import {
   nonNegativeInt,
@@ -25,7 +26,13 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       expect(() => storyId(s)).toThrow();
     for (const n of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN])
       expect(() => nonNegativeInt(n)).toThrow();
-    expect("EMPTY_BINDINGS" in scenarios || "SCENARIO_ID_PATTERN" in scenarios).toBe(false);
+    expect(
+      "EMPTY_BINDINGS" in scenarios ||
+        "SCENARIO_ID_PATTERN" in scenarios ||
+        "TRACER_SPEC_REL" in scenarios ||
+        "TRACER_VALID_BRIEF" in scenarios ||
+        "TRACER_SPEND_BRIEF" in scenarios,
+    ).toBe(false);
   });
 
   it("emits decl aliases without $ and ref aliases with $ across every step kind", () => {
@@ -147,10 +154,32 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
           id,
           title: "b",
           stories,
-          origin: { kind: "compiled-from-config", config: copiedCfg, spec: "./s.json" },
+          origin: { kind: "compiled-from-config", config: copiedCfg },
         },
       ]);
     }).toThrow(TypeError);
+    const derived = storyScenario({
+      id,
+      title: "derived from config",
+      stories,
+      origin: { kind: "compiled-from-config", config: admitted },
+    })
+      .open("$c1", { protocol: "conversation" })
+      .build();
+    expect(derived.spec).toEqual(guildInstallation(admitted).spec);
+    expect(() =>
+      storyScenario({
+        id,
+        title: "mismatched spec",
+        stories,
+        // @ts-expect-error compiled-from-config derives its spec from config and forbids a separate spec
+        origin: {
+          kind: "compiled-from-config",
+          config: admitted,
+          spec: "./other.json",
+        },
+      }),
+    ).toThrow(TypeError);
     const noStories = () =>
       // @ts-expect-error storyScenario requires at least one story
       storyScenario({ id, title: "b", stories: emptyStories, origin: pluginOrigin });

@@ -1,0 +1,373 @@
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vitest";
+import * as configApi from "../index.ts";
+import {
+  GuildConfigInputSchema,
+  admitGuildConfig,
+  areaId,
+  composeProjectDraft,
+  getAdmittedProject,
+  getAdmittedRepo,
+  isAdmittedGuildConfig,
+  isAdmittedRepo,
+  kindId,
+  measureId,
+  projectId,
+  repoId,
+  testConfig,
+  testConfigInput,
+  type MeasureDecl,
+} from "../index.ts";
+
+function constructSameClass(target: object, args: readonly unknown[]): unknown {
+  const proto: unknown = Object.getPrototypeOf(target);
+  const ctor: unknown =
+    typeof proto === "object" && proto !== null ? Reflect.get(proto, "constructor") : undefined;
+  expect(typeof ctor).toBe("function");
+  return typeof ctor === "function" ? Reflect.construct(ctor, args) : undefined;
+}
+
+describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
+  it("admits every ProductionCheck, RepoCiConfig, RecipeCommand, ScopedSettings, and ProjectDraft shape", () => {
+    const naRecipe = { _tag: "NotApplicable", reason: "not needed" } as const;
+    const cmdRecipe = { _tag: "Command", command: "just check" } as const;
+    const base = testConfigInput({
+      projects: [
+        {
+          id: projectId("multi-checks"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "All four production check variants validated",
+          productionReady: true,
+          overrides: {
+            maxReopenRounds: 4,
+            maxOpenProposals: 8,
+            maxExchangesPerConversation: 25,
+            allowNoRegressionOverride: true,
+            requireDesignReview: false,
+            spendCapUsd: 250.5,
+          },
+          repos: [
+            {
+              id: repoId("ep"),
+              remote: "git@example.invalid:org/ep.git",
+              defaultBranch: "main",
+              idealPath: "docs/ep.md",
+              ci: { _tag: "Checks", requiredChecks: ["ci/ep"], workflowRef: "ci.yml" },
+              productionCheck: { _tag: "Endpoint", url: "https://ep.invalid", expectStatus: 200 },
+            },
+            {
+              id: repoId("lq"),
+              remote: "git@example.invalid:org/lq.git",
+              defaultBranch: "main",
+              idealPath: "docs/lq.md",
+              ci: { _tag: "NotApplicable", reason: "batch job" },
+              productionCheck: { _tag: "LogQuery", source: "logs", query: "level:error" },
+            },
+            {
+              id: repoId("aj"),
+              remote: "git@example.invalid:org/aj.git",
+              defaultBranch: "main",
+              idealPath: "docs/aj.md",
+              productionCheck: { _tag: "AgentJudgment", instructions: "inspect staging" },
+            },
+            {
+              id: repoId("lib"),
+              remote: "git@example.invalid:org/lib.git",
+              defaultBranch: "main",
+              idealPath: "docs/lib.md",
+              recipes: {
+                check: cmdRecipe,
+                build: naRecipe,
+                lint: cmdRecipe,
+                typecheck: naRecipe,
+                test: naRecipe,
+              },
+              productionCheck: { _tag: "NotProductionReady", reason: "helper library" },
+            },
+          ],
+        },
+        {
+          id: projectId("explicit-zero-kind"),
+          area: areaId("platform"),
+          kinds: [],
+          doneWhen: "Explicit project with zero kinds",
+          protocols: ["conversation"],
+          productionReady: false,
+          repos: [
+            {
+              id: repoId("standalone"),
+              remote: "git@example.invalid:org/standalone.git",
+              defaultBranch: "main",
+              idealPath: "docs/ideal.md",
+              recipes: {
+                check: cmdRecipe,
+                build: cmdRecipe,
+                lint: cmdRecipe,
+                typecheck: cmdRecipe,
+                test: cmdRecipe,
+              },
+              ci: { _tag: "NotApplicable", reason: "local" },
+              productionCheck: { _tag: "NotProductionReady", reason: "local tool" },
+            },
+          ],
+        },
+        {
+          id: projectId("composed-two-kinds"),
+          area: areaId("core"),
+          kinds: [kindId("library"), kindId("cli")],
+          doneWhen: "Composed preset projection",
+          productionReady: false,
+          repos: [
+            {
+              id: repoId("tool"),
+              remote: "git@example.invalid:org/tool.git",
+              defaultBranch: "main",
+              idealPath: "docs/tool.md",
+            },
+          ],
+        },
+      ],
+    });
+
+    const admitted = admitGuildConfig(base);
+    expect(Result.isSuccess(admitted)).toBe(true);
+    if (Result.isFailure(admitted)) return;
+    expect(isAdmittedGuildConfig(admitted.success)).toBe(true);
+    const composedProj = getAdmittedProject(admitted.success, projectId("composed-two-kinds"));
+    expect(composedProj?.data.protocols).toEqual(["outcome", "health", "release"]);
+    const toolRepo = getAdmittedRepo(
+      admitted.success,
+      projectId("composed-two-kinds"),
+      repoId("tool"),
+    );
+    expect(toolRepo?.data.ci).toEqual({
+      _tag: "Checks",
+      requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+    });
+    expect(
+      getAdmittedRepo(admitted.success, projectId("explicit-zero-kind"), repoId("standalone"))?.data
+        .measures,
+    ).toEqual([]);
+  });
+
+  it("rejects non-object roots and excess unknown keys at every nesting level including areas.roles", () => {
+    for (const root of [null, 42, "str", [], new Date()]) {
+      const r = admitGuildConfig(root);
+      expect(Result.isFailure(r)).toBe(true);
+      if (Result.isFailure(r)) expect(r.failure[0]?.code).toBe("InvalidRoot");
+    }
+
+    const base = testConfigInput();
+    const cases: readonly [unknown, readonly (string | number)[]][] = [
+      [{ ...base, extraRoot: 1 }, ["extraRoot"]],
+      [
+        { ...base, defaults: { ...base.defaults, extraDefault: true } },
+        ["defaults", "extraDefault"],
+      ],
+      [
+        { ...base, areas: [{ id: "core", folder: "areas/core", roles: ["hub"] }] },
+        ["areas", 0, "roles"],
+      ],
+      [
+        { ...base, accounts: [{ ...base.accounts[0], extraAcct: 1 }] },
+        ["accounts", 0, "extraAcct"],
+      ],
+      [
+        { ...base, projects: [{ ...base.projects[0], extraProj: 1 }] },
+        ["projects", 0, "extraProj"],
+      ],
+      [
+        {
+          ...base,
+          projects: [
+            { ...base.projects[0], repos: [{ ...base.projects[0]?.repos[0], extraRepo: 1 }] },
+          ],
+        },
+        ["projects", 0, "repos", 0, "extraRepo"],
+      ],
+    ];
+    for (const [bad, expectedPath] of cases) {
+      const res = admitGuildConfig(bad);
+      expect(Result.isFailure(res)).toBe(true);
+      if (Result.isFailure(res)) {
+        expect(res.failure.some((e) => e.code === "UnexpectedField")).toBe(true);
+        expect(res.failure.map((e) => e.path)).toContainEqual(expectedPath);
+      }
+    }
+  });
+
+  it("collects Stage 1 schema errors and Stage 2 semantic errors simultaneously in one pass", () => {
+    const raw = {
+      format: "telar-guild.config/1",
+      seating: {
+        lead: { provider: "provider-a", model: "m1", effort: "high" },
+      },
+      accounts: [
+        { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
+        { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
+      ],
+      areas: [{ id: "core", folder: "areas/core" }],
+      projects: [
+        {
+          id: "broken-prod",
+          area: "missing-area",
+          kinds: ["library"],
+          doneWhen: "done",
+          productionReady: true,
+          repos: [
+            {
+              id: "only-lib",
+              remote: "git@example.invalid:org/lib.git",
+              defaultBranch: "main",
+              idealPath: "docs/ideal.md",
+            },
+          ],
+        },
+      ],
+    };
+    const res = admitGuildConfig(raw);
+    expect(Result.isFailure(res)).toBe(true);
+    if (Result.isSuccess(res)) return;
+    expect(res.failure).toHaveLength(3);
+    expect(res.failure.map((e) => e.path)).toEqual([
+      ["accounts", 0, "cap"],
+      ["projects", 0, "area"],
+      ["projects", 0, "productionReady"],
+    ]);
+    expect(res.failure[1]?.fix).toContain("core");
+    expect(res.failure[2]?.code).toBe("MissingLiveProductionCheck");
+  });
+
+  it("rejects duplicate IDs, missing provider accounts, and unknown account allowedAreas", () => {
+    const base = testConfigInput();
+    const firstProj = base.projects[0];
+    const firstRepo = firstProj?.repos[0];
+    if (firstProj === undefined || firstRepo === undefined) throw new Error("fixture missing");
+    const dupMeasure = {
+      id: measureId("lint-warnings"),
+      producer: "lint",
+      unit: "warnings",
+    } as const;
+    const bad = {
+      ...base,
+      seating: {
+        ...base.seating,
+        reviewer: { provider: "provider-missing", model: "m", effort: "low" },
+      },
+      accounts: [
+        ...base.accounts,
+        {
+          id: "account-primary",
+          provider: "provider-a",
+          secretRef: "env:DUP",
+          cap: 0.5,
+          allowedAreas: ["ghost-area"],
+        },
+      ],
+      areas: [...base.areas, { id: "core", folder: "areas/dup" }],
+      projects: [
+        {
+          ...firstProj,
+          repos: [{ ...firstRepo, measures: [dupMeasure, dupMeasure] }, { ...firstRepo }],
+        },
+      ],
+    };
+    const res = admitGuildConfig(bad);
+    expect(Result.isFailure(res)).toBe(true);
+    if (Result.isSuccess(res)) return;
+    const codes = res.failure.map((e) => e.code);
+    expect(codes).toContain("DuplicateAreaId");
+    expect(codes).toContain("DuplicateAccountId");
+    expect(codes).toContain("UnknownArea");
+    expect(codes).toContain("MissingProviderAccount");
+    expect(codes).toContain("DuplicateRepoId");
+    expect(codes).toContain("DuplicateMeasureId");
+  });
+
+  it("deeply freezes admitted handles and isolates them from raw input mutation (F4)", () => {
+    const raw = testConfigInput();
+    const mutableAreas = [...raw.areas];
+    const admittedRes = admitGuildConfig({ ...raw, areas: mutableAreas });
+    expect(Result.isSuccess(admittedRes)).toBe(true);
+    if (Result.isFailure(admittedRes)) return;
+    mutableAreas.pop();
+    expect(admittedRes.success.data.areas).toHaveLength(2);
+
+    const cfg = testConfig();
+    const repo = getAdmittedRepo(cfg, projectId("demo-app"), repoId("api-service"));
+    expect(repo).toBeDefined();
+    if (repo === undefined) return;
+    expect(Object.isFrozen(cfg)).toBe(true);
+    expect(Object.isFrozen(cfg.data)).toBe(true);
+    expect(Object.isFrozen(repo)).toBe(true);
+    expect(Object.isFrozen(repo.data)).toBe(true);
+    expect(Object.isFrozen(repo.data.measures)).toBe(true);
+
+    // @ts-expect-error F4: admitted repo.data is deeply readonly and cannot be assigned to a writable type
+    const writable: { measures: MeasureDecl[] } = repo.data;
+    expect(writable).toBeDefined();
+    expect(() => {
+      Object.defineProperty(repo.data, "measures", { value: [] });
+    }).toThrow(TypeError);
+  });
+
+  it("proves admitted handles via private registry only and refuses direct construction (F1, C3)", () => {
+    expect("isAdmittedProject" in configApi).toBe(false);
+    const good = testConfig();
+    const goodRepo = getAdmittedRepo(good, projectId("demo-app"), repoId("api-service"));
+    if (goodRepo === undefined) throw new Error("missing repo");
+    const invalidRaw = {
+      ...good.raw,
+      projects: [{ ...good.raw.projects[0], area: areaId("undeclared") }],
+    };
+    const fake = constructSameClass(good, [good.data, good.projects, invalidRaw]);
+    expect(isAdmittedGuildConfig(fake)).toBe(false);
+    expect(isAdmittedGuildConfig(Object.create(good))).toBe(false);
+    expect(() => {
+      Reflect.apply(getAdmittedProject, undefined, [fake, projectId("demo-app")]);
+    }).toThrow(TypeError);
+    expect(isAdmittedRepo(constructSameClass(goodRepo, [goodRepo.data]))).toBe(false);
+  });
+
+  it("isolates public composition results from later admissions (F4) and rejects own defaults: undefined (F5)", () => {
+    const raw = testConfigInput();
+    const [firstProj] = raw.projects;
+    if (firstProj === undefined) throw new Error("missing project");
+    const composed = composeProjectDraft(firstProj);
+    expect(Result.isSuccess(composed)).toBe(true);
+    if (Result.isSuccess(composed)) {
+      expect(() => Object.assign(composed.success.repos[0].recipes.check, { command: "" })).toThrow(
+        TypeError,
+      );
+    }
+    const later = admitGuildConfig(raw);
+    expect(Result.isSuccess(later)).toBe(true);
+    if (Result.isSuccess(later)) {
+      expect(later.success.projects[0]?.repos[0].data.recipes.check).toEqual({
+        _tag: "Command",
+        command: "just check",
+      });
+    }
+
+    const withUndef = { ...raw, defaults: undefined };
+    expect(
+      Result.isFailure(
+        Schema.decodeUnknownResult(GuildConfigInputSchema)(withUndef, {
+          errors: "all",
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
+    const admitRes = admitGuildConfig(withUndef);
+    expect(Result.isFailure(admitRes)).toBe(true);
+    if (Result.isFailure(admitRes)) {
+      expect(admitRes.failure.some((e) => e.stage === "schema" && e.path[0] === "defaults")).toBe(
+        true,
+      );
+    }
+    const { defaults: _omitted, ...withoutDefaults } = raw;
+    expect(Result.isSuccess(admitGuildConfig(withoutDefaults))).toBe(true);
+  });
+});

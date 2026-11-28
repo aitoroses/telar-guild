@@ -1,0 +1,525 @@
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import { composeProjectDraft } from "./kinds.ts";
+import {
+  AccountConfigSchema,
+  AreaConfigSchema,
+  AreaId,
+  GUILD_DEFAULT_SETTINGS,
+  GuildConfigFormatSchema,
+  KindId,
+  MeasureDeclSchema,
+  ProductionCheckSchema,
+  ProjectDraftSchema,
+  ProjectId,
+  RepoCiConfigSchema,
+  RepoId,
+  RepoRecipesSchema,
+  ResolvedSettingsSchema,
+  ScopedSettingsSchema,
+  SeatingConfigSchema,
+  deepFreeze,
+  isLiveProductionCheck,
+  type AccountConfig,
+  type AreaConfig,
+  type ConfigPathSegment,
+  type ConfigValidationError,
+  type GuildConfigData,
+  type GuildConfigInput,
+  type ProjectConfigData,
+  type ProjectDraft,
+  type RepoConfigData,
+  type ResolvedSettings,
+  type ScopedSettings,
+  type SeatingConfig,
+} from "./schema.ts";
+
+class AdmittedRepo {
+  readonly #repoData: RepoConfigData;
+  constructor(data: RepoConfigData) {
+    this.#repoData = deepFreeze(data);
+    Object.freeze(this);
+  }
+  get data(): RepoConfigData {
+    return this.#repoData;
+  }
+}
+
+class AdmittedProject {
+  readonly #projectData: ProjectConfigData;
+  readonly #projectRepos: readonly [AdmittedRepo, ...AdmittedRepo[]];
+  constructor(data: ProjectConfigData, repos: readonly [AdmittedRepo, ...AdmittedRepo[]]) {
+    this.#projectData = deepFreeze(data);
+    const list: readonly [AdmittedRepo, ...AdmittedRepo[]] = [repos[0], ...repos.slice(1)];
+    Object.freeze(list);
+    this.#projectRepos = list;
+    Object.freeze(this);
+  }
+  get data(): ProjectConfigData {
+    return this.#projectData;
+  }
+  get repos(): readonly [AdmittedRepo, ...AdmittedRepo[]] {
+    return this.#projectRepos;
+  }
+}
+
+class AdmittedGuildConfig {
+  readonly #configData: GuildConfigData;
+  readonly #configProjects: readonly AdmittedProject[];
+  readonly #rawInput: GuildConfigInput;
+  constructor(
+    data: GuildConfigData,
+    projects: readonly AdmittedProject[],
+    rawInput: GuildConfigInput,
+  ) {
+    this.#configData = deepFreeze(data);
+    this.#configProjects = Object.freeze([...projects]);
+    this.#rawInput = deepFreeze(rawInput);
+    Object.freeze(this);
+  }
+  get data(): GuildConfigData {
+    return this.#configData;
+  }
+  get projects(): readonly AdmittedProject[] {
+    return this.#configProjects;
+  }
+  get raw(): GuildConfigInput {
+    return this.#rawInput;
+  }
+}
+
+export type { AdmittedGuildConfig, AdmittedProject, AdmittedRepo };
+
+const admittedGuildConfigs = new WeakSet<object>();
+const admittedRepos = new WeakSet<object>();
+
+export const isAdmittedGuildConfig = (v: unknown): v is AdmittedGuildConfig =>
+  typeof v === "object" && v !== null && admittedGuildConfigs.has(v);
+export const isAdmittedRepo = (v: unknown): v is AdmittedRepo =>
+  typeof v === "object" && v !== null && admittedRepos.has(v);
+
+const ROOT_KEYS = new Set(["format", "defaults", "seating", "accounts", "areas", "projects"]);
+const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
+const formatIssue = SchemaIssue.makeFormatterDefault();
+
+const NE = Schema.NonEmptyString;
+const opt = Schema.optionalKey;
+const ProjectConfigDataSchema = Schema.Struct({
+  id: ProjectId,
+  area: AreaId,
+  kinds: Schema.Array(KindId),
+  repos: Schema.NonEmptyArray(
+    Schema.Struct({
+      id: RepoId,
+      remote: NE,
+      defaultBranch: NE,
+      idealPath: NE,
+      recipes: RepoRecipesSchema,
+      ci: RepoCiConfigSchema,
+      productionCheck: ProductionCheckSchema,
+      measures: Schema.Array(MeasureDeclSchema),
+      overrides: opt(ScopedSettingsSchema),
+    }),
+  ),
+  doneWhen: NE,
+  protocols: Schema.NonEmptyArray(NE),
+  productionReady: Schema.Boolean,
+  overrides: opt(ScopedSettingsSchema),
+});
+
+const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
+const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
+const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
+const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
+const decArea = Schema.decodeUnknownResult(AreaConfigSchema);
+const decProject = Schema.decodeUnknownResult(ProjectDraftSchema);
+const decResolvedDefaults = Schema.decodeUnknownResult(ResolvedSettingsSchema);
+const decResolvedProject = Schema.decodeUnknownResult(ProjectConfigDataSchema);
+
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (!Predicate.isObject(value) || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function ownProp(obj: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+function toPathSegment(seg: PropertyKey): ConfigPathSegment {
+  if (typeof seg === "number" && Number.isInteger(seg)) return seg;
+  return String(seg);
+}
+
+function fixForSchemaIssue(code: string, path: readonly ConfigPathSegment[]): string {
+  const leaf = path.at(-1);
+  if (code === "MissingField") return `Add required field "${String(leaf ?? "value")}"`;
+  if (code === "UnexpectedField") return `Remove unsupported field "${String(leaf ?? "value")}"`;
+  if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
+  if (leaf === "secretRef") return "Set secretRef to a non-empty trimmed reference string";
+  if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
+  if (leaf === "format") return 'Set format to "telar-guild.config/1"';
+  return `Provide a valid value for "${path.join(".") || "root"}" matching the configuration schema`;
+}
+
+function schemaErr(
+  path: readonly ConfigPathSegment[],
+  code: string,
+  reason: string,
+  fix: string,
+): ConfigValidationError {
+  return { stage: "schema", path, code, reason, fix };
+}
+
+function flattenIssue(
+  issue: SchemaIssue.Issue,
+  path: readonly ConfigPathSegment[],
+  out: ConfigValidationError[],
+): void {
+  const tag = issue["_tag"];
+  if (tag === "Pointer") {
+    flattenIssue(issue.issue, [...path, ...issue.path.map(toPathSegment)], out);
+    return;
+  }
+  if (tag === "Composite") {
+    for (const child of issue.issues) flattenIssue(child, path, out);
+    return;
+  }
+  if (tag === "AnyOf") {
+    const deeper = issue.issues.find((c) => c["_tag"] === "Pointer" || c["_tag"] === "Composite");
+    if (deeper !== undefined) {
+      flattenIssue(deeper, path, out);
+      return;
+    }
+  }
+  const code =
+    tag === "MissingKey"
+      ? "MissingField"
+      : tag === "UnexpectedKey"
+        ? "UnexpectedField"
+        : tag === "InvalidType"
+          ? "InvalidType"
+          : "InvalidValue";
+  out.push(schemaErr(path, code, formatIssue(issue), fixForSchemaIssue(code, path)));
+}
+
+function decodeSection<T>(
+  decoder: (input: unknown, opts?: typeof DECODE_OPTS) => Result.Result<T, Schema.SchemaError>,
+  input: unknown,
+  path: readonly ConfigPathSegment[],
+  errors: ConfigValidationError[],
+): T | undefined {
+  const res = decoder(input, DECODE_OPTS);
+  if (Result.isSuccess(res)) return res.success;
+  flattenIssue(res.failure.issue, path, errors);
+  return undefined;
+}
+
+function mergeDefaults(overrides: ScopedSettings | undefined): ResolvedSettings {
+  return overrides === undefined
+    ? GUILD_DEFAULT_SETTINGS
+    : { ...GUILD_DEFAULT_SETTINGS, ...overrides };
+}
+
+function semErr(
+  path: readonly ConfigPathSegment[],
+  code: string,
+  reason: string,
+  fix: string,
+): ConfigValidationError {
+  return { stage: "semantic", path, code, reason, fix };
+}
+
+function decodeArrayItems<T>(
+  root: Readonly<Record<string, unknown>>,
+  key: string,
+  decoder: (input: unknown, opts?: typeof DECODE_OPTS) => Result.Result<T, Schema.SchemaError>,
+  errors: ConfigValidationError[],
+): readonly (readonly [number, T])[] {
+  if (!Object.hasOwn(root, key) || root[key] === undefined) {
+    errors.push(
+      schemaErr(
+        [key],
+        "MissingField",
+        `Missing required top-level array "${key}"`,
+        `Add "${key}: []" to the configuration`,
+      ),
+    );
+    return [];
+  }
+  const raw = root[key];
+  if (!Array.isArray(raw)) {
+    errors.push(
+      schemaErr(
+        [key],
+        "InvalidType",
+        `Expected "${key}" to be an array`,
+        `Set "${key}" to an array of ${key} entries`,
+      ),
+    );
+    return [];
+  }
+  const decoded: [number, T][] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = decodeSection(decoder, raw[i], [key, i], errors);
+    if (item !== undefined) decoded.push([i, item]);
+  }
+  return decoded;
+}
+
+export function admitGuildConfig(
+  raw: unknown,
+): Result.Result<AdmittedGuildConfig, readonly ConfigValidationError[]> {
+  if (!isPlainRecord(raw)) {
+    return Result.fail([
+      {
+        stage: "schema",
+        path: [],
+        code: "InvalidRoot",
+        reason: "Configuration root must be a plain JSON object",
+        fix: 'Pass an object with { format: "telar-guild.config/1", seating, accounts, areas, projects }',
+      },
+    ]);
+  }
+
+  const errors: ConfigValidationError[] = [];
+  for (const key of Object.keys(raw)) {
+    if (!ROOT_KEYS.has(key)) {
+      errors.push({
+        stage: "schema",
+        path: [key],
+        code: "UnexpectedField",
+        reason: `Unknown top-level configuration field "${key}"`,
+        fix: `Remove "${key}"; allowed top-level fields are format, defaults, seating, accounts, areas, projects`,
+      });
+    }
+  }
+
+  const format = decodeSection(decFormat, ownProp(raw, "format"), ["format"], errors);
+  const defaultsOverrides = Object.hasOwn(raw, "defaults")
+    ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
+    : undefined;
+  let seating: SeatingConfig | undefined;
+  if (!Object.hasOwn(raw, "seating")) {
+    errors.push({
+      stage: "schema",
+      path: ["seating"],
+      code: "MissingField",
+      reason: 'Missing required top-level object "seating"',
+      fix: "Add seating mapping each role to { provider, model, effort }",
+    });
+  } else {
+    seating = decodeSection(decSeating, raw["seating"], ["seating"], errors);
+  }
+
+  const accounts = decodeArrayItems<AccountConfig>(raw, "accounts", decAccount, errors);
+  const areas = decodeArrayItems<AreaConfig>(raw, "areas", decArea, errors);
+  const projectDrafts = decodeArrayItems<ProjectDraft>(raw, "projects", decProject, errors);
+
+  const composedProjects: [number, ProjectConfigData][] = [];
+  for (const [idx, draft] of projectDrafts) {
+    const composed = composeProjectDraft(draft, { pathPrefix: ["projects", idx] });
+    if (Result.isSuccess(composed)) composedProjects.push([idx, composed.success]);
+    else errors.push(...composed.failure);
+  }
+
+  const addSem = (
+    path: readonly ConfigPathSegment[],
+    code: string,
+    reason: string,
+    fix: string,
+  ): void => {
+    errors.push(semErr(path, code, reason, fix));
+  };
+  const trackDup = (
+    seen: Set<string>,
+    id: string,
+    path: readonly ConfigPathSegment[],
+    code: string,
+    reason: string,
+    fix: string,
+  ): void => {
+    if (seen.has(id)) addSem(path, code, reason, fix);
+    seen.add(id);
+  };
+
+  const seenAreas = new Set<string>();
+  for (const [idx, area] of areas) {
+    trackDup(
+      seenAreas,
+      area.id,
+      ["areas", idx, "id"],
+      "DuplicateAreaId",
+      `Duplicate area id "${area.id}"`,
+      `Rename area at areas[${idx}] to a unique AreaId`,
+    );
+  }
+  const declaredAreasList = [...seenAreas].toSorted().join(", ") || "(none declared)";
+
+  const seenAccounts = new Set<string>();
+  const accountProviders = new Set<string>();
+  for (const [idx, acct] of accounts) {
+    trackDup(
+      seenAccounts,
+      acct.id,
+      ["accounts", idx, "id"],
+      "DuplicateAccountId",
+      `Duplicate account id "${acct.id}"`,
+      `Rename account at accounts[${idx}] to a unique AccountId`,
+    );
+    accountProviders.add(acct.provider);
+    acct.allowedAreas?.forEach((aId, aIdx) => {
+      if (!seenAreas.has(aId)) {
+        addSem(
+          ["accounts", idx, "allowedAreas", aIdx],
+          "UnknownArea",
+          `Account "${acct.id}" references undeclared area "${aId}"`,
+          `Use one of the declared areas: ${declaredAreasList}`,
+        );
+      }
+    });
+  }
+
+  const providerList = [...accountProviders].toSorted().join(", ") || "(none configured)";
+  if (seating !== undefined) {
+    for (const [role, entry] of Object.entries(seating)) {
+      if (!accountProviders.has(entry.provider)) {
+        addSem(
+          ["seating", role, "provider"],
+          "MissingProviderAccount",
+          `Role "${role}" uses provider "${entry.provider}" which has no configured account`,
+          `Add an account for "${entry.provider}" or use a configured provider: ${providerList}`,
+        );
+      }
+      if (entry.fallback !== undefined && !accountProviders.has(entry.fallback.provider)) {
+        addSem(
+          ["seating", role, "fallback", "provider"],
+          "MissingProviderAccount",
+          `Role "${role}" fallback uses provider "${entry.fallback.provider}" which has no configured account`,
+          `Add an account for "${entry.fallback.provider}" or use a configured provider: ${providerList}`,
+        );
+      }
+    }
+  }
+
+  const seenProjects = new Set<string>();
+  for (const [idx, proj] of composedProjects) {
+    trackDup(
+      seenProjects,
+      proj.id,
+      ["projects", idx, "id"],
+      "DuplicateProjectId",
+      `Duplicate project id "${proj.id}"`,
+      `Rename project at projects[${idx}] to a unique ProjectId`,
+    );
+    if (!seenAreas.has(proj.area)) {
+      addSem(
+        ["projects", idx, "area"],
+        "UnknownArea",
+        `Project "${proj.id}" references undeclared area "${proj.area}"`,
+        `Use one of the declared areas: ${declaredAreasList}`,
+      );
+    }
+    if (proj.productionReady && !proj.repos.some((r) => isLiveProductionCheck(r.productionCheck))) {
+      addSem(
+        ["projects", idx, "productionReady"],
+        "MissingLiveProductionCheck",
+        `Project "${proj.id}" is marked productionReady but every repo is NotProductionReady`,
+        "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
+      );
+    }
+    const seenRepos = new Set<string>();
+    proj.repos.forEach((repo, rIdx) => {
+      trackDup(
+        seenRepos,
+        repo.id,
+        ["projects", idx, "repos", rIdx, "id"],
+        "DuplicateRepoId",
+        `Duplicate repo id "${repo.id}" in project "${proj.id}"`,
+        `Rename repo at projects[${idx}].repos[${rIdx}] to a unique RepoId`,
+      );
+      const seenMeasures = new Set<string>();
+      repo.measures.forEach((m, mIdx) => {
+        trackDup(
+          seenMeasures,
+          m.id,
+          ["projects", idx, "repos", rIdx, "measures", mIdx, "id"],
+          "DuplicateMeasureId",
+          `Duplicate measure id "${m.id}" in repo "${repo.id}"`,
+          `Remove or rename the duplicate measure "${m.id}"`,
+        );
+      });
+    });
+  }
+
+  if (errors.length > 0 || format === undefined || seating === undefined) {
+    return Result.fail(errors);
+  }
+
+  const resolvedDefaults = decodeSection(
+    decResolvedDefaults,
+    mergeDefaults(defaultsOverrides),
+    ["defaults"],
+    errors,
+  );
+  const checkedProjects: ProjectConfigData[] = [];
+  for (const [idx, proj] of composedProjects) {
+    const checked = decodeSection(decResolvedProject, proj, ["projects", idx], errors);
+    if (checked !== undefined) checkedProjects.push(checked);
+  }
+  if (errors.length > 0 || resolvedDefaults === undefined) {
+    return Result.fail(errors);
+  }
+  const resolvedData: GuildConfigData = {
+    format,
+    defaults: resolvedDefaults,
+    seating,
+    accounts: accounts.map(([, a]) => a),
+    areas: areas.map(([, a]) => a),
+    projects: checkedProjects,
+  };
+  const admittedProjects = resolvedData.projects.map((p) => {
+    const repos = p.repos.map((r) => {
+      const handle = new AdmittedRepo(r);
+      admittedRepos.add(handle);
+      return handle;
+    });
+    const [firstRepo, ...restRepos] = repos;
+    if (firstRepo === undefined) {
+      throw new Error(`Invariant violation: project ${p.id} has no repos`);
+    }
+    return new AdmittedProject(p, [firstRepo, ...restRepos]);
+  });
+  const rawInput: GuildConfigInput = {
+    format,
+    ...(defaultsOverrides !== undefined ? { defaults: defaultsOverrides } : {}),
+    seating,
+    accounts: accounts.map(([, a]) => a),
+    areas: areas.map(([, a]) => a),
+    projects: projectDrafts.map(([, d]) => d),
+  };
+  const admitted = new AdmittedGuildConfig(resolvedData, admittedProjects, rawInput);
+  admittedGuildConfigs.add(admitted);
+  return Result.succeed(admitted);
+}
+
+export function getAdmittedProject(
+  config: AdmittedGuildConfig,
+  id: ProjectId,
+): AdmittedProject | undefined {
+  if (!isAdmittedGuildConfig(config)) {
+    throw new TypeError("Expected an AdmittedGuildConfig produced by admitGuildConfig");
+  }
+  return config.projects.find((p) => p.data.id === id);
+}
+
+export function getAdmittedRepo(
+  config: AdmittedGuildConfig,
+  pId: ProjectId,
+  rId: RepoId,
+): AdmittedRepo | undefined {
+  const project = getAdmittedProject(config, pId);
+  return project?.repos.find((r) => r.data.id === rId);
+}

@@ -124,7 +124,8 @@ jobs:
       - if: steps.telar-cache.outputs.cache-hit == 'true'
         name: Date telar sources at their commit so the exact-pin build stays fresh
         shell: bash
-        run: git -C .telar/src ls-files -z | xargs -0 touch -d "@$(git -C .telar/src log -1 --format=%ct)"
+        working-directory: .telar/src
+        run: git ls-files -z | xargs -0 touch -h -d "@$(git log -1 --format=%ct)"
       - if: steps.affected.outputs.code == 'true'
         name: Build pinned telar binary
         run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; resolvePinnedTelarBin();'

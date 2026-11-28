@@ -1,16 +1,28 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { isAdmittedGuildConfig } from "../../config/index.ts";
+import { isAdmittedGuildConfig, type AdmittedGuildConfig } from "../../config/index.ts";
 import {
   SchemaValidationError,
+  guildInstallation,
   isIsoUtcTimestamp,
   validateAgainstPublishedSchema,
+  type CompiledSpec,
   type ResolveTelarOptions,
   type SchemaValidationIssue,
   type TelarSpecV1,
 } from "../../protocols/index.ts";
 import { NonNegativeInt, StoryId } from "./types.ts";
 import type * as T from "./types.ts";
+
+const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
+
+function compiledSpecForConfig(config: AdmittedGuildConfig): CompiledSpec {
+  const cached = compiledGuildSpecs.get(config);
+  if (cached !== undefined) return cached;
+  const compiled = guildInstallation(config);
+  compiledGuildSpecs.set(config, compiled);
+  return compiled;
+}
 
 const decNonNeg = Schema.decodeUnknownSync(NonNegativeInt);
 const decStories = Schema.decodeUnknownSync(Schema.NonEmptyArray(StoryId));
@@ -414,7 +426,9 @@ export function storyScenario(init: {
   readonly stories: readonly [T.StoryId, ...T.StoryId[]];
   readonly origin: T.ScenarioConfigOrigin;
 }): T.StoryScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
-  if (!isAdmittedGuildConfig(init.origin.config)) {
+  const origin = init.origin;
+  const config = origin.config;
+  if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("storyScenario requires an AdmittedGuildConfig (ADR 0033)");
   }
   const base = {
@@ -424,8 +438,13 @@ export function storyScenario(init: {
     aliases: new Set<string>(),
     steps: [],
   };
-  if (init.origin.kind === "plugin-config") {
-    return createStoryBuilder({ ...base, config: init.origin.config.raw, spec: init.origin.spec });
+  if (origin.kind === "plugin-config") {
+    return createStoryBuilder({ ...base, config: config.raw, spec: origin.spec });
   }
-  return createStoryBuilder({ ...base, spec: init.origin.spec });
+  if ("spec" in origin && origin.spec !== undefined) {
+    throw new TypeError(
+      "compiled-from-config origin derives its spec from config and forbids a separate spec",
+    );
+  }
+  return createStoryBuilder({ ...base, spec: compiledSpecForConfig(config).spec });
 }

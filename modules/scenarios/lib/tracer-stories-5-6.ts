@@ -1,10 +1,10 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
-import { TRACER_SPEC_REL, type NamedScenarioFile } from "./tracer-pack.ts";
+import { type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
 export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
-  const origin = { kind: "compiled-from-config" as const, config: cfg, spec: TRACER_SPEC_REL };
+  const origin = { kind: "compiled-from-config" as const, config: cfg };
 
   const story5 = storyScenario({
     id: scenarioId("guild/story-5-refuse-close-with-open-outcome"),

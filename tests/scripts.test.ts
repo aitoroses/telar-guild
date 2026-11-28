@@ -38,21 +38,22 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
     id: scenarioId(id),
     title: `live passing proof ${id}`,
     stories,
-    origin: { kind: "compiled-from-config", config: testConfig(), spec: checkGateReleaseSpec() },
+    origin: { kind: "compiled-from-config", config: testConfig() },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
-      "$r1",
-      { protocol: "release", data: { version: "1.0.0" } },
-      { states: { $r1: "boarded" } },
-    )
-    .worldEvent(
-      { kind: "check", check: "release.ci-green", args: { version: "1.0.0" }, ok: true },
-      { states: { $r1: "verified" } },
-    )
-    .worldEvent(
-      { kind: "check", check: "release.health-ok", args: { version: "1.0.0" }, ok: true },
-      { states: { $r1: "released" }, phases: { $r1: "closed" } },
+      "$c1",
+      {
+        protocol: "conversation",
+        data: {
+          kind: "subject",
+          title: `Check ${id}`,
+          doneWhen: "Done",
+          area: "core",
+          notes: [],
+        },
+      },
+      { states: { $c1: "talking" }, phases: { $c1: "open" } },
     )
     .build();
 }
@@ -195,10 +196,9 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         origin: {
           kind: "compiled-from-config",
           config: testConfig(),
-          spec: checkGateReleaseSpec(),
         },
       })
-        .open("$r1", { protocol: "release", data: { version: 123 } }, { result: { ok: true } })
+        .open("$c1", { protocol: "conversation", data: { title: 123 } }, { result: { ok: true } })
         .build();
       writeFileSync(partBPath, JSON.stringify(failingScenario));
       const liveFail = runNode([

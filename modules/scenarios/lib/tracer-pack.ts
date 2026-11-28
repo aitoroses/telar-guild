@@ -8,41 +8,16 @@ import {
   type AdmittedGuildConfig,
   type ProjectDraft,
 } from "../../config/index.ts";
-import type { StdBrief } from "../../messages/index.ts";
 import { guildInstallation, type CompiledSpec } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
+import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { buildTracerStories5And6 } from "./tracer-stories-5-6.ts";
 import { buildTracerStory7 } from "./tracer-story-7.ts";
-import { scenarioId, storyId, type ScenarioV1 } from "./types.ts";
+import { scenarioId, storyId } from "./types.ts";
 
-export const TRACER_SPEC_REL = "./guild.spec.jcs" as const;
-
-export const TRACER_VALID_BRIEF: StdBrief = Object.freeze<StdBrief>({
-  headline: "Drop legacy v1 endpoint before launch",
-  context: "Two integration suites still target v1 while v2 is green across all repos.",
-  ask: "Approve dropping v1 now or keep a 30-day shim?",
-  options: [
-    { id: "drop-v1", label: "Drop v1 now", consequence: "Removes shim maintenance immediately." },
-    { id: "keep-shim", label: "Keep 30-day shim", consequence: "Delays cleanup by one cycle." },
-  ],
-  recommendation: { optionId: "drop-v1", reason: "Zero live traffic on v1 for 14 days." },
-  evidence: [{ kind: "pr", id: "42", title: "Migrate integration tests to v2" }],
-  urgency: "normal",
-});
-
-export const TRACER_SPEND_BRIEF: StdBrief = Object.freeze<StdBrief>({
-  headline: "Approve Q4 infrastructure spend",
-  context: "Staging cluster hits memory ceiling under load tests.",
-  ask: "Authorize $500 monthly increase?",
-  options: [
-    { id: "approve", label: "Approve increase", consequence: "Adds $500/mo to infra budget." },
-  ],
-  recommendation: { optionId: "approve", reason: "Unblocks release verification." },
-  evidence: [],
-  urgency: "blocking",
-});
+export type { NamedScenarioFile };
 
 function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
   return {
@@ -88,14 +63,9 @@ export function tracerCompiledSpec(): CompiledSpec {
   return guildInstallation(tracerConfig());
 }
 
-export interface NamedScenarioFile {
-  readonly fileName: string;
-  readonly scenario: ScenarioV1;
-}
-
 export function buildTracerScenarios(): readonly NamedScenarioFile[] {
   const cfg = tracerConfig();
-  const origin = { kind: "compiled-from-config" as const, config: cfg, spec: TRACER_SPEC_REL };
+  const origin = { kind: "compiled-from-config" as const, config: cfg };
 
   const story1 = storyScenario({
     id: scenarioId("guild/story-1-conversation-context"),
@@ -319,6 +289,6 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     ...buildTracerStories3And4(cfg),
     ...buildTracerStories5And6(cfg),
     buildTracerStory7(cfg),
-    ...buildTracerEdgeProofs(),
+    ...buildTracerEdgeProofs(guildInstallation(cfg).spec),
   ];
 }

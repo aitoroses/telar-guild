@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areaId, providerId, testConfig, testConfigInput } from "../../config/index.ts";
+import * as protocolsSurface from "../index.ts";
 import {
   CONVERSATION_FIELD_TABLE,
   GUILD_CLASSES,
@@ -74,6 +75,14 @@ describe("guildInstallation, roles, classes, and field tables", () => {
           expect(Object.hasOwn(compiled.engineManagedFields, k)).toBe(spec.owner === "engine");
         }
       }
+    }
+    for (const shadow of [
+      "ConversationOpenDataSchema",
+      "ConversationDataSchema",
+      "OutcomeOpenDataSchema",
+      "OutcomeDataSchema",
+    ]) {
+      expect(shadow in protocolsSurface, `${shadow} must not duplicate field tables`).toBe(false);
     }
   });
 

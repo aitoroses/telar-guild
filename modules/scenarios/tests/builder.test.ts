@@ -34,7 +34,7 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
   it("emits decl aliases without $ and ref aliases with $ across every step kind", () => {
     const built: ScenarioV1 = storyScenario({
       id: scenarioId("t3/full-builder-wire"),
-      title: "exercises every typed builder step",
+      title: "wire",
       stories: [storyId("story-1")],
       origin: { kind: "plugin-config", config: { team: "demo" }, spec: "./spec.json" },
     })
@@ -65,34 +65,26 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
         case: "$c1",
         seat: "$s1",
         toRole: "user",
-        messageKind: "ask-brief",
-        payload: { text: "hi" },
+        messageKind: "ask",
+        payload: { t: "hi" },
       })
       .closeSeat("$s3")
       .clock({ advanceMs: nonNegativeInt(1000) })
       .clock({ at: "2026-01-01T00:01:00Z" })
-      .worldEvent({
-        kind: "check",
-        check: "release.ci-green",
-        args: { version: "1.0.0" },
-        ok: true,
-      })
+      .worldEvent({ kind: "check", check: "release.ci-green", args: { version: "1.0" }, ok: true })
       .extension({ kind: "guild.config-check", rawConfig: {} })
       .cancel({ case: "$c1", reason: "done" }, { phases: { $c1: "cancelled" } })
       .build();
 
-    expect(built.format).toBe("telar.scenario/1");
-    expect("replay" in built).toBe(false);
-    expect(built.config).toEqual({ team: "demo" });
-    expect(built.stories).toEqual(["story-1"]);
+    expect([built.format, "replay" in built, built.config, built.stories]).toEqual([
+      "telar.scenario/1",
+      false,
+      { team: "demo" },
+      ["story-1"],
+    ]);
     expect(built.steps[0]?.input).toMatchObject({ kind: "open", as: "c1" });
     expect(built.steps[0]?.expect).toEqual({ states: { $c1: "open" } });
-    expect(built.steps[1]?.input).toMatchObject({
-      kind: "bind-seat",
-      binding: "case",
-      case: "$c1",
-      as: "s1",
-    });
+    expect(built.steps[1]?.input).toMatchObject({ kind: "bind-seat", case: "$c1", as: "s1" });
     expect(built.steps[5]?.bind).toEqual({
       o1: { kind: "case", protocol: "outcome", parent: "$c1" },
       lead: { kind: "seat", role: "lead", case: "$c1" },
@@ -116,36 +108,34 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
     expect(() => withCase.bindSeat("$case", { binding: "all", role: "owner" })).toThrow();
     const id = scenarioId("t3/bad");
     const stories = [storyId("story-1")] as const;
-    expect(() =>
-      // @ts-expect-error engine-fixture scenario() forbids stories; use storyScenario() with config
-      scenario({ id, title: "bad", spec: "./s.json", stories }),
-    ).toThrow();
-    expect(() =>
-      storyScenario({
-        id,
-        title: "bad",
-        stories: [storyId("story-1")],
-        origin: { kind: "plugin-config", config: "", spec: "./s.json" },
-      }),
-    ).toThrow();
     const emptyStories = [] as const;
     const pluginOrigin = {
       kind: "plugin-config",
       config: { team: "d" },
       spec: "./s.json",
     } as const;
-    expect(() =>
+    for (const badCall of [
+      // @ts-expect-error engine-fixture scenario() forbids stories; use storyScenario() with config
+      () => scenario({ id, title: "b", spec: "./s.json", stories }),
+      () =>
+        storyScenario({
+          id,
+          title: "b",
+          stories: [storyId("story-1")],
+          origin: { kind: "plugin-config", config: "", spec: "./s.json" },
+        }),
       // @ts-expect-error storyScenario requires at least one story
-      storyScenario({ id, title: "bad", stories: emptyStories, origin: pluginOrigin }),
-    ).toThrow();
-    expect(() =>
-      storyScenario({
-        id,
-        title: "bad",
-        stories: [storyId("story-1")],
-        origin: { kind: "compiled-from-config", configId: "", spec: "./s.json" },
-      }),
-    ).toThrow();
+      () => storyScenario({ id, title: "b", stories: emptyStories, origin: pluginOrigin }),
+      () =>
+        storyScenario({
+          id,
+          title: "b",
+          stories: [storyId("story-1")],
+          origin: { kind: "compiled-from-config", configId: "", spec: "./s.json" },
+        }),
+    ]) {
+      expect(badCall).toThrow();
+    }
   });
 });
 

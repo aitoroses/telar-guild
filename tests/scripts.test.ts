@@ -56,27 +56,32 @@ function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[
 }
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("runs repo scenarios, rejects fabricated --report gate input, and gates Milestone A from live runs only", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-"));
+  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 4/64 coverage", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-repo-"));
     try {
       const reportPath = path.join(dir, "run-report.json");
       const runRes = runNode(["scripts/run-scenarios.ts", "--report", reportPath]);
       expect(runRes.exitCode, runRes.stderr).toBe(0);
       const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-      expect(report.runs.length).toBeGreaterThanOrEqual(1);
+      expect(report.runs.length).toBeGreaterThanOrEqual(7);
       expect(report.runs.every((r) => r.status === "passed")).toBe(true);
-
-      const summary = runNode(["scripts/check-stories.ts"]);
-      expect(summary.exitCode, summary.stderr).toBe(0);
-      expect(summary.stdout).toContain("Story coverage: 0/64");
-      expect(summary.stdout).toContain("Uncovered stories (64):");
+      expect(runRes.stdout).toContain("Story coverage: 4/64");
+      expect(runRes.stdout).toContain("Uncovered stories (60):");
 
       const gatedFail = runNode(["scripts/check-stories.ts", "--require-milestone", "A"]);
       expect(gatedFail.exitCode).toBe(1);
       expect(gatedFail.stderr).toContain("story-1");
-      expect(gatedFail.stderr).toContain("story-51");
+      expect(gatedFail.stderr).toContain("story-7");
+      expect(gatedFail.stderr).not.toContain("story-48");
+      expect(gatedFail.stderr).not.toContain("story-51");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-      // F2: fabricated report file must never satisfy check-stories.ts
+  it("rejects fabricated --report gate input and gates Milestone A from live runs only (F2)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-gate-"));
+    try {
       const fabricatedPath = path.join(dir, "fabricated.json");
       writeFileSync(
         fabricatedPath,
@@ -113,7 +118,6 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       ]);
       expect(rejectedFake.exitCode).not.toBe(0);
 
-      // F2 positive: real passing fixtures executed by pinned telar satisfy Milestone A (11/64)
       const liveDir = path.join(dir, "live-scenarios");
       const coreDir = path.join(liveDir, "core");
       mkdirSync(coreDir, { recursive: true });
@@ -148,7 +152,6 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(livePass.exitCode, livePass.stderr).toBe(0);
       expect(livePass.stdout).toContain("Story coverage: 11/64");
 
-      // F2 negative: a real failing run excludes story-51 from coverage credit and fails the gate
       const failingScenario = storyScenario({
         id: scenarioId("live/part-b-fail"),
         title: "failing proof",
@@ -173,8 +176,14 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(liveFail.stdout).toContain("Story coverage: 10/64");
       expect(liveFail.stderr).toContain("story-51");
       expect(liveFail.stderr).toContain("live/part-b-fail");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-      // F8 negative: a config-partition scenario claiming stories without config is rejected
+  it("rejects config-partition story scenarios that omit a configuration (ADR 0033)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-cfg-"));
+    try {
       const noCfgDir = path.join(dir, "no-cfg-scenarios");
       mkdirSync(path.join(noCfgDir, "core"), { recursive: true });
       mkdirSync(path.join(noCfgDir, "config"), { recursive: true });

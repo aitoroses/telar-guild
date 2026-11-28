@@ -284,6 +284,28 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     escalationQuestion: B.answerArg("question"),
     notes: B.literalArg([]),
   });
+  const splitPart = (name: string, from: string): StepDecl =>
+    stp(
+      name,
+      from,
+      "parts-open",
+      [leadNeed("SplitPart")],
+      [
+        openChild(
+          options.name,
+          "lead",
+          {
+            project: B.fieldArg("project"),
+            title: B.answerArg("title"),
+            doneWhen: B.answerArg("doneWhen"),
+            subtraction: B.fieldArg("subtraction"),
+            governingDecisions: B.fieldArg("governingDecisions"),
+          },
+          "project",
+        ),
+      ],
+      B.boundRef(B.boundName("max-split-parts")),
+    );
   const designSteps: readonly StepDecl[] = options.design
     ? [
         stp("start", "ordered", "designing"),
@@ -473,7 +495,9 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       "closing",
       "closed",
       [
-        leadNeed("CloseDespiteRegression"),
+        B.answerNeed([lead, guildRoleName("user"), guildRoleName("chief-of-staff")], leadShape, [
+          "CloseDespiteRegression",
+        ]),
         B.authFromFieldNeed("regressionClass", [
           guildClassName("accept-regression"),
           guildClassName("decide-as-user"),
@@ -483,29 +507,11 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       [setAns("regressionMeasure", "measure"), setAns("regressionReason", "reason")],
     ),
     escalateFrom("closing"),
-    stp(
-      "split-part",
-      "splitting",
-      "splitting",
-      [leadNeed("SplitPart")],
-      [
-        openChild(
-          options.name,
-          "lead",
-          {
-            project: B.fieldArg("project"),
-            title: B.answerArg("title"),
-            doneWhen: B.answerArg("doneWhen"),
-            subtraction: B.fieldArg("subtraction"),
-            governingDecisions: B.fieldArg("governingDecisions"),
-          },
-          "project",
-        ),
-      ],
-      B.boundRef(B.boundName("max-split-parts")),
-    ),
-    stp("split-done", "splitting", "waiting-parts", [leadNeed("SplitDone")]),
+    splitPart("split-first-part", "splitting"),
+    splitPart("split-part", "parts-open"),
+    stp("split-done", "parts-open", "waiting-parts", [leadNeed("SplitDone")]),
     escalateFrom("splitting"),
+    escalateFrom("parts-open"),
     stp(
       "parts-done",
       "waiting-parts",
@@ -521,11 +527,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       "parts-abandoned",
       "waiting-parts",
       "abandoned",
-      [
-        leadNeed("AbandonParts"),
-        B.childrenEndedNeed({ protocol: selfProto, allowEmpty: false }),
-        B.childrenEndedNeed({ allowEmpty: true }),
-      ],
+      [leadNeed("AbandonParts"), B.childrenEndedNeed({ allowEmpty: true })],
       [setAns("abandonedReason", "reason")],
     ),
     escalateFrom("waiting-parts"),
@@ -556,6 +558,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     "escalated",
     "escalation-closed",
     "splitting",
+    "parts-open",
     "waiting-parts",
     "abandoned",
   ];

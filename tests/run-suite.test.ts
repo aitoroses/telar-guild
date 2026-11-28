@@ -90,11 +90,21 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       c.at(-1)?.endsWith("05-invalid-multi-error.scenario.json"),
     );
     expect(invalidCfgRun?.includes("--config")).toBe(false);
-    expect(res.coverage.summary).toContain("Story coverage: 24/64");
+    expect(res.coverage.summary).toContain("Story coverage: 30/64");
     expect(res.coverage.covered).not.toContain(storyId("story-35"));
-    expect(res.coverage.covered).toContain(storyId("story-13"));
-    expect(res.coverage.covered).toContain(storyId("story-16"));
-    expect(res.coverage.covered).toContain(storyId("story-22"));
+    for (const s of [
+      "story-12",
+      "story-13",
+      "story-14",
+      "story-15",
+      "story-16",
+      "story-17",
+      "story-18",
+      "story-19",
+      "story-22",
+    ]) {
+      expect(res.coverage.covered).toContain(storyId(s));
+    }
     expect(res.coverage.covered).toContain(storyId("story-8"));
     expect(res.coverage.covered).toContain(storyId("story-9"));
     expect(res.coverage.covered).toContain(storyId("story-39"));

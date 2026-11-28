@@ -4,6 +4,7 @@ import { buildJudgmentConfigScenarios } from "./judgments-config-pack.ts";
 import { buildJudgmentOverrideScenarios } from "./judgments-override-pack.ts";
 import { buildJudgmentScenarios } from "./judgments-pack.ts";
 import { buildMessagesScenarios } from "./messages-pack.ts";
+import { buildOutcomeCloseScenarios } from "./outcome-close-pack.ts";
 import { buildOutcomeScenarios } from "./outcome-pack.ts";
 import type { Partition } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -54,6 +55,12 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     file: "outcome-pack.ts",
     partition: "core",
     build: buildOutcomeScenarios,
+  },
+  {
+    name: "outcome-close",
+    file: "outcome-close-pack.ts",
+    partition: "core",
+    build: buildOutcomeCloseScenarios,
   },
 ]);
 

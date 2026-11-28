@@ -24,7 +24,13 @@ import {
   judgmentProtocol,
   type JudgmentProtocol,
 } from "./judgment.ts";
-import { compileFullOutcomeSchemas, fullOutcomeProtocol } from "./outcome-next.ts";
+import {
+  OUTCOME_WORLD_CHECKS,
+  OUTCOME_WORLD_SCHEMAS,
+  SEEN_QUESTION,
+  compileFullOutcomeSchemas,
+  fullOutcomeProtocol,
+} from "./outcome-next.ts";
 import { compileOutcomeFields, outcomeProtocol } from "./outcome.ts";
 import { compileReadingSchemas, proofProtocol, readingProtocol } from "./reading.ts";
 import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
@@ -252,8 +258,14 @@ export function nextInstallation(
   const spec = installJudgments(
     {
       ...base,
-      schemas: { ...base.schemas, ...COMPARE_SCHEMAS, ...reading.schemas, ...outcomeNext.schemas },
-      checks: { ...base.checks, ...COMPARE_CHECKS },
+      schemas: {
+        ...base.schemas,
+        ...COMPARE_SCHEMAS,
+        ...OUTCOME_WORLD_SCHEMAS,
+        ...reading.schemas,
+        ...outcomeNext.schemas,
+      },
+      checks: { ...base.checks, ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
       protocols: {
         ...base.protocols,
         "outcome-next": fullOutcomeProtocol({
@@ -271,6 +283,7 @@ export function nextInstallation(
     [
       judgmentProtocol(DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
       judgmentProtocol(RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
+      judgmentProtocol(SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
     ],
   );
   return compileSpec(spec);

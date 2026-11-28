@@ -61,6 +61,22 @@ export const PROOF_REF: Readonly<{ kind: string; id: string; title: string }> = 
   title: "Order acceptance proof",
 });
 
+export const FINDING: Readonly<{
+  title: string;
+  detail: string;
+  evidence: readonly [];
+}> = Object.freeze({
+  title: "Edge case missing in handler",
+  detail: "Empty input path throws instead of returning a typed error",
+  evidence: [] as const,
+});
+
+export const SEEN_EVIDENCE: Readonly<{ kind: string; id: string; title: string }> = Object.freeze({
+  kind: "case",
+  id: "seen-obs-1",
+  title: "Production health check transcript",
+});
+
 export interface DesignFixture {
   readonly summary: string;
   readonly removes: string;
@@ -128,17 +144,47 @@ export interface DriveOutcomeOptions {
   readonly designReview?: boolean;
 }
 
-const bindChild = <P extends string>(protocol: P, forRole?: string) =>
-  ({ kind: "case", protocol, parent: "$o1", ...(forRole ? { forRole } : {}), index: -1 }) as const;
+export type ChildBind<Par extends string, P extends string> = {
+  readonly kind: "case";
+  readonly protocol: P;
+  readonly parent: Par;
+  readonly forRole?: string;
+  readonly index: -1;
+};
 
-const READING_BIND = {
+export const bindChildOn = <Par extends string, P extends string>(
+  parent: Par,
+  protocol: P,
+  forRole?: string,
+): ChildBind<Par, P> => ({
+  kind: "case",
+  protocol,
+  parent,
+  ...(forRole ? { forRole } : {}),
+  index: -1,
+});
+
+export const bindChild = <P extends string>(protocol: P, forRole?: string): ChildBind<"$o1", P> =>
+  bindChildOn("$o1", protocol, forRole);
+
+export const READING_BIND: {
+  readonly $r_arch: ChildBind<"$o1", "reading">;
+  readonly $r_ver: ChildBind<"$o1", "reading">;
+  readonly $r_rev: ChildBind<"$o1", "reading">;
+} = {
   $r_arch: bindChild("reading", "architect"),
   $r_ver: bindChild("reading", "verifier"),
   $r_rev: bindChild("reading", "reviewer"),
-} as const;
+};
 
-const cheapSeat = <C extends string>(c: C) =>
-  ({ binding: "case", role: "reviewer", case: c, labels: { rung: "cheap" } }) as const;
+export const cheapSeat = <C extends string>(
+  c: C,
+): {
+  readonly binding: "case";
+  readonly role: "reviewer";
+  readonly case: C;
+  readonly labels: { readonly rung: "cheap" };
+} => ({ binding: "case", role: "reviewer", case: c, labels: { rung: "cheap" } });
 
 export function driveToBuilding(
   o: DriveOutcomeOptions,
@@ -240,4 +286,36 @@ export function driveToReading(
           { bind: READING_BIND, expect: { states: { $rs: "settled-one", $o1: "reading" } } },
         )
     : proofDone.answer(resIn, { bind: READING_BIND, expect: { states: { $o1: "reading" } } });
+}
+
+export function driveToMerging(
+  o: DriveOutcomeOptions,
+): StoryScenarioBuilder<ReadingCases, OutcomeSeats> {
+  return driveToReading(o)
+    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer(
+      { case: "$r_arch", seat: "$arch", payload: { _tag: "Ready", findings: [] } },
+      { expect: { states: { $r_arch: "ready" } } },
+    )
+    .answer(
+      {
+        case: "$r_ver",
+        seat: "$ver_r",
+        payload: { _tag: "Ready", findings: [], ran: [PROOF_REF] },
+      },
+      { expect: { states: { $r_ver: "ready" } } },
+    )
+    .answer(
+      {
+        case: "$r_rev",
+        seat: "$rev_r",
+        payload: { _tag: "Ready", findings: [], testFindings: [] },
+      },
+      { expect: { states: { $r_rev: "ready" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { expect: { states: { $o1: "merging" } } },
+    );
 }

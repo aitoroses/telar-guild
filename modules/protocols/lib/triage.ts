@@ -2,11 +2,7 @@ import * as Schema from "effect/Schema";
 import { PersonText, RecordedDecisionSchema } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { compareBoolNeed } from "./compare.ts";
-import {
-  compileProtocolFieldTable,
-  type CompiledProtocolFields,
-  type ProtocolFieldTable,
-} from "./field-table.ts";
+import { compileProtocolFieldTable, type CompiledProtocolFields } from "./field-table.ts";
 import type { OutcomeConfigProjection } from "./guild.ts";
 import { judgmentOpenDataMap } from "./judgment.ts";
 import type { LowerSchemaOptions } from "./lower-schema.ts";
@@ -16,6 +12,7 @@ import type { EffectDecl, NeedDecl, ProtocolDecl, StepDecl } from "./types.ts";
 
 const NE = Schema.NonEmptyString;
 const THEN = "then" as const;
+const f = B.fieldArg;
 
 export type TriageOutcome = "light" | "full";
 
@@ -30,44 +27,40 @@ export const TRIAGE_QUESTION: Question<TriageOutcome, string> = defineQuestion({
   requiresEvidence: false,
 });
 
+const byProject = <V extends string | boolean>(
+  schema: Schema.Top,
+  values: Readonly<Record<string, V>>,
+  def: V,
+) => ({
+  owner: "engine" as const,
+  schema,
+  byField: { field: "project", values },
+  default: def,
+  allowFromParentEffect: false as const,
+});
+
 export function compileTriageFields(
   proj: OutcomeConfigProjection,
   options?: LowerSchemaOptions,
 ): CompiledProtocolFields {
-  const table: ProtocolFieldTable = Object.freeze({
-    project: { owner: "caller", schema: NE },
-    title: { owner: "caller", schema: NE },
-    doneWhen: { owner: "caller", schema: NE },
-    subtraction: { owner: "caller", schema: PersonText },
-    governingDecisions: {
-      owner: "engine",
-      schema: Schema.Array(RecordedDecisionSchema),
-      default: [],
-      allowFromParentEffect: true,
-    },
-    area: {
-      owner: "engine",
-      schema: NE,
-      byField: { field: "project", values: proj.areaByProject },
-      default: proj.defaultArea,
-      allowFromParentEffect: false,
-    },
-    allowsLight: {
-      owner: "engine",
-      schema: Schema.Boolean,
-      byField: { field: "project", values: proj.allowsLight },
-      default: false,
-      allowFromParentEffect: false,
-    },
-    allowsFull: {
-      owner: "engine",
-      schema: Schema.Boolean,
-      byField: { field: "project", values: proj.allowsFull },
-      default: true,
-      allowFromParentEffect: false,
-    },
-  });
-  return compileProtocolFieldTable(table, options);
+  return compileProtocolFieldTable(
+    Object.freeze({
+      project: { owner: "caller", schema: NE },
+      title: { owner: "caller", schema: NE },
+      doneWhen: { owner: "caller", schema: NE },
+      subtraction: { owner: "caller", schema: PersonText },
+      governingDecisions: {
+        owner: "engine",
+        schema: Schema.Array(RecordedDecisionSchema),
+        default: [],
+        allowFromParentEffect: true,
+      },
+      area: byProject(NE, proj.areaByProject, proj.defaultArea),
+      allowsLight: byProject(Schema.Boolean, proj.allowsLight, false),
+      allowsFull: byProject(Schema.Boolean, proj.allowsFull, true),
+    }),
+    options,
+  );
 }
 
 const stp = (
@@ -84,20 +77,18 @@ const stp = (
     needs,
     [THEN]: then,
   });
-
-const boolEq = (f: string, v: boolean): NeedDecl =>
-  compareBoolNeed(B.fieldArg(f), "eq", B.literalArg(v));
+const boolEq = (k: string, v: boolean): NeedDecl => compareBoolNeed(f(k), "eq", B.literalArg(v));
 const openOutcome = (protocol: ReturnType<typeof B.protocolName>): EffectDecl => ({
   kind: "open-child",
   protocol,
   forRole: guildRoleName("lead"),
   seatScopeFromField: "project",
   dataMap: {
-    project: B.fieldArg("project"),
-    title: B.fieldArg("title"),
-    doneWhen: B.fieldArg("doneWhen"),
-    subtraction: B.fieldArg("subtraction"),
-    governingDecisions: B.fieldArg("governingDecisions"),
+    project: f("project"),
+    title: f("title"),
+    doneWhen: f("doneWhen"),
+    subtraction: f("subtraction"),
+    governingDecisions: f("governingDecisions"),
   },
 });
 
@@ -137,11 +128,7 @@ export function triageProtocol(compiledFields: CompiledProtocolFields): Protocol
             kind: "open-child",
             protocol: judgeProto,
             forRole: guildRoleName("reviewer"),
-            dataMap: judgmentOpenDataMap(
-              TRIAGE_QUESTION,
-              B.fieldArg("title"),
-              B.fieldArg("project"),
-            ),
+            dataMap: judgmentOpenDataMap(TRIAGE_QUESTION, f("title"), f("project")),
           },
         ],
       ),
@@ -180,9 +167,9 @@ export function triageProtocol(compiledFields: CompiledProtocolFields): Protocol
             forRole: guildRoleName("chief-of-staff"),
             dataMap: {
               kind: B.literalArg("subject"),
-              title: B.fieldArg("title"),
-              doneWhen: B.fieldArg("doneWhen"),
-              area: B.fieldArg("area"),
+              title: f("title"),
+              doneWhen: f("doneWhen"),
+              area: f("area"),
               escalationQuestion: B.literalArg(
                 "Order triaged as full outcome for a project that only allows outcome-light",
               ),

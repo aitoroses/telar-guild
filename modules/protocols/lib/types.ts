@@ -6,14 +6,17 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 const VALIDATOR_RE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*\/[a-z][a-z0-9-]*\/[1-9][0-9]*$/;
 
 type BStr<B extends string> = Schema.brand<Schema.String, B>;
+type BFin<B extends string> = Schema.brand<typeof Schema.Finite, B>;
 type Rec<V> = Readonly<Record<string, V>>;
 type NonEmpty<T> = readonly [T, ...T[]];
 const chk = Schema.check;
 const pat = Schema.isPattern;
 const br = Schema.brand;
+const S = Schema.String;
+const F = Schema.Finite;
 
-export const IdentifierString: Schema.String = Schema.String.pipe(chk(pat(ID_RE)));
-export const NamespacedOrIdString: Schema.String = Schema.String.pipe(chk(pat(NS_OR_ID_RE)));
+export const IdentifierString: Schema.String = S.pipe(chk(pat(ID_RE)));
+export const NamespacedOrIdString: Schema.String = S.pipe(chk(pat(NS_OR_ID_RE)));
 export const SpecName: BStr<"SpecName"> = IdentifierString.pipe(br("SpecName"));
 export type SpecName = typeof SpecName.Type;
 export const SchemaName: BStr<"SchemaName"> = IdentifierString.pipe(br("SchemaName"));
@@ -36,15 +39,9 @@ export const CheckId: BStr<"CheckId"> = NamespacedOrIdString.pipe(br("CheckId"))
 export type CheckId = typeof CheckId.Type;
 export const ActionId: BStr<"ActionId"> = NamespacedOrIdString.pipe(br("ActionId"));
 export type ActionId = typeof ActionId.Type;
-export const Sha256Hex: BStr<"Sha256Hex"> = Schema.String.pipe(
-  chk(pat(SHA256_RE)),
-  br("Sha256Hex"),
-);
+export const Sha256Hex: BStr<"Sha256Hex"> = S.pipe(chk(pat(SHA256_RE)), br("Sha256Hex"));
 export type Sha256Hex = typeof Sha256Hex.Type;
-export const ValidatorId: BStr<"ValidatorId"> = Schema.String.pipe(
-  chk(pat(VALIDATOR_RE)),
-  br("ValidatorId"),
-);
+export const ValidatorId: BStr<"ValidatorId"> = S.pipe(chk(pat(VALIDATOR_RE)), br("ValidatorId"));
 export type ValidatorId = typeof ValidatorId.Type;
 export const PositiveInt: Schema.brand<typeof Schema.Int, "PositiveInt"> = Schema.Int.pipe(
   chk(Schema.isGreaterThanOrEqualTo(1)),
@@ -52,14 +49,14 @@ export const PositiveInt: Schema.brand<typeof Schema.Int, "PositiveInt"> = Schem
   br("PositiveInt"),
 );
 export type PositiveInt = typeof PositiveInt.Type;
-export const FiniteNumber: Schema.brand<typeof Schema.Finite, "FiniteNumber"> = Schema.Finite.pipe(
-  br("FiniteNumber"),
-);
+export const FiniteNumber: BFin<"FiniteNumber"> = F.pipe(br("FiniteNumber"));
 export type FiniteNumber = typeof FiniteNumber.Type;
-export const PositiveNumber: Schema.brand<typeof Schema.Finite, "PositiveNumber"> =
-  Schema.Finite.pipe(chk(Schema.isGreaterThan(0)), br("PositiveNumber"));
+export const PositiveNumber: BFin<"PositiveNumber"> = F.pipe(
+  chk(Schema.isGreaterThan(0)),
+  br("PositiveNumber"),
+);
 export type PositiveNumber = typeof PositiveNumber.Type;
-export const RosterCap: Schema.brand<typeof Schema.Finite, "RosterCap"> = Schema.Finite.pipe(
+export const RosterCap: BFin<"RosterCap"> = F.pipe(
   chk(Schema.isGreaterThan(0)),
   chk(Schema.isLessThanOrEqualTo(1)),
   br("RosterCap"),

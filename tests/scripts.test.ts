@@ -99,25 +99,24 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   });
 
-  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 8/64 coverage", () => {
+  it("runs repo core and config scenarios, writes a valid RunReport, and reports live 10/64 coverage", () => {
     expect(repoRun).toBeDefined();
     if (repoRun === undefined) return;
     expect(repoRun.exitCode, repoRun.stderr).toBe(0);
     const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
-    expect(report.runs.length).toBeGreaterThanOrEqual(11);
+    expect(report.runs.length).toBeGreaterThanOrEqual(13);
     expect(report.runs.every((r) => r.status === "passed")).toBe(true);
-    expect(repoRun.stdout).toContain("Story coverage: 8/64");
-    expect(repoRun.stdout).toContain("Uncovered stories (56):");
+    expect(repoRun.stdout).toContain("Story coverage: 10/64");
+    expect(repoRun.stdout).toContain("Uncovered stories (54):");
   });
 
   it("gates Milestone A via scripts/check-stories.ts on the repo suite", () => {
     expect(repoGatedFail).toBeDefined();
     if (repoGatedFail === undefined) return;
     expect(repoGatedFail.exitCode).toBe(1);
-    expect(repoGatedFail.stderr).toContain("story-5");
     expect(repoGatedFail.stderr).toContain("story-7");
     expect(repoGatedFail.stderr).not.toContain("story-1");
-    expect(repoGatedFail.stderr).not.toContain("story-4");
+    expect(repoGatedFail.stderr).not.toContain("story-6");
     expect(repoGatedFail.stderr).not.toContain("story-48");
     expect(repoGatedFail.stderr).not.toContain("story-51");
   });

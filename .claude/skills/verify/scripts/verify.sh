@@ -71,8 +71,11 @@ drive_one() {
   trail="$out/trail.sqlite"
   rm -f "$trail"
   cp "$file" "$out/scenario.json"
-  # A guild.config-check step is filled by guild's stdio config plugin; replay never needs it.
-  if [[ "$(jq '[.steps[].input.kind] | index("guild.config-check") != null' "$file")" == "true" ]]; then
+  # A guild.config-check step or a guild.* computed check is filled by guild's stdio plugin;
+  # replay never needs it.
+  if jq -e '([.steps[].input.kind] | index("guild.config-check") != null)
+      or ([(.spec | objects | .checks // {})[] | .evaluator // empty] | any(startswith("guild.")))' \
+      "$file" >/dev/null; then
     plugin=(--plugin guild --exec node --arg scripts/guild-config-plugin.ts --)
   fi
   {

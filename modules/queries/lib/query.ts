@@ -50,110 +50,118 @@ export type TrailQueryDef<
   ? TrailQueryDefWithParams<Row, Params>
   : TrailQueryDefNoParams<Row>;
 
-class TrailQueryBase<Row> {
+class TrailQueryImpl<Row, P, Run> {
   readonly #name: QueryName;
-  readonly #version: QueryVersion;
-  readonly #row: Schema.Decoder<Row>;
-  readonly #sql: string;
-  constructor(name: QueryName, version: QueryVersion, row: Schema.Decoder<Row>, sql: string) {
+  readonly version: QueryVersion;
+  readonly params: P;
+  readonly row: Schema.Decoder<Row>;
+  readonly sql: string;
+  readonly run: Run;
+  constructor(
+    name: QueryName,
+    version: QueryVersion,
+    params: P,
+    row: Schema.Decoder<Row>,
+    sql: string,
+    run: Run,
+  ) {
     this.#name = name;
-    this.#version = version;
-    this.#row = row;
-    this.#sql = sql;
+    this.version = version;
+    this.params = params;
+    this.row = row;
+    this.sql = sql;
+    this.run = run;
+    Object.freeze(this);
   }
   get name(): QueryName {
     return this.#name;
-  }
-  get version(): QueryVersion {
-    return this.#version;
-  }
-  get row(): Schema.Decoder<Row> {
-    return this.#row;
-  }
-  get sql(): string {
-    return this.#sql;
-  }
-}
-
-class TrailQueryNoParams<Row> extends TrailQueryBase<Row> {
-  readonly #run: (trail: TrailDb) => readonly Row[];
-  constructor(
-    name: QueryName,
-    version: QueryVersion,
-    row: Schema.Decoder<Row>,
-    sql: string,
-    run: (trail: TrailDb) => readonly Row[],
-  ) {
-    super(name, version, row, sql);
-    this.#run = run;
-    Object.freeze(this);
-  }
-  get params(): undefined {
-    return undefined;
-  }
-  get run(): (trail: TrailDb) => readonly Row[] {
-    return this.#run;
-  }
-}
-
-class TrailQueryWithParams<Row, Params extends SqlParamRecord> extends TrailQueryBase<Row> {
-  readonly #params: Schema.Decoder<Params>;
-  readonly #run: (trail: TrailDb, params: Params) => readonly Row[];
-  constructor(
-    name: QueryName,
-    version: QueryVersion,
-    params: Schema.Decoder<Params>,
-    row: Schema.Decoder<Row>,
-    sql: string,
-    run: (trail: TrailDb, params: Params) => readonly Row[],
-  ) {
-    super(name, version, row, sql);
-    this.#params = params;
-    this.#run = run;
-    Object.freeze(this);
-  }
-  get params(): Schema.Decoder<Params> {
-    return this.#params;
-  }
-  get run(): (trail: TrailDb, params: Params) => readonly Row[] {
-    return this.#run;
   }
 }
 
 export type TrailQuery<
   Row,
   Params extends SqlParamRecord | undefined = undefined,
-> = Params extends SqlParamRecord ? TrailQueryWithParams<Row, Params> : TrailQueryNoParams<Row>;
+> = Params extends SqlParamRecord
+  ? TrailQueryImpl<Row, Schema.Decoder<Params>, (trail: TrailDb, params: Params) => readonly Row[]>
+  : TrailQueryImpl<Row, undefined, (trail: TrailDb) => readonly Row[]>;
 
-function isSqlScalar(value: unknown): value is SqlParamValue {
-  return (
-    value === null ||
-    typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value)) ||
-    typeof value === "bigint"
-  );
+const SQL_TOKEN_RE =
+  /\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:''|[^'])*(?:'|$)|"(?:""|[^"])*(?:"|$)|`(?:``|[^`])*(?:`|$)|\[[^\]]*(?:\]|$)|;|\?[0-9]*|[:@$][A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_$]*|./g;
+
+interface SqlSlot {
+  readonly raw: string;
+  readonly bare: string;
 }
 
-function toSqlParams(decoded: SqlParamRecord, queryLabel: string): Record<string, SQLInputValue> {
+function inspectSql(sql: string): {
+  readonly hasToken: boolean;
+  readonly hasTrailingStatement: boolean;
+  readonly slots: readonly SqlSlot[];
+} {
+  let hasToken = false;
+  let seenSemicolon = false;
+  const slotsByRaw = new Map<string, SqlSlot>();
+  for (const [token] of sql.matchAll(SQL_TOKEN_RE)) {
+    if (/^\s/.test(token) || token.startsWith("--") || token.startsWith("/*")) continue;
+    if (token === ";") {
+      if (!hasToken || seenSemicolon) {
+        return { hasToken, hasTrailingStatement: true, slots: [...slotsByRaw.values()] };
+      }
+      seenSemicolon = true;
+      continue;
+    }
+    if (seenSemicolon) {
+      return { hasToken, hasTrailingStatement: true, slots: [...slotsByRaw.values()] };
+    }
+    hasToken = true;
+    const first = token[0];
+    if (
+      (first === "?" || ((first === ":" || first === "@" || first === "$") && token.length > 1)) &&
+      !slotsByRaw.has(token)
+    ) {
+      slotsByRaw.set(token, { raw: token, bare: token.slice(1) });
+    }
+  }
+  return { hasToken, hasTrailingStatement: false, slots: [...slotsByRaw.values()] };
+}
+
+function toSqlParams(
+  decoded: SqlParamRecord,
+  slots: readonly SqlSlot[],
+  queryLabel: string,
+): Record<string, SQLInputValue> {
   const out: Record<string, SQLInputValue> = {};
   for (const [key, value] of Object.entries(decoded)) {
-    if (!isSqlScalar(value)) {
+    const scalar =
+      value === null ||
+      typeof value === "string" ||
+      (typeof value === "number" && Number.isFinite(value)) ||
+      typeof value === "bigint";
+    if (!scalar) {
       throw new TrailQueryError(
         "INVALID_PARAMS",
-        `Query ${queryLabel} parameter "${key}" must be a finite SQLite scalar (string, number, bigint, or null)`,
+        `Query ${queryLabel} parameter "${key}" must be a SQLite scalar`,
         { query: queryLabel },
       );
     }
     out[key] = value;
   }
+  for (const slot of slots) {
+    const isBound =
+      slot.raw !== "?" &&
+      (Object.hasOwn(out, slot.raw) || (slot.bare.length > 0 && Object.hasOwn(out, slot.bare)));
+    if (!isBound) {
+      throw new TrailQueryError(
+        "INVALID_PARAMS",
+        `Query ${queryLabel} missing bound param for ${slot.raw}`,
+        { query: queryLabel },
+      );
+    }
+  }
   return out;
 }
 
-function parseQueryMeta(
-  rawName: string,
-  rawVersion: number,
-  rawSql: string,
-): { readonly name: QueryName; readonly version: QueryVersion; readonly sql: string } {
+function parseQueryMeta(rawName: string, rawVersion: number, rawSql: string) {
   const nameRes = decodeQueryName(rawName);
   if (Result.isFailure(nameRes)) {
     throw new TrailQueryError(
@@ -169,13 +177,18 @@ function parseQueryMeta(
     );
   }
   const sql = rawSql.trim();
-  if (sql.length === 0) {
+  const label = `${nameRes.success}@${versionRes.success}`;
+  const inspected = inspectSql(sql);
+  if (!inspected.hasToken) {
+    throw new TrailQueryError("INVALID_QUERY_DEF", `Query ${label} SQL must be non-empty`);
+  }
+  if (inspected.hasTrailingStatement) {
     throw new TrailQueryError(
       "INVALID_QUERY_DEF",
-      `Query ${nameRes.success}@${versionRes.success} SQL must be non-empty`,
+      `Query ${label} SQL must contain a single statement`,
     );
   }
-  return { name: nameRes.success, version: versionRes.success, sql };
+  return { name: nameRes.success, version: versionRes.success, sql, slots: inspected.slots };
 }
 
 function decodeRows<Row>(
@@ -207,25 +220,37 @@ export function defineQuery<Row, Params extends SqlParamRecord>(
 ): TrailQuery<Row, Params>;
 export function defineQuery<Row, Params extends SqlParamRecord>(
   def: TrailQueryDefNoParams<Row> | TrailQueryDefWithParams<Row, Params>,
-): TrailQueryNoParams<Row> | TrailQueryWithParams<Row, Params> {
-  const { name, version, sql } = parseQueryMeta(def.name, def.version, def.sql);
+):
+  | TrailQueryImpl<Row, undefined, (trail: TrailDb) => readonly Row[]>
+  | TrailQueryImpl<
+      Row,
+      Schema.Decoder<Params>,
+      (trail: TrailDb, params: Params) => readonly Row[]
+    > {
+  const { name, version, sql, slots } = parseQueryMeta(def.name, def.version, def.sql);
   const queryLabel = `${name}@${version}`;
   const decodeRow = Schema.decodeUnknownResult(def.row);
   if (def.params === undefined) {
-    return new TrailQueryNoParams<Row>(name, version, def.row, sql, (trail) => {
-      const rawRows = executeTrailSelect(trail, sql, queryLabel);
-      return decodeRows(rawRows, decodeRow, queryLabel);
-    });
+    if (slots.length > 0) {
+      throw new TrailQueryError(
+        "INVALID_QUERY_DEF",
+        `Query ${queryLabel} declares SQL slots (${slots.map((s) => s.raw).join(", ")}) without a params schema`,
+        { query: queryLabel },
+      );
+    }
+    return new TrailQueryImpl(name, version, undefined, def.row, sql, (trail: TrailDb) =>
+      decodeRows(executeTrailSelect(trail, sql, queryLabel), decodeRow, queryLabel),
+    );
   }
   const paramsSchema = def.params;
   const decodeParams = Schema.decodeUnknownResult(paramsSchema);
-  return new TrailQueryWithParams<Row, Params>(
+  return new TrailQueryImpl(
     name,
     version,
     paramsSchema,
     def.row,
     sql,
-    (trail, input) => {
+    (trail: TrailDb, input: Params) => {
       const paramRes = decodeParams(input, { onExcessProperty: "error" });
       if (Result.isFailure(paramRes)) {
         throw new TrailQueryError(
@@ -234,9 +259,8 @@ export function defineQuery<Row, Params extends SqlParamRecord>(
           { query: queryLabel, cause: paramRes.failure },
         );
       }
-      const bound = toSqlParams(paramRes.success, queryLabel);
-      const rawRows = executeTrailSelect(trail, sql, queryLabel, bound);
-      return decodeRows(rawRows, decodeRow, queryLabel);
+      const bound = toSqlParams(paramRes.success, slots, queryLabel);
+      return decodeRows(executeTrailSelect(trail, sql, queryLabel, bound), decodeRow, queryLabel);
     },
   );
 }

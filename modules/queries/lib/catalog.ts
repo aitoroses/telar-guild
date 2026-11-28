@@ -92,15 +92,11 @@ export function defineMeasureCatalog<const T extends readonly MeasureCatalogEntr
       );
     }
     seenNames.add(entry.name);
-    const seenAggs = new Set<string>();
-    for (const agg of entry.aggregations) {
-      if (seenAggs.has(agg)) {
-        throw new TrailQueryError(
-          "INVALID_QUERY_DEF",
-          `Duplicate aggregation "${agg}" on measure "${entry.name}"`,
-        );
-      }
-      seenAggs.add(agg);
+    if (new Set(entry.aggregations).size !== entry.aggregations.length) {
+      throw new TrailQueryError(
+        "INVALID_QUERY_DEF",
+        `Duplicate aggregation on measure "${entry.name}"`,
+      );
     }
   }
   return entries;

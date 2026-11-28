@@ -4,6 +4,7 @@ export {
   isTrailDb,
   openTrail,
   withTrail,
+  type SyncTrailResult,
   type TrailDb,
   type TrailFactColumn,
   type TrailQueryErrorCode,

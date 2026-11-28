@@ -1,4 +1,8 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import * as Predicate from "effect/Predicate";
+
+export type SyncTrailResult<A> = A &
+  (A extends { readonly then: (...args: readonly never[]) => unknown } ? never : unknown);
 
 export const TRAIL_FACT_COLUMNS = [
   "seq",
@@ -74,9 +78,23 @@ class TrailDb {
     }
     try {
       const stmt = this.#db.prepare(sql);
+      const seen = new Set<string>();
+      for (const col of stmt.columns()) {
+        if (seen.has(col.name)) {
+          throw new TrailQueryError(
+            "SQL_ERROR",
+            `Query ${queryLabel} returned duplicate result column label "${col.name}"`,
+            { query: queryLabel },
+          );
+        }
+        seen.add(col.name);
+      }
       const rawRows = params !== undefined ? stmt.all(params) : stmt.all();
       return rawRows.map((row) => ({ ...row }));
     } catch (err: unknown) {
+      if (err instanceof TrailQueryError) {
+        throw err;
+      }
       throw new TrailQueryError(
         "SQL_ERROR",
         `Query ${queryLabel} failed on ${this.#path}: ${err instanceof Error ? err.message : String(err)}`,
@@ -92,33 +110,29 @@ export function isTrailDb(value: unknown): value is TrailDb {
   return typeof value === "object" && value !== null && trailDbSet.has(value);
 }
 
-function assertTrailSchema(db: DatabaseSync, trailPath: string): void {
-  const tableRows = db
-    .prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('spec_artifacts', 'facts')",
-    )
-    .all();
-  const tableNames = new Set<string>();
-  for (const row of tableRows) {
-    const name = row["name"];
-    if (typeof name === "string") {
-      tableNames.add(name);
-    }
+function collectNames(rows: readonly Record<string, unknown>[]): Set<string> {
+  const names = new Set<string>();
+  for (const row of rows) {
+    if (typeof row["name"] === "string") names.add(row["name"]);
   }
+  return names;
+}
+
+function assertTrailSchema(db: DatabaseSync, trailPath: string): void {
+  const tableNames = collectNames(
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('spec_artifacts', 'facts')",
+      )
+      .all(),
+  );
   if (!tableNames.has("spec_artifacts") || !tableNames.has("facts")) {
     throw new TrailQueryError(
       "INVALID_TRAIL",
       `SQLite file ${trailPath} is missing required telar trail tables (spec_artifacts, facts)`,
     );
   }
-  const colRows = db.prepare("PRAGMA table_info(facts)").all();
-  const colNames = new Set<string>();
-  for (const row of colRows) {
-    const name = row["name"];
-    if (typeof name === "string") {
-      colNames.add(name);
-    }
-  }
+  const colNames = collectNames(db.prepare("PRAGMA table_info(facts)").all());
   const missing = TRAIL_FACT_COLUMNS.filter((col) => !colNames.has(col));
   if (missing.length > 0) {
     throw new TrailQueryError(
@@ -156,10 +170,17 @@ export function openTrail(trailPath: string): TrailDb {
   return new TrailDb(trailPath, db);
 }
 
-export function withTrail<A>(trailPath: string, fn: (trail: TrailDb) => A): A {
+export function withTrail<A>(trailPath: string, fn: (trail: TrailDb) => SyncTrailResult<A>): A {
   const trail = openTrail(trailPath);
   try {
-    return fn(trail);
+    const result = fn(trail);
+    if (Predicate.isPromiseLike(result)) {
+      throw new TrailQueryError(
+        "INVALID_TRAIL",
+        "withTrail callback must be synchronous and must not return a thenable",
+      );
+    }
+    return result;
   } finally {
     trail.close();
   }

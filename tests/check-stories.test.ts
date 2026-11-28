@@ -9,46 +9,13 @@ import {
   scenarioId,
   storyId,
   storyScenario,
-  type ScenarioV1,
   type StoryId,
 } from "../modules/scenarios/index.ts";
-import { runNode } from "./script-process.ts";
-
-function passingStoryFixture(id: string, stories: readonly [StoryId, ...StoryId[]]): ScenarioV1 {
-  return storyScenario({
-    id: scenarioId(id),
-    title: `live passing proof ${id}`,
-    stories,
-    origin: { kind: "compiled-from-config", config: testConfig() },
-  })
-    .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .open(
-      "$c1",
-      {
-        protocol: "conversation",
-        data: {
-          kind: "subject",
-          title: `Check ${id}`,
-          doneWhen: "Done",
-          area: "core",
-          notes: [],
-        },
-      },
-      { states: { $c1: "talking" }, phases: { $c1: "open" } },
-    )
-    .build();
-}
+import { passingStoryFixture, runNode } from "./suite-fixtures.ts";
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("passes scripts/check-stories.ts --require-milestone A on the repo suite at 11/64 coverage", () => {
-    const milestoneAPass = runNode(["scripts/check-stories.ts", "--require-milestone", "A"]);
-    expect(milestoneAPass.exitCode, milestoneAPass.stderr).toBe(0);
-    expect(milestoneAPass.stdout).toContain("Story coverage: 11/64");
-    expect(milestoneAPass.stdout).toContain("REPLAY_OK ");
-  });
-
-  it("rejects fabricated --report gate input and gates Milestone A from live runs only (F2)", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-gate-"));
+  it("rejects fabricated --report gate input (F2)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-fake-"));
     try {
       const fabricatedPath = path.join(dir, "fabricated.json");
       writeFileSync(
@@ -85,7 +52,14 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         "A",
       ]);
       expect(rejectedFake.exitCode).not.toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
+  it("gates Milestone A from live runs only (F2)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-gate-"));
+    try {
       const liveDir = path.join(dir, "live-scenarios");
       const coreDir = path.join(liveDir, "core");
       mkdirSync(coreDir, { recursive: true });

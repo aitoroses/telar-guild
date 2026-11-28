@@ -6,14 +6,12 @@ import type { CanonicalJson, CompiledSpec, TelarSpecV1 } from "../index.ts";
 const ver = p.structSchema({
   version: { schema: p.stringSchema({ brand: "ReleaseVersion", nonEmpty: true }) },
 });
-const [owner, boarded, verified, released] = [
-  p.roleName("owner"),
-  p.stateName("boarded"),
-  p.stateName("verified"),
-  p.stateName("released"),
-];
+const owner = p.roleName("owner");
+const [b, v, r] = [p.stateName("boarded"), p.stateName("verified"), p.stateName("released")];
 const [ci, health] = [p.checkId("release.ci-green"), p.checkId("release.health-ok")];
 const vArgs = { version: p.fieldArg("version") };
+const st = (n: string, from: p.StateName, to: p.StateName, c: p.CheckId): p.StepDecl =>
+  p.stepDecl({ name: p.stepName(n), from, to, needs: [p.checkNeed(c, vArgs)] });
 const mkRoster = (model: string, cap: number): TelarSpecV1["roster"] =>
   p.rosterDecl({
     seating: { owner: { provider: "provider-a", model, effort: "medium" } },
@@ -36,25 +34,11 @@ const baseSpec = (
     root: p.protocolName("release"),
     protocols: {
       release: p.protocolDecl({
-        states: [boarded, verified, released],
-        start: boarded,
-        final: [released],
+        states: [b, v, r],
+        start: b,
+        final: [r],
         data: p.schemaName("release-data"),
-        steps: [
-          p.stepDecl({
-            name: p.stepName("verify-ci"),
-            from: boarded,
-            to: verified,
-            needs: [p.checkNeed(ci, vArgs)],
-          }),
-          p.stepDecl({
-            name: p.stepName("verify-health"),
-            from: verified,
-            to: released,
-            needs: [p.checkNeed(health, vArgs)],
-          }),
-          ...extra,
-        ],
+        steps: [st("verify-ci", b, v, ci), st("verify-health", v, r, health), ...extra],
       }),
     },
     roster,
@@ -66,29 +50,22 @@ describe("canonicalJcs & compileSpec", () => {
     expect(p.canonicalJcs({ b: "Revisión — café 日本語", a: '"q" \\s\n\t\u001f' })).toBe(
       '{"a":"\\"q\\" \\\\s\\n\\t\\u001f","b":"Revisión — café 日本語"}',
     );
-    expect(
-      p.canonicalJcs({
-        tiny: 1e-7,
-        small: 0.000001,
-        huge: 1e21,
-        whole: 42,
-        negZero: -0,
-        frac: 0.75,
-      }),
-    ).toBe('{"frac":0.75,"huge":1e+21,"negZero":0,"small":0.000001,"tiny":1e-7,"whole":42}');
-    expect(
-      p.canonicalJcs(
-        JSON.parse('{"negZero":-0.0,"whole":42.0,"tiny":1e-07,"huge":1E+21,"small":0.0000010}'),
-      ),
-    ).toBe('{"huge":1e+21,"negZero":0,"small":0.000001,"tiny":1e-7,"whole":42}');
+    const nums = { tiny: 1e-7, small: 0.000001, huge: 1e21, whole: 42, negZero: -0, frac: 0.75 };
+    expect(p.canonicalJcs(nums)).toBe(
+      '{"frac":0.75,"huge":1e+21,"negZero":0,"small":0.000001,"tiny":1e-7,"whole":42}',
+    );
+    const rawNums = '{"negZero":-0.0,"whole":42.0,"tiny":1e-07,"huge":1E+21,"small":0.0000010}';
+    expect(p.canonicalJcs(JSON.parse(rawNums))).toBe(
+      '{"huge":1e+21,"negZero":0,"small":0.000001,"tiny":1e-7,"whole":42}',
+    );
     expect(p.canonicalJcs({ "\uE000": 1, "😀": 2 })).toBe('{"😀":2,"\uE000":1}');
     const holey: unknown[] = [1];
     holey.length = 3;
-    for (const bad of [NaN, Infinity, -Infinity, "\uD800", "\uDC00", "ok\uD800x"]) {
-      expect(() => p.canonicalJcs(bad)).toThrow(p.CanonicalJsonError);
+    for (const x of [NaN, Infinity, -Infinity, "\uD800", "\uDC00", "ok\uD800x"]) {
+      expect(() => p.canonicalJcs(x)).toThrow(p.CanonicalJsonError);
     }
-    for (const bad of [{ "\uD800": "k" }, sparse(1), sparse(2), holey, new Date(0)]) {
-      expect(() => p.canonicalJcs(bad)).toThrow(p.CanonicalJsonError);
+    for (const x of [{ "\uD800": "k" }, sparse(1), sparse(2), holey, new Date(0)]) {
+      expect(() => p.canonicalJcs(x)).toThrow(p.CanonicalJsonError);
     }
     const base = baseSpec();
     expect(() =>
@@ -101,8 +78,8 @@ describe("canonicalJcs & compileSpec", () => {
     const c0 = "fb659dcbe41290a7312273436db95ec3766923d4a587565e0ad699c360e5eaab";
     const reopen = p.stepDecl({
       name: p.stepName("reopen-verification"),
-      from: verified,
-      to: boarded,
+      from: v,
+      to: b,
       needs: [p.checkNeed(ci, vArgs)],
       bound: { max: p.positiveInt(50), onLimit: owner },
       optional: true,
@@ -147,12 +124,28 @@ describe("canonicalJcs & compileSpec", () => {
     const badSpend: TelarSpecV1 = { ...base, roster: { ...base.roster, spendCapUsd: z } };
     expect(() => p.compileSpec(badCap)).toThrow(/roster\.caps\.x/);
     expect(() => p.compileSpec(badSpend)).toThrow(/roster\.spendCapUsd/);
-    expect(() =>
-      p.compileSpec({ ...base, schemas: { ...base.schemas, dupe: p.enumSchema(["x", "x"]) } }),
-    ).toThrow(/schemas\.dupe\.values\[1\]/);
-    expect(() =>
-      p.compileSpec({ ...base, schemas: { ...base.schemas, bad: p.stringSchema({ brand: "" }) } }),
-    ).toThrow(/schemas\.bad\.brand/);
+    const withSchema = (k: string, s: p.TypeSchema): TelarSpecV1 => ({
+      ...base,
+      schemas: { ...base.schemas, [k]: s },
+    });
+    expect(() => p.compileSpec(withSchema("dupe", p.enumSchema(["x", "x"])))).toThrow(
+      /values\[1\]/,
+    );
+    expect(() => p.compileSpec(withSchema("bad", p.stringSchema({ brand: "" })))).toThrow(/brand/);
+    expect(() => p.compileSpec(withSchema("bad", p.stringSchema({ brand: "\ud800" })))).toThrow(
+      p.SchemaValidationError,
+    );
+    const badToString = { ...base, toString: "not a schema property" };
+    expect(() => p.compileSpec(badToString)).toThrow(/unknown field toString/);
+    for (const k of ["constructor", "__proto__"] as const) {
+      const bad: TelarSpecV1 = Object.defineProperty({ ...base }, k, {
+        value: "not a schema property",
+        enumerable: true,
+      });
+      expect(() => p.compileSpec(bad)).toThrow(new RegExp(`unknown field ${k}`));
+    }
+    const rawProto = `${p.compileSpec(base).canonical.slice(0, -1)},"__proto__":"x"}`;
+    expect(() => p.validateSpecAgainstPublishedSchema(JSON.parse(rawProto))).toThrow(/__proto__/);
     // @ts-expect-error raw string is not CanonicalJson
     const badCanonical: CanonicalJson = "{}";
     const forged = Schema.String.pipe(Schema.brand("CanonicalJson"));
@@ -163,14 +156,10 @@ describe("canonicalJcs & compileSpec", () => {
       "spec" | "canonical" | "casesCanonical" | "rosterCanonical" | "version"
     >;
     const isPlain: Plain extends CompiledSpec ? true : false = false;
-    expect([isPlain, typeof badCanonical, typeof forgedCanonical]).toEqual([
-      false,
-      "string",
-      "string",
-    ]);
-    expect(["CanonicalJsonSchema", "IDENTIFIER_PATTERN", "actionDecl"].some((k) => k in p)).toBe(
-      false,
-    );
+    const checks = [isPlain, typeof badCanonical, typeof forgedCanonical];
+    expect(checks).toEqual([false, "string", "string"]);
+    const banned = ["CanonicalJsonSchema", "IDENTIFIER_PATTERN", "actionDecl"];
+    expect(banned.some((k) => k in p)).toBe(false);
     expect(p.compileSpec(base).canonical).toContain('"format":"telar.spec/1"');
   });
 });

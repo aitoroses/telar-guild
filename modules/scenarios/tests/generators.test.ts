@@ -23,6 +23,15 @@ describe("fast-check generated scenarios through pinned telar", () => {
         cancelSecond: false,
       }),
     ).toThrow(/distinct/);
+    expect(() =>
+      buildGeneratedReleaseScenario({
+        suffix: "edge",
+        version: "$ghost",
+        ignoredVersion: "1",
+        advanceMs: 0,
+        cancelSecond: false,
+      }),
+    ).toThrow(/steps\[0\]\.expect\.data\.\$r1\.version/);
   });
 
   it("checks and executes 50 seeded generated check-gated release scenarios under the unit budget", () => {

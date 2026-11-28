@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
 
-export const IDENTIFIER_PATTERN: RegExp = /^[a-z][a-z0-9-]*$/;
-export const NAMESPACED_OR_ID_PATTERN: RegExp = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)?$/;
-export const SHA256_HEX_PATTERN: RegExp = /^[0-9a-f]{64}$/;
-export const VALIDATOR_ID_PATTERN: RegExp =
+const IDENTIFIER_PATTERN: RegExp = /^[a-z][a-z0-9-]*$/;
+const NAMESPACED_OR_ID_PATTERN: RegExp = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)?$/;
+const SHA256_HEX_PATTERN: RegExp = /^[0-9a-f]{64}$/;
+const VALIDATOR_ID_PATTERN: RegExp =
   /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*\/[a-z][a-z0-9-]*\/[1-9][0-9]*$/;
 
 type BrandedStr<B extends string> = Schema.brand<Schema.String, B>;
@@ -61,10 +61,15 @@ export const FiniteNumber: Schema.brand<typeof Schema.Finite, "FiniteNumber"> = 
   Schema.brand("FiniteNumber"),
 );
 export type FiniteNumber = typeof FiniteNumber.Type;
-export const CanonicalJsonSchema: BrandedStr<"CanonicalJson"> = Schema.String.pipe(
-  Schema.brand("CanonicalJson"),
+export const PositiveNumber: Schema.brand<typeof Schema.Finite, "PositiveNumber"> =
+  Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)), Schema.brand("PositiveNumber"));
+export type PositiveNumber = typeof PositiveNumber.Type;
+export const RosterCap: Schema.brand<typeof Schema.Finite, "RosterCap"> = Schema.Finite.pipe(
+  Schema.check(Schema.isGreaterThan(0)),
+  Schema.check(Schema.isLessThanOrEqualTo(1)),
+  Schema.brand("RosterCap"),
 );
-export type CanonicalJson = typeof CanonicalJsonSchema.Type;
+export type RosterCap = typeof RosterCap.Type;
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | readonly JsonValue[] | JsonObject;
@@ -261,8 +266,8 @@ export interface SeatBindingDecl extends FallbackSeatBindingDecl {
 }
 export interface RosterDecl {
   readonly seating: Readonly<Record<string, SeatBindingDecl>>;
-  readonly caps: Readonly<Record<string, FiniteNumber>>;
-  readonly spendCapUsd?: FiniteNumber;
+  readonly caps: Readonly<Record<string, RosterCap>>;
+  readonly spendCapUsd?: PositiveNumber;
   readonly grants: Readonly<Record<string, JsonValue>>;
 }
 export interface TelarSpecV1 {

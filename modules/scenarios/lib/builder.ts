@@ -1,49 +1,58 @@
+import * as Schema from "effect/Schema";
 import type { TelarSpecV1 } from "../../protocols/index.ts";
-import type {
-  BindSeatInput,
-  BoundCasesFrom,
-  BoundSeatsFrom,
-  ClockInput,
-  EmptyBindings,
-  LiteralAlias,
-  LiteralBindMap,
-  NamespacedInput,
-  OpenInput,
-  ScenarioBuilder,
-  ScenarioId,
-  ScenarioStepV1,
-  ScenarioV1,
-  StepBindMap,
-  StepBindingDescriptor,
-  StepExpect,
-  StoryId,
-  ViewExpect,
-  WorldConfig,
-  WorldEventInput,
-} from "./types.ts";
+import { NonNegativeInt, StoryId } from "./types.ts";
+import type * as T from "./types.ts";
+
+const ClockInputSchema = Schema.Union([
+  Schema.Struct({ at: Schema.String.pipe(Schema.check(Schema.isMinLength(20))) }),
+  Schema.Struct({ advanceMs: NonNegativeInt }),
+]);
+const decodeClockInput = Schema.decodeUnknownSync(ClockInputSchema);
+const decodeStoryList = Schema.decodeUnknownSync(Schema.NonEmptyArray(StoryId));
+
+function validateConfigInput(config: T.ScenarioConfigInput): T.ScenarioConfigInput {
+  if (
+    typeof config === "string"
+      ? config.length === 0
+      : typeof config !== "object" || config === null || Array.isArray(config)
+  ) {
+    throw new Error("Scenario config must be a non-empty path or object");
+  }
+  return config;
+}
 
 function toWireDeclAlias(alias: string): string {
-  const name = alias.startsWith("$") ? alias.slice(1) : alias;
-  if (name.length === 0 || name.startsWith("$")) {
+  if (!alias.startsWith("$") || alias.length === 1 || alias[1] === "$") {
     throw new Error(`Invalid scenario alias ${JSON.stringify(alias)}`);
   }
-  return name;
+  return alias.slice(1);
 }
 
 const toWireRefAlias = (alias: string): string => `$${toWireDeclAlias(alias)}`;
 
-function mapAliasKeys<T>(
-  record: Readonly<Partial<Record<string, T>>> | undefined,
-  transform: (value: T) => unknown = (value) => value,
-): Readonly<Record<string, unknown>> | undefined {
-  if (record === undefined) {
-    return undefined;
+function registerAliases(
+  existing: ReadonlySet<string>,
+  aliases: readonly string[],
+): ReadonlySet<string> {
+  const next = new Set(existing);
+  for (const alias of aliases) {
+    const decl = toWireDeclAlias(alias);
+    if (next.has(decl)) {
+      throw new Error(`Duplicate scenario alias ${JSON.stringify(`$${decl}`)}`);
+    }
+    next.add(decl);
   }
+  return next;
+}
+
+function mapAliasKeys<V>(
+  record: Readonly<Partial<Record<string, V>>> | undefined,
+  transform: (value: V) => unknown = (value) => value,
+): Readonly<Record<string, unknown>> | undefined {
+  if (record === undefined) return undefined;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (value !== undefined) {
-      out[toWireRefAlias(key)] = transform(value);
-    }
+    if (value !== undefined) out[toWireRefAlias(key)] = transform(value);
   }
   return out;
 }
@@ -53,14 +62,12 @@ function omitUndefined(
 ): Readonly<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(entries)) {
-    if (value !== undefined) {
-      out[key] = value;
-    }
+    if (value !== undefined) out[key] = value;
   }
   return out;
 }
 
-function normalizeViewExpect(view: ViewExpect<string>): Readonly<Record<string, unknown>> {
+function normalizeViewExpect(view: T.ViewExpect<string>): Readonly<Record<string, unknown>> {
   return omitUndefined({
     visibleCases: view.visibleCases?.map(toWireRefAlias),
     hiddenCases: view.hiddenCases?.map(toWireRefAlias),
@@ -68,13 +75,10 @@ function normalizeViewExpect(view: ViewExpect<string>): Readonly<Record<string, 
   });
 }
 
-function normalizeExpect<
-  Cases extends Record<string, string>,
-  Seats extends Record<string, string>,
->(expect: StepExpect<Cases, Seats> | undefined): Readonly<Record<string, unknown>> | undefined {
-  if (expect === undefined) {
-    return undefined;
-  }
+function normalizeExpect<C extends Record<string, string>, S extends Record<string, string>>(
+  expect: T.StepExpect<C, S> | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+  if (expect === undefined) return undefined;
   return omitUndefined({
     result: expect.result,
     states: mapAliasKeys(expect.states),
@@ -92,7 +96,7 @@ function normalizeExpect<
 }
 
 function normalizeBindMap(
-  bind: Readonly<Record<string, StepBindingDescriptor<Record<string, string>>>>,
+  bind: Readonly<Record<string, T.StepBindingDescriptor<Record<string, string>>>>,
 ): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
   const out: Record<string, Readonly<Record<string, unknown>>> = {};
   for (const [alias, desc] of Object.entries(bind)) {
@@ -104,8 +108,8 @@ function normalizeBindMap(
   return out;
 }
 
-function makeOpenInput<Cases extends Record<string, string>>(
-  input: OpenInput<Cases, string>,
+function makeOpenInput<C extends Record<string, string>>(
+  input: T.OpenInput<C, string>,
   alias?: string,
 ): Readonly<Record<string, unknown>> {
   return omitUndefined({
@@ -124,7 +128,7 @@ function makeStep(
   expect: Readonly<Record<string, unknown>> | undefined,
   note: string | undefined,
   bind?: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-): ScenarioStepV1 {
+): T.ScenarioStepV1 {
   return {
     ...(note !== undefined ? { note } : {}),
     input,
@@ -134,58 +138,66 @@ function makeStep(
 }
 
 interface BuilderState {
-  readonly id: ScenarioId;
+  readonly id: T.ScenarioId;
   readonly title: string;
-  readonly stories?: readonly StoryId[];
+  readonly stories?: readonly T.StoryId[];
   readonly spec: string | TelarSpecV1;
-  readonly config?: string | Readonly<Record<string, unknown>>;
-  readonly world?: WorldConfig;
-  readonly steps: readonly ScenarioStepV1[];
+  readonly config?: T.ScenarioConfigInput;
+  readonly world?: T.WorldConfig;
+  readonly aliases: ReadonlySet<string>;
+  readonly steps: readonly T.ScenarioStepV1[];
 }
 
-function createBuilder<Cases extends Record<string, string>, Seats extends Record<string, string>>(
+function createBuilder<C extends Record<string, string>, S extends Record<string, string>>(
   state: BuilderState,
-): ScenarioBuilder<Cases, Seats> {
-  const push = <
-    NextCases extends Record<string, string> = Cases,
-    NextSeats extends Record<string, string> = Seats,
-  >(
-    step: ScenarioStepV1,
-  ): ScenarioBuilder<NextCases, NextSeats> =>
-    createBuilder<NextCases, NextSeats>({ ...state, steps: [...state.steps, step] });
+): T.ScenarioBuilder<C, S> {
+  const push = <NC extends Record<string, string> = C, NS extends Record<string, string> = S>(
+    step: T.ScenarioStepV1,
+    aliases: ReadonlySet<string> = state.aliases,
+  ): T.ScenarioBuilder<NC, NS> =>
+    createBuilder<NC, NS>({ ...state, aliases, steps: [...state.steps, step] });
 
-  function answerImpl(
-    input: {
-      readonly case: keyof Cases & string;
-      readonly seat: keyof Seats & string;
-      readonly payload: Readonly<Record<string, unknown>>;
-    },
-    options?: { readonly note?: string; readonly expect?: StepExpect<Cases, Seats> },
-  ): ScenarioBuilder<Cases, Seats>;
-  function answerImpl<const Bind extends StepBindMap<Cases>>(
-    input: {
-      readonly case: keyof Cases & string;
-      readonly seat: keyof Seats & string;
-      readonly payload: Readonly<Record<string, unknown>>;
-    },
+  const emit = (
+    input: Readonly<Record<string, unknown>>,
+    expect: T.StepExpect<C, S> | undefined,
+    note: string | undefined,
+  ): T.ScenarioBuilder<C, S> => push(makeStep(input, normalizeExpect(expect), note));
+
+  function answerImpl(input: T.AnswerInput<C, S>): T.ScenarioBuilder<C, S>;
+  function answerImpl<const E extends T.StepExpect<C, S> = T.StepExpect<C, S>>(
+    input: T.AnswerInput<C, S>,
     options: {
       readonly note?: string;
-      readonly bind: LiteralBindMap<Cases, Bind>;
-      readonly expect?: StepExpect<Cases & BoundCasesFrom<Bind>, Seats & BoundSeatsFrom<Bind>>;
+      readonly bind?: never;
+      readonly expect?: T.ExactStepExpect<C, S, E>;
     },
-  ): ScenarioBuilder<Cases & BoundCasesFrom<Bind>, Seats & BoundSeatsFrom<Bind>>;
+  ): T.ScenarioBuilder<C, S>;
+  function answerImpl<
+    const B extends T.StepBindMap<C>,
+    const E extends T.StepExpect<C & T.BoundCasesFrom<B>, S & T.BoundSeatsFrom<B>> = T.StepExpect<
+      C & T.BoundCasesFrom<B>,
+      S & T.BoundSeatsFrom<B>
+    >,
+  >(
+    input: T.AnswerInput<C, S>,
+    options: {
+      readonly note?: string;
+      readonly bind: T.LiteralBindMap<C, B, S>;
+      readonly expect?: T.ExactStepExpect<C & T.BoundCasesFrom<B>, S & T.BoundSeatsFrom<B>, E>;
+    },
+  ): T.ScenarioBuilder<C & T.BoundCasesFrom<B>, S & T.BoundSeatsFrom<B>>;
   function answerImpl(
-    input: {
-      readonly case: keyof Cases & string;
-      readonly seat: keyof Seats & string;
-      readonly payload: Readonly<Record<string, unknown>>;
-    },
+    input: T.AnswerInput<C, S>,
     options?: {
       readonly note?: string;
-      readonly bind?: StepBindMap<Cases>;
-      readonly expect?: StepExpect<Record<string, string>, Record<string, string>>;
+      readonly bind?: T.StepBindMap<C>;
+      readonly expect?: T.StepExpect<Record<string, string>, Record<string, string>>;
     },
-  ): ScenarioBuilder<Record<string, string>, Record<string, string>> {
+  ): T.ScenarioBuilder<Record<string, string>, Record<string, string>> {
+    const nextAliases =
+      options?.bind !== undefined
+        ? registerAliases(state.aliases, Object.keys(options.bind))
+        : state.aliases;
     const wireBind = options?.bind !== undefined ? normalizeBindMap(options.bind) : undefined;
     return push<Record<string, string>, Record<string, string>>(
       makeStep(
@@ -199,30 +211,23 @@ function createBuilder<Cases extends Record<string, string>, Seats extends Recor
         options?.note,
         wireBind,
       ),
+      nextAliases,
     );
   }
 
   return {
-    world: (world) => createBuilder<Cases, Seats>({ ...state, world }),
-    config: (config) => createBuilder<Cases, Seats>({ ...state, config }),
-    open<const Alias extends string, P extends string>(
-      alias: LiteralAlias<Alias>,
-      input: OpenInput<Cases, P>,
-      expect?: StepExpect<Cases & Record<Alias, P>, Seats>,
-      note?: string,
-    ) {
-      return push<Cases & Record<Alias, P>>(
+    world: (world) => createBuilder<C, S>({ ...state, world }),
+    config: (config) => createBuilder<C, S>({ ...state, config: validateConfigInput(config) }),
+    open(alias, input, expect, note) {
+      const nextAliases = registerAliases(state.aliases, [alias]);
+      return push(
         makeStep(makeOpenInput(input, alias), normalizeExpect(expect), note),
+        nextAliases,
       );
     },
-    openUnbound: (input, expect, note) =>
-      push(makeStep(makeOpenInput(input), normalizeExpect(expect), note)),
-    bindSeat<const Alias extends string, R extends string>(
-      alias: LiteralAlias<Alias>,
-      input: BindSeatInput<Cases, R>,
-      expect?: StepExpect<Cases, Seats & Record<Alias, R>>,
-      note?: string,
-    ) {
+    openUnbound: (input, expect, note) => emit(makeOpenInput(input), expect, note),
+    bindSeat(alias, input, expect, note) {
+      const nextAliases = registerAliases(state.aliases, [alias]);
       const wireInput: Readonly<Record<string, unknown>> =
         input.binding === "case"
           ? {
@@ -233,47 +238,41 @@ function createBuilder<Cases extends Record<string, string>, Seats extends Recor
               as: toWireDeclAlias(alias),
             }
           : { kind: "bind-seat", ...input, as: toWireDeclAlias(alias) };
-      return push<Cases, Seats & Record<Alias, R>>(
-        makeStep(wireInput, normalizeExpect(expect), note),
-      );
+      return push(makeStep(wireInput, normalizeExpect(expect), note), nextAliases);
     },
     closeSeat: (seat, expect, note) =>
-      push(
-        makeStep({ kind: "close-seat", seat: toWireRefAlias(seat) }, normalizeExpect(expect), note),
-      ),
+      emit({ kind: "close-seat", seat: toWireRefAlias(seat) }, expect, note),
     roleAvailability: (input, expect, note) =>
-      push(makeStep({ kind: "role-availability", ...input }, normalizeExpect(expect), note)),
+      emit({ kind: "role-availability", ...input }, expect, note),
     answer: answerImpl,
     message: (input, expect, note) =>
-      push(
-        makeStep(
-          {
-            kind: "message",
-            case: toWireRefAlias(input.case),
-            seat: toWireRefAlias(input.seat),
-            toRole: input.toRole,
-            messageKind: input.messageKind,
-            payload: input.payload,
-          },
-          normalizeExpect(expect),
-          note,
-        ),
+      emit(
+        {
+          kind: "message",
+          case: toWireRefAlias(input.case),
+          seat: toWireRefAlias(input.seat),
+          toRole: input.toRole,
+          messageKind: input.messageKind,
+          payload: input.payload,
+        },
+        expect,
+        note,
       ),
     cancel: (input, expect, note) =>
-      push(
-        makeStep(
-          { kind: "cancel", case: toWireRefAlias(input.case), reason: input.reason },
-          normalizeExpect(expect),
-          note,
-        ),
+      emit(
+        { kind: "cancel", case: toWireRefAlias(input.case), reason: input.reason },
+        expect,
+        note,
       ),
-    worldEvent: (event: WorldEventInput, expect, note) =>
-      push(makeStep({ kind: "world-event", event }, normalizeExpect(expect), note)),
-    clock: (input: ClockInput, expect, note) =>
-      push(makeStep({ kind: "clock", ...input }, normalizeExpect(expect), note)),
-    extension: (input: NamespacedInput, expect, note) =>
-      push(makeStep(input, normalizeExpect(expect), note)),
-    build(): ScenarioV1 {
+    worldEvent: (event, expect, note) => emit({ kind: "world-event", event }, expect, note),
+    clock: (input, expect, note) =>
+      emit(
+        { kind: "clock", ...decodeClockInput(input, { onExcessProperty: "error" }) },
+        expect,
+        note,
+      ),
+    extension: (input, expect, note) => emit(input, expect, note),
+    build(): T.ScenarioV1 {
       const [first, ...rest] = state.steps;
       if (first === undefined) {
         throw new Error(`Scenario ${state.id} must declare at least one step`);
@@ -293,10 +292,39 @@ function createBuilder<Cases extends Record<string, string>, Seats extends Recor
 }
 
 export function scenario(init: {
-  readonly id: ScenarioId;
+  readonly id: T.ScenarioId;
   readonly title: string;
-  readonly stories?: readonly StoryId[];
   readonly spec: string | TelarSpecV1;
-}): ScenarioBuilder<EmptyBindings, EmptyBindings> {
-  return createBuilder<EmptyBindings, EmptyBindings>({ ...init, steps: [] });
+  readonly stories?: never;
+}): T.ScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
+  if ("stories" in init && init.stories !== undefined) {
+    throw new Error(
+      "Engine-fixture scenario() cannot declare stories; use storyScenario() with config",
+    );
+  }
+  return createBuilder<T.EmptyBindings, T.EmptyBindings>({
+    id: init.id,
+    title: init.title,
+    spec: init.spec,
+    aliases: new Set(),
+    steps: [],
+  });
+}
+
+export function storyScenario(init: {
+  readonly id: T.ScenarioId;
+  readonly title: string;
+  readonly stories: readonly [T.StoryId, ...T.StoryId[]];
+  readonly config: T.ScenarioConfigInput;
+  readonly spec: string | TelarSpecV1;
+}): T.ScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
+  return createBuilder<T.EmptyBindings, T.EmptyBindings>({
+    id: init.id,
+    title: init.title,
+    stories: decodeStoryList(init.stories),
+    config: validateConfigInput(init.config),
+    spec: init.spec,
+    aliases: new Set(),
+    steps: [],
+  });
 }

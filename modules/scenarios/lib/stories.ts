@@ -145,12 +145,21 @@ export const PartitionSchema: Schema.Literals<readonly ["core", "config"]> = Sch
 ]);
 export type Partition = typeof PartitionSchema.Type;
 
+const ScenarioConfigHeaderSchema: Schema.Union<
+  readonly [
+    typeof Schema.NonEmptyString,
+    Schema.$Record<typeof Schema.String, typeof Schema.Unknown>,
+  ]
+> = Schema.Union([Schema.NonEmptyString, Schema.Record(Schema.String, Schema.Unknown)]);
+
 export const ScenarioStoryHeaderSchema: Schema.Struct<{
   readonly id: typeof ScenarioId;
   readonly stories: Schema.optionalKey<Schema.$Array<typeof StoryId>>;
+  readonly config: Schema.optionalKey<typeof ScenarioConfigHeaderSchema>;
 }> = Schema.Struct({
   id: ScenarioId,
   stories: Schema.optionalKey(Schema.Array(StoryId)),
+  config: Schema.optionalKey(ScenarioConfigHeaderSchema),
 });
 export type ScenarioStoryHeader = typeof ScenarioStoryHeaderSchema.Type;
 
@@ -220,7 +229,13 @@ export function parseScenarioStoryHeader(raw: unknown): ScenarioStoryHeader {
   if (Result.isFailure(result)) {
     throw new Error(`Invalid scenario story header: ${result.failure.message}`);
   }
-  return result.success;
+  const header = result.success;
+  if (header.stories !== undefined && header.stories.length > 0 && header.config === undefined) {
+    throw new Error(
+      `Scenario ${header.id} declares user stories and must include a configuration (ADR 0033)`,
+    );
+  }
+  return header;
 }
 
 export function parseRunReport(raw: unknown): RunReport {

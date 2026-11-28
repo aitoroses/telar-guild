@@ -120,6 +120,17 @@ export type BoundSeatsFrom<Bind extends Readonly<Record<string, { readonly kind:
 };
 
 export type ScenarioConfigInput = string | Readonly<Record<string, unknown>>;
+export type ScenarioConfigOrigin =
+  | {
+      readonly kind: "plugin-config";
+      readonly config: ScenarioConfigInput;
+      readonly spec: string | TelarSpecV1;
+    }
+  | {
+      readonly kind: "compiled-from-config";
+      readonly configId: string;
+      readonly spec: string | TelarSpecV1;
+    };
 export type BindSeatInput<Cases extends Record<string, string>, R extends string> =
   | { readonly binding: "case"; readonly role: R; readonly case: keyof Cases & string }
   | { readonly binding: "scope"; readonly role: R; readonly scope: string }
@@ -255,7 +266,6 @@ type ExactKeyMap<Map, Allowed extends string> = [Exclude<keyof Map & string, All
 ]
   ? Map
   : { readonly [K in keyof Map]: K extends Allowed ? Map[K] : never };
-
 type CheckEmbeddedAlias<V, Allowed extends string> = V extends `$${string}`
   ? V extends Allowed
     ? V
@@ -322,16 +332,11 @@ export interface ScenarioV1 {
 type AllAliases<C extends Record<string, string>, S extends Record<string, string>> =
   | (keyof C & string)
   | (keyof S & string);
-
-export interface AnswerInput<
-  Cases extends Record<string, string>,
-  Seats extends Record<string, string>,
-> {
-  readonly case: keyof Cases & string;
-  readonly seat: keyof Seats & string;
+export interface AnswerInput<C extends Record<string, string>, S extends Record<string, string>> {
+  readonly case: keyof C & string;
+  readonly seat: keyof S & string;
   readonly payload: Readonly<Record<string, unknown>>;
 }
-
 type StepFn<C extends Record<string, string>, S extends Record<string, string>, In> = <
   const E extends StepExpect<C, S> = StepExpect<C, S>,
 >(

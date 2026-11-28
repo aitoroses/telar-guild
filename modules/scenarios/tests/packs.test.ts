@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { GENERATED_SCENARIO_PACKS, findUnwiredScenarioPacks } from "../index.ts";
+import { GENERATED_SCENARIO_PACKS, findUnwiredScenarioPacks, storyId } from "../index.ts";
 
 const SCENARIOS_LIB_DIR = path.resolve(import.meta.dirname, "../lib");
 
@@ -56,5 +56,19 @@ describe("GENERATED_SCENARIO_PACKS registry and unwired pack detection", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Story 2 handover proof", () => {
+  it("ends one scenario at the move, so replay compares the world while the debt sits on $cos2", () => {
+    const story2 = GENERATED_SCENARIO_PACKS.flatMap((p) => p.build())
+      .map((i) => i.scenario)
+      .filter((s) => s.stories?.includes(storyId("story-2")));
+    const atMove = story2
+      .map((s) => s.steps.at(-1))
+      .filter((step) => step?.input["kind"] === "bind-seat" && step.input["as"] === "cos2");
+    expect(atMove.map((step) => step?.expect?.["seatDebts"])).toEqual([
+      { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
+    ]);
   });
 });

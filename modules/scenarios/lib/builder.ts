@@ -45,26 +45,21 @@ function registerAliases(
   return next;
 }
 
+const omitUndefined = (
+  entries: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+  Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+
 function mapAliasKeys<V>(
   record: Readonly<Partial<Record<string, V>>> | undefined,
   transform: (value: V) => unknown = (value) => value,
 ): Readonly<Record<string, unknown>> | undefined {
   if (record === undefined) return undefined;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (value !== undefined) out[toWireRefAlias(key)] = transform(value);
-  }
-  return out;
-}
-
-function omitUndefined(
-  entries: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(entries)) {
-    if (value !== undefined) out[key] = value;
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(record)
+      .filter((entry): entry is [string, V] => entry[1] !== undefined)
+      .map(([key, value]) => [toWireRefAlias(key), transform(value)]),
+  );
 }
 
 function normalizeViewExpect(view: T.ViewExpect<string>): Readonly<Record<string, unknown>> {
@@ -98,14 +93,14 @@ function normalizeExpect<C extends Record<string, string>, S extends Record<stri
 function normalizeBindMap(
   bind: Readonly<Record<string, T.StepBindingDescriptor<Record<string, string>>>>,
 ): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
-  const out: Record<string, Readonly<Record<string, unknown>>> = {};
-  for (const [alias, desc] of Object.entries(bind)) {
-    out[toWireDeclAlias(alias)] =
+  return Object.fromEntries(
+    Object.entries(bind).map(([alias, desc]) => [
+      toWireDeclAlias(alias),
       desc.kind === "case"
         ? { ...desc, ...(desc.parent !== undefined ? { parent: toWireRefAlias(desc.parent) } : {}) }
-        : { ...desc, ...(desc.case !== undefined ? { case: toWireRefAlias(desc.case) } : {}) };
-  }
-  return out;
+        : { ...desc, ...(desc.case !== undefined ? { case: toWireRefAlias(desc.case) } : {}) },
+    ]),
+  );
 }
 
 function makeOpenInput<C extends Record<string, string>>(
@@ -298,33 +293,28 @@ export function scenario(init: {
   readonly stories?: never;
 }): T.ScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
   if ("stories" in init && init.stories !== undefined) {
-    throw new Error(
-      "Engine-fixture scenario() cannot declare stories; use storyScenario() with config",
-    );
+    throw new Error("Engine-fixture scenario() forbids stories; use storyScenario() with origin");
   }
-  return createBuilder<T.EmptyBindings, T.EmptyBindings>({
-    id: init.id,
-    title: init.title,
-    spec: init.spec,
-    aliases: new Set(),
-    steps: [],
-  });
+  return createBuilder({ ...init, aliases: new Set<string>(), steps: [] });
 }
 
 export function storyScenario(init: {
   readonly id: T.ScenarioId;
   readonly title: string;
   readonly stories: readonly [T.StoryId, ...T.StoryId[]];
-  readonly config: T.ScenarioConfigInput;
-  readonly spec: string | TelarSpecV1;
+  readonly origin: T.ScenarioConfigOrigin;
 }): T.ScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
-  return createBuilder<T.EmptyBindings, T.EmptyBindings>({
-    id: init.id,
-    title: init.title,
-    stories: decodeStoryList(init.stories),
-    config: validateConfigInput(init.config),
-    spec: init.spec,
-    aliases: new Set(),
-    steps: [],
-  });
+  const stories = decodeStoryList(init.stories);
+  const base = { id: init.id, title: init.title, stories, aliases: new Set<string>(), steps: [] };
+  if (init.origin.kind === "plugin-config") {
+    return createBuilder({
+      ...base,
+      config: validateConfigInput(init.origin.config),
+      spec: init.origin.spec,
+    });
+  }
+  if (init.origin.configId.length === 0) {
+    throw new Error("Compiled-from-config story scenario requires a non-empty configId");
+  }
+  return createBuilder({ ...base, spec: init.origin.spec });
 }

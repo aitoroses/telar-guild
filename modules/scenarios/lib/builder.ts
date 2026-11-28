@@ -1,5 +1,6 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { isAdmittedGuildConfig } from "../../config/index.ts";
 import {
   SchemaValidationError,
   isIsoUtcTimestamp,
@@ -394,6 +395,9 @@ export function storyScenario(init: {
   readonly stories: readonly [T.StoryId, ...T.StoryId[]];
   readonly origin: T.ScenarioConfigOrigin;
 }): T.ScenarioBuilder<T.EmptyBindings, T.EmptyBindings> {
+  if (!isAdmittedGuildConfig(init.origin.config)) {
+    throw new TypeError("storyScenario requires an AdmittedGuildConfig (ADR 0033)");
+  }
   const base = {
     id: init.id,
     title: init.title,
@@ -402,8 +406,7 @@ export function storyScenario(init: {
     steps: [],
   };
   if (init.origin.kind === "plugin-config") {
-    return createBuilder({ ...base, config: checkCfg(init.origin.config), spec: init.origin.spec });
+    return createBuilder({ ...base, config: init.origin.config.raw, spec: init.origin.spec });
   }
-  if (init.origin.configId.length === 0) throw new Error("Empty configId");
   return createBuilder({ ...base, spec: init.origin.spec });
 }

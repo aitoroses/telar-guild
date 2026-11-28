@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { testConfig } from "../../config/index.ts";
 import * as p from "../../protocols/index.ts";
 import type { TelarSpecV1 } from "../../protocols/index.ts";
 import {
@@ -283,7 +284,7 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
       id: scenarioId("t3/full-wire-matrix"),
       title: "exercises every T2 spec and scenario wire shape",
       stories: [storyId("story-1")],
-      origin: { kind: "plugin-config", config: { team: "matrix" }, spec: fullWireMatrixSpec() },
+      origin: { kind: "plugin-config", config: testConfig(), spec: fullWireMatrixSpec() },
     })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$p1", { protocol: "parent", data: { version: "1.0.0" } }, { states: { $p1: "open" } })
@@ -530,12 +531,46 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
         .open("$r1", { protocol: "release", data: { version: "1" } })
         .build(),
     ).toThrow(p.SchemaValidationError);
+    expect(() =>
+      scenario({ id: scenarioId("t3/f4-open-val"), title: "probe", spec: baseSpec })
+        .open("$r1", { protocol: "release", data: { version: "1", nested: { note: "\ud800" } } })
+        .build(),
+    ).toThrow(/lone surrogate/);
+    expect(() =>
+      scenario({ id: scenarioId("t3/f4-open-key"), title: "probe", spec: baseSpec })
+        .open("$r1", { protocol: "release", data: { version: "1", nested: { "\udc00": "x" } } })
+        .build(),
+    ).toThrow(/lone surrogate/);
     withTempScenarios(
       {
         "toString.scenario.json": rawFixture({ spec: badToString }),
         "constructor.scenario.json": rawFixture({ spec: badConstructor }),
         "proto.scenario.json": rawFixture({ spec: badProto }),
         "surrogate.scenario.json": rawFixture({ title: "\ud800" }),
+        "nested-surrogate.scenario.json": rawFixture({
+          steps: [
+            {
+              input: {
+                kind: "open",
+                protocol: "release",
+                data: { version: "1.0.0", nested: { note: "\ud800" } },
+                as: "r1",
+              },
+            },
+          ],
+        }),
+        "nested-key-surrogate.scenario.json": rawFixture({
+          steps: [
+            {
+              input: {
+                kind: "open",
+                protocol: "release",
+                data: { version: "1.0.0", nested: { "\udc00": "x" } },
+                as: "r1",
+              },
+            },
+          ],
+        }),
       },
       (paths) => {
         for (const name of [
@@ -543,6 +578,8 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
           "constructor.scenario.json",
           "proto.scenario.json",
           "surrogate.scenario.json",
+          "nested-surrogate.scenario.json",
+          "nested-key-surrogate.scenario.json",
         ]) {
           expect(invokeTelar(bin, ["check", "scenario", paths[name] ?? ""]).exitCode).not.toBe(0);
         }

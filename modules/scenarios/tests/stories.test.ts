@@ -1,5 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { testConfig } from "../../config/index.ts";
 import {
   compileSpec,
   enumSchema,
@@ -244,7 +245,7 @@ describe("template, generator, and configScenarioPack invariants", () => {
         id: scenarioId("t3/conf-story"),
         title: "story",
         stories: [storyId("story-1")],
-        origin: { kind: "plugin-config", config: { team: "demo" }, spec: baseSpec },
+        origin: { kind: "plugin-config", config: testConfig(), spec: baseSpec },
       })
         .open("$r1", { protocol: "release", data: { version: "1.0.0" } })
         .cancel({ case: "$r1", reason: "done" })

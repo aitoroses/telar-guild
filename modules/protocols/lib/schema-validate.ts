@@ -286,6 +286,27 @@ function checkNode(
   }
 }
 
+function checkUnicodeScalars(val: unknown, at: string, out: SchemaValidationIssue[]): void {
+  if (typeof val === "string") {
+    if (!val.isWellFormed()) out.push({ path: at, message: "lone surrogate" });
+    return;
+  }
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i += 1) {
+      if (Object.hasOwn(val, i)) checkUnicodeScalars(val[i], `${at}[${i}]`, out);
+    }
+    return;
+  }
+  if (isRec(val)) {
+    for (const [k, v] of Object.entries(val)) {
+      if (v === undefined) continue;
+      const kp = join(at, k);
+      if (!k.isWellFormed()) out.push({ path: kp, message: "lone surrogate" });
+      checkUnicodeScalars(v, kp, out);
+    }
+  }
+}
+
 export function validateAgainstPublishedSchema(
   schemaFile: string,
   value: unknown,
@@ -297,6 +318,7 @@ export function validateAgainstPublishedSchema(
   const root = loadDoc(cache.dir, schemaFile, cache.docs);
   const issues: SchemaValidationIssue[] = [];
   checkNode({ dir: cache.dir, doc: root, docs: cache.docs }, root, value, "", issues);
+  if (issues.length === 0) checkUnicodeScalars(value, "", issues);
   if (issues.length > 0) throw new SchemaValidationError(issues);
 }
 

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import type { AdmittedGuildConfig, GuildConfigInput } from "../../config/index.ts";
 import type { TelarSpecV1 } from "../../protocols/index.ts";
 
 const SCENARIO_ID_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
@@ -116,16 +117,16 @@ export type BoundSeatsFrom<Bind extends Rec<{ readonly kind: string }>> = {
   ]: Bind[K] extends { readonly kind: "seat"; readonly role: infer R extends string } ? R : never;
 };
 
-export type ScenarioConfigInput = string | Rec;
+export type ScenarioConfigInput = string | GuildConfigInput | Rec;
 export type ScenarioConfigOrigin =
   | {
       readonly kind: "plugin-config";
-      readonly config: ScenarioConfigInput;
+      readonly config: AdmittedGuildConfig;
       readonly spec: string | TelarSpecV1;
     }
   | {
       readonly kind: "compiled-from-config";
-      readonly configId: string;
+      readonly config: AdmittedGuildConfig;
       readonly spec: string | TelarSpecV1;
     };
 export type BindSeatInput<Cases extends StrRec, R extends string> =

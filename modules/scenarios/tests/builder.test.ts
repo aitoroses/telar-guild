@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { testConfig, type AdmittedGuildConfig } from "../../config/index.ts";
 import * as scenarios from "../index.ts";
 import {
   nonNegativeInt,
@@ -28,11 +29,12 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
   });
 
   it("emits decl aliases without $ and ref aliases with $ across every step kind", () => {
+    const admitted = testConfig();
     const built: ScenarioV1 = storyScenario({
       id: scenarioId("t3/full-builder-wire"),
       title: "wire",
       stories: [storyId("story-1")],
-      origin: { kind: "plugin-config", config: { team: "demo" }, spec: "./spec.json" },
+      origin: { kind: "plugin-config", config: admitted, spec: "./spec.json" },
     })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$c1", { protocol: "conversation", data: { title: "t" } }, { states: { $c1: "open" } })
@@ -74,7 +76,7 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
     expect([built.format, "replay" in built, built.config, built.stories]).toEqual([
       "telar.scenario/1",
       false,
-      { team: "demo" },
+      admitted.raw,
       ["story-1"],
     ]);
     expect([
@@ -123,21 +125,39 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
     const id = scenarioId("t3/bad");
     const stories = [storyId("story-1")] as const;
     const emptyStories = [] as const;
+    const admitted = testConfig();
     const pluginOrigin = {
       kind: "plugin-config",
-      config: { team: "d" },
+      config: admitted,
       spec: "./s.json",
     } as const;
     // @ts-expect-error engine-fixture scenario() forbids stories
     expect(() => scenario({ id, title: "b", spec: "./s.json", stories })).toThrow();
-    const badCfg = { kind: "plugin-config", config: "", spec: "./s.json" } as const;
-    expect(() => storyScenario({ id, title: "b", stories, origin: badCfg })).toThrow();
+    const rawOrigin = { kind: "plugin-config", config: { team: "d" }, spec: "./s.json" } as const;
+    // @ts-expect-error T3 F8: storyScenario requires an AdmittedGuildConfig, not a raw object
+    expect(() => storyScenario({ id, title: "b", stories, origin: rawOrigin })).toThrow(TypeError);
+    type SpreadCfg = { readonly [K in keyof AdmittedGuildConfig]: AdmittedGuildConfig[K] };
+    // @ts-expect-error T3 F8: spread copy of AdmittedGuildConfig cannot satisfy storyScenario
+    const spreadNotAdmitted: SpreadCfg extends AdmittedGuildConfig ? true : false = true;
+    expect(spreadNotAdmitted).toBe(true);
+    const copiedCfg: unknown = Object.assign({}, admitted, { data: admitted.data });
+    expect(() => {
+      Reflect.apply(storyScenario, undefined, [
+        {
+          id,
+          title: "b",
+          stories,
+          origin: { kind: "compiled-from-config", config: copiedCfg, spec: "./s.json" },
+        },
+      ]);
+    }).toThrow(TypeError);
     const noStories = () =>
       // @ts-expect-error storyScenario requires at least one story
       storyScenario({ id, title: "b", stories: emptyStories, origin: pluginOrigin });
     expect(noStories).toThrow();
-    const badId = { kind: "compiled-from-config", configId: "", spec: "./s.json" } as const;
-    expect(() => storyScenario({ id, title: "b", stories, origin: badId })).toThrow();
+    const badId = { kind: "compiled-from-config", configId: "demo", spec: "./s.json" } as const;
+    // @ts-expect-error T3 F8: configId string is no longer accepted without AdmittedGuildConfig
+    expect(() => storyScenario({ id, title: "b", stories, origin: badId })).toThrow(TypeError);
   });
 
   it("forbids unbound/widened aliases, non-fresh extra expect keys, unbound trail refs, and F2 widenings at compile time", () => {

@@ -123,7 +123,7 @@ describe("lowerEffectSchema", () => {
       "waiting-on-you-answer": p.lowerEffectSchema(m.WaitingOnYouAnswerSchema, { refs }),
       "reopen-request": p.lowerEffectSchema(m.ReopenRequestSchema, { refs }),
       "bound-res-check": p.lowerEffectSchema(m.BoundResolutionSchema, { refs }),
-      "outcome-answer": p.lowerEffectSchema(m.OutcomeAnswerSchema, { refs }),
+      "outcome-lead-answer": p.lowerEffectSchema(m.LeadAnswerSchema, { refs }),
       "ask-brief-payload": p.lowerEffectSchema(m.AskBriefPayloadSchema, { refs }),
     };
 

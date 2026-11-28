@@ -97,7 +97,7 @@ function openSecondToReleased(
     .open(
       "$o2",
       {
-        protocol: "outcome-next",
+        protocol: "outcome",
         scope: project,
         data: {
           project,

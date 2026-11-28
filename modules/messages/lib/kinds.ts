@@ -207,7 +207,7 @@ export type TalkingAnswer =
       readonly project: string;
       readonly title: string;
       readonly doneWhen: string;
-      readonly subtraction?: PersonText;
+      readonly subtraction: PersonText;
     }
   | {
       readonly _tag: "AskNonReserved";
@@ -279,7 +279,7 @@ export const TalkingAnswerSchema: Schema.Decoder<TalkingAnswer> = Schema.Union([
     project: agentText("Project id that owns this outcome", ["demo-app"]),
     title: agentText("Short outcome title"),
     doneWhen: agentText("Observable condition that closes the outcome"),
-    subtraction: opt(personText(280, "What this outcome removes or simplifies")),
+    subtraction: personText(280, "What this outcome removes or simplifies"),
   }),
   tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
   tag("AskSpend", { brief: BriefSchema, operation: ApproveSpendOpSchema }),
@@ -344,7 +344,6 @@ export const BoundResolutionSchema: Schema.Codec<BoundResolution> = Schema.Union
   tag("Abort", { reason: agentText("Why the case is aborted after hitting its bound") }),
 ]);
 
-export type OutcomeResult = { readonly _tag: "OutcomeResult"; readonly summary: string };
 export type LeadEscalation = {
   readonly _tag: "LeadEscalation";
   readonly title: string;
@@ -352,7 +351,6 @@ export type LeadEscalation = {
   readonly area: string;
   readonly question: string;
 };
-export type OutcomeAnswer = OutcomeResult | LeadEscalation;
 
 export const LeadEscalationSchema: Schema.Codec<LeadEscalation> = tag("LeadEscalation", {
   title: agentText("Title for the escalation conversation"),
@@ -360,11 +358,6 @@ export const LeadEscalationSchema: Schema.Codec<LeadEscalation> = tag("LeadEscal
   area: agentText("Area id owning the escalation conversation"),
   question: agentText("Question the lead escalates to the chief of staff"),
 });
-
-export const OutcomeAnswerSchema: Schema.Codec<OutcomeAnswer> = Schema.Union([
-  tag("OutcomeResult", { summary: agentText("Summary of the completed outcome") }),
-  LeadEscalationSchema,
-]);
 
 export interface AskBriefPayload {
   readonly brief: StdBrief;

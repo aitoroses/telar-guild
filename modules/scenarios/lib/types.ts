@@ -128,7 +128,6 @@ export type ScenarioConfigOrigin =
       readonly kind: "compiled-from-config";
       readonly config: AdmittedGuildConfig;
       readonly judgments?: readonly JudgmentProtocol[];
-      readonly installation?: "guild" | "next";
       readonly spec?: never;
     };
 type SeatLabels = { readonly labels?: Readonly<Record<string, string>> };

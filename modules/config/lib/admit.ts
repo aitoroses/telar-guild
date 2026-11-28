@@ -452,6 +452,14 @@ export function admitGuildConfig(
         "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
       );
     }
+    if (!proj.protocols.includes("outcome") && !proj.protocols.includes("outcome-light")) {
+      addSem(
+        ["projects", idx, "protocols"],
+        "MissingOutcomeProtocol",
+        `Project "${proj.id}" must allow at least one of "outcome" or "outcome-light"`,
+        'Include "outcome" or "outcome-light" in projects[*].protocols or use a project kind supplying one',
+      );
+    }
     const seenRepos = new Set<string>();
     proj.repos.forEach((repo, rIdx) => {
       trackDup(

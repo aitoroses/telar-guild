@@ -66,12 +66,12 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     id: scenarioId("guild/story-22-order-and-design-require-subtraction"),
     title: "Story 22: outcome requires subtraction at open and Design requires removes",
     stories: [storyId("story-22")],
-    origin: { kind: "compiled-from-config", config: cfg, installation: "next" },
+    origin: { kind: "compiled-from-config", config: cfg },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .openUnbound(
       {
-        protocol: "outcome-next",
+        protocol: "outcome",
         scope: "beta",
         data: { project: "beta", title: "No sub", doneWhen: "Done" },
       },
@@ -80,7 +80,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .open(
       "$o1",
       {
-        protocol: "outcome-next",
+        protocol: "outcome",
         scope: "beta",
         data: {
           project: "beta",

@@ -12,12 +12,9 @@ import {
   CONVERSATION_FIELD_TABLE,
   GUILD_CLASSES,
   GUILD_ROLES,
-  OUTCOME_FIELD_TABLE,
   compileConversationFields,
-  compileOutcomeFields,
   defineReservedClass,
   guildInstallation,
-  nextInstallation,
   type AskSpecMap,
   type DecideSpecMap,
 } from "../index.ts";
@@ -74,7 +71,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   it("derives openData, data, and engineManagedFields from one table with zero drift", () => {
     for (const [compiled, table] of [
       [compileConversationFields(), CONVERSATION_FIELD_TABLE],
-      [compileOutcomeFields(), OUTCOME_FIELD_TABLE],
     ] as const) {
       expect([compiled.openData.kind, compiled.data.kind]).toEqual(["struct", "struct"]);
       if (compiled.openData.kind === "struct" && compiled.data.kind === "struct") {
@@ -173,7 +169,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   });
 
   it("annotates every leaf field in every guild answer schema with description and audience", () => {
-    const compiled = nextInstallation(testConfig());
+    const compiled = guildInstallation(testConfig());
     const schemas = compiled.spec.schemas;
     const missing: string[] = [];
     const seen = new Set<string>();
@@ -252,15 +248,15 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(guildInstallation(withHook).spec.hooks).toEqual({ send: "guild.send" });
   });
 
-  it("changes casesHash (not rosterHash) when outcome-next config projections change", () => {
+  it("changes casesHash (not rosterHash) when outcome config projections change", () => {
     const base = testConfigInput();
     const p0 = base.projects[0];
     if (p0 === undefined) throw new Error("missing project");
-    const a = nextInstallation(testConfig(base));
-    const b = nextInstallation(
+    const a = guildInstallation(testConfig(base));
+    const b = guildInstallation(
       testConfig({ ...base, projects: [{ ...p0, productionReady: false }] }),
     );
-    const c = nextInstallation(
+    const c = guildInstallation(
       testConfig({
         ...base,
         projects: [{ ...p0, overrides: { ...p0.overrides, requireDesignReview: false } }],

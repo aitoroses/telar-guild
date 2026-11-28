@@ -18,6 +18,7 @@ export interface OutcomeProjectSpec {
   readonly id: string;
   readonly area?: string;
   readonly repo?: string;
+  readonly protocols?: readonly [string, ...string[]];
   readonly productionReady?: boolean;
   readonly productionCheck?: ProductionCheck;
   readonly overrides?: ScopedSettings;
@@ -49,6 +50,7 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
         ],
         doneWhen: `${p.id} passes checks and is observed`,
         productionReady: p.productionReady ?? true,
+        ...(p.protocols !== undefined ? { protocols: p.protocols } : {}),
         ...(p.overrides !== undefined ? { overrides: p.overrides } : {}),
       };
     }),
@@ -198,13 +200,13 @@ export function driveToBuilding(
     id: scenarioId(o.id),
     title: o.title,
     stories: [s0, ...sRest],
-    origin: { kind: "compiled-from-config", config: o.config, installation: "next" },
+    origin: { kind: "compiled-from-config", config: o.config },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open(
       "$o1",
       {
-        protocol: "outcome-next",
+        protocol: "outcome",
         scope: o.project,
         data: {
           project: o.project,
@@ -318,4 +320,47 @@ export function driveToMerging(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       { expect: { states: { $o1: "merging" } } },
     );
+}
+
+export function driveShapedToClosing(
+  b: StoryScenarioBuilder<
+    { readonly $o1: string },
+    { readonly $lead: "lead"; readonly $builder: "builder"; readonly $arch: "architect" }
+  >,
+  project: string,
+  head: string,
+): StoryScenarioBuilder<
+  { readonly $o1: string },
+  { readonly $lead: "lead"; readonly $builder: "builder"; readonly $arch: "architect" }
+> {
+  const repo = `${project}-svc`;
+  return b
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { bind: { $p1: bindChild("proof") } },
+    )
+    .bindSeat("$vp1", { binding: "case", role: "verifier", case: "$p1" })
+    .answer({ case: "$p1", seat: "$vp1", payload: { scenarios: [PROOF_REF] } })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(repo, head) },
+      { bind: READING_BIND },
+    )
+    .bindSeat("$v1", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rv1", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_arch", seat: "$arch", payload: { _tag: "Ready", findings: [] } })
+    .answer({
+      case: "$r_ver",
+      seat: "$v1",
+      payload: { _tag: "Ready", findings: [], ran: [PROOF_REF] },
+    })
+    .answer({
+      case: "$r_rev",
+      seat: "$rv1",
+      payload: { _tag: "Ready", findings: [], testFindings: [] },
+    })
+    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Accept" } })
+    .worldEvent({ kind: "check", check: "ci.green", args: { repo, head }, ok: true })
+    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+    .worldEvent({ kind: "check", check: "production.seen", args: { project, head }, ok: true })
+    .worldEvent({ kind: "check", check: "health.no-regression", args: { repo, head }, ok: true });
 }

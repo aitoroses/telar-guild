@@ -42,9 +42,15 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
       {
         case: "$a1",
         seat: "$cos",
-        payload: { _tag: "Order", project: "alpha", title: "Alpha child", doneWhen: "Child done" },
+        payload: {
+          _tag: "Order",
+          project: "alpha",
+          title: "Alpha child",
+          doneWhen: "Child done",
+          subtraction: "Remove alpha stub",
+        },
       },
-      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", scope: "alpha" } } },
+      { bind: { $t1: { kind: "case", protocol: "triage", parent: "$a1", scope: "alpha" } } },
     )
     .answer(
       {
@@ -103,18 +109,9 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
       },
       { expect: { states: { $a1: "closing" }, trail: holdTrail } },
     )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead_alpha",
-        payload: { _tag: "OutcomeResult", summary: "Alpha child finished" },
-      },
-      {
-        expect: {
-          states: { $o1: "closed", $a1: "closed" },
-          phases: { $o1: "closed", $a1: "closed" },
-        },
-      },
+    .cancel(
+      { case: "$t1", reason: "Alpha child ended" },
+      { phases: { $t1: "cancelled", $a1: "closed" }, states: { $a1: "closed" } },
     )
     .answer({ case: "$a2", seat: "$cos", payload: { _tag: "Note", understood: "Exchange 1 of 2" } })
     .answer(

@@ -1,6 +1,14 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
+  SMALL_DESIGN,
+  bindChild,
+  bindChildOn,
+  cheapSeat,
+  driveShapedToClosing,
+  judgeAnswer,
+} from "./outcome-template.ts";
+import {
   CLARITY_CLEAR_ANSWER,
   TRACER_VALID_BRIEF,
   TRACER_VALID_BRIEF_MARKDOWN,
@@ -8,10 +16,12 @@ import {
 } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
+const latestTriageJudge = { kind: "case", protocol: "triage-judgment", index: -1 } as const;
+
 export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
 
-  const story3 = storyScenario({
+  const story3Pre = storyScenario({
     id: scenarioId("guild/story-3-order-to-lead-no-relay"),
     title: "Story 3: decision reaches scoped project lead as a debt with no relay",
     stories: [storyId("story-3")],
@@ -31,13 +41,21 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .open("$o_other", {
       protocol: "outcome",
       scope: "alpha",
-      data: { project: "alpha", title: "Unrelated task", doneWhen: "Done" },
+      data: {
+        project: "alpha",
+        title: "Unrelated task",
+        doneWhen: "Done",
+        subtraction: "Remove old job",
+      },
     })
     .bindSeat("$user", { binding: "all", role: "user" })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$arch", { binding: "all", role: "architect" })
     .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
-    .bindSeat("$lead_beta", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
+    .bindSeat("$b_other", { binding: "case", role: "builder", case: "$o_other" })
+    .answer({ case: "$o_other", seat: "$b_other", payload: { ...SMALL_DESIGN } })
     .answer({
       case: "$c1",
       seat: "$user",
@@ -61,16 +79,27 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         },
       },
       {
-        bind: {
-          $o1: { kind: "case", protocol: "outcome", parent: "$c1", scope: "beta", index: -1 },
-        },
+        bind: { $t1: bindChildOn("$c1", "triage"), $tj1: latestTriageJudge },
+        expect: { trail: { scope: "step", absent: [{ kind: "message-recorded" }] } },
+      },
+    )
+    .bindSeat("$r_tj1", cheapSeat("$tj1"))
+    .answer(
+      { case: "$tj1", seat: "$r_tj1", payload: judgeAnswer("full") },
+      { bind: { $o1: bindChildOn("$t1", "outcome") }, expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
+      {
         expect: {
+          states: { $o1: "shaped" },
           seatDebts: {
-            $lead_beta: [{ case: "$o1", shape: "outcome-answer" }],
-            $lead_alpha: [{ case: "$o_other", shape: "outcome-answer" }],
+            $lead: [{ case: "$o1", shape: "outcome-lead-answer" }],
+            $lead_alpha: [{ case: "$o_other", shape: "outcome-lead-answer" }],
           },
           views: {
-            $lead_beta: {
+            $lead: {
               visibleCases: ["$o1"],
               caseData: {
                 $o1: {
@@ -91,52 +120,35 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      {
-        case: "$o1",
-        seat: "$lead_alpha",
-        payload: { _tag: "OutcomeResult", summary: "Wrong scope" },
-      },
+      { case: "$o1", seat: "$lead_alpha", payload: { _tag: "Go" } },
       { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
     )
     .answer(
-      {
-        case: "$o1",
-        seat: "$lead_other",
-        payload: { _tag: "OutcomeResult", summary: "Wrong case" },
-      },
+      { case: "$o1", seat: "$lead_other", payload: { _tag: "Go" } },
       { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
     )
     .answer(
       { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Waiting on beta" } },
       { expect: { states: { $c1: "closing" }, phases: { $c1: "open" } } },
-    )
+    );
+
+  const story3 = driveShapedToClosing(story3Pre, "beta", "head-s3")
     .answer(
-      {
-        case: "$o1",
-        seat: "$lead_beta",
-        payload: { _tag: "OutcomeResult", summary: "v2 shipped" },
-      },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Removed v1 shim" } },
       {
         expect: {
-          states: { $o1: "closed", $c1: "closed" },
-          phases: { $o1: "closed", $c1: "closed" },
+          states: { $o1: "closed" },
+          phases: { $o1: "closed" },
           trail: {
             scope: "step",
-            contains: [
-              {
-                kind: "child-ended",
-                parent_case_id: "$c1",
-                child_case_id: "$o1",
-                outcome: "closed",
-              },
-            ],
+            contains: [{ kind: "child-ended", outcome: "closed" }],
           },
         },
       },
     )
     .build();
 
-  const story4 = storyScenario({
+  const story4Pre = storyScenario({
     id: scenarioId("guild/story-4-lead-question-via-conversation"),
     title: "Story 4: lead escalates via child conversation with Brief and unified user debt",
     stories: [storyId("story-4")],
@@ -146,14 +158,24 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .open("$o1", {
       protocol: "outcome",
       scope: "alpha",
-      data: { project: "alpha", title: "Drop v1 endpoint", doneWhen: "v1 decision executed" },
+      data: {
+        project: "alpha",
+        title: "Drop v1 endpoint",
+        doneWhen: "v1 decision executed",
+        subtraction: "Remove v1 endpoint handler",
+      },
     })
-    .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$arch", { binding: "all", role: "architect" })
+    .answer({ case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } });
+
+  const story4 = driveShapedToClosing(story4Pre, "alpha", "head-s4")
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(
       {
         case: "$o1",
-        seat: "$lead_alpha",
+        seat: "$lead",
         payload: {
           _tag: "LeadEscalation",
           title: "Drop v1?",
@@ -162,7 +184,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           question: "Should we drop v1?",
         },
       },
-      { bind: { $c_esc: { kind: "case", protocol: "conversation", parent: "$o1" } } },
+      { bind: { $c_esc: bindChild("conversation") } },
     )
     .bindSeat(
       "$cos_esc",
@@ -177,11 +199,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      {
-        case: "$o1",
-        seat: "$lead_alpha",
-        payload: { _tag: "OutcomeResult", summary: "Premature" },
-      },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Premature" } },
       { expect: { result: { ok: false, code: "OPEN_CHILDREN_REMAIN" } } },
     )
     .answer(
@@ -199,12 +217,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         expect: { states: { $c_esc: "checking-brief" } },
       },
     )
-    .bindSeat("$clarity", {
-      binding: "case",
-      role: "reviewer",
-      case: "$cl1",
-      labels: { rung: "cheap" },
-    })
+    .bindSeat("$clarity", cheapSeat("$cl1"))
     .answer(
       { case: "$cl1", seat: "$clarity", payload: CLARITY_CLEAR_ANSWER },
       {
@@ -215,7 +228,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
               user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
               "chief-of-staff": { shape: "waiting-on-you-answer", variants: ["ResolveDecision"] },
             },
-            $o1: { lead: { shape: "outcome-answer", variants: ["LeadEscalation"] } },
+            $o1: { lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation"] } },
           },
           trail: {
             scope: "step",
@@ -239,12 +252,14 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       { case: "$c_esc", seat: "$cos_esc", payload: { _tag: "CloseRequest", reason: "Answered" } },
       { expect: { states: { $c_esc: "closed" }, phases: { $c_esc: "closed" } } },
     )
+    .worldEvent({
+      kind: "check",
+      check: "health.no-regression",
+      args: { repo: "alpha-svc", head: "head-s4" },
+      ok: true,
+    })
     .answer(
-      {
-        case: "$o1",
-        seat: "$lead_alpha",
-        payload: { _tag: "OutcomeResult", summary: "v1 dropped" },
-      },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Dropped v1 endpoint" } },
       { expect: { states: { $o1: "closed" }, phases: { $o1: "closed" } } },
     )
     .build();

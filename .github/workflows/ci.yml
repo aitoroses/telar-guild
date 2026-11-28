@@ -44,15 +44,6 @@ jobs:
           commit="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("telar-pin.json", "utf8")); console.log(p.commit);')"
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
       - if: matrix.recipe == 'test'
-        id: telar-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .telar/bin
-            .telar/design
-            .telar/manifest.json
-          key: ${{ runner.os }}-telar-v2-${{ steps.telar-pin.outputs.commit }}
-      - if: matrix.recipe == 'test' && steps.telar-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: aitoroses/telar
@@ -60,30 +51,8 @@ jobs:
           ssh-key: ${{ secrets.TELAR_DEPLOY_KEY }}
           path: .telar/src
           persist-credentials: false
-      - if: matrix.recipe == 'test' && steps.telar-cache.outputs.cache-hit != 'true'
+      - if: matrix.recipe == 'test'
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: "1.100.0"
-      - if: matrix.recipe == 'test' && steps.telar-cache.outputs.cache-hit != 'true'
-        shell: bash
-        env:
-          PIN_COMMIT: ${{ steps.telar-pin.outputs.commit }}
-        run: |
-          actual_commit="$(git -C .telar/src rev-parse HEAD)"
-          if [ "$actual_commit" != "$PIN_COMMIT" ]; then
-            echo "Pinned commit mismatch: expected $PIN_COMMIT, got $actual_commit" >&2
-            exit 1
-          fi
-          cargo build --release --manifest-path .telar/src/Cargo.toml --bin telar
-          mkdir -p .telar/bin
-          cp .telar/src/target/release/telar .telar/bin/telar
-          rm -rf .telar/design
-          cp -R .telar/src/docs/design .telar/design
-          node -e '
-            const fs = require("node:fs");
-            const crypto = require("node:crypto");
-            const pin = JSON.parse(fs.readFileSync("telar-pin.json", "utf8"));
-            const binSha256 = crypto.createHash("sha256").update(fs.readFileSync(".telar/bin/telar")).digest("hex");
-            fs.writeFileSync(".telar/manifest.json", JSON.stringify({ repo: pin.repo, commit: pin.commit, binSha256 }, null, 2) + "\n");
-          '
       - run: just ${{ matrix.recipe }}

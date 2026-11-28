@@ -1,5 +1,6 @@
 import * as Result from "effect/Result";
 import {
+  deepFreeze,
   kindId,
   measureId,
   type ConfigPathSegment,
@@ -34,7 +35,7 @@ export type BuiltInKindName = "service" | "library" | "cli" | "docs" | "monorepo
 
 const cmd = (command: string): RecipeCommand => ({ _tag: "Command", command });
 const na = (reason: string): RecipeCommand => ({ _tag: "NotApplicable", reason });
-const EMPTY_DEFAULTS: ComposedKindDefaults = { protocols: [], measures: [] };
+const EMPTY_DEFAULTS: ComposedKindDefaults = deepFreeze({ protocols: [], measures: [] });
 
 function unionStrings(base: readonly string[], extra: readonly string[]): readonly string[] {
   return [...new Set([...base, ...extra])];
@@ -78,28 +79,32 @@ function mergeCi(
 }
 
 export function defineProjectKind(c: ProjectKindContribution): ProjectKindPreset {
+  const frozen = deepFreeze(c);
   return (cur: ComposedKindDefaults): ComposedKindDefaults => {
-    const recipes = c.recipes ?? cur.recipes;
-    const ci = mergeCi(cur.ci, c.ci);
-    const productionCheck = c.productionCheck ?? cur.productionCheck;
-    return {
+    const recipes = frozen.recipes ?? cur.recipes;
+    const ci = mergeCi(cur.ci, frozen.ci);
+    const productionCheck = frozen.productionCheck ?? cur.productionCheck;
+    return deepFreeze({
       protocols:
-        c.protocols !== undefined ? unionStrings(cur.protocols, c.protocols) : cur.protocols,
-      measures: c.measures !== undefined ? unionMeasures(cur.measures, c.measures) : cur.measures,
+        frozen.protocols !== undefined
+          ? unionStrings(cur.protocols, frozen.protocols)
+          : cur.protocols,
+      measures:
+        frozen.measures !== undefined ? unionMeasures(cur.measures, frozen.measures) : cur.measures,
       ...(recipes !== undefined ? { recipes } : {}),
       ...(ci !== undefined ? { ci } : {}),
       ...(productionCheck !== undefined ? { productionCheck } : {}),
-    };
+    });
   };
 }
 
-const STANDARD_RECIPES: RepoRecipes = {
+const STANDARD_RECIPES: RepoRecipes = deepFreeze({
   check: cmd("just check"),
   build: cmd("just build"),
   lint: cmd("just lint"),
   typecheck: cmd("just typecheck"),
   test: cmd("just test"),
-};
+});
 const m = (id: string, producer: MeasureDecl["producer"], unit: string): MeasureDecl => ({
   id: measureId(id),
   producer,
@@ -116,54 +121,57 @@ const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiConfig 
   requiredChecks,
 });
 
-export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKindPreset>> = {
-  service: defineProjectKind({
-    protocols: ["outcome", "health"],
-    recipes: STANDARD_RECIPES,
-    ci: ciChecks(["ci/check", "ci/service-smoke"]),
-    productionCheck: {
-      _tag: "AgentJudgment",
-      instructions: "Verify service health and deployed version in production",
-    },
-    measures: [LINT_WARNINGS, TEST_DURATION],
-  }),
-  library: defineProjectKind({
-    protocols: ["outcome", "health"],
-    recipes: STANDARD_RECIPES,
-    ci: ciChecks(["ci/check", "ci/library-pack"]),
-    productionCheck: notProd("library repo has no standalone deployment"),
-    measures: [LINT_WARNINGS, TYPECHECK_MS],
-  }),
-  cli: defineProjectKind({
-    protocols: ["outcome", "release"],
-    recipes: STANDARD_RECIPES,
-    ci: ciChecks(["ci/check", "ci/cli-smoke"]),
-    productionCheck: notProd("cli repo is distributed as a binary"),
-    measures: [LINT_WARNINGS, CLI_BIN_SIZE],
-  }),
-  docs: defineProjectKind({
-    protocols: ["outcome"],
-    recipes: {
-      check: cmd("just check"),
-      build: na("docs repo has no compiled build artifact"),
-      lint: cmd("just lint"),
-      typecheck: na("docs repo has no typechecker"),
-      test: na("docs repo has no unit test suite"),
-    },
-    ci: ciChecks(["ci/docs-links"]),
-    productionCheck: notProd("docs repo does not run as a service"),
-    measures: [],
-  }),
-  monorepo: defineProjectKind({
-    protocols: ["outcome", "health", "release"],
-    recipes: STANDARD_RECIPES,
-    ci: ciChecks(["ci/check", "ci/workspace-affected"]),
-    productionCheck: notProd("monorepo packages declare per-repo production checks"),
-    measures: [BUILD_MS, TEST_DURATION],
-  }),
-};
+export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKindPreset>> =
+  Object.freeze({
+    service: defineProjectKind({
+      protocols: ["outcome", "health"],
+      recipes: STANDARD_RECIPES,
+      ci: ciChecks(["ci/check", "ci/service-smoke"]),
+      productionCheck: {
+        _tag: "AgentJudgment",
+        instructions: "Verify service health and deployed version in production",
+      },
+      measures: [LINT_WARNINGS, TEST_DURATION],
+    }),
+    library: defineProjectKind({
+      protocols: ["outcome", "health"],
+      recipes: STANDARD_RECIPES,
+      ci: ciChecks(["ci/check", "ci/library-pack"]),
+      productionCheck: notProd("library repo has no standalone deployment"),
+      measures: [LINT_WARNINGS, TYPECHECK_MS],
+    }),
+    cli: defineProjectKind({
+      protocols: ["outcome", "release"],
+      recipes: STANDARD_RECIPES,
+      ci: ciChecks(["ci/check", "ci/cli-smoke"]),
+      productionCheck: notProd("cli repo is distributed as a binary"),
+      measures: [LINT_WARNINGS, CLI_BIN_SIZE],
+    }),
+    docs: defineProjectKind({
+      protocols: ["outcome"],
+      recipes: {
+        check: cmd("just check"),
+        build: na("docs repo has no compiled build artifact"),
+        lint: cmd("just lint"),
+        typecheck: na("docs repo has no typechecker"),
+        test: na("docs repo has no unit test suite"),
+      },
+      ci: ciChecks(["ci/docs-links"]),
+      productionCheck: notProd("docs repo does not run as a service"),
+      measures: [],
+    }),
+    monorepo: defineProjectKind({
+      protocols: ["outcome", "health", "release"],
+      recipes: STANDARD_RECIPES,
+      ci: ciChecks(["ci/check", "ci/workspace-affected"]),
+      productionCheck: notProd("monorepo packages declare per-repo production checks"),
+      measures: [BUILD_MS, TEST_DURATION],
+    }),
+  });
 
-export const BUILT_IN_KIND_IDS: readonly KindId[] = Object.keys(BUILT_IN_PROJECT_KINDS).map(kindId);
+export const BUILT_IN_KIND_IDS: readonly KindId[] = Object.freeze(
+  Object.keys(BUILT_IN_PROJECT_KINDS).map(kindId),
+);
 
 export interface ComposeProjectOptions {
   readonly pathPrefix?: readonly ConfigPathSegment[];
@@ -259,14 +267,16 @@ export function composeProjectDraft(
   if (errors.length > 0 || firstProto === undefined || firstRepo === undefined) {
     return Result.fail(errors);
   }
-  return Result.succeed({
-    id: draft.id,
-    area: draft.area,
-    kinds: [...draft.kinds],
-    repos: [firstRepo, ...restRepos],
-    doneWhen: draft.doneWhen,
-    protocols: [firstProto, ...restProtos],
-    productionReady: draft.productionReady,
-    ...(draft.overrides !== undefined ? { overrides: draft.overrides } : {}),
-  });
+  return Result.succeed(
+    deepFreeze({
+      id: draft.id,
+      area: draft.area,
+      kinds: [...draft.kinds],
+      repos: [firstRepo, ...restRepos],
+      doneWhen: draft.doneWhen,
+      protocols: [firstProto, ...restProtos],
+      productionReady: draft.productionReady,
+      ...(draft.overrides !== undefined ? { overrides: draft.overrides } : {}),
+    }),
+  );
 }

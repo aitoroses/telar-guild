@@ -226,7 +226,6 @@ function checkNode(
     return add(at, `expected ${tys.join("|")}`);
   }
   if (typeof val === "string") {
-    if (!val.isWellFormed()) add(at, "lone surrogate");
     const ml = num(sc, "minLength");
     if (ml !== undefined && Array.from(val).length < ml) add(at, `minLength ${ml}`);
     if (typeof sc["pattern"] === "string" && !new RegExp(sc["pattern"]).test(val))
@@ -264,7 +263,6 @@ function checkNode(
     const props = isRec(sc["properties"]) ? sc["properties"] : undefined;
     for (const [k, v] of entries) {
       const kp = join(at, k);
-      if (!k.isWellFormed()) add(kp, "lone surrogate");
       if (sc["propertyNames"] !== undefined) checkNode(ctx, sc["propertyNames"], k, kp, out);
       if (props && Object.hasOwn(props, k)) checkNode(ctx, props[k], v, kp, out);
       else if (sc["additionalProperties"] === false) add(kp, `unknown field ${k}`);

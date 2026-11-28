@@ -131,10 +131,18 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
       true,
     ]);
 
+    const repoProto: unknown = Object.getPrototypeOf(svcRepo);
+    const repoCtor: unknown =
+      typeof repoProto === "object" && repoProto !== null
+        ? Reflect.get(repoProto, "constructor")
+        : undefined;
+    const directFakeRepo: unknown =
+      typeof repoCtor === "function" ? Reflect.construct(repoCtor, [svcRepo.data]) : undefined;
     const runtimeCopies: readonly unknown[] = [
       { data: svcRepo.data },
       Object.assign({}, svcRepo, { data: { ...svcRepo.data, measures: [] } }),
       Object.assign({}, svcRepo, { measures: [] }),
+      directFakeRepo,
     ];
     for (const forged of runtimeCopies) {
       expect(() => {

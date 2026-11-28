@@ -160,9 +160,10 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
       const proj = base.projects[0];
       const r0 = proj?.repos[0];
       if (proj === undefined || r0 === undefined) throw new Error("missing fixture");
+      const { defaults: _omitted, ...baseNoDefaults } = base;
       const raw = {
-        ...base,
-        defaults: row.hasDefault ? { maxReopenRounds: 10 } : undefined,
+        ...baseNoDefaults,
+        ...(row.hasDefault ? { defaults: { maxReopenRounds: 10 } } : {}),
         areas: [
           {
             id: areaId("core"),
@@ -232,9 +233,17 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
     const spreadNotAdmitted: SpreadCfg extends AdmittedGuildConfig ? true : false = true;
     expect([freshNotAdmitted, spreadNotAdmitted]).toEqual([true, true]);
 
+    const proto: unknown = Object.getPrototypeOf(cfg);
+    const ctor: unknown =
+      typeof proto === "object" && proto !== null ? Reflect.get(proto, "constructor") : undefined;
+    const directFake: unknown =
+      typeof ctor === "function"
+        ? Reflect.construct(ctor, [cfg.data, cfg.projects, cfg.raw])
+        : undefined;
     for (const forged of [
       Object.assign({}, cfg, { data: cfg.data }),
       { data: cfg.data, projects: [], raw: cfg.raw },
+      directFake,
     ]) {
       expect(() => {
         Reflect.apply(resolveSettings, undefined, [forged, { areaId: areaId("core") }]);

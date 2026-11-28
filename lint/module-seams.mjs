@@ -1,6 +1,7 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const SURFACE_RE = /^(?:index(?:\.[cm]?[jt]sx?)?)?$/;
+const SURFACE_RE = /^index\.ts$/;
 const MODULE_RANK = { config: 0, messages: 1, protocols: 2, scenarios: 3 };
 
 function toPosix(filePath) {
@@ -36,13 +37,25 @@ function classifyPath(relPath) {
 }
 
 function resolveImportPath(cwd, filename, specifier) {
-  if (specifier.startsWith(".")) {
-    const absTarget = path.resolve(path.dirname(filename), specifier);
+  const clean = specifier.replace(/[?#].*$/, "");
+  if (clean.startsWith("file://")) {
+    try {
+      const relTarget = toPosix(path.relative(cwd, fileURLToPath(clean)));
+      return relTarget.startsWith("..") ? null : relTarget;
+    } catch {
+      return null;
+    }
+  }
+  if (clean.startsWith(".") || path.isAbsolute(clean)) {
+    const absTarget = path.isAbsolute(clean)
+      ? path.resolve(clean)
+      : path.resolve(path.dirname(filename), clean);
     const relTarget = toPosix(path.relative(cwd, absTarget));
     return relTarget.startsWith("..") ? null : relTarget;
   }
-  if (specifier.startsWith("modules/")) {
-    return specifier;
+  if (clean.startsWith("modules/")) {
+    const normalized = path.posix.normalize(clean);
+    return normalized.startsWith("..") ? null : normalized;
   }
   return null;
 }
@@ -88,11 +101,24 @@ function createImportRule(check) {
       const fromInfo = classifyPath(fromRel);
 
       const inspect = (sourceNode) => {
-        if (!sourceNode || sourceNode.type !== "Literal" || typeof sourceNode.value !== "string") {
+        if (!sourceNode) {
           return;
         }
-        const resolved = resolveImportPath(cwd, context.filename, sourceNode.value);
-        check(context, sourceNode, fromInfo, sourceNode.value, resolved);
+        let value = null;
+        if (sourceNode.type === "Literal" && typeof sourceNode.value === "string") {
+          value = sourceNode.value;
+        } else if (
+          sourceNode.type === "TemplateLiteral" &&
+          sourceNode.expressions.length === 0 &&
+          sourceNode.quasis.length === 1
+        ) {
+          value = sourceNode.quasis[0]?.value?.cooked ?? null;
+        }
+        if (value === null) {
+          return;
+        }
+        const resolved = resolveImportPath(cwd, context.filename, value);
+        check(context, sourceNode, fromInfo, value, resolved);
       };
 
       return {

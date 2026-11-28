@@ -1,8 +1,6 @@
 import {
   areaId,
-  kindId,
   projectId,
-  repoId,
   repoRelativePath,
   testConfig,
   testConfigInput,
@@ -311,6 +309,8 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .build();
 
   const baseInput = testConfigInput();
+  const [baseProj] = baseInput.projects;
+  if (baseProj === undefined) throw new Error("testConfigInput missing default project");
   const hookConfig = testConfig({
     sendHook: {
       module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
@@ -324,26 +324,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       { id: areaId("beta"), folder: "areas/beta" },
     ],
     projects: [
-      {
-        id: projectId("beta"),
-        area: areaId("beta"),
-        kinds: [kindId("service")],
-        repos: [
-          {
-            id: repoId("beta-svc"),
-            remote: "git@example.invalid:team/beta-svc.git",
-            defaultBranch: "main",
-            idealPath: "docs/ideal.md",
-            productionCheck: {
-              _tag: "Endpoint",
-              url: "https://beta.example.invalid/health",
-              expectStatus: 200,
-            },
-          },
-        ],
-        doneWhen: "Beta passes checks",
-        productionReady: true,
-      },
+      { ...baseProj, id: projectId("beta"), area: areaId("beta"), doneWhen: "Beta passes checks" },
     ],
   });
 
@@ -351,14 +332,9 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     id: scenarioId("guild/story-39-send-hook-withholds"),
     title: "Story 39: send hook withholds beta text from reviewer and delivers to lead",
     stories: [storyId("story-39")],
-    origin: {
-      kind: "plugin-config",
-      config: hookConfig,
-      spec: guildInstallation(hookConfig).spec,
-    },
+    origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig).spec },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .extension({ kind: "guild.config-check" }, { extensions: { "guild.config-errors": [] } })
     .open("$o1", {
       protocol: "outcome",
       scope: "beta",

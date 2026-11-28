@@ -58,8 +58,14 @@ export const SendVerdictWireSchema: Schema.Codec<SendVerdictWire> = Schema.Union
   Schema.Struct({ allow: Schema.Literal(false), reason: NE }),
 ]);
 
+export const SendVerdictSchema: Schema.Codec<SendVerdict> = Schema.Union([
+  tag("Allow", {}),
+  tag("Deny", { reason: NE }),
+]);
+
 const decodeArgs = Schema.decodeUnknownResult(SendHookArgsWireSchema);
 const decodeVerdict = Schema.decodeUnknownResult(SendVerdictWireSchema);
+const decodeTeamVerdict = Schema.decodeUnknownResult(SendVerdictSchema);
 const decodeRole = Schema.decodeUnknownResult(GuildRoleSchema);
 
 export function decodeSendHookArgsWire(
@@ -72,6 +78,10 @@ export function decodeSendVerdictWire(
   raw: unknown,
 ): Result.Result<SendVerdictWire, Schema.SchemaError> {
   return decodeVerdict(raw, DECODE_OPTS);
+}
+
+export function decodeSendVerdict(raw: unknown): Result.Result<SendVerdict, Schema.SchemaError> {
+  return decodeTeamVerdict(raw, DECODE_OPTS);
 }
 
 export function toTeam(args: SendHookArgsWire): Result.Result<SendHookInput, Schema.SchemaError> {

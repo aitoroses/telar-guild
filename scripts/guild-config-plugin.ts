@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -12,6 +13,7 @@ import {
   RepoId,
   admitGuildConfig,
   decodeSendHookArgsWire,
+  decodeSendVerdict,
   evaluateMeasure,
   getAdmittedProject,
   getAdmittedRepo,
@@ -21,7 +23,6 @@ import {
   type AdmittedGuildConfig,
   type SendHook,
   type SendHookRef,
-  type SendVerdict,
 } from "../modules/config/index.ts";
 import type { ResolveTelarOptions } from "../modules/primitives/index.ts";
 import { validateAgainstPublishedSchema } from "../modules/protocols/index.ts";
@@ -137,25 +138,29 @@ function encodeValidatedFrame(
   return JSON.stringify(frame);
 }
 
+const STDERR_LOGGER_LAYER = Logger.layer(
+  [
+    Logger.make((options) => {
+      process.stderr.write(`${Logger.formatSimple.log(options)}\n`);
+    }),
+  ],
+  { mergeWithExisting: false },
+);
+
 function errorFrame(
   id: string,
   code: string,
   message: string,
   options?: ResolveTelarOptions,
 ): string {
-  return encodeValidatedFrame({ type: "error", id, code, message }, options);
+  const safeMessage = message.trim().length > 0 ? message : code;
+  return encodeValidatedFrame({ type: "error", id, code, message: safeMessage }, options);
 }
 
 export interface PluginRuntimeState {
   admittedConfig?: AdmittedGuildConfig;
   loadedHookKey?: string;
   loadedHook?: SendHook;
-}
-
-function isSendVerdict(value: unknown): value is SendVerdict {
-  if (!Predicate.isObject(value) || Array.isArray(value)) return false;
-  if (value["_tag"] === "Allow") return true;
-  return value["_tag"] === "Deny" && typeof value["reason"] === "string";
 }
 
 function isSendHookFn(value: unknown): value is SendHook {
@@ -333,56 +338,37 @@ export async function handleStdioCallLineAsync(
     return handleStdioCallLine(rawLine, options, state);
   }
   const callId = typeof frame["id"] === "string" ? frame["id"] : "unknown";
-  if (frame["wrap"] === true) {
-    return errorFrame(callId, "UNSUPPORTED_WRAP", "wrap calls are not supported", options);
-  }
+  const fail = (code: string, msg: string) => errorFrame(callId, code, msg, options);
+  if (frame["wrap"] === true) return fail("UNSUPPORTED_WRAP", "wrap calls are not supported");
   const wireArgs = decodeSendHookArgsWire(frame["args"]);
-  if (Result.isFailure(wireArgs)) {
-    return errorFrame(callId, "INVALID_INPUT", wireArgs.failure.message, options);
-  }
+  if (Result.isFailure(wireArgs)) return fail("INVALID_INPUT", wireArgs.failure.message);
   const teamInput = toTeam(wireArgs.success);
-  if (Result.isFailure(teamInput)) {
-    return errorFrame(callId, "INVALID_INPUT", teamInput.failure.message, options);
-  }
+  if (Result.isFailure(teamInput)) return fail("INVALID_INPUT", teamInput.failure.message);
   const hookRef = state.admittedConfig?.data.sendHook;
   if (hookRef === undefined) {
-    return errorFrame(
-      callId,
+    return fail(
       "MISSING_SEND_HOOK",
       "No admitted configuration with sendHook is loaded for hook:guild.send",
-      options,
     );
   }
-  const repoRoot = options?.repoRoot ?? process.cwd();
   let hookFn: SendHook;
   try {
-    hookFn = await resolveSendHook(hookRef, state, repoRoot);
+    hookFn = await resolveSendHook(hookRef, state, options?.repoRoot ?? process.cwd());
   } catch (err: unknown) {
-    return errorFrame(
-      callId,
-      "MISSING_HOOK_EXPORT",
-      err instanceof Error ? err.message : String(err),
-      options,
-    );
+    return fail("MISSING_HOOK_EXPORT", err instanceof Error ? err.message : String(err));
   }
   let rawVerdict: unknown;
   try {
-    rawVerdict = await Effect.runPromise(hookFn(teamInput.success));
-  } catch (err: unknown) {
-    return errorFrame(
-      callId,
-      "HOOK_ERROR",
-      err instanceof Error ? err.message : String(err),
-      options,
+    rawVerdict = await Effect.runPromise(
+      hookFn(teamInput.success).pipe(Effect.provide(STDERR_LOGGER_LAYER)),
     );
+  } catch (err: unknown) {
+    return fail("HOOK_ERROR", err instanceof Error ? err.message : String(err));
   }
-  if (!isSendVerdict(rawVerdict)) {
-    return errorFrame(callId, "HOOK_ERROR", "Send hook returned an invalid SendVerdict", options);
-  }
-  const wireVerdict = toWire(rawVerdict);
-  if (Result.isFailure(wireVerdict)) {
-    return errorFrame(callId, "HOOK_ERROR", wireVerdict.failure.message, options);
-  }
+  const verdict = decodeSendVerdict(rawVerdict);
+  if (Result.isFailure(verdict)) return fail("HOOK_ERROR", verdict.failure.message);
+  const wireVerdict = toWire(verdict.success);
+  if (Result.isFailure(wireVerdict)) return fail("HOOK_ERROR", wireVerdict.failure.message);
   return encodeValidatedFrame({ type: "answer", id: callId, value: wireVerdict.success }, options);
 }
 

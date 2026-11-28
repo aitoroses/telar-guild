@@ -210,6 +210,22 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
     expect(ran?.exitCode, `${ran?.stderr ?? ""}${ran?.stdout ?? ""}`).toBe(0);
   });
 
+  it("opens with only the question's fields when the caller's input carries another", () => {
+    const input = { lines: 12, title: "Ship the fix", localNote: "not part of the question" };
+    const data = B.judgmentOpenData(question, input);
+    expect(data.input).toEqual({ lines: 12, title: "Ship the fix" });
+    const value = scenario({
+      id: scenarioId("t7/judgment-open-data-is-the-questions"),
+      title: "ship-it opens on open data built from a wider input",
+      spec: vectorSpec(judgment, "ship-it"),
+    })
+      .open("$j", { protocol: "ship-it", data: { ...data } })
+      .build();
+    const { check, ran } = runTelar(value, true);
+    expect(check.exitCode, check.stderr + check.stdout).toBe(0);
+    expect(ran?.exitCode, `${ran?.stderr ?? ""}${ran?.stdout ?? ""}`).toBe(0);
+  });
+
   it("is refused by telar check scenario when the ladder threshold count is tampered", () => {
     const spec = vectorSpec(judgment, "ship-it");
     const tampered: unknown = JSON.parse(

@@ -381,67 +381,8 @@ function freezeInPlace(value: unknown): void {
   }
 }
 
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
   const copy = structuredClone(value);
   freezeInPlace(copy);
   return copy;
 }
-
-export class AdmittedRepo {
-  readonly #repoData: RepoConfigData;
-  constructor(data: RepoConfigData) {
-    this.#repoData = deepFreeze(data);
-    Object.freeze(this);
-  }
-  get data(): RepoConfigData {
-    return this.#repoData;
-  }
-}
-
-export class AdmittedProject {
-  readonly #projectData: ProjectConfigData;
-  readonly #projectRepos: readonly [AdmittedRepo, ...AdmittedRepo[]];
-  constructor(data: ProjectConfigData, repos: readonly [AdmittedRepo, ...AdmittedRepo[]]) {
-    this.#projectData = deepFreeze(data);
-    const list: readonly [AdmittedRepo, ...AdmittedRepo[]] = [repos[0], ...repos.slice(1)];
-    Object.freeze(list);
-    this.#projectRepos = list;
-    Object.freeze(this);
-  }
-  get data(): ProjectConfigData {
-    return this.#projectData;
-  }
-  get repos(): readonly [AdmittedRepo, ...AdmittedRepo[]] {
-    return this.#projectRepos;
-  }
-}
-
-export class AdmittedGuildConfig {
-  readonly #configData: GuildConfigData;
-  readonly #configProjects: readonly AdmittedProject[];
-  readonly #rawInput: GuildConfigInput;
-  constructor(
-    data: GuildConfigData,
-    projects: readonly AdmittedProject[],
-    rawInput: GuildConfigInput,
-  ) {
-    this.#configData = deepFreeze(data);
-    this.#configProjects = Object.freeze([...projects]);
-    this.#rawInput = deepFreeze(rawInput);
-    Object.freeze(this);
-  }
-  get data(): GuildConfigData {
-    return this.#configData;
-  }
-  get projects(): readonly AdmittedProject[] {
-    return this.#configProjects;
-  }
-  get raw(): GuildConfigInput {
-    return this.#rawInput;
-  }
-}
-
-export const isAdmittedGuildConfig = (v: unknown): v is AdmittedGuildConfig =>
-  v instanceof AdmittedGuildConfig;
-export const isAdmittedProject = (v: unknown): v is AdmittedProject => v instanceof AdmittedProject;
-export const isAdmittedRepo = (v: unknown): v is AdmittedRepo => v instanceof AdmittedRepo;

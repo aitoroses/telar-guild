@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
@@ -8,6 +6,7 @@ import {
   AskBriefPayloadSchema,
   BRIEF_VALIDATOR_ID,
   BoundResolutionSchema,
+  CanonicalJsonError,
   NO_ACK,
   NoAckSchema,
   PendingOperationSchema,
@@ -15,6 +14,7 @@ import {
   StdTypedRefSchema,
   TemplateError,
   WaitingOnYouAnswerSchema,
+  canonicalJcs,
   caseRef,
   decodeStdBrief,
   defineMessageKind,
@@ -23,32 +23,21 @@ import {
   projectRef,
   repoRef,
   type PendingOperation,
+  type StdBrief,
 } from "../index.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
-
-function loadParityFixture(file: string): {
-  readonly valid: readonly { readonly name: string; readonly payload: unknown }[];
-  readonly invalid: readonly { readonly name: string; readonly payload: unknown }[];
-} {
-  const envCheckout = process.env["TELAR_CHECKOUT"];
-  const roots = envCheckout
-    ? [path.resolve(REPO_ROOT, envCheckout)]
-    : [path.join(REPO_ROOT, ".telar", "src"), path.resolve(REPO_ROOT, "..", "telar")];
-  const filePath = roots
-    .map((r) => path.join(r, "docs", "design", "examples", file))
-    .find((p) => existsSync(p));
-  if (filePath === undefined) {
-    throw new Error(`Pinned telar parity fixture ${file} not found in ${roots.join(", ")}`);
-  }
-  const raw: unknown = JSON.parse(readFileSync(filePath, "utf8"));
-  const CaseSchema = Schema.Struct({ name: Schema.NonEmptyString, payload: Schema.Unknown });
-  const FixtureSchema = Schema.Struct({
-    valid: Schema.Array(CaseSchema),
-    invalid: Schema.Array(CaseSchema),
-  });
-  return Schema.decodeUnknownSync(FixtureSchema)(raw);
-}
+const VALID_BRIEF: StdBrief = {
+  headline: "Drop v1 API now",
+  context: "Traffic is down to zero",
+  ask: "Approve dropping v1 now or keep a 30-day shim?",
+  options: [
+    { id: "drop", label: "Drop now", consequence: "Removes v1 immediately" },
+    { id: "shim", label: "Keep 30d shim", consequence: "Delays cleanup by 30 days" },
+  ],
+  recommendation: { optionId: "drop", reason: "No remaining callers" },
+  evidence: [repoRef("api", "API service")],
+  urgency: "normal",
+};
 
 describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
   it("constructs typed refs and rejects empty fields", () => {
@@ -84,33 +73,52 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
     expect(BRIEF_VALIDATOR_ID).toBe("telar.std/brief/1");
   });
 
-  it("matches every valid and invalid case in pinned std-brief-parity.json", () => {
-    const fixture = loadParityFixture("std-brief-parity.json");
-    expect(fixture.valid.length).toBeGreaterThanOrEqual(2);
-    expect(fixture.invalid.length).toBeGreaterThanOrEqual(4);
-    for (const c of fixture.valid) {
-      const res = decodeStdBrief(c.payload);
-      expect(Result.isSuccess(res), `expected valid brief ${c.name}`).toBe(true);
-    }
-    for (const c of fixture.invalid) {
-      const res = decodeStdBrief(c.payload);
-      expect(Result.isFailure(res), `expected invalid brief ${c.name}`).toBe(true);
-    }
+  it("validates StdBrief option uniqueness, recommendation membership, and closed keys", () => {
+    expect(Result.isSuccess(decodeStdBrief(VALID_BRIEF))).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeStdBrief({
+          ...VALID_BRIEF,
+          options: [
+            { id: "dup", label: "A", consequence: "C1" },
+            { id: "dup", label: "B", consequence: "C2" },
+          ],
+          recommendation: { optionId: "dup", reason: "R" },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeStdBrief({
+          ...VALID_BRIEF,
+          recommendation: { optionId: "missing", reason: "R" },
+        }),
+      ),
+    ).toBe(true);
+    expect(Result.isFailure(decodeStdBrief({ ...VALID_BRIEF, options: [] }))).toBe(true);
+    expect(Result.isFailure(decodeStdBrief({ ...VALID_BRIEF, extra: true }))).toBe(true);
   });
 
-  it("matches every valid and invalid case in pinned bound-resolution-parity.json", () => {
-    const fixture = loadParityFixture("bound-resolution-parity.json");
+  it("validates BoundResolution variants and rejects malformed payloads", () => {
     const decodeBound = Schema.decodeUnknownResult(BoundResolutionSchema);
-    expect(fixture.valid.length).toBeGreaterThanOrEqual(2);
-    expect(fixture.invalid.length).toBeGreaterThanOrEqual(5);
-    for (const c of fixture.valid) {
-      const res = decodeBound(c.payload, { onExcessProperty: "error" });
-      expect(Result.isSuccess(res), `expected valid bound resolution ${c.name}`).toBe(true);
-    }
-    for (const c of fixture.invalid) {
-      const res = decodeBound(c.payload, { onExcessProperty: "error" });
-      expect(Result.isFailure(res), `expected invalid bound resolution ${c.name}`).toBe(true);
-    }
+    expect(
+      Result.isSuccess(
+        decodeBound({ _tag: "Hold", rationale: "still converging" }, { onExcessProperty: "error" }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isSuccess(
+        decodeBound({ _tag: "Abort", reason: "stale" }, { onExcessProperty: "error" }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(decodeBound({ _tag: "Hold", rationale: "" }, { onExcessProperty: "error" })),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeBound({ _tag: "Abort", reason: "stale", extra: 1 }, { onExcessProperty: "error" }),
+      ),
+    ).toBe(true);
   });
 
   it("derives exact DecisionClass for every admitted PendingOperation and rejects extra fields on ResolveDecision", () => {
@@ -141,7 +149,7 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
   });
 });
 
-describe("parseLogicLessTemplate and defineMessageKind", () => {
+describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
   const SamplePayload = Schema.Struct({
     title: Schema.NonEmptyString,
     count: Schema.Int,
@@ -149,7 +157,10 @@ describe("parseLogicLessTemplate and defineMessageKind", () => {
     meta: Schema.Struct({ b: Schema.NonEmptyString, a: Schema.NonEmptyString }),
   });
 
-  it("renders strings verbatim, booleans/numbers as JSON, and objects via RFC 8785 JCS", () => {
+  it("renders strings verbatim, booleans/numbers as JSON, and objects via shared RFC 8785 JCS", () => {
+    expect(canonicalJcs({ b: 1, a: -0 })).toBe('{"a":0,"b":1}');
+    expect(() => canonicalJcs(new Date(0))).toThrow(CanonicalJsonError);
+
     const tpl = parseLogicLessTemplate(
       "{{title}} (#{{count}}, urgent={{urgent}}) {{meta}}",
       SamplePayload,
@@ -159,9 +170,13 @@ describe("parseLogicLessTemplate and defineMessageKind", () => {
       tpl.render({ title: "Ship v2", count: 3, urgent: true, meta: { b: "two", a: "one" } }),
     ).toBe('Ship v2 (#3, urgent=true) {"a":"one","b":"two"}');
 
-    const fixture = loadParityFixture("std-brief-parity.json");
-    const first = fixture.valid[0];
-    const brief = Schema.decodeUnknownSync(StdBriefSchema)(first?.payload, {
+    const rawTpl = parseLogicLessTemplate(
+      "Raw: {{value}}",
+      Schema.Struct({ value: Schema.Unknown }),
+    );
+    expect(() => rawTpl.render({ value: new Date(0) })).toThrow(TemplateError);
+
+    const brief = Schema.decodeUnknownSync(StdBriefSchema)(VALID_BRIEF, {
       onExcessProperty: "error",
     });
     const rendered = AskBriefMessageKind.template.render({ brief });

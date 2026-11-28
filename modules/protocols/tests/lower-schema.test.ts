@@ -1,64 +1,26 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import {
-  ApproveSpendOpSchema,
-  AskBriefPayloadSchema,
-  BRIEF_VALIDATOR_ID,
-  BoundResolutionSchema,
-  DecisionClassSchema,
-  GrantCredentialOpSchema,
-  NonReservedOperationSchema,
-  OutcomeAnswerSchema,
-  PendingOperationSchema,
-  RecordedDecisionSchema,
-  RemoveContractOpSchema,
-  ReopenRequestSchema,
-  SendExternalMessageOpSchema,
-  StdBriefSchema,
-  StdTypedRefSchema,
-  TalkingAnswerSchema,
-  WaitingOnYouAnswerSchema,
-} from "../../messages/index.ts";
-import {
-  LowerSchemaError,
-  classDecl,
-  className,
-  compileSpec,
-  defineSpec,
-  lowerEffectSchema,
-  protocolDecl,
-  protocolName,
-  roleName,
-  rosterCap,
-  rosterDecl,
-  schemaName,
-  specName,
-  stateName,
-  stepDecl,
-  stepName,
-  viewPolicy,
-  type SchemaName,
-  type TypeSchema,
-} from "../index.ts";
+import * as m from "../../messages/index.ts";
+import * as p from "../index.ts";
 
 describe("lowerEffectSchema", () => {
   it("lowers every T5 schema with exclusiveMin, validator, nested-union flattening, and Ref emission", () => {
-    const refs = new Map<Schema.Top, SchemaName>([
-      [StdTypedRefSchema, schemaName("typed-ref")],
-      [StdBriefSchema, schemaName("std-brief")],
-      [NonReservedOperationSchema, schemaName("non-reserved-op")],
-      [ApproveSpendOpSchema, schemaName("approve-spend-op")],
-      [GrantCredentialOpSchema, schemaName("grant-credential-op")],
-      [SendExternalMessageOpSchema, schemaName("send-external-message-op")],
-      [RemoveContractOpSchema, schemaName("remove-contract-op")],
-      [PendingOperationSchema, schemaName("pending-op")],
-      [RecordedDecisionSchema, schemaName("recorded-decision")],
+    const refs = new Map<Schema.Top, p.SchemaName>([
+      [m.StdTypedRefSchema, p.schemaName("typed-ref")],
+      [m.StdBriefSchema, p.schemaName("std-brief")],
+      [m.NonReservedOperationSchema, p.schemaName("non-reserved-op")],
+      [m.ApproveSpendOpSchema, p.schemaName("approve-spend-op")],
+      [m.GrantCredentialOpSchema, p.schemaName("grant-credential-op")],
+      [m.SendExternalMessageOpSchema, p.schemaName("send-external-message-op")],
+      [m.RemoveContractOpSchema, p.schemaName("remove-contract-op")],
+      [m.PendingOperationSchema, p.schemaName("pending-op")],
+      [m.RecordedDecisionSchema, p.schemaName("recorded-decision")],
     ]);
 
-    const briefLowered = lowerEffectSchema(StdBriefSchema, { refs });
+    const briefLowered = p.lowerEffectSchema(m.StdBriefSchema, { refs });
     expect(briefLowered).toMatchObject({
       kind: "struct",
-      validator: BRIEF_VALIDATOR_ID,
+      validator: m.BRIEF_VALIDATOR_ID,
       fields: {
         options: { schema: { kind: "array", nonEmpty: true } },
         evidence: { schema: { kind: "array", item: { kind: "ref", schema: "typed-ref" } } },
@@ -66,7 +28,7 @@ describe("lowerEffectSchema", () => {
       },
     });
 
-    const spendLowered = lowerEffectSchema(ApproveSpendOpSchema, { refs });
+    const spendLowered = p.lowerEffectSchema(m.ApproveSpendOpSchema, { refs });
     expect(spendLowered).toEqual({
       kind: "struct",
       fields: {
@@ -76,7 +38,7 @@ describe("lowerEffectSchema", () => {
       },
     });
 
-    const pendingLowered = lowerEffectSchema(PendingOperationSchema, { refs });
+    const pendingLowered = p.lowerEffectSchema(m.PendingOperationSchema, { refs });
     expect(pendingLowered.kind).toBe("union");
     if (pendingLowered.kind === "union") {
       expect(pendingLowered.tag).toBe("_tag");
@@ -98,78 +60,149 @@ describe("lowerEffectSchema", () => {
       });
     }
 
-    const schemas: Record<string, TypeSchema> = {
-      "typed-ref": lowerEffectSchema(StdTypedRefSchema, { refs }),
+    const schemas: Record<string, p.TypeSchema> = {
+      "typed-ref": p.lowerEffectSchema(m.StdTypedRefSchema, { refs }),
       "std-brief": briefLowered,
-      "decision-class": lowerEffectSchema(DecisionClassSchema, { refs }),
-      "non-reserved-op": lowerEffectSchema(NonReservedOperationSchema, { refs }),
+      "decision-class": p.lowerEffectSchema(m.DecisionClassSchema, { refs }),
+      "non-reserved-op": p.lowerEffectSchema(m.NonReservedOperationSchema, { refs }),
       "approve-spend-op": spendLowered,
-      "grant-credential-op": lowerEffectSchema(GrantCredentialOpSchema, { refs }),
-      "send-external-message-op": lowerEffectSchema(SendExternalMessageOpSchema, { refs }),
-      "remove-contract-op": lowerEffectSchema(RemoveContractOpSchema, { refs }),
+      "grant-credential-op": p.lowerEffectSchema(m.GrantCredentialOpSchema, { refs }),
+      "send-external-message-op": p.lowerEffectSchema(m.SendExternalMessageOpSchema, { refs }),
+      "remove-contract-op": p.lowerEffectSchema(m.RemoveContractOpSchema, { refs }),
       "pending-op": pendingLowered,
-      "recorded-decision": lowerEffectSchema(RecordedDecisionSchema, { refs }),
-      "talking-answer": lowerEffectSchema(TalkingAnswerSchema, { refs }),
-      "waiting-on-you-answer": lowerEffectSchema(WaitingOnYouAnswerSchema, { refs }),
-      "reopen-request": lowerEffectSchema(ReopenRequestSchema, { refs }),
-      "bound-res-check": lowerEffectSchema(BoundResolutionSchema, { refs }),
-      "outcome-answer": lowerEffectSchema(OutcomeAnswerSchema, { refs }),
-      "ask-brief-payload": lowerEffectSchema(AskBriefPayloadSchema, { refs }),
+      "recorded-decision": p.lowerEffectSchema(m.RecordedDecisionSchema, { refs }),
+      "talking-answer": p.lowerEffectSchema(m.TalkingAnswerSchema, { refs }),
+      "waiting-on-you-answer": p.lowerEffectSchema(m.WaitingOnYouAnswerSchema, { refs }),
+      "reopen-request": p.lowerEffectSchema(m.ReopenRequestSchema, { refs }),
+      "bound-res-check": p.lowerEffectSchema(m.BoundResolutionSchema, { refs }),
+      "outcome-answer": p.lowerEffectSchema(m.OutcomeAnswerSchema, { refs }),
+      "ask-brief-payload": p.lowerEffectSchema(m.AskBriefPayloadSchema, { refs }),
     };
 
-    const compiled = compileSpec(
-      defineSpec({
-        name: specName("lower-test"),
-        governedBy: className("ops"),
+    const compiled = p.compileSpec(
+      p.defineSpec({
+        name: p.specName("lower-test"),
+        governedBy: p.className("ops"),
         schemas,
-        classes: { ops: classDecl({ authorizedRoles: [roleName("actor")] }) },
-        roles: { actor: viewPolicy("all") },
-        root: protocolName("demo"),
+        classes: { ops: p.classDecl({ authorizedRoles: [p.roleName("actor")] }) },
+        roles: { actor: p.viewPolicy("all") },
+        root: p.protocolName("demo"),
         protocols: {
-          demo: protocolDecl({
-            states: [stateName("open"), stateName("done")],
-            start: stateName("open"),
-            final: [stateName("done")],
-            data: schemaName("typed-ref"),
+          demo: p.protocolDecl({
+            states: [p.stateName("open"), p.stateName("done")],
+            start: p.stateName("open"),
+            final: [p.stateName("done")],
+            data: p.schemaName("typed-ref"),
             steps: [
-              stepDecl({
-                name: stepName("finish"),
-                from: stateName("open"),
-                to: stateName("done"),
+              p.stepDecl({
+                name: p.stepName("finish"),
+                from: p.stateName("open"),
+                to: p.stateName("done"),
               }),
             ],
           }),
         },
-        roster: rosterDecl({
+        roster: p.rosterDecl({
           seating: { actor: { provider: "provider-a", model: "model-v1", effort: "medium" } },
-          caps: { "account-a": rosterCap(0.9) },
+          caps: { "account-a": p.rosterCap(0.9) },
         }),
       }),
     );
     expect(compiled.version.casesHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("lowers brands, inclusive/exclusive bounds, and rejects unsupported Effect schemas loudly", () => {
-    const BrandedStr = Schema.String.pipe(Schema.brand("OrderId"));
-    expect(lowerEffectSchema(BrandedStr)).toEqual({ kind: "string", brand: "OrderId" });
-    const AnnotatedInStruct = Schema.Struct({
-      id: Schema.NonEmptyString.annotate({ brand: "OrderId" }),
+  it("lowers brands at every level, tightest repeated bounds, optional primitive/enum refs, and rejects unsupported schemas", () => {
+    const OrderId = Schema.NonEmptyString.pipe(Schema.brand("OrderId"));
+    const Count = Schema.Int.pipe(Schema.brand("Count"));
+    const Flag = Schema.Boolean.pipe(Schema.brand("Flag"));
+    const Status = Schema.Literals(["open", "closed"]);
+    const idSchema = { kind: "string", brand: "OrderId", nonEmpty: true };
+    expect(p.lowerEffectSchema(OrderId)).toEqual(idSchema);
+    expect(p.lowerEffectSchema(Schema.Array(OrderId))).toEqual({ kind: "array", item: idSchema });
+
+    const NestedBrands = Schema.Struct({
+      id: OrderId,
+      optId: Schema.optionalKey(OrderId),
+      ids: Schema.Array(OrderId),
+      counts: Schema.NonEmptyArray(Count),
+      choice: Schema.Union([
+        Schema.TaggedStruct("ById", { id: OrderId }),
+        Schema.TaggedStruct("ByFlag", { flag: Flag }),
+      ]),
     });
-    expect(lowerEffectSchema(AnnotatedInStruct)).toEqual({
+    expect(p.lowerEffectSchema(NestedBrands)).toEqual({
       kind: "struct",
-      fields: { id: { schema: { kind: "string", brand: "OrderId", nonEmpty: true } } },
+      fields: {
+        id: { schema: idSchema },
+        optId: { schema: idSchema, optional: true },
+        ids: { schema: { kind: "array", item: idSchema } },
+        counts: {
+          schema: {
+            kind: "array",
+            nonEmpty: true,
+            item: { kind: "number", brand: "Count", integer: true },
+          },
+        },
+        choice: {
+          schema: {
+            kind: "union",
+            tag: "_tag",
+            variants: {
+              ById: { kind: "struct", fields: { id: { schema: idSchema } } },
+              ByFlag: {
+                kind: "struct",
+                fields: { flag: { schema: { kind: "boolean", brand: "Flag" } } },
+              },
+            },
+          },
+        },
+      },
     });
 
-    const BoundedNum = Schema.Int.pipe(
-      Schema.check(Schema.isGreaterThanOrEqualTo(1)),
-      Schema.check(Schema.isLessThan(100)),
-    );
-    expect(lowerEffectSchema(BoundedNum)).toEqual({
-      kind: "number",
-      integer: true,
-      min: 1,
-      exclusiveMax: 100,
+    const refMap = new Map<Schema.Top, p.SchemaName>([
+      [OrderId, p.schemaName("order-id")],
+      [Status, p.schemaName("status")],
+    ]);
+    expect(
+      p.lowerEffectSchema(
+        Schema.Struct({
+          optId: Schema.optionalKey(OrderId),
+          optStatus: Schema.optionalKey(Status),
+          plain: Schema.NonEmptyString,
+        }),
+        { refs: refMap },
+      ),
+    ).toEqual({
+      kind: "struct",
+      fields: {
+        optId: { schema: { kind: "ref", schema: "order-id" }, optional: true },
+        optStatus: { schema: { kind: "ref", schema: "status" }, optional: true },
+        plain: { schema: { kind: "string", nonEmpty: true } },
+      },
     });
+
+    const tight1 = Schema.Int.pipe(
+      Schema.check(Schema.isGreaterThanOrEqualTo(5), Schema.isGreaterThanOrEqualTo(1)),
+      Schema.check(Schema.isLessThanOrEqualTo(50), Schema.isLessThanOrEqualTo(100)),
+      Schema.check(Schema.isGreaterThan(10), Schema.isGreaterThan(0)),
+      Schema.check(Schema.isLessThan(40), Schema.isLessThan(90)),
+    );
+    const tight2 = Schema.Int.pipe(
+      Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isGreaterThanOrEqualTo(5)),
+      Schema.check(Schema.isLessThanOrEqualTo(100), Schema.isLessThanOrEqualTo(50)),
+      Schema.check(Schema.isGreaterThan(0), Schema.isGreaterThan(10)),
+      Schema.check(Schema.isLessThan(90), Schema.isLessThan(40)),
+    );
+    for (const s of [tight1, tight2]) {
+      expect(p.lowerEffectSchema(s)).toEqual({
+        kind: "number",
+        integer: true,
+        min: 5,
+        max: 50,
+        exclusiveMin: 10,
+        exclusiveMax: 40,
+      });
+    }
 
     const unsupported: readonly Schema.Top[] = [
       Schema.Number,
@@ -193,8 +226,6 @@ describe("lowerEffectSchema", () => {
       Schema.Union([Schema.Struct({ a: Schema.NonEmptyString }), Schema.Boolean]),
       Schema.Unknown,
     ];
-    for (const s of unsupported) {
-      expect(() => lowerEffectSchema(s)).toThrow(LowerSchemaError);
-    }
+    for (const s of unsupported) expect(() => p.lowerEffectSchema(s)).toThrow(p.LowerSchemaError);
   });
 });

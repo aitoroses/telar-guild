@@ -56,14 +56,19 @@ const msg = (rendered: unknown, extra: readonly Readonly<Record<string, unknown>
 
 export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: testConfig() };
-  const start = (id: string, title: string, story: string) =>
+  const start = (id: string, title: string, story: string, writer: "case" | "all" = "case") =>
     storyScenario({ id: scenarioId(id), title, stories: [storyId(story)], origin })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$c1", {
         protocol: "conversation",
         data: { kind: "subject", title, doneWhen: "Done", area: "core", notes: [] },
       })
-      .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+      .bindSeat(
+        "$cos",
+        writer === "all"
+          ? { binding: "all", role: "chief-of-staff" }
+          : { binding: "case", role: "chief-of-staff", case: "$c1" },
+      )
       .bindSeat("$user", { binding: "all", role: "user" });
 
   const delivered = [{ kind: "message-delivered", case_id: "$c1", seat_id: "$user", attempt: 1 }];
@@ -459,6 +464,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     "guild/story-42-unclear-brief-returns",
     "Story 42: unclear Brief returns with missing rationale; resubmitted Brief clears and enforces pendingDecisionClass",
     "story-42",
+    "all",
   )
     .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
     .answer(spendAsk, {
@@ -497,6 +503,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                 to_role: "chief-of-staff",
                 rendered: missingMsg,
               },
+              { kind: "message-delivered", case_id: "$cl1", seat_id: "$cos", attempt: 1 },
             ],
             absent: [{ kind: "message-recorded", message_kind: "ask-brief" }],
           },

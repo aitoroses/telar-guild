@@ -104,6 +104,8 @@ export type SendVerdict =
 | `brief-clear`   | `checking-brief → waiting-on-you` | `children(protocol: judgment:clarity, condition: ended-in, state: settled-yes, where: subject = pendingAsk)` | `emit-message(ask-brief, toRole: user, payloadMap: { brief: $field.pendingBrief })`                                                                                                                                  |
 | `brief-unclear` | `checking-brief → talking`        | the same, with `state: settled-missing`                                                                      | none. The `clarity` question's `onSettle.missing` emits `brief-returned { missing: $field.lastRationale }` (`missing: PersonText`) to `chief-of-staff` on the clarity case, which the chief of staff sees as a child |
 
+Telar delivers `brief-returned` only to seats eligible on the clarity case, so the writer's seat is bound `all`, as the chief of staff's role view is. A writer bound to the conversation alone sees the child but receives nothing, and Story 42 asserts the delivery to the writer.
+
 Each ask has its own `pendingAsk`, so a retry with the same Brief opens a new child, and only that child decides. The judgment's `inputHash` stays in the answer facts for accuracy, not for matching. Whether `brief-returned` must be a full Brief depends on whether a person may hold the chief of staff's seat (Q5 in the [README](README.md)). Until then its one text field is `PersonText`.
 
 The ask is bounded by `exchanges` as in T5, so a writer who keeps sending unclear Briefs reaches the bound.

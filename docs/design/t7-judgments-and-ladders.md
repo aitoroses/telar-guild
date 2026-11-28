@@ -146,7 +146,7 @@ Threat model: honest mistakes in guild's code and configuration. A seat that ans
 
 ## 7. Size Plan
 
-About 2,500 changed lines in 4 PRs, each at most 1,000 and green on `just check` alone. Generated files: compiled specs and scenario JSON are generated at run time (lesson 18), so they are not committed or counted.
+About 2,500 changed lines in 4 PRs, each at most 1,000 and green on `just check` alone. Generated files: compiled specs and scenario JSON are generated at run time ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)), so they are not committed or counted.
 
 | PR  | Scope                                                                                                                                                                                                                                                                  | Est. lines | Proof on its own                                                                                                     |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | -------------------------------------------------------------------------------------------------------------------- |

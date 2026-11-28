@@ -9,3 +9,21 @@ The maintainer, running the build on the User's handover, then set the bar by wh
 ## Why
 
 A builder without a design invents one, and the reviewer then judges the invention. The bar was added after a second design round closed five findings and opened five new ones: a fresh, deeper read with no bar does not converge.
+
+## What the review checks
+
+2026-11-28 · lessons from building Milestone A: [telar#4](https://github.com/aitoroses/telar/pull/4), [telar#6](https://github.com/aitoroses/telar/pull/6), [telar#29](https://github.com/aitoroses/telar/pull/29), [telar#30](https://github.com/aitoroses/telar/pull/30), [telar#46](https://github.com/aitoroses/telar/pull/46), [telar-guild#44](https://github.com/aitoroses/telar-guild/pull/44).
+
+On 2026-11-28 the maintainer, on the User's order to learn from the build, set what a design must show before a builder starts. Each design follows the [design template](../design/README.md#design-template), and the review checks:
+
+- **One decode path per boundary.** Each boundary where outside data becomes a type names its one source of truth and its one decode path. The published schema checks or generates the types, or the types generate the schema, and never both by hand. In the first engine slice, a JSON Schema validator and a hand-written decoder were both written and drifted apart ([telar#4](https://github.com/aitoroses/telar/pull/4)).
+- **Each claimed invariant is visible in the type sketch.** Non-empty text, a check id the spec declares, or an integer from one conversion is a type the builder makes unrepresentable when broken, not a validation repeated in places. Most bugs the readings found in the first engine slice were classes a type could have ruled out ([telar#29](https://github.com/aitoroses/telar/pull/29), [telar#30](https://github.com/aitoroses/telar/pull/30), [telar#46](https://github.com/aitoroses/telar/pull/46)).
+- **Every planned PR builds and proves alone** on what the earlier PRs provide, and every cross-repo contract has one owner. The first review of the Milestone B designs found plans whose first PR could not compile alone, and contracts with two owners ([telar-guild#44](https://github.com/aitoroses/telar-guild/pull/44)).
+
+## Findings feed the design
+
+A reviewer names which of its findings a type could have prevented, and the design takes the answer. A defect class found twice gets one type that all code must use, enforced by a lint or a seam check rather than another sentence.
+
+## Convergence after two rounds
+
+After two review rounds, a finding that remains and is local to one ticket becomes a binding builder requirement, with a test named for it in the design. Only a finding that crosses tickets or changes a contract still holds the builder. The Milestone B design review went from 12 to 7 to 3 blocking findings, and the last three were details of a type sketch, closed as compile-fail tests ([telar-guild#44](https://github.com/aitoroses/telar-guild/pull/44)).

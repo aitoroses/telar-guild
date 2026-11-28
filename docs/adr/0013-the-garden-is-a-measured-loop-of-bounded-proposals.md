@@ -11,3 +11,9 @@ On 2026-11-27 the User (Aitor) chose to treat the shape of each codebase, its **
 - **Gardening is continuous and separate** (decision 47): small gardening outcomes, apart from product outcomes, come from the health round, with a bound on how many are open.
 
 Pruning inside every product outcome is a separate rule ([ADR 0009](0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md)).
+
+## A reading's cut list becomes one proposal
+
+2026-11-28 · lessons from building Milestone A: [telar#4](https://github.com/aitoroses/telar/pull/4), [telar#28](https://github.com/aitoroses/telar/pull/28), [telar-guild#45](https://github.com/aitoroses/telar-guild/pull/45).
+
+On 2026-11-28 the maintainer, on the User's order to learn from the build, chose that each reading's cut list and non-blocking notes become one gardening proposal of the repo's architect. The lead opens it as a gardening outcome after the merge, and it is measured by lines removed with tests green. The cuts never ride on a fix round. The readings of the first engine slice proposed cutting about 3,400 lines. The builder took part of it, and nothing scheduled the rest until a separate pass ([telar#28](https://github.com/aitoroses/telar/pull/28)).

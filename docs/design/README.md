@@ -2,9 +2,24 @@
 
 Design documents for `telar-guild`, by milestone. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and builder notes before production code is written.
 
+## Design template
+
+Every design from Milestone B on has these sections, and its review checks each before a builder starts ([ADR 0047](../adr/0047-no-builder-starts-without-a-reviewed-design.md#what-the-review-checks)).
+
+1. **Goal and binding decisions:** the stories it proves and the ADRs that bind it.
+2. **Data shapes:** the Effect Schemas.
+3. **Module map.**
+4. **Boundaries:** for each place outside data becomes a type, its one source of truth, its one decode path and the test that proves they agree.
+5. **Invariants as types:** each claimed invariant, how the type sketch shows it, and the failure it rules out. The section ends with its threat model ([ADR 0055](../adr/0055-every-guarantee-states-its-threat-model.md)).
+6. **Cross-repo contracts:** each with one owner.
+7. **Size plan:** estimated changed lines, generated files counted apart and not committed unless a decision says why ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)), and a PR stack in which each PR builds and proves alone on the earlier ones. The size judgment runs on this estimate first.
+8. **First failing tests.**
+9. **Out of scope.**
+10. **Binding builder requirements:** after two review rounds, each finding left that is local to the ticket, with its named test.
+
 ## Milestone B
 
-Stories 8, 9, 12–19, 21–23, 32–36 and 39–44. Each document gives the goal and binding decisions, data shapes, module map, boundaries, invariants as types, cross-repo contracts, a size plan and the first failing tests. Each builds on the gardened Milestone A base: scenarios generated at run time and not committed, role ids and `canonicalJcs` at the base of the module graph, and `storyScenario` taking its spec from its configuration. Type sketches name Effect 4 APIs loosely. A builder uses the exact names in `node_modules/effect`, and the invariants are what binds.
+Stories 8, 9, 12–19, 21–23, 32–36 and 39–44. Each document follows the [design template](#design-template). Each builds on the gardened Milestone A base: scenarios generated at run time and not committed, role ids and `canonicalJcs` at the base of the module graph, and `storyScenario` taking its spec from its configuration. Type sketches name Effect 4 APIs loosely. A builder uses the exact names in `node_modules/effect`, and the invariants are what binds.
 
 - [T6: Messages and the Brief](t6-messages-and-the-brief.md): `PersonText` and the Brief on `telar.std/brief/2`, instructions from schema annotations, draft/check/answer through telar, the team's send hook, and the clarity judgment before the User.
 - [T7: Judgments and ladders](t7-judgments-and-ladders.md): versioned questions, ladders of labelled seats, answer facts, overrides and accuracy, majority and score in user land.

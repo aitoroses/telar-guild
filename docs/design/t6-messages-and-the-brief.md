@@ -156,7 +156,7 @@ Threat model: honest mistakes. A team hook that allows everything is the team's 
 
 ## 7. Size Plan
 
-About 2,600 changed lines in 4 PRs. Generated files: none committed (lesson 18).
+About 2,600 changed lines in 4 PRs. Generated files: none committed ([ADR 0051](../adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)).
 
 | PR  | Scope                                                                                                                                                                                                     | Est. lines | Proof on its own                                                                                                                                                   |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

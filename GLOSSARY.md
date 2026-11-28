@@ -108,6 +108,10 @@ _Avoid_: request, brief.
 The evidence that an outcome does what its order asks, which the verifier writes from the order beside the build and runs as a reading (Aitor, 2026-11-27, decision 19). It is not telar's check, a need a program pays.
 _Avoid_: test plan.
 
+**Reproduction**:
+A runnable form of a reading's finding, stored with its outcome, that the next round reruns before anyone reads again. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#findings-carry-a-reproduction)).
+_Avoid_: repro script, regression note.
+
 **Released**:
 The state of an outcome after its merge and before seen (Aitor, 2026-11-27, decisions 19 and 22).
 _Avoid_: deployed, shipped.
@@ -133,6 +137,10 @@ _Avoid_: routing (for this choice).
 **Need**:
 What must hold for a step to move. Every need is one of three kinds: a check, an answer of a declared shape, or an authorization by a class (Aitor, 2026-11-27, decisions 23 and 29; [ADR 0018](docs/adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)).
 _Avoid_: gate, condition, requirement.
+
+**Threat model**:
+What a guarantee protects against. guild's type and lint guarantees protect against honest mistakes in guild and team code, not against code written to get around them. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0055](docs/adr/0055-every-guarantee-states-its-threat-model.md)).
+_Avoid_: security model, trust boundary (for this).
 
 **Judgment**:
 An answer of a closed shape: one option from a fixed list, given by the seats of a ladder. It is a kind of answer, not a fourth kind of need, and every answer is a fact (Aitor, 2026-11-27, decisions 23, 28 and 29).
@@ -201,6 +209,10 @@ _Avoid_: cleanup, refactoring sprint.
 **Prune**:
 To remove or simplify code within an outcome. Every outcome's design states what it prunes, and closing prunes one thing. It is not a gardening outcome (Aitor, 2026-11-27, decision 46).
 _Avoid_: cleanup.
+
+**Generated artifact**:
+A file a program derives from a source in the repo, such as a scenario's JSON from its builder. It is not committed beside its source unless a decision says why, and a size plan counts it apart. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0051](docs/adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)).
+_Avoid_: build output, fixture.
 
 ## Data
 

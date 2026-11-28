@@ -133,6 +133,7 @@ const isRec = (v: unknown): v is Rec => {
   return p === Object.prototype || p === null;
 };
 const join = (b: string, s: string): string => (b ? `${b}.${s}` : s);
+const own = (r: Rec, k: string): unknown => (Object.hasOwn(r, k) ? r[k] : undefined);
 const num = (sc: Rec, k: string): number | undefined =>
   typeof sc[k] === "number" ? sc[k] : undefined;
 
@@ -144,7 +145,7 @@ function eq(a: unknown, b: unknown): boolean {
   if (!isRec(a) || !isRec(b)) return false;
   const ka = Object.keys(a).filter((k) => a[k] !== undefined);
   const kb = Object.keys(b).filter((k) => b[k] !== undefined);
-  return ka.length === kb.length && ka.every((k) => k in b && eq(a[k], b[k]));
+  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && eq(a[k], b[k]));
 }
 
 type Ctx = { readonly dir: string; readonly doc: Rec; readonly docs: Map<string, Rec> };
@@ -161,7 +162,7 @@ function loadDoc(dir: string, file: string, docs: Map<string, Rec>): Rec {
 
 function refTarget(ctx: Ctx, ref: string): { readonly ctx: Ctx; readonly target: Rec } | undefined {
   if (ref.startsWith("#/$defs/")) {
-    const t = isRec(ctx.doc["$defs"]) ? ctx.doc["$defs"][ref.slice(8)] : undefined;
+    const t = isRec(ctx.doc["$defs"]) ? own(ctx.doc["$defs"], ref.slice(8)) : undefined;
     return isRec(t) ? { ctx, target: t } : undefined;
   }
   if (!ref.startsWith("./")) return undefined;
@@ -189,7 +190,10 @@ function scoreBranch(ctx: Ctx, b: unknown, obj: Rec): number {
     return r ? scoreBranch(r.ctx, r.target, obj) : 0;
   }
   const props = isRec(b["properties"]) ? Object.entries(b["properties"]) : [];
-  const s = props.filter(([k, p]) => isRec(p) && "const" in p && eq(obj[k], p["const"])).length;
+  const s = props.filter(
+    ([k, p]) =>
+      isRec(p) && Object.hasOwn(p, "const") && Object.hasOwn(obj, k) && eq(obj[k], p["const"]),
+  ).length;
   const sub = Array.isArray(b["oneOf"]) ? b["oneOf"] : [];
   return s + Math.max(0, ...sub.map((x) => scoreBranch(ctx, x, obj)));
 }
@@ -213,7 +217,7 @@ function checkNode(
     }
     return;
   }
-  if ("const" in sc && !eq(val, sc["const"])) return add(at, "const mismatch");
+  if (Object.hasOwn(sc, "const") && !eq(val, sc["const"])) return add(at, "const mismatch");
   if (Array.isArray(sc["enum"]) && !sc["enum"].some((e) => eq(e, val)))
     return add(at, "invalid enum");
   const rawTy = sc["type"];
@@ -222,6 +226,7 @@ function checkNode(
     return add(at, `expected ${tys.join("|")}`);
   }
   if (typeof val === "string") {
+    if (!val.isWellFormed()) add(at, "lone surrogate");
     const ml = num(sc, "minLength");
     if (ml !== undefined && Array.from(val).length < ml) add(at, `minLength ${ml}`);
     if (typeof sc["pattern"] === "string" && !new RegExp(sc["pattern"]).test(val))
@@ -259,8 +264,9 @@ function checkNode(
     const props = isRec(sc["properties"]) ? sc["properties"] : undefined;
     for (const [k, v] of entries) {
       const kp = join(at, k);
+      if (!k.isWellFormed()) add(kp, "lone surrogate");
       if (sc["propertyNames"] !== undefined) checkNode(ctx, sc["propertyNames"], k, kp, out);
-      if (props && k in props) checkNode(ctx, props[k], v, kp, out);
+      if (props && Object.hasOwn(props, k)) checkNode(ctx, props[k], v, kp, out);
       else if (sc["additionalProperties"] === false) add(kp, `unknown field ${k}`);
       else if (isRec(sc["additionalProperties"]))
         checkNode(ctx, sc["additionalProperties"], v, kp, out);

@@ -501,4 +501,52 @@ describe("pinned telar parity: wire matrix, live runs, and admission vs runtime 
       parseScenarioStoryHeader({ id: "t3/bad", stories: ["story-999"], config: { team: "x" } }),
     ).toThrow();
   });
+
+  it("refuses inherited Object.prototype keys and lone surrogates in parity with pinned telar (F4)", () => {
+    const baseSpec = checkGateReleaseSpec();
+    const badToString = { ...baseSpec, toString: "not a schema property" };
+    const badConstructor: TelarSpecV1 = Object.defineProperty({ ...baseSpec }, "constructor", {
+      value: "not a schema property",
+      enumerable: true,
+    });
+    const badProto: TelarSpecV1 = Object.defineProperty({ ...baseSpec }, "__proto__", {
+      value: "not a schema property",
+      enumerable: true,
+    });
+    for (const [key, badSpec] of [
+      ["toString", badToString],
+      ["constructor", badConstructor],
+      ["__proto__", badProto],
+    ] as const) {
+      expect(() => p.compileSpec(badSpec)).toThrow(new RegExp(`unknown field ${key}`));
+      expect(() =>
+        scenario({ id: scenarioId("t3/f4-key"), title: "probe", spec: badSpec })
+          .open("$r1", { protocol: "release", data: { version: "1" } })
+          .build(),
+      ).toThrow(new RegExp(`unknown field ${key}`));
+    }
+    expect(() =>
+      scenario({ id: scenarioId("t3/f4-surrogate"), title: "\ud800", spec: baseSpec })
+        .open("$r1", { protocol: "release", data: { version: "1" } })
+        .build(),
+    ).toThrow(p.SchemaValidationError);
+    withTempScenarios(
+      {
+        "toString.scenario.json": rawFixture({ spec: badToString }),
+        "constructor.scenario.json": rawFixture({ spec: badConstructor }),
+        "proto.scenario.json": rawFixture({ spec: badProto }),
+        "surrogate.scenario.json": rawFixture({ title: "\ud800" }),
+      },
+      (paths) => {
+        for (const name of [
+          "toString.scenario.json",
+          "constructor.scenario.json",
+          "proto.scenario.json",
+          "surrogate.scenario.json",
+        ]) {
+          expect(invokeTelar(bin, ["check", "scenario", paths[name] ?? ""]).exitCode).not.toBe(0);
+        }
+      },
+    );
+  });
 });

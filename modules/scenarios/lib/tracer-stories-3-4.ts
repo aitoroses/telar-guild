@@ -1,0 +1,240 @@
+import type { AdmittedGuildConfig } from "../../config/index.ts";
+import { AskBriefMessageKind } from "../../messages/index.ts";
+import { storyScenario } from "./builder.ts";
+import { TRACER_SPEC_REL, TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-pack.ts";
+import { scenarioId, storyId } from "./types.ts";
+
+export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
+  const origin = { kind: "compiled-from-config" as const, config: cfg, spec: TRACER_SPEC_REL };
+  const renderedValidBrief = AskBriefMessageKind.template.render({ brief: TRACER_VALID_BRIEF });
+
+  const story3 = storyScenario({
+    id: scenarioId("guild/story-3-order-to-lead-no-relay"),
+    title: "Story 3: decision reaches scoped project lead as a debt with no relay",
+    stories: [storyId("story-3")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$c1", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Ship v2 API",
+        doneWhen: "v2 API delivered by beta lead",
+        area: "beta",
+        notes: [],
+      },
+    })
+    .open("$o_other", {
+      protocol: "outcome",
+      scope: "alpha",
+      data: { project: "alpha", title: "Unrelated task", doneWhen: "Done" },
+    })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead_beta", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
+    .answer({
+      case: "$c1",
+      seat: "$user",
+      payload: {
+        _tag: "DecideNonReserved",
+        operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
+        outcome: "approve",
+        rationale: "v2 API scope approved",
+      },
+    })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "Order",
+          project: "beta",
+          title: "Ship v2",
+          doneWhen: "tests green",
+          subtraction: "Remove v1 shim",
+        },
+      },
+      {
+        bind: {
+          $o1: { kind: "case", protocol: "outcome", parent: "$c1", scope: "beta", index: -1 },
+        },
+        expect: {
+          seatDebts: {
+            $lead_beta: [{ case: "$o1", shape: "outcome-answer" }],
+            $lead_alpha: [{ case: "$o_other", shape: "outcome-answer" }],
+          },
+          views: {
+            $lead_beta: {
+              visibleCases: ["$o1"],
+              caseData: {
+                $o1: {
+                  governingDecisions: [
+                    {
+                      operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
+                      outcome: "approve",
+                      rationale: "v2 API scope approved",
+                      class: "decide-as-user",
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead_alpha",
+        payload: { _tag: "OutcomeResult", summary: "Wrong scope" },
+      },
+      { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead_other",
+        payload: { _tag: "OutcomeResult", summary: "Wrong case" },
+      },
+      { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
+    )
+    .answer(
+      { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Waiting on beta" } },
+      { expect: { states: { $c1: "closing" }, phases: { $c1: "open" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead_beta",
+        payload: { _tag: "OutcomeResult", summary: "v2 shipped" },
+      },
+      {
+        expect: {
+          states: { $o1: "closed", $c1: "closed" },
+          phases: { $o1: "closed", $c1: "closed" },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "child-ended",
+                parent_case_id: "$c1",
+                child_case_id: "$o1",
+                outcome: "closed",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const story4 = storyScenario({
+    id: scenarioId("guild/story-4-lead-question-via-conversation"),
+    title: "Story 4: lead escalates via child conversation with Brief and unified user debt",
+    stories: [storyId("story-4")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$o1", {
+      protocol: "outcome",
+      scope: "alpha",
+      data: { project: "alpha", title: "Drop v1 endpoint", doneWhen: "v1 decision executed" },
+    })
+    .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead_alpha",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Drop v1?",
+          doneWhen: "User decides on v1",
+          area: "beta",
+          question: "Should we drop v1?",
+        },
+      },
+      { bind: { $c_esc: { kind: "case", protocol: "conversation", parent: "$o1" } } },
+    )
+    .bindSeat(
+      "$cos_esc",
+      { binding: "case", role: "chief-of-staff", case: "$c_esc" },
+      {
+        views: {
+          $cos_esc: {
+            visibleCases: ["$c_esc", "$o1"],
+            caseData: { $c_esc: { escalationQuestion: "Should we drop v1?", notes: [] } },
+          },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead_alpha",
+        payload: { _tag: "OutcomeResult", summary: "Premature" },
+      },
+      { expect: { result: { ok: false, code: "OPEN_CHILDREN_REMAIN" } } },
+    )
+    .answer(
+      {
+        case: "$c_esc",
+        seat: "$cos_esc",
+        payload: {
+          _tag: "AskNonReserved",
+          brief: TRACER_VALID_BRIEF,
+          operation: { _tag: "AcceptScope", project: "alpha", scopeId: "drop-v1" },
+        },
+      },
+      {
+        expect: {
+          states: { $c_esc: "waiting-on-you" },
+          debts: {
+            $c_esc: {
+              user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
+              "chief-of-staff": { shape: "waiting-on-you-answer", variants: ["ResolveDecision"] },
+            },
+            $o1: { lead: { shape: "outcome-answer", variants: ["LeadEscalation"] } },
+          },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                message_kind: "ask-brief",
+                to_role: "user",
+                rendered: renderedValidBrief,
+              },
+            ],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$c_esc", seat: "$user", payload: { _tag: "UserReply", reply: "Drop v1 now" } },
+      { expect: { states: { $c_esc: "talking" } } },
+    )
+    .answer(
+      { case: "$c_esc", seat: "$cos_esc", payload: { _tag: "CloseRequest", reason: "Answered" } },
+      { expect: { states: { $c_esc: "closed" }, phases: { $c_esc: "closed" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead_alpha",
+        payload: { _tag: "OutcomeResult", summary: "v1 dropped" },
+      },
+      { expect: { states: { $o1: "closed" }, phases: { $o1: "closed" } } },
+    )
+    .build();
+
+  return [
+    { fileName: "03-story-3-order-to-lead-no-relay.scenario.json", scenario: story3 },
+    { fileName: "04-story-4-lead-question-via-conversation.scenario.json", scenario: story4 },
+  ];
+}

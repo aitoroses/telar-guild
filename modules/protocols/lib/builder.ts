@@ -1,190 +1,119 @@
 import * as Schema from "effect/Schema";
-import {
-  ActionId,
-  CheckId,
-  ClassName,
-  FiniteNumber,
-  MessageKindName,
-  PositiveInt,
-  PositiveNumber,
-  ProtocolName,
-  RoleName,
-  RosterCap,
-  SchemaName,
-  SpecName,
-  StateName,
-  StepName,
-  ValidatorId,
-  type ActionDecl,
-  type ArgValue,
-  type CheckDecl,
-  type ClassDecl,
-  type EffectDecl,
-  type JsonValue,
-  type MessageDecl,
-  type NeedDecl,
-  type ProtocolDecl,
-  type RoleDecl,
-  type RosterDecl,
-  type StepDecl,
-  type StructFieldDecl,
-  type TelarSpecV1,
-  type TypeSchema,
-  type ViewKind,
-  type ViewPolicyDecl,
-} from "./types.ts";
+import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
+import * as T from "./types.ts";
 
-export const specName: (value: string) => SpecName = Schema.decodeUnknownSync(SpecName);
-export const schemaName: (value: string) => SchemaName = Schema.decodeUnknownSync(SchemaName);
-export const protocolName: (value: string) => ProtocolName = Schema.decodeUnknownSync(ProtocolName);
-export const stateName: (value: string) => StateName = Schema.decodeUnknownSync(StateName);
-export const stepName: (value: string) => StepName = Schema.decodeUnknownSync(StepName);
-export const roleName: (value: string) => RoleName = Schema.decodeUnknownSync(RoleName);
-export const className: (value: string) => ClassName = Schema.decodeUnknownSync(ClassName);
-export const messageKindName: (value: string) => MessageKindName =
-  Schema.decodeUnknownSync(MessageKindName);
-export const checkId: (value: string) => CheckId = Schema.decodeUnknownSync(CheckId);
-export const actionId: (value: string) => ActionId = Schema.decodeUnknownSync(ActionId);
-export const validatorId: (value: string) => ValidatorId = Schema.decodeUnknownSync(ValidatorId);
-export const positiveInt: (value: number) => PositiveInt = Schema.decodeUnknownSync(PositiveInt);
-export const finiteNumber: (value: number) => FiniteNumber = Schema.decodeUnknownSync(FiniteNumber);
-export const positiveNumber: (value: number) => PositiveNumber =
-  Schema.decodeUnknownSync(PositiveNumber);
-export const rosterCap: (value: number) => RosterCap = Schema.decodeUnknownSync(RosterCap);
+const dec = Schema.decodeUnknownSync;
+export const specName: (v: string) => T.SpecName = dec(T.SpecName);
+export const schemaName: (v: string) => T.SchemaName = dec(T.SchemaName);
+export const protocolName: (v: string) => T.ProtocolName = dec(T.ProtocolName);
+export const stateName: (v: string) => T.StateName = dec(T.StateName);
+export const stepName: (v: string) => T.StepName = dec(T.StepName);
+export const roleName: (v: string) => T.RoleName = dec(T.RoleName);
+export const className: (v: string) => T.ClassName = dec(T.ClassName);
+export const messageKindName: (v: string) => T.MessageKindName = dec(T.MessageKindName);
+export const checkId: (v: string) => T.CheckId = dec(T.CheckId);
+export const actionId: (v: string) => T.ActionId = dec(T.ActionId);
+export const validatorId: (v: string) => T.ValidatorId = dec(T.ValidatorId);
+export const positiveInt: (v: number) => T.PositiveInt = dec(T.PositiveInt);
+export const finiteNumber: (v: number) => T.FiniteNumber = dec(T.FiniteNumber);
+export const positiveNumber: (v: number) => T.PositiveNumber = dec(T.PositiveNumber);
+export const rosterCap: (v: number) => T.RosterCap = dec(T.RosterCap);
 
-const THEN_FIELD = "then" as const;
-
-function checkKeys<T>(
-  record: Readonly<Record<string, T>>,
-  parse: (key: string) => string,
-): Readonly<Record<string, T>> {
-  for (const key of Object.keys(record)) {
-    parse(key);
-  }
-  return record;
-}
-
-export const stringSchema = (options?: {
-  readonly brand?: string;
-  readonly nonEmpty?: boolean;
-}): TypeSchema => ({ kind: "string", ...options });
-export const numberSchema = (options?: {
+const THEN = "then" as const;
+type Rec<V> = Readonly<Record<string, V>>;
+type NumOpts = {
   readonly brand?: string;
   readonly integer?: boolean;
-  readonly min?: FiniteNumber;
-  readonly max?: FiniteNumber;
-}): TypeSchema => ({ kind: "number", ...options });
-export const booleanSchema = (options?: { readonly brand?: string }): TypeSchema => ({
+  readonly min?: T.FiniteNumber;
+  readonly max?: T.FiniteNumber;
+};
+
+export const stringSchema = (o?: {
+  readonly brand?: string;
+  readonly nonEmpty?: boolean;
+}): T.TypeSchema => ({ kind: "string", ...o });
+export const numberSchema = (o?: NumOpts): T.TypeSchema => ({ kind: "number", ...o });
+export const booleanSchema = (o?: { readonly brand?: string }): T.TypeSchema => ({
   kind: "boolean",
-  ...options,
+  ...o,
 });
-export const literalSchema = (value: string | FiniteNumber | boolean): TypeSchema => ({
+export const literalSchema = (value: string | T.FiniteNumber | boolean): T.TypeSchema => ({
   kind: "literal",
   value,
 });
-export const enumSchema = (values: readonly [string, ...string[]]): TypeSchema => ({
+export const enumSchema = (values: readonly [string, ...string[]]): T.TypeSchema => ({
   kind: "enum",
   values,
 });
 export const arraySchema = (
-  item: TypeSchema,
-  options?: { readonly nonEmpty?: boolean },
-): TypeSchema => ({ kind: "array", item, ...options });
+  item: T.TypeSchema,
+  o?: { readonly nonEmpty?: boolean },
+): T.TypeSchema => ({ kind: "array", item, ...o });
 export const structSchema = (
-  fields: Readonly<Record<string, StructFieldDecl>>,
-  options?: { readonly validator?: ValidatorId },
-): TypeSchema => ({ kind: "struct", fields, ...options });
-export const unionSchema = (
-  tag: string,
-  variants: Readonly<Record<string, TypeSchema>>,
-): TypeSchema => ({ kind: "union", tag, variants });
-export const refSchema = (schema: SchemaName): TypeSchema => ({ kind: "ref", schema });
+  fields: Rec<T.StructFieldDecl>,
+  o?: { readonly validator?: T.ValidatorId },
+): T.TypeSchema => ({ kind: "struct", fields, ...o });
+export const unionSchema = (tag: string, variants: Rec<T.TypeSchema>): T.TypeSchema => ({
+  kind: "union",
+  tag,
+  variants,
+});
+export const refSchema = (schema: T.SchemaName): T.TypeSchema => ({ kind: "ref", schema });
 
-export const fieldArg = (name: string): ArgValue => ({ $field: name });
-export const answerArg = (name: string): ArgValue => ({ $answer: name });
-export const literalArg = (value: JsonValue): ArgValue => ({ $literal: value });
-export const checkNeed = (check: CheckId, args: Readonly<Record<string, ArgValue>>): NeedDecl => ({
+export const fieldArg = (name: string): T.ArgValue => ({ $field: name });
+export const answerArg = (name: string): T.ArgValue => ({ $answer: name });
+export const literalArg = (value: T.JsonValue): T.ArgValue => ({ $literal: value });
+export const checkNeed = (check: T.CheckId, args: Rec<T.ArgValue>): T.NeedDecl => ({
   kind: "check",
   check,
   args,
 });
 export const viewPolicy = (
-  view: ViewKind,
-  options?: { readonly includePredecessor?: boolean },
-): ViewPolicyDecl => ({ view, ...options });
-
-export function classDecl(
-  input: Omit<ClassDecl, "requires" | "admitsImpossible"> & {
-    readonly requires?: readonly CheckId[];
+  view: T.ViewKind,
+  o?: { readonly includePredecessor?: boolean },
+): T.ViewPolicyDecl => ({ view, ...o });
+export const classDecl = (
+  i: Omit<T.ClassDecl, "requires" | "admitsImpossible"> & {
+    readonly requires?: readonly T.CheckId[];
     readonly admitsImpossible?: boolean;
   },
-): ClassDecl {
-  return {
-    ...input,
-    requires: input.requires ?? [],
-    admitsImpossible: input.admitsImpossible ?? false,
-  };
-}
-export const checkDecl = (input: SchemaName): CheckDecl => ({ input });
-export const messageDecl = (input: {
-  readonly payload: SchemaName;
+): T.ClassDecl => ({
+  ...i,
+  requires: i.requires ?? [],
+  admitsImpossible: i.admitsImpossible ?? false,
+});
+export const checkDecl = (input: T.SchemaName): T.CheckDecl => ({ input });
+export const messageDecl = (i: {
+  readonly payload: T.SchemaName;
   readonly template: string;
-}): MessageDecl => ({ payload: input.payload, template: input.template, ack: { kind: "none" } });
-export function stepDecl(
-  input: Omit<StepDecl, "needs" | "then"> & {
-    readonly needs?: readonly NeedDecl[];
-    readonly then?: readonly EffectDecl[];
+}): T.MessageDecl => ({ ...i, ack: { kind: "none" } });
+export const stepDecl = (
+  i: Omit<T.StepDecl, "needs" | "then"> & {
+    readonly needs?: readonly T.NeedDecl[];
+    readonly then?: readonly T.EffectDecl[];
   },
-): StepDecl {
-  return { ...input, needs: input.needs ?? [], [THEN_FIELD]: input.then ?? [] };
-}
-export function protocolDecl(
-  input: Omit<ProtocolDecl, "children"> & { readonly children?: readonly ProtocolName[] },
-): ProtocolDecl {
-  if (input.roleViews !== undefined) {
-    checkKeys(input.roleViews, roleName);
-  }
-  return { ...input, children: input.children ?? [] };
-}
-export function rosterDecl(
-  input: Omit<RosterDecl, "grants"> & { readonly grants?: Readonly<Record<string, JsonValue>> },
-): RosterDecl {
-  checkKeys(input.seating, roleName);
-  for (const cap of Object.values(input.caps)) {
-    rosterCap(cap);
-  }
-  if (input.spendCapUsd !== undefined) {
-    positiveNumber(input.spendCapUsd);
-  }
-  return { ...input, grants: input.grants ?? {} };
-}
-export function defineSpec(input: {
-  readonly profile?: "m1";
-  readonly name: SpecName;
-  readonly governedBy: ClassName;
-  readonly schemas: Readonly<Record<string, TypeSchema>>;
-  readonly classes: Readonly<Record<string, ClassDecl>>;
-  readonly roles: Readonly<Record<string, RoleDecl>>;
-  readonly checks?: Readonly<Record<string, CheckDecl>>;
-  readonly actions?: Readonly<Record<string, ActionDecl>>;
-  readonly messages?: Readonly<Record<string, MessageDecl>>;
-  readonly root: ProtocolName;
-  readonly protocols: Readonly<Record<string, ProtocolDecl>>;
-  readonly roster: RosterDecl;
-}): TelarSpecV1 {
-  return {
+): T.StepDecl => ({ ...i, needs: i.needs ?? [], [THEN]: i.then ?? [] });
+export const protocolDecl = (
+  i: Omit<T.ProtocolDecl, "children"> & { readonly children?: readonly T.ProtocolName[] },
+): T.ProtocolDecl => ({ ...i, children: i.children ?? [] });
+export const rosterDecl = (
+  i: Omit<T.RosterDecl, "grants"> & { readonly grants?: Rec<T.JsonValue> },
+): T.RosterDecl => ({ ...i, grants: i.grants ?? {} });
+
+export function defineSpec(
+  i: Omit<T.TelarSpecV1, "format" | "checks" | "actions" | "messages"> & {
+    readonly checks?: Rec<T.CheckDecl>;
+    readonly actions?: Rec<T.ActionDecl>;
+    readonly messages?: Rec<T.MessageDecl>;
+  },
+): T.TelarSpecV1 {
+  const spec: T.TelarSpecV1 = {
+    ...i,
     format: "telar.spec/1",
-    ...(input.profile !== undefined ? { profile: input.profile } : {}),
-    name: input.name,
-    governedBy: input.governedBy,
-    schemas: checkKeys(input.schemas, schemaName),
-    classes: checkKeys(input.classes, className),
-    roles: checkKeys(input.roles, roleName),
-    checks: checkKeys(input.checks ?? {}, checkId),
-    actions: checkKeys(input.actions ?? {}, actionId),
-    messages: checkKeys(input.messages ?? {}, messageKindName),
-    root: input.root,
-    protocols: checkKeys(input.protocols, protocolName),
-    roster: input.roster,
+    checks: i.checks ?? {},
+    actions: i.actions ?? {},
+    messages: i.messages ?? {},
   };
+  validateSpecAgainstPublishedSchema(spec);
+  return spec;
 }

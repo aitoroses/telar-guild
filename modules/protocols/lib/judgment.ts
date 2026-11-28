@@ -3,7 +3,7 @@ import { PersonText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { judgmentOverride } from "./override.ts";
-import { policyEvaluation, policySeats, type Policy } from "./policy.ts";
+import { ladder, policyEvaluation, policySeats, rungLabel, type Policy } from "./policy.ts";
 import {
   judgmentAnswerSchema,
   type JudgmentSchemaOptions,
@@ -266,6 +266,28 @@ export interface JudgmentOpenData {
   readonly outcomes: readonly string[];
   readonly input: unknown;
   readonly subject?: string;
+}
+
+export const DEFAULT_JUDGMENT_LADDER: Policy = ladder(
+  [
+    { role: "reviewer", label: rungLabel("cheap"), threshold: 0.9 },
+    { role: "architect", label: rungLabel("strong"), threshold: 0.8 },
+  ],
+  { role: "user", label: rungLabel("user") },
+);
+
+export function judgmentOpenDataMap<O extends string, I>(
+  q: Question<O, I>,
+  input: T.ArgValue,
+  subject?: T.ArgValue,
+): Rec<T.ArgValue> {
+  return {
+    question: B.literalArg(q.id),
+    questionVersion: B.literalArg(q.version),
+    outcomes: B.literalArg(q.options.map((o) => o.id)),
+    input,
+    ...(subject !== undefined ? { subject } : {}),
+  };
 }
 
 export function judgmentOpenData<O extends string, I>(

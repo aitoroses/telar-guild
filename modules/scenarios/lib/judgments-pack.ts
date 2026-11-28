@@ -4,6 +4,7 @@ import { testConfig } from "../../config/index.ts";
 import { canonicalJcs } from "../../primitives/index.ts";
 import * as P from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
+import type { Partition } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import {
   scenarioId,
@@ -37,7 +38,8 @@ export const DEFAULT_LADDER: P.Policy = P.ladder(
   { role: "user", label: P.rungLabel("user") },
 );
 
-const INPUT = { head: "4f2a9c1" } as const;
+export const RELEASE_INPUT = { head: "4f2a9c1" } as const;
+const INPUT = RELEASE_INPUT;
 const ANSWER_SHAPE = "release-ready-answer";
 const inputHash = createHash("sha256").update(canonicalJcs(INPUT), "utf8").digest("hex");
 const answer = (option: string, probability: number, cost: number) => ({
@@ -52,14 +54,23 @@ export function judgmentStoryScenario(init: {
   readonly title: string;
   readonly stories: readonly [string, ...string[]];
   readonly judgments: readonly P.JudgmentProtocol[];
+  readonly partition?: Partition;
 }): StoryScenarioBuilder<EmptyBindings, EmptyBindings> {
+  const config = testConfig();
   const [s0, ...sRest] = init.stories.map(storyId);
   if (s0 === undefined) throw new Error(`${init.id}: no stories`);
   return storyScenario({
     id: scenarioId(init.id),
     title: init.title,
     stories: [s0, ...sRest],
-    origin: { kind: "compiled-from-config", config: testConfig(), judgments: init.judgments },
+    origin:
+      init.partition === "config"
+        ? {
+            kind: "plugin-config",
+            config,
+            spec: P.guildInstallation(config, { judgments: init.judgments }).spec,
+          }
+        : { kind: "compiled-from-config", config, judgments: init.judgments },
   }).world({ clockStart: "2026-01-01T00:00:00Z" });
 }
 

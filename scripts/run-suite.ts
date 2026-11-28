@@ -29,6 +29,8 @@ import {
   type StoryCoverageResult,
 } from "../modules/scenarios/index.ts";
 
+const byName = (a: string, b: string): number => path.basename(a).localeCompare(path.basename(b));
+
 function listSortedScenarios(dir: string): readonly string[] {
   return existsSync(dir)
     ? readdirSync(dir)
@@ -38,24 +40,20 @@ function listSortedScenarios(dir: string): readonly string[] {
     : [];
 }
 
-function materializeGeneratedScenarios(runDir: string): {
-  readonly coreFiles: readonly string[];
-  readonly configFiles: readonly string[];
+function materializeScenarios(runDir: string): {
+  readonly files: Readonly<Record<Partition, readonly string[]>>;
   readonly ids: ReadonlyMap<string, string>;
   readonly queryProofs: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>;
 } {
-  const coreDir = path.join(runDir, "core");
-  const configDir = path.join(runDir, "config");
-  mkdirSync(coreDir, { recursive: true });
-  mkdirSync(configDir, { recursive: true });
   const ids = new Map<string, string>();
   const queryProofs = new Map<ScenarioId, readonly ScenarioQueryProof[]>();
   const fileNames = new Set<string>();
-  const coreFiles: string[] = [];
-  const configFiles: string[] = [];
+  const files: Record<Partition, string[]> = { core: [], config: [] };
   for (const pack of GENERATED_SCENARIO_PACKS) {
     for (const item of pack.build()) {
-      const partition = item.partition ?? "core";
+      const partition = item.partition ?? pack.partition;
+      const dir = path.join(runDir, partition);
+      mkdirSync(dir, { recursive: true });
       const fileKey = `${partition}/${item.fileName}`;
       if (fileNames.has(fileKey)) {
         throw new Error(
@@ -67,18 +65,17 @@ function materializeGeneratedScenarios(runDir: string): {
           `Generated scenario pack ${pack.name} duplicates scenario id ${item.scenario.id}`,
         );
       }
-      const outPath = path.join(partition === "config" ? configDir : coreDir, item.fileName);
+      const outPath = path.join(dir, item.fileName);
       writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
       fileNames.add(fileKey);
       ids.set(item.scenario.id, item.fileName);
       if (item.queryProofs !== undefined) {
         queryProofs.set(item.scenario.id, item.queryProofs);
       }
-      if (partition === "config") configFiles.push(outPath);
-      else coreFiles.push(outPath);
+      files[partition].push(outPath);
     }
   }
-  return { coreFiles, configFiles, ids, queryProofs };
+  return { files, ids, queryProofs };
 }
 
 function runQueryProofsOnTrail(
@@ -233,13 +230,13 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
       const telarDir = path.join(repoRoot, ".telar");
       mkdirSync(telarDir, { recursive: true });
       generatedRunDir = mkdtempSync(path.join(telarDir, "run-"));
-      const materialized = materializeGeneratedScenarios(generatedRunDir);
+      const materialized = materializeScenarios(generatedRunDir);
       for (const [id, proofs] of materialized.queryProofs) {
         allQueryProofs.set(id, proofs);
       }
-      const handWrittenCore = listSortedScenarios(path.join(scenariosDir, "core"));
+      const handWritten = listSortedScenarios(path.join(scenariosDir, "core"));
       const handWrittenConfig = listSortedScenarios(path.join(scenariosDir, "config"));
-      for (const file of [...handWrittenCore, ...handWrittenConfig]) {
+      for (const file of [...handWritten, ...handWrittenConfig]) {
         const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
         const header = parseScenarioStoryHeader(parsed);
         const generatedFile = materialized.ids.get(header.id);
@@ -249,12 +246,8 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
           );
         }
       }
-      coreFiles = [...materialized.coreFiles, ...handWrittenCore].toSorted((a, b) =>
-        path.basename(a).localeCompare(path.basename(b)),
-      );
-      configFiles = [...materialized.configFiles, ...handWrittenConfig].toSorted((a, b) =>
-        path.basename(a).localeCompare(path.basename(b)),
-      );
+      coreFiles = [...materialized.files.core, ...handWritten].toSorted(byName);
+      configFiles = [...materialized.files.config, ...handWrittenConfig].toSorted(byName);
     } else {
       coreFiles = listSortedScenarios(path.join(scenariosDir, "core"));
       configFiles = listSortedScenarios(path.join(scenariosDir, "config"));

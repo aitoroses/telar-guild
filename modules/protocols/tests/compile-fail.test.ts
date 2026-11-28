@@ -62,6 +62,54 @@ describe("policy brands", () => {
     expect(B.policySeats(B.ladder([cheap], user))).toEqual([cheap, user]);
     // @ts-expect-error an object literal lacks the unexported Ladder brand
     const forged: B.Policy = { _tag: "Ladder", rungs: [cheap, cheap], last: user };
-    expect(forged.rungs).toHaveLength(2);
+    expect(B.policySeats(forged)).toHaveLength(3);
+  });
+});
+
+const seat = (label: string) =>
+  ({ role: "reviewer", label: B.rungLabel(label), threshold: 0.8 }) as const;
+
+describe("majority and score brands", () => {
+  const user = { role: "user", label: B.rungLabel("user") } as const;
+
+  it("only majority builds a Majority, so its quorum was checked", () => {
+    const seats = [seat("a"), seat("b"), seat("c")] as const;
+    expect(B.policySeats(B.majority(seats, user, 2))).toHaveLength(4);
+    // @ts-expect-error an object literal lacks the unexported Majority brand
+    const forged: B.Policy = { _tag: "Majority", seats, last: user, quorum: 1 };
+    expect(B.policySeats(forged)).toHaveLength(4);
+  });
+
+  it("only defineScore builds a Score, so its version is the definition's hash", () => {
+    const def = {
+      id: B.questionId("score-it"),
+      text: B.questionText("How ready is it?"),
+      input: Schema.NonEmptyString,
+      rungs: [{ role: "reviewer", label: B.rungLabel("first") }],
+      last: user,
+      spread: -1,
+    } as const;
+    const version = B.defineScore({ ...def, spread: 1 }).version;
+    // @ts-expect-error an object literal lacks the unexported Score brand
+    const forged: B.Score<string> = { ...def, version };
+    expect(forged.spread).toBe(-1);
+  });
+
+  it("keeps a score's branded input, so scoreOpenData refuses an unbranded value", () => {
+    const Head = Schema.NonEmptyString.pipe(Schema.brand("Head"));
+    const score = B.defineScore({
+      id: B.questionId("design-size"),
+      text: B.questionText("How large is this design?"),
+      input: Schema.Struct({ head: Head }),
+      rungs: [{ role: "reviewer", label: B.rungLabel("first") }],
+      last: user,
+      spread: 1,
+    });
+    const brief = B.defineScore({ ...score, id: B.questionId("brief-size"), input: BriefSchema });
+    expect(brief.version).not.toBe(score.version);
+    const head = Schema.decodeUnknownSync(Head)("4f2a9c1");
+    expect(B.scoreOpenData(score, { head }).input).toEqual({ head: "4f2a9c1" });
+    // @ts-expect-error a plain string is not a Head
+    expect(B.scoreOpenData(score, { head: "4f2a9c1" }).input).toEqual({ head: "4f2a9c1" });
   });
 });

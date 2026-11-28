@@ -36,6 +36,21 @@ export type EngineFieldSpec =
 export type ProtocolFieldSpec = CallerFieldSpec | EngineFieldSpec;
 export type ProtocolFieldTable = Readonly<Record<string, ProtocolFieldSpec>>;
 
+export function byFieldEngine<V extends JsonValue>(
+  field: string,
+  schema: Schema.Top,
+  values: Readonly<Record<string, V>>,
+  defaultValue: V,
+): EngineFieldSpec {
+  return {
+    owner: "engine",
+    schema,
+    byField: { field, values },
+    default: defaultValue,
+    allowFromParentEffect: false,
+  };
+}
+
 export interface CompiledProtocolFields {
   readonly openData: TypeSchema;
   readonly data: TypeSchema;

@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { PersonText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
+import { compareNumberNeed } from "./compare.ts";
 import type { JudgmentProtocol } from "./judgment.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { policySeats, type Policy } from "./policy.ts";
@@ -12,8 +13,6 @@ export type OverrideFragment = Omit<JudgmentProtocol, "roles">;
 const THEN = "then" as const;
 const NE = B.stringSchema({ nonEmpty: true });
 const RUNG_INDEX = B.numberSchema({ integer: true, min: B.finiteNumber(0) });
-const OPS = B.enumSchema(["eq", "ne", "lt", "le", "gt", "ge"]);
-const COMPARE = B.validatorId("telar.std/compare/1");
 const field = (schema: T.TypeSchema): T.StructFieldDecl => ({ schema });
 const fromJudgment = (name: string): T.EngineManagedFieldPolicy => ({
   fromPredecessor: name,
@@ -31,7 +30,6 @@ export function judgmentOverride<O extends string, I, R extends string>(
   if (seats.length < 2) return undefined;
   const p = B.protocolName(`${q.id}-override`);
   const name = (suffix: string) => B.schemaName(`${p}-${suffix}`);
-  const rungCheck = B.checkId(`${p}.rung`);
   const ids = q.options.map((o) => o.id);
   const rationale = options?.rationale ?? PersonText;
   const answer = Schema.Struct({
@@ -57,13 +55,7 @@ export function judgmentOverride<O extends string, I, R extends string>(
         name: B.stepName(`route-${k}`),
         from: routing,
         to: overriding(k),
-        needs: [
-          B.checkNeed(rungCheck, {
-            left: B.fieldArg("settledRungIndex"),
-            op: B.literalArg("eq"),
-            right: B.literalArg(k),
-          }),
-        ],
+        needs: [compareNumberNeed(B.fieldArg("settledRungIndex"), "eq", B.literalArg(k))],
       }),
     );
   }
@@ -109,9 +101,7 @@ export function judgmentOverride<O extends string, I, R extends string>(
   const [k0, ...kRest] = below.map(overriding);
   if (first === undefined || k0 === undefined) return undefined;
   return {
-    checks: {
-      [rungCheck]: B.checkDecl(name("rung-args"), COMPARE),
-    },
+    checks: {},
     protocols: {
       [p]: B.protocolDecl({
         states: [routing, k0, ...kRest, overridden],
@@ -138,11 +128,6 @@ export function judgmentOverride<O extends string, I, R extends string>(
         rationale: { schema: lowerEffectSchema(rationale), optional: true },
       }),
       [name("open")]: B.structSchema(openFields),
-      [name("rung-args")]: B.structSchema({
-        left: field(RUNG_INDEX),
-        op: field(OPS),
-        right: field(RUNG_INDEX),
-      }),
     },
   };
 }

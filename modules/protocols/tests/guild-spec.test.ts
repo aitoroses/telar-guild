@@ -235,6 +235,18 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       kind: "struct",
       fields: { input: { schema: { kind: "ref", schema: "std-brief" } } },
     });
+    const lightData = schemas["outcome-light-data"];
+    expect(lightData?.kind).toBe("struct");
+    if (lightData?.kind === "struct") {
+      for (const dead of ["plan", "estimatedLines", "requireDesignReview"]) {
+        expect(
+          Object.hasOwn(lightData.fields, dead),
+          `outcome-light-data should omit ${dead}`,
+        ).toBe(false);
+      }
+    }
+    expect(Object.keys(compiled.spec.checks).filter((k) => k.endsWith(".rung"))).toEqual([]);
+    expect(Object.keys(schemas).filter((k) => k.endsWith("-rung-args"))).toEqual([]);
   });
 
   it("emits hooks.send iff config.sendHook is set", () => {

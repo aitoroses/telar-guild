@@ -1,5 +1,12 @@
-import { testConfig } from "../../config/index.ts";
+import {
+  areaId,
+  projectId,
+  repoRelativePath,
+  testConfig,
+  testConfigInput,
+} from "../../config/index.ts";
 import { caseRef } from "../../messages/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
   TRACER_SPEND_BRIEF,
@@ -301,10 +308,92 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     })
     .build();
 
+  const baseInput = testConfigInput();
+  const [baseProj] = baseInput.projects;
+  if (baseProj === undefined) throw new Error("testConfigInput missing default project");
+  const hookConfig = testConfig({
+    sendHook: {
+      module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
+      export: "restrictBetaToLead",
+    },
+    accounts: baseInput.accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
+    ),
+    areas: [
+      { id: areaId("alpha"), folder: "areas/alpha" },
+      { id: areaId("beta"), folder: "areas/beta" },
+    ],
+    projects: [
+      { ...baseProj, id: projectId("beta"), area: areaId("beta"), doneWhen: "Beta passes checks" },
+    ],
+  });
+
+  const story39 = storyScenario({
+    id: scenarioId("guild/story-39-send-hook-withholds"),
+    title: "Story 39: send hook withholds beta text from reviewer and delivers to lead",
+    stories: [storyId("story-39")],
+    origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig).spec },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$o1", {
+      protocol: "outcome",
+      scope: "beta",
+      data: { project: "beta", title: "Beta release", doneWhen: "Beta verified" },
+    })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$o1" })
+    .message(
+      {
+        case: "$o1",
+        seat: "$cos",
+        toRole: "reviewer",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      {
+        trail: {
+          scope: "step",
+          contains: [
+            {
+              kind: "message-withheld",
+              case_id: "$o1",
+              seat_id: "$reviewer",
+              attempt: 1,
+              reason: "beta project text may only reach lead seats",
+            },
+          ],
+          absent: [{ kind: "message-delivered", seat_id: "$reviewer" }],
+        },
+      },
+    )
+    .message(
+      {
+        case: "$o1",
+        seat: "$cos",
+        toRole: "lead",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      {
+        trail: {
+          scope: "step",
+          contains: [{ kind: "message-delivered", case_id: "$o1", seat_id: "$lead", attempt: 1 }],
+          absent: [{ kind: "message-withheld", seat_id: "$lead" }],
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "10-story-8-brief-renders.scenario.json", scenario: story8 },
     { fileName: "11-story-9-bare-id-refused.scenario.json", scenario: story9 },
     { fileName: "12-story-40-instructions-from-schema.scenario.json", scenario: story40 },
     { fileName: "13-story-41-field-by-field-fixes.scenario.json", scenario: story41 },
+    {
+      fileName: "14-story-39-send-hook-withholds.scenario.json",
+      partition: "config",
+      scenario: story39,
+    },
   ];
 }

@@ -14,6 +14,7 @@ export const className: (v: string) => T.ClassName = dec(T.ClassName);
 export const messageKindName: (v: string) => T.MessageKindName = dec(T.MessageKindName);
 export const checkId: (v: string) => T.CheckId = dec(T.CheckId);
 export const actionId: (v: string) => T.ActionId = dec(T.ActionId);
+export const namespacedId: (v: string) => T.NamespacedId = dec(T.NamespacedId);
 export const validatorId: (v: string) => T.ValidatorId = dec(T.ValidatorId);
 export const positiveInt: (v: number) => T.PositiveInt = dec(T.PositiveInt);
 export const finiteNumber: (v: number) => T.FiniteNumber = dec(T.FiniteNumber);

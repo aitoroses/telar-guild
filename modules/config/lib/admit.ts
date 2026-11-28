@@ -21,6 +21,7 @@ import {
   ResolvedSettingsSchema,
   ScopedSettingsSchema,
   SeatingConfigSchema,
+  SendHookRefSchema,
   deepFreeze,
   isLiveProductionCheck,
   type AccountConfig,
@@ -101,7 +102,15 @@ export const isAdmittedGuildConfig = (v: unknown): v is AdmittedGuildConfig =>
 export const isAdmittedRepo = (v: unknown): v is AdmittedRepo =>
   typeof v === "object" && v !== null && admittedRepos.has(v);
 
-const ROOT_KEYS = new Set(["format", "defaults", "seating", "accounts", "areas", "projects"]);
+const ROOT_KEYS = new Set([
+  "format",
+  "defaults",
+  "sendHook",
+  "seating",
+  "accounts",
+  "areas",
+  "projects",
+]);
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 const formatIssue = SchemaIssue.makeFormatterDefault();
 
@@ -132,6 +141,7 @@ const ProjectConfigDataSchema = Schema.Struct({
 
 const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
 const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
+const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
 const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
 const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
 const decArea = Schema.decodeUnknownResult(AreaConfigSchema);
@@ -306,6 +316,9 @@ export function admitGuildConfig(
   const format = decodeSection(decFormat, ownProp(raw, "format"), ["format"], errors);
   const defaultsOverrides = Object.hasOwn(raw, "defaults")
     ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
+    : undefined;
+  const sendHook = Object.hasOwn(raw, "sendHook")
+    ? decodeSection(decSendHook, raw["sendHook"], ["sendHook"], errors)
     : undefined;
   let seating: SeatingConfig | undefined;
   if (!Object.hasOwn(raw, "seating")) {
@@ -483,6 +496,7 @@ export function admitGuildConfig(
   const resolvedData: GuildConfigData = {
     format,
     defaults: resolvedDefaults,
+    ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
     accounts: accounts.map(([, a]) => a),
     areas: areas.map(([, a]) => a),
@@ -503,6 +517,7 @@ export function admitGuildConfig(
   const rawInput: GuildConfigInput = {
     format,
     ...(defaultsOverrides !== undefined ? { defaults: defaultsOverrides } : {}),
+    ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
     accounts: accounts.map(([, a]) => a),
     areas: areas.map(([, a]) => a),

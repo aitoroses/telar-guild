@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { areaId, providerId, testConfig, testConfigInput } from "../../config/index.ts";
+import {
+  areaId,
+  providerId,
+  repoRelativePath,
+  testConfig,
+  testConfigInput,
+} from "../../config/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
@@ -204,5 +210,16 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       if (root !== undefined) walk(root, shape);
     }
     expect(missing).toEqual([]);
+  });
+
+  it("emits hooks.send iff config.sendHook is set", () => {
+    expect(guildInstallation(testConfig()).spec.hooks).toBeUndefined();
+    const withHook = testConfig({
+      sendHook: {
+        module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
+        export: "restrictBetaToLead",
+      },
+    });
+    expect(guildInstallation(withHook).spec.hooks).toEqual({ send: "guild.send" });
   });
 });

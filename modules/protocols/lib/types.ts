@@ -77,6 +77,8 @@ export type TypeSchema =
       readonly integer?: boolean;
       readonly min?: FiniteNumber;
       readonly max?: FiniteNumber;
+      readonly exclusiveMin?: FiniteNumber;
+      readonly exclusiveMax?: FiniteNumber;
     }
   | { readonly kind: "boolean"; readonly brand?: string }
   | { readonly kind: "literal"; readonly value: string | FiniteNumber | boolean }

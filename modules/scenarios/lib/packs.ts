@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { buildJudgmentConfigScenarios } from "./judgments-config-pack.ts";
 import { buildJudgmentScenarios } from "./judgments-pack.ts";
 import { buildMessagesScenarios } from "./messages-pack.ts";
+import type { Partition } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { buildTracerScenarios } from "./tracer-pack.ts";
 
@@ -10,6 +12,7 @@ export type { NamedScenarioFile };
 export interface GeneratedScenarioPack {
   readonly name: string;
   readonly file: string;
+  readonly partition: Partition;
   readonly build: () => readonly NamedScenarioFile[];
 }
 
@@ -17,17 +20,26 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
   {
     name: "tracer",
     file: "tracer-pack.ts",
+    partition: "core",
     build: buildTracerScenarios,
   },
   {
     name: "messages",
     file: "messages-pack.ts",
+    partition: "core",
     build: buildMessagesScenarios,
   },
   {
     name: "judgments",
     file: "judgments-pack.ts",
+    partition: "core",
     build: buildJudgmentScenarios,
+  },
+  {
+    name: "judgments-config",
+    file: "judgments-config-pack.ts",
+    partition: "config",
+    build: buildJudgmentConfigScenarios,
   },
 ]);
 

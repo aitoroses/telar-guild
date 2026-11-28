@@ -15,9 +15,18 @@ import {
   resolveSettings,
 } from "../modules/config/index.ts";
 import type { ResolveTelarOptions } from "../modules/primitives/index.ts";
-import { validateAgainstPublishedSchema } from "../modules/protocols/index.ts";
+import {
+  MajorityCheckArgsSchema,
+  ScoreCheckArgsSchema,
+  majorityDecision,
+  sameDecision,
+  scoreDecision,
+  validateAgainstPublishedSchema,
+} from "../modules/protocols/index.ts";
 
 const POINT_CONFIG_CHECK = "input:guild.config-check";
+const POINT_MAJORITY = "check:guild.majority";
+const POINT_SCORE = "check:guild.score";
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 
 export const DECLARE_FRAME: Readonly<{
@@ -34,7 +43,7 @@ export const DECLARE_FRAME: Readonly<{
   name: "guild-config",
   capabilities: [],
   opens: [],
-  fills: [POINT_CONFIG_CHECK],
+  fills: [POINT_CONFIG_CHECK, POINT_MAJORITY, POINT_SCORE],
   wraps: [],
 });
 
@@ -60,6 +69,31 @@ const CallArgsSchema = Schema.Struct({
 });
 
 const decodeCallArgs = Schema.decodeUnknownResult(CallArgsSchema);
+
+const CheckAnswerWireSchema = Schema.Struct({
+  holds: Schema.Boolean,
+  evidence: Schema.optionalKey(Schema.NonEmptyString),
+});
+const encodeCheckAnswer = Schema.encodeSync(CheckAnswerWireSchema);
+
+const CHECK_FILLS: Readonly<Record<string, (args: unknown) => Result.Result<boolean, string>>> = {
+  [POINT_MAJORITY]: (args) =>
+    Result.map(
+      Result.mapError(
+        Schema.decodeUnknownResult(MajorityCheckArgsSchema)(args, DECODE_OPTS),
+        (e) => e.message,
+      ),
+      (a) => sameDecision(majorityDecision(a), a.expect),
+    ),
+  [POINT_SCORE]: (args) =>
+    Result.map(
+      Result.mapError(
+        Schema.decodeUnknownResult(ScoreCheckArgsSchema)(args, DECODE_OPTS),
+        (e) => e.message,
+      ),
+      (a) => sameDecision(scoreDecision(a), a.expect),
+    ),
+};
 
 interface JsonParseContext {
   readonly source?: string;
@@ -160,6 +194,16 @@ export function handleStdioCallLine(rawLine: string, options?: ResolveTelarOptio
   }
   if (frame["wrap"] === true) {
     return errorFrame(callId, "UNSUPPORTED_WRAP", "wrap calls are not supported", options);
+  }
+  const fill = typeof frame["point"] === "string" ? CHECK_FILLS[frame["point"]] : undefined;
+  if (fill !== undefined) {
+    const holds = fill(frame["args"]);
+    return Result.isFailure(holds)
+      ? errorFrame(callId, "INVALID_INPUT", holds.failure, options)
+      : encodeValidatedFrame(
+          { type: "answer", id: callId, value: encodeCheckAnswer({ holds: holds.success }) },
+          options,
+        );
   }
   if (frame["point"] !== POINT_CONFIG_CHECK) {
     return errorFrame(

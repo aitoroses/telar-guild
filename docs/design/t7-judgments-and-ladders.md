@@ -56,7 +56,7 @@ type Policy =
       readonly last: FinalRung;
       readonly quorum: number;
       readonly [MajorityBrand]: true; // only majority() builds it
-    }; // guild.majority
+    }; // guild.majority: an answer is a vote when its probability is at or above its rung's threshold
 // Refuses quorum outside floor(n/2)+1 ..= n, with n = seats.length.
 declare function majority(
   seats: readonly [Rung, Rung, ...Rung[]],
@@ -76,8 +76,8 @@ interface ScoreDef<I> {
   readonly id: QuestionId;
   readonly text: PersonText;
   readonly input: Schema.Codec<I>;
-  readonly scale: { readonly min: number; readonly max: number }; // integers, min < max
-  readonly rungs: readonly [Rung, ...Rung[]]; // thresholds unused
+  readonly scale?: { readonly min: number; readonly max: number }; // integers, min < max; optional so kind-score-3 (unbounded) holds
+  readonly rungs: readonly [FinalRung, ...FinalRung[]]; // a score has no thresholds
   readonly last: FinalRung;
   readonly spread: number;
 }

@@ -35,6 +35,7 @@ const decodeChoice = Schema.decodeUnknownSync(ChoiceVectorInput);
 const sha256Hex = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 const PLAIN = Schema.NonEmptyString;
+const scorer = (label: string) => ({ role: "scorer", label: B.rungLabel(label) });
 const PlainRef = Schema.Struct({ kind: PLAIN, id: PLAIN, title: PLAIN });
 const VECTOR_INPUTS: Readonly<Record<string, Schema.Codec<unknown>>> = {
   "choice-struct-3": Schema.Struct({ lines: Schema.Int, title: PLAIN }),
@@ -122,6 +123,22 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
     if (vec === undefined) throw new Error(`missing vector ${name}`);
     const { judgment } = choiceFromVector(name, vec.input);
     const jcs = canonicalJcs(judgment);
+    expect(jcs).toBe(vec.protocolJcs);
+    expect(sha256Hex(jcs)).toBe(vec.protocolHash);
+  });
+
+  it("defineScore equals kind-score-3, evaluator id guild.score included", () => {
+    const vec = vectors.find((v) => v.name === "kind-score-3");
+    if (vec === undefined) throw new Error("missing vector kind-score-3");
+    const score = B.defineScore({
+      id: B.questionId("score-it"),
+      text: B.questionText("How ready is it?"),
+      input: PLAIN,
+      rungs: [scorer("first"), scorer("second")],
+      last: scorer("third"),
+      spread: 1,
+    });
+    const jcs = canonicalJcs(B.scoreProtocol(score, { rationale: PLAIN }));
     expect(jcs).toBe(vec.protocolJcs);
     expect(sha256Hex(jcs)).toBe(vec.protocolHash);
   });

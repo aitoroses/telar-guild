@@ -44,13 +44,13 @@ describe("GENERATED_SCENARIO_PACKS registry and unwired pack detection", () => {
       writeFileSync(path.join(dir, "plain-util.ts"), "export const answer = 42;\n");
 
       const unwired = findUnwiredScenarioPacks(dir, [
-        { name: "wired", file: "wired-pack.ts", build: () => [] },
+        { name: "wired", file: "wired-pack.ts", partition: "core", build: () => [] },
       ]);
       expect(unwired).toEqual(["unwired-edge.ts", "unwired-pack.ts"]);
 
       expect(() =>
         findUnwiredScenarioPacks(dir, [
-          { name: "missing", file: "does-not-exist-pack.ts", build: () => [] },
+          { name: "missing", file: "does-not-exist-pack.ts", partition: "core", build: () => [] },
         ]),
       ).toThrow(/does-not-exist-pack\.ts/);
     } finally {

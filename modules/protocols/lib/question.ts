@@ -58,7 +58,7 @@ export class QuestionDefinitionError extends Error {
 const isIdentifier = Schema.is(IdentifierString);
 const decodeVersion = Schema.decodeUnknownSync(QuestionVersion);
 
-const contentVersion = (value: unknown): QuestionVersion =>
+export const contentVersion = (value: unknown): QuestionVersion =>
   decodeVersion(createHash("sha256").update(canonicalJcs(value), "utf8").digest("hex"));
 
 export function defineQuestion<const O extends string, I>(def: QuestionDef<O, I>): Question<O, I> {

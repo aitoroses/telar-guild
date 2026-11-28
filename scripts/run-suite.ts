@@ -27,6 +27,8 @@ import {
   type StoryCoverageResult,
 } from "../modules/scenarios/index.ts";
 
+const byName = (a: string, b: string): number => path.basename(a).localeCompare(path.basename(b));
+
 function listSortedScenarios(dir: string): readonly string[] {
   return existsSync(dir)
     ? readdirSync(dir)
@@ -36,18 +38,18 @@ function listSortedScenarios(dir: string): readonly string[] {
     : [];
 }
 
-function materializeCoreScenarios(runDir: string): {
-  readonly files: readonly string[];
+function materializeScenarios(runDir: string): {
+  readonly files: Readonly<Record<Partition, readonly string[]>>;
   readonly ids: ReadonlyMap<string, string>;
   readonly queryProofs: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>;
 } {
-  const coreDir = path.join(runDir, "core");
-  mkdirSync(coreDir, { recursive: true });
   const ids = new Map<string, string>();
   const queryProofs = new Map<ScenarioId, readonly ScenarioQueryProof[]>();
   const fileNames = new Set<string>();
-  const files: string[] = [];
+  const files: Record<Partition, string[]> = { core: [], config: [] };
   for (const pack of GENERATED_SCENARIO_PACKS) {
+    const dir = path.join(runDir, pack.partition);
+    mkdirSync(dir, { recursive: true });
     for (const item of pack.build()) {
       if (fileNames.has(item.fileName)) {
         throw new Error(
@@ -59,14 +61,14 @@ function materializeCoreScenarios(runDir: string): {
           `Generated scenario pack ${pack.name} duplicates scenario id ${item.scenario.id}`,
         );
       }
-      const outPath = path.join(coreDir, item.fileName);
+      const outPath = path.join(dir, item.fileName);
       writeFileSync(outPath, `${JSON.stringify(item.scenario)}\n`);
       fileNames.add(item.fileName);
       ids.set(item.scenario.id, item.fileName);
       if (item.queryProofs !== undefined) {
         queryProofs.set(item.scenario.id, item.queryProofs);
       }
-      files.push(outPath);
+      files[pack.partition].push(outPath);
     }
   }
   return { files, ids, queryProofs };
@@ -203,17 +205,19 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
   let generatedRunDir: string | undefined;
   try {
     let coreFiles: readonly string[];
+    let configFiles: readonly string[];
     const allQueryProofs = new Map<ScenarioId, readonly ScenarioQueryProof[]>();
     if (isDefaultDir) {
       const telarDir = path.join(repoRoot, ".telar");
       mkdirSync(telarDir, { recursive: true });
       generatedRunDir = mkdtempSync(path.join(telarDir, "run-"));
-      const materialized = materializeCoreScenarios(generatedRunDir);
+      const materialized = materializeScenarios(generatedRunDir);
       for (const [id, proofs] of materialized.queryProofs) {
         allQueryProofs.set(id, proofs);
       }
       const handWritten = listSortedScenarios(path.join(scenariosDir, "core"));
-      for (const file of handWritten) {
+      const handWrittenConfig = listSortedScenarios(path.join(scenariosDir, "config"));
+      for (const file of [...handWritten, ...handWrittenConfig]) {
         const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
         const header = parseScenarioStoryHeader(parsed);
         const generatedFile = materialized.ids.get(header.id);
@@ -223,11 +227,11 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
           );
         }
       }
-      coreFiles = [...materialized.files, ...handWritten].toSorted((a, b) =>
-        path.basename(a).localeCompare(path.basename(b)),
-      );
+      coreFiles = [...materialized.files.core, ...handWritten].toSorted(byName);
+      configFiles = [...materialized.files.config, ...handWrittenConfig].toSorted(byName);
     } else {
       coreFiles = listSortedScenarios(path.join(scenariosDir, "core"));
+      configFiles = listSortedScenarios(path.join(scenariosDir, "config"));
     }
     if (options?.queryProofs !== undefined) {
       for (const [id, proofs] of options.queryProofs) {
@@ -253,7 +257,6 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
       allQueryProofs,
       seenScenarioIds,
     );
-    const configFiles = listSortedScenarios(path.join(scenariosDir, "config"));
     const config =
       configFiles.length > 0
         ? runPartition(

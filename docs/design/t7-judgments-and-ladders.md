@@ -157,7 +157,7 @@ About 2,500 changed lines in 4 PRs, each at most 1,000 and green on `just check`
 
 ## 8. First Failing Tests
 
-1. `judgment-vectors.test.ts`: the generator, given each `choice` vector's rationale schema, equals `choice-struct-3` and `choice-string-1` (PR 1); `defineScore` equals `kind-score-3` (PR 3). guild's own annotated choice, with `PersonText` rationale, is first proved by the PR 2 scenarios at a pin holding T6a 1–3.
+1. `judgment-vectors.test.ts`: the generator, given each `choice` vector's rationale schema, equals `choice-struct-3` and `choice-string-1` (PR 1); `defineScore` equals `kind-score-3`, evaluator id `guild.score` included, and story 36 runs its settlement with the plugin (PR 3). guild's own annotated choice, with `PersonText` rationale, is first proved by the PR 2 scenarios at a pin holding T6a 1–3.
 2. `guild/story-33-ladder-climbs`: a classifier with probability 0.6 under a 0.9 threshold escalates, the strong rung answers 0.85 over 0.8 and settles, and the User owes nothing (PR 2).
 3. `guild/story-32-answer-fact-fields`: the `case-data-recorded` for `answers` holds the expected values of all fields: question, version, input hash, seat id, rung, option, probability and cost (PR 2).
 4. `guild/story-33-unlabelled-seat-refused`: a seat of the right role without the rung's label is refused with `WRONG_SEAT_LABEL` (PR 2).
@@ -171,3 +171,11 @@ About 2,500 changed lines in 4 PRs, each at most 1,000 and green on `just check`
 - The alert on a drop in accuracy (story 35's alert, T13). Tuning thresholds from data (the maintainer's round, T16).
 - Seating ladders on real models and accounts (T12). Milestone B seats are scripted.
 - Recording a correction fact for every override. Corrections are T16's ([ADR 0022](../adr/0022-corrections-are-classified-facts.md)).
+
+## 10. Binding Builder Requirements
+
+From design review round 3. Each is binding and proved by its named test.
+
+| Requirement                                                                                                                                                                                                                                                   | Test                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A one-rung policy has no higher rung. `overrideProtocol` is not generated for it, and opening an override of such a judgment is refused before any case opens, because a `routing` state with no exit is a sink that telar admits rather than a `NO_DECISION` | `guild/story-35-single-rung-override-refused`: a closed one-rung judgment, an override open refused, no `case-opened` recorded (PR 4) |

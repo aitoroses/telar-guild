@@ -131,3 +131,12 @@ The shared wire schemas (`telar.spec.v1.schema.json`, `telar.scenario.v1.schema.
 | D17                  | `seen-refused` waits in `seen-waiting`; only the lead's `RetrySeen` opens another judgment, matched by `seenAttempt`; `EndAtReleased` from there; two scenarios                                                                         | T8 §2, §8                     |
 | D18                  | Story 44 starts from the real unclear-Brief flow on a closed clarity case; telar keeps receipt debts payable after close                                                                                                                | T9 §8; telar T9a              |
 | Builder requirements | Copied into telar T7a §10 (sink states) and T9a §10 (deadline boundary) with their tests                                                                                                                                                | telar                         |
+
+## Milestone B review round 3
+
+| Finding              | Change                                                                                                                                                                         | Section               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| D1                   | telar's `kind-score-3` is data-only with evaluator `guild.score`; T7.3 compares it exactly and runs its settlement in story 36                                                 | T7 §8; telar T7a §2   |
+| D17                  | `judge-seen` gives the child `subject: $field.round` and `retry-seen` `subject: $cause.fact`, both with `input: $field.head`; no step reads a field it writes in the same step | T8 §2                 |
+| D18                  | Story 44 asserts seat B's null rows and no miss on the paid message, and proves redelivery with a second unanswered `brief-returned` from a closed clarity case                | T9 §8                 |
+| Builder requirements | One-rung override refused (T7 §10); escalated part is not done (T8 §10); record field collision (telar T7a §10)                                                                | T7 §10, T8 §10, telar |

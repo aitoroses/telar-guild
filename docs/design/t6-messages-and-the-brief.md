@@ -4,7 +4,7 @@
 
 Every text a person reads is a Brief with typed refs and no bare id. An agent's instructions come from the schema of the answer it owes. Answers are files: draft, check, answer. A Brief passes the clarity judgment before it reaches the User, and a hook in the configuration decides what text may reach which seat. Stories 8, 9, 39, 40, 41 and 42.
 
-Depends on telar T6a (field problems, annotations, prose and Brief validators, delivery and the send gate, draft/check/answer). PR 4 also needs T7 PR 2 (judgments) and telar T8a (`children.where`).
+Depends on telar T6a (field problems, annotations, prose and Brief validators, delivery and the send gate, draft/check/answer). PR 4 also needs T7 PR 2 (judgments), telar T7a (`$cause`) and telar T8a (`children.where`). The [README](README.md#order) gives the pin of each PR.
 
 - A message kind is an Effect Schema plus a logic-less template, and data goes in fields ([ADR 0003](../adr/0003-each-message-kind-is-a-schema-and-a-logic-less-template.md)).
 - A Brief has a headline, context, the ask, options each with its consequence, a recommendation with its reason, evidence as typed refs, and urgency. Ids appear only as typed refs, and a clarity judgment runs before the User ([ADR 0029](../adr/0029-every-text-a-person-reads-is-a-brief.md)).
@@ -17,7 +17,7 @@ Depends on telar T6a (field problems, annotations, prose and Brief validators, d
 `modules/messages`:
 
 ```ts
-// A string a person reads. Lowered with validator "telar.std/prose/1" and audience "person".
+// A string a person reads outside a Brief. Lowered with validator "telar.std/prose/1" and audience "person".
 export const PersonText = Schema.NonEmptyString.pipe(
   Schema.brand("PersonText"),
   Schema.annotate({ telarValidator: "telar.std/prose/1", telarAudience: "person" }),
@@ -25,23 +25,32 @@ export const PersonText = Schema.NonEmptyString.pipe(
 export const personText = (max: number, description: string) =>
   PersonText.pipe(Schema.check(Schema.isMaxLength(max)), Schema.annotate({ description }));
 
-// T5's StdBrief, now on PersonText with phone-sized limits, under telar.std/brief/2.
+// A string inside a Brief. telar.std/brief/2 runs prose/1 on it, so it carries no validator of its own.
+const briefText = (max: number, description: string) =>
+  Schema.NonEmptyString.pipe(
+    Schema.check(Schema.isMaxLength(max)),
+    Schema.annotate({ description, telarAudience: "person" }),
+  );
+
+// T5's StdBrief with phone-sized limits, under telar.std/brief/2.
 export const BriefSchema = Schema.Struct({
-  headline: personText(80, "What happened, in one line"),
-  context: personText(600, "Why it matters, with no id outside evidence"),
-  ask: personText(140, "What is needed from the reader"),
+  headline: briefText(80, "What happened, in one line"),
+  context: briefText(600, "Why it matters, with no id outside evidence"),
+  ask: briefText(140, "What is needed from the reader"),
   options: Schema.NonEmptyArray(
     Schema.Struct({
       id: OptionId,
-      label: personText(40, "The option, in a few words"),
-      consequence: personText(200, "What happens if this option is chosen"),
+      label: briefText(40, "The option, in a few words"),
+      consequence: briefText(200, "What happens if this option is chosen"),
     }),
   ),
-  recommendation: Schema.Struct({ optionId: OptionId, reason: personText(200, "Why this option") }),
-  evidence: Schema.Array(StdTypedRefSchema),
+  recommendation: Schema.Struct({ optionId: OptionId, reason: briefText(200, "Why this option") }),
+  evidence: Schema.Array(StdTypedRefSchema), // brief/2 runs prose/1 on each title, the link's visible label
   urgency: Schema.Literals(["low", "normal", "blocking"]),
 }).pipe(Schema.annotate({ telarValidator: "telar.std/brief/2" }));
 ```
+
+One enforcement path for text a person reads: inside a Brief, telar's `brief/2` checks every text field and every evidence title with `prose/1`. Outside a Brief, the field is `PersonText`. `lowerEffectSchema` refuses a string node in a message kind's payload that has no `audience` annotation, so a new person-read field cannot be a plain string by accident. Ids and refs are annotated `audience: "agent"`.
 
 The `StdBriefOptionIntegrity` filter in T5 re-implements `brief/1` in TypeScript. It is deleted, and the rule lives once in telar. `lowerEffectSchema` gains `maxLength`, string `validator`, and `description`, `examples` and `audience` on every node. An unannotated custom filter still throws.
 
@@ -55,35 +64,45 @@ export const SendHookRefSchema = Schema.Struct({
 });
 // In GuildConfigSchema: sendHook: Schema.optionalKey(SendHookRefSchema)
 
-// The hook's contract, decoded at the plugin boundary:
-export const SendHookInput = Schema.Struct({
-  kind: Schema.Literals(["message", "draft"]),
-  case: Schema.Struct({
-    id: NE,
-    protocol: NE,
-    project: Schema.optionalKey(NE),
-    scope: Schema.optionalKey(NE),
-  }),
-  toRole: GuildRoleSchema,
-  seat: Schema.Struct({ id: NE, role: GuildRoleSchema, labels: Schema.Record(NE, NE) }),
-  messageKind: Schema.optionalKey(NE),
-  rendered: Schema.String,
-});
+// The team's API: what a hook author writes against.
 export type SendHook = (input: SendHookInput) => Effect.Effect<SendVerdict>;
-export const SendVerdict = Schema.Union([
-  Schema.TaggedStruct("Allow", {}),
-  Schema.TaggedStruct("Deny", { reason: Schema.NonEmptyString }),
-]);
+export type SendHookInput = {
+  readonly subject:
+    | { readonly _tag: "Message"; readonly messageKind: string }
+    | { readonly _tag: "Draft"; readonly shape: string };
+  readonly case: {
+    readonly id: string;
+    readonly protocol: string;
+    readonly project?: string;
+    readonly scope?: string;
+  };
+  readonly toRole: GuildRole;
+  readonly seat: {
+    readonly id: string;
+    readonly role: GuildRole;
+    readonly labels: Readonly<Record<string, string>>;
+  };
+  readonly rendered: string;
+};
+export type SendVerdict =
+  | { readonly _tag: "Allow" }
+  | { readonly _tag: "Deny"; readonly reason: string };
+
+// The wire: telar's hook:<ns>.send args and verdict (T6a §2), owned by telar.
+// modules/config/lib/send-hook-wire.ts holds SendHookArgsWire and SendVerdictWire, the only codecs the plugin uses.
+// toTeam(args): SendHookInput and toWire(verdict) are the only mappings between the two.
 ```
 
 `guildInstallation(config)` emits `hooks.send: "guild.send"` exactly when `config.sendHook` is set. That decides whether telar asks the plugin.
 
-`modules/protocols` (`conversation`, story 42): every `ask-*` step now goes `talking → checking-brief`. It records `pendingBrief` (whose engine-managed `pendingBriefHash` is `digestOf: pendingBrief`) and opens a `clarity` judgment child with `input: $answer.brief`. Then:
+`modules/protocols` (`conversation`, story 42): every `ask-*` step now goes `talking → checking-brief`. It keeps T5's writes of `pendingOperation` and `pendingDecisionClass`, records `pendingBrief = $answer.brief` and `pendingAsk = $cause.fact` (the id of the answer fact, unique in the trail, from T7a), and opens a `clarity` judgment child with `input: $answer.brief` and `subject: $cause.fact`. Then:
 
-| Step            | From → To                         | Needs                                                                                                                | Effects                                                                                                                                                                                        |
-| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `brief-clear`   | `checking-brief → waiting-on-you` | `children(protocol: judgment:clarity, condition: ended-in, state: settled-yes, where: inputHash = pendingBriefHash)` | `emit-message(ask-brief, toRole: user, payloadMap: { brief: $field.pendingBrief })`                                                                                                            |
-| `brief-unclear` | `checking-brief → talking`        | the same, with `state: settled-missing`                                                                              | none. The `clarity` question's `onSettle.missing` emits `brief-returned { rationale: $field.lastRationale }` to `chief-of-staff` on the clarity case, which the chief of staff sees as a child |
+| Step            | From → To                         | Needs                                                                                                        | Effects                                                                                                                                                                                                              |
+| --------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brief-clear`   | `checking-brief → waiting-on-you` | `children(protocol: judgment:clarity, condition: ended-in, state: settled-yes, where: subject = pendingAsk)` | `emit-message(ask-brief, toRole: user, payloadMap: { brief: $field.pendingBrief })`                                                                                                                                  |
+| `brief-unclear` | `checking-brief → talking`        | the same, with `state: settled-missing`                                                                      | none. The `clarity` question's `onSettle.missing` emits `brief-returned { missing: $field.lastRationale }` (`missing: PersonText`) to `chief-of-staff` on the clarity case, which the chief of staff sees as a child |
+
+Each ask has its own `pendingAsk`, so a retry with the same Brief opens a new child, and only that child decides. The judgment's `inputHash` stays in the answer facts for accuracy, not for matching. Whether `brief-returned` must be a full Brief depends on whether a person may hold the chief of staff's seat (Q5 in the [README](README.md)). Until then its one text field is `PersonText`.
 
 The ask is bounded by `exchanges` as in T5, so a writer who keeps sending unclear Briefs reaches the bound.
 
@@ -93,65 +112,68 @@ The ask is bounded by `exchanges` as in T5, so a writer who keeps sending unclea
 modules/messages/lib/brief.ts      PersonText, personText, BriefSchema (brief/2); StdBriefOptionIntegrity deleted
 modules/messages/lib/kinds.ts      brief-returned kind; Ask* variants use BriefSchema
 modules/config/lib/schema.ts       sendHook, SendHookInput, SendVerdict
+modules/config/lib/send-hook-wire.ts  SendHookArgsWire, SendVerdictWire, toTeam, toWire
 modules/protocols/lib/lower-schema.ts  maxLength, string validator, annotations
 modules/protocols/lib/conversation.ts  checking-brief state and steps
 modules/protocols/lib/guild.ts     hooks.send projection; clarity judgment protocol
-scripts/guild-config-plugin.ts     fills hook:guild.send: decodes SendHookInput, loads the team's hook, encodes SendVerdict
+scripts/guild-config-plugin.ts     fills hook:guild.send: decodes the wire args, calls the team's hook, encodes the wire verdict
 modules/scenarios/lib/messages-pack.ts  stories 8, 9, 39, 40, 41, 42
 ```
 
 ## 4. Boundaries
 
-| Boundary                          | Single source of truth                                                                     | Single decode path                                                                                         | Conformance test                                                                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Message and answer schemas → spec | Effect Schemas in `modules/messages`                                                       | `lowerEffectSchema` only                                                                                   | `lower-schema.test.ts`: `maxLength`, string validator and annotations lower exactly; telar's `std-prose-parity.json` and `std-brief-parity.json` pass through pinned `telar scenario run` |
-| Answer payloads                   | The lowered spec                                                                           | telar's `check_answer`, through `telar scenario run`, `telar check` or `telar answer`                      | Scenario `expectError.fields` exact; CLI test (PR 2)                                                                                                                                      |
-| Send hook call                    | `SendHookInput` and `SendVerdict` above, checked against telar's `hook:<ns>.send` contract | The plugin decodes args once with `{ onExcessProperty: "error" }` and encodes the verdict once             | Plugin test; scenario in `scenarios/config/`                                                                                                                                              |
-| Team hook module                  | `config.sendHook` (admitted by `admitGuildConfig`)                                         | The plugin imports `module` and reads `export`, once per run. A missing export fails the call with `error` | Admission test for the reference; plugin test for a missing export                                                                                                                        |
+| Boundary                          | Single source of truth                                                                                                            | Single decode path                                                                                                                                         | Conformance test                                                                                                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Message and answer schemas → spec | Effect Schemas in `modules/messages`                                                                                              | `lowerEffectSchema` only                                                                                                                                   | `lower-schema.test.ts`: `maxLength`, string validator and annotations lower exactly; telar's `std-prose-parity.json` and `std-brief-parity.json` pass through pinned `telar scenario run` |
+| Answer payloads                   | The lowered spec                                                                                                                  | telar's `check_answer`, through `telar scenario run`, `telar check` or `telar answer`                                                                      | Scenario `expectError.fields` exact; CLI test (PR 2)                                                                                                                                      |
+| Send hook call                    | telar's `hook:<ns>.send` args and verdict in `telar.stdio.v1.schema.json`, with its vectors `examples/std-send-hook-vectors.json` | `SendHookArgsWire` decodes args once with `{ onExcessProperty: "error" }`; `SendVerdictWire` encodes the verdict once. The team API never touches the wire | `send-hook-wire.test.ts` decodes every vector's args and encodes every vector's verdict byte for byte; story 39 runs both legs through the real plugin                                    |
+| Team hook module                  | `config.sendHook` (admitted by `admitGuildConfig`)                                                                                | The plugin imports `module` and reads `export`, once per run. A missing export fails the call with `error`                                                 | Admission test for the reference; plugin test for a missing export                                                                                                                        |
 
 ## 5. Invariants as Types
 
-| Type                                                   | Invariant shown in the sketch                                               | Failure it rules out                                                  |
-| ------------------------------------------------------ | --------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `PersonText` brand                                     | Every person-read string carries `telar.std/prose/1` and `audience: person` | A text field that skips the bare-id rule                              |
-| `personText(max, description)`                         | Every Brief field has a length limit and a description                      | A Brief that does not fit a phone, an instruction with no description |
-| `BriefSchema.evidence: StdTypedRef[]`                  | Refs are typed. Prose cannot hold an id (telar refuses it)                  | A bare id reaching the User                                           |
-| `SendVerdict.Deny.reason: NonEmptyString`              | A denial says why                                                           | A silent withhold                                                     |
-| `hooks.send` emitted iff `sendHook` is set             | One place decides whether text is gated                                     | A configured hook that telar never calls                              |
-| `checking-brief` is the only way into `waiting-on-you` | No `ask-*` step targets `waiting-on-you` directly (spec test)               | A Brief reaching the User unjudged                                    |
+| Type                                                                 | Invariant shown in the sketch                                                                                                                                   | Failure it rules out                                                  |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `PersonText` brand                                                   | A field typed `PersonText` lowers with `prose/1` and `audience: person`. It does not stop a new field from being a plain string; the `audience` rule below does | A `PersonText` field that skips the bare-id rule                      |
+| `personText(max, description)`                                       | Every Brief field has a length limit and a description                                                                                                          | A Brief that does not fit a phone, an instruction with no description |
+| `BriefSchema` under `brief/2`                                        | Every text field and evidence title passes `prose/1` in telar                                                                                                   | A bare id reaching the User, in prose or as a link's label            |
+| `SendVerdictWire` `{ allow: false, reason }` with non-empty `reason` | A denial says why, on the wire telar reads                                                                                                                      | A silent withhold, or a deny telar cannot decode                      |
+| String nodes in a message payload carry `audience`                   | `lowerEffectSchema` throws on a string with none                                                                                                                | A new person-read field left as a plain string                        |
+| `hooks.send` emitted iff `sendHook` is set                           | One place decides whether text is gated                                                                                                                         | A configured hook that telar never calls                              |
+| `checking-brief` is the only way into `waiting-on-you`               | No `ask-*` step targets `waiting-on-you` directly (spec test)                                                                                                   | A Brief reaching the User unjudged                                    |
 
 Threat model: honest mistakes. A team hook that allows everything is the team's choice.
 
 ## 6. Cross-Repo Contracts
 
-| Contract                                                                     | Owner                          | Here                                                                                                       |
-| ---------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Annotations, `maxLength`, string `validator`, `prose/1`, `brief/2`, fixtures | telar (T6a)                    | `lowerEffectSchema`, `BriefSchema`                                                                         |
-| `telar.draft/1`, `telar draft`/`check`/`answer`                              | telar (T6a)                    | PR 2 tests                                                                                                 |
-| `hook:<ns>.send` input and verdict                                           | telar (T6a)                    | `SendHookInput`, `SendVerdict` mirror it field for field, proved by the plugin test against telar's schema |
-| `children.where`, `ended-in`                                                 | telar (T8a)                    | `conversation` story 42 steps                                                                              |
-| `clarity` question                                                           | guild (T7's `GUILD_QUESTIONS`) | `conversation`                                                                                             |
+| Contract                                                                     | Owner                          | Here                                                                                               |
+| ---------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Annotations, `maxLength`, string `validator`, `prose/1`, `brief/2`, fixtures | telar (T6a)                    | `lowerEffectSchema`, `BriefSchema`                                                                 |
+| `telar.draft/1`, `telar draft`/`check`/`answer`                              | telar (T6a)                    | PR 2 tests                                                                                         |
+| `hook:<ns>.send` args, verdict and vectors                                   | telar (T6a)                    | `SendHookArgsWire`, `SendVerdictWire` only. `SendHookInput` and `SendVerdict` are guild's team API |
+| `$cause.fact`, judgment `subject`                                            | telar (T7a)                    | `conversation` story 42 steps                                                                      |
+| `children.where`, `ended-in`                                                 | telar (T8a)                    | `conversation` story 42 steps                                                                      |
+| `clarity` question                                                           | guild (T7's `GUILD_QUESTIONS`) | `conversation`                                                                                     |
 
 ## 7. Size Plan
 
 About 2,600 changed lines in 4 PRs. Generated files: none committed (lesson 18).
 
-| PR  | Scope                                                                                                                                                                                                 | Est. lines | Proof on its own                                                                                                                                |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Pin to T6a; `PersonText`, `BriefSchema` on `brief/2`, delete `StdBriefOptionIntegrity`; lowering of `maxLength`, string validator, annotations; T5 scenarios regenerated (rendered text changes)      |       ~800 | Stories 8 and 9: a Brief renders from data with refs as titled links; a bare id in `context` is refused with field `/brief/context` and its fix |
-| 2   | Annotations on every answer schema guild ships; scenarios expecting `fields`; a test running pinned `telar draft`, `check` and `answer` on a scenario trail (`--trail`), then `telar scenario replay` |       ~650 | Stories 40, 41: instructions list each field's description and limit; check returns only the failing field                                      |
-| 3   | `sendHook` in the configuration; `hooks.send` projection; plugin fill; a fixture hook denying a project's text to any role other than `lead`                                                          |       ~600 | Story 39 in `scenarios/config/`: `message-withheld` with the reason for the reviewer's seat, `message-delivered` for the lead's                 |
-| 4   | `checking-brief`, the `clarity` judgment wiring, `brief-returned`; Stories 4 and 7 updated through the scenario template                                                                              |       ~550 | Story 42: an unclear Brief returns to the chief of staff with the rationale, and a clear one reaches the User                                   |
+| PR  | Scope                                                                                                                                                                                                     | Est. lines | Proof on its own                                                                                                                                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `PersonText`, `BriefSchema` on `brief/2`, delete `StdBriefOptionIntegrity`; lowering of `maxLength`, string validator, annotations, the `audience` rule; T5 scenarios regenerated (rendered text changes) |       ~800 | Stories 8 and 9: a Brief renders from data with refs as titled links; a bare id in `context` or in an evidence title is refused with its field and its fix         |
+| 2   | Annotations on every answer schema guild ships; scenarios expecting `fields`; a test running pinned `telar draft`, `check` and `answer` on a scenario trail (`--trail`), then `telar scenario replay`     |       ~650 | Stories 40, 41: instructions list each field's description and limit; check returns only the failing field                                                         |
+| 3   | `sendHook` in the configuration; `hooks.send` projection; wire codecs and plugin fill; a fixture hook denying a project's text to any role other than `lead`; story 39 marked B in the inventory (Q2)     |       ~650 | Story 39 in `scenarios/config/`: `message-withheld` with the reason for the reviewer's seat, `message-delivered` for the lead's; a draft denied in a fresh process |
+| 4   | `checking-brief`, the `clarity` judgment wiring, `brief-returned`; Stories 4 and 7 updated through the scenario template                                                                                  |       ~600 | Story 42: an unclear Brief returns, the same Brief resubmitted clears, and the User's decision then pays the right class                                           |
 
-PR 4 waits for T7 PR 2 and telar T8a. PRs 1 to 3 need only T6a.
+Each PR's guild and telar prerequisites and its pin are in the [README](README.md#order).
 
 ## 8. First Failing Tests
 
-1. `guild/story-9-bare-id-refused`: `AskNonReserved` whose `context` says "see c-000004" fails with `{ path: "/brief/context", code: "validator" }` (PR 1).
+1. `guild/story-9-bare-id-refused`: `AskNonReserved` whose `context` says "see c-000004" fails with exactly `{ path: "/brief/context", code: "validator", fix: <telar's fix naming the typed ref> }`, and one whose evidence title is `c-000004` fails at `/brief/evidence/0/title` (PR 1).
 2. `guild/story-8-brief-renders`: the recorded `ask-brief` `rendered` equals the expected Markdown (PR 1).
 3. `draft-check-answer.test.ts`: a draft with one over-long `headline` gets exactly one problem (PR 2).
-4. `guild/story-39-send-hook-withholds` (PR 3).
-5. `guild/story-42-unclear-brief-returns` (PR 4).
+4. `guild/story-39-send-hook-withholds`: the reviewer's seat gets `message-withheld` with the hook's reason and the lead's seat gets `message-delivered`. Then, in a fresh process on that trail, `telar draft --plugin guild ...` for the reviewer's seat exits with `SEND_DENIED` and writes no file, and for the lead's seat writes the draft (PR 3).
+5. `guild/story-42-unclear-brief-returns`: an unclear Brief goes back with `missing`, the chief of staff submits the same Brief, the second clarity child settles `yes`, the User owes the decision, and `ResolveDecision` is admitted under the recorded `pendingDecisionClass` (PR 4).
 
 ## 9. Out of Scope
 

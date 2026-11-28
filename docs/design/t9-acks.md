@@ -4,7 +4,7 @@
 
 Each message kind guild ships declares its ack, a deadline and a miss policy. A missed ack fires its policy exactly once per attempt. Time to read and time to ack are measures with the fixed dimensions. Stories 43 and 44.
 
-Depends on telar T9a (ack declarations, read and ack facts, deadlines, miss actions) and T6 (delivery facts, the message kinds). PR 3 needs `defineQuery` (Q1 in the [README](README.md)).
+Depends on telar T9a (ack declarations, read and ack facts, deadlines, miss actions), T6 PR 4 (`brief-returned`) and, for PR 3, `defineQuery` (Q1) and every other Milestone B PR, because it switches the gate. The [README](README.md#order) gives the pin of each PR.
 
 - The ack is declared and programmable: none, read, std's `Ack` (understood, will-do, or cannot with a reason), or a shape of its own, with `within` and `onMiss`. std's default wakes the seat once more, then opens a case for the responsible role ([ADR 0031](../adr/0031-each-message-kind-declares-its-ack.md)).
 - Measures have fixed dimensions: case, project, repo, role, seat, model, account and spec version ([ADR 0015](../adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md)). ADR 0031 adds runtime for these two. A dimension the trail does not hold is n/a, never zero.
@@ -17,9 +17,16 @@ const DurationMs = Schema.Int.pipe(
   Schema.brand("DurationMs"),
 );
 
+// Mirrors telar's wire field for field (T9a §2): { kind: "open", protocol, forRole, dataMap }
+export type MessageArg = { readonly $message: "id" | "kind" | "toRole" | "case" };
 export type MissAction =
   | { readonly _tag: "Redeliver" }
-  | { readonly _tag: "Open"; readonly protocol: ProtocolName; readonly forRole: GuildRole };
+  | {
+      readonly _tag: "Open";
+      readonly protocol: ProtocolName;
+      readonly forRole: GuildRole;
+      readonly dataMap: Readonly<Record<string, MessageArg | { readonly $literal: unknown }>>;
+    };
 export type MissPolicy = readonly [MissAction, ...MissAction[]];
 
 export type AckDecl =
@@ -35,7 +42,16 @@ export type AckDecl =
 // std's default, built to telar's std-ack contract
 export const defaultMissPolicy = (responsible: GuildRole): MissPolicy => [
   { _tag: "Redeliver" },
-  { _tag: "Open", protocol: "missed-ack", forRole: responsible },
+  {
+    _tag: "Open",
+    protocol: "missed-ack",
+    forRole: responsible,
+    dataMap: {
+      message: { $message: "id" },
+      messageKind: { $message: "kind" },
+      toRole: { $message: "toRole" },
+    },
+  },
 ];
 
 export function defineMessageKind<P>(def: {
@@ -55,13 +71,14 @@ T5 hardcodes `{ kind: "none" }` in `defineMessageKind` and in `messageDecl`. Bot
 
 These values are guild's defaults, chosen conservative. They are tuned with the timing measures.
 
-`missed-ack` protocol: `open → handling → closed`. Its data is `{ message, messageKind, toRole }`, filled from the miss. The responsible role answers `Handled { note: PersonText }`. It has no loop, and its seat has the default view.
+`missed-ack` protocol: `open → handling → closed`. Its `openData` is `{ message, messageKind, toRole }`, exactly the keys of `defaultMissPolicy`'s `dataMap`. telar refuses at admission a `dataMap` key outside the target's `openData` or a required `openData` key the map leaves out. The responsible role answers `Handled { note: PersonText }`. It has no loop, and its seat has the default view.
 
-Measures (`modules/queries`, on `defineQuery`, Q1):
+Measures (`modules/queries`, on `defineQuery`, Q1) are long-format rows (ADR 0015), one per measure, message and seat that received it:
 
 ```ts
-// One row per (message, seat that received it). n/a is null, never 0.
-const AckTimingRow = Schema.Struct({
+const AckMeasureRow = Schema.Struct({
+  measure: Schema.Literals(["time-to-read", "time-to-ack"]),
+  message: NE, // the message's fact id: with seat and measure, the row's key
   case: NE,
   project: Schema.NullOr(NE),
   repo: Schema.NullOr(NE),
@@ -72,25 +89,35 @@ const AckTimingRow = Schema.Struct({
   runtime: Schema.NullOr(NE),
   specVersion: NE,
   messageKind: NE,
-  sentAtMs: Schema.Int,
-  readMs: Schema.NullOr(Schema.Int),
-  ackMs: Schema.NullOr(Schema.Int), // null: not read / not acked / no ack declared
+  atMs: Schema.Int, // the first delivery to this seat
+  attempts: Schema.Int, // deliveries to this seat up to the read or ack, or up to now
+  valueMs: Schema.NullOr(Schema.Int), // null: not read, not acked, or no ack of this kind declared
 });
-export const timeToRead = defineQuery({
-  name: "time-to-read",
+export const ackMeasures = defineQuery({
+  name: "ack-measures",
   version: 1,
-  row: AckTimingRow,
+  row: AckMeasureRow,
   sql: "...",
 });
-export const timeToAck = defineQuery({
-  name: "time-to-ack",
-  version: 1,
-  row: AckTimingRow,
-  sql: "...",
-});
+
+// The catalog entries for these two measures (ADR 0015), on T10's catalog type
+export const ACK_MEASURE_CATALOG = [
+  {
+    name: "time-to-read",
+    unit: "ms",
+    kind: "duration",
+    aggregations: ["count", "p50", "p90", "max"],
+  },
+  {
+    name: "time-to-ack",
+    unit: "ms",
+    kind: "duration",
+    aggregations: ["count", "p50", "p90", "max"],
+  },
+] as const;
 ```
 
-`model`, `account` and `runtime` come from the seat's labels on `seat-bound` (telar T7a, T9a). Scenarios set them. Seating fills them for real seats in T12. `repo` is null until a message carries one.
+A duration runs from the first `message-delivered` to that seat to its `message-read` or `message-acked`, so a redelivery adds to `attempts`, not a second row. A withheld message has no row for that seat.
 
 ## 3. Module Map
 
@@ -99,7 +126,7 @@ modules/messages/lib/ack.ts        AckDecl, MissPolicy, DurationMs, defaultMissP
 modules/messages/lib/template.ts   defineMessageKind takes AckDecl (the hardcoded NoAck goes)
 modules/protocols/lib/builder.ts   messageDecl.ack and protocol.acks lowering
 modules/protocols/lib/missed-ack.ts  the missed-ack protocol
-modules/queries/lib/acks.ts        timeToRead, timeToAck
+modules/queries/lib/acks.ts        ackMeasures, ACK_MEASURE_CATALOG
 modules/scenarios/lib/acks-pack.ts stories 43, 44
 ```
 
@@ -109,43 +136,47 @@ modules/scenarios/lib/acks-pack.ts stories 43, 44
 | ---------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ack declaration → spec | `AckDecl` in `defineMessageKind`                       | The builder lowers it to `messageDecl.ack` or `protocol.acks`. No second copy | `compile.test.ts`: lowered JSON passes pinned `telar check scenario`; `within: 0` cannot be built (type) and is refused by telar (fixture) |
 | `Ack` answers          | telar's built-in `ack` shape and `std-ack-parity.json` | telar's `check_answer`                                                        | Scenario: `Cannot` without `reason` refused at `/reason`                                                                                   |
-| Timing rows            | The trail                                              | `defineQuery` decodes each row once with `AckTimingRow`                       | Query test on the trail of story 43's scenario. A changed fact name fails both                                                             |
+| Timing rows            | The trail                                              | `defineQuery` decodes each row once with `AckMeasureRow`                      | Story 44's query proof on its own scenario's trail (README). A changed fact name fails it                                                  |
+| Miss open data         | telar's `MissAction::Open.dataMap`                     | The builder lowers `dataMap` as written. No second mapping                    | `compile.test.ts`: telar refuses a `dataMap` without `toRole` and one with an extra key                                                    |
 
 ## 5. Invariants as Types
 
-| Type                                  | Invariant shown in the sketch                                                 | Failure it rules out               |
-| ------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------- |
-| `AckDecl` union                       | `none` has no deadline. `read` and `answer` always have `within` and `onMiss` | A deadline nobody handles          |
-| `MissPolicy` non-empty tuple          | At least one action                                                           | A miss that does nothing           |
-| `DurationMs` branded positive integer | Built from an integer, never a float                                          | `5000.0` read as a missing integer |
-| `defineMessageKind.ack` required      | Every kind decides its ack                                                    | Acks left at a hidden default      |
-| `AckTimingRow` nullable dimensions    | Missing data is null                                                          | n/a reported as zero               |
+| Type                                          | Invariant shown in the sketch                                                                                                        | Failure it rules out                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `AckDecl` union                               | `none` has no deadline. `read` and `answer` always have `within` and `onMiss`                                                        | A deadline nobody handles                   |
+| `MissPolicy` non-empty tuple                  | At least one action                                                                                                                  | A miss that does nothing                    |
+| `DurationMs` branded positive integer         | A positive safe integer. `5000.0` and `5000` are one JavaScript number, so lexical integerness is telar's, checked on the wire token | A zero or fractional deadline               |
+| `defineMessageKind.ack` required              | Every kind decides its ack                                                                                                           | Acks left at a hidden default               |
+| `AckMeasureRow` nullable dimensions and value | Missing data is null; the key is `(measure, message, seat)`                                                                          | n/a reported as zero, two rows for one wait |
 
 Threat model: honest mistakes. A runtime that reports `read` falsely is trusted.
 
 ## 6. Cross-Repo Contracts
 
-| Contract                                                                        | Owner                                                        | Here                           |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------ |
-| `messageDecl.ack`, `protocol.acks`, built-in `ack`, `std-ack.md` default policy | telar (T9a)                                                  | `AckDecl`, `defaultMissPolicy` |
-| `message-read`, `message-acked`, `ack-missed`, `message-delivered` facts        | telar (T9a, T6a)                                             | `timeToRead`, `timeToAck` SQL  |
-| Seat labels `runtime`, `model`, `account`                                       | guild (this ticket) names the keys. telar (T7a) carries them | scenarios now, seating in T12  |
+| Contract                                                                                   | Owner                                                        | Here                              |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | --------------------------------- |
+| `messageDecl.ack`, `protocol.acks`, built-in `ack`, `std-ack.md` default policy            | telar (T9a)                                                  | `AckDecl`, `defaultMissPolicy`    |
+| `message-read`, `message-acked`, `ack-missed`, `message-delivered`, `clock-advanced` facts | telar (T9a, T6a)                                             | `ackMeasures` SQL                 |
+| `MissAction::Open.dataMap` and `$message` args                                             | telar (T9a)                                                  | `MissAction`, `defaultMissPolicy` |
+| Measure catalog type                                                                       | guild (T10)                                                  | `ACK_MEASURE_CATALOG`             |
+| Seat labels `runtime`, `model`, `account`                                                  | guild (this ticket) names the keys. telar (T7a) carries them | scenarios now, seating in T12     |
 
 ## 7. Size Plan
 
 About 1,700 changed lines in 3 PRs. Generated files: none committed.
 
-| PR  | Scope                                                                                                                                                                                                   | Est. lines | Proof on its own                                                                                     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ---------------------------------------------------------------------------------------------------- |
-| 1   | Pin to T9a; `AckDecl`, `defineMessageKind`, builder lowering; acks on `ask-brief` and `brief-returned`; `missed-ack` protocol                                                                           |       ~650 | Compile tests; T5 and T6 scenarios green with the new acks (reads added where a deadline would pass) |
-| 2   | Scenarios: read before the deadline, then no miss; two misses then silence (redeliver, then a `missed-ack` case for the chief of staff, then nothing more); `Ack` answer met; `Cannot` met and recorded |       ~650 | Story 43 in pinned `telar scenario run` with replay                                                  |
-| 3   | `timeToRead`, `timeToAck` on `defineQuery`; tests on story 43's trail with two seats labelled by model and account                                                                                      |       ~400 | Story 44: rows group by model and account, and an unread message has `readMs: null`                  |
+| PR  | Scope                                                                                                                                                                    | Est. lines | Proof on its own                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------: | ---------------------------------------------------------------------------------------------------- |
+| 1   | `AckDecl`, `defineMessageKind`, builder lowering with `dataMap`; acks on `ask-brief` and `brief-returned`; `missed-ack` protocol                                         |       ~700 | Compile tests; T5 and T6 scenarios green with the new acks (reads added where a deadline would pass) |
+| 2   | Scenarios: read before the deadline, then no miss; two misses then silence; `Ack` answer met; `Cannot` met and recorded; a read by a seat the gate withheld from refused |       ~700 | Story 43 in pinned `telar scenario run` with replay                                                  |
+| 3   | `ackMeasures` and its catalog entries; story 44's scenario and query proof; the gate switched to `--require-milestone B` (the last PR of Milestone B)                    |       ~450 | Story 44 credited by its query proof; `just stories` requires B                                      |
 
 ## 8. First Failing Tests
 
-1. `guild/story-43-miss-fires-once`: `ask-brief` at t=0, clock to 4 h + 1 ms gives one `ack-missed` attempt 1 and a redelivery, clock to 8 h + 2 ms gives attempt 2 and one `missed-ack` case, clock to 24 h gives nothing new (PR 2).
+1. `guild/story-43-miss-fires-once`: `ask-brief` at t=0, clock to 4 h + 1 ms gives one `ack-missed` attempt 1 and a redelivery, clock to 8 h + 2 ms gives attempt 2 and one `missed-ack` case whose data is `{ message: <the message's id>, messageKind: "ask-brief", toRole: "user" }`, clock to 24 h gives nothing new (PR 2).
 2. `guild/story-43-read-prevents-miss` (PR 2).
-3. `time-to-read.test.ts`: two seats, one read after 90 s, one never; rows `[90000, null]` with their labels (PR 3).
+3. `guild/story-43-withheld-read-refused`: a `read` from a seat whose delivery was withheld is refused with `MESSAGE_NOT_DELIVERED`, and the miss still fires (PR 2).
+4. `guild/story-44-ack-measures`: on its scenario's trail, a `brief-returned` (ack `answer`) reaches two chief-of-staff seats with different `model` and `account` labels; one reads after 90 s and acks `Understood` after 150 s, the other neither reads nor acks. The rows are `time-to-read` `[90000, null]` and `time-to-ack` `[150000, null]`, each with its message, seat and every fixed dimension (PR 3).
 
 ## 9. Out of Scope
 

@@ -4,7 +4,7 @@
 
 guild asks closed questions and answers them with ladders of seats, cheapest first. Each answer is a fact, and a later override is the truth that measures accuracy. The policy between seats is replaceable, and a second answer kind (score) is written in user land. Stories 32, 33, 34 and 36, plus the accuracy query of story 35.
 
-Depends on telar T7a (computed checks, seat labels, `$seat`, `digestOf`, std judgment contract). It also needs `defineQuery` for PR 4 (open question Q1 in the [README](README.md)).
+Depends on T6 PR 1 (`PersonText`), telar T7a (computed checks, seat labels, `$seat`, `digestOf`, typed judgment input, the judgment-kind seam, `NO_DECISION`) and telar T8a (`fromPredecessor`, for PR 4). PR 4 also needs `defineQuery`, moved forward from T10 (Q1). The [README](README.md#order) gives the pin of each PR.
 
 - Every need is a check, an answer or an authorization. A judgment is an answer with a closed shape, and Jev is a seat, not a role ([ADR 0018](../adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)).
 - Questions are versioned templates with a one-line description per option ([ADR 0018](../adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)). The version is the content hash of the question, so it cannot drift from the text.
@@ -19,9 +19,10 @@ const OneLine = PersonText.pipe(Schema.check(Schema.isMaxLength(120))); // Perso
 const Probability = Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 })));
 const Usd = Schema.Finite.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
-interface QuestionDef<O extends string> {
+interface QuestionDef<O extends string, I> {
   readonly id: QuestionId; // branded, kebab-case
   readonly text: PersonText;
+  readonly input: Schema.Codec<I>; // lowered to the judgment protocol's `input` field: a Brief, a Design plan, a head
   readonly options: readonly [OptionDef<O>, OptionDef<O>, ...OptionDef<O>[]]; // at least two options
   readonly requiresEvidence: boolean;
   readonly onSettle?: Partial<Record<O, readonly EffectDecl[]>>; // run on settling at o; may read $field.lastRationale
@@ -30,49 +31,68 @@ interface OptionDef<O extends string> {
   readonly id: O;
   readonly description: OneLine;
 }
-interface Question<O extends string> extends QuestionDef<O> {
-  readonly version: QuestionVersion; // sha256(canonicalJcs(def)); only defineQuestion builds it
+declare const QuestionBrand: unique symbol;
+interface Question<O extends string, I> extends QuestionDef<O, I> {
+  readonly version: QuestionVersion; // sha256(canonicalJcs(def with input lowered))
+  readonly [QuestionBrand]: true; // not exported: only defineQuestion builds a Question
 }
-declare function defineQuestion<const O extends string>(def: QuestionDef<O>): Question<O>; // refuses duplicate option ids
+declare function defineQuestion<const O extends string, I>(def: QuestionDef<O, I>): Question<O, I>; // refuses duplicate option ids
 
 interface Rung {
   readonly role: GuildRole;
-  readonly label: RungLabel;
+  readonly label: RungLabel; // required on every rung, the last included: telar's seatLabel needs one
   readonly threshold: Probability;
 }
 interface FinalRung {
   readonly role: GuildRole;
-  readonly label?: RungLabel;
+  readonly label: RungLabel; // the User's rung is labelled "user"
 } // no threshold: it always settles
+declare const MajorityBrand: unique symbol;
 type Policy =
   | { readonly _tag: "Ladder"; readonly rungs: readonly Rung[]; readonly last: FinalRung } // telar.std/ladder/1
   | {
       readonly _tag: "Majority";
       readonly seats: readonly [Rung, Rung, ...Rung[]];
       readonly last: FinalRung;
-      readonly quorum: PositiveInt;
+      readonly quorum: number;
+      readonly [MajorityBrand]: true; // only majority() builds it
     }; // guild.majority
+// Refuses quorum outside floor(n/2)+1 ..= n, with n = seats.length.
+declare function majority(
+  seats: readonly [Rung, Rung, ...Rung[]],
+  last: FinalRung,
+  quorum: number,
+): Policy;
 
 // The answer shape every rung pays, generated per question:
 // { option: Literals(question.options), probability, cost, rationale: PersonText, evidence?: NonEmptyArray(StdTypedRef) }
 // `evidence` is required exactly when question.requiresEvidence.
-declare function judgmentAnswerSchema<O extends string>(
-  q: Question<O>,
+declare function judgmentAnswerSchema<O extends string, I>(
+  q: Question<O, I>,
 ): Schema.Codec<JudgmentAnswer<O>>;
 
-// User land: a score, the second answer kind
-interface ScoreDef {
+// User land: a score, the second answer kind, on telar's judgment-kind seam (T7a §2)
+interface ScoreDef<I> {
   readonly id: QuestionId;
   readonly text: PersonText;
-  readonly scale: { min: number; max: number };
-  readonly seats: readonly [Rung, ...Rung[]];
+  readonly input: Schema.Codec<I>;
+  readonly scale: { readonly min: number; readonly max: number }; // integers, min < max
+  readonly rungs: readonly [Rung, ...Rung[]]; // thresholds unused
+  readonly last: FinalRung;
   readonly spread: number;
-} // settle when max - min <= spread
+}
+// Answer: { score: Int in scale, cost, rationale: PersonText }. Outcomes: "agreed" when max - min <= spread
+// over the answers so far, otherwise "continue"; at the last rung always "decided". The value is the answers,
+// read by queries. telar admits the answer shape like any other.
 ```
+
+Each question declares its input type, so a `size` judgment admits a Design plan, `clarity` a Brief and `seen` a head with evidence, and telar refuses any other shape at open. A `Question` and a `Majority` policy carry an unexported brand, so `compile-fail.test.ts` proves an object literal of either does not type-check.
 
 The questions guild ships in Milestone B are `size` (T8), `clarity` (T6), `seen` (T8, `requiresEvidence: true`) and `triage` (T8). Their ladders start conservative. The defaults are thresholds of 0.9 on the cheap rung and 0.8 on the strong rung, and the User is the last rung, except for `clarity`, whose last rung is the strong rung.
 
-Overrides: a `judgment-override` protocol (`open → overriding → closed`). It is opened with `predecessorField: "judgment"` naming the closed judgment case, and is answered by a seat of a higher rung or the User with `{ option, rationale }`. A judgment case closes when it settles. The override follows it as a new case, because a closed case stays closed.
+**Overrides.** `overrideProtocol(q, policy)` is generated per question: `open → overriding → closed`, with `predecessorField: "judgment"`. Its engine-managed fields come from the closed judgment case through T8a's `fromPredecessor`: `questionVersion`, `settled` and `settledRungIndex` (the settling rung's index, recorded by every settle step). It has one answer step per rung `j` above the first. Step `j` needs an answer `{ option: Literals(q.options), rationale: PersonText }` from rung `j`'s role with `seatLabel { rung: <label j> }`, plus computed checks `compare(settledRungIndex lt j)` and `compare(questionVersion eq <q.version>)`. So only a seat of a higher rung than the one that settled can override, the option set is the question's own, and an override of a case that settled at the last rung is refused (`UNSATISFIED_NEED`). A judgment case closes when it settles, so the override follows it as a new case. Several overrides may follow one judgment; the latest closed one is the truth.
+
+**Accuracy.** A prediction is one recorded answer at rung `k` whose probability is at or above rung `k`'s threshold. It is labelled when its judgment has at least one closed override, and its truth is the latest override's option. Accuracy per question, version and rung is correct labelled predictions over labelled predictions. Unlabelled predictions are counted separately as `unlabelled`, never as correct.
 
 ## 3. Module Map
 
@@ -83,7 +103,7 @@ modules/judgments/          new, below protocols, above messages
 ├── lib/policy.ts          Policy union, ladder(), majority()
 ├── lib/score.ts           ScoreDef and its answer schema
 └── tests/judgments.test.ts
-modules/protocols/lib/judgment.ts   judgmentProtocol(q, policy) and overrideProtocol(): ProtocolDecl, per telar's std judgment contract
+modules/protocols/lib/judgment.ts   judgmentProtocol(q, policy) and overrideProtocol(q, policy): ProtocolDecl, per telar's std judgment contract
 modules/queries/                    owned by T10 (Q1): judgmentAccuracy is defined here, in queries/lib/judgments.ts
 scripts/guild-config-plugin.ts     T4's plugin gains fills check:guild.majority and check:guild.score
 ```
@@ -99,14 +119,16 @@ scripts/guild-config-plugin.ts     T4's plugin gains fills check:guild.majority 
 
 ## 5. Invariants as Types
 
-| Type                                      | Invariant shown in the sketch                                                    | Failure it rules out                                             |
-| ----------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `Question.version`                        | Built only by `defineQuestion` from the definition's hash                        | Text changed while the version stayed                            |
-| `options: [O, O, ...O[]]` with unique ids | At least two options. `defineQuestion` refuses duplicates                        | A question with one answer, or an ambiguous option               |
-| `FinalRung` has no `threshold`            | The last rung always settles                                                     | A ladder that runs out of rungs unsettled                        |
-| `Rung.label: RungLabel`                   | Each rung is a labelled seat, enforced by telar's `seatLabel`                    | Jev answering the strong rung                                    |
-| `judgmentAnswerSchema(q)`                 | `option` is `Literals(q.options)`. `evidence` is required iff `requiresEvidence` | An answer outside the question, a seen judgment without evidence |
-| `Policy` union                            | `Majority.quorum` is a positive integer with at least two seats                  | A majority of one                                                |
+| Type                                                                 | Invariant shown in the sketch                                                               | Failure it rules out                                             |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `Question` unexported brand                                          | Only `defineQuestion` builds one, so `version` is the definition's hash (compile-fail test) | Text changed while the version stayed                            |
+| `QuestionDef.input` codec                                            | The judgment protocol's `input` field has the question's type, admitted by telar at open    | A size judgment opened on a Brief                                |
+| `options: [O, O, ...O[]]` with unique ids                            | At least two options. `defineQuestion` refuses duplicates                                   | A question with one answer, or an ambiguous option               |
+| `FinalRung` has no `threshold`                                       | The last rung always settles. telar refuses a batch where none settles (`NO_DECISION`)      | A ladder that runs out of rungs unsettled                        |
+| `Rung.label` and `FinalRung.label` required                          | Every rung, the last included, is a labelled seat, enforced by telar's `seatLabel`          | Jev answering the strong rung, or a last debt nobody can pay     |
+| `judgmentAnswerSchema(q)`                                            | `option` is `Literals(q.options)`. `evidence` is required iff `requiresEvidence`            | An answer outside the question, a seen judgment without evidence |
+| `Majority` brand, built by `majority()`                              | At least two seats and `floor(n/2)+1 <= quorum <= n` (unit test of the refusals)            | A majority of one, or a quorum no set of seats reaches           |
+| Override step `j` needs `settledRungIndex lt j` and rung `j`'s label | Only a higher rung overrides, on the question's own options and version                     | A correction by the rung it corrects, or by a lower one          |
 
 Threat model: honest mistakes in guild's code and configuration. A seat that answers a confident but wrong option is what calibration measures, not something the type stops.
 
@@ -117,25 +139,30 @@ Threat model: honest mistakes in guild's code and configuration. A seat that ans
 | std judgment contract and `std-judgment-vectors.json`       | telar (T7a)                                                                        | `judgmentProtocol` conforms, proved by vectors |
 | `check:guild.majority`, `check:guild.score` args and answer | telar owns the stdio fill (T7a). guild owns these two evaluators' argument schemas | `scripts/guild-config-plugin.ts`               |
 | `judgmentAccuracy` query row                                | guild (this ticket), on T10's `defineQuery`                                        | Read by the maintainer's round later (T16)     |
+| Judgment-kind seam (answer shape, outcomes, record map)     | telar (T7a)                                                                        | `defineScore`                                  |
+| `fromPredecessor` managed fields                            | telar (T8a)                                                                        | `overrideProtocol`                             |
 
 ## 7. Size Plan
 
 About 2,500 changed lines in 4 PRs, each at most 1,000 and green on `just check` alone. Generated files: compiled specs and scenario JSON are generated at run time (lesson 18), so they are not committed or counted.
 
-| PR  | Scope                                                                                                                                                                                                                                                                  | Est. lines | Proof on its own                                                              |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ----------------------------------------------------------------------------- |
-| 1   | Advance the pin to T7a; lowering of `seatLabel`, `$seat`, `digestOf`, computed `checks`; `bindSeat` with `labels`; `modules/judgments` (question, policy, answer schema); `judgmentProtocol`; vector test                                                              |       ~850 | Vector parity; `telar check scenario` on a generated judgment spec            |
-| 2   | Scenarios: ladder with a scripted fake classifier climbing to the strong rung and stopping there; stopping at the cheap rung; a rung answer from a seat without its label refused; answer facts hold question, version, input hash, seat, option, probability and cost |       ~650 | Stories 32, 33 pass in pinned `telar scenario run` with replay                |
-| 3   | User land: `majority()` and `defineScore` with their plugin evaluators; scenarios in `scenarios/config/` (they need the plugin)                                                                                                                                        |       ~650 | Stories 34, 36 pass with `--plugin guild`, and replay passes without it       |
-| 4   | `overrideProtocol`; `judgmentAccuracy` query on `defineQuery`: per question, version and rung, the share of settled answers at or above threshold whose option equals the truth (the override when there is one)                                                       |       ~400 | Query test on the trail of PR 2's scenario plus an override; story 35's query |
+| PR  | Scope                                                                                                                                                                                                                                                                  | Est. lines | Proof on its own                                                        |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: | ----------------------------------------------------------------------- |
+| 1   | Advance the pin to T7a; lowering of `seatLabel`, `$seat`, `digestOf`, computed `checks`; `bindSeat` with `labels`; `modules/judgments` (question, policy, answer schema); `judgmentProtocol`; vector test                                                              |       ~850 | Vector parity; `telar check scenario` on a generated judgment spec      |
+| 2   | Scenarios: ladder with a scripted fake classifier climbing to the strong rung and stopping there; stopping at the cheap rung; a rung answer from a seat without its label refused; answer facts hold question, version, input hash, seat, option, probability and cost |       ~650 | Stories 32, 33 pass in pinned `telar scenario run` with replay          |
+| 3   | User land: `majority()` and `defineScore` with their plugin evaluators on the judgment-kind seam; scenarios in `scenarios/config/` (they need the plugin)                                                                                                              |       ~700 | Stories 34, 36 pass with `--plugin guild`, and replay passes without it |
+| 4   | `overrideProtocol`; `judgmentAccuracy` query on `defineQuery`, as defined under Accuracy in §2; story 35 credited through the query proof of the story gate (README)                                                                                                   |       ~500 | Story 35's scenario passes and its query proof holds in the same run    |
 
 ## 8. First Failing Tests
 
-1. `judgment-vectors.test.ts`: the generator equals telar's vectors (PR 1).
+1. `judgment-vectors.test.ts`: the generator equals telar's vectors, including a struct input (PR 1).
 2. `guild/story-33-ladder-climbs`: a classifier with probability 0.6 under a 0.9 threshold escalates, the strong rung answers 0.85 over 0.8 and settles, and the User owes nothing (PR 2).
-3. `guild/story-32-answer-fact-fields`: the `case-data-recorded` for `answers` holds all seven fields (PR 2).
-4. `guild/story-34-majority-replaces-ladder`: the same question with `majority({ quorum: 2 })` settles after two agreeing seats (PR 3).
-5. `judgment-accuracy.test.ts`: two settled cases, one overridden, give accuracy 0.5 for that rung (PR 4).
+3. `guild/story-32-answer-fact-fields`: the `case-data-recorded` for `answers` holds the expected values of all fields: question, version, input hash, seat id, rung, option, probability and cost (PR 2).
+4. `guild/story-33-unlabelled-seat-refused`: a seat of the right role without the rung's label is refused with `WRONG_SEAT_LABEL` (PR 2).
+5. `guild/story-34-majority-replaces-ladder`: the same question with `majority(seats, last, 2)` settles after two agreeing seats; `majority(seats, last, 1)` and quorum 4 over three seats are refused at definition (PR 3).
+6. `guild/story-36-score-settles-on-disagreement`: scores 2 and 9 with spread 2 climb, the last rung scores 5, and the case ends in `settled-decided`; scores 4 and 5 end in `settled-agreed` at the second rung (PR 3).
+7. `guild/story-35-override-authority`: the cheap rung's seat paying an override is refused with `WRONG_SEAT_LABEL`; an override of a case settled at the last rung is refused with `UNSATISFIED_NEED`; two overrides on one case leave the latest as truth (PR 4).
+8. `judgment-accuracy.test.ts` on story 35's trail: one prediction contradicted by an override and one with no override give accuracy 0 over 1 labelled, with 1 unlabelled (PR 4).
 
 ## 9. Out of Scope
 

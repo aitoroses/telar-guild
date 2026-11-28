@@ -18,6 +18,7 @@ import {
   testConfig,
   testConfigInput,
   type MeasureDecl,
+  type SeatingConfig,
 } from "../index.ts";
 
 function constructSameClass(target: object, args: readonly unknown[]): unknown {
@@ -171,6 +172,16 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         ["areas", 0, "roles"],
       ],
       [
+        {
+          ...base,
+          seating: {
+            ...base.seating,
+            hub: { provider: "provider-a", model: "model-v1", effort: "medium" },
+          },
+        },
+        ["seating", "hub"],
+      ],
+      [
         { ...base, accounts: [{ ...base.accounts[0], extraAcct: 1 }] },
         ["accounts", 0, "extraAcct"],
       ],
@@ -196,6 +207,23 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         expect(res.failure.map((e) => e.path)).toContainEqual(expectedPath);
       }
     }
+
+    const retiredSeating = admitGuildConfig({
+      ...base,
+      seating: {
+        ...base.seating,
+        hub: { provider: "provider-a", model: "model-v1", effort: "medium" },
+      },
+    });
+    expect(Result.isFailure(retiredSeating)).toBe(true);
+    if (Result.isFailure(retiredSeating)) {
+      expect(retiredSeating.failure[0]?.fix).toContain("chief-of-staff");
+    }
+    const invalidSeating: SeatingConfig = {
+      // @ts-expect-error retired role names are rejected by SeatingConfig
+      hub: { provider: "provider-a", model: "model-v1", effort: "medium" },
+    };
+    expect(invalidSeating).toBeDefined();
   });
 
   it("collects Stage 1 schema errors and Stage 2 semantic errors simultaneously in one pass", () => {

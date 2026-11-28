@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
-import { CanonicalJsonError, canonicalJcs, type CanonicalJson } from "../../messages/index.ts";
+import { CanonicalJsonError, canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import {
   CompiledVersionSchema,

@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SURFACE_RE = /^index\.ts$/;
-const MODULE_RANK = { config: 0, messages: 1, protocols: 2, scenarios: 3 };
+const MODULE_RANK = { primitives: 0, config: 1, messages: 2, protocols: 3, scenarios: 4 };
 
 function toPosix(filePath) {
   return filePath.split(path.sep).join("/");
@@ -93,7 +93,8 @@ function checkSpecifier(context, node, fromInfo, specifier, resolved) {
   });
 }
 
-function createImportRule(check) {
+function createImportRule(check, options) {
+  const rejectNonLiteralDynamic = options?.rejectNonLiteralDynamic === true;
   return {
     create(context) {
       const cwd = context.cwd ?? process.cwd();
@@ -132,6 +133,19 @@ function createImportRule(check) {
           inspect(node.source);
         },
         ImportExpression(node) {
+          if (
+            rejectNonLiteralDynamic &&
+            (!node.source ||
+              node.source.type !== "Literal" ||
+              typeof node.source.value !== "string")
+          ) {
+            context.report({
+              node: node.source ?? node,
+              message:
+                "Dynamic import() source must be a string literal so module seams can be checked.",
+            });
+            return;
+          }
           inspect(node.source);
         },
         TSImportType(node) {
@@ -158,7 +172,7 @@ function checkDependencyDirection(context, node, fromInfo, specifier, resolved) 
   if (fromRank !== undefined && targetRank !== undefined && targetRank > fromRank) {
     context.report({
       node,
-      message: `Module '${fromInfo.module}' cannot import from higher-layer module '${targetInfo.module}' via '${specifier}'; allowed direction is config <- messages <- protocols <- scenarios.`,
+      message: `Module '${fromInfo.module}' cannot import from higher-layer module '${targetInfo.module}' via '${specifier}'; allowed direction is primitives <- config <- messages <- protocols <- scenarios.`,
     });
   }
 }
@@ -168,7 +182,7 @@ export default {
     name: "module-seams",
   },
   rules: {
-    "no-deep-import": createImportRule(checkSpecifier),
+    "no-deep-import": createImportRule(checkSpecifier, { rejectNonLiteralDynamic: true }),
     "no-reverse-dependency": createImportRule(checkDependencyDirection),
   },
 };

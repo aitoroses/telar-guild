@@ -188,6 +188,26 @@ describe("oxlint strict bans", () => {
     expect(bad.output).toContain("no-restricted-imports");
     expect(good.exitCode).toBe(0);
   });
+
+  it("forbids circular imports within a module and allows acyclic imports", async () => {
+    const [bad, good] = await Promise.all([
+      lintSandbox({
+        "modules/scenarios/lib/a.ts":
+          'import { b } from "./b.ts";\nexport const a: number = b + 1;\n',
+        "modules/scenarios/lib/b.ts":
+          'import { a } from "./a.ts";\nexport const b: number = a + 1;\n',
+      }),
+      lintSandbox({
+        "modules/scenarios/lib/a.ts": "export const a: number = 1;\n",
+        "modules/scenarios/lib/b.ts":
+          'import { a } from "./a.ts";\nexport const b: number = a + 1;\n',
+      }),
+    ]);
+
+    expect(bad.exitCode).not.toBe(0);
+    expect(bad.output).toContain("no-cycle");
+    expect(good.exitCode, good.output).toBe(0);
+  });
 });
 
 describe("module seams", () => {

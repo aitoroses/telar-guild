@@ -4,10 +4,10 @@ export * from "./lib/templates.ts";
 export * from "./lib/generators.ts";
 export * from "./lib/config-pack.ts";
 export {
-  buildTracerScenarios,
-  tracerCompiledSpec,
-  tracerConfig,
+  GENERATED_SCENARIO_PACKS,
+  findUnwiredScenarioPacks,
+  type GeneratedScenarioPack,
   type NamedScenarioFile,
-} from "./lib/tracer-pack.ts";
+} from "./lib/packs.ts";
 export * from "./lib/stories.ts";
 export * from "./lib/telar-bin.ts";

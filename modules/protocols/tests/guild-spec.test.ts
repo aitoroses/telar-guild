@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areaId, providerId, testConfig, testConfigInput } from "../../config/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   CONVERSATION_FIELD_TABLE,
@@ -12,7 +13,6 @@ import {
   guildInstallation,
   type AskSpecMap,
   type DecideSpecMap,
-  type GuildRole,
 } from "../index.ts";
 
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;

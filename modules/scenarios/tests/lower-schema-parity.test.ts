@@ -6,14 +6,9 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import * as m from "../../messages/index.ts";
+import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation, type TelarSpecV1 } from "../../protocols/index.ts";
-import {
-  invokeTelar,
-  resolvePinnedTelarBin,
-  resolvePinnedTelarDesignDir,
-  scenario,
-  scenarioId,
-} from "../index.ts";
+import { invokeTelar, resolvePinnedTelarBin, scenario, scenarioId } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 

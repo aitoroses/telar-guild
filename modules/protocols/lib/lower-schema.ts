@@ -1,8 +1,8 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
+import { canonicalJcs } from "../../primitives/index.ts";
 import { finiteNumber, validatorId } from "./builder.ts";
-import { canonicalJcs } from "./compile.ts";
 import type {
   FiniteNumber,
   SchemaName,

@@ -6,14 +6,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   TelarBinError,
-  invokeTelar,
   parseTelarPin,
-  resolvePinnedTelarBin,
   resolvePinnedTelarCheckout,
   resolvePinnedTelarDesignDir,
-  type PinnedTelarBin,
   type TelarPin,
-} from "../index.ts";
+} from "../../primitives/index.ts";
+import { invokeTelar, resolvePinnedTelarBin, type PinnedTelarBin } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 

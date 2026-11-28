@@ -1,0 +1,81 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+import { buildTracerScenarios } from "./tracer-pack.ts";
+
+export type { NamedScenarioFile };
+
+export interface GeneratedScenarioPack {
+  readonly name: string;
+  readonly file: string;
+  readonly build: () => readonly NamedScenarioFile[];
+}
+
+export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object.freeze([
+  {
+    name: "tracer",
+    file: "tracer-pack.ts",
+    build: buildTracerScenarios,
+  },
+]);
+
+const NON_SUITE_SCENARIO_FILES: ReadonlySet<string> = new Set([
+  "builder.ts",
+  "config-pack.ts",
+  "generators.ts",
+  "packs.ts",
+  "templates.ts",
+]);
+
+const RELATIVE_IMPORT_RE = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']\.\/([^"']+\.ts)["']/g;
+const SCENARIO_PACK_MARKER_RE =
+  /\b(?:NamedScenarioFile|GeneratedScenarioPack)\b|\b(?:scenario|storyScenario)\s*\(/;
+
+export function findUnwiredScenarioPacks(
+  libDir: string,
+  packs: readonly GeneratedScenarioPack[] = GENERATED_SCENARIO_PACKS,
+): readonly string[] {
+  const reachable = new Set<string>();
+  const queue: string[] = [];
+
+  for (const pack of packs) {
+    const fullPath = path.join(libDir, pack.file);
+    if (!existsSync(fullPath)) {
+      throw new Error(`Registered scenario pack ${pack.name} points to missing file ${pack.file}`);
+    }
+    if (!reachable.has(pack.file)) {
+      reachable.add(pack.file);
+      queue.push(pack.file);
+    }
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (current === undefined) break;
+    const source = readFileSync(path.join(libDir, current), "utf8");
+    for (const match of source.matchAll(RELATIVE_IMPORT_RE)) {
+      const target = match[1];
+      if (target === undefined) continue;
+      const targetPath = path.join(libDir, target);
+      if (!reachable.has(target) && existsSync(targetPath)) {
+        reachable.add(target);
+        queue.push(target);
+      }
+    }
+  }
+
+  const unwired: string[] = [];
+  const entries = readdirSync(libDir)
+    .filter((name) => name.endsWith(".ts"))
+    .toSorted();
+
+  for (const name of entries) {
+    if (reachable.has(name) || NON_SUITE_SCENARIO_FILES.has(name)) continue;
+    const source = readFileSync(path.join(libDir, name), "utf8");
+    if (name.endsWith("-pack.ts") || SCENARIO_PACK_MARKER_RE.test(source)) {
+      unwired.push(name);
+    }
+  }
+
+  return unwired;
+}

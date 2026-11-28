@@ -14,10 +14,8 @@ import {
   getAdmittedRepo,
   resolveSettings,
 } from "../modules/config/index.ts";
-import {
-  validateAgainstPublishedSchema,
-  type ResolveTelarOptions,
-} from "../modules/protocols/index.ts";
+import type { ResolveTelarOptions } from "../modules/primitives/index.ts";
+import { validateAgainstPublishedSchema } from "../modules/protocols/index.ts";
 
 const POINT_CONFIG_CHECK = "input:guild.config-check";
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;

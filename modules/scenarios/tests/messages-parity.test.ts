@@ -9,7 +9,7 @@ import {
   StdBriefSchema,
   decodeStdBrief,
 } from "../../messages/index.ts";
-import { resolvePinnedTelarDesignDir } from "../index.ts";
+import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 

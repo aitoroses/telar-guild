@@ -12,18 +12,18 @@ import {
 
 describe("ScenarioId, StoryId, NonNegativeInt, and public surface", () => {
   it("accepts valid values, rejects malformed inputs, and hides internal constants", () => {
-    expect(scenarioId("t3/check-gated_release.v1")).toBe("t3/check-gated_release.v1");
-    expect(storyId("story-1")).toBe("story-1");
-    expect(storyId("story-64")).toBe("story-64");
-    expect(nonNegativeInt(0)).toBe(0);
-    expect(nonNegativeInt(Number.MAX_SAFE_INTEGER)).toBe(Number.MAX_SAFE_INTEGER);
+    expect([
+      scenarioId("t3/check-gated_release.v1"),
+      storyId("story-1"),
+      storyId("story-64"),
+      nonNegativeInt(0),
+      nonNegativeInt(Number.MAX_SAFE_INTEGER),
+    ]).toEqual(["t3/check-gated_release.v1", "story-1", "story-64", 0, Number.MAX_SAFE_INTEGER]);
     for (const bad of ["BadId", ""]) expect(() => scenarioId(bad)).toThrow();
-    for (const bad of ["story-0", "story-65", "story-999", "story-abc"]) {
+    for (const bad of ["story-0", "story-65", "story-999", "story-abc"])
       expect(() => storyId(bad)).toThrow();
-    }
-    for (const bad of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+    for (const bad of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN])
       expect(() => nonNegativeInt(bad)).toThrow();
-    }
     expect(
       ["SCENARIO_ID_PATTERN", "STORY_ID_PATTERN", "EMPTY_BINDINGS"].some((k) => k in scenarios),
     ).toBe(false);
@@ -36,8 +36,7 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
       id: scenarioId("t3/full-builder-wire"),
       title: "exercises every typed builder step",
       stories: [storyId("story-1")],
-      config: { team: "demo" },
-      spec: "./spec.json",
+      origin: { kind: "plugin-config", config: { team: "demo" }, spec: "./spec.json" },
     })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$c1", { protocol: "conversation", data: { title: "t" } }, { states: { $c1: "open" } })
@@ -126,13 +125,26 @@ describe("ScenarioBuilder wire emission, clock refinement, and ADR 0033 story bo
         id,
         title: "bad",
         stories: [storyId("story-1")],
-        config: "",
-        spec: "./s.json",
+        origin: { kind: "plugin-config", config: "", spec: "./s.json" },
       }),
     ).toThrow();
+    const emptyStories = [] as const;
+    const pluginOrigin = {
+      kind: "plugin-config",
+      config: { team: "d" },
+      spec: "./s.json",
+    } as const;
     expect(() =>
       // @ts-expect-error storyScenario requires at least one story
-      storyScenario({ id, title: "bad", stories: [], config: { team: "demo" }, spec: "./s.json" }),
+      storyScenario({ id, title: "bad", stories: emptyStories, origin: pluginOrigin }),
+    ).toThrow();
+    expect(() =>
+      storyScenario({
+        id,
+        title: "bad",
+        stories: [storyId("story-1")],
+        origin: { kind: "compiled-from-config", configId: "", spec: "./s.json" },
+      }),
     ).toThrow();
   });
 });

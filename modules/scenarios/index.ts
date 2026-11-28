@@ -20,6 +20,7 @@ export {
   type ResultExpect,
   type ScenarioBuilder,
   type ScenarioConfigInput,
+  type ScenarioConfigOrigin,
   type ScenarioStepV1,
   type ScenarioV1,
   type ScriptedSeatReply,

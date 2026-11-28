@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 import { testConfig } from "../modules/config/index.ts";
 import {
   scenarioId,
@@ -10,13 +11,27 @@ import {
   type StoryId,
 } from "../modules/scenarios/index.ts";
 
+const execFileAsync = promisify(execFile);
+
 export const REPO_ROOT: string = path.resolve(import.meta.dirname, "..");
 
-export function runNode(args: readonly string[]): {
+export interface NodeResult {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
-} {
+}
+
+interface ExecError {
+  readonly code?: number | string;
+  readonly stdout?: string;
+  readonly stderr?: string;
+}
+
+function isExecError(value: unknown): value is ExecError {
+  return typeof value === "object" && value !== null;
+}
+
+export function runNode(args: readonly string[]): NodeResult {
   const res = spawnSync(process.execPath, [...args], {
     cwd: REPO_ROOT,
     encoding: "utf8",
@@ -24,6 +39,25 @@ export function runNode(args: readonly string[]): {
   });
   if (res.error !== undefined) throw res.error;
   return { exitCode: res.status ?? 1, stdout: res.stdout, stderr: res.stderr };
+}
+
+export async function runNodeAsync(args: readonly string[]): Promise<NodeResult> {
+  try {
+    const { stdout, stderr } = await execFileAsync(process.execPath, [...args], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    });
+    return { exitCode: 0, stdout, stderr };
+  } catch (error: unknown) {
+    if (isExecError(error) && typeof error.code === "number") {
+      return {
+        exitCode: error.code,
+        stdout: typeof error.stdout === "string" ? error.stdout : "",
+        stderr: typeof error.stderr === "string" ? error.stderr : "",
+      };
+    }
+    throw error;
+  }
 }
 
 export function passingStoryFixture(

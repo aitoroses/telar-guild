@@ -11,7 +11,7 @@ import {
   storyScenario,
   type StoryId,
 } from "../modules/scenarios/index.ts";
-import { passingStoryFixture, runNode } from "./suite-fixtures.ts";
+import { passingStoryFixture, runNode, runNodeAsync } from "./suite-fixtures.ts";
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
   it("rejects fabricated --report gate input (F2)", () => {
@@ -57,12 +57,16 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   });
 
-  it("gates Milestone A from live runs only (F2)", () => {
+  it("gates Milestone A from live runs only (F2)", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-gate-"));
     try {
-      const liveDir = path.join(dir, "live-scenarios");
-      const coreDir = path.join(liveDir, "core");
-      mkdirSync(coreDir, { recursive: true });
+      const passDir = path.join(dir, "live-pass");
+      const passCoreDir = path.join(passDir, "core");
+      mkdirSync(passCoreDir, { recursive: true });
+      const failDir = path.join(dir, "live-fail");
+      const failCoreDir = path.join(failDir, "core");
+      mkdirSync(failCoreDir, { recursive: true });
+
       const firstTen: readonly [StoryId, ...StoryId[]] = [
         storyId("story-1"),
         storyId("story-2"),
@@ -75,24 +79,12 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         storyId("story-49"),
         storyId("story-50"),
       ];
+      const partAJson = JSON.stringify(passingStoryFixture("live/part-a", firstTen));
+      writeFileSync(path.join(passCoreDir, "01-part-a.scenario.json"), partAJson);
       writeFileSync(
-        path.join(coreDir, "01-part-a.scenario.json"),
-        JSON.stringify(passingStoryFixture("live/part-a", firstTen)),
-      );
-      const partBPath = path.join(coreDir, "02-part-b.scenario.json");
-      writeFileSync(
-        partBPath,
+        path.join(passCoreDir, "02-part-b.scenario.json"),
         JSON.stringify(passingStoryFixture("live/part-b", [storyId("story-51")])),
       );
-      const livePass = runNode([
-        "scripts/check-stories.ts",
-        "--scenarios-dir",
-        liveDir,
-        "--require-milestone",
-        "A",
-      ]);
-      expect(livePass.exitCode, livePass.stderr).toBe(0);
-      expect(livePass.stdout).toContain("Story coverage: 11/64");
 
       const failingScenario = storyScenario({
         id: scenarioId("live/part-b-fail"),
@@ -105,14 +97,31 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       })
         .open("$c1", { protocol: "conversation", data: { title: 123 } }, { result: { ok: true } })
         .build();
-      writeFileSync(partBPath, JSON.stringify(failingScenario));
-      const liveFail = runNode([
-        "scripts/check-stories.ts",
-        "--scenarios-dir",
-        liveDir,
-        "--require-milestone",
-        "A",
+      writeFileSync(path.join(failCoreDir, "01-part-a.scenario.json"), partAJson);
+      writeFileSync(
+        path.join(failCoreDir, "02-part-b.scenario.json"),
+        JSON.stringify(failingScenario),
+      );
+
+      const [livePass, liveFail] = await Promise.all([
+        runNodeAsync([
+          "scripts/check-stories.ts",
+          "--scenarios-dir",
+          passDir,
+          "--require-milestone",
+          "A",
+        ]),
+        runNodeAsync([
+          "scripts/check-stories.ts",
+          "--scenarios-dir",
+          failDir,
+          "--require-milestone",
+          "A",
+        ]),
       ]);
+
+      expect(livePass.exitCode, livePass.stderr).toBe(0);
+      expect(livePass.stdout).toContain("Story coverage: 11/64");
       expect(liveFail.exitCode).toBe(1);
       expect(liveFail.stdout).toContain("Story coverage: 10/64");
       expect(liveFail.stderr).toContain("story-51");

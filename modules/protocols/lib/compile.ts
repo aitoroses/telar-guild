@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
-import { CanonicalJsonError, canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
+import { canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import {
   CompiledVersionSchema,
@@ -8,8 +8,6 @@ import {
   type CompiledVersion,
   type TelarSpecV1,
 } from "./types.ts";
-
-export { CanonicalJsonError, canonicalJcs, type CanonicalJson };
 
 const decHex = Schema.decodeUnknownSync(Sha256Hex);
 const decVer = Schema.decodeUnknownSync(CompiledVersionSchema);

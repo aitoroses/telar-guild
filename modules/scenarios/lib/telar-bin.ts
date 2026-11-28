@@ -4,27 +4,10 @@ import path from "node:path";
 import * as Predicate from "effect/Predicate";
 import {
   TelarBinError,
-  TelarPinSchema,
-  loadTelarPin,
-  parseTelarPin,
   resolvePinnedTelarCheckout,
-  resolvePinnedTelarDesignDir,
   type ResolveTelarOptions,
-  type TelarBinErrorCode,
   type TelarPin,
 } from "../../primitives/index.ts";
-
-export {
-  TelarBinError,
-  TelarPinSchema,
-  loadTelarPin,
-  parseTelarPin,
-  resolvePinnedTelarCheckout,
-  resolvePinnedTelarDesignDir,
-  type ResolveTelarOptions,
-  type TelarBinErrorCode,
-  type TelarPin,
-};
 
 export class PinnedTelarBin {
   readonly #binPath: string;

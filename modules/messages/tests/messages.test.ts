@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
+import { CanonicalJsonError, canonicalJcs } from "../../primitives/index.ts";
 import * as m from "../index.ts";
 
 const VALID_BRIEF: m.StdBrief = {
@@ -121,8 +122,9 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
   });
 
   it("renders strings verbatim, booleans/numbers as JSON, and objects via shared RFC 8785 JCS", () => {
-    expect(m.canonicalJcs({ b: 1, a: -0 })).toBe('{"a":0,"b":1}');
-    expect(() => m.canonicalJcs(new Date(0))).toThrow(m.CanonicalJsonError);
+    expect("canonicalJcs" in m).toBe(false);
+    expect(canonicalJcs({ b: 1, a: -0 })).toBe('{"a":0,"b":1}');
+    expect(() => canonicalJcs(new Date(0))).toThrow(CanonicalJsonError);
 
     const tpl = m.parseLogicLessTemplate(
       "{{title}} (#{{count}}, urgent={{urgent}}) {{meta}}",

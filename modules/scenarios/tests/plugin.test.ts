@@ -4,10 +4,8 @@ import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { testConfigInput } from "../../config/index.ts";
-import {
-  resolvePinnedTelarDesignDir,
-  validateAgainstPublishedSchema,
-} from "../../protocols/index.ts";
+import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
+import { validateAgainstPublishedSchema } from "../../protocols/index.ts";
 import {
   DECLARE_FRAME,
   handleStdioCallLine,

@@ -1,8 +1,43 @@
-# Milestone A Design — telar-guild
+# Design — telar-guild
 
-Design documents for Milestone A (tracer bullet) in `telar-guild`. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and builder notes before production code is written.
+Design documents for `telar-guild`, by milestone. Each document defines the data shapes (Effect 4 Schemas), module seams, contracts with `telar`, first scenarios, exclusions, and builder notes before production code is written.
 
-## Documents
+## Milestone B
+
+Stories 8, 9, 12–19, 21–23, 32–36 and 39–44. Each document gives the goal and binding decisions, data shapes, module map, boundaries, invariants as types, cross-repo contracts, a size plan and the first failing tests. Each builds on the gardened Milestone A base: scenarios generated at run time and not committed, role ids and `canonicalJcs` at the base of the module graph, and `storyScenario` taking its spec from its configuration. Type sketches name Effect 4 APIs loosely. A builder uses the exact names in `node_modules/effect`, and the invariants are what binds.
+
+- [T6: Messages and the Brief](t6-messages-and-the-brief.md): `PersonText` and the Brief on `telar.std/brief/2`, instructions from schema annotations, draft/check/answer through telar, the team's send hook, and the clarity judgment before the User.
+- [T7: Judgments and ladders](t7-judgments-and-ladders.md): versioned questions, ladders of labelled seats, answer facts, overrides and accuracy, majority and score in user land.
+- [T8: The full outcome](t8-the-full-outcome.md): design to closed with blind readings, two reopen rounds, size judgments, the merge gate on one head, seen, the no-regression close, and triage.
+- [T9: Acks](t9-acks.md): ack declarations with deadlines and miss policies, and time to read and time to ack.
+
+Engine slices live in telar under `docs/design/`: T6a (answers by file and delivery), T7a (computed checks, seat labels and std judgment), T8a (child filters and projected fields) and T9a (acks and deadlines).
+
+### Order
+
+| Step | Work                                                                   | In parallel with                 |
+| ---- | ---------------------------------------------------------------------- | -------------------------------- |
+| 1    | telar T8a (one PR)                                                     | T7a, T6a                         |
+| 2    | telar T7a, then guild T7                                               | telar T6a, then guild T6 PRs 1–3 |
+| 3    | guild T6 PR 4 (needs T7 PR 2 and T8a)                                  | guild T8                         |
+| 4    | telar T9a (needs T6a PR 4 and T7a PR 3), then guild T9 (needs T6 PR 1) | guild T8                         |
+
+Each guild ticket's first PR advances the telar pin to the engine commit it needs.
+
+### Open questions
+
+Each blocks one PR, not a whole ticket. The designs proceed on the recommendation.
+
+| Q   | Question                                                                                                                                                                                              | Blocks                     | Recommendation                                                                                                                                                                                                                             |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Q1  | T7's accuracy query and T9's timing measures need `defineQuery`, which T10 builds in Milestone C.                                                                                                     | T7 PR 4, T9 PR 3           | Move T10's first PR forward: `defineQuery` over `node:sqlite` with an Effect Schema row, and a helper that runs one scenario with `telar scenario run --trail` and queries the trail. T10 keeps ownership, and the rest of T10 stays in C. |
+| Q2  | The story inventory disagrees with the tickets. Story 39 is in T6 but marked C. Story 10 is marked B, but no Milestone B ticket builds it. Story 35 is marked B, but its alert needs reactions (T13). | The Milestone B story gate | Mark 39 as B. Mark 10 as C, with the alerts and channels of T13. Keep 35 in B, credited by T7's accuracy query scenario, with its alert in T13.                                                                                            |
+| Q3  | ADR 0031 says "cannot" returns the debt to its sender. No decision says how.                                                                                                                          | Nothing in B's acceptance  | In B, `Cannot` meets the ack and is a fact. The return to the sender is a reaction on that fact, designed in T13.                                                                                                                          |
+| Q4  | Triage needs at least two protocols a project may allow. Only `outcome` is decided.                                                                                                                   | T8 PR 4                    | Add `outcome-light`: the outcome without designing and shaped, with the same readings and gates. Projects allow it by listing it.                                                                                                          |
+
+## Milestone A
+
+### Documents
 
 - [T3: Scenario authoring kit](t3-scenario-kit.md) — TypeScript builder (with `case`/`scope`/`all` seat bindings), templates, `fast-check` generators, RFC 8785 (JCS) `telar.spec/1` compiler verified against shared canonical vectors, pinned `telar` binary invocation with partitioned CI runs (`scenarios/core/` vs `scenarios/config/`), and guild-owned 64-story coverage check.
 - [T4: Configuration](t4-configuration.md) — depends on `telar` T4a; `telar-guild-config` schema, per-repo CI declarations and `idealPath`, derived `evaluateMeasure` (`n/a` never zero), one public admission path (`admitGuildConfig`) composing team project drafts once and validating resolved projects in two partial-admission stages, per-scope `bound.byField` projection, and `#5` stdio v1 config plugin (Stories 48–51).

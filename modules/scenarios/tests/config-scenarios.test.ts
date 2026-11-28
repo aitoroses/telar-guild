@@ -1,8 +1,16 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { testConfig, testConfigInput } from "../../config/index.ts";
+import { RepoRecipesSchema, testConfig, testConfigInput } from "../../config/index.ts";
 import {
   configScenarioPack,
   invokeTelar,
@@ -86,6 +94,58 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
       });
       expect(badRun.exitCode).not.toBe(0);
       expect(badRun.stderr).toContain("guild.config-errors");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("Story 48 asserts all five distinct recipe fields for both repos and fails on non-check regressions (F6)", () => {
+    const scenarioPath = path.join(
+      REPO_ROOT,
+      "scenarios",
+      "config",
+      "01-multi-repo-project.scenario.json",
+    );
+    const StepSchema = Schema.Struct({
+      expect: Schema.Struct({
+        extensions: Schema.Struct({
+          "guild.resolved-repo": Schema.Struct({ recipes: RepoRecipesSchema }),
+        }),
+      }),
+    });
+    const Scenario48Schema = Schema.Struct({
+      config: Schema.Struct({
+        projects: Schema.NonEmptyArray(
+          Schema.Struct({
+            repos: Schema.NonEmptyArray(Schema.Record(Schema.String, Schema.Unknown)),
+          }),
+        ),
+      }),
+      steps: Schema.Tuple([StepSchema, StepSchema]),
+    });
+    const rawDoc: unknown = JSON.parse(readFileSync(scenarioPath, "utf8"));
+    const decoded = Schema.decodeUnknownSync(Scenario48Schema)(rawDoc);
+    const apiRecipes = decoded.steps[0].expect.extensions["guild.resolved-repo"].recipes;
+    const libRecipes = decoded.steps[1].expect.extensions["guild.resolved-repo"].recipes;
+    expect(apiRecipes).not.toEqual(libRecipes);
+
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-f6-probe-"));
+    try {
+      copyFileSync(
+        path.join(REPO_ROOT, "scenarios", "config", "spec.json"),
+        path.join(dir, "spec.json"),
+      );
+      const mutatedText = readFileSync(scenarioPath, "utf8").replace(
+        '"command": "just api-build"',
+        '"command": "wrong-build"',
+      );
+      expect(mutatedText).not.toBe(readFileSync(scenarioPath, "utf8"));
+      const probeFile = path.join(dir, "48-mutated.scenario.json");
+      writeFileSync(probeFile, mutatedText);
+      const run = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, probeFile], {
+        cwd: REPO_ROOT,
+      });
+      expect(run.exitCode).not.toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

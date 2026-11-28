@@ -26,6 +26,13 @@
             "remote": "git@example.invalid:org/api-service.git",
             "defaultBranch": "main",
             "idealPath": "docs/api-ideal.md",
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just api-check" },
+              "build": { "_tag": "Command", "command": "just api-build" },
+              "lint": { "_tag": "Command", "command": "just api-lint" },
+              "typecheck": { "_tag": "Command", "command": "just api-typecheck" },
+              "test": { "_tag": "Command", "command": "just api-test" }
+            },
             "ci": { "_tag": "Checks", "requiredChecks": ["deploy-smoke"] },
             "productionCheck": {
               "_tag": "Endpoint",
@@ -38,6 +45,13 @@
             "remote": "git@example.invalid:org/shared-lib.git",
             "defaultBranch": "main",
             "idealPath": "docs/lib-ideal.md",
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just lib-check" },
+              "build": { "_tag": "Command", "command": "just lib-build" },
+              "lint": { "_tag": "Command", "command": "just lib-lint" },
+              "typecheck": { "_tag": "Command", "command": "just lib-typecheck" },
+              "test": { "_tag": "Command", "command": "just lib-test" }
+            },
             "ci": { "_tag": "Checks", "requiredChecks": ["library-tests"] },
             "productionCheck": {
               "_tag": "NotProductionReady",
@@ -60,7 +74,13 @@
           "guild.resolved-repo": {
             "repoId": "api-service",
             "idealPath": "docs/api-ideal.md",
-            "recipes": { "check": { "_tag": "Command", "command": "just check" } },
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just api-check" },
+              "build": { "_tag": "Command", "command": "just api-build" },
+              "lint": { "_tag": "Command", "command": "just api-lint" },
+              "typecheck": { "_tag": "Command", "command": "just api-typecheck" },
+              "test": { "_tag": "Command", "command": "just api-test" }
+            },
             "ci": { "_tag": "Checks", "requiredChecks": ["deploy-smoke"] },
             "productionCheck": {
               "_tag": "Endpoint",
@@ -82,7 +102,13 @@
           "guild.resolved-repo": {
             "repoId": "shared-lib",
             "idealPath": "docs/lib-ideal.md",
-            "recipes": { "check": { "_tag": "Command", "command": "just check" } },
+            "recipes": {
+              "check": { "_tag": "Command", "command": "just lib-check" },
+              "build": { "_tag": "Command", "command": "just lib-build" },
+              "lint": { "_tag": "Command", "command": "just lib-lint" },
+              "typecheck": { "_tag": "Command", "command": "just lib-typecheck" },
+              "test": { "_tag": "Command", "command": "just lib-test" }
+            },
             "ci": { "_tag": "Checks", "requiredChecks": ["library-tests"] },
             "productionCheck": {
               "_tag": "NotProductionReady",

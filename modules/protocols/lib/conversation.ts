@@ -20,7 +20,6 @@ import { guildRoleName } from "./roles.ts";
 import type { BoundDecl, PositiveInt, ProtocolDecl, StepDecl } from "./types.ts";
 
 const NE = Schema.NonEmptyString;
-const opt = Schema.optionalKey;
 const THEN = "then" as const;
 
 export type ConversationKind = "subject" | "person" | "ritual";
@@ -72,25 +71,6 @@ export const CONVERSATION_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
     allowFromParentEffect: false,
   },
   previousCase: { owner: "caller", schema: NE, optional: true },
-});
-
-const OPEN_FIELDS = {
-  kind: ConversationKindSchema,
-  title: NE,
-  doneWhen: NE,
-  area: NE,
-  notes: Schema.Array(NE),
-  previousCase: opt(NE),
-} as const;
-
-export const ConversationOpenDataSchema: Schema.Codec<ConversationOpenData> =
-  Schema.Struct(OPEN_FIELDS);
-export const ConversationDataSchema: Schema.Codec<ConversationData> = Schema.Struct({
-  ...OPEN_FIELDS,
-  escalationQuestion: opt(NE),
-  decisions: Schema.Array(RecordedDecisionSchema),
-  pendingOperation: opt(PendingOperationSchema),
-  pendingDecisionClass: opt(DecisionClassSchema),
 });
 
 export function compileConversationFields(options?: LowerSchemaOptions): CompiledProtocolFields {

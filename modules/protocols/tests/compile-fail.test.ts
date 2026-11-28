@@ -54,3 +54,14 @@ describe("question inputs keep their types", () => {
     expect(B.judgmentOpenData(q, { head: "4f2a9c1" }).input).toEqual({ head: "4f2a9c1" });
   });
 });
+
+describe("policy brands", () => {
+  it("only ladder builds a Ladder, so its thresholds and seats were checked", () => {
+    const user = { role: "user", label: B.rungLabel("user") } as const;
+    const cheap = { role: "reviewer", label: B.rungLabel("cheap"), threshold: 0.9 } as const;
+    expect(B.policySeats(B.ladder([cheap], user))).toEqual([cheap, user]);
+    // @ts-expect-error an object literal lacks the unexported Ladder brand
+    const forged: B.Policy = { _tag: "Ladder", rungs: [cheap, cheap], last: user };
+    expect(forged.rungs).toHaveLength(2);
+  });
+});

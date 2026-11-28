@@ -38,8 +38,8 @@ const SpecVectorsSchema = Schema.Struct({
 const decodeSpecVectors = Schema.decodeUnknownSync(SpecVectorsSchema);
 const sha256Hex = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
-describe("pinned telar t2-spec-vectors.json parity (F3/T1)", () => {
-  it("matches every published jcsByteVector and hashVector in the pinned telar checkout/cache", () => {
+describe("pinned telar t2-spec-vectors.json parity (F3/F10)", () => {
+  it("matches every published jcsByteVector and hashVector in the pinned telar checkout", () => {
     const designDir = resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT });
     const vectors = decodeSpecVectors(
       JSON.parse(readFileSync(path.join(designDir, "examples", "t2-spec-vectors.json"), "utf8")),

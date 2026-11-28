@@ -108,6 +108,12 @@ function createImportRule(check) {
         ImportExpression(node) {
           inspect(node.source);
         },
+        TSImportType(node) {
+          inspect(node.source ?? node.argument?.literal);
+        },
+        TSExternalModuleReference(node) {
+          inspect(node.expression);
+        },
       };
     },
   };

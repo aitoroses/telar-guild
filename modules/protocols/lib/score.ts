@@ -22,15 +22,18 @@ export interface ScoreScale {
 export interface ScoreDef<I, R extends string = GuildRole> {
   readonly id: QuestionId;
   readonly text: PersonText;
-  readonly input: Schema.Codec<I>;
+  readonly input: Schema.Decoder<I>;
   readonly scale?: ScoreScale;
   readonly rungs: readonly [FinalRung<R>, ...FinalRung<R>[]];
   readonly last: FinalRung<R>;
   readonly spread: number;
 }
 
+const ScoreBrand: unique symbol = Symbol("telar-guild/Score");
+
 export interface Score<I, R extends string = GuildRole> extends ScoreDef<I, R> {
   readonly version: QuestionVersion;
+  readonly [ScoreBrand]: true;
 }
 
 export const SCORE_OUTCOMES: readonly ["agreed", "decided"] = ["agreed", "decided"];
@@ -58,7 +61,7 @@ export function defineScore<I, R extends string = GuildRole>(def: ScoreDef<I, R>
     last: def.last,
     spread: def.spread,
   });
-  return { ...def, version };
+  return { ...def, version, [ScoreBrand]: true };
 }
 
 export const ScoreParamsSchema: Schema.Struct<{ readonly spread: Schema.Int }> = Schema.Struct({
@@ -86,6 +89,7 @@ export function scoreProtocol<I, R extends string>(
   const rationale = options?.rationale ?? PersonText;
   return generateJudgment({
     question: score.id,
+    questionVersion: score.version,
     input: score.input,
     rationale,
     kind: {
@@ -104,12 +108,12 @@ export function scoreProtocol<I, R extends string>(
 
 export const scoreOpenData = <I, R extends string>(
   score: Score<I, R>,
-  input: I,
+  input: NoInfer<I>,
 ): JudgmentOpenData => ({
   question: score.id,
   questionVersion: score.version,
   outcomes: SCORE_OUTCOMES,
-  input: Schema.encodeSync(score.input)(input),
+  input: Schema.encodeSync(Schema.toType(score.input))(input),
 });
 
 export const ScoreCheckArgsSchema: Schema.Struct<{

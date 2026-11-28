@@ -266,7 +266,6 @@ type ExactKeyMap<Map, Allowed extends string> = [Exclude<keyof Map & string, All
 ]
   ? Map
   : { readonly [K in keyof Map]: K extends Allowed ? Map[K] : never };
-
 type CheckEmbeddedAlias<V, Allowed extends string> = V extends `$${string}`
   ? V extends Allowed
     ? V

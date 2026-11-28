@@ -1,4 +1,4 @@
-export * from "./lib/jcs.ts";
+export { CanonicalJsonError, canonicalJcs, type CanonicalJson } from "../primitives/index.ts";
 export * from "./lib/refs.ts";
 export * from "./lib/brief.ts";
 export * from "./lib/template.ts";

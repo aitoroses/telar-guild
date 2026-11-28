@@ -93,6 +93,18 @@ export const PendingOperationSchema: Schema.Codec<PendingOperation> = Schema.Uni
   RemoveContractOpSchema,
 ]);
 
+export type OperationClassOf<Op extends PendingOperation> = Op extends NonReservedOperation
+  ? "decide-as-user"
+  : Op extends ApproveSpendOp
+    ? "money"
+    : Op extends GrantCredentialOp
+      ? "credentials"
+      : Op extends SendExternalMessageOp
+        ? "people"
+        : Op extends RemoveContractOp
+          ? "irreversible"
+          : never;
+
 export function operationClass(op: PendingOperation): DecisionClass {
   switch (op["_tag"]) {
     case "SetPriority":

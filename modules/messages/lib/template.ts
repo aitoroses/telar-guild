@@ -1,8 +1,8 @@
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { CanonicalJsonError, canonicalJcs } from "../../primitives/index.ts";
 import { NoAckSchema, type NoAck } from "./brief.ts";
-import { CanonicalJsonError, canonicalJcs } from "./jcs.ts";
 
 const MESSAGE_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const LOGIC_PREFIXES = new Set(["#", "/", "^", "!", ">", "&"]);

@@ -186,7 +186,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         },
         {
           bind: { $p1: bindChild("outcome-next") },
-          expect: { states: { $o1: "splitting", $p1: "designing" } },
+          expect: { states: { $o1: "parts-open", $p1: "designing" } },
         },
       )
       .answer(
@@ -201,7 +201,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         },
         {
           bind: { $p2: bindChild("outcome-next") },
-          expect: { states: { $o1: "splitting", $p2: "designing" } },
+          expect: { states: { $o1: "parts-open", $p2: "designing" } },
         },
       )
       .answer(
@@ -284,7 +284,25 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$rs_cheap", cheapSeat("$rs"))
     .answer(
       { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("split") },
-      { expect: { states: { $rs: "settled-split", $o1: "splitting" } } },
+      {
+        expect: {
+          states: { $rs: "settled-split", $o1: "splitting" },
+          debts: {
+            $o1: {
+              lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation", "SplitPart"] },
+            },
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
+      {
+        expect: {
+          result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
+          states: { $o1: "splitting" },
+        },
+      },
     )
     .build();
 

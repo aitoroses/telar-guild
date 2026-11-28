@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import { areaId, providerId, testConfig, testConfigInput } from "../../config/index.ts";
+import * as protocolsSurface from "../index.ts";
+import {
+  CONVERSATION_FIELD_TABLE,
+  GUILD_CLASSES,
+  GUILD_ROLES,
+  OUTCOME_FIELD_TABLE,
+  compileConversationFields,
+  compileOutcomeFields,
+  defineReservedClass,
+  guildInstallation,
+  type GuildRole,
+} from "../index.ts";
+
+const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
+
+const twoAreaInput = (alphaMax: number) =>
+  testConfigInput({
+    accounts: testConfigInput().accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
+    ),
+    areas: [
+      {
+        id: areaId("alpha"),
+        folder: "areas/alpha",
+        overrides: { maxExchangesPerConversation: alphaMax },
+      },
+      { id: areaId("beta"), folder: "areas/beta", overrides: { maxExchangesPerConversation: 50 } },
+    ],
+    projects: [],
+  });
+
+describe("guildInstallation, roles, classes, and field tables", () => {
+  it("projects area-scoped exchanges bounds into cases and keeps casesHash/rosterHash strictly separated", () => {
+    const baseInput = twoAreaInput(2);
+    const baseCompiled = guildInstallation(testConfig(baseInput));
+    expect(baseCompiled.spec.protocols["conversation"]?.bounds?.["exchanges"]).toEqual({
+      max: 50,
+      byField: { field: "area", values: { alpha: 2, beta: 50 } },
+      onLimit: "chief-of-staff",
+    });
+
+    const modelEdited = guildInstallation(
+      testConfig({
+        ...baseInput,
+        seating: {
+          ...baseInput.seating,
+          "chief-of-staff": {
+            provider: providerId("provider-a"),
+            model: "model-v2",
+            effort: "high",
+          },
+        },
+      }),
+    );
+    expect(modelEdited.version.casesHash).toBe(baseCompiled.version.casesHash);
+    expect(modelEdited.version.rosterHash).not.toBe(baseCompiled.version.rosterHash);
+
+    const boundEdited = guildInstallation(testConfig(twoAreaInput(4)));
+    expect(boundEdited.version.casesHash).not.toBe(baseCompiled.version.casesHash);
+    expect(boundEdited.version.rosterHash).toBe(baseCompiled.version.rosterHash);
+  });
+
+  it("derives openData, data, and engineManagedFields from one table with zero drift", () => {
+    for (const [compiled, table] of [
+      [compileConversationFields(), CONVERSATION_FIELD_TABLE],
+      [compileOutcomeFields(), OUTCOME_FIELD_TABLE],
+    ] as const) {
+      expect([compiled.openData.kind, compiled.data.kind]).toEqual(["struct", "struct"]);
+      if (compiled.openData.kind === "struct" && compiled.data.kind === "struct") {
+        for (const [k, spec] of Object.entries(table)) {
+          expect(Object.hasOwn(compiled.data.fields, k)).toBe(true);
+          expect(Object.hasOwn(compiled.openData.fields, k)).toBe(spec.owner === "caller");
+          expect(Object.hasOwn(compiled.engineManagedFields, k)).toBe(spec.owner === "engine");
+        }
+      }
+    }
+    for (const shadow of [
+      "ConversationOpenDataSchema",
+      "ConversationDataSchema",
+      "OutcomeOpenDataSchema",
+      "OutcomeDataSchema",
+    ]) {
+      expect(shadow in protocolsSurface, `${shadow} must not duplicate field tables`).toBe(false);
+    }
+  });
+
+  it("forbids away delegation on reserved classes, retired roles, retired vocabulary, and non-admitted configs", () => {
+    // @ts-expect-error retired role words are rejected by GuildRole
+    const badRole: GuildRole = "hub";
+    expect(typeof badRole).toBe("string");
+
+    expect(() =>
+      defineReservedClass({
+        authorizedRoles: ["user"],
+        // @ts-expect-error reserved classes forbid delegatedWhenAway
+        delegatedWhenAway: [{ role: "chief-of-staff", forRole: "user" }],
+      }),
+    ).toThrow(/forbid delegatedWhenAway/);
+
+    for (const reserved of ["money", "credentials", "people", "irreversible"] as const) {
+      expect(GUILD_CLASSES[reserved].delegatedWhenAway).toBeUndefined();
+      expect(GUILD_CLASSES[reserved].authorizedRoles).toEqual(["user"]);
+    }
+    expect(GUILD_CLASSES["decide-as-user"].delegatedWhenAway).toEqual([
+      { role: "chief-of-staff", forRole: "user" },
+    ]);
+    expect(Object.keys(GUILD_ROLES).toSorted()).toEqual([
+      "architect",
+      "builder",
+      "chief-of-staff",
+      "lead",
+      "maintainer",
+      "reviewer",
+      "user",
+      "verifier",
+    ]);
+
+    const compiled = guildInstallation(testConfig());
+    const tokens = [
+      compiled.spec.name,
+      ...Object.keys(compiled.spec.roles),
+      ...Object.keys(compiled.spec.classes),
+      ...Object.keys(compiled.spec.schemas),
+      ...Object.keys(compiled.spec.messages),
+      ...Object.values(compiled.spec.messages).map((m) => m.template),
+      ...Object.keys(compiled.spec.protocols),
+      ...Object.values(compiled.spec.protocols).flatMap((p) => [
+        ...p.states,
+        ...p.steps.map((s) => s.name),
+      ]),
+    ];
+    for (const token of tokens) {
+      for (const word of RETIRED_WORDS) {
+        expect(new RegExp(`\\b${word}\\b`, "i").test(token), `${token} matched ${word}`).toBe(
+          false,
+        );
+      }
+    }
+
+    const fakeConfig: unknown = { data: testConfig().data, projects: [], raw: testConfig().raw };
+    expect(() => {
+      Reflect.apply(guildInstallation, undefined, [fakeConfig]);
+    }).toThrow(TypeError);
+  });
+});

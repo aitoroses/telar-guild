@@ -8,6 +8,7 @@ export const schemaName: (v: string) => T.SchemaName = dec(T.SchemaName);
 export const protocolName: (v: string) => T.ProtocolName = dec(T.ProtocolName);
 export const stateName: (v: string) => T.StateName = dec(T.StateName);
 export const stepName: (v: string) => T.StepName = dec(T.StepName);
+export const boundName: (v: string) => T.BoundName = dec(T.BoundName);
 export const roleName: (v: string) => T.RoleName = dec(T.RoleName);
 export const className: (v: string) => T.ClassName = dec(T.ClassName);
 export const messageKindName: (v: string) => T.MessageKindName = dec(T.MessageKindName);
@@ -69,6 +70,31 @@ export const checkNeed = (check: T.CheckId, args: Rec<T.ArgValue>): T.NeedDecl =
   kind: "check",
   check,
   args,
+});
+export const boundRef = (ref: T.BoundName): T.BoundRef => ({ ref });
+export const answerNeed = (
+  roles: readonly [T.RoleName, ...T.RoleName[]],
+  shape: T.SchemaName,
+  variants?: readonly [string, ...string[]],
+): T.NeedDecl => ({
+  kind: "answer",
+  roles,
+  shape,
+  ...(variants !== undefined ? { variants } : {}),
+});
+export const authNeed = (cls: T.ClassName): T.NeedDecl => ({ kind: "authorization", class: cls });
+export const authFromFieldNeed = (
+  classFromCaseField: string,
+  allowedClasses: readonly [T.ClassName, ...T.ClassName[]],
+): T.NeedDecl => ({ kind: "authorization", classFromCaseField, allowedClasses });
+export const childrenEndedNeed = (o: {
+  readonly protocol?: T.ProtocolName;
+  readonly allowEmpty: boolean;
+}): T.NeedDecl => ({
+  kind: "children",
+  condition: "ended",
+  allowEmpty: o.allowEmpty,
+  ...(o.protocol !== undefined ? { protocol: o.protocol } : {}),
 });
 export const viewPolicy = (
   view: T.ViewKind,

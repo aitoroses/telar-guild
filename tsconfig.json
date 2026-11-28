@@ -23,5 +23,11 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["modules/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
+  "include": [
+    ".claude/**/*.ts",
+    "modules/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts"
+  ]
 }

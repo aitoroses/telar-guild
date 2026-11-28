@@ -159,15 +159,21 @@ describe("lowerEffectSchema", () => {
       },
     });
 
+    const Box = Schema.Struct({ x: Schema.NonEmptyString });
     const refMap = new Map<Schema.Top, p.SchemaName>([
       [OrderId, p.schemaName("order-id")],
       [Status, p.schemaName("status")],
+      [Schema.Finite, p.schemaName("finite-number")],
+      [Box, p.schemaName("box")],
     ]);
     expect(
       p.lowerEffectSchema(
         Schema.Struct({
           optId: Schema.optionalKey(OrderId),
           optStatus: Schema.optionalKey(Status),
+          optFinite: Schema.optionalKey(Schema.Finite),
+          brandedFinite: Schema.Finite.pipe(Schema.brand("Amount")),
+          optBrandedFinite: Schema.optionalKey(Schema.Finite.pipe(Schema.brand("Amount"))),
           plain: Schema.NonEmptyString,
         }),
         { refs: refMap },
@@ -177,9 +183,23 @@ describe("lowerEffectSchema", () => {
       fields: {
         optId: { schema: { kind: "ref", schema: "order-id" }, optional: true },
         optStatus: { schema: { kind: "ref", schema: "status" }, optional: true },
+        optFinite: { schema: { kind: "ref", schema: "finite-number" }, optional: true },
+        brandedFinite: { schema: { kind: "number", brand: "Amount" } },
+        optBrandedFinite: { schema: { kind: "number", brand: "Amount" }, optional: true },
         plain: { schema: { kind: "string", nonEmpty: true } },
       },
     });
+    for (const s of [
+      Schema.Struct({
+        maxUsd: Schema.optionalKey(Schema.NumberFromString.pipe(Schema.decodeTo(Schema.Finite))),
+      }),
+      Schema.Struct({ refined: Schema.Finite.pipe(Schema.refine((n): n is number => n > 0)) }),
+      Schema.Struct({
+        rest: Schema.StructWithRest(Box, [Schema.Record(Schema.String, Schema.String)]),
+      }),
+    ]) {
+      expect(() => p.lowerEffectSchema(s, { refs: refMap })).toThrow(p.LowerSchemaError);
+    }
 
     const tight1 = Schema.Int.pipe(
       Schema.check(Schema.isGreaterThanOrEqualTo(5), Schema.isGreaterThanOrEqualTo(1)),

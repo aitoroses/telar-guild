@@ -127,13 +127,6 @@ export function resolveSettings(
       area.overrides,
       d,
     ),
-    requireDesignReview: resolveKey(
-      "requireDesignReview",
-      repoOverrides,
-      projectOverrides,
-      area.overrides,
-      d,
-    ),
     spendCapUsd: resolveKey("spendCapUsd", repoOverrides, projectOverrides, area.overrides, d),
   });
 }

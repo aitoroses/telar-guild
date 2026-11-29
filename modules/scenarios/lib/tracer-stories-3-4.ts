@@ -3,10 +3,11 @@ import { storyScenario } from "./builder.ts";
 import {
   LATEST_TRIAGE_JUDGE,
   SMALL_DESIGN,
+  READY_SHAPE,
   bindChild,
   bindChildOn,
   cheapSeat,
-  driveShapedToClosing,
+  driveOutcomeToClosing,
   judgeAnswer,
 } from "./outcome-template.ts";
 import {
@@ -53,7 +54,12 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
     .bindSeat("$b_other", { binding: "case", role: "builder", case: "$o_other" })
-    .answer({ case: "$o_other", seat: "$b_other", payload: { ...SMALL_DESIGN } })
+    .answer(
+      { case: "$o_other", seat: "$b_other", payload: { ...SMALL_DESIGN } },
+      { bind: { $other_design: bindChildOn("$o_other", "reading", "architect") } },
+    )
+    .bindSeat("$other_arch", { binding: "case", role: "architect", case: "$other_design" })
+    .answer({ case: "$other_design", seat: "$other_arch", payload: READY_SHAPE })
     .answer({
       case: "$c1",
       seat: "$user",
@@ -89,6 +95,11 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer(
       { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
+      { bind: { $design: bindChild("reading", "architect") } },
+    )
+    .bindSeat("$architect", { binding: "case", role: "architect", case: "$design" })
+    .answer(
+      { case: "$design", seat: "$architect", payload: READY_SHAPE },
       {
         expect: {
           states: { $o1: "shaped" },
@@ -130,7 +141,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       { expect: { states: { $c1: "closing" }, phases: { $c1: "open" } } },
     );
 
-  const story3 = driveShapedToClosing(story3Pre, "beta", "head-s3")
+  const story3 = driveOutcomeToClosing(story3Pre, "beta", "head-s3", "shaped")
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Removed v1 shim" } },
       {
@@ -164,10 +175,9 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     })
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
-    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .answer({ case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } });
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
-  const story4 = driveShapedToClosing(story4Pre, "alpha", "head-s4")
+  const story4 = driveOutcomeToClosing(story4Pre, "alpha", "head-s4", "designing")
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(
       {

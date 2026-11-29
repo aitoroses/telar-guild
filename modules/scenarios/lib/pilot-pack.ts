@@ -1,7 +1,7 @@
 import path from "node:path";
 import { admitGuildConfigFile } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
-import { driveOutcome } from "./outcome-template.ts";
+import { READY_SHAPE, bindChild, driveOutcome } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
@@ -11,6 +11,12 @@ export const PILOT_CONFIG_PATH: string = path.resolve(
 );
 
 export function buildPilotScenarios(): readonly NamedScenarioFile[] {
+  const design = {
+    summary: "Load the installation from telar.json and run its plugin in QuickJS",
+    removes: "Remove installation loading from guild",
+    plan: [{ title: "Introduce the transport boundary and wire QuickJS", estLines: 240 }],
+    estimatedLines: 240,
+  };
   const pilot = storyScenario({
     id: scenarioId("guild/pilot-outcome-light-root-to-seen-by-check"),
     title: "Pilot: an outcome-light root case on telar runs from ordered to closed, seen by check",
@@ -25,15 +31,53 @@ export function buildPilotScenarios(): readonly NamedScenarioFile[] {
         scope: "telar",
         data: {
           project: "telar",
-          title: "Core tests use MemoryTrailStore, and the TestStore helper is gone",
-          doneWhen: "No TestStore in telar-core, just check green, test count unchanged",
-          subtraction: "Delete TestStore from the telar-core test helpers",
+          title: "Load installations in telar-js through telar.json and QuickJS",
+          doneWhen: "The score example runs without flags",
+          subtraction: "Remove installation loading from guild",
         },
       },
-      { states: { $o1: "ordered" } },
+      {
+        states: { $o1: "designing" },
+        trail: {
+          scope: "step",
+          contains: [{ kind: "step-taken", step: "start", from: "ordered", to: "designing" }],
+        },
+      },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "telar" })
-    .bindSeat("$builder", { binding: "scope", role: "builder", scope: "telar" });
+    .bindSeat("$builder", { binding: "scope", role: "builder", scope: "telar" })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: design },
+      {
+        bind: { $design: bindChild("reading", "architect") },
+        expect: { states: { $o1: "design-review" } },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      {
+        expect: {
+          result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
+          states: { $o1: "design-review" },
+        },
+      },
+    )
+    .bindSeat(
+      "$architect",
+      { binding: "case", role: "architect", case: "$design" },
+      {
+        views: {
+          $architect: {
+            visibleCases: ["$design", "$o1"],
+            caseData: { $o1: design },
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$design", seat: "$architect", payload: READY_SHAPE },
+      { expect: { states: { $design: "ready", $o1: "shaped" } } },
+    );
 
   return [
     {

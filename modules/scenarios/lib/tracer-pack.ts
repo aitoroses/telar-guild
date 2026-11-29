@@ -43,10 +43,7 @@ function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
     ],
     doneWhen: `${name} service passes checks and is observed live`,
     productionReady: true,
-    overrides: {
-      requireDesignReview: false,
-      ...(maxEx !== undefined ? { maxExchangesPerConversation: maxEx } : {}),
-    },
+    ...(maxEx !== undefined ? { overrides: { maxExchangesPerConversation: maxEx } } : {}),
   };
 }
 

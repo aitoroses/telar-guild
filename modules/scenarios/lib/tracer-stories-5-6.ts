@@ -2,10 +2,9 @@ import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
   LATEST_TRIAGE_JUDGE,
-  SMALL_DESIGN,
   bindChildOn,
   cheapSeat,
-  driveShapedToClosing,
+  driveOutcomeToClosing,
   judgeAnswer,
 } from "./outcome-template.ts";
 import { type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -131,10 +130,9 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Try close early" } },
       { expect: { states: { $c1: "closing" }, phases: { $c1: "open", $t1: "open", $o1: "open" } } },
     )
-    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .answer({ case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } });
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
-  const story5 = driveShapedToClosing(story5Pre, "beta", "head-s5")
+  const story5 = driveOutcomeToClosing(story5Pre, "beta", "head-s5", "designing")
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Finished 1" } },
       {

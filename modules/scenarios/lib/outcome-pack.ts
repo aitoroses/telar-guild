@@ -12,10 +12,7 @@ import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts
 import { scenarioId, storyId } from "./types.ts";
 
 export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
-  const cfg = outcomeConfig([
-    { id: "alpha", overrides: { requireDesignReview: true } },
-    { id: "beta", overrides: { requireDesignReview: false } },
-  ]);
+  const cfg = outcomeConfig([{ id: "alpha" }, { id: "beta" }]);
 
   const story13 = driveToBuilding({
     id: "guild/story-13-proof-before-result",
@@ -23,7 +20,6 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-13"],
     config: cfg,
     project: "beta",
-    designReview: false,
   })
     .bindSeat(
       "$ver_proof",
@@ -58,7 +54,6 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: "alpha",
     design: LARGE_DESIGN,
-    designReview: true,
     resultLines: 1400,
   }).build();
 
@@ -124,7 +119,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
-      { expect: { states: { $o1: "shaped" } } },
+      { expect: { states: { $o1: "design-review" } } },
     )
     .build();
 
@@ -141,7 +136,6 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-9"],
     config: cfg,
     project: "beta",
-    designReview: false,
   })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(

@@ -145,7 +145,12 @@ export interface OutcomeDesign {
   readonly estimatedLines: ChangedLines;
 }
 
-export const OutcomeDesignSchema: Schema.Decoder<OutcomeDesign> = Schema.Struct({
+export const OutcomeDesignSchema: Schema.Struct<{
+  readonly summary: Schema.Codec<string>;
+  readonly removes: Schema.Codec<string>;
+  readonly plan: typeof DesignPlanSchema;
+  readonly estimatedLines: typeof ChangedLines;
+}> = Schema.Struct({
   summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
   removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
   plan: DesignPlanSchema,

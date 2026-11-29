@@ -74,9 +74,9 @@ function startDesignSplit(
 
 export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
-    { id: "alpha", overrides: { requireDesignReview: true } },
-    { id: "beta", overrides: { requireDesignReview: false } },
-    { id: "tight", overrides: { requireDesignReview: false, maxReopenRounds: 1 } },
+    { id: "alpha", protocols: ["outcome", "outcome-light"] },
+    { id: "beta" },
+    { id: "tight", overrides: { maxReopenRounds: 1 } },
   ]);
 
   const splitPartsOpen = driveToBuilding({
@@ -86,7 +86,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-23"],
     config: cfg,
     project: "beta",
-    designReview: false,
   })
     .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
     .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
@@ -171,7 +170,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: "beta",
     design: LARGE_DESIGN,
-    designReview: false,
   })
     .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
     .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
@@ -361,8 +359,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
 
   const designReopen = storyScenario({
     id: scenarioId("guild/story-16-architect-design-reopen"),
-    title:
-      "Story 16: architect reopen in design-review returns outcome to designing for a second design",
+    title: "Story 16: architect reopen returns outcome-light to designing for a second design",
     stories: [storyId("story-16")],
     origin: { kind: "compiled-from-config", config: cfg },
   })
@@ -370,7 +367,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .open(
       "$o1",
       {
-        protocol: "outcome",
+        protocol: "outcome-light",
         scope: "alpha",
         data: {
           project: "alpha",
@@ -415,6 +412,10 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       { case: "$dr2", seat: "$arch_dr2", payload: READY_SHAPE },
       { expect: { states: { $dr2: "ready", $o1: "shaped" } } },
     )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { expect: { states: { $o1: "building" } } },
+    )
     .build();
 
   const sizeBoundary = (lines: number) =>
@@ -429,7 +430,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         plan: [{ title: "One change", estLines: lines }],
         estimatedLines: lines,
       },
-      designReview: false,
       resultLines: lines,
     }).build();
 

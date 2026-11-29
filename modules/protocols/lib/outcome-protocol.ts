@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import {
   ChangedLines,
-  DesignPlanSchema,
   EngineeringText,
   Head,
   LeadAnswerSchema,
@@ -11,7 +10,7 @@ import {
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { guildClassName } from "./classes.ts";
-import { compareBoolNeed, compareStringNeed } from "./compare.ts";
+import { compareStringNeed } from "./compare.ts";
 import {
   byFieldEngine,
   compileProtocolFieldTable,
@@ -116,8 +115,6 @@ const stp = (
 export interface OutcomeConfigProjection {
   readonly defaultMaxReopenRounds: PositiveInt;
   readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
-  readonly defaultRequireDesignReview: boolean;
-  readonly requireDesignReview: Readonly<Record<string, boolean>>;
   readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
   readonly defaultArea: string;
   readonly areaByProject: Readonly<Record<string, string>>;
@@ -129,10 +126,7 @@ export interface OutcomeConfigProjection {
   readonly allowsFull: Readonly<Record<string, boolean>>;
 }
 
-function buildFullOutcomeFieldTable(
-  proj: OutcomeConfigProjection,
-  design: boolean,
-): ProtocolFieldTable {
+function buildOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTable {
   return Object.freeze({
     project: { owner: "caller", schema: NE },
     title: { owner: "caller", schema: NE },
@@ -145,16 +139,6 @@ function buildFullOutcomeFieldTable(
       allowFromParentEffect: true,
     },
     area: byFieldEngine("project", NE, proj.areaByProject, proj.defaultArea),
-    ...(design
-      ? {
-          requireDesignReview: byFieldEngine(
-            "project",
-            Schema.Boolean,
-            proj.requireDesignReview,
-            proj.defaultRequireDesignReview,
-          ),
-        }
-      : {}),
     seenBy: byFieldEngine(
       "project",
       Schema.Literals(["check", "judgment", "none"]),
@@ -173,9 +157,10 @@ function buildFullOutcomeFieldTable(
       default: 1000,
       allowFromParentEffect: false,
     },
-    ...(design
-      ? { plan: optEngine(DesignPlanSchema), estimatedLines: optEngine(ChangedLines) }
-      : {}),
+    summary: optEngine(OutcomeDesignSchema.fields.summary),
+    removes: optEngine(OutcomeDesignSchema.fields.removes),
+    plan: optEngine(OutcomeDesignSchema.fields.plan),
+    estimatedLines: optEngine(OutcomeDesignSchema.fields.estimatedLines),
     repo: optEngine(NE),
     head: optEngine(Head),
     changedLines: optEngine(ChangedLines),
@@ -191,7 +176,6 @@ function buildFullOutcomeFieldTable(
 
 export interface CompiledOutcomeSchemas {
   readonly outcomeFields: CompiledProtocolFields;
-  readonly lightFields: CompiledProtocolFields;
   readonly schemas: Readonly<Record<string, TypeSchema>>;
 }
 
@@ -199,16 +183,14 @@ export function compileOutcomeSchemas(
   proj: OutcomeConfigProjection,
   options?: LowerSchemaOptions,
 ): CompiledOutcomeSchemas {
-  const outcomeFields = compileProtocolFieldTable(buildFullOutcomeFieldTable(proj, true), options);
-  const lightFields = compileProtocolFieldTable(buildFullOutcomeFieldTable(proj, false), options);
+  const outcomeFields = compileProtocolFieldTable(buildOutcomeFieldTable(proj), options);
   return {
     outcomeFields,
-    lightFields,
     schemas: {
       "outcome-open-data": outcomeFields.openData,
       "outcome-data": outcomeFields.data,
-      "outcome-light-open-data": lightFields.openData,
-      "outcome-light-data": lightFields.data,
+      "outcome-light-open-data": outcomeFields.openData,
+      "outcome-light-data": outcomeFields.data,
       "outcome-design": lowerEffectSchema(OutcomeDesignSchema, options),
       "outcome-build-result": lowerEffectSchema(OutcomeBuildResultSchema, options),
       "outcome-lead-answer": lowerEffectSchema(LeadAnswerSchema, options),
@@ -228,7 +210,6 @@ const openReading = (
 
 export interface FullOutcomeProtocolOptions {
   readonly name: string;
-  readonly design: boolean;
   readonly defaultMaxExchanges: PositiveInt;
   readonly projectMaxExchanges: Readonly<Record<string, PositiveInt>>;
   readonly projection: OutcomeConfigProjection;
@@ -276,7 +257,6 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
   ];
   const escRef = B.boundRef(B.boundName("escalations"));
   const reopensRef = B.boundRef(B.boundName("reopens"));
-  const goFrom = options.design ? "shaped" : "ordered";
   const escalateFrom = (from: string): StepDecl =>
     stp(
       `escalate-${from}`,
@@ -325,70 +305,68 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       ],
       B.boundRef(B.boundName("max-split-parts")),
     );
-  const designSteps: readonly StepDecl[] = options.design
-    ? [
-        stp("start", "ordered", "designing"),
-        stp(
-          "design",
-          "designing",
-          "design-sizing",
-          [B.answerNeed([builder], B.schemaName("outcome-design"))],
-          [setAns("plan"), setAns("estimatedLines"), setVal("round", B.causeArg("fact"))],
-        ),
-        ...sizingStates({
-          sizingState: s("design-sizing"),
-          judgingState: s("design-size-judging"),
-          fitsStep: "design-fits",
-          tooBigStep: "design-too-big",
-          oneStep: "design-one",
-          splitStep: "design-split",
-          linesField: "estimatedLines",
-          inputField: "plan",
-          question: DESIGN_SIZE_QUESTION,
-          onProceedState: s("design-gate"),
-          onSplitState: s("splitting"),
+  const steps: readonly [StepDecl, ...StepDecl[]] = [
+    stp("start", "ordered", "designing"),
+    stp(
+      "design",
+      "designing",
+      "design-sizing",
+      [B.answerNeed([builder], B.schemaName("outcome-design"))],
+      [
+        setAns("summary"),
+        setAns("removes"),
+        setAns("plan"),
+        setAns("estimatedLines"),
+        setVal("round", B.causeArg("fact")),
+      ],
+    ),
+    ...sizingStates({
+      sizingState: s("design-sizing"),
+      judgingState: s("design-size-judging"),
+      fitsStep: "design-fits",
+      tooBigStep: "design-too-big",
+      oneStep: "design-one",
+      splitStep: "design-split",
+      linesField: "estimatedLines",
+      inputField: "plan",
+      question: DESIGN_SIZE_QUESTION,
+      onProceedState: s("design-review"),
+      onProceedEffects: [openReading("architect", false)],
+      onSplitState: s("splitting"),
+    }),
+    stp("design-reviewed", "design-review", "shaped", [readingReady]),
+    stp(
+      "design-reopened",
+      "design-review",
+      "designing",
+      [
+        leadNeed("Reopen"),
+        B.childrenEndedInNeed({
+          protocol: readingProto,
+          state: s("reopen"),
+          where: roundWhere,
+          allowEmpty: false,
         }),
-        stp(
-          "review-design",
-          "design-gate",
-          "design-review",
-          [compareBoolNeed(B.fieldArg("requireDesignReview"), "eq", B.literalArg(true))],
-          [openReading("architect", false)],
-        ),
-        stp("skip-design-review", "design-gate", "shaped", [
-          compareBoolNeed(B.fieldArg("requireDesignReview"), "eq", B.literalArg(false)),
-        ]),
-        stp("design-reviewed", "design-review", "shaped", [readingReady]),
-        stp(
-          "design-reopened",
-          "design-review",
-          "designing",
-          [
-            leadNeed("Reopen"),
-            B.childrenEndedInNeed({
-              protocol: readingProto,
-              state: s("reopen"),
-              where: roundWhere,
-              allowEmpty: false,
-            }),
-          ],
-          [],
-          reopensRef,
-        ),
-        stp(
-          "design-loop-escalation",
-          "design-review",
-          "escalated",
-          [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("reopen"))],
-          [loopEscalateEffect],
-        ),
-        escalateFrom("design-review"),
-      ]
-    : [];
-  const steps: readonly StepDecl[] = [
-    ...designSteps,
-    stp("go", goFrom, "building", [leadNeed("Go"), B.authNeed(guildClassName("go"))], [openProof]),
-    escalateFrom(goFrom),
+      ],
+      [],
+      reopensRef,
+    ),
+    stp(
+      "design-loop-escalation",
+      "design-review",
+      "escalated",
+      [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("reopen"))],
+      [loopEscalateEffect],
+    ),
+    escalateFrom("design-review"),
+    stp(
+      "go",
+      "shaped",
+      "building",
+      [leadNeed("Go"), B.authNeed(guildClassName("go"))],
+      [openProof],
+    ),
+    escalateFrom("shaped"),
     stp(
       "result",
       "building",
@@ -554,19 +532,12 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     ),
     escalateFrom("waiting-parts"),
   ];
-  const [firstStep, ...restSteps] = steps;
-  if (firstStep === undefined) throw new Error("fullOutcomeProtocol has no steps");
   const extraStates = [
-    ...(options.design
-      ? [
-          "designing",
-          "design-sizing",
-          "design-size-judging",
-          "design-gate",
-          "design-review",
-          "shaped",
-        ]
-      : []),
+    "designing",
+    "design-sizing",
+    "design-size-judging",
+    "design-review",
+    "shaped",
     "building",
     "result-sizing",
     "size-judging",
@@ -599,7 +570,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       seenProto,
       selfProto,
       B.protocolName(RESULT_SIZE_QUESTION.id),
-      ...(options.design ? [B.protocolName(DESIGN_SIZE_QUESTION.id)] : []),
+      B.protocolName(DESIGN_SIZE_QUESTION.id),
     ],
     bounds: {
       escalations: {
@@ -618,6 +589,6 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       },
       "max-split-parts": { max: B.positiveInt(10), onLimit: lead },
     },
-    steps: [firstStep, ...restSteps],
+    steps,
   });
 }

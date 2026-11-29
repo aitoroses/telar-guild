@@ -16,6 +16,7 @@ import {
   PROOF_REF,
   SMALL_DESIGN,
   bindChild,
+  READY_SHAPE,
   buildResult,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -143,6 +144,8 @@ const strField = (obj: Readonly<Record<string, unknown>>, key: string): string =
   return typeof val === "string" ? val : "";
 };
 
+const isAllBinding = Schema.is(Schema.Struct({ kind: Schema.Literal("all") }));
+
 function assertStory44AckMeasures(trail: TrailDb): undefined {
   const facts = Story44FactsQuery.run(trail);
   const casesByProtocol = new Map<string, string[]>();
@@ -172,7 +175,9 @@ function assertStory44AckMeasures(trail: TrailDb): undefined {
         typeof Reflect.get(labels, "model") === "string"
           ? String(Reflect.get(labels, "model"))
           : "";
-      seatIdByKey.set(`${role}:${model}`, seatId);
+      if (role !== "architect" || isAllBinding(payload["binding"])) {
+        seatIdByKey.set(`${role}:${model}`, seatId);
+      }
     } else if (fact.kind === "message-recorded" && fact.case_id !== null) {
       recorded.push({
         id: fact.id,
@@ -488,7 +493,16 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
     .bindSeat("$arch", { binding: "all", role: "architect" })
     .answer(
       { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
-      { id: "outcome-design", expect: { states: { $o1: "shaped" } } },
+      {
+        id: "outcome-design",
+        bind: { $design: bindChild("reading", "architect") },
+        expect: { states: { $o1: "design-review" } },
+      },
+    )
+    .bindSeat("$design_arch", { binding: "case", role: "architect", case: "$design" })
+    .answer(
+      { case: "$design", seat: "$design_arch", payload: READY_SHAPE },
+      { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
@@ -959,7 +973,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const story44Config = outcomeConfig([{ id: "beta", overrides: { requireDesignReview: false } }]);
+  const story44Config = outcomeConfig([{ id: "beta" }]);
 
   return [
     { fileName: "51-story-43-read-prevents-miss.scenario.json", scenario: readPreventsMiss },

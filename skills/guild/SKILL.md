@@ -92,7 +92,7 @@ On the `proof` case, write the proof from the order, before the build exists. Do
 
 ### architect and reviewer
 
-For a design reading, the architect runs `seat show` and reads the design on the parent outcome in `design-review`. Check `changesShape` against the proposed boundary, state and contract changes. Answer `Reopen` with a finding if the declaration is wrong. For a result reading, read the named head blind. Answer `Ready` or `Reopen` with findings.
+Judge against the truth: [telar-proto#1](https://github.com/aitoroses/telar-proto/issues/1), [#29](https://github.com/aitoroses/telar-proto/issues/29), `docs/adr` in both repos, [guild#1](https://github.com/aitoroses/telar-guild/issues/1), and the order's own clauses. For a design reading, the architect runs `seat show` and reads the design on the parent outcome in `design-review`. Check `changesShape` against the proposed boundary, state and contract changes. Answer `Reopen` with a finding if the declaration is wrong. For a result reading, read the named head blind. Answer `Ready` or `Reopen` with findings.
 
 ### chief of staff
 

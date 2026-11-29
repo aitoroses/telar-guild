@@ -16,6 +16,7 @@ A User decision that lives anywhere else is written into an ADR before work reli
 
 - **A protocol, a message kind, a need or the data model:** read [GLOSSARY.md](GLOSSARY.md), [telar's glossary](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and [docs/adr/](docs/adr/).
 - **Anything a team writes or runs:** read [telar ADR 0042](https://github.com/aitoroses/telar/blob/main/docs/adr/0042-a-team-writes-telar-config-ts-and-telar-locks-and-homes-the-installation.md) and [0043](https://github.com/aitoroses/telar/blob/main/docs/adr/0043-the-cli-has-one-verb-per-act-and-takes-its-context-from-the-configuration.md). guild adds no command of its own.
+- **Working as a guild seat:** read [skills/guild/SKILL.md](skills/guild/SKILL.md).
 
 ## Rules
 

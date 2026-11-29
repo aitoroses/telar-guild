@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
@@ -742,6 +742,105 @@ it(
 
     const replay = invokeTelar(binTelar, ["scenario", "replay", s.subTrail]);
     expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
+  },
+);
+
+it(
+  "writes no kit and sends no brief for a chief-of-staff seat with no work",
+  { timeout: 120_000 },
+  () => {
+    const s = setUpSub("cos-idle");
+    mkdirSync(path.dirname(s.subTrail), { recursive: true });
+    const specFile = path.join(s.sub, "cos-idle.spec.json");
+    const openFile = path.join(s.sub, "open.json");
+    const THEN = "then" as const;
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        format: "telar.spec/1",
+        name: "cos-idle",
+        governedBy: "ops",
+        schemas: {
+          empty: { kind: "struct", fields: {} },
+          open: {
+            kind: "struct",
+            fields: {
+              project: { schema: { kind: "string", nonEmpty: true } },
+              title: { schema: { kind: "string", nonEmpty: true } },
+              doneWhen: { schema: { kind: "string", nonEmpty: true } },
+              subtraction: { schema: { kind: "string", nonEmpty: true } },
+            },
+          },
+        },
+        classes: {
+          ops: { authorizedRoles: ["chief-of-staff"], requires: [], admitsImpossible: false },
+        },
+        roles: { "chief-of-staff": { view: "all" } },
+        checks: { "world.ready": { input: "empty" } },
+        actions: {},
+        messages: {},
+        hooks: { send: "guild.send" },
+        root: "work",
+        protocols: {
+          work: {
+            states: ["open", "done"],
+            start: "open",
+            final: ["done"],
+            data: "open",
+            children: [],
+            steps: [
+              {
+                name: "finish",
+                from: "open",
+                to: "done",
+                needs: [{ kind: "check", check: "world.ready", args: {} }],
+                [THEN]: [],
+              },
+            ],
+          },
+        },
+        roster: { seating: {}, caps: {}, grants: {} },
+      }),
+    );
+    writeFileSync(
+      openFile,
+      JSON.stringify([
+        {
+          kind: "open",
+          protocol: "work",
+          scope: "telar",
+          data: { project: "telar", title: "Idle", doneWhen: "Done", subtraction: "None" },
+        },
+        { kind: "bind-seat", role: "chief-of-staff", binding: "all" },
+      ]),
+    );
+    const binTelar = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const opened = invokeTelar(binTelar, [
+      "apply",
+      "--trail",
+      s.subTrail,
+      "--spec",
+      specFile,
+      "--plugin",
+      "guild",
+      "--exec",
+      process.execPath,
+      "--arg",
+      path.join(REPO_ROOT, "scripts/guild-config-plugin.ts"),
+      "--arg",
+      "--config",
+      "--arg",
+      PILOT_CONFIG_PATH,
+      openFile,
+    ]);
+    expect(opened.exitCode, opened.stderr).toBe(0);
+
+    s.runSubHost("tick");
+
+    expect(
+      readdirSync(path.dirname(s.subTrail)).filter((f) => !f.startsWith("trail.sqlite")),
+    ).toEqual([]);
+    expect(s.readWorld().threads).toEqual([]);
   },
 );
 

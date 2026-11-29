@@ -1,0 +1,2 @@
+[default]
+extend-ignore-identifiers-re = ["^thr_[a-z0-9]+$"]

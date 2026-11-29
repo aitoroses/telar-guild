@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,6 +11,7 @@ import {
   ProjectId,
   RepoId,
   admitGuildConfig,
+  admitGuildConfigFile,
   decodeSendHookArgsWire,
   decodeSendVerdict,
   evaluateMeasure,
@@ -438,22 +438,11 @@ export async function handleStdioCallLineAsync(
 }
 
 function loadStartupConfig(argv: readonly string[]): AdmittedGuildConfig | undefined {
-  for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] !== "--config") continue;
-    const cfgPath = argv[i + 1];
-    if (cfgPath === undefined || cfgPath.length === 0) {
-      throw new Error("--config requires a path");
-    }
-    const raw: unknown = JSON.parse(readFileSync(cfgPath, "utf8"));
-    const admitted = admitGuildConfig(raw);
-    if (Result.isFailure(admitted)) {
-      throw new Error(
-        `Invalid --config ${cfgPath}: ${admitted.failure.map((e) => e.reason).join("; ")}`,
-      );
-    }
-    return admitted.success;
-  }
-  return undefined;
+  const at = argv.indexOf("--config");
+  if (at === -1) return undefined;
+  const cfgPath = argv[at + 1];
+  if (cfgPath === undefined || cfgPath.length === 0) throw new Error("--config requires a path");
+  return admitGuildConfigFile(cfgPath);
 }
 
 function runStdioServer(): void {

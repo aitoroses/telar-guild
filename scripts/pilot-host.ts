@@ -698,14 +698,9 @@ if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.me
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (err) {
-    if (err instanceof MissingCaseHeadError) {
-      process.stderr.write(`pilot-host: ${err.code}: ${err.message}\n`);
-      process.exitCode = 1;
-    } else if (err instanceof HostError) {
-      process.stderr.write(`pilot-host: ${err.message}\n`);
-      process.exitCode = 1;
-    } else {
-      throw err;
-    }
+    if (!(err instanceof HostError || err instanceof MissingCaseHeadError)) throw err;
+    const prefix = err instanceof MissingCaseHeadError ? `${err.code}: ` : "";
+    process.stderr.write(`pilot-host: ${prefix}${err.message}\n`);
+    process.exitCode = 1;
   }
 }

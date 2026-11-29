@@ -43,6 +43,7 @@ import {
   outcomeProtocol,
   type OutcomeConfigProjection,
 } from "./outcome-protocol.ts";
+import type { Policy } from "./policy.ts";
 import type { Question } from "./question.ts";
 import {
   READING_HEAD_FIELD,
@@ -285,28 +286,25 @@ export function guildInstallation(
       hooks: { send: B.namespacedId("guild.send") },
     },
     [
-      judgmentProtocol(CLARITY_QUESTION, CLARITY_POLICY, { refs }),
-      judgmentProtocol(DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
-      judgmentProtocol(RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
-      judgmentProtocol(SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
+      ...GUILD_JUDGMENT_SPECS.map(([q, policy]) => judgmentProtocol(q, policy, { refs })),
       ...(options?.judgments ?? []),
     ],
   );
   return compileSpec(spec);
 }
 
-const GUILD_QUESTIONS: readonly Question<string, unknown>[] = [
-  CLARITY_QUESTION,
-  DESIGN_SIZE_QUESTION,
-  RESULT_SIZE_QUESTION,
-  SEEN_QUESTION,
+const GUILD_JUDGMENT_SPECS: readonly (readonly [Question<string, unknown>, Policy])[] = [
+  [CLARITY_QUESTION, CLARITY_POLICY],
+  [DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
+  [RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
+  [SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER],
 ];
 
 export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
   ...(OUTCOME_HEAD_FIELD !== undefined ? { outcome: OUTCOME_HEAD_FIELD } : {}),
   ...(READING_HEAD_FIELD !== undefined ? { reading: READING_HEAD_FIELD } : {}),
   ...Object.fromEntries(
-    GUILD_QUESTIONS.filter((q) => q.input === M.Head).map((q) => [
+    GUILD_JUDGMENT_SPECS.filter(([q]) => q.input === M.Head).map(([q]) => [
       q.id,
       { field: JUDGMENT_INPUT_FIELD, required: true },
     ]),

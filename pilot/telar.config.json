@@ -1,0 +1,69 @@
+{
+  "format": "telar-guild.config/1",
+  "defaults": {
+    "maxReopenRounds": 2,
+    "allowNoRegressionOverride": false,
+    "requireDesignReview": false
+  },
+  "seating": {
+    "chief-of-staff": { "provider": "claude-code", "model": "claude-opus-5-5", "effort": "high" },
+    "lead": { "provider": "claude-code", "model": "claude-opus-5-5", "effort": "high" },
+    "builder": { "provider": "claude-code", "model": "claude-opus-5-5", "effort": "high" },
+    "verifier": { "provider": "claude-code", "model": "claude-sonnet-5-5", "effort": "high" },
+    "architect": { "provider": "claude-code", "model": "claude-opus-5-5", "effort": "high" },
+    "reviewer": { "provider": "codex", "model": "gpt-6.2-sol", "effort": "high" }
+  },
+  "accounts": [
+    {
+      "id": "claude-code-local",
+      "provider": "claude-code",
+      "secretRef": "bb:claude-code",
+      "cap": 0.5
+    },
+    { "id": "codex-local", "provider": "codex", "secretRef": "bb:codex", "cap": 0.5 }
+  ],
+  "areas": [{ "id": "telar", "folder": "areas/telar" }],
+  "projects": [
+    {
+      "id": "telar",
+      "area": "telar",
+      "kinds": [],
+      "repos": [
+        {
+          "id": "telar",
+          "remote": "https://github.com/aitoroses/telar.git",
+          "defaultBranch": "main",
+          "idealPath": "docs/ideal.md",
+          "recipes": {
+            "check": { "_tag": "Command", "command": "just check" },
+            "build": { "_tag": "Command", "command": "cargo build --workspace --locked" },
+            "lint": { "_tag": "Command", "command": "just lint" },
+            "typecheck": { "_tag": "Command", "command": "cargo check --workspace --locked" },
+            "test": { "_tag": "Command", "command": "just test" }
+          },
+          "ci": {
+            "_tag": "Checks",
+            "requiredChecks": [
+              "check (fmt-check)",
+              "check (source-check)",
+              "check (rules)",
+              "check (lint)",
+              "check (test-workspace)",
+              "check (test-core)",
+              "check (hygiene)"
+            ]
+          },
+          "productionCheck": {
+            "_tag": "LogQuery",
+            "source": "github-checks",
+            "query": "every check run on the merge commit of head on main succeeded"
+          },
+          "measures": []
+        }
+      ],
+      "doneWhen": "The outcome's change is merged to main and CI is green on its merge commit",
+      "protocols": ["outcome-light"],
+      "productionReady": true
+    }
+  ]
+}

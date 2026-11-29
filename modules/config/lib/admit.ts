@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -535,6 +536,15 @@ export function admitGuildConfig(
   const admitted = new AdmittedGuildConfig(resolvedData, admittedProjects, rawInput);
   admittedGuildConfigs.add(admitted);
   return Result.succeed(admitted);
+}
+
+export function admitGuildConfigFile(file: string): AdmittedGuildConfig {
+  const admitted = admitGuildConfig(JSON.parse(readFileSync(file, "utf8")));
+  if (Result.isFailure(admitted)) {
+    const reasons = admitted.failure.map((e) => `${e.path.join(".")}: ${e.reason}`);
+    throw new Error(`Invalid config ${file}: ${reasons.join("; ")}`);
+  }
+  return admitted.success;
 }
 
 export function getAdmittedProject(

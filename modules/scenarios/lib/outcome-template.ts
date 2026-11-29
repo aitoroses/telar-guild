@@ -419,6 +419,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     readonly builder?: keyof S & string;
     readonly prefix: string;
     readonly project: string;
+    readonly repo?: string;
     readonly head: string;
     readonly from?: "designing" | "shaped";
     readonly to: "building" | "released" | "closing" | "closed";
@@ -428,7 +429,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     readonly prune?: string;
   },
 ): StoryScenarioBuilder<C, S> {
-  const repo = `${o.project}-svc`;
+  const repo = o.repo ?? `${o.project}-svc`;
   const runScoped = <NC extends Record<string, string>, NS extends Record<string, string>>(
     fn: (withBuilder: ScopedOutcomeBuilder) => StoryScenarioBuilder<NC, NS>,
   ): StoryScenarioBuilder<C, S> =>

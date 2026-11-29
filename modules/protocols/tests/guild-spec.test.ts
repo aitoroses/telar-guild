@@ -14,7 +14,10 @@ import {
   BRIEF_ORIGIN_DENY_REASON,
   CONVERSATION_FIELD_TABLE,
   GUILD_CLASSES,
+  GUILD_PROTOCOL_HEAD_FIELDS,
   GUILD_ROLES,
+  MissingCaseHeadError,
+  caseHead,
   compileConversationFields,
   composeGuildSendPolicy,
   defineReservedClass,
@@ -445,5 +448,38 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(a.version.casesHash).not.toBe(b.version.casesHash);
     expect(a.version.casesHash).not.toBe(c.version.casesHash);
     expect(a.version.rosterHash).toBe(b.version.rosterHash);
+  });
+
+  it("derives head fields from protocol declarations and refuses missing judgment heads", () => {
+    expect(GUILD_PROTOCOL_HEAD_FIELDS).toEqual({
+      outcome: { field: "head", required: false },
+      reading: { field: "head", required: false },
+      "result-size": { field: "input", required: true },
+      seen: { field: "input", required: true },
+    });
+    expect(caseHead({ id: "c-5", protocol: "result-size", data: { input: "abc123" } })).toBe(
+      "abc123",
+    );
+    expect(caseHead({ id: "c-6", protocol: "seen", data: { input: "def456" } })).toBe("def456");
+    expect(caseHead({ id: "c-2", protocol: "reading", data: { head: "abc123" } })).toBe("abc123");
+    expect(caseHead({ id: "c-2", protocol: "reading", data: {} })).toBeUndefined();
+    expect(caseHead({ id: "c-1", protocol: "outcome", data: {} })).toBeUndefined();
+    expect(caseHead({ id: "c-3", protocol: "proof", data: {} })).toBeUndefined();
+    expect(caseHead({ id: "c-4", protocol: "design-size", data: { input: [] } })).toBeUndefined();
+
+    let caught: unknown;
+    try {
+      caseHead({ id: "c-5", protocol: "result-size", data: {} });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(MissingCaseHeadError);
+    if (caught instanceof MissingCaseHeadError) {
+      expect(caught.code).toBe("MISSING_CASE_HEAD");
+      expect(caught.field).toBe("input");
+    }
+    expect(() => caseHead({ id: "c-5", protocol: "result-size", data: { input: "" } })).toThrow(
+      MissingCaseHeadError,
+    );
   });
 });

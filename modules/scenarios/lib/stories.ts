@@ -36,13 +36,15 @@ export const StoryEntrySchema: Schema.Struct<{
   readonly group: typeof StoryGroupSchema;
   readonly title: typeof Schema.NonEmptyString;
   readonly milestone: typeof MilestoneSchema;
-  readonly requiresQueryProof: Schema.optionalKey<Schema.Literal<true>>;
+  readonly requiredQueryProofs: Schema.optionalKey<
+    Schema.NonEmptyArray<typeof Schema.NonEmptyString>
+  >;
 }> = Schema.Struct({
   id: StoryId,
   group: StoryGroupSchema,
   title: Schema.NonEmptyString,
   milestone: MilestoneSchema,
-  requiresQueryProof: Schema.optionalKey(Schema.Literal(true)),
+  requiredQueryProofs: Schema.optionalKey(Schema.NonEmptyArray(Schema.NonEmptyString)),
 });
 export type StoryEntry = typeof StoryEntrySchema.Type;
 
@@ -50,14 +52,14 @@ const MILESTONE_ORDER: Readonly<Record<Milestone, number>> = { A: 0, B: 1, C: 2,
 
 function groupStories(
   group: StoryGroup,
-  rows: readonly (readonly [number, Milestone, string, true?])[],
+  rows: readonly (readonly [number, Milestone, string, (readonly [string, ...string[]])?])[],
 ): readonly StoryEntry[] {
-  return rows.map(([num, milestone, title, requiresQueryProof]) => ({
+  return rows.map(([num, milestone, title, requiredQueryProofs]) => ({
     id: storyId(`story-${num}`),
     group,
     milestone,
     title,
-    ...(requiresQueryProof === true ? { requiresQueryProof: true as const } : {}),
+    ...(requiredQueryProofs !== undefined ? { requiredQueryProofs } : {}),
   }));
 }
 
@@ -103,7 +105,12 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [32, "B", "Closed questions with option descriptions as versioned templates"],
     [33, "B", "Seat ladder per question climbs from cheap to strong to person"],
     [34, "B", "Programmable ladder policies replace the default ladder"],
-    [35, "B", "Question accuracy measured against later corrections with alerts", true],
+    [
+      35,
+      "B",
+      "Question accuracy measured against later corrections with alerts",
+      ["judgment-accuracy"],
+    ],
     [36, "B", "Custom answer kinds authored in user land"],
     [37, "C", "Reactions start, classify, and route cases with dedupe and bound"],
     [38, "C", "Sources turn external events into typed facts at the boundary"],
@@ -114,7 +121,12 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [41, "B", "Agents draft, check with field-by-field fixes, and submit answers"],
     [42, "B", "Every Brief passes a clarity judgment before reaching the User"],
     [43, "B", "Each message kind declares its ack, deadline, and miss policy"],
-    [44, "B", "Time to read and time to ack measured per runtime, model, account", true],
+    [
+      44,
+      "B",
+      "Time to read and time to ack measured per runtime, model, account",
+      ["ack-measures"],
+    ],
   ]),
   ...groupStories("seating-accounts-and-projects", [
     [45, "C", "Seating maps roles to models and effort separate from rules"],
@@ -278,22 +290,36 @@ export function checkStoryCoverage(
 ): StoryCoverageResult {
   const storyById = new Map<StoryId, StoryEntry>(STORY_INVENTORY.map((item) => [item.id, item]));
   const coveredSet = new Set<StoryId>();
+  const passedProofsByStory = new Map<StoryId, Set<string>>();
   const nonPassingRuns: ScenarioId[] = [];
   for (const record of records) {
     if (record.status !== "passed") {
       nonPassingRuns.push(record.id);
       continue;
     }
-    const hasQueryProof = record.queryProofs !== undefined && record.queryProofs.length > 0;
+    const recordProofs = record.queryProofs ?? [];
     for (const id of record.stories) {
       const entry = storyById.get(id);
       if (entry === undefined) {
         throw new Error(`Unknown story id in scenario ${record.id}: ${id}`);
       }
-      if (entry.requiresQueryProof === true && !hasQueryProof) {
+      if (entry.requiredQueryProofs === undefined) {
+        coveredSet.add(id);
         continue;
       }
-      coveredSet.add(id);
+      let proofs = passedProofsByStory.get(id);
+      if (proofs === undefined) {
+        proofs = new Set<string>();
+        passedProofsByStory.set(id, proofs);
+      }
+      for (const name of recordProofs) proofs.add(name);
+    }
+  }
+  for (const entry of STORY_INVENTORY) {
+    if (entry.requiredQueryProofs === undefined) continue;
+    const proofs = passedProofsByStory.get(entry.id);
+    if (proofs !== undefined && entry.requiredQueryProofs.every((name) => proofs.has(name))) {
+      coveredSet.add(entry.id);
     }
   }
   const covered = STORY_INVENTORY.map((item) => item.id).filter((id) => coveredSet.has(id));

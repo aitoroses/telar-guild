@@ -180,15 +180,15 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     ).toThrow();
   });
 
-  it("marks Story 10 as Milestone C, Story 39 as Milestone B (Q2), and gates Stories 35 and 44 on passing queryProofs", () => {
+  it("marks Story 10 as Milestone C, Story 39 as Milestone B (Q2), and gates Stories 35 and 44 on their own named queryProofs", () => {
     const s10 = STORY_INVENTORY.find((s) => s.id === storyId("story-10"));
     const s35 = STORY_INVENTORY.find((s) => s.id === storyId("story-35"));
     const s39 = STORY_INVENTORY.find((s) => s.id === storyId("story-39"));
     const s44 = STORY_INVENTORY.find((s) => s.id === storyId("story-44"));
     expect(s10?.milestone).toBe("C");
     expect(s39?.milestone).toBe("B");
-    expect(s35?.requiresQueryProof).toBe(true);
-    expect(s44?.requiresQueryProof).toBe(true);
+    expect(s35?.requiredQueryProofs).toEqual(["judgment-accuracy"]);
+    expect(s44?.requiredQueryProofs).toEqual(["ack-measures"]);
 
     const withoutProof = checkStoryCoverage([
       {
@@ -206,6 +206,31 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     ]);
     expect(withoutProof.covered).not.toContain(storyId("story-35"));
     expect(withoutProof.covered).not.toContain(storyId("story-44"));
+
+    const substitutedProof = checkStoryCoverage(
+      [
+        {
+          status: "passed",
+          id: scenarioId("guild/story-35"),
+          partition: "core",
+          stories: [storyId("story-35")],
+          queryProofs: ["ack-measures"],
+        },
+        {
+          status: "passed",
+          id: scenarioId("guild/story-44"),
+          partition: "core",
+          stories: [storyId("story-44")],
+          queryProofs: ["unrelated-proof"],
+        },
+      ],
+      { upToMilestone: "B" },
+    );
+    expect(substitutedProof.ok).toBe(false);
+    expect(substitutedProof.covered).not.toContain(storyId("story-35"));
+    expect(substitutedProof.covered).not.toContain(storyId("story-44"));
+    expect(substitutedProof.missingForMilestone).toContain(storyId("story-35"));
+    expect(substitutedProof.missingForMilestone).toContain(storyId("story-44"));
 
     const withProof = checkStoryCoverage([
       {

@@ -229,10 +229,31 @@ describe("T9 acks parity and draft --message CLI flow", () => {
   it("excludes withheld seats and returns exact ackMeasures rows on Story 44 and withheld trails", () => {
     const items = GENERATED_SCENARIO_PACKS.find((p) => p.name === "acks")?.build() ?? [];
     const s44 = items.find((i) => i.scenario.id === "guild/story-44-ack-measures");
-    expect(s44).toBeDefined();
+    expect(s44?.queryProofs).toBeDefined();
     if (s44 !== undefined) {
-      const rows = runScenarioWithTrail(s44.scenario, (trail) => ackMeasures.run(trail), { bin });
-      expect(rows).toHaveLength(8);
+      const rows = runScenarioWithTrail(
+        s44.scenario,
+        (trail) => {
+          for (const proof of s44.queryProofs ?? []) proof.assert(trail);
+          return ackMeasures.run(trail);
+        },
+        { bin },
+      );
+      expect(rows).toHaveLength(10);
+      expect(rows.filter((r) => r.project === "beta" && r.repo === "beta-svc")).toHaveLength(2);
+    }
+
+    const rewind = items.find((i) => i.scenario.id === "guild/story-44-clock-rewind-first-read");
+    expect(rewind?.queryProofs).toBeDefined();
+    if (rewind?.queryProofs !== undefined) {
+      runScenarioWithTrail(
+        rewind.scenario,
+        (trail) => {
+          for (const proof of rewind.queryProofs ?? []) proof.assert(trail);
+          return undefined;
+        },
+        { bin },
+      );
     }
 
     const withheld = items.find((i) => i.scenario.id === "guild/story-43-withheld-read-refused");

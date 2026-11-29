@@ -55,30 +55,48 @@ WITH delivered AS (
   WHERE d.kind = 'message-delivered'
 ),
 first_delivery AS (
-  SELECT message,
-         seat_id,
-         MIN(case_id) AS case_id,
-         MIN(at_ms) AS first_at_ms
-  FROM delivered
-  GROUP BY message, seat_id
+  SELECT message, seat_id, case_id, at_ms AS first_at_ms
+  FROM (
+    SELECT message,
+           seat_id,
+           case_id,
+           at_ms,
+           ROW_NUMBER() OVER (PARTITION BY message, seat_id ORDER BY seq ASC) AS rn
+    FROM delivered
+  )
+  WHERE rn = 1
 ),
 first_read AS (
-  SELECT json_extract(r.payload, '$.message') AS message,
-         json_extract(r.payload, '$.seat_id') AS seat_id,
-         MIN(r.seq) AS seq,
-         MIN(r.at_ms) AS at_ms
-  FROM facts r
-  WHERE r.kind = 'message-read'
-  GROUP BY message, seat_id
+  SELECT message, seat_id, seq, at_ms
+  FROM (
+    SELECT json_extract(r.payload, '$.message') AS message,
+           json_extract(r.payload, '$.seat_id') AS seat_id,
+           r.seq,
+           r.at_ms,
+           ROW_NUMBER() OVER (
+             PARTITION BY json_extract(r.payload, '$.message'), json_extract(r.payload, '$.seat_id')
+             ORDER BY r.seq ASC
+           ) AS rn
+    FROM facts r
+    WHERE r.kind = 'message-read'
+  )
+  WHERE rn = 1
 ),
 first_ack AS (
-  SELECT json_extract(a.payload, '$.message') AS message,
-         json_extract(a.payload, '$.seat_id') AS seat_id,
-         MIN(a.seq) AS seq,
-         MIN(a.at_ms) AS at_ms
-  FROM facts a
-  WHERE a.kind = 'message-acked'
-  GROUP BY message, seat_id
+  SELECT message, seat_id, seq, at_ms
+  FROM (
+    SELECT json_extract(a.payload, '$.message') AS message,
+           json_extract(a.payload, '$.seat_id') AS seat_id,
+           a.seq,
+           a.at_ms,
+           ROW_NUMBER() OVER (
+             PARTITION BY json_extract(a.payload, '$.message'), json_extract(a.payload, '$.seat_id')
+             ORDER BY a.seq ASC
+           ) AS rn
+    FROM facts a
+    WHERE a.kind = 'message-acked'
+  )
+  WHERE rn = 1
 ),
 seats AS (
   SELECT json_extract(s.payload, '$.seat_id') AS seat_id,

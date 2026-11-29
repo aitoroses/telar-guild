@@ -144,7 +144,9 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       mkdirSync(path.join(scenariosDir, "core"), { recursive: true });
       writeFileSync(
         path.join(scenariosDir, "core", "01-qproof.scenario.json"),
-        JSON.stringify(passingStoryFixture("fixture/qproof", [storyId("story-35")])),
+        JSON.stringify(
+          passingStoryFixture("fixture/qproof", [storyId("story-35"), storyId("story-44")]),
+        ),
       );
 
       const countOpened = defineQuery({
@@ -160,6 +162,32 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         sql: "SELECT kind FROM facts LIMIT 1",
       });
 
+      const unrelatedRes = runScenarioSuite({
+        repoRoot: REPO_ROOT,
+        scenariosDir,
+        requireMilestone: "B",
+        queryProofs: new Map([
+          [
+            scenarioId("fixture/qproof"),
+            [
+              {
+                name: "unrelated-proof",
+                assert: () => undefined,
+              },
+            ],
+          ],
+        ]),
+      });
+      expect(unrelatedRes.ok).toBe(false);
+      expect(unrelatedRes.coverage.covered).not.toContain(storyId("story-35"));
+      expect(unrelatedRes.coverage.covered).not.toContain(storyId("story-44"));
+      expect(unrelatedRes.coverage.missingForMilestone).toContain(storyId("story-35"));
+      expect(unrelatedRes.coverage.missingForMilestone).toContain(storyId("story-44"));
+      expect(unrelatedRes.report.runs[0]).toMatchObject({
+        status: "passed",
+        queryProofs: ["unrelated-proof"],
+      });
+
       const passRes = runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir,
@@ -168,7 +196,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
             scenarioId("fixture/qproof"),
             [
               {
-                name: "opened-fact-count",
+                name: "judgment-accuracy",
                 assert: (trail) => {
                   const rows = countOpened.run(trail);
                   expect(rows[0]?.n).toBe(1);
@@ -180,9 +208,10 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       });
       expect(passRes.ok).toBe(true);
       expect(passRes.coverage.covered).toContain(storyId("story-35"));
+      expect(passRes.coverage.covered).not.toContain(storyId("story-44"));
       expect(passRes.report.runs[0]).toMatchObject({
         status: "passed",
-        queryProofs: ["opened-fact-count"],
+        queryProofs: ["judgment-accuracy"],
       });
 
       const failRes = runScenarioSuite({

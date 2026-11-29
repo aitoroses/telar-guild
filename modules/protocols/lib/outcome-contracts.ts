@@ -1,0 +1,226 @@
+import {
+  check,
+  contract,
+  engine,
+  fields,
+  t,
+  type AnyTypeDef,
+  type Brand,
+  type Check,
+  type Contract,
+  type FieldRef,
+  type FieldTable,
+  type StructContract,
+  type TypeDef,
+} from "telar/spec";
+import {
+  ENGINEERING_TEXT_MAX,
+  type DesignPlanItem,
+  type Finding,
+  type LeadAnswer,
+  type RecordedDecision,
+} from "../../messages/index.ts";
+
+import type { PositiveInt } from "./types.ts";
+
+const text = t.string({ nonEmpty: true });
+const agentText = (description: string) =>
+  t.string({ nonEmpty: true, audience: "agent", description });
+const engineering = (description?: string, maxLength = ENGINEERING_TEXT_MAX) =>
+  t.string({ nonEmpty: true, maxLength, audience: "agent", description });
+const head = t.string({
+  nonEmpty: true,
+  brand: "Head",
+  audience: "agent",
+  description: "Commit id of the outcome result",
+});
+const lines = t.int({
+  min: 0,
+  audience: "agent",
+  description: "Non-negative count of changed lines",
+});
+
+type DesignFields = {
+  readonly summary: TypeDef<string>;
+  readonly removes: TypeDef<string>;
+  readonly plan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>;
+  readonly estimatedLines: TypeDef<number>;
+  readonly changesShape: TypeDef<boolean>;
+};
+
+const design: DesignFields = {
+  summary: engineering("What the change builds and how it fits the codebase", 4000),
+  removes: engineering("What this design removes or simplifies"),
+  plan: t.ref<readonly [DesignPlanItem, ...DesignPlanItem[]]>("design-plan"),
+  estimatedLines: lines,
+  changesShape: t.boolean({
+    audience: "person",
+    description: "Whether the design adds or changes a boundary, state or contract",
+  }),
+};
+
+export const designAnswer: StructContract<"outcome-design", typeof design> = contract(
+  "outcome-design",
+  design,
+  { description: "Builder design for an outcome" },
+);
+type ResultFields = {
+  readonly repo: TypeDef<string>;
+  readonly head: TypeDef<Brand<string, "Head">>;
+  readonly changedLines: TypeDef<number>;
+  readonly removedLines: TypeDef<number>;
+};
+const result: ResultFields = {
+  repo: agentText("Repository id where the change was built"),
+  head,
+  changedLines: lines,
+  removedLines: lines,
+};
+export const resultAnswer: StructContract<"outcome-build-result", typeof result> = contract(
+  "outcome-build-result",
+  result,
+  { description: "Builder result pointing to one commit head" },
+);
+
+const leadVariants = {
+  Accept: {},
+  Reopen: {
+    findings: t.array(t.ref<Finding>("finding"), {
+      nonEmpty: true,
+      audience: "person",
+      description: "Blocking findings explaining why the outcome must reopen",
+    }),
+  },
+  LoopEscalation: {
+    question: engineering("Question for the conversation after hitting the reopen limit"),
+  },
+  Go: {},
+  Merge: {},
+  EndAtReleased: { reason: engineering("Why this outcome ends at released without a seen proof") },
+  Close: { prune: engineering("What was pruned or simplified while closing this outcome") },
+  CloseDespiteRegression: {
+    measure: agentText("Name of the regressed measure"),
+    reason: engineering("Why closing despite this regression is accepted"),
+  },
+  RetrySeen: {},
+  SplitPart: {
+    title: engineering("Short title for one split child outcome", 200),
+    doneWhen: engineering("Done criteria for this split child outcome"),
+  },
+  SplitDone: {},
+  AbandonParts: {
+    reason: engineering("Why the split parent is abandoned after parts ended without closing"),
+  },
+  LeadEscalation: {
+    title: agentText("Title for the escalation conversation"),
+    doneWhen: agentText("Condition that closes the escalation conversation"),
+    area: agentText("Area id owning the escalation conversation"),
+    question: agentText("Question the lead escalates to the chief of staff"),
+  },
+};
+export const leadAnswer: Contract<"outcome-lead-answer", AnyTypeDef, unknown, LeadAnswer["_tag"]> =
+  contract(
+    "outcome-lead-answer",
+    t.union(leadVariants, { description: "Lead decision on an outcome" }),
+  );
+
+type RegressionClass = "accept-regression" | "decide-as-user";
+
+export interface OutcomeConfigProjection {
+  readonly defaultMaxReopenRounds: PositiveInt;
+  readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
+  readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
+  readonly defaultArea: string;
+  readonly areaByProject: Readonly<Record<string, string>>;
+  readonly defaultRegressionClass: RegressionClass;
+  readonly regressionClassByProject: Readonly<Record<string, RegressionClass>>;
+}
+
+interface OutcomeFields extends FieldTable {
+  readonly project: FieldRef<"project", string>;
+  readonly title: FieldRef<"title", string>;
+  readonly doneWhen: FieldRef<"doneWhen", string>;
+  readonly subtraction: FieldRef<"subtraction", string>;
+  readonly governingDecisions: FieldRef<"governingDecisions", readonly RecordedDecision[]>;
+  readonly area: FieldRef<"area", string>;
+  readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
+  readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
+  readonly sizeLimit: FieldRef<"sizeLimit", number>;
+  readonly summary: FieldRef<"summary", string | undefined>;
+  readonly removes: FieldRef<"removes", string | undefined>;
+  readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
+  readonly estimatedLines: FieldRef<"estimatedLines", number | undefined>;
+  readonly changesShape: FieldRef<"changesShape", boolean | undefined>;
+  readonly repo: FieldRef<"repo", string | undefined>;
+  readonly head: FieldRef<"head", Brand<string, "Head"> | undefined>;
+  readonly changedLines: FieldRef<"changedLines", number | undefined>;
+  readonly round: FieldRef<"round", string | undefined>;
+  readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
+  readonly endAtReleasedReason: FieldRef<"endAtReleasedReason", string | undefined>;
+  readonly prune: FieldRef<"prune", string | undefined>;
+  readonly regressionMeasure: FieldRef<"regressionMeasure", string | undefined>;
+  readonly regressionReason: FieldRef<"regressionReason", string | undefined>;
+  readonly abandonedReason: FieldRef<"abandonedReason", string | undefined>;
+}
+
+export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
+  return fields({
+    project: text,
+    title: text,
+    doneWhen: text,
+    subtraction: engineering(),
+    governingDecisions: engine(t.array(t.ref<RecordedDecision>("recorded-decision")), {
+      default: [],
+      allowFromParentEffect: true,
+    }),
+    area: engine.byField(text, {
+      field: "project",
+      values: projection.areaByProject,
+      default: projection.defaultArea,
+    }),
+    seenBy: engine.byField(t.enum(["check", "judgment", "none"]), {
+      field: "project",
+      values: projection.seenBy,
+      default: "none",
+    }),
+    regressionClass: engine.byField(t.enum(["accept-regression", "decide-as-user"]), {
+      field: "project",
+      values: projection.regressionClassByProject,
+      default: projection.defaultRegressionClass,
+    }),
+    sizeLimit: engine(lines, { default: 1000 }),
+    summary: engine(t.optional(design.summary)),
+    removes: engine(t.optional(design.removes)),
+    plan: engine(t.optional(design.plan)),
+    estimatedLines: engine(t.optional(design.estimatedLines)),
+    changesShape: engine(t.optional(design.changesShape)),
+    repo: engine(t.optional(text)),
+    head: engine(t.optional(head)),
+    changedLines: engine(t.optional(lines)),
+    round: engine(t.optional(text)),
+    seenAttempt: engine(t.optional(text)),
+    endAtReleasedReason: engine(t.optional(engineering())),
+    prune: engine(t.optional(engineering())),
+    regressionMeasure: engine(t.optional(text)),
+    regressionReason: engine(t.optional(engineering())),
+    abandonedReason: engine(t.optional(engineering())),
+  });
+}
+
+type HeadCheck<Key extends string> = StructContract<
+  string,
+  { readonly [K in Key | "head"]: TypeDef<string> }
+>;
+const repoHead = contract("repo-head-check", { repo: text, head: text });
+const projectHead = contract("project-head-check", { project: text, head: text });
+export const ciGreen: Check<"ci.green", HeadCheck<"repo">> = check("ci.green", {
+  input: repoHead,
+});
+export const productionSeen: Check<"production.seen", HeadCheck<"project">> = check(
+  "production.seen",
+  { input: projectHead },
+);
+export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = check(
+  "health.no-regression",
+  { input: repoHead },
+);

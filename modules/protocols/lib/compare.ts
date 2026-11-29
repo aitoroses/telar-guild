@@ -1,3 +1,4 @@
+import { check, contract, t, type Check, type StructContract, type TypeDef } from "telar/spec";
 import * as B from "./builder.ts";
 import type { ArgValue, CheckDecl, CheckId, NeedDecl, TypeSchema } from "./types.ts";
 
@@ -39,8 +40,45 @@ export const COMPARE_CHECKS: Readonly<Record<string, CheckDecl>> = Object.freeze
 export const compareNumberNeed = (left: ArgValue, op: OrderCompareOp, right: ArgValue): NeedDecl =>
   B.checkNeed(COMPARE_NUMBER_CHECK, { left, op: B.literalArg(op), right });
 
-export const compareBoolNeed = (left: ArgValue, op: EqCompareOp, right: ArgValue): NeedDecl =>
-  B.checkNeed(COMPARE_BOOL_CHECK, { left, op: B.literalArg(op), right });
-
 export const compareStringNeed = (left: ArgValue, op: EqCompareOp, right: ArgValue): NeedDecl =>
   B.checkNeed(COMPARE_STRING_CHECK, { left, op: B.literalArg(op), right });
+
+type CompareCheck<Value, Op> = Check<
+  CheckId,
+  StructContract<
+    string,
+    {
+      readonly left: TypeDef<Value>;
+      readonly op: TypeDef<Op>;
+      readonly right: TypeDef<Value>;
+    }
+  >
+>;
+
+const number = t.int({ min: 0 });
+const boolean = t.boolean();
+const text = t.string({ nonEmpty: true });
+const numberArgs = contract("compare-number-args", {
+  left: number,
+  op: t.enum(ORDER_OPS),
+  right: number,
+});
+const boolArgs = contract("compare-bool-args", {
+  left: boolean,
+  op: t.enum(EQ_OPS),
+  right: boolean,
+});
+const stringArgs = contract("compare-string-args", { left: text, op: t.enum(EQ_OPS), right: text });
+
+export const compareNumber: CompareCheck<number, OrderCompareOp> = check(COMPARE_NUMBER_CHECK, {
+  input: numberArgs,
+  evaluator: COMPARE_EVALUATOR,
+});
+export const compareBool: CompareCheck<boolean, EqCompareOp> = check(COMPARE_BOOL_CHECK, {
+  input: boolArgs,
+  evaluator: COMPARE_EVALUATOR,
+});
+export const compareString: CompareCheck<string, EqCompareOp> = check(COMPARE_STRING_CHECK, {
+  input: stringArgs,
+  evaluator: COMPARE_EVALUATOR,
+});

@@ -63,7 +63,6 @@ import {
 import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
-import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
 import {
   CLARITY_POLICY,
   CLARITY_QUESTION,
@@ -81,15 +80,9 @@ import {
 } from "./judgment.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
 import { compileMissedAckFields, missedAckProtocol } from "./missed-ack.ts";
-import {
-  OUTCOME_HEAD_FIELD,
-  OUTCOME_WORLD_CHECKS,
-  OUTCOME_WORLD_SCHEMAS,
-  SEEN_QUESTION,
-  compileOutcomeSchemas,
-  outcomeProtocol,
-  type OutcomeConfigProjection,
-} from "./outcome-protocol.ts";
+import type { OutcomeConfigProjection } from "./outcome-contracts.ts";
+import { outcomeProtocol } from "./outcome-protocol.ts";
+import { compileOutcome, outcomeSeats } from "./outcome-spec.ts";
 import type { Policy } from "./policy.ts";
 import type { Question } from "./question.ts";
 import {
@@ -99,7 +92,7 @@ import {
   readingProtocol,
 } from "./reading.ts";
 import { GUILD_ROLES } from "./roles.ts";
-import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
+import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION, SEEN_QUESTION } from "./sizing.ts";
 import type {
   MessageDecl,
   PositiveInt,
@@ -133,6 +126,7 @@ const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
   ["ask-brief-payload", M.AskBriefPayloadSchema],
   ["brief-returned-payload", M.BriefReturnedPayloadSchema],
   ["missed-ack-answer", M.MissedAckAnswerSchema],
+  ["design-plan", M.DesignPlanSchema],
 ];
 
 const GUILD_MESSAGES = {
@@ -158,7 +152,6 @@ function compileGuildSchemas(
   const convFields = compileConversationFields({ refs });
   const missedAckFields = compileMissedAckFields({ refs });
   const reading = compileReadingSchemas({ refs });
-  const outcome = compileOutcomeSchemas(projection, { refs });
   const [first, ...rest] = Object.keys(projection.areaByProject);
   const talking = M.talkingAnswerSchema(
     first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
@@ -169,10 +162,7 @@ function compileGuildSchemas(
     "conversation-data": convFields.data,
     "missed-ack-open-data": missedAckFields.openData,
     "missed-ack-data": missedAckFields.data,
-    ...COMPARE_SCHEMAS,
-    ...OUTCOME_WORLD_SCHEMAS,
     ...reading.schemas,
-    ...outcome.schemas,
   };
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
     schemas[k] = lowerEffectSchema(s, { refs });
@@ -180,7 +170,7 @@ function compileGuildSchemas(
   for (const msg of Object.values(messages)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, convFields, missedAckFields, reading, outcome };
+  return { refs, schemas, convFields, missedAckFields, reading };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -284,17 +274,20 @@ export function guildInstallation(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
   const messages = options?.messages ? { ...GUILD_MESSAGES, ...options.messages } : GUILD_MESSAGES;
-  const { refs, schemas, convFields, missedAckFields, reading, outcome } = compileGuildSchemas(
+  const { refs, schemas, convFields, missedAckFields, reading } = compileGuildSchemas(
     projection,
     messages,
   );
-  const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
-    outcome: outcomeProtocol({
+  const outcome = compileOutcome(
+    outcomeProtocol({
       defaultMaxExchanges,
       projectMaxExchanges,
       projection,
-      compiledFields: outcome.outcomeFields,
+      seats: outcomeSeats,
     }),
+  );
+  const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
+    outcome: outcome.protocol,
   };
   const baseProtocols = {
     [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
@@ -314,8 +307,8 @@ export function guildInstallation(
     {
       name: B.specName("guild"),
       governedBy: guildClassName("decide-as-user"),
-      schemas,
-      checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
+      schemas: { ...schemas, ...outcome.schemas },
+      checks: outcome.checks,
       classes: GUILD_CLASSES,
       roles: mergeRoleSeatLabels(options?.seatLabels),
       messages,
@@ -348,7 +341,7 @@ const GUILD_JUDGMENT_SPECS: readonly (readonly [Question<string, unknown>, Polic
 ];
 
 export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
-  ...(OUTCOME_HEAD_FIELD !== undefined ? { outcome: OUTCOME_HEAD_FIELD } : {}),
+  outcome: { field: "head", required: false },
   ...(READING_HEAD_FIELD !== undefined ? { reading: READING_HEAD_FIELD } : {}),
   ...Object.fromEntries(
     GUILD_JUDGMENT_SPECS.filter(([q]) => q.input === M.Head).map(([q]) => [

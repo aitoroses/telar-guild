@@ -277,20 +277,6 @@ export const DEFAULT_JUDGMENT_LADDER: Policy = ladder(
   { role: "user", label: rungLabel("user") },
 );
 
-export function judgmentOpenDataMap<O extends string, I>(
-  q: Question<O, I>,
-  input: T.ArgValue,
-  subject?: T.ArgValue,
-): Rec<T.ArgValue> {
-  return {
-    question: B.literalArg(q.id),
-    questionVersion: B.literalArg(q.version),
-    outcomes: B.literalArg(q.options.map((o) => o.id)),
-    input,
-    ...(subject !== undefined ? { subject } : {}),
-  };
-}
-
 export function judgmentOpenData<O extends string, I>(
   q: Question<O, I>,
   input: NoInfer<I>,

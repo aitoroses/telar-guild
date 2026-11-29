@@ -14,4 +14,4 @@ pre-commit:
       run: taplo check {staged_files}
     - name: typos
       exclude: "pnpm-lock.yaml"
-      run: typos {staged_files}
+      run: typos --force-exclude {staged_files}

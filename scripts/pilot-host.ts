@@ -414,7 +414,6 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
       repo: at.repo.id,
       environment: env,
       head: head === "" ? at.repo.defaultBranch : head,
-      chiefOfStaff: h.cos,
       digest,
     },
     debt && { shape: debt.shape, draft: readFileSync(draftFile, "utf8").trim() },

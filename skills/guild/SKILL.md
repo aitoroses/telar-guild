@@ -9,7 +9,7 @@ You are one seat in a guild installation. telar decides every step. You pay the 
 
 ## The brief
 
-Your brief holds what is fixed for your seat's life: your seat, role and case, the case's title, done-when and what it prunes, your repo, your environment, the head you work from, your `seat` command and the chief-of-staff thread. A proof or reading seat owes exactly one answer, so its brief also holds that debt: the shape and a draft that lists every field. Use your role's instructions to pay it with `seat answer`. A lead or builder brief holds no debts. Those debts come from `seat show`, every time.
+Your brief holds what is fixed for your seat's life: your seat, role and case, the case's title, done-when and what it prunes, your repo, your environment, the head you work from and your `seat` command. A proof or reading seat owes exactly one answer, so its brief also holds that debt: the shape and a draft that lists every field. Use your role's instructions to pay it with `seat answer`. A lead or builder brief holds no debts. Those debts come from `seat show`, every time.
 
 ## The loop
 
@@ -107,10 +107,10 @@ The lead's `LeadEscalation` answer opens a conversation for the chief of staff. 
 - Running `telar` yourself, passing another seat id, or opening the trail file in any other way.
 - Loading operator's `role-*` skills. They answer in files and messages, and a guild seat answers only in the trail.
 - `gh pr merge`, or pushing to `main`.
-- `bb thread spawn`, or `bb thread tell` to any thread other than the chief of staff named in your brief.
+- `bb thread spawn`, or `bb thread tell` to any thread.
 - As a reader: reading other readings, the builder's thread, or the lead's thread before your own answer is in.
 - As the builder: answering `result` before the pull request exists at the head it names.
-- Any act in the classes `money`, `credentials`, `people` or `irreversible`. Ask the chief of staff instead.
+- Any act in the classes `money`, `credentials`, `people` or `irreversible`.
 
 You may use local read-only subagents inside your own environment, for example to search or review code. They never run `seat`, `telar`, `gh` or `bb`, and never push.
 

@@ -38,7 +38,6 @@ export interface SeatBrief {
   readonly environment: string;
   readonly head: string;
   readonly command: string;
-  readonly chiefOfStaff: string;
   readonly digest: string;
 }
 const briefFields = {
@@ -53,7 +52,6 @@ const briefFields = {
   environment: NE,
   head: NE,
   command: NE,
-  chiefOfStaff: NE,
   digest: NE,
 };
 const SeatBriefSchema: Schema.Decoder<SeatBrief> = Schema.Struct(briefFields);
@@ -69,7 +67,6 @@ You are seat {{seat}}, the {{role}}, on case {{case}}.
 - Environment: {{environment}}
 - Work from: {{head}}
 - Your command: {{command}}
-- Chief of staff thread: {{chiefOfStaff}}
 `;
 const SEAT_BRIEF_TEMPLATE = parseLogicLessTemplate(
   `${BRIEF_HEAD}

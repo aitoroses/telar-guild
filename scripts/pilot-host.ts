@@ -80,11 +80,6 @@ const SeatView = Schema.Struct({
 type SeatView = typeof SeatView.Type;
 const Thread = Schema.Struct({ id: NE, title: Schema.NullOr(Schema.String), status: NE });
 type Thread = typeof Thread.Type;
-const History = Schema.Array(
-  Schema.Struct({
-    input: Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
-  }),
-);
 const CheckRuns = Schema.Struct({
   check_runs: Schema.Array(Schema.Struct({ status: NE, conclusion: Schema.NullOr(Schema.String) })),
 });
@@ -291,18 +286,20 @@ const listThreads = (h: Host): readonly Thread[] =>
 const threadOf = (h: Host, threads: readonly Thread[], seat: string): Thread | undefined =>
   threads.find((t) => t.title?.startsWith(`guild ${h.run} ${seat} ·`) === true);
 
-function tellOnce(thread: string, digest: string, text: string): void {
-  const history = decodeJson(
-    History,
-    must("bb", ["thread", "history", thread, "--limit", "50", "--json"]),
-  );
-  const marker = `guild ${digest}`;
-  if (history.some((e) => e.input.some((i) => i.text?.includes(marker) === true))) return;
+function markTold(h: Host, thread: string, digest: string): void {
+  const dir = path.join(h.state, h.run, "told", thread);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, digest), "");
+}
+
+function tellOnce(h: Host, thread: string, digest: string, text: string): void {
+  if (existsSync(path.join(h.state, h.run, "told", thread, digest))) return;
   must(
     "bb",
     ["thread", "tell", thread, "--mode", "queue", "--message-file", "-"],
-    `${marker}: ${text}`,
+    `guild ${digest}: ${text}`,
   );
+  markTold(h, thread, digest);
 }
 
 const kitDir = (h: Host, seat: string): string => path.join(h.state, h.run, "seats", seat);
@@ -421,7 +418,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     debt && { shape: debt.shape, draft: readFileSync(draftFile, "utf8").trim() },
   );
   if (isCos) {
-    tellOnce(h.cos, digest, readFileSync(written.brief, "utf8"));
+    tellOnce(h, h.cos, digest, readFileSync(written.brief, "utf8"));
     return;
   }
   const seating: Host["readingSeating"] | undefined =
@@ -429,7 +426,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
       ? h.readingSeating
       : Object.entries(h.config.data.seating).find(([role]) => role === seat.role)?.[1];
   if (seating === undefined) throw new HostError(`config seats no ${seat.role}`);
-  must("bb", [
+  const out = must("bb", [
     "thread",
     "spawn",
     "--json",
@@ -455,6 +452,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     "--prompt-file",
     written.brief,
   ]);
+  markTold(h, decodeJson(Schema.Struct({ id: NE }), out).id, digest);
 }
 
 function bindSeats(h: Host, debts: readonly Debt[]) {
@@ -505,7 +503,7 @@ function tick(h: Host): void {
   const { user, nonUser } = bindSeats(h, view.unseatedDebts);
   const tellCos = (tag: string, list: readonly Debt[], head: string) =>
     list.length > 0 &&
-    tellOnce(h.cos, digestOf({ [tag]: list }), `${head}\n${list.map(describeDebt).join("\n")}`);
+    tellOnce(h, h.cos, digestOf({ [tag]: list }), `${head}\n${list.map(describeDebt).join("\n")}`);
   tellCos("user", user, "the User owes these answers. Bring each to the User.");
   if (nonUser)
     tellCos(
@@ -536,6 +534,7 @@ function tick(h: Host): void {
       ...work.unread.map((m) => `- unread ${m.kind} ${m.message} on case ${m.case}`),
     ];
     tellOnce(
+      h,
       thread,
       digest,
       `you have work.\n${lines.join("\n")}\nFull view: ${viewFile}. Run \`${path.join(kitDir(h, seat.seat), "seat")} show\` to read it and mark messages read.`,
@@ -583,6 +582,7 @@ function mergeOnce(
   const thread = lead && threadOf(h, threads, lead.seat);
   if (thread === undefined) return;
   tellOnce(
+    h,
     thread.id,
     digestOf({ merge: pr.number, head, pr: pr.head.sha, why: refused.stderr }),
     `the host did not merge PR #${pr.number} at ${head}: ${refused.stderr.trim()}. The seen check will not hold. Escalate.`,

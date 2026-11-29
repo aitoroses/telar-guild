@@ -52,7 +52,7 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
     expect(m.PROSE_VALIDATOR_ID).toBe("telar.std/prose/1");
   });
 
-  it("validates Brief phone-sized scalar limits, non-empty options, closed keys, and PersonText", () => {
+  it("validates Brief phone-sized scalar limits, non-empty options, closed keys, and capped text", () => {
     expect(Result.isSuccess(m.decodeStdBrief(VALID_BRIEF))).toBe(true);
     expect(Result.isSuccess(m.decodeStdBrief({ ...VALID_BRIEF, headline: "🙂".repeat(41) }))).toBe(
       true,
@@ -73,7 +73,7 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
       { ...VALID_BRIEF, extra: true },
     ];
     for (const bad of badBriefs) expect(Result.isFailure(m.decodeStdBrief(bad))).toBe(true);
-    const decodeProse = Schema.decodeUnknownResult(m.personText(80, "Short note"));
+    const decodeProse = Schema.decodeUnknownResult(m.engineeringText(80, "Short note"));
     for (const ok of ["Clean prose", "🙂".repeat(41), "🙂".repeat(80)]) {
       expect(Result.isSuccess(decodeProse(ok))).toBe(true);
     }
@@ -233,11 +233,18 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     ).toBe(true);
     for (const bad of [
       { _tag: "Handled", note: "" },
-      { _tag: "Handled", note: "x".repeat(601) },
+      { _tag: "Handled", note: "x".repeat(2001) },
       { _tag: "Handled", note: "ok", extra: 1 },
     ]) {
       expect(Result.isFailure(decodeHandled(bad, { onExcessProperty: "error" }))).toBe(true);
     }
+  });
+
+  it("caps a finding's detail at 4,000 scalars", () => {
+    const decodeFinding = Schema.decodeUnknownResult(m.FindingSchema);
+    const finding = { title: "Replay", evidence: [] };
+    expect(Result.isSuccess(decodeFinding({ ...finding, detail: "🙂".repeat(4000) }))).toBe(true);
+    expect(Result.isFailure(decodeFinding({ ...finding, detail: "🙂".repeat(4001) }))).toBe(true);
   });
 
   it("rejects empty templates, undeclared fields, logic tags, unclosed braces, and invalid names", () => {

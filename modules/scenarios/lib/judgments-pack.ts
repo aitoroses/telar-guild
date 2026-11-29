@@ -225,15 +225,16 @@ function story32AnswerFacts(): ScenarioV1 {
       {
         case: "$j",
         seat: "$cheap",
-        payload: { ...answer("ready", 0.6, 0.001), rationale: "Waiting on pr:42 first" },
+        payload: { ...answer("ready", 0.6, 0.001), rationale: "x".repeat(2001) },
       },
       {
         expect: {
           result: {
             ok: false,
             code: "INVALID_ANSWER_SHAPE",
-            fields: [{ path: "/rationale", code: "validator:telar.std/prose/1" }],
+            fields: [{ path: "/rationale", code: "too-long" }],
           },
+          states: { $j: "asking-0" },
         },
       },
     )

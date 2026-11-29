@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PersonText } from "../../messages/index.ts";
+import { EngineeringText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { judgmentOverride } from "./override.ts";
@@ -239,7 +239,7 @@ export function judgmentProtocol<O extends string, I, R extends string>(
     question: q.id,
     questionVersion: q.version,
     input: q.input,
-    rationale: options?.rationale ?? PersonText,
+    rationale: options?.rationale ?? EngineeringText,
     kind: {
       answer: judgmentAnswerSchema(q, options),
       outcomes: [q.options[0].id, ...q.options.slice(1).map((o) => o.id)],

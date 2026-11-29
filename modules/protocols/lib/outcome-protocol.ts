@@ -2,11 +2,11 @@ import * as Schema from "effect/Schema";
 import {
   ChangedLines,
   DesignPlanSchema,
+  EngineeringText,
   Head,
   LeadAnswerSchema,
   OutcomeBuildResultSchema,
   OutcomeDesignSchema,
-  PersonText,
   RecordedDecisionSchema,
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
@@ -137,7 +137,7 @@ function buildFullOutcomeFieldTable(
     project: { owner: "caller", schema: NE },
     title: { owner: "caller", schema: NE },
     doneWhen: { owner: "caller", schema: NE },
-    subtraction: { owner: "caller", schema: PersonText },
+    subtraction: { owner: "caller", schema: EngineeringText },
     governingDecisions: {
       owner: "engine",
       schema: Schema.Array(RecordedDecisionSchema),
@@ -181,11 +181,11 @@ function buildFullOutcomeFieldTable(
     changedLines: optEngine(ChangedLines),
     round: optEngine(NE),
     seenAttempt: optEngine(NE),
-    endAtReleasedReason: optEngine(PersonText),
-    prune: optEngine(PersonText),
+    endAtReleasedReason: optEngine(EngineeringText),
+    prune: optEngine(EngineeringText),
     regressionMeasure: optEngine(NE),
-    regressionReason: optEngine(PersonText),
-    abandonedReason: optEngine(PersonText),
+    regressionReason: optEngine(EngineeringText),
+    abandonedReason: optEngine(EngineeringText),
   });
 }
 

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PersonText, RecordedDecisionSchema } from "../../messages/index.ts";
+import { EngineeringText, RecordedDecisionSchema } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { compareBoolNeed } from "./compare.ts";
 import {
@@ -40,7 +40,7 @@ export function compileTriageFields(
       project: { owner: "caller", schema: NE },
       title: { owner: "caller", schema: NE },
       doneWhen: { owner: "caller", schema: NE },
-      subtraction: { owner: "caller", schema: PersonText },
+      subtraction: { owner: "caller", schema: EngineeringText },
       governingDecisions: {
         owner: "engine",
         schema: Schema.Array(RecordedDecisionSchema),

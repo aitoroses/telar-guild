@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
-import { PersonText, StdTypedRefSchema, type StdTypedRef } from "../../messages/index.ts";
+import {
+  EngineeringText,
+  PersonText,
+  StdTypedRefSchema,
+  type StdTypedRef,
+} from "../../messages/index.ts";
 import { canonicalJcs, maxScalarLength } from "../../primitives/index.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { IdentifierString, Sha256Hex, type EffectDecl, type SchemaName } from "./types.ts";
@@ -107,7 +112,7 @@ export function judgmentAnswerSchema<O extends string, I>(
   const ref = options?.typedRef ?? StdTypedRefSchema;
   const ann = options?.annotated !== false;
   const optionBase = Schema.Literals(q.options.map((o) => o.id));
-  const rationaleBase = options?.rationale ?? PersonText;
+  const rationaleBase = options?.rationale ?? EngineeringText;
   const common = {
     option: ann
       ? optionBase.pipe(

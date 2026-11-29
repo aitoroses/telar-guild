@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { HOUR_MS, defaultMissPolicy, durationMs } from "./ack.ts";
-import { BriefSchema, PersonText, personText, type StdBrief } from "./brief.ts";
+import { BriefSchema, ENGINEERING_TEXT_MAX, engineeringText, type StdBrief } from "./brief.ts";
 import { defineMessageKind, type MessageKindDef } from "./template.ts";
 
 const NE = Schema.NonEmptyString;
@@ -208,7 +208,7 @@ export type TalkingAnswer =
       readonly project: string;
       readonly title: string;
       readonly doneWhen: string;
-      readonly subtraction: PersonText;
+      readonly subtraction: string;
     }
   | {
       readonly _tag: "AskNonReserved";
@@ -290,7 +290,7 @@ export const talkingAnswerSchema = (
       project,
       title: agentText("Short outcome title"),
       doneWhen: agentText("Observable condition that closes the outcome"),
-      subtraction: personText(280, "What this outcome removes or simplifies"),
+      subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
     }),
     tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
     tag("AskSpend", { brief: BriefSchema, operation: ApproveSpendOpSchema }),
@@ -392,12 +392,13 @@ export const AskBriefMessageKind: MessageKindDef<AskBriefPayload> = defineMessag
 });
 
 export interface BriefReturnedPayload {
-  readonly missing: PersonText;
+  readonly missing: string;
 }
 
 export const BriefReturnedPayloadSchema: Schema.Decoder<BriefReturnedPayload> = Schema.Struct({
-  missing: PersonText.pipe(
-    Schema.annotate({ description: "What is missing from the Brief before it can reach the User" }),
+  missing: engineeringText(
+    ENGINEERING_TEXT_MAX,
+    "What is missing from the Brief before it can reach the User",
   ),
 });
 
@@ -415,9 +416,9 @@ export const BriefReturnedMessageKind: MessageKindDef<BriefReturnedPayload> = de
 
 export type MissedAckAnswer = {
   readonly _tag: "Handled";
-  readonly note: PersonText;
+  readonly note: string;
 };
 
 export const MissedAckAnswerSchema: Schema.Decoder<MissedAckAnswer> = tag("Handled", {
-  note: personText(600, "How the missed acknowledgement was handled"),
+  note: engineeringText(ENGINEERING_TEXT_MAX, "How the missed acknowledgement was handled"),
 });

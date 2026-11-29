@@ -109,7 +109,6 @@ function makeLeadKit(seatDir: string, trail: string, seat: string, caseId: strin
     repo: "telar",
     environment: "/work/telar",
     head: "main",
-    chiefOfStaff: "thr_cos",
     digest: "d0",
   });
 }
@@ -391,7 +390,6 @@ describe("seat kit", () => {
       repo: "telar",
       environment: "/w/read",
       head: "abc123",
-      chiefOfStaff: "thr_cos",
       digest: "d0",
     });
     expect(Object.hasOwn(readJsonRecord(path.join(reviewerDir, "seat.json")), "telar")).toBe(false);
@@ -400,7 +398,9 @@ describe("seat kit", () => {
     expect(brief.split("\n")[0]).toBe(`Load the guild skill at ${GUILD_SKILL} and follow it.`);
     expect(brief).toContain("- Work from: abc123");
     expect(brief).toContain(`Run \`${written.command} show\` now and after every nudge.`);
-    expect(brief).not.toMatch(/\{\{|role-/);
+    expect(brief).not.toMatch(/\{\{|role-|Chief of staff thread/);
+    const skill = readFileSync(GUILD_SKILL, "utf8");
+    expect(skill).not.toMatch(/other than the chief of staff|Ask the chief of staff instead/);
   });
 
   it(

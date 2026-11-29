@@ -8,7 +8,7 @@ import { withTrail, type SyncTrailResult, type TrailDb } from "../../queries/ind
 import { invokeTelar, resolvePinnedTelarBin, type PinnedTelarBin } from "./telar-bin.ts";
 import type { ScenarioV1 } from "./types.ts";
 
-export function guildPluginArgs(configPath?: string): readonly string[] {
+function guildPluginArgs(configPath?: string): readonly string[] {
   return [
     "--plugin",
     "guild",
@@ -107,6 +107,48 @@ export function resolveScenarioGuildConfig(
   return admitted.success;
 }
 
+export interface TelarRunArgsOptions {
+  readonly baseDir?: string;
+  readonly forcePlugin?: boolean;
+  readonly configFileName?: string;
+}
+
+export interface TelarRunArgs {
+  readonly runArgs: readonly string[];
+  readonly pluginArgs: readonly string[];
+  readonly configPath?: string;
+}
+
+export function telarRunArgs(
+  scenario: unknown,
+  workDir: string,
+  options?: TelarRunArgsOptions,
+): TelarRunArgs {
+  const isObj = Predicate.isObject(scenario) && !Array.isArray(scenario);
+  const spec: unknown = isObj ? Reflect.get(scenario, "spec") : undefined;
+  const rawConfig: unknown = isObj ? Reflect.get(scenario, "config") : undefined;
+  const rawId: unknown = isObj ? Reflect.get(scenario, "id") : undefined;
+  const id = typeof rawId === "string" && rawId.length > 0 ? rawId : "<unknown>";
+  const declaresSendHook = specDeclaresGuildSendHook(spec, options?.baseDir);
+  if (!declaresSendHook && options?.forcePlugin !== true) {
+    return { runArgs: [], pluginArgs: [] };
+  }
+  const admitted = declaresSendHook
+    ? resolveScenarioGuildConfig(id, rawConfig, options?.baseDir)
+    : undefined;
+  let configPath: string | undefined;
+  if (admitted !== undefined) {
+    configPath = path.join(workDir, options?.configFileName ?? "config.json");
+    writeFileSync(configPath, `${JSON.stringify(admitted.raw)}\n`);
+  }
+  const pluginArgs = guildPluginArgs(configPath);
+  return {
+    runArgs: [...pluginArgs, "--"],
+    pluginArgs,
+    ...(configPath !== undefined ? { configPath } : {}),
+  };
+}
+
 export type ScenarioTrailErrorCode = "CHECK_FAILED" | "RUN_FAILED" | "REPLAY_FAILED";
 
 export class ScenarioTrailError extends Error {
@@ -146,20 +188,7 @@ export function runScenarioWithTrail<A>(
   const scenarioPath = path.join(workDir, "scenario.json");
   const trailPath = path.join(workDir, "trail.sqlite");
   try {
-    let pluginArgs = options?.pluginArgs;
-    if (pluginArgs === undefined) {
-      if (specDeclaresGuildSendHook(scenario.spec)) {
-        const admitted = resolveScenarioGuildConfig(scenario.id, scenario.config);
-        let cfgPath: string | undefined;
-        if (admitted !== undefined) {
-          cfgPath = path.join(workDir, "config.json");
-          writeFileSync(cfgPath, `${JSON.stringify(admitted.raw)}\n`);
-        }
-        pluginArgs = [...guildPluginArgs(cfgPath), "--"];
-      } else {
-        pluginArgs = [];
-      }
-    }
+    const pluginArgs = options?.pluginArgs ?? telarRunArgs(scenario, workDir).runArgs;
     writeFileSync(scenarioPath, `${JSON.stringify(scenario)}\n`);
     const checked = exec(bin, ["check", "scenario", scenarioPath], { cwd: repoRoot });
     if (checked.exitCode !== 0) {

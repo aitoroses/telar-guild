@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import * as Predicate from "effect/Predicate";
@@ -136,4 +136,35 @@ export function invokeTelar(
   options?: { readonly cwd?: string },
 ): TelarExecResult {
   return execBinary(bin.binPath, args, options?.cwd);
+}
+
+export function invokeTelarAsync(
+  bin: PinnedTelarBin,
+  args: readonly string[],
+  options?: { readonly cwd?: string },
+): Promise<TelarExecResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin.binPath, [...args], {
+      cwd: options?.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutChunks.push(chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderrChunks.push(chunk);
+    });
+    child.on("error", (err) => {
+      reject(new TelarBinError("EXEC_ERROR", `Failed to execute ${bin.binPath}: ${err.message}`));
+    });
+    child.on("close", (code) => {
+      resolve({
+        exitCode: code ?? 1,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+      });
+    });
+  });
 }

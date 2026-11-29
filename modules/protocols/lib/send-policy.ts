@@ -1,25 +1,47 @@
+import * as Effect from "effect/Effect";
 import type { SendHookInput, SendVerdict } from "../../config/index.ts";
-import { AskBriefMessageKind } from "../../messages/index.ts";
 import { BRIEF_CLEAR_STEP_NAME, CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
 
 export const BRIEF_ORIGIN_DENY_REASON = "a Brief to the user must come from its clarity step";
 
-const BRIEF_MESSAGE_KINDS: ReadonlySet<string> = new Set([AskBriefMessageKind.name]);
+export interface ApprovedUserMessageStep {
+  readonly protocol: string;
+  readonly step: string;
+}
+
+export const APPROVED_USER_MESSAGE_STEPS: readonly ApprovedUserMessageStep[] = [
+  { protocol: CONVERSATION_PROTOCOL_NAME, step: BRIEF_CLEAR_STEP_NAME },
+];
 
 export function evaluateGuildSendPolicy(input: SendHookInput): SendVerdict {
   if (
     input.subject["_tag"] === "Message" &&
-    BRIEF_MESSAGE_KINDS.has(input.subject.messageKind) &&
     (input.toRole === "user" || input.seat.role === "user")
   ) {
+    const origin = input.subject.origin;
     const approved =
-      input.case.protocol === CONVERSATION_PROTOCOL_NAME &&
-      input.subject.origin !== undefined &&
-      input.subject.origin["_tag"] === "Step" &&
-      input.subject.origin.step === BRIEF_CLEAR_STEP_NAME;
+      origin !== undefined &&
+      origin["_tag"] === "Step" &&
+      APPROVED_USER_MESSAGE_STEPS.some(
+        (entry) => entry.protocol === input.case.protocol && entry.step === origin.step,
+      );
     if (!approved) {
       return { _tag: "Deny", reason: BRIEF_ORIGIN_DENY_REASON };
     }
   }
   return { _tag: "Allow" };
+}
+
+export function composeGuildSendPolicy<E = never, R = never>(
+  input: SendHookInput,
+  teamHook?: (input: SendHookInput) => Effect.Effect<SendVerdict, E, R>,
+): Effect.Effect<SendVerdict, E, R> {
+  const builtIn = evaluateGuildSendPolicy(input);
+  if (builtIn["_tag"] === "Deny") {
+    return Effect.succeed(builtIn);
+  }
+  if (teamHook === undefined) {
+    return Effect.succeed({ _tag: "Allow" });
+  }
+  return teamHook(input);
 }

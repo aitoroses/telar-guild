@@ -38,13 +38,13 @@ function parseArgs(argv: readonly string[]): {
   };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  const result = runScenarioSuite(args);
+  const result = await runScenarioSuite(args);
   printCoverageSummary(result.coverage, args.requireMilestone);
   if (!result.ok) {
     process.exitCode = 1;
   }
 }
 
-main();
+await main();

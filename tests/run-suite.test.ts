@@ -11,6 +11,7 @@ import {
   parseRunReport,
   scenarioId,
   storyId,
+  telarRunArgs,
   type ScenarioConfigErrorCode,
   type ScenarioQueryProof,
 } from "../modules/scenarios/index.ts";
@@ -21,11 +22,11 @@ const isRun = (c: readonly string[]): boolean => c[0] === "scenario" && c[1] ===
 const isReplay = (c: readonly string[]): boolean => c[0] === "scenario" && c[1] === "replay";
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("runs each scenario with a fresh --trail plus separate replay and refuses to credit replay failures (F1)", () => {
+  it("runs each scenario with a fresh --trail plus separate replay and refuses to credit replay failures (F1)", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-suite-"));
     try {
       const calls: (readonly string[])[] = [];
-      const res = runScenarioSuite({
+      const res = await runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir: writeSuiteFixture(path.join(dir, "scenarios")),
         invoke: (bin, args, opts) => {
@@ -50,11 +51,11 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   }, 30_000);
 
-  it("runs the generated tracer scenarios plus the committed core and config scenarios by default", () => {
+  it("runs the generated tracer scenarios plus the committed core and config scenarios by default", async () => {
     const calls: (readonly string[])[] = [];
     let sawGuildSpecJcs = false;
     const generated = `${path.sep}.telar${path.sep}run-`;
-    const res = runScenarioSuite({
+    const res = await runScenarioSuite({
       repoRoot: REPO_ROOT,
       invoke: (_bin, args) => {
         calls.push(args);
@@ -125,7 +126,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     expect(res.coverage.covered).toContain(storyId("story-42"));
   }, 30_000);
 
-  it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", () => {
+  it("refuses a committed core scenario whose id duplicates a generated scenario even under another filename", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-dup-id-"));
     try {
       const coreDir = path.join(dir, "scenarios", "core");
@@ -137,7 +138,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         path.join(coreDir, "99-renamed-copy.scenario.json"),
         JSON.stringify(renamedCopy),
       );
-      expect(() => runScenarioSuite({ repoRoot: dir })).toThrow(
+      await expect(runScenarioSuite({ repoRoot: dir })).rejects.toThrow(
         /guild\/story-1-conversation-context/,
       );
     } finally {
@@ -170,7 +171,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         sql: "SELECT kind FROM facts LIMIT 1",
       });
 
-      const unrelatedRes = runScenarioSuite({
+      const unrelatedRes = await runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir,
         requireMilestone: "B",
@@ -196,7 +197,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         queryProofs: ["unrelated-proof"],
       });
 
-      const passRes = runScenarioSuite({
+      const passRes = await runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir,
         queryProofs: new Map([
@@ -222,7 +223,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         queryProofs: ["judgment-accuracy"],
       });
 
-      const failRes = runScenarioSuite({
+      const failRes = await runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir,
         queryProofs: new Map([
@@ -259,7 +260,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         // @ts-expect-error Promise-returning query proof must be rejected at compile time
         assert: () => pending,
       };
-      const asyncRes = runScenarioSuite({
+      const asyncRes = await runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir,
         writeReportPath: reportPath,
@@ -281,7 +282,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       rejectPending?.(new Error("proof failed after return"));
       await expect(observed).resolves.toBe("proof failed after return");
 
-      expect(() =>
+      await expect(
         runScenarioSuite({
           repoRoot: REPO_ROOT,
           scenariosDir,
@@ -289,13 +290,13 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
             [scenarioId("fixture/does-not-exist"), [{ name: "orphan", assert: () => {} }]],
           ]),
         }),
-      ).toThrow(/fixture\/does-not-exist/);
+      ).rejects.toThrow(/fixture\/does-not-exist/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
 
-  it("resolves file-backed Story 39 config live with withhold and replay, and fails with ScenarioConfigError on unreadable or rejected config", () => {
+  it("resolves file-backed Story 39 config live with withhold and replay, and fails with ScenarioConfigError on unreadable or rejected config", async () => {
     const story39 = GENERATED_SCENARIO_PACKS.flatMap((pack) => pack.build()).find(
       (item) => item.scenario.id === "guild/story-39-send-hook-withholds",
     )?.scenario;
@@ -322,7 +323,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       );
 
       const calls: (readonly string[])[] = [];
-      const res = runScenarioSuite({
+      const res = await runScenarioSuite({
         repoRoot: REPO_ROOT,
         scenariosDir,
         invoke: (bin, args, opts) => {
@@ -352,17 +353,17 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(runCalls[1]?.includes("--config")).toBe(true);
       expect(calls.filter(isReplay)).toHaveLength(2);
 
-      const expectConfigError = (
+      const expectConfigError = async (
         configValue: unknown,
         expectedCode: ScenarioConfigErrorCode,
-      ): void => {
+      ): Promise<void> => {
         writeFileSync(
           fileBackedPath,
           JSON.stringify({ ...story39, spec: "./spec.json", config: configValue }),
         );
         const configCalls: (readonly string[])[] = [];
         try {
-          runScenarioSuite({
+          await runScenarioSuite({
             repoRoot: REPO_ROOT,
             scenariosDir,
             invoke: (_bin, args) => {
@@ -390,11 +391,75 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       );
       writeFileSync(path.join(dir, "outside.json"), JSON.stringify(story39.config));
 
-      expectConfigError("missing-config.json", "UNREADABLE_CONFIG");
-      expectConfigError("broken-json.json", "UNREADABLE_CONFIG");
-      expectConfigError("../../outside.json", "UNREADABLE_CONFIG");
-      expectConfigError("rejected-config.json", "REJECTED_CONFIG");
-      expectConfigError({ format: "bad" }, "REJECTED_CONFIG");
+      await expectConfigError("missing-config.json", "UNREADABLE_CONFIG");
+      await expectConfigError("broken-json.json", "UNREADABLE_CONFIG");
+      await expectConfigError("../../outside.json", "UNREADABLE_CONFIG");
+      await expectConfigError("rejected-config.json", "REJECTED_CONFIG");
+      await expectConfigError({ format: "bad" }, "REJECTED_CONFIG");
+
+      const inlineArgs = telarRunArgs(story39, dir, { configFileName: "inline.config.json" });
+      const fileArgs = telarRunArgs(
+        { ...story39, spec: "./spec.json", config: "team-config.json" },
+        dir,
+        { baseDir: configDir, configFileName: "file.config.json" },
+      );
+      expect(inlineArgs.configPath).toBe(path.join(dir, "inline.config.json"));
+      expect(fileArgs.configPath).toBe(path.join(dir, "file.config.json"));
+      expect(inlineArgs.runArgs.at(-1)).toBe("--");
+      expect(fileArgs.runArgs.at(-1)).toBe("--");
+      expect(inlineArgs.pluginArgs.at(-1)).toBe(inlineArgs.configPath);
+      expect(fileArgs.pluginArgs.at(-1)).toBe(fileArgs.configPath);
+      expect(
+        telarRunArgs(
+          JSON.parse(
+            readFileSync(
+              path.join(REPO_ROOT, "scenarios", "core", "t3-check-gated-release.scenario.json"),
+              "utf8",
+            ),
+          ),
+          dir,
+        ),
+      ).toEqual({ runArgs: [], pluginArgs: [] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("runs per-scenario invocations concurrently while preserving deterministic report order", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-par-"));
+    try {
+      const scenariosDir = path.join(dir, "scenarios");
+      const coreDir = path.join(scenariosDir, "core");
+      mkdirSync(coreDir, { recursive: true });
+      for (const n of ["01", "02", "03"]) {
+        writeFileSync(
+          path.join(coreDir, `${n}-par.scenario.json`),
+          JSON.stringify(passingStoryFixture(`fixture/par-${n}`, [storyId("story-1")])),
+        );
+      }
+      let active = 0;
+      let peak = 0;
+      const res = await runScenarioSuite({
+        repoRoot: REPO_ROOT,
+        scenariosDir,
+        concurrency: 3,
+        invoke: async (_bin, args) => {
+          if (isRun(args)) {
+            active += 1;
+            peak = Math.max(peak, active);
+            await new Promise((r) => setTimeout(r, 25));
+            active -= 1;
+          }
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      });
+      expect(res.ok).toBe(true);
+      expect(peak).toBeGreaterThanOrEqual(2);
+      expect(res.report.runs.map((r) => r.id)).toEqual([
+        scenarioId("fixture/par-01"),
+        scenarioId("fixture/par-02"),
+        scenarioId("fixture/par-03"),
+      ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

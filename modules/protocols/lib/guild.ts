@@ -15,6 +15,7 @@ import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
 import {
   CLARITY_POLICY,
   CLARITY_QUESTION,
+  CONVERSATION_PROTOCOL_NAME,
   compileConversationFields,
   conversationProtocol,
 } from "./conversation.ts";
@@ -237,7 +238,7 @@ export function guildInstallation(
   const { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome } =
     compileGuildSchemas(projection, messages);
   const baseProtocols = {
-    conversation: conversationProtocol({
+    [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
       defaultMaxExchanges,
       areaMaxExchanges,
       compiledFields: convFields,
@@ -275,7 +276,7 @@ export function guildInstallation(
       classes: GUILD_CLASSES,
       roles: mergeRoleSeatLabels(options?.seatLabels),
       messages,
-      root: B.protocolName("conversation"),
+      root: B.protocolName(CONVERSATION_PROTOCOL_NAME),
       protocols: {
         ...baseProtocols,
         "missed-ack": missedAckProtocol(missedAckFields, allAcks),

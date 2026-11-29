@@ -22,13 +22,15 @@ import {
   toWire,
   type AdmittedGuildConfig,
   type SendHook,
+  type SendHookInput,
   type SendHookRef,
+  type SendVerdict,
 } from "../modules/config/index.ts";
 import type { ResolveTelarOptions } from "../modules/primitives/index.ts";
 import {
   MajorityCheckArgsSchema,
   ScoreCheckArgsSchema,
-  evaluateGuildSendPolicy,
+  composeGuildSendPolicy,
   majorityDecision,
   sameDecision,
   scoreDecision,
@@ -389,36 +391,48 @@ export async function handleStdioCallLineAsync(
   if (Result.isFailure(wireArgs)) return fail("INVALID_INPUT", wireArgs.failure.message);
   const teamInput = toTeam(wireArgs.success);
   if (Result.isFailure(teamInput)) return fail("INVALID_INPUT", teamInput.failure.message);
-  const builtInVerdict = evaluateGuildSendPolicy(teamInput.success);
-  if (builtInVerdict["_tag"] === "Deny") {
-    const wireVerdict = toWire(builtInVerdict);
-    if (Result.isFailure(wireVerdict)) return fail("HOOK_ERROR", wireVerdict.failure.message);
-    return encodeValidatedFrame(
-      { type: "answer", id: callId, value: wireVerdict.success },
-      options,
-    );
-  }
   const hookRef = state.admittedConfig?.data.sendHook;
-  if (hookRef === undefined) {
-    return encodeValidatedFrame({ type: "answer", id: callId, value: { allow: true } }, options);
+  const repoRoot = options?.repoRoot ?? process.cwd();
+  const teamHook =
+    hookRef === undefined
+      ? undefined
+      : (
+          input: SendHookInput,
+        ): Effect.Effect<
+          SendVerdict,
+          { readonly code: "MISSING_HOOK_EXPORT" | "HOOK_ERROR"; readonly message: string }
+        > =>
+          Effect.gen(function* () {
+            const hookFn = yield* Effect.tryPromise({
+              try: () => resolveSendHook(hookRef, state, repoRoot),
+              catch: (err) => ({
+                code: "MISSING_HOOK_EXPORT" as const,
+                message: err instanceof Error ? err.message : String(err),
+              }),
+            });
+            const rawVerdict: unknown = yield* Effect.tryPromise({
+              try: () => Effect.runPromise(hookFn(input).pipe(Effect.provide(STDERR_LOGGER_LAYER))),
+              catch: (err) => ({
+                code: "HOOK_ERROR" as const,
+                message: err instanceof Error ? err.message : String(err),
+              }),
+            });
+            const decoded = decodeSendVerdict(rawVerdict);
+            if (Result.isFailure(decoded)) {
+              return yield* Effect.fail({
+                code: "HOOK_ERROR" as const,
+                message: decoded.failure.message,
+              });
+            }
+            return decoded.success;
+          });
+  const outcome = await Effect.runPromise(
+    Effect.result(composeGuildSendPolicy(teamInput.success, teamHook)),
+  );
+  if (Result.isFailure(outcome)) {
+    return fail(outcome.failure.code, outcome.failure.message);
   }
-  let hookFn: SendHook;
-  try {
-    hookFn = await resolveSendHook(hookRef, state, options?.repoRoot ?? process.cwd());
-  } catch (err: unknown) {
-    return fail("MISSING_HOOK_EXPORT", err instanceof Error ? err.message : String(err));
-  }
-  let rawVerdict: unknown;
-  try {
-    rawVerdict = await Effect.runPromise(
-      hookFn(teamInput.success).pipe(Effect.provide(STDERR_LOGGER_LAYER)),
-    );
-  } catch (err: unknown) {
-    return fail("HOOK_ERROR", err instanceof Error ? err.message : String(err));
-  }
-  const verdict = decodeSendVerdict(rawVerdict);
-  if (Result.isFailure(verdict)) return fail("HOOK_ERROR", verdict.failure.message);
-  const wireVerdict = toWire(verdict.success);
+  const wireVerdict = toWire(outcome.success);
   if (Result.isFailure(wireVerdict)) return fail("HOOK_ERROR", wireVerdict.failure.message);
   return encodeValidatedFrame({ type: "answer", id: callId, value: wireVerdict.success }, options);
 }

@@ -19,3 +19,4 @@ export {
   story35SingleRung,
 } from "./lib/judgments-override-pack.ts";
 export { RELEASE_READY } from "./lib/judgments-pack.ts";
+export { PILOT_CONFIG_PATH } from "./lib/pilot-pack.ts";

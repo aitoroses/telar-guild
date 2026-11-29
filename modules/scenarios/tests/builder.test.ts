@@ -403,5 +403,42 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
     base.answer<Record<string, CaseBindingDescriptor<C1>>>(answerInput);
     // @ts-expect-error no untyped public step() escape hatch exists
     expect(base.step).toBeUndefined();
+
+    const withMsg = base.message(
+      {
+        case: "$c1",
+        seat: "$s1",
+        toRole: "user",
+        messageKind: "ask-brief",
+        payload: { brief: "hi" },
+      },
+      {
+        id: "send-msg",
+        bind: { $m1: { kind: "message", messageKind: "ask-brief", case: "$c1" } },
+      },
+    );
+    const builtMsg = withMsg
+      .read({ seat: "$s1", message: "$m1" }, undefined, { id: "read-msg" })
+      .answer(
+        { case: "$c1", seat: "$s1", message: "$m1", payload: { _tag: "WillDo" } },
+        { id: "ack-msg" },
+      )
+      .clock(
+        { advanceMs: zero },
+        { id: "clock-open", bind: { $ma: { kind: "case", protocol: "missed-ack" } } },
+      )
+      .build();
+    expect(builtMsg.steps.map((s) => s.input["kind"])).toEqual([
+      "open",
+      "bind-seat",
+      "message",
+      "read",
+      "answer",
+      "clock",
+    ]);
+    // @ts-expect-error unbound message alias rejected in read
+    withMsg.read({ seat: "$s1", message: "$m9" });
+    // @ts-expect-error unbound message alias rejected in answer
+    withMsg.answer({ case: "$c1", seat: "$s1", message: "$m9", payload: {} });
   });
 });

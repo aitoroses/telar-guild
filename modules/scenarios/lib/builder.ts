@@ -54,9 +54,11 @@ const each = (v: unknown, fn: (el: unknown, j: number) => void): void => {
 };
 const recEntries = (v: unknown): [string, unknown][] => (isRec(v) ? Object.entries(v) : []);
 
+type AliasKind = "case" | "seat" | "message";
+
 function checkEmbedded(
   val: unknown,
-  aliases: ReadonlyMap<string, "case" | "seat">,
+  aliases: ReadonlyMap<string, AliasKind>,
   at: string,
   out: SchemaValidationIssue[],
 ): void {
@@ -86,14 +88,14 @@ function hasCycle(start: string, first: string, parents: ReadonlyMap<string, str
 
 function validateScenarioAliases(raw: unknown): void {
   if (!isRec(raw) || !Array.isArray(raw["steps"])) return;
-  const aliases = new Map<string, "case" | "seat">();
+  const aliases = new Map<string, AliasKind>();
   const out: SchemaValidationIssue[] = [];
-  const bind = (n: unknown, kind: "case" | "seat", at: string): void => {
+  const bind = (n: unknown, kind: AliasKind, at: string): void => {
     if (typeof n !== "string") return;
     if (n.startsWith("$") || aliases.has(n)) out.push({ path: at, message: `bad alias ${n}` });
     else aliases.set(n, kind);
   };
-  const ref = (v: unknown, kind: "case" | "seat", at: string): void => {
+  const ref = (v: unknown, kind: AliasKind, at: string): void => {
     if (typeof v === "string" && (!v.startsWith("$") || aliases.get(v.slice(1)) !== kind)) {
       out.push({ path: at, message: `unbound ${kind} alias ${JSON.stringify(v)}` });
     }
@@ -121,16 +123,24 @@ function validateScenarioAliases(raw: unknown): void {
         bind(inp["as"], "seat", `${ip}.as`);
       } else if (k === "close-seat") ref(inp["seat"], "seat", `${ip}.seat`);
       else if (k === "cancel") ref(inp["case"], "case", `${ip}.case`);
-      else if (k === "answer" || k === "message") {
+      else if (k === "read") {
+        ref(inp["seat"], "seat", `${ip}.seat`);
+        ref(inp["message"], "message", `${ip}.message`);
+      } else if (k === "answer" || k === "message") {
         ref(inp["case"], "case", `${ip}.case`);
         ref(inp["seat"], "seat", `${ip}.seat`);
+        if (k === "answer" && inp["message"] !== undefined) {
+          ref(inp["message"], "message", `${ip}.message`);
+        }
       }
     }
     const bEntries = recEntries(step["bind"]).filter((e): e is [string, Rec] => isRec(e[1]));
     if (bEntries.length > 0) {
       const [bp, parents] = [`${sp}.bind`, new Map<string, string>()];
       for (const [a, d] of bEntries) {
-        if (d["kind"] === "case" || d["kind"] === "seat") bind(a, d["kind"], `${bp}.${a}`);
+        if (d["kind"] === "case" || d["kind"] === "seat" || d["kind"] === "message") {
+          bind(a, d["kind"], `${bp}.${a}`);
+        }
       }
       for (const [a, d] of bEntries) {
         if (d["kind"] === "case") {
@@ -138,7 +148,9 @@ function validateScenarioAliases(raw: unknown): void {
           if (typeof d["parent"] === "string" && d["parent"].startsWith("$")) {
             parents.set(a, d["parent"].slice(1));
           }
-        } else if (d["kind"] === "seat") ref(d["case"], "case", `${bp}.${a}.case`);
+        } else if (d["kind"] === "seat" || d["kind"] === "message") {
+          ref(d["case"], "case", `${bp}.${a}.case`);
+        }
       }
       for (const [a, p] of parents) {
         if (p === a || hasCycle(a, p, parents)) {
@@ -148,10 +160,20 @@ function validateScenarioAliases(raw: unknown): void {
     }
     if (!isRec(step["expect"])) return;
     const [ex, ep] = [step["expect"], `${sp}.expect`];
+    const checkDebt = (d: unknown, at: string): void => {
+      if (isRec(d) && d["message"] !== undefined) ref(d["message"], "message", `${at}.message`);
+    };
     for (const f of ["states", "phases", "data", "debts"] as const) {
       for (const [k, v] of recEntries(ex[f])) {
         ref(k, "case", `${ep}.${f}.${k}`);
         if (f === "data") checkEmbedded(v, aliases, `${ep}.data.${k}`, out);
+        if (f === "debts") {
+          for (const [role, dv] of recEntries(v)) {
+            if (Array.isArray(dv))
+              dv.forEach((it, j) => checkDebt(it, `${ep}.debts.${k}.${role}[${j}]`));
+            else checkDebt(dv, `${ep}.debts.${k}.${role}`);
+          }
+        }
       }
     }
     for (const [s, items] of recEntries(ex["seatDebts"])) {
@@ -237,8 +259,8 @@ const mapKeys = <V>(
       )
     : undefined;
 
-const normExpect = <C extends StrRec, S extends StrRec>(
-  ex: T.StepExpect<C, S> | undefined,
+const normExpect = <C extends StrRec, S extends StrRec, M extends StrRec = T.EmptyBindings>(
+  ex: T.StepExpect<C, S, M> | undefined,
 ): Rec | undefined =>
   ex === undefined
     ? undefined
@@ -313,6 +335,7 @@ function defaultStepIdBase(input: Rec): string {
     return `answer-${c}-${slug(input["seat"])}`;
   }
   if (kind === "message") return `message-${slug(input["case"])}-${slug(input["messageKind"])}`;
+  if (kind === "read") return `read-${slug(input["seat"])}-${slug(input["message"])}`;
   if (kind === "cancel") return `cancel-${slug(input["case"])}`;
   if (kind === "world-event") {
     const ev = isRec(input["event"]) ? input["event"] : undefined;
@@ -366,6 +389,7 @@ function allocateStepId(
 const ALIAS_KEYS = new Set([
   "case",
   "seat",
+  "message",
   "parent",
   "child",
   "case_id",
@@ -467,72 +491,59 @@ type BuilderState = {
 
 const builderStates = new WeakMap<object, BuilderState>();
 
-function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig extends boolean>(
+function createCoreBuilder<
+  C extends StrRec,
+  S extends StrRec,
+  AllowConfig extends boolean,
+  M extends StrRec = T.EmptyBindings,
+>(
   state: BuilderState,
-  wrap: <NC extends StrRec, NS extends StrRec>(
+  wrap: <NC extends StrRec, NS extends StrRec, NM extends StrRec = T.EmptyBindings>(
     next: BuilderState,
-  ) => AllowConfig extends true ? T.ScenarioBuilder<NC, NS> : T.StoryScenarioBuilder<NC, NS>,
-): T.ScenarioBuilderBase<C, S, AllowConfig> {
-  type Out<NC extends StrRec, NS extends StrRec> = AllowConfig extends true
-    ? T.ScenarioBuilder<NC, NS>
-    : T.StoryScenarioBuilder<NC, NS>;
-  const push = <NC extends StrRec = C, NS extends StrRec = S>(
+  ) => AllowConfig extends true
+    ? T.ScenarioBuilder<NC, NS, NM>
+    : T.StoryScenarioBuilder<NC, NS, NM>,
+): T.ScenarioBuilderBase<C, S, AllowConfig, M> {
+  type Out<NC extends StrRec, NS extends StrRec, NM extends StrRec = M> = AllowConfig extends true
+    ? T.ScenarioBuilder<NC, NS, NM>
+    : T.StoryScenarioBuilder<NC, NS, NM>;
+  const push = <NC extends StrRec = C, NS extends StrRec = S, NM extends StrRec = M>(
     input: Rec,
     expect: Rec | undefined,
     meta: T.StepMeta | undefined,
     aliases = state.aliases,
     bind?: Readonly<Record<string, Rec>>,
-  ): Out<NC, NS> => {
+  ): Out<NC, NS, NM> => {
     const parsed = parseMeta(meta);
     const { id, next: stepIds } = allocateStepId(state.stepIds, input, parsed.id);
-    return wrap<NC, NS>({
+    return wrap<NC, NS, NM>({
       ...state,
       aliases,
       stepIds,
       steps: [...state.steps, mkStep(input, expect, id, parsed.note, bind)],
     });
   };
-  const emit = (input: Rec, ex: T.StepExpect<C, S> | undefined, meta: T.StepMeta | undefined) =>
+  const emit = (input: Rec, ex: T.StepExpect<C, S, M> | undefined, meta: T.StepMeta | undefined) =>
     push(input, normExpect(ex), meta);
 
   type BC<B extends T.StepBindMap<C>> = C & T.BoundCasesFrom<B>;
   type BS<B extends T.StepBindMap<C>> = S & T.BoundSeatsFrom<B>;
-  function answerImpl(input: T.AnswerInput<C, S>): Out<C, S>;
-  function answerImpl<const E extends T.StepExpect<C, S> = T.StepExpect<C, S>>(
-    input: T.AnswerInput<C, S>,
-    options: {
-      readonly id?: string;
-      readonly note?: string;
-      readonly bind?: never;
-      readonly expect?: T.ExactStepExpect<C, S, E>;
-    },
-  ): Out<C, S>;
-  function answerImpl<
-    const B extends T.StepBindMap<C>,
-    const E extends T.StepExpect<BC<B>, BS<B>> = T.StepExpect<BC<B>, BS<B>>,
-  >(
-    input: T.AnswerInput<C, S>,
-    options: {
-      readonly id?: string;
-      readonly note?: string;
-      readonly bind: T.LiteralBindMap<C, B, S>;
-      readonly expect?: T.ExactStepExpect<BC<B>, BS<B>, E>;
-    },
-  ): Out<BC<B>, BS<B>>;
-  function answerImpl(
-    input: T.AnswerInput<C, S>,
+  type BM<B extends T.StepBindMap<C>> = M & T.BoundMessagesFrom<B>;
+
+  const pushBindStep = (
+    input: Rec,
     options?: {
       readonly id?: string;
       readonly note?: string;
       readonly bind?: T.StepBindMap<C>;
-      readonly expect?: T.StepExpect<StrRec, StrRec>;
+      readonly expect?: T.StepExpect<StrRec, StrRec, StrRec>;
     },
-  ): Out<StrRec, StrRec> {
+  ): Out<StrRec, StrRec, StrRec> => {
     const next = options?.bind
       ? addAliases(state.aliases, Object.keys(options.bind))
       : state.aliases;
-    return push<StrRec, StrRec>(
-      { kind: "answer", ...input, case: refAlias(input.case), seat: refAlias(input.seat) },
+    return push<StrRec, StrRec, StrRec>(
+      input,
       normExpect(options?.expect),
       {
         ...(options?.id !== undefined ? { id: options.id } : {}),
@@ -541,6 +552,132 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
       next,
       options?.bind ? normBind(options.bind) : undefined,
     );
+  };
+
+  function answerImpl(input: T.AnswerInput<C, S, M>): Out<C, S>;
+  function answerImpl<const E extends T.StepExpect<C, S, M> = T.StepExpect<C, S, M>>(
+    input: T.AnswerInput<C, S, M>,
+    options: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind?: never;
+      readonly expect?: T.ExactStepExpect<C, S, E, M>;
+    },
+  ): Out<C, S>;
+  function answerImpl<
+    const B extends T.StepBindMap<C>,
+    const E extends T.StepExpect<BC<B>, BS<B>, BM<B>> = T.StepExpect<BC<B>, BS<B>, BM<B>>,
+  >(
+    input: T.AnswerInput<C, S, M>,
+    options: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind: T.LiteralBindMap<C, B, S, M>;
+      readonly expect?: T.ExactStepExpect<BC<B>, BS<B>, E, BM<B>>;
+    },
+  ): Out<BC<B>, BS<B>, BM<B>>;
+  function answerImpl(
+    input: T.AnswerInput<C, S, M>,
+    options?: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind?: T.StepBindMap<C>;
+      readonly expect?: T.StepExpect<StrRec, StrRec, StrRec>;
+    },
+  ): Out<StrRec, StrRec, StrRec> {
+    const wire = omitUndef({
+      kind: "answer",
+      ...input,
+      case: refAlias(input.case),
+      seat: refAlias(input.seat),
+      message: input.message !== undefined ? refAlias(input.message) : undefined,
+    });
+    return pushBindStep(wire, options);
+  }
+
+  type BindStepOpts = {
+    readonly id?: string;
+    readonly note?: string;
+    readonly bind: T.StepBindMap<C>;
+    readonly expect?: T.StepExpect<StrRec, StrRec, StrRec>;
+  };
+  const isBindOptions = (v: T.StepExpect<C, S, M> | BindStepOpts | undefined): v is BindStepOpts =>
+    v !== undefined && "bind" in v;
+
+  function messageImpl<
+    const B extends T.StepBindMap<C>,
+    const E extends T.StepExpect<BC<B>, BS<B>, BM<B>> = T.StepExpect<BC<B>, BS<B>, BM<B>>,
+  >(
+    input: T.MessageInput<C, S>,
+    options: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind: T.LiteralBindMap<C, B, S, M>;
+      readonly expect?: T.ExactStepExpect<BC<B>, BS<B>, E, BM<B>>;
+    },
+  ): Out<BC<B>, BS<B>, BM<B>>;
+  function messageImpl<const E extends T.StepExpect<C, S, M> = T.StepExpect<C, S, M>>(
+    input: T.MessageInput<C, S>,
+    expect?: T.ExactStepExpect<C, S, E, M>,
+    meta?: T.StepMeta,
+  ): Out<C, S>;
+  function messageImpl(
+    input: T.MessageInput<C, S>,
+    expectOrOpts?: T.StepExpect<C, S, M> | BindStepOpts,
+    meta?: T.StepMeta,
+  ): Out<StrRec, StrRec, StrRec> {
+    const wire = {
+      kind: "message",
+      ...input,
+      case: refAlias(input.case),
+      seat: refAlias(input.seat),
+    };
+    if (isBindOptions(expectOrOpts)) return pushBindStep(wire, expectOrOpts);
+    return emit(wire, expectOrOpts, meta);
+  }
+
+  function clockImpl<
+    const B extends T.StepBindMap<C>,
+    const E extends T.StepExpect<BC<B>, BS<B>, BM<B>> = T.StepExpect<BC<B>, BS<B>, BM<B>>,
+  >(
+    input: T.ClockInput,
+    options: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind: T.LiteralBindMap<C, B, S, M>;
+      readonly expect?: T.ExactStepExpect<BC<B>, BS<B>, E, BM<B>>;
+    },
+  ): Out<BC<B>, BS<B>, BM<B>>;
+  function clockImpl<const E extends T.StepExpect<C, S, M> = T.StepExpect<C, S, M>>(
+    input: T.ClockInput,
+    expect?: T.ExactStepExpect<C, S, E, M>,
+    meta?: T.StepMeta,
+  ): Out<C, S>;
+  function clockImpl(
+    i: T.ClockInput,
+    expectOrOpts?: T.StepExpect<C, S, M> | BindStepOpts,
+    meta?: T.StepMeta,
+  ): Out<StrRec, StrRec, StrRec> {
+    const hasAt = "at" in i && i.at !== undefined;
+    if (hasAt === ("advanceMs" in i && i.advanceMs !== undefined)) {
+      throw new Error("ClockInput requires exactly one of at or advanceMs");
+    }
+    let wire: Rec;
+    if (!hasAt) {
+      wire = { kind: "clock", advanceMs: decNonNeg(i.advanceMs) };
+    } else {
+      if (typeof i.at !== "string" || !isIsoUtcTimestamp(i.at)) {
+        throw new SchemaValidationError([
+          {
+            path: `steps[${state.steps.length}].input.at`,
+            message: "invalid UTC ISO-8601 timestamp",
+          },
+        ]);
+      }
+      wire = { kind: "clock", at: i.at };
+    }
+    if (isBindOptions(expectOrOpts)) return pushBindStep(wire, expectOrOpts);
+    return emit(wire, expectOrOpts, meta);
   }
 
   function withScopeImpl<
@@ -548,10 +685,13 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
     const SM extends Readonly<Record<string, keyof S & string>>,
     NC extends StrRec,
     NS extends StrRec,
+    NM extends StrRec = T.EmptyBindings,
   >(
     prefix: string,
     map: { readonly cases: CM; readonly seats: SM },
-    fn: (sub: Out<T.ScopeAliasMap<C, CM>, T.ScopeAliasMap<S, SM>>) => Out<NC, NS>,
+    fn: (
+      sub: Out<T.ScopeAliasMap<C, CM>, T.ScopeAliasMap<S, SM>, T.EmptyBindings>,
+    ) => Out<NC, NS, NM>,
   ): Out<C, S> {
     if (!SCOPE_PREFIX_RE.test(prefix)) {
       throw new Error(`Invalid scope prefix ${JSON.stringify(prefix)}`);
@@ -600,7 +740,7 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
       nextStepIds.add(id);
       appended.push(rewritten);
     }
-    return wrap<C, S>({
+    return wrap<C, S, M>({
       ...state,
       aliases: nextAliases,
       stepIds: nextStepIds,
@@ -609,7 +749,7 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
   }
 
   return {
-    world: (world) => wrap<C, S>({ ...state, world }),
+    world: (world) => wrap<C, S, M>({ ...state, world }),
     open: (a, i, ex, meta) =>
       push(openInput(i, a), normExpect(ex), meta, addAliases(state.aliases, [a])),
     openUnbound: (i, ex, meta) => emit(openInput(i), ex, meta),
@@ -625,27 +765,13 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
     closeSeat: (seat, ex, meta) => emit({ kind: "close-seat", seat: refAlias(seat) }, ex, meta),
     roleAvailability: (i, ex, meta) => emit({ kind: "role-availability", ...i }, ex, meta),
     answer: answerImpl,
-    message: (i, ex, meta) =>
-      emit({ kind: "message", ...i, case: refAlias(i.case), seat: refAlias(i.seat) }, ex, meta),
+    message: messageImpl,
+    read: (i, ex, meta) =>
+      emit({ kind: "read", seat: refAlias(i.seat), message: refAlias(i.message) }, ex, meta),
     cancel: (i, ex, meta) =>
       emit({ kind: "cancel", case: refAlias(i.case), reason: i.reason }, ex, meta),
     worldEvent: (event, ex, meta) => emit({ kind: "world-event", event }, ex, meta),
-    clock: (i, ex, meta) => {
-      const hasAt = "at" in i && i.at !== undefined;
-      if (hasAt === ("advanceMs" in i && i.advanceMs !== undefined)) {
-        throw new Error("ClockInput requires exactly one of at or advanceMs");
-      }
-      if (!hasAt) return emit({ kind: "clock", advanceMs: decNonNeg(i.advanceMs) }, ex, meta);
-      if (typeof i.at !== "string" || !isIsoUtcTimestamp(i.at)) {
-        throw new SchemaValidationError([
-          {
-            path: `steps[${state.steps.length}].input.at`,
-            message: "invalid UTC ISO-8601 timestamp",
-          },
-        ]);
-      }
-      return emit({ kind: "clock", at: i.at }, ex, meta);
-    },
+    clock: clockImpl,
     extension: (i, ex, meta) => emit(i, ex, meta),
     withScope: withScopeImpl,
     build(): T.ScenarioV1 {
@@ -668,21 +794,21 @@ function createCoreBuilder<C extends StrRec, S extends StrRec, AllowConfig exten
   };
 }
 
-function createBuilder<C extends StrRec, S extends StrRec>(
+function createBuilder<C extends StrRec, S extends StrRec, M extends StrRec = T.EmptyBindings>(
   state: BuilderState,
-): T.ScenarioBuilder<C, S> {
-  const b: T.ScenarioBuilder<C, S> = {
-    ...createCoreBuilder<C, S, true>(state, createBuilder),
-    config: (config) => createBuilder<C, S>({ ...state, config: checkCfg(config) }),
+): T.ScenarioBuilder<C, S, M> {
+  const b: T.ScenarioBuilder<C, S, M> = {
+    ...createCoreBuilder<C, S, true, M>(state, createBuilder),
+    config: (config) => createBuilder<C, S, M>({ ...state, config: checkCfg(config) }),
   };
   builderStates.set(b, state);
   return b;
 }
 
-function createStoryBuilder<C extends StrRec, S extends StrRec>(
+function createStoryBuilder<C extends StrRec, S extends StrRec, M extends StrRec = T.EmptyBindings>(
   state: BuilderState,
-): T.StoryScenarioBuilder<C, S> {
-  const b = createCoreBuilder<C, S, false>(state, createStoryBuilder);
+): T.StoryScenarioBuilder<C, S, M> {
+  const b = createCoreBuilder<C, S, false, M>(state, createStoryBuilder);
   builderStates.set(b, state);
   return b;
 }

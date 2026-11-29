@@ -308,11 +308,10 @@ function workOf(seat: string, view: SeatView) {
   const unread = view.messages
     .filter((m) => m.delivery === "delivered" && !m.read)
     .map((m) => ({ case: m.case, message: m.message, kind: m.kind, text: m.text }));
-  const states = view.cases.map((c) => [c.id, c.state]);
   return {
     debts: view.debts,
     unread,
-    digest: digestOf({ seat, debts: view.debts, unread, states }),
+    digest: digestOf({ seat, debts: view.debts, unread }),
   };
 }
 

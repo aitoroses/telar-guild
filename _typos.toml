@@ -1,2 +1,5 @@
+[files]
+extend-exclude = ["vendor/telar-spec-*.tgz"]
+
 [default]
 extend-ignore-identifiers-re = ["^thr_[a-z0-9]+$"]

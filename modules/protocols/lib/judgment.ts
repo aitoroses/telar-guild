@@ -1,3 +1,4 @@
+import type { TelarSpecV1 as WireSpec } from "telar/spec";
 import * as Schema from "effect/Schema";
 import { EngineeringText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
@@ -312,8 +313,8 @@ function mergeNew<V>(what: string, base: Rec<V>, extra: Rec<V>): Rec<V> {
   return { ...base, ...extra };
 }
 
-function installJudgment(spec: B.SpecInput, judgment: JudgmentProtocol): B.SpecInput {
-  const roles: Record<string, T.RoleDecl> = { ...spec.roles };
+function installJudgment(spec: WireSpec, judgment: JudgmentProtocol): WireSpec {
+  const roles: Record<string, WireSpec["roles"][string]> = { ...spec.roles };
   for (const [role, { seatLabels }] of Object.entries(judgment.roles)) {
     const decl = roles[role];
     if (decl === undefined) throw new JudgmentGeneratorError(`role ${role} is not declared`);
@@ -327,13 +328,13 @@ function installJudgment(spec: B.SpecInput, judgment: JudgmentProtocol): B.SpecI
   return {
     ...spec,
     roles,
-    checks: mergeNew("check", spec.checks ?? {}, judgment.checks),
+    checks: mergeNew("check", spec.checks, judgment.checks),
     protocols: mergeNew("protocol", spec.protocols, judgment.protocols),
     schemas: mergeNew("schema", spec.schemas, judgment.schemas),
   };
 }
 
 export const installJudgments = (
-  spec: B.SpecInput,
+  spec: WireSpec,
   judgments: readonly JudgmentProtocol[],
-): T.TelarSpecV1 => B.defineSpec(judgments.reduce(installJudgment, spec));
+): WireSpec => judgments.reduce(installJudgment, spec);

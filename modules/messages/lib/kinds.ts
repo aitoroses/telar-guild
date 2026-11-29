@@ -1,7 +1,5 @@
 import * as Schema from "effect/Schema";
-import { HOUR_MS, defaultMissPolicy, durationMs } from "./ack.ts";
 import { BriefSchema, ENGINEERING_TEXT_MAX, engineeringText, type StdBrief } from "./brief.ts";
-import { defineMessageKind, type MessageKindDef } from "./template.ts";
 
 const NE = Schema.NonEmptyString;
 const opt = Schema.optionalKey;
@@ -370,48 +368,6 @@ export const LeadEscalationSchema: Schema.Codec<LeadEscalation> = tag("LeadEscal
   doneWhen: agentText("Condition that closes the escalation conversation"),
   area: agentText("Area id owning the escalation conversation"),
   question: agentText("Question the lead escalates to the chief of staff"),
-});
-
-export interface AskBriefPayload {
-  readonly brief: StdBrief;
-}
-
-export const AskBriefPayloadSchema: Schema.Decoder<AskBriefPayload> = Schema.Struct({
-  brief: BriefSchema,
-});
-
-export const AskBriefMessageKind: MessageKindDef<AskBriefPayload> = defineMessageKind({
-  name: "ask-brief",
-  payloadSchema: AskBriefPayloadSchema,
-  template: "{{brief}}",
-  ack: {
-    kind: "read",
-    within: durationMs(4 * HOUR_MS),
-    onMiss: defaultMissPolicy("chief-of-staff"),
-  },
-});
-
-export interface BriefReturnedPayload {
-  readonly missing: string;
-}
-
-export const BriefReturnedPayloadSchema: Schema.Decoder<BriefReturnedPayload> = Schema.Struct({
-  missing: engineeringText(
-    ENGINEERING_TEXT_MAX,
-    "What is missing from the Brief before it can reach the User",
-  ),
-});
-
-export const BriefReturnedMessageKind: MessageKindDef<BriefReturnedPayload> = defineMessageKind({
-  name: "brief-returned",
-  payloadSchema: BriefReturnedPayloadSchema,
-  template: "{{missing}}",
-  ack: {
-    kind: "answer",
-    shape: "ack",
-    within: durationMs(HOUR_MS),
-    onMiss: defaultMissPolicy("chief-of-staff"),
-  },
 });
 
 export type MissedAckAnswer = {

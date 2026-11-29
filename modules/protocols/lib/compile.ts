@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
+import type { TelarSpecV1 as WireSpec } from "telar/spec";
 import { canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import {
@@ -39,7 +40,7 @@ export class CompiledSpec {
   }
 }
 
-export function compileSpec(spec: TelarSpecV1): CompiledSpec {
+export function compileSpec(spec: WireSpec): CompiledSpec {
   validateSpecAgainstPublishedSchema(spec);
   const { roster, ...casesPart } = spec;
   const [c, cc, rc] = [canonicalJcs(spec), canonicalJcs(casesPart), canonicalJcs(roster)];

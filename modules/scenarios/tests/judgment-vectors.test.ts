@@ -113,24 +113,29 @@ function stdForm(
 }
 
 const vectorSpec = (judgment: B.JudgmentProtocol, root: string) =>
-  B.installJudgments(
-    {
-      name: B.specName("std-judgment-vectors"),
-      governedBy: B.className("ops"),
-      schemas: B.COMPARE_SCHEMAS,
-      checks: B.COMPARE_CHECKS,
-      classes: { ops: B.classDecl({ authorizedRoles: [B.roleName("judge")] }) },
-      roles: {
-        judge: B.viewPolicy("all"),
-        scorer: B.viewPolicy("all"),
-        screener: B.viewPolicy("all"),
+  B.compileSpec(
+    B.installJudgments(
+      {
+        format: "telar.spec/1",
+        name: B.specName("std-judgment-vectors"),
+        governedBy: B.className("ops"),
+        schemas: B.COMPARE_SCHEMAS,
+        checks: B.COMPARE_CHECKS,
+        classes: { ops: B.classDecl({ authorizedRoles: [B.roleName("judge")] }) },
+        roles: {
+          judge: B.viewPolicy("all"),
+          scorer: B.viewPolicy("all"),
+          screener: B.viewPolicy("all"),
+        },
+        root: B.protocolName(root),
+        protocols: {},
+        actions: {},
+        messages: {},
+        roster: B.rosterDecl({ seating: {}, caps: {} }),
       },
-      root: B.protocolName(root),
-      protocols: {},
-      roster: B.rosterDecl({ seating: {}, caps: {} }),
-    },
-    [judgment],
-  );
+      [judgment],
+    ),
+  ).spec;
 
 function runTelar(scenarioValue: unknown, run: boolean) {
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });

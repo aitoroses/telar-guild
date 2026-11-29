@@ -1,6 +1,4 @@
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import type { AckDecl, MissAction, MissDataValue, MissPolicy } from "../../messages/index.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import * as T from "./types.ts";
 
@@ -144,64 +142,6 @@ export const checkDecl = (input: T.SchemaName, evaluator?: T.EvaluatorId): T.Che
   input,
   ...(evaluator !== undefined ? { evaluator } : {}),
 });
-function toJsonValue(value: unknown, at: string): T.JsonValue {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new TypeError(`${at}: non-finite number`);
-    return value;
-  }
-  if (Array.isArray(value)) return value.map((el, i) => toJsonValue(el, `${at}[${i}]`));
-  if (Predicate.isObject(value)) {
-    const entries: [string, T.JsonValue][] = [];
-    for (const [k, v] of Object.entries(value)) {
-      if (v === undefined) continue;
-      entries.push([k, toJsonValue(v, `${at}.${k}`)]);
-    }
-    return Object.fromEntries(entries);
-  }
-  throw new TypeError(`${at}: unsupported JSON literal`);
-}
-
-function lowerMissArg(arg: MissDataValue, key: string): T.MissArgDecl {
-  return "$message" in arg
-    ? { $message: arg.$message }
-    : { $literal: toJsonValue(arg.$literal, `dataMap.${key}`) };
-}
-
-function lowerMissAction(action: MissAction): T.MissActionDecl {
-  if (action["_tag"] === "Redeliver") return { kind: "redeliver" };
-  return {
-    kind: "open",
-    protocol: protocolName(action.protocol),
-    forRole: roleName(action.forRole),
-    dataMap: Object.fromEntries(
-      Object.entries(action.dataMap).map(([k, v]) => [k, lowerMissArg(v, k)]),
-    ),
-  };
-}
-
-function lowerMissPolicy(policy: MissPolicy): readonly [T.MissActionDecl, ...T.MissActionDecl[]] {
-  const [first, ...rest] = policy;
-  return [lowerMissAction(first), ...rest.map(lowerMissAction)];
-}
-
-export function lowerAckDecl(ack: AckDecl): T.SpecAckDecl {
-  if (ack.kind === "none") return { kind: "none" };
-  if (ack.kind === "read") {
-    return {
-      kind: "read",
-      within: positiveInt(ack.within),
-      onMiss: lowerMissPolicy(ack.onMiss),
-    };
-  }
-  return {
-    kind: "answer",
-    shape: schemaName(ack.shape),
-    within: positiveInt(ack.within),
-    onMiss: lowerMissPolicy(ack.onMiss),
-  };
-}
-
 export const messageDecl = (i: {
   readonly payload: T.SchemaName;
   readonly template: string;

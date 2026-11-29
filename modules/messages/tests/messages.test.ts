@@ -1,5 +1,6 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { role } from "telar/spec";
 import { describe, expect, it } from "vitest";
 import { CanonicalJsonError, canonicalJcs } from "../../primitives/index.ts";
 import * as m from "../index.ts";
@@ -17,7 +18,7 @@ const VALID_BRIEF: m.StdBrief = {
   urgency: "normal",
 };
 
-describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
+describe("StdTypedRef, StdBrief, and BoundResolution", () => {
   it("constructs typed refs and rejects empty fields", () => {
     expect(m.caseRef("c-000001", "Conversation 1")).toEqual({
       kind: "case",
@@ -39,17 +40,6 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
     ).toEqual({ kind: "pr", id: "42", title: "Drop v1" });
     expect(() => m.caseRef("", "Missing id")).toThrow();
     expect(() => m.projectRef("beta", "")).toThrow();
-    expect(
-      Schema.decodeUnknownSync(m.NoAckSchema)(m.NO_ACK, { onExcessProperty: "error" }),
-    ).toEqual({ kind: "none" });
-    expect(() =>
-      Schema.decodeUnknownSync(m.NoAckSchema)(
-        { kind: "none", extra: true },
-        { onExcessProperty: "error" },
-      ),
-    ).toThrow();
-    expect(m.BRIEF_VALIDATOR_ID).toBe("telar.std/brief/2");
-    expect(m.PROSE_VALIDATOR_ID).toBe("telar.std/prose/1");
   });
 
   it("validates Brief phone-sized scalar limits, non-empty options, closed keys, and capped text", () => {
@@ -126,7 +116,7 @@ describe("StdTypedRef, StdBrief, BoundResolution, and NoAck", () => {
   });
 });
 
-describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
+describe("Message guides, acknowledgements, and pilot templates", () => {
   const SamplePayload = Schema.Struct({
     title: Schema.NonEmptyString,
     count: Schema.Int,
@@ -148,80 +138,27 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     expect("render" in tpl).toBe(false);
 
     expect(m.AskBriefMessageKind.name).toBe("ask-brief");
-    expect(m.AskBriefMessageKind.template.raw).toBe("{{brief}}");
-    expect(m.AskBriefMessageKind.template.placeholders).toEqual(["brief"]);
+    expect(m.AskBriefMessageKind.template.template).toBe("{{brief}}");
+    expect(m.AskBriefMessageKind.template.holes.map((hole) => hole.name)).toEqual(["brief"]);
     expect("render" in m.AskBriefMessageKind.template).toBe(false);
-    expect(m.AskBriefMessageKind.payloadSchema).toBe(m.AskBriefPayloadSchema);
+    expect(m.AskBriefMessageKind.payload.fields.brief).toBe(
+      m.AskBriefMessageKind.template.holes[0],
+    );
     expect(m.AskBriefMessageKind.ack).toEqual({
       kind: "read",
       within: 4 * m.HOUR_MS,
-      onMiss: m.defaultMissPolicy("chief-of-staff"),
+      onMiss: m.defaultMissPolicy(role("chief-of-staff", { view: "all" })),
     });
     expect(m.BriefReturnedMessageKind.ack).toEqual({
       kind: "answer",
       shape: "ack",
       within: m.HOUR_MS,
-      onMiss: m.defaultMissPolicy("chief-of-staff"),
+      onMiss: m.defaultMissPolicy(role("chief-of-staff", { view: "all" })),
     });
     expect(Object.keys(m).filter((k) => k.toLowerCase().includes("render"))).toEqual([]);
   });
 
-  it("enforces DurationMs, non-empty MissPolicy, required AckDecl, and MissedAckAnswer", () => {
-    expect(m.durationMs(1)).toBe(1);
-    expect(m.durationMs(m.HOUR_MS)).toBe(3_600_000);
-    for (const bad of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
-      expect(() => m.durationMs(bad), String(bad)).toThrow();
-    }
-    expect(m.schemaRef("custom-ack")).toBe("custom-ack");
-    expect(() => m.schemaRef("Bad_Ref")).toThrow();
-
-    const custom = m.defineMessageKind({
-      name: "custom-ping",
-      payloadSchema: SamplePayload,
-      template: "{{title}}",
-      ack: {
-        kind: "answer",
-        shape: m.schemaRef("custom-ack"),
-        within: m.durationMs(5_000),
-        onMiss: [
-          { _tag: "Redeliver" },
-          {
-            _tag: "Open",
-            protocol: "missed-ack",
-            forRole: "lead",
-            dataMap: {
-              message: { $message: "id" },
-              case: { $message: "case" },
-              severity: { $literal: "high" },
-            },
-          },
-        ],
-      },
-    });
-    expect(custom.ack.kind).toBe("answer");
-
-    // @ts-expect-error within requires branded DurationMs, not a plain number like 0
-    const badWithin: m.AckDecl = { kind: "read", within: 0, onMiss: [{ _tag: "Redeliver" }] };
-    // @ts-expect-error MissPolicy requires at least one action
-    const emptyPolicy: m.AckDecl = { kind: "read", within: m.durationMs(1000), onMiss: [] };
-    expect([badWithin.kind, emptyPolicy.kind]).toEqual(["read", "read"]);
-    expect(() =>
-      m.defineMessageKind({
-        name: "bad-within",
-        payloadSchema: SamplePayload,
-        template: "{{title}}",
-        ack: badWithin,
-      }),
-    ).toThrow(m.TemplateError);
-    expect(() =>
-      m.defineMessageKind({
-        name: "bad-policy",
-        payloadSchema: SamplePayload,
-        template: "{{title}}",
-        ack: emptyPolicy,
-      }),
-    ).toThrow(m.TemplateError);
-
+  it("decodes the missed-ack answer", () => {
     const decodeHandled = Schema.decodeUnknownResult(m.MissedAckAnswerSchema);
     expect(
       Result.isSuccess(
@@ -247,7 +184,7 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     expect(Result.isFailure(decodeFinding({ ...finding, detail: "🙂".repeat(4001) }))).toBe(true);
   });
 
-  it("rejects empty templates, undeclared fields, logic tags, unclosed braces, and invalid names", () => {
+  it("rejects empty templates, undeclared fields, logic tags, and unclosed braces", () => {
     for (const bad of [
       "",
       "Hello {{missing}}",
@@ -262,13 +199,5 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     ]) {
       expect(() => m.parseLogicLessTemplate(bad, SamplePayload), bad).toThrow(m.TemplateError);
     }
-    expect(() =>
-      m.defineMessageKind({
-        name: "Bad_Name",
-        payloadSchema: SamplePayload,
-        template: "{{title}}",
-        ack: m.NO_ACK,
-      }),
-    ).toThrow(m.TemplateError);
   });
 });

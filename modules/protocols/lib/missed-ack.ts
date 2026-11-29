@@ -1,82 +1,93 @@
-import * as Schema from "effect/Schema";
-import { EngineeringText } from "../../messages/index.ts";
-import * as B from "./builder.ts";
 import {
-  compileProtocolFieldTable,
-  type CompiledProtocolFields,
-  type ProtocolFieldTable,
-} from "./field-table.ts";
-import type { LowerSchemaOptions } from "./lower-schema.ts";
-import type { ProtocolDecl, RoleName, SpecAckDecl } from "./types.ts";
+  answer,
+  contract,
+  engine,
+  fields,
+  fromAnswer,
+  protocol,
+  set,
+  step,
+  t,
+  type AnyMessageKind,
+  type AnyProtocol,
+  type AnyRole,
+  type MessageDecl,
+  type SpecAckDecl,
+} from "telar/spec";
+import { ENGINEERING_TEXT_MAX, MISSED_ACK } from "../../messages/index.ts";
 
-const NE = Schema.NonEmptyString;
-const THEN = "then" as const;
-
-export const MISSED_ACK_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
-  message: { owner: "caller", schema: NE },
-  messageKind: { owner: "caller", schema: NE },
-  toRole: { owner: "caller", schema: NE },
-  note: {
-    owner: "engine",
-    schema: EngineeringText,
-    optional: true,
-    allowFromParentEffect: false,
-  },
+const nonEmpty = t.string({ nonEmpty: true });
+const note = t.string({ nonEmpty: true, maxLength: ENGINEERING_TEXT_MAX, audience: "agent" });
+const data = fields({
+  message: nonEmpty,
+  messageKind: nonEmpty,
+  toRole: nonEmpty,
+  note: engine(t.optional(note), { allowFromParentEffect: false }),
 });
+const handled = contract(
+  "missed-ack-answer",
+  t.tagged("Handled", {
+    note: t.string({
+      nonEmpty: true,
+      maxLength: ENGINEERING_TEXT_MAX,
+      audience: "agent",
+      description: "How the missed acknowledgement was handled",
+    }),
+  }),
+);
 
-export function compileMissedAckFields(options?: LowerSchemaOptions): CompiledProtocolFields {
-  return compileProtocolFieldTable(MISSED_ACK_FIELD_TABLE, options);
-}
-
-function collectMissedAckRoles(acks: readonly SpecAckDecl[]): readonly [RoleName, ...RoleName[]] {
-  const roles = new Set<RoleName>();
-  for (const ack of acks) {
-    if (ack.kind === "none") continue;
+export function missedAckProtocol({
+  messages,
+  overrides,
+  protocolAcks,
+  findRole,
+}: {
+  readonly messages: readonly AnyMessageKind[];
+  readonly overrides: Readonly<Record<string, MessageDecl>>;
+  readonly protocolAcks: readonly SpecAckDecl[];
+  readonly findRole: (name: string) => AnyRole;
+}): AnyProtocol {
+  const responsible = new Set<string>();
+  function collectAck(ack: SpecAckDecl): void {
+    if (ack.kind === "none") return;
     for (const action of ack.onMiss) {
-      if (action.kind === "open" && action.protocol === "missed-ack") {
-        roles.add(action.forRole);
+      if (action.kind === "open" && action.protocol === MISSED_ACK.name)
+        responsible.add(action.forRole);
+    }
+  }
+  const builtIn = new Set(messages.map(({ name }) => name));
+  for (const { name, ack } of messages) {
+    const override = overrides[name];
+    if (override !== undefined) collectAck(override.ack);
+    else if (ack.kind !== "none") {
+      for (const action of ack.onMiss) {
+        if (action.kind === "open-on-miss" && action.protocol.name === MISSED_ACK.name) {
+          responsible.add(action.forRole.name);
+        }
       }
     }
   }
-  const [first, ...rest] = roles;
+  for (const [name, message] of Object.entries(overrides)) {
+    if (!builtIn.has(name)) collectAck(message.ack);
+  }
+  for (const ack of protocolAcks) collectAck(ack);
+  const [first, ...rest] = [...responsible].map(findRole);
   if (first === undefined) {
     throw new Error("missed-ack protocol requires at least one miss policy opening missed-ack");
   }
-  return [first, ...rest];
-}
 
-export function missedAckProtocol(
-  compiledFields: CompiledProtocolFields,
-  acks: readonly SpecAckDecl[],
-): ProtocolDecl {
-  const [open, handling, closed] = [
-    B.stateName("open"),
-    B.stateName("handling"),
-    B.stateName("closed"),
-  ];
-  const answerRoles = collectMissedAckRoles(acks);
-  return B.protocolDecl({
-    states: [open, handling, closed],
-    start: open,
-    final: [closed],
-    data: B.schemaName("missed-ack-data"),
-    openData: B.schemaName("missed-ack-open-data"),
-    engineManagedFields: compiledFields.engineManagedFields,
+  return protocol(MISSED_ACK.name, {
+    states: ["open", "handling", "closed"],
+    start: "open",
+    final: ["closed"],
+    data,
     steps: [
-      B.stepDecl({ name: B.stepName("start"), from: open, to: handling }),
-      B.stepDecl({
-        name: B.stepName("handle"),
-        from: handling,
-        to: closed,
-        needs: [B.answerNeed(answerRoles, B.schemaName("missed-ack-answer"))],
-        [THEN]: [
-          {
-            kind: "record-data",
-            mode: "set",
-            targetField: "note",
-            fromAnswerField: "note",
-          },
-        ],
+      step("start", { from: "open", to: "handling" }),
+      step("handle", {
+        from: "handling",
+        to: "closed",
+        needs: [answer([first, ...rest], handled)],
+        then: [set(data.note, fromAnswer("note"))],
       }),
     ],
   });

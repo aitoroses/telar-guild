@@ -708,3 +708,132 @@ it(
     expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
   },
 );
+
+it(
+  "seats a blind reading grandchild after SplitPart using the visible ancestor chain",
+  { timeout: 300_000 },
+  () => {
+    const s = setUpSub("grandchild");
+    expect(s.runSubHost("order", s.subOrder)).toBe("c-000001\n");
+    const seen = new Map<string, number>();
+    const runSeatCmd = (
+      command: string,
+      block: string,
+      fill: Readonly<Record<string, string>> = {},
+    ) => {
+      let line = block.replace(/^seat /, `'${command}' `);
+      for (const [k, v] of Object.entries(fill)) line = line.replaceAll(`<${k}>`, v);
+      return spawnSync("/bin/sh", ["-c", line], { encoding: "utf8", env: s.subEnv });
+    };
+    const partTitle = "Part 1: narrow split outcome";
+    const partDoneWhen = "Part 1 passes its own checks";
+    const partCase = () =>
+      s.readFacts().find((f) => f.kind === "case-opened" && f.payload.includes(`"${partTitle}"`))
+        ?.case_id;
+    const grandchildReading = () => {
+      const part = partCase();
+      return part === undefined
+        ? undefined
+        : s
+            .readFacts()
+            .find(
+              (f) =>
+                f.kind === "case-opened" &&
+                f.payload.includes('"reading"') &&
+                f.payload.includes(`"${part}"`),
+            )?.case_id;
+    };
+    for (let i = 0; i < 16 && grandchildReading() === undefined; i++) {
+      s.runSubHost("tick");
+      for (const t of s.readWorld().threads.filter((x) => x.args.length > 0 && !x.archived)) {
+        if ((seen.get(t.id) ?? 0) === t.prompts.length) continue;
+        seen.set(t.id, t.prompts.length);
+        const command = /- Your command: (\S+)/.exec(t.prompts[0] ?? "")?.[1] ?? "";
+        const oneShot = /You owe one answer, `([^`]+)`, on case (\S+)\./.exec(
+          t.prompts.at(-1) ?? "",
+        );
+        if (oneShot !== null && t.prompts.length === 1) {
+          const [, shape = "", caseId = ""] = oneShot;
+          const payload =
+            shape === "result-size-answer"
+              ? { option: "split", probability: 0.98, cost: 0.01, rationale: "Split into parts" }
+              : ONE_SHOT[shape];
+          const out = runSeatCmd(command, ANSWER, {
+            case: caseId,
+            payload: JSON.stringify(payload),
+          });
+          expect(out.status, `${shape}: ${out.stdout}${out.stderr}`).toBe(0);
+          continue;
+        }
+        const shown = runSeatCmd(command, SHOW);
+        expect(shown.status, shown.stderr).toBe(0);
+        const view = Schema.decodeUnknownSync(ShownSeat)(shown.stdout);
+        for (const debt of view.debts) {
+          const state = view.cases.find((c) => c.id === debt.case)?.state ?? "";
+          const payload =
+            debt.shape === "outcome-design"
+              ? PILOT_DESIGN
+              : debt.shape === "outcome-build-result"
+                ? { repo: "telar", head: HEAD, changedLines: 2319, removedLines: 232 }
+                : state === "splitting"
+                  ? { _tag: "SplitPart", title: partTitle, doneWhen: partDoneWhen }
+                  : state === "parts-open"
+                    ? { _tag: "SplitDone" }
+                    : LEAD[state];
+          if (payload === undefined) continue;
+          const out = runSeatCmd(command, ANSWER, {
+            case: debt.case,
+            payload: JSON.stringify(payload),
+          });
+          expect(out.status, `${debt.shape}@${state}: ${out.stdout}${out.stderr}`).toBe(0);
+        }
+      }
+    }
+    const part = partCase();
+    const reading = grandchildReading();
+    if (part === undefined || reading === undefined) {
+      throw new Error(
+        `expected split part and grandchild reading, got ${String(part)} / ${String(reading)}`,
+      );
+    }
+
+    s.runSubHost("tick");
+
+    const readingThread = s
+      .readWorld()
+      .threads.find((t) => t.prompts[0]?.includes(`on case ${reading}.`));
+    expect(readingThread, "architect seat spawned for grandchild reading").toBeDefined();
+    const brief = readingThread?.prompts[0] ?? "";
+    expect(brief).toContain(`- Case: ${partTitle}`);
+    expect(brief).toContain(`- Done when: ${partDoneWhen}`);
+    expect(brief).toContain("- Repo: telar");
+    expect(brief).toContain("`shape-reading`");
+
+    const command = /- Your command: (\S+)/.exec(brief)?.[1] ?? "";
+    const viewOut = runSeatCmd(command, SHOW);
+    expect(viewOut.status, viewOut.stderr).toBe(0);
+    const shown = Schema.decodeUnknownSync(ShownSeat)(viewOut.stdout);
+    expect(shown.cases.map((c) => c.id).toSorted()).toEqual([part, reading].toSorted());
+
+    const answered = runSeatCmd(command, ANSWER, {
+      case: reading,
+      payload: JSON.stringify(ONE_SHOT["shape-reading"]),
+    });
+    expect(answered.status, `${answered.stdout}${answered.stderr}`).toBe(0);
+    expect(
+      s
+        .readFacts()
+        .some(
+          (f) =>
+            f.kind === "step-taken" && f.case_id === part && f.payload.includes('"to":"shaped"'),
+        ),
+    ).toBe(true);
+
+    const replay = invokeTelar(resolvePinnedTelarBin({ repoRoot: REPO_ROOT }), [
+      "scenario",
+      "replay",
+      s.subTrail,
+    ]);
+    expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
+  },
+);

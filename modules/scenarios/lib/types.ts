@@ -92,20 +92,28 @@ export type SeatBindingDescriptor<C extends StrRec> = {
   readonly scope?: string;
   readonly index?: number;
 };
+export type MessageBindingDescriptor<C extends StrRec> = {
+  readonly kind: "message";
+  readonly messageKind: string;
+  readonly case?: keyof C & string;
+  readonly index?: number;
+};
 export type StepBindingDescriptor<C extends StrRec> =
   | CaseBindingDescriptor<C>
-  | SeatBindingDescriptor<C>;
+  | SeatBindingDescriptor<C>
+  | MessageBindingDescriptor<C>;
 export type StepBindMap<C extends StrRec> = Rec<StepBindingDescriptor<C>>;
 export type LiteralBindMap<
   Cases extends StrRec,
   Bind extends StepBindMap<Cases>,
   Seats extends StrRec = EmptyBindings,
+  Messages extends StrRec = EmptyBindings,
 > =
   HasNonLiteralOrOptionalKey<Bind> extends true
     ? never
     : AllValidAliases<RequiredLiteralKeys<Bind>> extends false
       ? never
-      : [Extract<RequiredLiteralKeys<Bind>, AllAliases<Cases, Seats>>] extends [never]
+      : [Extract<RequiredLiteralKeys<Bind>, AllAliases<Cases, Seats, Messages>>] extends [never]
         ? Bind
         : never;
 export type BoundCasesFrom<Bind extends Rec<{ readonly kind: string }>> = {
@@ -119,6 +127,13 @@ export type BoundSeatsFrom<Bind extends Rec<{ readonly kind: string }>> = {
   readonly [
     K in RequiredLiteralKeys<Bind> as Bind[K] extends { readonly kind: "seat" } ? K : never
   ]: Bind[K] extends { readonly kind: "seat"; readonly role: infer R extends string } ? R : never;
+};
+export type BoundMessagesFrom<Bind extends Rec<{ readonly kind: string }>> = {
+  readonly [
+    K in RequiredLiteralKeys<Bind> as Bind[K] extends { readonly kind: "message" } ? K : never
+  ]: Bind[K] extends { readonly kind: "message"; readonly messageKind: infer MK extends string }
+    ? MK
+    : never;
 };
 
 export type ScenarioConfigInput = string | GuildConfigInput | Rec;
@@ -206,13 +221,15 @@ export type FieldInstructionExpect = {
   readonly required?: boolean;
   readonly audience?: "person" | "agent";
 };
-export type DebtExpect = {
+export type DebtExpect<M extends string = string> = {
+  readonly message?: M;
   readonly shape: string;
   readonly scope?: string;
   readonly variants?: readonly string[];
   readonly reason?: string;
   readonly instructions?: { readonly fields?: readonly FieldInstructionExpect[] };
 };
+export type RoleDebtExpect<M extends string = string> = DebtExpect<M> | readonly DebtExpect<M>[];
 export type SeatDebtExpect<C extends string> = {
   readonly case: C;
   readonly shape: string;
@@ -246,12 +263,12 @@ export type WorldExpect = {
   readonly awaitedChecks?: readonly { readonly check: string; readonly args: Rec }[];
   readonly calls?: Omit<TrailExpect, "sequence">;
 };
-export type StepExpect<C extends StrRec, S extends StrRec> = {
+export type StepExpect<C extends StrRec, S extends StrRec, M extends StrRec = EmptyBindings> = {
   readonly result?: ResultExpect;
   readonly states?: PRec<keyof C & string, string>;
   readonly phases?: PRec<keyof C & string, CasePhase>;
   readonly data?: PRec<keyof C & string, Rec>;
-  readonly debts?: PRec<keyof C & string, Rec<DebtExpect>>;
+  readonly debts?: PRec<keyof C & string, Rec<RoleDebtExpect<keyof M & string>>>;
   readonly seatDebts?: PRec<keyof S & string, readonly SeatDebtExpect<keyof C & string>[]>;
   readonly views?: PRec<keyof S & string, ViewExpect<keyof C & string>>;
   readonly trail?: TrailExpect<keyof C & string, keyof S & string>;
@@ -278,19 +295,27 @@ type ExactViews<Views, CK extends string, SK extends string> = {
       : Views[K]
     : never;
 };
-type AllAliases<C extends StrRec, S extends StrRec> = (keyof C & string) | (keyof S & string);
+type AllAliases<C extends StrRec, S extends StrRec, M extends StrRec = EmptyBindings> =
+  | (keyof C & string)
+  | (keyof S & string)
+  | (keyof M & string);
 
-export type ExactStepExpect<C extends StrRec, S extends StrRec, E extends StepExpect<C, S>> = E & {
+export type ExactStepExpect<
+  C extends StrRec,
+  S extends StrRec,
+  E extends StepExpect<C, S, M>,
+  M extends StrRec = EmptyBindings,
+> = E & {
   readonly [K in keyof E]: K extends "states" | "phases" | "debts"
     ? ExactKeyMap<E[K], keyof C & string>
     : K extends "data"
-      ? ExactKeyMap<CheckEmbeddedAlias<E[K], AllAliases<C, S>>, keyof C & string>
+      ? ExactKeyMap<CheckEmbeddedAlias<E[K], AllAliases<C, S, M>>, keyof C & string>
       : K extends "seatDebts"
         ? ExactKeyMap<E[K], keyof S & string>
         : K extends "views"
           ? ExactViews<E[K], keyof C & string, keyof S & string>
           : K extends "trail" | "world"
-            ? CheckEmbeddedAlias<E[K], AllAliases<C, S>>
+            ? CheckEmbeddedAlias<E[K], AllAliases<C, S, M>>
             : E[K];
 };
 
@@ -317,10 +342,22 @@ export type ScenarioV1 = {
   readonly world?: WorldConfig;
   readonly steps: readonly [ScenarioStepV1, ...ScenarioStepV1[]];
 };
-export type AnswerInput<C extends StrRec, S extends StrRec> = {
+export type AnswerInput<C extends StrRec, S extends StrRec, M extends StrRec = EmptyBindings> = {
   readonly case: keyof C & string;
   readonly seat: keyof S & string;
+  readonly message?: keyof M & string;
   readonly payload: Rec;
+};
+export type MessageInput<C extends StrRec, S extends StrRec> = {
+  readonly case: keyof C & string;
+  readonly seat: keyof S & string;
+  readonly toRole: string;
+  readonly messageKind: string;
+  readonly payload: Rec;
+};
+export type ReadInput<S extends StrRec, M extends StrRec> = {
+  readonly seat: keyof S & string;
+  readonly message: keyof M & string;
 };
 export type StepMeta = string | { readonly id?: string; readonly note?: string };
 export type ScopeAliasMap<
@@ -335,115 +372,165 @@ type BuilderOf<
   C extends StrRec,
   S extends StrRec,
   AllowConfig extends boolean,
-> = AllowConfig extends true ? ScenarioBuilder<C, S> : StoryScenarioBuilder<C, S>;
-type StepFn<C extends StrRec, S extends StrRec, In, AllowConfig extends boolean = true> = <
-  const E extends StepExpect<C, S> = StepExpect<C, S>,
->(
+  M extends StrRec = EmptyBindings,
+> = AllowConfig extends true ? ScenarioBuilder<C, S, M> : StoryScenarioBuilder<C, S, M>;
+type StepFn<
+  C extends StrRec,
+  S extends StrRec,
+  In,
+  AllowConfig extends boolean = true,
+  M extends StrRec = EmptyBindings,
+> = <const E extends StepExpect<C, S, M> = StepExpect<C, S, M>>(
   input: In,
-  expect?: ExactStepExpect<C, S, E>,
+  expect?: ExactStepExpect<C, S, E, M>,
   meta?: StepMeta,
-) => BuilderOf<C, S, AllowConfig>;
+) => BuilderOf<C, S, AllowConfig, M>;
 type AC<C extends StrRec, A extends string, P extends string> = C & Record<A, P>;
 type AS<S extends StrRec, A extends string, R extends string> = S & Record<A, R>;
 type BC<C extends StrRec, B extends StepBindMap<C>> = C & BoundCasesFrom<B>;
 type BS<S extends StrRec, B extends Rec<{ readonly kind: string }>> = S & BoundSeatsFrom<B>;
+type BM<M extends StrRec, B extends Rec<{ readonly kind: string }>> = M & BoundMessagesFrom<B>;
 
 export interface ScenarioBuilderBase<
   C extends StrRec,
   S extends StrRec,
   AllowConfig extends boolean,
+  M extends StrRec = EmptyBindings,
 > {
-  world(world: WorldConfig): BuilderOf<C, S, AllowConfig>;
+  world(world: WorldConfig): BuilderOf<C, S, AllowConfig, M>;
   open<
     const A extends string,
     P extends string,
-    const E extends StepExpect<AC<C, A, P>, S> = StepExpect<AC<C, A, P>, S>,
+    const E extends StepExpect<AC<C, A, P>, S, M> = StepExpect<AC<C, A, P>, S, M>,
   >(
-    alias: LiteralAlias<A, AllAliases<C, S>>,
+    alias: LiteralAlias<A, AllAliases<C, S, M>>,
     input: OpenInput<C, P>,
-    expect?: ExactStepExpect<AC<C, A, P>, S, E>,
+    expect?: ExactStepExpect<AC<C, A, P>, S, E, M>,
     meta?: StepMeta,
-  ): BuilderOf<AC<C, A, P>, S, AllowConfig>;
-  readonly openUnbound: StepFn<C, S, OpenInput<C, string>, AllowConfig>;
+  ): BuilderOf<AC<C, A, P>, S, AllowConfig, M>;
+  readonly openUnbound: StepFn<C, S, OpenInput<C, string>, AllowConfig, M>;
   bindSeat<
     const A extends string,
     R extends string,
-    const E extends StepExpect<C, AS<S, A, R>> = StepExpect<C, AS<S, A, R>>,
+    const E extends StepExpect<C, AS<S, A, R>, M> = StepExpect<C, AS<S, A, R>, M>,
   >(
-    alias: LiteralAlias<A, AllAliases<C, S>>,
+    alias: LiteralAlias<A, AllAliases<C, S, M>>,
     input: BindSeatInput<C, R>,
-    expect?: ExactStepExpect<C, AS<S, A, R>, E>,
+    expect?: ExactStepExpect<C, AS<S, A, R>, E, M>,
     meta?: StepMeta,
-  ): BuilderOf<C, AS<S, A, R>, AllowConfig>;
-  readonly closeSeat: StepFn<C, S, keyof S & string, AllowConfig>;
+  ): BuilderOf<C, AS<S, A, R>, AllowConfig, M>;
+  readonly closeSeat: StepFn<C, S, keyof S & string, AllowConfig, M>;
   readonly roleAvailability: StepFn<
     C,
     S,
     { readonly role: string; readonly available: boolean; readonly reason?: string },
-    AllowConfig
+    AllowConfig,
+    M
   >;
-  answer(input: AnswerInput<C, S>): BuilderOf<C, S, AllowConfig>;
-  answer<const E extends StepExpect<C, S> = StepExpect<C, S>>(
-    input: AnswerInput<C, S>,
+  answer(input: AnswerInput<C, S, M>): BuilderOf<C, S, AllowConfig, M>;
+  answer<const E extends StepExpect<C, S, M> = StepExpect<C, S, M>>(
+    input: AnswerInput<C, S, M>,
     options: {
       readonly id?: string;
       readonly note?: string;
       readonly bind?: never;
-      readonly expect?: ExactStepExpect<C, S, E>;
+      readonly expect?: ExactStepExpect<C, S, E, M>;
     },
-  ): BuilderOf<C, S, AllowConfig>;
+  ): BuilderOf<C, S, AllowConfig, M>;
   answer<
     const B extends StepBindMap<C>,
-    const E extends StepExpect<BC<C, B>, BS<S, B>> = StepExpect<BC<C, B>, BS<S, B>>,
+    const E extends StepExpect<BC<C, B>, BS<S, B>, BM<M, B>> = StepExpect<
+      BC<C, B>,
+      BS<S, B>,
+      BM<M, B>
+    >,
   >(
-    input: AnswerInput<C, S>,
+    input: AnswerInput<C, S, M>,
     options: {
       readonly id?: string;
       readonly note?: string;
-      readonly bind: LiteralBindMap<C, B, S>;
-      readonly expect?: ExactStepExpect<BC<C, B>, BS<S, B>, E>;
+      readonly bind: LiteralBindMap<C, B, S, M>;
+      readonly expect?: ExactStepExpect<BC<C, B>, BS<S, B>, E, BM<M, B>>;
     },
-  ): BuilderOf<BC<C, B>, BS<S, B>, AllowConfig>;
-  readonly message: StepFn<
-    C,
-    S,
-    AnswerInput<C, S> & { readonly toRole: string; readonly messageKind: string },
-    AllowConfig
-  >;
+  ): BuilderOf<BC<C, B>, BS<S, B>, AllowConfig, BM<M, B>>;
+  message<
+    const B extends StepBindMap<C>,
+    const E extends StepExpect<BC<C, B>, BS<S, B>, BM<M, B>> = StepExpect<
+      BC<C, B>,
+      BS<S, B>,
+      BM<M, B>
+    >,
+  >(
+    input: MessageInput<C, S>,
+    options: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind: LiteralBindMap<C, B, S, M>;
+      readonly expect?: ExactStepExpect<BC<C, B>, BS<S, B>, E, BM<M, B>>;
+    },
+  ): BuilderOf<BC<C, B>, BS<S, B>, AllowConfig, BM<M, B>>;
+  message<const E extends StepExpect<C, S, M> = StepExpect<C, S, M>>(
+    input: MessageInput<C, S>,
+    expect?: ExactStepExpect<C, S, E, M>,
+    meta?: StepMeta,
+  ): BuilderOf<C, S, AllowConfig, M>;
+  readonly read: StepFn<C, S, ReadInput<S, M>, AllowConfig, M>;
   readonly cancel: StepFn<
     C,
     S,
     { readonly case: keyof C & string; readonly reason: string },
-    AllowConfig
+    AllowConfig,
+    M
   >;
-  readonly worldEvent: StepFn<C, S, WorldEventInput, AllowConfig>;
-  readonly clock: StepFn<C, S, ClockInput, AllowConfig>;
-  readonly extension: StepFn<C, S, NamespacedInput, AllowConfig>;
+  readonly worldEvent: StepFn<C, S, WorldEventInput, AllowConfig, M>;
+  clock<
+    const B extends StepBindMap<C>,
+    const E extends StepExpect<BC<C, B>, BS<S, B>, BM<M, B>> = StepExpect<
+      BC<C, B>,
+      BS<S, B>,
+      BM<M, B>
+    >,
+  >(
+    input: ClockInput,
+    options: {
+      readonly id?: string;
+      readonly note?: string;
+      readonly bind: LiteralBindMap<C, B, S, M>;
+      readonly expect?: ExactStepExpect<BC<C, B>, BS<S, B>, E, BM<M, B>>;
+    },
+  ): BuilderOf<BC<C, B>, BS<S, B>, AllowConfig, BM<M, B>>;
+  clock<const E extends StepExpect<C, S, M> = StepExpect<C, S, M>>(
+    input: ClockInput,
+    expect?: ExactStepExpect<C, S, E, M>,
+    meta?: StepMeta,
+  ): BuilderOf<C, S, AllowConfig, M>;
+  readonly extension: StepFn<C, S, NamespacedInput, AllowConfig, M>;
   withScope<
     const CM extends Readonly<Record<string, keyof C & string>>,
     const SM extends Readonly<Record<string, keyof S & string>>,
     NC extends StrRec,
     NS extends StrRec,
+    NM extends StrRec = EmptyBindings,
   >(
     prefix: string,
     map: { readonly cases: CM; readonly seats: SM },
     fn: (
       sub: BuilderOf<ScopeAliasMap<C, CM>, ScopeAliasMap<S, SM>, AllowConfig>,
-    ) => BuilderOf<NC, NS, AllowConfig>,
-  ): BuilderOf<C, S, AllowConfig>;
+    ) => BuilderOf<NC, NS, AllowConfig, NM>,
+  ): BuilderOf<C, S, AllowConfig, M>;
   build(): ScenarioV1;
 }
 
-export type StoryScenarioBuilder<C extends StrRec, S extends StrRec> = ScenarioBuilderBase<
-  C,
-  S,
-  false
->;
+export type StoryScenarioBuilder<
+  C extends StrRec,
+  S extends StrRec,
+  M extends StrRec = EmptyBindings,
+> = ScenarioBuilderBase<C, S, false, M>;
 
-export interface ScenarioBuilder<C extends StrRec, S extends StrRec> extends ScenarioBuilderBase<
-  C,
-  S,
-  true
-> {
-  config(config: ScenarioConfigInput): ScenarioBuilder<C, S>;
+export interface ScenarioBuilder<
+  C extends StrRec,
+  S extends StrRec,
+  M extends StrRec = EmptyBindings,
+> extends ScenarioBuilderBase<C, S, true, M> {
+  config(config: ScenarioConfigInput): ScenarioBuilder<C, S, M>;
 }

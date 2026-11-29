@@ -263,6 +263,35 @@ describe("canonicalJcs & compileSpec", () => {
       }),
     ).toThrow(TypeError);
 
+    const protoLiteral: unknown = JSON.parse(
+      '{"__proto__":"ordinary label","note":"ok","nested":{"__proto__":"inner"}}',
+    );
+    const protoAck = p.lowerAckDecl({
+      kind: "read",
+      within: durationMs(1),
+      onMiss: [
+        {
+          _tag: "Open",
+          protocol: "followup",
+          forRole: "chief-of-staff",
+          dataMap: { details: { $literal: protoLiteral } },
+        },
+      ],
+    });
+    expect(protoAck.kind).toBe("read");
+    if (protoAck.kind === "read" && protoAck.onMiss[0].kind === "open") {
+      const details = protoAck.onMiss[0].dataMap["details"];
+      expect(details).toBeDefined();
+      if (details !== undefined && "$literal" in details) {
+        expect(JSON.stringify(details.$literal)).toBe(JSON.stringify(protoLiteral));
+        expect(
+          typeof details.$literal === "object" &&
+            details.$literal !== null &&
+            Object.hasOwn(details.$literal, "__proto__"),
+        ).toBe(true);
+      }
+    }
+
     const base = baseSpec();
     const releaseProto = base.protocols["release"];
     expect(releaseProto).toBeDefined();
@@ -301,5 +330,20 @@ describe("canonicalJcs & compileSpec", () => {
       kind: "read",
       within: 2_000,
     });
+
+    const leadMissed = p.missedAckProtocol(p.compileMissedAckFields(), [
+      p.lowerAckDecl({
+        kind: "read",
+        within: durationMs(1_000),
+        onMiss: defaultMissPolicy("lead"),
+      }),
+    ]);
+    const handleStep = leadMissed.steps.find((s) => s.name === "handle");
+    expect(handleStep?.needs).toEqual([
+      { kind: "answer", roles: ["lead"], shape: "missed-ack-answer" },
+    ]);
+    expect(() => p.missedAckProtocol(p.compileMissedAckFields(), [p.lowerAckDecl(NO_ACK)])).toThrow(
+      /missed-ack/,
+    );
   });
 });

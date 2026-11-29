@@ -38,7 +38,14 @@ import { compileReadingSchemas, proofProtocol, readingProtocol } from "./reading
 import { GUILD_ROLES } from "./roles.ts";
 import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
 import { TRIAGE_QUESTION, compileTriageFields, triageProtocol } from "./triage.ts";
-import type { PositiveInt, RosterCap, SchemaName, SeatBindingDecl, TypeSchema } from "./types.ts";
+import type {
+  MessageDecl,
+  PositiveInt,
+  RosterCap,
+  SchemaName,
+  SeatBindingDecl,
+  TypeSchema,
+} from "./types.ts";
 
 const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
   ["typed-ref", M.StdTypedRefSchema],
@@ -76,7 +83,10 @@ const GUILD_MESSAGES = {
   }),
 };
 
-function compileGuildSchemas(projection: OutcomeConfigProjection) {
+function compileGuildSchemas(
+  projection: OutcomeConfigProjection,
+  messages: Readonly<Record<string, MessageDecl>>,
+) {
   const refs = new Map<Schema.Top, SchemaName>(
     NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, B.schemaName(k)]),
   );
@@ -105,7 +115,7 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
     schemas[k] = lowerEffectSchema(s, { refs });
   }
-  for (const msg of Object.values(GUILD_MESSAGES)) {
+  for (const msg of Object.values(messages)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
   return { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome };
@@ -158,6 +168,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
 
 export interface GuildInstallationOptions {
   readonly judgments?: readonly JudgmentProtocol[];
+  readonly messages?: Readonly<Record<string, MessageDecl>>;
 }
 
 export function guildInstallation(
@@ -206,8 +217,39 @@ export function guildInstallation(
   const caps: Record<string, RosterCap> = Object.fromEntries(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
+  const messages = options?.messages ? { ...GUILD_MESSAGES, ...options.messages } : GUILD_MESSAGES;
   const { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome } =
-    compileGuildSchemas(projection);
+    compileGuildSchemas(projection, messages);
+  const baseProtocols = {
+    conversation: conversationProtocol({
+      defaultMaxExchanges,
+      areaMaxExchanges,
+      compiledFields: convFields,
+    }),
+    triage: triageProtocol(triageFields),
+    outcome: fullOutcomeProtocol({
+      name: "outcome",
+      design: true,
+      defaultMaxExchanges,
+      projectMaxExchanges,
+      projection,
+      compiledFields: outcome.outcomeFields,
+    }),
+    "outcome-light": fullOutcomeProtocol({
+      name: "outcome-light",
+      design: false,
+      defaultMaxExchanges,
+      projectMaxExchanges,
+      projection,
+      compiledFields: outcome.lightFields,
+    }),
+    reading: readingProtocol(reading.readingFields),
+    proof: proofProtocol(reading.proofFields),
+  };
+  const allAcks = [
+    ...Object.values(messages).map((m) => m.ack),
+    ...Object.values(baseProtocols).flatMap((p) => Object.values(p.acks ?? {})),
+  ];
   const spec = installJudgments(
     {
       name: B.specName("guild"),
@@ -216,34 +258,11 @@ export function guildInstallation(
       checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
       classes: GUILD_CLASSES,
       roles: GUILD_ROLES,
-      messages: GUILD_MESSAGES,
+      messages,
       root: B.protocolName("conversation"),
       protocols: {
-        conversation: conversationProtocol({
-          defaultMaxExchanges,
-          areaMaxExchanges,
-          compiledFields: convFields,
-        }),
-        triage: triageProtocol(triageFields),
-        outcome: fullOutcomeProtocol({
-          name: "outcome",
-          design: true,
-          defaultMaxExchanges,
-          projectMaxExchanges,
-          projection,
-          compiledFields: outcome.outcomeFields,
-        }),
-        "outcome-light": fullOutcomeProtocol({
-          name: "outcome-light",
-          design: false,
-          defaultMaxExchanges,
-          projectMaxExchanges,
-          projection,
-          compiledFields: outcome.lightFields,
-        }),
-        reading: readingProtocol(reading.readingFields),
-        proof: proofProtocol(reading.proofFields),
-        "missed-ack": missedAckProtocol(missedAckFields),
+        ...baseProtocols,
+        "missed-ack": missedAckProtocol(missedAckFields, allAcks),
       },
       roster: B.rosterDecl({
         seating,

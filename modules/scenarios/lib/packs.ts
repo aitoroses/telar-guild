@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { buildAckScenarios } from "./acks-pack.ts";
+import { buildConfigAdmissionScenarios } from "./config-admission-pack.ts";
 import { buildJudgmentConfigScenarios } from "./judgments-config-pack.ts";
 import { buildJudgmentOverrideScenarios } from "./judgments-override-pack.ts";
 import { buildJudgmentScenarios } from "./judgments-pack.ts";
@@ -82,6 +83,12 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     file: "pilot-pack.ts",
     partition: "core",
     build: buildPilotScenarios,
+  },
+  {
+    name: "config-admission",
+    file: "config-admission-pack.ts",
+    partition: "config",
+    build: buildConfigAdmissionScenarios,
   },
 ]);
 

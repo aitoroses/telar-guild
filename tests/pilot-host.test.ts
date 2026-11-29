@@ -10,7 +10,7 @@ import {
   invokeTelar,
   resolvePinnedTelarBin,
 } from "../modules/scenarios/index.ts";
-import { ciVerdict } from "../scripts/pilot-host.ts";
+import { ciVerdict, seatCase } from "../scripts/pilot-host.ts";
 import { GUILD_SKILL } from "../scripts/pilot/seat.ts";
 import { PILOT_DESIGN, parseWorld, type World, type WorldThread } from "./pilot-world.ts";
 
@@ -419,6 +419,42 @@ it("counts only success and skipped as green CI", () => {
   expect(ciVerdict([checkRun("failure")])).toBe(false);
   expect(ciVerdict([checkRun(null, "in_progress")])).toBeUndefined();
   expect(ciVerdict([])).toBeUndefined();
+});
+
+it("resolves visible ancestor chain for grandchild blind seats and throws on empty view", () => {
+  const part = {
+    id: "c-000006",
+    protocol: "outcome",
+    parent: "c-000001",
+    scope: "telar",
+    state: "design-review",
+    data: { project: "telar", title: "Split part", doneWhen: "Part green", reader: "parent" },
+  };
+  const reading = {
+    id: "c-000010",
+    protocol: "reading",
+    parent: "c-000006",
+    scope: null,
+    state: "reading-architect",
+    data: { reader: "architect", round: "f-000099" },
+  };
+  const resolved = seatCase([part, reading], "c-000010", "s-000019");
+  expect(resolved.own.id).toBe("c-000010");
+  expect(resolved.project).toBe("telar");
+  expect(resolved.data).toEqual({
+    project: "telar",
+    title: "Split part",
+    doneWhen: "Part green",
+    reader: "architect",
+    round: "f-000099",
+  });
+  const scoped = seatCase(
+    [{ ...part, data: { title: "Scoped part" } }, reading],
+    "c-000010",
+    "s-19",
+  );
+  expect(scoped.project).toBe("telar");
+  expect(() => seatCase([], "c-000010", "s-000019")).toThrow("s-000019 sees no case");
 });
 
 function setUpSub(name: string) {

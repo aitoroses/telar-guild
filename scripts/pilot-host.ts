@@ -100,14 +100,13 @@ const Pulls = Schema.Array(
 );
 type Pull = (typeof Pulls.Type)[number];
 
-const SeatLabels = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const ActiveSeat = Schema.Struct({
   seat: NE,
   role: NE,
   binding_kind: Schema.String,
   bound_case: Schema.String,
-  bound_scope: Schema.String,
-  labels: SeatLabels,
+  target: Schema.String,
+  labels: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 });
 type ActiveSeat = typeof ActiveSeat.Type;
 const ActiveSeats = defineQuery({
@@ -116,7 +115,7 @@ const ActiveSeats = defineQuery({
   sql: `SELECT json_extract(b.payload, '$.seat_id') AS seat, json_extract(b.payload, '$.role') AS role,
     coalesce(json_extract(b.payload, '$.binding.kind'), '') AS binding_kind,
     coalesce(json_extract(b.payload, '$.binding.case_id'), '') AS bound_case,
-    coalesce(json_extract(b.payload, '$.binding.scope'), '') AS bound_scope,
+    coalesce(json_extract(b.payload, '$.binding.case_id'), json_extract(b.payload, '$.binding.scope'), '') AS target,
     coalesce(json_extract(b.payload, '$.labels'), '{}') AS labels
     FROM facts b WHERE b.kind = 'seat-bound' AND NOT EXISTS (
       SELECT 1 FROM facts c WHERE c.kind = 'seat-closed'
@@ -330,21 +329,11 @@ const seatKey = (
   target: string,
   role: string,
   labels: Readonly<Record<string, string>>,
-): string => {
-  const flat = Object.entries(labels)
+): string =>
+  `${binding}:${target}|${role}|${Object.entries(labels)
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}=${v}`)
-    .join(",");
-  return `${binding}:${target}|${role}|${flat}`;
-};
-
-const activeSeatKey = (s: ActiveSeat): string =>
-  seatKey(
-    s.binding_kind,
-    s.binding_kind === "case" ? s.bound_case : s.binding_kind === "scope" ? s.bound_scope : "",
-    s.role,
-    s.labels,
-  );
+    .join(",")}`;
 
 function environment(
   state: string,
@@ -369,31 +358,54 @@ function environment(
   return dir;
 }
 
+export interface VisibleCase {
+  readonly id: string;
+  readonly parent: string | null;
+  readonly scope: string | null;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+export function seatCase<C extends VisibleCase>(
+  cases: readonly C[],
+  boundCase: string,
+  seat: string,
+): {
+  readonly own: C;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly project: unknown;
+} {
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const own = byId.get(boundCase) ?? cases.find((c) => c.parent === null || !byId.has(c.parent));
+  if (own === undefined) throw new HostError(`${seat} sees no case`);
+  const chain: C[] = [];
+  for (let c: C | undefined = own; c !== undefined && !chain.includes(c);) {
+    chain.unshift(c);
+    c = c.parent !== null ? byId.get(c.parent) : undefined;
+  }
+  const data = chain.reduce<Json>((acc, c) => ({ ...acc, ...c.data }), {});
+  return { own, data, project: data["project"] ?? chain.findLast((c) => c.scope !== null)?.scope };
+}
+
 function seatSeat(h: Host, seat: ActiveSeat): void {
   const view = seatView(h, seat.seat);
-  if (view.cases.length === 0) return;
   const { digest, ...work } = workOf(seat.seat, view);
-  if (seat.bound_case !== "" && work.debts.length === 0 && work.unread.length === 0) return;
-  const root = view.cases.find((c) => c.parent === null);
-  const own = view.cases.find((c) => c.id === seat.bound_case) ?? root;
-  if (root === undefined || own === undefined) throw new HostError(`${seat.seat} sees no case`);
-  const data: Json = { ...root.data, ...own.data };
-  const at = repoOf(h, { project: data["project"] ?? root.scope });
+  if (work.debts.length === 0 && work.unread.length === 0) return;
+  const { own, data, project } = seatCase(view.cases, seat.bound_case, seat.seat);
+  const at = repoOf(h, { project });
   const head = caseHead(own) ?? "";
   const debt = seat.bound_case === "" ? undefined : view.debts[0];
-  const kit = seatKit({ telar: h.telar, trail: h.trail, seat: seat.seat, config: h.configPath });
   const dir = kitDir(h, seat.seat);
   const draftFile = path.join(dir, "brief.draft.json");
   if (debt !== undefined) {
     mkdirSync(dir, { recursive: true });
-    const message = debt.message ? ["--message", debt.message] : [];
-    telar(h, "draft", ["--seat", seat.seat, "--case", debt.case, ...message, "--out", draftFile]);
+    const msg = debt.message ? ["--message", debt.message] : [];
+    telar(h, "draft", ["--seat", seat.seat, "--case", debt.case, ...msg, "--out", draftFile]);
   }
   const isCos = seat.role === "chief-of-staff";
   const env = isCos ? "your own" : environment(path.join(h.state, h.run), seat, at, head);
   const written = writeSeatKit(
     dir,
-    kit,
+    seatKit({ telar: h.telar, trail: h.trail, seat: seat.seat, config: h.configPath }),
     {
       role: seat.role,
       case: own.id,
@@ -445,45 +457,40 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
   ]);
 }
 
-function bindSeats(
-  h: Host,
-  debts: readonly Debt[],
-  active: readonly ActiveSeat[],
-): { readonly user: readonly Debt[]; readonly hasNonUser: boolean } {
+function bindSeats(h: Host, debts: readonly Debt[]) {
+  const user = debts.filter((d) => d.role === "user");
+  const rest = debts.filter((d) => d.role !== "user");
+  if (rest.length === 0) return { user, nonUser: false };
   const scopes = new Map(withTrail(h.trail, (db) => CaseScopes.run(db)).map((c) => [c.id, c]));
   const scopeOf = (id: string): string => {
     const c = scopes.get(id);
     return c === undefined ? "" : c.scope || scopeOf(c.parent);
   };
-  const existing = new Set(active.map(activeSeatKey));
+  const existing = new Set(
+    withTrail(h.trail, (db) => ActiveSeats.run(db)).map((s) =>
+      seatKey(s.binding_kind, s.target, s.role, s.labels),
+    ),
+  );
   const inputs = new Map<string, Json>();
-  const user: Debt[] = [];
-  let hasNonUser = false;
-  for (const d of debts) {
-    if (d.role === "user") {
-      user.push(d);
-      continue;
-    }
-    hasNonUser = true;
-    const labels: Readonly<Record<string, string>> =
-      d.seatLabel !== undefined ? { [d.seatLabel.key]: d.seatLabel.values[0] } : {};
-    const withLabels: Json = d.seatLabel !== undefined ? { labels } : {};
-    const [binding, target, spec]: [string, string, Json] =
+  for (const d of rest) {
+    const labels: Readonly<Record<string, string>> = d.seatLabel
+      ? { [d.seatLabel.key]: d.seatLabel.values[0] }
+      : {};
+    const binding =
       d.role === "chief-of-staff"
-        ? ["all", "", { binding: "all" }]
+        ? "all"
         : d.role === "lead" || d.role === "builder"
-          ? (() => {
-              const scope = scopeOf(d.case);
-              return ["scope", scope, { binding: "scope", scope }];
-            })()
-          : ["case", d.case, { binding: "case", case: d.case }];
+          ? "scope"
+          : "case";
+    const target = binding === "all" ? "" : binding === "scope" ? scopeOf(d.case) : d.case;
     const key = seatKey(binding, target, d.role, labels);
     if (!existing.has(key) && !inputs.has(key)) {
-      inputs.set(key, { role: d.role, ...spec, ...withLabels });
+      const bind: Json = binding === "all" ? { binding } : { binding, [binding]: target };
+      inputs.set(key, { role: d.role, ...bind, ...(d.seatLabel ? { labels } : {}) });
     }
   }
   for (const input of inputs.values()) apply(h, [{ kind: "bind-seat", ...input }]);
-  return { user, hasNonUser };
+  return { user, nonUser: true };
 }
 
 function tick(h: Host): void {
@@ -495,33 +502,23 @@ function tick(h: Host): void {
     apply(h, [{ kind: "world-event", event: { kind: "check", ...awaited, ok } }]);
   }
   const view = hostView(h);
-  const beforeSeats = withTrail(h.trail, (db) => ActiveSeats.run(db));
-  const { user: userDebts, hasNonUser } = bindSeats(h, view.unseatedDebts, beforeSeats);
-  if (userDebts.length > 0) {
-    tellOnce(
-      h.cos,
-      digestOf({ user: userDebts }),
-      `the User owes these answers. Bring each to the User.\n${userDebts.map(describeDebt).join("\n")}`,
+  const { user, nonUser } = bindSeats(h, view.unseatedDebts);
+  const tellCos = (tag: string, list: readonly Debt[], head: string) =>
+    list.length > 0 &&
+    tellOnce(h.cos, digestOf({ [tag]: list }), `${head}\n${list.map(describeDebt).join("\n")}`);
+  tellCos("user", user, "the User owes these answers. Bring each to the User.");
+  if (nonUser)
+    tellCos(
+      "unseated",
+      hostView(h).unseatedDebts.filter((d) => d.role !== "user"),
+      "these debts remain unseated after binding a seat; the host stopped binding.",
     );
-  }
-  if (hasNonUser) {
-    const stillUnseated = hostView(h).unseatedDebts.filter((d) => d.role !== "user");
-    if (stillUnseated.length > 0) {
-      tellOnce(
-        h.cos,
-        digestOf({ unseated: stillUnseated }),
-        `these debts remain unseated after binding a seat; the host stopped binding.\n${stillUnseated.map(describeDebt).join("\n")}`,
-      );
-    }
-  }
   const seats = withTrail(h.trail, (db) => ActiveSeats.run(db));
-  for (const seat of seats) {
-    if (seat.role !== "chief-of-staff" && threadOf(h, threads, seat.seat) === undefined) {
-      seatSeat(h, seat);
-    } else if (seat.role === "chief-of-staff" && !existsSync(kitDir(h, seat.seat))) {
-      seatSeat(h, seat);
-    }
-  }
+  for (const s of seats)
+    if (
+      s.role === "chief-of-staff" ? !existsSync(kitDir(h, s.seat)) : !threadOf(h, threads, s.seat)
+    )
+      seatSeat(h, s);
   for (const seat of seats) {
     const thread = seat.role === "chief-of-staff" ? h.cos : threadOf(h, threads, seat.seat)?.id;
     const status = threads.find((t) => t.id === thread)?.status ?? "idle";

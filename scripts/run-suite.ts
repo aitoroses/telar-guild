@@ -10,8 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Predicate from "effect/Predicate";
-import * as Result from "effect/Result";
-import { admitGuildConfig } from "../modules/config/index.ts";
 import { withTrail } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
@@ -20,6 +18,7 @@ import {
   invokeTelar,
   parseScenarioStoryHeader,
   resolvePinnedTelarBin,
+  resolveScenarioGuildConfig,
   specDeclaresGuildSendHook,
   type Milestone,
   type Partition,
@@ -33,20 +32,9 @@ import {
 
 const byName = (a: string, b: string): number => path.basename(a).localeCompare(path.basename(b));
 
-function scenarioNeedsGuildPlugin(parsed: unknown, file: string, partition: Partition): boolean {
-  if (partition === "config") return true;
+function scenarioDeclaresGuildSendHook(parsed: unknown, file: string): boolean {
   if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return false;
-  const spec = parsed["spec"];
-  if (typeof spec === "string") {
-    const specPath = path.resolve(path.dirname(file), spec);
-    if (!existsSync(specPath)) return false;
-    try {
-      return specDeclaresGuildSendHook(JSON.parse(readFileSync(specPath, "utf8")));
-    } catch {
-      return false;
-    }
-  }
-  return specDeclaresGuildSendHook(spec);
+  return specDeclaresGuildSendHook(parsed["spec"], path.dirname(file));
 }
 
 function listSortedScenarios(dir: string): readonly string[] {
@@ -137,19 +125,16 @@ function runPartition(
 ): { readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] } {
   const headers = files.map((file) => {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    const rawConfig =
-      Predicate.isObject(parsed) && !Array.isArray(parsed) ? parsed["config"] : undefined;
-    const admittedConfig =
-      partition === "config" &&
-      rawConfig !== undefined &&
-      Result.isSuccess(admitGuildConfig(rawConfig))
-        ? rawConfig
-        : undefined;
+    const header = parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" });
+    const declaresSendHook = scenarioDeclaresGuildSendHook(parsed, file);
+    const admittedConfig = declaresSendHook
+      ? resolveScenarioGuildConfig(header.id, header.config, path.dirname(file))
+      : undefined;
     return {
       file,
       admittedConfig,
-      needsPlugin: scenarioNeedsGuildPlugin(parsed, file, partition),
-      header: parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" }),
+      needsPlugin: partition === "config" || declaresSendHook,
+      header,
     };
   });
   const checked = exec(bin, ["check", "scenario", ...files], { cwd: repoRoot });
@@ -171,7 +156,7 @@ function runPartition(
         let cfgPath: string | undefined;
         if (admittedConfig !== undefined) {
           cfgPath = path.join(trailDir, `${index}.config.json`);
-          writeFileSync(cfgPath, `${JSON.stringify(admittedConfig)}\n`);
+          writeFileSync(cfgPath, `${JSON.stringify(admittedConfig.raw)}\n`);
         }
         runPluginArgs = [...guildPluginArgs(cfgPath), "--"];
       }

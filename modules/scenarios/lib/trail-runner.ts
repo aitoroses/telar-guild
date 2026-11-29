@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import { admitGuildConfig } from "../../config/index.ts";
+import { admitGuildConfig, type AdmittedGuildConfig } from "../../config/index.ts";
 import { withTrail, type SyncTrailResult, type TrailDb } from "../../queries/index.ts";
 import { invokeTelar, resolvePinnedTelarBin, type PinnedTelarBin } from "./telar-bin.ts";
 import type { ScenarioV1 } from "./types.ts";
@@ -20,11 +20,91 @@ export function guildPluginArgs(configPath?: string): readonly string[] {
   ];
 }
 
-export function specDeclaresGuildSendHook(spec: unknown): boolean {
-  if (!Predicate.isObject(spec) || Array.isArray(spec)) return false;
-  const hooks: unknown = Reflect.get(spec, "hooks");
+function resolveRelativeWithin(baseDir: string, relPath: string): string | undefined {
+  if (relPath.length === 0 || relPath.includes("\0") || path.isAbsolute(relPath)) {
+    return undefined;
+  }
+  const absBase = path.resolve(baseDir);
+  const absTarget = path.resolve(absBase, relPath);
+  const rel = path.relative(absBase, absTarget);
+  if (rel.length === 0 || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return undefined;
+  }
+  return absTarget;
+}
+
+export function specDeclaresGuildSendHook(spec: unknown, baseDir?: string): boolean {
+  let target: unknown = spec;
+  if (typeof spec === "string") {
+    if (baseDir === undefined) return false;
+    const specPath = resolveRelativeWithin(baseDir, spec);
+    if (specPath === undefined) return false;
+    try {
+      target = JSON.parse(readFileSync(specPath, "utf8"));
+    } catch {
+      return false;
+    }
+  }
+  if (!Predicate.isObject(target) || Array.isArray(target)) return false;
+  const hooks: unknown = Reflect.get(target, "hooks");
   if (!Predicate.isObject(hooks) || Array.isArray(hooks)) return false;
   return Reflect.get(hooks, "send") === "guild.send";
+}
+
+export type ScenarioConfigErrorCode = "UNREADABLE_CONFIG" | "REJECTED_CONFIG";
+
+export class ScenarioConfigError extends Error {
+  override readonly name: string = "ScenarioConfigError";
+  readonly code: ScenarioConfigErrorCode;
+  readonly scenarioId: string;
+  constructor(code: ScenarioConfigErrorCode, scenarioId: string, message: string) {
+    super(message);
+    this.code = code;
+    this.scenarioId = scenarioId;
+  }
+}
+
+export function resolveScenarioGuildConfig(
+  scenarioId: string,
+  rawConfig: unknown,
+  baseDir?: string,
+): AdmittedGuildConfig | undefined {
+  if (rawConfig === undefined) return undefined;
+  const unreadable = (detail: string): ScenarioConfigError =>
+    new ScenarioConfigError("UNREADABLE_CONFIG", scenarioId, `Scenario ${scenarioId} ${detail}`);
+  let candidate: unknown = rawConfig;
+  let sourceDesc = "inline config";
+  if (typeof rawConfig === "string") {
+    sourceDesc = `config "${rawConfig}"`;
+    if (baseDir === undefined) {
+      throw unreadable(`declares relative ${sourceDesc} without a base directory`);
+    }
+    const cfgPath = resolveRelativeWithin(baseDir, rawConfig);
+    if (cfgPath === undefined) throw unreadable(`has invalid relative ${sourceDesc}`);
+    try {
+      candidate = JSON.parse(readFileSync(cfgPath, "utf8"));
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw unreadable(`could not load ${sourceDesc}: ${msg}`);
+    }
+    if (!Predicate.isObject(candidate) || Array.isArray(candidate)) {
+      throw unreadable(`${sourceDesc} must contain a JSON object`);
+    }
+  } else if (!Predicate.isObject(candidate) || Array.isArray(candidate)) {
+    throw unreadable("config must be a relative path or JSON object");
+  }
+  const admitted = admitGuildConfig(candidate);
+  if (Result.isFailure(admitted)) {
+    const reasons = admitted.failure
+      .map((e) => `${e.path.join(".") || "<root>"}: ${e.reason}`)
+      .join("; ");
+    throw new ScenarioConfigError(
+      "REJECTED_CONFIG",
+      scenarioId,
+      `Scenario ${scenarioId} ${sourceDesc} failed admitGuildConfig: ${reasons}`,
+    );
+  }
+  return admitted.success;
 }
 
 export type ScenarioTrailErrorCode = "CHECK_FAILED" | "RUN_FAILED" | "REPLAY_FAILED";
@@ -69,10 +149,11 @@ export function runScenarioWithTrail<A>(
     let pluginArgs = options?.pluginArgs;
     if (pluginArgs === undefined) {
       if (specDeclaresGuildSendHook(scenario.spec)) {
+        const admitted = resolveScenarioGuildConfig(scenario.id, scenario.config);
         let cfgPath: string | undefined;
-        if (scenario.config !== undefined && Result.isSuccess(admitGuildConfig(scenario.config))) {
+        if (admitted !== undefined) {
           cfgPath = path.join(workDir, "config.json");
-          writeFileSync(cfgPath, `${JSON.stringify(scenario.config)}\n`);
+          writeFileSync(cfgPath, `${JSON.stringify(admitted.raw)}\n`);
         }
         pluginArgs = [...guildPluginArgs(cfgPath), "--"];
       } else {

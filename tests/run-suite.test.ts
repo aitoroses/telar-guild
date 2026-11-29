@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import { defineQuery } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
+  ScenarioConfigError,
   invokeTelar,
   parseRunReport,
   scenarioId,
   storyId,
+  type ScenarioConfigErrorCode,
   type ScenarioQueryProof,
 } from "../modules/scenarios/index.ts";
 import { runScenarioSuite } from "../scripts/run-suite.ts";
@@ -288,6 +290,111 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
           ]),
         }),
       ).toThrow(/fixture\/does-not-exist/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("resolves file-backed Story 39 config live with withhold and replay, and fails with ScenarioConfigError on unreadable or rejected config", () => {
+    const story39 = GENERATED_SCENARIO_PACKS.flatMap((pack) => pack.build()).find(
+      (item) => item.scenario.id === "guild/story-39-send-hook-withholds",
+    )?.scenario;
+    expect(story39).toBeDefined();
+    if (story39 === undefined) return;
+
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-file-cfg-"));
+    try {
+      const scenariosDir = path.join(dir, "scenarios");
+      const coreDir = path.join(scenariosDir, "core");
+      const configDir = path.join(scenariosDir, "config");
+      mkdirSync(coreDir, { recursive: true });
+      mkdirSync(configDir, { recursive: true });
+      writeFileSync(
+        path.join(coreDir, "01-compiled.scenario.json"),
+        JSON.stringify(passingStoryFixture("fixture/compiled-no-cfg", [storyId("story-1")])),
+      );
+      writeFileSync(path.join(configDir, "spec.json"), JSON.stringify(story39.spec));
+      writeFileSync(path.join(configDir, "team-config.json"), JSON.stringify(story39.config));
+      const fileBackedPath = path.join(configDir, "14-file-backed-story-39.scenario.json");
+      writeFileSync(
+        fileBackedPath,
+        JSON.stringify({ ...story39, spec: "./spec.json", config: "team-config.json" }),
+      );
+
+      const calls: (readonly string[])[] = [];
+      const res = runScenarioSuite({
+        repoRoot: REPO_ROOT,
+        scenariosDir,
+        invoke: (bin, args, opts) => {
+          calls.push(args);
+          return invokeTelar(bin, args, opts);
+        },
+      });
+      expect(res.ok).toBe(true);
+      expect(res.report.runs).toEqual([
+        {
+          status: "passed",
+          id: scenarioId("fixture/compiled-no-cfg"),
+          partition: "core",
+          stories: [storyId("story-1")],
+        },
+        {
+          status: "passed",
+          id: scenarioId("guild/story-39-send-hook-withholds"),
+          partition: "config",
+          stories: [storyId("story-39")],
+        },
+      ]);
+      const runCalls = calls.filter(isRun);
+      expect(runCalls[0]?.includes("--plugin")).toBe(true);
+      expect(runCalls[0]?.includes("--config")).toBe(false);
+      expect(runCalls[1]?.includes("--plugin")).toBe(true);
+      expect(runCalls[1]?.includes("--config")).toBe(true);
+      expect(calls.filter(isReplay)).toHaveLength(2);
+
+      const expectConfigError = (
+        configValue: unknown,
+        expectedCode: ScenarioConfigErrorCode,
+      ): void => {
+        writeFileSync(
+          fileBackedPath,
+          JSON.stringify({ ...story39, spec: "./spec.json", config: configValue }),
+        );
+        const configCalls: (readonly string[])[] = [];
+        try {
+          runScenarioSuite({
+            repoRoot: REPO_ROOT,
+            scenariosDir,
+            invoke: (_bin, args) => {
+              if (args.some((arg) => arg.includes("14-file-backed-story-39"))) {
+                configCalls.push(args);
+              }
+              return { exitCode: 0, stdout: "", stderr: "" };
+            },
+          });
+          expect.unreachable(`Expected ScenarioConfigError(${expectedCode})`);
+        } catch (err: unknown) {
+          expect(err).toBeInstanceOf(ScenarioConfigError);
+          if (err instanceof ScenarioConfigError) {
+            expect(err.code).toBe(expectedCode);
+            expect(err.scenarioId).toBe("guild/story-39-send-hook-withholds");
+          }
+          expect(configCalls).toEqual([]);
+        }
+      };
+
+      writeFileSync(path.join(configDir, "broken-json.json"), "{not-json");
+      writeFileSync(
+        path.join(configDir, "rejected-config.json"),
+        JSON.stringify({ format: "bad" }),
+      );
+      writeFileSync(path.join(dir, "outside.json"), JSON.stringify(story39.config));
+
+      expectConfigError("missing-config.json", "UNREADABLE_CONFIG");
+      expectConfigError("broken-json.json", "UNREADABLE_CONFIG");
+      expectConfigError("../../outside.json", "UNREADABLE_CONFIG");
+      expectConfigError("rejected-config.json", "REJECTED_CONFIG");
+      expectConfigError({ format: "bad" }, "REJECTED_CONFIG");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

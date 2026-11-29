@@ -6,12 +6,9 @@ import {
   nonNegativeInt,
   scenario,
   scenarioId,
-  sliceThroughStep,
   stepById,
   stepId,
   stepIdOf,
-  stepIndexById,
-  stepNoteOf,
   storyId,
   storyScenario,
   validateScenarioAgainstPublishedSchema,
@@ -106,7 +103,7 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
         lead: { kind: "seat", role: "lead", case: "$c1" },
       },
     ]);
-    expect(stepNoteOf(orderStep)).toBe("opens child outcome");
+    expect(orderStep.note).toBe("[open-child-outcome] opens child outcome");
     expect(built.steps.every((s) => stepIdOf(s) !== undefined)).toBe(true);
   });
 
@@ -129,9 +126,8 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       .clock({ advanceMs: nonNegativeInt(5) }, undefined, { id: "tick", note: "advance clock" })
       .cancel({ case: "$c1", reason: "done" })
       .build();
-    expect(stepIndexById(built, "tick")).toBe(2);
-    expect(stepNoteOf(stepById(built, "tick"))).toBe("advance clock");
-    expect(sliceThroughStep(built, "tick")).toHaveLength(3);
+    expect(stepById(built, "tick").note).toBe("[tick] advance clock");
+    expect(stepIdOf(stepById(built, "tick"))).toBe("tick");
     expect(() => stepById(built, "missing-step")).toThrow(/missing-step/);
 
     const withInserted = scenario({

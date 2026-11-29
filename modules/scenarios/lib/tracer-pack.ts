@@ -9,7 +9,7 @@ import {
   type ProjectDraft,
 } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
-import { sliceThroughStep, storyScenario } from "./builder.ts";
+import { stepIdOf, storyScenario } from "./builder.ts";
 import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
 import {
   CLARITY_CLEAR_ANSWER,
@@ -305,11 +305,14 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $c1: "closed" }, phases: { $c1: "closed" } } },
     )
     .build();
+  const moveIdx = story2.steps.findIndex((s) => stepIdOf(s) === "bind-cos2");
+  const [moveFirst, ...moveRest] = moveIdx >= 0 ? story2.steps.slice(0, moveIdx + 1) : [];
+  if (moveFirst === undefined) throw new Error('Scenario has no step with id "bind-cos2"');
   const story2Move = {
     ...story2,
     id: scenarioId("guild/story-2-debt-moves-on-handover"),
     title: "Story 2: the open debt moves to the fresh seat, live and on replay",
-    steps: sliceThroughStep(story2, "bind-cos2"),
+    steps: [moveFirst, ...moveRest] as const,
   };
 
   return [

@@ -23,19 +23,6 @@ export function stepIdOf(step: Pick<T.ScenarioStepV1, "note">): T.StepId | undef
   return match?.[1] !== undefined ? stepId(match[1]) : undefined;
 }
 
-export function stepNoteOf(step: Pick<T.ScenarioStepV1, "note">): string | undefined {
-  if (typeof step.note !== "string") return undefined;
-  const match = STEP_NOTE_RE.exec(step.note);
-  return match ? match[2] : step.note;
-}
-
-export function stepIndexById(sc: Pick<T.ScenarioV1, "steps">, id: string): number {
-  const target = stepId(id);
-  const idx = sc.steps.findIndex((s) => stepIdOf(s) === target);
-  if (idx < 0) throw new Error(`Scenario has no step with id "${target}"`);
-  return idx;
-}
-
 export function stepById<S extends Pick<T.ScenarioStepV1, "note">>(
   sc: { readonly steps: readonly S[] },
   id: string,
@@ -44,16 +31,6 @@ export function stepById<S extends Pick<T.ScenarioStepV1, "note">>(
   const found = sc.steps.find((s) => stepIdOf(s) === target);
   if (found === undefined) throw new Error(`Scenario has no step with id "${target}"`);
   return found;
-}
-
-export function sliceThroughStep(
-  sc: T.ScenarioV1,
-  id: string,
-): readonly [T.ScenarioStepV1, ...T.ScenarioStepV1[]] {
-  const idx = stepIndexById(sc, id);
-  const [first, ...rest] = sc.steps.slice(0, idx + 1);
-  if (first === undefined) throw new Error(`Scenario has no step with id "${id}"`);
-  return [first, ...rest];
 }
 
 const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
@@ -413,10 +390,10 @@ function rewriteScopedStep(
   prefix: string,
   aliasMap: ReadonlyMap<string, string>,
 ): { readonly step: T.ScenarioStepV1; readonly id: T.StepId } {
-  const rawId = stepIdOf(step);
-  if (rawId === undefined) throw new Error("Scoped step is missing a step id");
-  const prefixedId = stepId(`${prefix}/${rawId}`);
-  const humanNote = stepNoteOf(step);
+  const match = typeof step.note === "string" ? STEP_NOTE_RE.exec(step.note) : null;
+  if (match?.[1] === undefined) throw new Error("Scoped step is missing a step id");
+  const prefixedId = stepId(`${prefix}/${match[1]}`);
+  const humanNote = match[2];
   const rawInput = rewriteEmbedded(step.input, aliasMap);
   const input: Rec = isRec(rawInput)
     ? {

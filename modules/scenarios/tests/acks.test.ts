@@ -6,11 +6,12 @@ import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation, validateAgainstPublishedSchema } from "../../protocols/index.ts";
-import { defineQuery, withTrail } from "../../queries/index.ts";
+import { ackMeasures, defineQuery, withTrail } from "../../queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   invokeTelar,
   resolvePinnedTelarBin,
+  runScenarioWithTrail,
   scenario,
   scenarioId,
   storyId,
@@ -220,6 +221,54 @@ describe("T9 acks parity and draft --message CLI flow", () => {
       const dup = invokeTelar(bin, ["answer", "--trail", trailPath, draftPath], { cwd: REPO_ROOT });
       expect(dup.exitCode).toBe(1);
       expect(dup.stderr).toContain("DEBT_NOT_OPEN");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("excludes withheld seats and returns exact ackMeasures rows on Story 44 and withheld trails", () => {
+    const items = GENERATED_SCENARIO_PACKS.find((p) => p.name === "acks")?.build() ?? [];
+    const s44 = items.find((i) => i.scenario.id === "guild/story-44-ack-measures");
+    expect(s44).toBeDefined();
+    if (s44 !== undefined) {
+      const rows = runScenarioWithTrail(s44.scenario, (trail) => ackMeasures.run(trail), { bin });
+      expect(rows).toHaveLength(8);
+    }
+
+    const withheld = items.find((i) => i.scenario.id === "guild/story-43-withheld-read-refused");
+    expect(withheld).toBeDefined();
+    if (withheld === undefined) return;
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-t9-withheld-query-"));
+    try {
+      const scPath = path.join(dir, "withheld.scenario.json");
+      const cfgPath = path.join(dir, "withheld.config.json");
+      const trailPath = path.join(dir, "withheld.sqlite");
+      writeFileSync(scPath, JSON.stringify(withheld.scenario));
+      writeFileSync(cfgPath, JSON.stringify(withheld.scenario.config));
+      const run = invokeTelar(
+        bin,
+        [
+          "scenario",
+          "run",
+          "--trail",
+          trailPath,
+          "--plugin",
+          "guild",
+          "--exec",
+          "node",
+          "--arg",
+          "scripts/guild-config-plugin.ts",
+          "--arg",
+          "--config",
+          "--arg",
+          cfgPath,
+          "--",
+          scPath,
+        ],
+        { cwd: REPO_ROOT },
+      );
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(withTrail(trailPath, (trail) => ackMeasures.run(trail))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

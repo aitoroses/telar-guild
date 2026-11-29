@@ -2,6 +2,17 @@ import type { GuildRole } from "../../primitives/index.ts";
 import { roleName, viewPolicy } from "./builder.ts";
 import type { RoleDecl, RoleName } from "./types.ts";
 
+export const SEAT_LABEL_KEYS: {
+  readonly runtime: "runtime";
+  readonly model: "model";
+  readonly account: "account";
+} = Object.freeze({
+  runtime: "runtime",
+  model: "model",
+  account: "account",
+});
+export type SeatLabelKey = (typeof SEAT_LABEL_KEYS)[keyof typeof SEAT_LABEL_KEYS];
+
 export function guildRoleName(role: GuildRole): RoleName {
   return roleName(role);
 }

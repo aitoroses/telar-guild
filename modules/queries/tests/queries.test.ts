@@ -5,9 +5,11 @@ import { DatabaseSync } from "node:sqlite";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import {
+  ACK_MEASURE_CATALOG,
   MeasureCatalogEntrySchema,
   TRAIL_FACT_COLUMNS,
   TrailQueryError,
+  ackMeasures,
   defineMeasureCatalog,
   defineQuery,
   isTrailDb,
@@ -292,6 +294,9 @@ describe("MeasureCatalogEntry and defineMeasureCatalog", () => {
     ] as const satisfies readonly MeasureCatalogEntry[];
 
     expect(defineMeasureCatalog(ackCatalog)).toEqual(ackCatalog);
+    expect(ACK_MEASURE_CATALOG).toEqual(ackCatalog);
+    expect(ackMeasures.name).toBe("ack-measures");
+    expect(ackMeasures.version).toBe(1);
     expect(Schema.decodeUnknownSync(MeasureCatalogEntrySchema)(ackCatalog[0])).toEqual(
       ackCatalog[0],
     );

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import {
   areaId,
   projectId,
@@ -7,7 +8,8 @@ import {
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
 import { HOUR_MS } from "../../messages/index.ts";
-import { guildInstallation } from "../../protocols/index.ts";
+import { SEAT_LABEL_KEYS, guildInstallation } from "../../protocols/index.ts";
+import { ackMeasures, type TrailDb } from "../../queries/index.ts";
 import { storyScenario } from "./builder.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { nonNegativeInt, scenarioId, storyId } from "./types.ts";
@@ -88,6 +90,192 @@ function clearAskBrief(
           : {}),
       },
     );
+}
+
+function assertStory44AckMeasures(trail: TrailDb): undefined {
+  const rows = ackMeasures.run(trail);
+  assert.equal(rows.length, 8, `expected 8 ack-measure rows, got ${rows.length}`);
+  const messageIds = [...new Set(rows.map((r) => r.message))];
+  assert.equal(messageIds.length, 2, "expected rows for two brief-returned messages");
+  const [m1, m2] = messageIds;
+  assert.ok(m1 !== undefined && m2 !== undefined);
+
+  for (const row of rows) {
+    assert.equal(row.role, "chief-of-staff");
+    assert.equal(row.messageKind, "brief-returned");
+    assert.equal(row.project, null);
+    assert.equal(row.repo, null);
+    assert.ok(row.specVersion.length > 0);
+    assert.ok(row.case.length > 0);
+    assert.ok(row.seat.length > 0);
+    assert.ok(Number.isSafeInteger(row.atMs));
+  }
+
+  const pick = (message: string, model: string, measure: "time-to-read" | "time-to-ack") => {
+    const found = rows.find(
+      (r) => r.message === message && r.model === model && r.measure === measure,
+    );
+    assert.ok(found !== undefined, `missing row (${message}, ${model}, ${measure})`);
+    return found;
+  };
+
+  const m1aRead = pick(m1, "model-a", "time-to-read");
+  const m1aAck = pick(m1, "model-a", "time-to-ack");
+  const m1bRead = pick(m1, "model-b", "time-to-read");
+  const m1bAck = pick(m1, "model-b", "time-to-ack");
+  assert.deepEqual([m1aRead.valueMs, m1bRead.valueMs], [90_000, null]);
+  assert.deepEqual([m1aAck.valueMs, m1bAck.valueMs], [150_000, null]);
+  assert.deepEqual(
+    [m1aRead.attempts, m1aAck.attempts, m1bRead.attempts, m1bAck.attempts],
+    [1, 1, 1, 1],
+  );
+  assert.equal(m1aRead.account, "acct-a");
+  assert.equal(m1aRead.runtime, "rt-a");
+  assert.equal(m1bRead.account, "acct-b");
+  assert.equal(m1bRead.runtime, "rt-b");
+
+  for (const [model, account, runtime] of [
+    ["model-a", "acct-a", "rt-a"],
+    ["model-b", "acct-b", "rt-b"],
+  ] as const) {
+    for (const measure of ["time-to-read", "time-to-ack"] as const) {
+      const r = pick(m2, model, measure);
+      assert.equal(r.account, account);
+      assert.equal(r.runtime, runtime);
+      assert.equal(r.attempts, 2);
+      assert.equal(r.valueMs, null);
+    }
+  }
+  return undefined;
+}
+
+function buildStory44AckMeasures(config: AdmittedGuildConfig) {
+  const n = nonNegativeInt;
+  const labelsA = {
+    [SEAT_LABEL_KEYS.runtime]: "rt-a",
+    [SEAT_LABEL_KEYS.model]: "model-a",
+    [SEAT_LABEL_KEYS.account]: "acct-a",
+  } as const;
+  const labelsB = {
+    [SEAT_LABEL_KEYS.runtime]: "rt-b",
+    [SEAT_LABEL_KEYS.model]: "model-b",
+    [SEAT_LABEL_KEYS.account]: "acct-b",
+  } as const;
+
+  return storyScenario({
+    id: scenarioId("guild/story-44-ack-measures"),
+    title: "Story 44: time-to-read and time-to-ack measured per runtime, model, and account",
+    stories: [storyId("story-44")],
+    origin: {
+      kind: "compiled-from-config",
+      config,
+      seatLabels: {
+        "chief-of-staff": {
+          [SEAT_LABEL_KEYS.runtime]: ["rt-a", "rt-b"],
+          [SEAT_LABEL_KEYS.model]: ["model-a", "model-b"],
+          [SEAT_LABEL_KEYS.account]: ["acct-a", "acct-b"],
+        },
+      },
+    },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$c1", { protocol: "conversation", data: CONV_DATA })
+    .bindSeat("$cos_a", { binding: "all", role: "chief-of-staff", labels: labelsA })
+    .bindSeat("$cos_b", { binding: "all", role: "chief-of-staff", labels: labelsB })
+    .answer(
+      { case: "$c1", seat: "$cos_a", payload: ASK_PAYLOAD },
+      {
+        id: "ask-unclear-1",
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      },
+    )
+    .bindSeat("$rev1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      {
+        case: "$cl1",
+        seat: "$rev1",
+        payload: {
+          option: "missing",
+          probability: 0.95,
+          cost: 0.001,
+          rationale: "Missing evidence",
+        },
+      },
+      {
+        id: "settle-missing-1",
+        bind: { $m1: { kind: "message", messageKind: "brief-returned", case: "$cl1" } },
+        expect: {
+          phases: { $cl1: "closed" },
+          seatDebts: {
+            $cos_a: [
+              { case: "$c1", shape: "talking-answer" },
+              { case: "$cl1", shape: "ack" },
+            ],
+            $cos_b: [
+              { case: "$c1", shape: "talking-answer" },
+              { case: "$cl1", shape: "ack" },
+            ],
+          },
+        },
+      },
+    )
+    .clock({ advanceMs: n(90_000) }, undefined, { id: "clock-90s" })
+    .read({ seat: "$cos_a", message: "$m1" }, undefined, { id: "cos-a-reads-m1" })
+    .clock({ advanceMs: n(60_000) }, undefined, { id: "clock-150s" })
+    .answer(
+      { case: "$cl1", seat: "$cos_a", message: "$m1", payload: { _tag: "Understood" } },
+      { id: "cos-a-acks-m1", expect: { debts: { $cl1: {} } } },
+    )
+    .clock(
+      { advanceMs: n(HOUR_MS) },
+      { trail: { scope: "step", absent: [{ kind: "ack-missed", message: "$m1" }] } },
+      { id: "clock-past-m1-deadline" },
+    )
+    .answer(
+      { case: "$c1", seat: "$cos_a", payload: ASK_PAYLOAD },
+      {
+        id: "ask-unclear-2",
+        bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      },
+    )
+    .bindSeat("$rev2", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl2",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      {
+        case: "$cl2",
+        seat: "$rev2",
+        payload: { option: "missing", probability: 0.95, cost: 0.001, rationale: "Still missing" },
+      },
+      {
+        id: "settle-missing-2",
+        bind: { $m2: { kind: "message", messageKind: "brief-returned", case: "$cl2" } },
+        expect: { phases: { $cl2: "closed" } },
+      },
+    )
+    .clock(
+      { advanceMs: n(HOUR_MS + 1) },
+      {
+        trail: {
+          scope: "step",
+          contains: [
+            { kind: "ack-missed", message: "$m2", attempt: 1, action: "redeliver" },
+            { kind: "message-delivered", message: "$m2", seat_id: "$cos_a", attempt: 2 },
+            { kind: "message-delivered", message: "$m2", seat_id: "$cos_b", attempt: 2 },
+          ],
+        },
+      },
+      { id: "clock-m2-miss-1" },
+    )
+    .build();
 }
 
 export function buildAckScenarios(): readonly NamedScenarioFile[] {
@@ -439,6 +627,11 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       fileName: "54-story-43-withheld-read-refused.scenario.json",
       partition: "config",
       scenario: withheldReadRefused,
+    },
+    {
+      fileName: "55-story-44-ack-measures.scenario.json",
+      scenario: buildStory44AckMeasures(cfg),
+      queryProofs: [{ name: "ack-measures", assert: assertStory44AckMeasures }],
     },
   ];
 }

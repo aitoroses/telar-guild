@@ -32,7 +32,13 @@ Your brief holds what is fixed for your seat's life: your seat, role and case, t
    seat answer --case <case> --message <message> --json '<payload>'
    ```
 
-   Without `--json`, `seat answer` reads the payload from stdin. When the answer has field problems, it prints `{ok, fields}` and records nothing. Fix each field and run the same command again.
+   For a large payload, write it to a file and pass it on stdin:
+
+   ```sh
+   seat answer --case <case> < <payload-file>
+   ```
+
+   When the answer has field problems, including a `_tag` that is not one of the debt's variants, it prints `{ok, fields}` and records nothing. Fix each field and run the same command again.
 
 4. End your turn. A nudge, `guild: you have work`, brings the next debt. Start again at step 1. When `seat show` lists no debts, end your turn.
 
@@ -44,19 +50,25 @@ When telar refuses the answer itself, it prints an engine code on stderr. `UNSAT
 
 ## Seeing the instructions first
 
-You do not need this for most answers. To see every field of an answer with its limits and examples before you answer, write a draft. Then fill its `answer`, check it, and answer from the file:
+You do not need this for most answers. To see every field of an answer with its limits and examples, write a draft:
+
+```sh
+seat draft --case <case> --out <file>
+```
+
+Add `--variant` only when `seat show` lists variants for that debt. Without it, the draft covers every variant:
 
 ```sh
 seat draft --case <case> --variant <variant> --out <file>
 ```
 
+To check a filled draft without recording anything:
+
 ```sh
 seat check <file>
 ```
 
-```sh
-seat answer <file>
-```
+Then answer with `seat answer --case`, as in the loop. A draft file is never submitted.
 
 ## Roles
 

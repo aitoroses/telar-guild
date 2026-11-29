@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Predicate from "effect/Predicate";
@@ -137,10 +137,9 @@ export function writeSeatKit(
 }
 
 const SEAT_USAGE = `usage: seat show
-       seat answer --case <case> [--message <message>] [--variant <variant>] [--json <payload>]
+       seat answer --case <case> [--message <message>] [--json <payload>]
        seat draft --case <case> [--message <message>] [--variant <variant>] --out <file>
-       seat check <file>
-       seat answer <file>`;
+       seat check <file>`;
 
 const DraftSeatSchema = Schema.Struct({ debt: Schema.Struct({ seat: NE }) });
 const ShownMessagesSchema = Schema.Struct({
@@ -150,6 +149,17 @@ const ShownMessagesSchema = Schema.Struct({
 });
 
 class SeatRefusal extends Error {}
+
+function writeStdout(text: string): boolean {
+  const bytes = Buffer.from(text, "utf8");
+  try {
+    for (let at = 0; at < bytes.length;) at += writeSync(1, bytes, at);
+    return true;
+  } catch (err) {
+    process.stderr.write(`seat: could not write output: ${String(err)}\n`);
+    return false;
+  }
+}
 
 function parseFlags(
   argv: readonly string[],
@@ -195,18 +205,22 @@ class Seat {
     return { status: run.status ?? 1, stdout: run.stdout ?? "" };
   }
 
-  #onDraft(verb: "check" | "answer", file: string, capture = false) {
+  #submit(verb: "check" | "answer", file: string, capture = false) {
+    return this.#telar([verb, "--trail", this.#kit.trail, "--", file], capture);
+  }
+
+  check(file: string): number {
     const draft = parseJsonObject(readFileSync(file, "utf8"));
     const named = Schema.decodeUnknownSync(DraftSeatSchema)(draft).debt.seat;
     if (named !== this.#kit.seat) {
       throw new SeatRefusal(`refused: ${file} is a draft for seat ${named}, not ${this.#kit.seat}`);
     }
-    return this.#telar([verb, "--trail", this.#kit.trail, "--", file], capture);
+    return this.#submit("check", file).status;
   }
 
   show(): number {
     const shown = this.#telar(["show", ...this.#own(), "--json"], true);
-    process.stdout.write(shown.stdout);
+    if (!writeStdout(shown.stdout)) return 1;
     if (shown.status !== 0) return shown.status;
     const { messages } = Schema.decodeUnknownSync(Schema.fromJsonString(ShownMessagesSchema))(
       shown.stdout,
@@ -224,12 +238,10 @@ class Seat {
   }
 
   answerNow(rest: readonly string[]): number {
-    const flags = parseFlags(rest, ["--case", "--message", "--variant", "--json"]);
+    const flags = parseFlags(rest, ["--case", "--message", "--json"]);
     const caseId = flags["--case"];
     if (caseId === undefined) throw new SeatRefusal(SEAT_USAGE);
     const payload = parseJsonObject(flags["--json"] ?? readFileSync(0, "utf8"));
-    const tag = payload["_tag"];
-    const variant = flags["--variant"] ?? (typeof tag === "string" ? tag : undefined);
     mkdirSync(this.#drafts, { recursive: true });
     const file = path.join(this.#drafts, `${Date.now()}-${process.pid}.draft.json`);
     const drafted = this.#telar(
@@ -239,7 +251,6 @@ class Seat {
         "--case",
         caseId,
         ...(flags["--message"] !== undefined ? ["--message", flags["--message"]] : []),
-        ...(variant !== undefined ? ["--variant", variant] : []),
         "--out",
         file,
       ],
@@ -248,12 +259,12 @@ class Seat {
     if (drafted.status !== 0) return drafted.status;
     const draft = parseJsonObject(readFileSync(file, "utf8"));
     writeFileSync(file, JSON.stringify({ ...draft, answer: payload }, null, 2));
-    const checked = this.#onDraft("check", file, true);
+    const checked = this.#submit("check", file, true);
     if (checked.status !== 0) {
-      process.stdout.write(checked.stdout);
+      writeStdout(checked.stdout);
       return checked.status;
     }
-    return this.#onDraft("answer", file).status;
+    return this.#submit("answer", file).status;
   }
 
   run(argv: readonly string[]): number {
@@ -262,9 +273,7 @@ class Seat {
     if (verb === "draft") return this.draft(rest);
     if (verb === "answer" && rest[0] === "--case") return this.answerNow(rest);
     const [file] = rest;
-    if ((verb === "check" || verb === "answer") && file !== undefined && rest.length === 1) {
-      return this.#onDraft(verb, file).status;
-    }
+    if (verb === "check" && file !== undefined && rest.length === 1) return this.check(file);
     throw new SeatRefusal(SEAT_USAGE);
   }
 }

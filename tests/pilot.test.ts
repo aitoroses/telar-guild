@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
@@ -61,10 +69,49 @@ describe("guild spec", () => {
   });
 });
 
+function stubSeat(name: string) {
+  const log = path.join(dir, `${name}.log`);
+  const stub = path.join(dir, `${name}-telar`);
+  writeFileSync(
+    stub,
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$*" >> '${log}'`,
+      'case "$1" in',
+      `show) printf '%s\\n' '${JSON.stringify({
+        messages: [
+          { message: "m1", delivery: "delivered", read: false },
+          { message: "m2", delivery: "delivered", read: true },
+          { message: "m3", delivery: "withheld", read: false },
+        ],
+      })}' ;;`,
+      `draft) while [ $# -gt 0 ]; do [ "$1" = --out ] && printf '%s' '{"debt":{"seat":"s1"},"answer":{}}' > "$2"; shift; done ;;`,
+      `check) printf '%s\\n' '{"ok":true,"fields":[]}' ;;`,
+      "answer) echo ANSWER_RECORDED ;;",
+      "esac",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const trail = path.join(dir, `${name}.sqlite`);
+  const kit = seatKit({ telar: stub, trail, seat: "s1", config: "/c.json" });
+  const { command } = writeSeatKit(path.join(dir, name), kit, {
+    role: "lead",
+    case: "c1",
+    title: "T",
+    doneWhen: "D",
+    subtraction: "S",
+    repo: "telar",
+    environment: "/w",
+    head: "main",
+    chiefOfStaff: "thr_cos",
+  });
+  return { command, log, trail };
+}
+
 describe("seat kit", () => {
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
 
-  it("pays the lead's go debt in one seat answer, after refusing field problems and another seat's draft", () => {
+  it("pays the lead's go debt in one seat answer, after a mistyped tag returns field problems and draft files are refused", () => {
     const setup = storyScenario({
       id: scenarioId("guild/pilot-seat-kit-setup"),
       title: "Pilot order opened with its lead seated",
@@ -105,16 +152,23 @@ describe("seat kit", () => {
       chiefOfStaff: "thr_cos",
     });
 
-    const bogus = run(command, ["answer", "--case", caseId, "--json", '{"_tag":"Go","x":1}']);
-    expect(bogus.status).not.toBe(0);
-    expect(JSON.parse(bogus.stdout)).toMatchObject({ ok: false });
+    const mistyped = run(command, ["answer", "--case", caseId, "--json", '{"_tag":"GO"}']);
+    expect(mistyped.status).not.toBe(0);
+    expect(JSON.parse(mistyped.stdout)).toMatchObject({
+      ok: false,
+      fields: [{ path: "/_tag", code: "wrong-variant" }],
+    });
+    expect(mistyped.stdout).toContain("one of: Go, LeadEscalation");
     expect(facts(trail)).toHaveLength(before.length);
 
     const forged = path.join(dir, "forged.draft.json");
     writeFileSync(forged, JSON.stringify({ debt: { seat: builderSeat }, answer: { _tag: "Go" } }));
-    const refused = run(command, ["answer", forged]);
+    const refused = run(command, ["check", forged]);
     expect(refused.status).toBe(2);
     expect(refused.stderr).toContain(`draft for seat ${builderSeat}, not ${leadSeat}`);
+    const fileForm = run(command, ["answer", forged]);
+    expect(fileForm.status).toBe(2);
+    expect(fileForm.stderr).toContain("usage: seat show");
     expect(facts(trail)).toHaveLength(before.length);
 
     const answered = run(command, ["answer", "--case", caseId, "--json", '{"_tag":"Go"}']);
@@ -145,51 +199,20 @@ describe("seat kit", () => {
   });
 
   it("runs every seat command the guild skill lists, on the seat's own trail, and show records reads", () => {
-    const log = path.join(dir, "telar.log");
-    const stub = path.join(dir, "stub-telar");
-    writeFileSync(
-      stub,
-      [
-        "#!/bin/sh",
-        `printf '%s\\n' "$*" >> '${log}'`,
-        'case "$1" in',
-        `show) printf '%s\\n' '${JSON.stringify({
-          messages: [
-            { message: "m1", delivery: "delivered", read: false },
-            { message: "m2", delivery: "delivered", read: true },
-            { message: "m3", delivery: "withheld", read: false },
-          ],
-        })}' ;;`,
-        `draft) while [ $# -gt 0 ]; do [ "$1" = --out ] && printf '%s' '{"debt":{"seat":"s1"},"answer":{}}' > "$2"; shift; done ;;`,
-        `check) printf '%s\\n' '{"ok":true,"fields":[]}' ;;`,
-        "answer) echo ANSWER_RECORDED ;;",
-        "esac",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    const trail = path.join(dir, "stub.sqlite");
-    const kit = seatKit({ telar: stub, trail, seat: "s1", config: "/c.json" });
-    const { command } = writeSeatKit(path.join(dir, "stub"), kit, {
-      role: "lead",
-      case: "c1",
-      title: "T",
-      doneWhen: "D",
-      subtraction: "S",
-      repo: "telar",
-      environment: "/w",
-      head: "main",
-      chiefOfStaff: "thr_cos",
-    });
+    const { command, log, trail } = stubSeat("skill");
     const file = path.join(dir, "skill.draft.json");
     writeFileSync(file, JSON.stringify({ debt: { seat: "s1" }, answer: { _tag: "Go" } }));
+    const payloadFile = path.join(dir, "skill.payload.json");
+    writeFileSync(payloadFile, '{"_tag":"Go"}');
     const blocks = [...readFileSync(GUILD_SKILL, "utf8").matchAll(/```sh\n\s*(.+)\n\s*```/g)];
     const commands = blocks.map((m) => (m[1] ?? "").trim());
-    expect(commands).toHaveLength(6);
+    expect(commands).toHaveLength(7);
     for (const line of commands) {
       expect(line.startsWith("seat ")).toBe(true);
       const shell = line
         .replace(/^seat /, `'${command}' `)
         .replaceAll("<payload>", '{"_tag":"Go"}')
+        .replaceAll("<payload-file>", payloadFile)
         .replaceAll("<file>", file)
         .replaceAll("<case>", "c1")
         .replaceAll("<message>", "m1")
@@ -202,5 +225,21 @@ describe("seat kit", () => {
     expect(calls.filter((c) => c.startsWith("read "))).toEqual([
       expect.stringMatching(/--seat s1 --message m1$/),
     ]);
+  });
+
+  it("records no read when seat show cannot write what it shows", () => {
+    const { command, log } = stubSeat("blind");
+    const unwritable = openSync(path.join(dir, "blind.out"), "w+");
+    const readOnly = openSync(path.join(dir, "blind.out"), "r");
+    closeSync(unwritable);
+    const out = spawnSync(command, ["show"], {
+      stdio: ["ignore", readOnly, "pipe"],
+      encoding: "utf8",
+    });
+    closeSync(readOnly);
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain("could not write output");
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls.map((c) => c.split(" ")[0])).toEqual(["show"]);
   });
 });

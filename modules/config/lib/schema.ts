@@ -128,23 +128,12 @@ export const secretRef: (v: string) => SecretRef = dec(SecretRef);
 export const repoRelativePath: (v: string) => RepoRelativePath = dec(RepoRelativePath);
 export const measureId: (v: string) => MeasureId = dec(MeasureId);
 
-export type MeasureProducer = "build" | "lint" | "typecheck" | "test" | "check";
-export const MeasureProducerSchema: Schema.Decoder<MeasureProducer> = Schema.Literals([
-  "build",
-  "lint",
-  "typecheck",
-  "test",
-  "check",
-]);
-
 export interface MeasureDecl {
   readonly id: MeasureId;
-  readonly producer: MeasureProducer;
   readonly unit: string;
 }
 export const MeasureDeclSchema: Schema.Decoder<MeasureDecl> = Schema.Struct({
   id: MeasureId,
-  producer: MeasureProducerSchema,
   unit: NE,
 });
 
@@ -158,7 +147,6 @@ export const MeasureReadingSchema: Schema.Decoder<MeasureReading> = Schema.Union
 
 export type MeasureEvaluationErrorCode =
   | "UndeclaredMeasureForRepo"
-  | "ProducerNotApplicableForRepo"
   | "MissingValueForDeclaredMeasure"
   | "UnitMismatchForMeasure";
 export interface MeasureEvaluationError {
@@ -170,7 +158,6 @@ export interface MeasureEvaluationError {
 export const MeasureEvaluationErrorSchema: Schema.Decoder<MeasureEvaluationError> = Schema.Struct({
   code: Schema.Literals([
     "UndeclaredMeasureForRepo",
-    "ProducerNotApplicableForRepo",
     "MissingValueForDeclaredMeasure",
     "UnitMismatchForMeasure",
   ]),
@@ -184,7 +171,6 @@ export const EffortSchema: Schema.Decoder<Effort> = Schema.Literals(["low", "med
 
 export interface ResolvedSettings {
   readonly maxReopenRounds: number;
-  readonly maxOpenProposals: number;
   readonly maxExchangesPerConversation: number;
   readonly allowNoRegressionOverride: boolean;
   readonly spendCapUsd: number;
@@ -192,14 +178,12 @@ export interface ResolvedSettings {
 export type ScopedSettings = { readonly [K in keyof ResolvedSettings]?: ResolvedSettings[K] };
 export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struct({
   maxReopenRounds: opt(MaxReopenRounds),
-  maxOpenProposals: opt(PositiveInt),
   maxExchangesPerConversation: opt(PositiveInt),
   allowNoRegressionOverride: opt(Schema.Boolean),
   spendCapUsd: opt(PositiveFinite),
 });
 export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.Struct({
   maxReopenRounds: MaxReopenRounds,
-  maxOpenProposals: PositiveInt,
   maxExchangesPerConversation: PositiveInt,
   allowNoRegressionOverride: Schema.Boolean,
   spendCapUsd: PositiveFinite,
@@ -207,7 +191,6 @@ export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.S
 
 export const GUILD_DEFAULT_SETTINGS: ResolvedSettings = Object.freeze({
   maxReopenRounds: 2,
-  maxOpenProposals: 5,
   maxExchangesPerConversation: 50,
   allowNoRegressionOverride: false,
   spendCapUsd: 100,
@@ -379,12 +362,10 @@ export const AccountConfigSchema: Schema.Decoder<AccountConfig> = Schema.Struct(
 
 export interface AreaConfig {
   readonly id: AreaId;
-  readonly folder: string;
   readonly overrides?: ScopedSettings;
 }
 export const AreaConfigSchema: Schema.Decoder<AreaConfig> = Schema.Struct({
   id: AreaId,
-  folder: NE,
   overrides: opt(ScopedSettingsSchema),
 });
 

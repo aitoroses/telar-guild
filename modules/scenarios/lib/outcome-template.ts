@@ -32,7 +32,7 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
     accounts: base.accounts.map((a) =>
       a.allowedAreas ? { ...a, allowedAreas: areas.map(areaId) } : a,
     ),
-    areas: areas.map((a) => ({ id: areaId(a), folder: `areas/${a}` })),
+    areas: areas.map((a) => ({ id: areaId(a) })),
     projects: projects.map((p) => {
       const repo = p.repo ?? `${p.id}-svc`;
       return {

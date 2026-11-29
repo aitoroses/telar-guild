@@ -34,10 +34,9 @@ const twoAreaInput = (alphaMax: number) =>
     areas: [
       {
         id: areaId("alpha"),
-        folder: "areas/alpha",
         overrides: { maxExchangesPerConversation: alphaMax },
       },
-      { id: areaId("beta"), folder: "areas/beta", overrides: { maxExchangesPerConversation: 50 } },
+      { id: areaId("beta"), overrides: { maxExchangesPerConversation: 50 } },
     ],
     projects: [],
   });

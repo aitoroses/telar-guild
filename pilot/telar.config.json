@@ -33,7 +33,7 @@
     },
     { "id": "acp-gpt6-local", "provider": "acp-gpt6", "secretRef": "bb:acp-gpt6", "cap": 0.5 }
   ],
-  "areas": [{ "id": "telar", "folder": "areas/telar" }],
+  "areas": [{ "id": "telar" }],
   "projects": [
     {
       "id": "telar",

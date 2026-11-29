@@ -902,7 +902,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     accounts: base.accounts.map((a) =>
       a.allowedAreas ? { ...a, allowedAreas: [areaId("beta")] } : a,
     ),
-    areas: [{ id: areaId("beta"), folder: "areas/beta" }],
+    areas: [{ id: areaId("beta") }],
     projects: [
       { ...baseProj, id: projectId("beta"), area: areaId("beta"), doneWhen: "Beta passes checks" },
     ],

@@ -29,7 +29,7 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
             remote: "git@example.invalid:org/svc.git",
             defaultBranch: "main",
             idealPath: "docs/svc.md",
-            measures: [{ id: measureId("lint-warnings"), producer: "lint", unit: "warnings" }],
+            measures: [{ id: measureId("lint-warnings"), unit: "warnings" }],
           },
           {
             id: repoId("docs-repo"),
@@ -44,7 +44,7 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
               test: { _tag: "NotApplicable", reason: "docs has no test" },
             },
             productionCheck: { _tag: "NotProductionReady", reason: "docs" },
-            measures: [{ id: measureId("build-duration"), producer: "build", unit: "ms" }],
+            measures: [],
           },
         ],
       },
@@ -69,18 +69,6 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
     expect(Result.isFailure(undeclaredZero)).toBe(true);
     if (Result.isFailure(undeclaredZero)) {
       expect(undeclaredZero.failure.code).toBe("UndeclaredMeasureForRepo");
-    }
-
-    const producerNaNull = evaluateMeasure(docsRepo, measureId("build-duration"), null, "ms");
-    expect(Result.isSuccess(producerNaNull)).toBe(true);
-    if (Result.isSuccess(producerNaNull)) {
-      expect(producerNaNull.success["_tag"]).toBe("NotApplicable");
-    }
-
-    const producerNaZero = evaluateMeasure(docsRepo, measureId("build-duration"), 0, "ms");
-    expect(Result.isFailure(producerNaZero)).toBe(true);
-    if (Result.isFailure(producerNaZero)) {
-      expect(producerNaZero.failure.code).toBe("ProducerNotApplicableForRepo");
     }
   });
 

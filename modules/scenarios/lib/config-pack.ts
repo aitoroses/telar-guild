@@ -68,7 +68,7 @@ function story48MultiRepo(): ScenarioV1 {
   } as const;
   const admitted = admitFixture(
     baseCfg(
-      [{ id: "core", folder: "areas/core" }],
+      [{ id: "core" }],
       [
         {
           id: "web-platform",
@@ -144,7 +144,7 @@ function story48MultiRepo(): ScenarioV1 {
 function story49ComposableKinds(): ScenarioV1 {
   const admitted = admitFixture(
     baseCfg(
-      [{ id: "tools", folder: "areas/tools" }],
+      [{ id: "tools" }],
       [
         {
           id: "composed-kit",
@@ -191,9 +191,9 @@ function story49ComposableKinds(): ScenarioV1 {
             repoId: "kit-repo",
             ci: { _tag: "Checks", requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"] },
             measures: [
-              { id: "lint-warnings", producer: "lint", unit: "warnings" },
-              { id: "typecheck-duration", producer: "typecheck", unit: "ms" },
-              { id: "cli-binary-size", producer: "build", unit: "bytes" },
+              { id: "lint-warnings", unit: "warnings" },
+              { id: "typecheck-duration", unit: "ms" },
+              { id: "cli-binary-size", unit: "bytes" },
             ],
           },
         },
@@ -223,7 +223,7 @@ function story49ComposableKinds(): ScenarioV1 {
 function story50MeasureNaNeverZero(): ScenarioV1 {
   const admitted = admitFixture(
     baseCfg(
-      [{ id: "core", folder: "areas/core" }],
+      [{ id: "core" }],
       [
         {
           id: "docs-proj",
@@ -320,8 +320,8 @@ function story51AreaGrouping(): ScenarioV1 {
   const admitted = admitFixture(
     baseCfg(
       [
-        { id: "alpha", folder: "areas/alpha", overrides: { maxReopenRounds: 1 } },
-        { id: "beta", folder: "areas/beta", overrides: { maxReopenRounds: 2 } },
+        { id: "alpha", overrides: { maxReopenRounds: 1 } },
+        { id: "beta", overrides: { maxReopenRounds: 2 } },
       ],
       [
         {
@@ -373,10 +373,7 @@ function story51AreaGrouping(): ScenarioV1 {
       {
         kind: "guild.config-check",
         rawConfig: baseCfg(
-          [
-            { id: "alpha", folder: "areas/alpha" },
-            { id: "beta", folder: "areas/beta" },
-          ],
+          [{ id: "alpha" }, { id: "beta" }],
           [
             {
               id: "orphan",
@@ -413,7 +410,7 @@ function invalidMultiErrorScenario(): ScenarioV1 {
   })
     .config(
       baseCfg(
-        [{ id: "core", folder: "areas/core" }],
+        [{ id: "core" }],
         [
           {
             id: "broken-prod",

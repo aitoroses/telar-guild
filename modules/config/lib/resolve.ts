@@ -106,13 +106,6 @@ export function resolveSettings(
       area.overrides,
       d,
     ),
-    maxOpenProposals: resolveKey(
-      "maxOpenProposals",
-      repoOverrides,
-      projectOverrides,
-      area.overrides,
-      d,
-    ),
     maxExchangesPerConversation: resolveKey(
       "maxExchangesPerConversation",
       repoOverrides,

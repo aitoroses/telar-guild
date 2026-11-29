@@ -68,12 +68,10 @@ describe("guildInstallation pinned telar check scenario", () => {
       areas: [
         {
           id: areaId("alpha"),
-          folder: "areas/alpha",
           overrides: { maxExchangesPerConversation: 2 },
         },
         {
           id: areaId("beta"),
-          folder: "areas/beta",
           overrides: { maxExchangesPerConversation: 50 },
         },
       ],

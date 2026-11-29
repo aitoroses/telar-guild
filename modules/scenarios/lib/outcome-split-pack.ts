@@ -58,7 +58,6 @@ function startDesignSplit(
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$arch", { binding: "all", role: "architect" })
     .answer(
       { case: "$o1", seat: "$builder", payload: { ...LARGE_DESIGN } },
       {
@@ -384,7 +383,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$arch", { binding: "all", role: "architect" })
     .answer(
       { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
       {
@@ -392,8 +390,9 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         expect: { states: { $o1: "design-review" } },
       },
     )
+    .bindSeat("$arch_dr1", { binding: "case", role: "architect", case: "$dr1" })
     .answer(
-      { case: "$dr1", seat: "$arch", payload: { _tag: "Reopen", findings: [FINDING] } },
+      { case: "$dr1", seat: "$arch_dr1", payload: { _tag: "Reopen", findings: [FINDING] } },
       { expect: { states: { $dr1: "reopen", $o1: "design-review" } } },
     )
     .answer(
@@ -411,8 +410,9 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         expect: { states: { $o1: "design-review" } },
       },
     )
+    .bindSeat("$arch_dr2", { binding: "case", role: "architect", case: "$dr2" })
     .answer(
-      { case: "$dr2", seat: "$arch", payload: READY_SHAPE },
+      { case: "$dr2", seat: "$arch_dr2", payload: READY_SHAPE },
       { expect: { states: { $dr2: "ready", $o1: "shaped" } } },
     )
     .build();

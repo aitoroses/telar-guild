@@ -103,10 +103,19 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     expect(res.coverage.covered.length).toBeGreaterThanOrEqual(32);
     expect(res.coverage.summary).toBe(`Story coverage: ${res.coverage.covered.length}/64`);
     expect(res.coverage.covered).not.toContain(storyId("story-35"));
+    expect(res.coverage.covered).not.toContain(storyId("story-14"));
+    expect(
+      res.report.runs.find((r) => r.id === scenarioId("guild/story-14-blind-readings")),
+    ).toEqual({
+      status: "failed",
+      id: scenarioId("guild/story-14-blind-readings"),
+      partition: "core",
+      exitCode: 1,
+      queryProof: "story-14-refusals-no-facts",
+    });
     for (const s of [
       "story-12",
       "story-13",
-      "story-14",
       "story-15",
       "story-16",
       "story-17",

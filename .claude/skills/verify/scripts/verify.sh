@@ -111,7 +111,7 @@ drive() {
 gate() {
   local out rc=0
   out="$(evidence)/gate.txt"
-  { just scenarios && just stories; } 2>&1 | tee "$out" || rc=1
+  node scripts/run-scenarios.ts --report .telar/run-report.json --require-milestone B 2>&1 | tee "$out" || rc=1
   echo "evidence: $out (exit $rc)"
   return "$rc"
 }

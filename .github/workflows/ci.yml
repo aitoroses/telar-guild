@@ -26,11 +26,6 @@ jobs:
           persist-credentials: false
           fetch-depth: ${{ matrix.recipe == 'hygiene' && 2 || 1 }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-      - name: Check thin guild
-        if: matrix.recipe == 'hygiene'
-        env:
-          THIN_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: time just thin
       - if: matrix.recipe != 'hygiene'
         id: pnpm-store
         shell: bash
@@ -44,7 +39,9 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - if: matrix.recipe != 'hygiene'
         run: pnpm install --frozen-lockfile
-      - run: just ${{ matrix.recipe }}
+      - env:
+          THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
+        run: just ${{ matrix.recipe }}
 
   telar:
     runs-on: ubuntu-latest
@@ -62,7 +59,7 @@ jobs:
           - name: test-rest
             run: just test-ci '!modules'
           - name: scenarios
-            run: just scenarios && just stories
+            run: just test-ci scenarios
     name: telar (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
@@ -16,7 +16,7 @@ import {
   storyScenario,
   telarRunArgs,
 } from "../modules/scenarios/index.ts";
-import { renderSeatBrief, seatKit, seatTelarArgs, writeSeatKit } from "../scripts/pilot/seat.ts";
+import { GUILD_SKILL, seatKit, seatTelarArgs, writeSeatKit } from "../scripts/pilot/seat.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const dir = mkdtempSync(path.join(tmpdir(), "guild-pilot-"));
@@ -155,10 +155,9 @@ describe("seat kit", () => {
     expect(seatTelarArgs(kit, ["apply", "inputs.json"])).toContain("usage");
   });
 
-  it("renders the brief with every field and points at the guild seat skill", () => {
-    const brief = renderSeatBrief({
-      skill: "/g/.claude/skills/guild-seat/SKILL.md",
-      seat: "s1",
+  it("writes a brief that points at the guild skill and names no role-* skill", () => {
+    const kit = seatKit({ telar: "/t", trail: "/w/trail.sqlite", seat: "s1", config: "/c.json" });
+    const written = writeSeatKit(path.join(dir, "reviewer"), kit, {
       role: "reviewer",
       case: "c9",
       title: "Core tests use MemoryTrailStore",
@@ -167,14 +166,32 @@ describe("seat kit", () => {
       repo: "telar",
       environment: "/w/read",
       head: "abc123",
-      command: "/k/seat",
       chiefOfStaff: "thr_cos",
     });
-    expect(brief.split("\n")[0]).toBe(
-      "Load the guild seat skill at /g/.claude/skills/guild-seat/SKILL.md and follow it.",
-    );
+    const brief = readFileSync(written.brief, "utf8");
+    expect(existsSync(GUILD_SKILL)).toBe(true);
+    expect(brief.split("\n")[0]).toBe(`Load the guild skill at ${GUILD_SKILL} and follow it.`);
     expect(brief).toContain("- Work from: abc123");
-    expect(brief).toContain("Run `/k/seat show` now and after every nudge.");
-    expect(brief).not.toContain("{{");
+    expect(brief).toContain(`Run \`${written.command} show\` now and after every nudge.`);
+    expect(brief).not.toMatch(/\{\{|role-/);
+  });
+
+  it("maps every seat command the guild skill lists to a telar call on the seat's own trail", () => {
+    const blocks = [...readFileSync(GUILD_SKILL, "utf8").matchAll(/```sh\n\s*(.+)\n\s*```/g)];
+    const commands = blocks.map((m) => (m[1] ?? "").trim());
+    expect(commands.length).toBeGreaterThanOrEqual(7);
+    const draft = path.join(dir, "skill.draft.json");
+    writeFileSync(draft, JSON.stringify({ debt: { seat: "s1" } }));
+    const kit = seatKit({ telar: "/t", trail: "/w/trail.sqlite", seat: "s1", config: "/c.json" });
+    for (const command of commands) {
+      const [word, ...argv] = command
+        .replaceAll("<file>", draft)
+        .replaceAll(/<[a-z]+>/g, "x")
+        .split(" ");
+      expect(word).toBe("seat");
+      const args = seatTelarArgs(kit, argv);
+      expect(Array.isArray(args), `${command} -> ${String(args)}`).toBe(true);
+      expect(args).toContain("/w/trail.sqlite");
+    }
   });
 });

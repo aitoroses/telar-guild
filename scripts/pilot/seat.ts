@@ -7,7 +7,7 @@ import { parseLogicLessTemplate } from "../../modules/messages/index.ts";
 
 const GUILD_ROOT = path.resolve(import.meta.dirname, "../..");
 const SEAT_ENTRY = fileURLToPath(import.meta.url);
-export const GUILD_SEAT_SKILL: string = path.join(GUILD_ROOT, ".claude/skills/guild-seat/SKILL.md");
+export const GUILD_SKILL: string = path.join(GUILD_ROOT, "skills/guild/SKILL.md");
 
 const NE = Schema.NonEmptyString;
 
@@ -56,7 +56,7 @@ const SeatBriefSchema: Schema.Decoder<SeatBrief> = Schema.Struct({
 });
 
 const SEAT_BRIEF_TEMPLATE = parseLogicLessTemplate(
-  `Load the guild seat skill at {{skill}} and follow it.
+  `Load the guild skill at {{skill}} and follow it.
 
 You are seat {{seat}}, the {{role}}, on case {{case}}.
 
@@ -74,7 +74,7 @@ Run \`{{command}} show\` now and after every nudge.
   SeatBriefSchema,
 );
 
-export function renderSeatBrief(brief: SeatBrief): string {
+function renderSeatBrief(brief: SeatBrief): string {
   const decoded = Schema.decodeUnknownSync(SeatBriefSchema)(brief);
   let out = SEAT_BRIEF_TEMPLATE.raw;
   for (const key of SEAT_BRIEF_TEMPLATE.placeholders) {
@@ -130,7 +130,7 @@ export function writeSeatKit(
   const briefPath = path.join(dir, "brief.md");
   writeFileSync(
     briefPath,
-    renderSeatBrief({ ...brief, skill: GUILD_SEAT_SKILL, seat: kit.seat, command }),
+    renderSeatBrief({ ...brief, skill: GUILD_SKILL, seat: kit.seat, command }),
   );
   return { command, brief: briefPath };
 }

@@ -448,6 +448,22 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(a.version.casesHash).not.toBe(b.version.casesHash);
     expect(a.version.casesHash).not.toBe(c.version.casesHash);
     expect(a.version.rosterHash).toBe(b.version.rosterHash);
+
+    const outcome = c.spec.protocols["outcome"];
+    expect(outcome?.bounds?.["design-reopens"]).toEqual(outcome?.bounds?.["reopens"]);
+    expect(outcome?.bounds?.["design-reopens"]).toMatchObject({
+      max: 2,
+      byField: { field: "project", values: { [p0.id]: 1 } },
+      onLimit: "lead",
+    });
+    const designReopened = outcome?.steps.find((s) => s.name === "design-reopened");
+    const designLoopEsc = outcome?.steps.find((s) => s.name === "design-loop-escalation");
+    const resultReopen = outcome?.steps.find((s) => s.name === "reopen");
+    const resultLoopEsc = outcome?.steps.find((s) => s.name === "loop-escalation");
+    expect(designReopened?.bound).toEqual({ ref: "design-reopens" });
+    expect(designLoopEsc?.needs).toContainEqual({ kind: "bound-reached", step: "design-reopened" });
+    expect(resultReopen?.bound).toEqual({ ref: "reopens" });
+    expect(resultLoopEsc?.needs).toContainEqual({ kind: "bound-reached", step: "reopen" });
   });
 
   it("derives head fields from protocol declarations and refuses missing judgment heads", () => {

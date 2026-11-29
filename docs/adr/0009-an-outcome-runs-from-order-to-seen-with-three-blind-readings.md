@@ -10,6 +10,7 @@ ordered → designing → shaped → (go) → building, with the proof written b
 - The lead gives "go" unless the action's class needs the User.
 - Closing is a small health round: nothing measured may get worse ([ADR 0012](0012-each-repo-keeps-its-ideal-and-nothing-measured-may-get-worse.md)).
 - **Bound:** at most two reopen rounds. A third goes to a conversation with the chief of staff, so loops end (decision 20).
+  - 2026-11-29 (D20, C3, [ADR 0059](0059-architect-design-review-resumes-after-p4.md)): Each reading loop has its own bound: design reopens and result reopens, at most two each.
 - **Pruning is in the flow** (decision 46). Each outcome's design states what it removes or simplifies. The order template asks for subtraction with the same weight as tests. The reviewer checks that every test is justified. Close prunes one thing.
 
 ## Why pruning is part of every outcome

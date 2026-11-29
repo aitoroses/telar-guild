@@ -263,7 +263,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): ProtocolDecl {
     ),
   ];
   const escRef = B.boundRef(B.boundName("escalations"));
+  const designReopensRef = B.boundRef(B.boundName("design-reopens"));
   const reopensRef = B.boundRef(B.boundName("reopens"));
+  const reopenBound = {
+    max: options.projection.defaultMaxReopenRounds,
+    ...(Object.keys(options.projection.maxReopenRounds).length > 0
+      ? { byField: { field: "project", values: options.projection.maxReopenRounds } }
+      : {}),
+    onLimit: lead,
+  };
   const escalateFrom = (from: string): StepDecl =>
     stp(
       `escalate-${from}`,
@@ -357,13 +365,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): ProtocolDecl {
         }),
       ],
       [],
-      reopensRef,
+      designReopensRef,
     ),
     stp(
       "design-loop-escalation",
       "design-review",
       "escalated",
-      [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("reopen"))],
+      [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("design-reopened"))],
       [loopEscalateEffect],
     ),
     escalateFrom("design-review"),
@@ -602,13 +610,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): ProtocolDecl {
           : {}),
         onLimit: lead,
       },
-      reopens: {
-        max: options.projection.defaultMaxReopenRounds,
-        ...(Object.keys(options.projection.maxReopenRounds).length > 0
-          ? { byField: { field: "project", values: options.projection.maxReopenRounds } }
-          : {}),
-        onLimit: lead,
-      },
+      "design-reopens": reopenBound,
+      reopens: reopenBound,
       "max-split-parts": { max: B.positiveInt(10), onLimit: lead },
     },
     steps,

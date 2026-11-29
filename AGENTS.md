@@ -1,11 +1,21 @@
 # telar-guild
 
-An installation of telar: roles, protocols, message kinds, judgments, reactions, queries, panels and project kinds, agnostic of any team. A team's areas, projects, seating and accounts live in its `telar-guild-config` ([ADR](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md)).
+guild is an installation of telar: roles, protocols, message kinds, judgments, reactions, queries, panels and project kinds, agnostic of any team. It is a specification. telar loads it and runs it, and telar holds every command ([telar ADR 0042](https://github.com/aitoroses/telar/blob/main/docs/adr/0042-a-team-writes-telar-config-ts-and-telar-locks-and-homes-the-installation.md), [ADR 0064](docs/adr/0064-guild-declares-a-specification-for-telar.md)). A team writes only its `telar.config.ts`, in its own private repo ([ADR 0062](docs/adr/0062-the-team-configuration-has-a-private-home.md)). Write behaviour as protocols, schemas and fills that telar runs. `just thin` ratchets guild's own runtime code down.
+
+## The truth
+
+Decisions decide, and everything else derives from them. Before you design, write a ticket, or call a question open, search these, newest first:
+
+- [telar-proto#1](https://github.com/aitoroses/telar-proto/issues/1), the map, and [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 1–84.
+- [docs/adr/](docs/adr/) here and [telar's docs/adr/](https://github.com/aitoroses/telar/tree/main/docs/adr).
+- [telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1): the spec and its stories. Its implementation decisions link their ADRs.
+
+A User decision that lives anywhere else is written into an ADR before work relies on it ([ADR 0066](docs/adr/0066-decisions-live-in-adrs-and-work-lives-in-issues.md)).
 
 ## When to read what
 
-- Before designing or changing a protocol, a message kind, a need or the data model: read [GLOSSARY.md](GLOSSARY.md), [telar's glossary](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and [docs/adr/](docs/adr/). Names in code use the glossary's terms.
-- Before building: read the spec, [telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1). Its implementation decisions link their ADRs.
+- **A protocol, a message kind, a need or the data model:** read [GLOSSARY.md](GLOSSARY.md), [telar's glossary](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and [docs/adr/](docs/adr/).
+- **Anything a team writes or runs:** read [telar ADR 0042](https://github.com/aitoroses/telar/blob/main/docs/adr/0042-a-team-writes-telar-config-ts-and-telar-locks-and-homes-the-installation.md) and [0043](https://github.com/aitoroses/telar/blob/main/docs/adr/0043-the-cli-has-one-verb-per-act-and-takes-its-context-from-the-configuration.md). guild adds no command of its own.
 
 ## Rules
 

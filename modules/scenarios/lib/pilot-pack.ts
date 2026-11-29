@@ -12,7 +12,8 @@ export const PILOT_CONFIG_PATH: string = path.resolve(
 
 export function buildPilotScenarios(): readonly NamedScenarioFile[] {
   const design = {
-    summary: "Load the installation from telar.json and run its plugin in QuickJS",
+    summary:
+      "Load the installation that `telar.config.ts` imports and `telar.lock` pins and run its plugin in QuickJS",
     removes: "Remove installation loading from guild",
     plan: [{ title: "Introduce the transport boundary and wire QuickJS", estLines: 240 }],
     estimatedLines: 240,
@@ -32,7 +33,8 @@ export function buildPilotScenarios(): readonly NamedScenarioFile[] {
         scope: "telar",
         data: {
           project: "telar",
-          title: "Load installations in telar-js through telar.json and QuickJS",
+          title:
+            "Load the installation that `telar.config.ts` imports and `telar.lock` pins in telar-js and QuickJS",
           doneWhen: "The score example runs without flags",
           subtraction: "Remove installation loading from guild",
         },

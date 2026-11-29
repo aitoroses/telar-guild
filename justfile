@@ -27,6 +27,7 @@ watch:
 
 hygiene:
     bash scripts/check-thin.sh
+    bash scripts/check-just-recipes.sh
     bash scripts/check-adr-status.sh
     typos
     taplo check

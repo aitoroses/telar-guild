@@ -1,0 +1,8 @@
+check
+fmt
+fmt-check
+hygiene
+lint
+test
+typecheck
+watch

@@ -38,7 +38,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         ["core", "passed"],
         ["config", "passed"],
       ]);
-      expect(runRes.stdout.match(/^REPLAY_OK /gm)?.length ?? 0).toBe(report.runs.length);
+      expect(runRes.stdout.match(/^PASSED .*replay ok\)$/gm)?.length ?? 0).toBe(report.runs.length);
       expect(runRes.stdout).toContain("Story coverage: 2/64");
       expect(runRes.stdout).toContain("Uncovered stories (62):");
     } finally {
@@ -98,7 +98,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(runRes.exitCode, runRes.stderr).toBe(0);
       const report = parseRunReport(JSON.parse(readFileSync(reportPath, "utf8")));
       expect(report.runs.map((r) => [r.partition, r.status])).toEqual([["core", "passed"]]);
-      expect(runRes.stdout.match(/^REPLAY_OK /gm)?.length ?? 0).toBe(report.runs.length);
+      expect(runRes.stdout.match(/^PASSED .*replay ok\)$/gm)?.length ?? 0).toBe(report.runs.length);
       expect(runRes.stdout).toContain("Story coverage: 11/64");
       expect(runRes.stderr).not.toContain("Missing stories for milestone");
     } finally {

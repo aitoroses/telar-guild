@@ -149,7 +149,7 @@ export function telarRunArgs(
   };
 }
 
-export type ScenarioTrailErrorCode = "CHECK_FAILED" | "RUN_FAILED" | "REPLAY_FAILED";
+export type ScenarioTrailErrorCode = "RUN_FAILED";
 
 export class ScenarioTrailError extends Error {
   override readonly name: string = "ScenarioTrailError";
@@ -190,15 +190,6 @@ export function runScenarioWithTrail<A>(
   try {
     const pluginArgs = options?.pluginArgs ?? telarRunArgs(scenario, workDir).runArgs;
     writeFileSync(scenarioPath, `${JSON.stringify(scenario)}\n`);
-    const checked = exec(bin, ["check", "scenario", scenarioPath], { cwd: repoRoot });
-    if (checked.exitCode !== 0) {
-      throw new ScenarioTrailError(
-        "CHECK_FAILED",
-        scenario.id,
-        checked.exitCode,
-        `telar check scenario failed for ${scenario.id} (exit ${checked.exitCode}): ${checked.stderr.trim()}`,
-      );
-    }
     const run = exec(bin, ["scenario", "run", "--trail", trailPath, ...pluginArgs, scenarioPath], {
       cwd: repoRoot,
     });
@@ -208,15 +199,6 @@ export function runScenarioWithTrail<A>(
         scenario.id,
         run.exitCode,
         `telar scenario run failed for ${scenario.id} (exit ${run.exitCode}): ${run.stderr.trim() || run.stdout.trim()}`,
-      );
-    }
-    const replay = exec(bin, ["scenario", "replay", trailPath], { cwd: repoRoot });
-    if (replay.exitCode !== 0) {
-      throw new ScenarioTrailError(
-        "REPLAY_FAILED",
-        scenario.id,
-        replay.exitCode,
-        `telar scenario replay failed for ${scenario.id} (exit ${replay.exitCode}): ${replay.stderr.trim() || replay.stdout.trim()}`,
       );
     }
     return withTrail(trailPath, fn);

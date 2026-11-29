@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PersonText } from "../../messages/index.ts";
+import { EngineeringText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { compareNumberNeed } from "./compare.ts";
 import type { JudgmentProtocol } from "./judgment.ts";
@@ -31,7 +31,7 @@ export function judgmentOverride<O extends string, I, R extends string>(
   const p = B.protocolName(`${q.id}-override`);
   const name = (suffix: string) => B.schemaName(`${p}-${suffix}`);
   const ids = q.options.map((o) => o.id);
-  const rationale = options?.rationale ?? PersonText;
+  const rationale = options?.rationale ?? EngineeringText;
   const answer = Schema.Struct({
     option: Schema.Literals(ids).pipe(
       Schema.annotate({

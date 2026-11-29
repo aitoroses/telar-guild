@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PersonText } from "../../messages/index.ts";
+import { EngineeringText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import {
   compileProtocolFieldTable,
@@ -18,7 +18,7 @@ export const MISSED_ACK_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
   toRole: { owner: "caller", schema: NE },
   note: {
     owner: "engine",
-    schema: PersonText,
+    schema: EngineeringText,
     optional: true,
     allowFromParentEffect: false,
   },

@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
 import {
   BreakReadingSchema,
+  EngineeringText,
   FindingSchema,
   Head,
-  PersonText,
   ProofReadingSchema,
   ProofWrittenSchema,
   ShapeReadingSchema,
@@ -32,7 +32,7 @@ export const PROOF_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
   project: { owner: "caller", schema: NE },
   title: { owner: "caller", schema: NE },
   doneWhen: { owner: "caller", schema: NE },
-  subtraction: { owner: "caller", schema: PersonText },
+  subtraction: { owner: "caller", schema: EngineeringText },
   scenarios: {
     owner: "engine",
     schema: Schema.NonEmptyArray(StdTypedRefSchema),

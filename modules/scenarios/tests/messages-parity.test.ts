@@ -40,11 +40,6 @@ const ask = (brief: Readonly<Record<string, unknown>>) => ({
     operation: { _tag: "AcceptScope", project: "demo-app", scopeId: "v2" },
   },
 });
-const order = (subtraction: string) => ({
-  case: "$c1" as const,
-  seat: "$cos" as const,
-  payload: { _tag: "Order", project: "demo-app", title: "Prose", doneWhen: "Done", subtraction },
-});
 const replyStep: ScenarioStepV1 = {
   input: {
     kind: "answer",
@@ -88,20 +83,6 @@ describe("pinned telar message parity fixtures", () => {
       Schema.Struct({ valid: arr({ value: NE }), invalid: arr({ value: NE, token: NE, fix: NE }) }),
       "std-prose-parity.json",
     );
-    let p = baseSc("t6/std-prose-parity");
-    for (const c of prose.valid) {
-      p = p.answer(order(c.value), { note: c.name, expect: { result: { ok: true } } });
-    }
-    for (const c of prose.invalid) {
-      p = p.answer(order(c.value), {
-        note: c.name,
-        expect: badShape([
-          { path: "/subtraction", code: "validator:telar.std/prose/1", fix: c.fix },
-        ]),
-      });
-    }
-    runSc(p.build());
-
     const fx = load(
       Schema.Struct({
         valid: arr({ payload: Rec }),
@@ -159,6 +140,18 @@ describe("pinned telar message parity fixtures", () => {
     ): void => {
       steps.push({ note, input: { kind: "answer", ...ask(brief) }, expect: expectObj });
     };
+    for (const c of prose.valid) {
+      pushClear({ ...fx.valid[0].payload, context: c.value }, c.name, {
+        states: { $c1: "waiting-on-you" },
+      });
+    }
+    for (const c of prose.invalid) {
+      pushReject(
+        { ...fx.valid[0].payload, context: c.value },
+        c.name,
+        badShape([{ path: "/brief/context", code: "validator:telar.std/prose/1", fix: c.fix }]),
+      );
+    }
     for (const c of fx.valid) pushClear(c.payload, c.name, { states: { $c1: "waiting-on-you" } });
     for (const c of fx.invalid) pushReject(c.payload, c.name, badShape());
     for (const c of fx.v2Invalid) {

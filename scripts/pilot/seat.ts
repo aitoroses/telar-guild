@@ -40,8 +40,9 @@ export interface SeatBrief {
   readonly head: string;
   readonly command: string;
   readonly chiefOfStaff: string;
+  readonly digest: string;
 }
-const SeatBriefSchema: Schema.Decoder<SeatBrief> = Schema.Struct({
+const briefFields = {
   skill: NE,
   seat: NE,
   role: NE,
@@ -54,10 +55,11 @@ const SeatBriefSchema: Schema.Decoder<SeatBrief> = Schema.Struct({
   head: NE,
   command: NE,
   chiefOfStaff: NE,
-});
+  digest: NE,
+};
+const SeatBriefSchema: Schema.Decoder<SeatBrief> = Schema.Struct(briefFields);
 
-const SEAT_BRIEF_TEMPLATE = parseLogicLessTemplate(
-  `Load the guild skill at {{skill}} and follow it.
+const BRIEF_HEAD = `Load the guild skill at {{skill}} and follow it.
 
 You are seat {{seat}}, the {{role}}, on case {{case}}.
 
@@ -69,20 +71,54 @@ You are seat {{seat}}, the {{role}}, on case {{case}}.
 - Work from: {{head}}
 - Your command: {{command}}
 - Chief of staff thread: {{chiefOfStaff}}
-
+`;
+const SEAT_BRIEF_TEMPLATE = parseLogicLessTemplate(
+  `${BRIEF_HEAD}
 Run \`{{command}} show\` now and after every nudge.
+
+guild {{digest}}
 `,
   SeatBriefSchema,
 );
 
-function renderSeatBrief(brief: SeatBrief): string {
-  const decoded = Schema.decodeUnknownSync(SeatBriefSchema)(brief);
-  let out = SEAT_BRIEF_TEMPLATE.raw;
-  for (const key of SEAT_BRIEF_TEMPLATE.placeholders) {
-    out = out.replaceAll(`{{${key}}}`, decoded[key]);
-  }
+export interface SeatDebt {
+  readonly shape: string;
+  readonly draft: string;
+}
+const OneShotBriefSchema: Schema.Decoder<SeatBrief & SeatDebt> = Schema.Struct({
+  ...briefFields,
+  shape: NE,
+  draft: NE,
+});
+const ONE_SHOT_BRIEF_TEMPLATE = parseLogicLessTemplate(
+  `${BRIEF_HEAD}
+You owe one answer, \`{{shape}}\`, on case {{case}}. Its draft below lists every field with its limits. Do the work, fill the answer, and pay it with \`{{command}} answer --case {{case}} --json '<payload>'\`.
+
+\`\`\`json
+{{draft}}
+\`\`\`
+
+guild {{digest}}
+`,
+  OneShotBriefSchema,
+);
+
+function render<P extends object>(
+  template: { readonly raw: string; readonly placeholders: readonly (keyof P & string)[] },
+  values: P,
+): string {
+  let out = template.raw;
+  for (const key of template.placeholders) out = out.replaceAll(`{{${key}}}`, String(values[key]));
   return out;
 }
+
+const renderSeatBrief = (brief: SeatBrief, debt?: SeatDebt): string =>
+  debt === undefined
+    ? render(SEAT_BRIEF_TEMPLATE, Schema.decodeUnknownSync(SeatBriefSchema)(brief))
+    : render(
+        ONE_SHOT_BRIEF_TEMPLATE,
+        Schema.decodeUnknownSync(OneShotBriefSchema)({ ...brief, ...debt }),
+      );
 
 export interface SeatKitInput {
   readonly telar: string;
@@ -91,24 +127,26 @@ export interface SeatKitInput {
   readonly config: string;
 }
 
+export const guildPluginArgs = (config: string): readonly string[] => [
+  "--plugin",
+  "guild",
+  "--exec",
+  process.execPath,
+  "--arg",
+  path.join(GUILD_ROOT, "scripts/guild-config-plugin.ts"),
+  "--arg",
+  "--config",
+  "--arg",
+  path.resolve(config),
+];
+
 export function seatKit(input: SeatKitInput): SeatKit {
   return {
     format: "guild.seat/1",
     telar: path.resolve(input.telar),
     trail: path.resolve(input.trail),
     seat: input.seat,
-    plugin: [
-      "--plugin",
-      "guild",
-      "--exec",
-      process.execPath,
-      "--arg",
-      path.join(GUILD_ROOT, "scripts/guild-config-plugin.ts"),
-      "--arg",
-      "--config",
-      "--arg",
-      path.resolve(input.config),
-    ],
+    plugin: guildPluginArgs(input.config),
   };
 }
 
@@ -118,6 +156,7 @@ export function writeSeatKit(
   dir: string,
   kit: SeatKit,
   brief: Omit<SeatBrief, "command" | "skill" | "seat">,
+  debt?: SeatDebt,
 ): { readonly command: string; readonly brief: string } {
   mkdirSync(dir, { recursive: true });
   const kitPath = path.join(dir, "seat.json");
@@ -131,7 +170,7 @@ export function writeSeatKit(
   const briefPath = path.join(dir, "brief.md");
   writeFileSync(
     briefPath,
-    renderSeatBrief({ ...brief, skill: GUILD_SKILL, seat: kit.seat, command }),
+    renderSeatBrief({ ...brief, skill: GUILD_SKILL, seat: kit.seat, command }, debt),
   );
   return { command, brief: briefPath };
 }

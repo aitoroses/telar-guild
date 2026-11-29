@@ -169,7 +169,6 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           debts: {
             $c1: {
               user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
-              "chief-of-staff": { shape: "waiting-on-you-answer", variants: ["ResolveDecision"] },
             },
           },
         },

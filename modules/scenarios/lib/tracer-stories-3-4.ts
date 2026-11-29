@@ -223,7 +223,6 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           debts: {
             $c_esc: {
               user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
-              "chief-of-staff": { shape: "waiting-on-you-answer", variants: ["ResolveDecision"] },
             },
             $o1: { lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation"] } },
           },

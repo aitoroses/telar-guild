@@ -1,3 +1,50 @@
+/*
+ * guild installation fiche
+ *
+ * demands:
+ *   Bounded loops (exchanges, design and build reopens, split parts, escalations, seen retries),
+ *   blind and lineage role views, authorization classes with away delegation and reserved classes,
+ *   multi-rung judgment ladders with higher-rung overrides, message acknowledgements with miss
+ *   handling, and a send hook.
+ *
+ * roles:
+ *   user (the person guild works for, alone authorizes reserved classes: money, credentials,
+ *   people, irreversible), chief-of-staff (faces the User in conversations, opens outcomes,
+ *   writes Briefs, decides non-reserved classes when the User is away), lead (runs a project's
+ *   outcomes from design through merge and close), builder (writes the design and builds the
+ *   change), verifier (writes the proof blindly from the order and runs it), reviewer (tries
+ *   to break the result and checks tests blindly, cheap judgment rung), architect (reads
+ *   designs and shape changes blindly, strong judgment rung), maintainer (declared for
+ *   improving guild).
+ *
+ * work:
+ *   Conversations (root protocol) hold User and chief-of-staff exchanges, record decisions,
+ *   gate User asks behind a clarity judgment, and open outcomes. Each outcome moves through
+ *   design, size check, architect review, go, build plus blind proof, size check, blind
+ *   readings (reviewer, plus architect and verifier on shape changes), merge, production seen,
+ *   and no-regression close, or splits into child outcomes. Missed message acknowledgements
+ *   open missed-ack cases. Four judgment ladders (clarity, design-size, result-size, seen)
+ *   each ship with an override protocol.
+ *
+ * world:
+ *   World checks: ci.green, production.seen, and health.no-regression. Send hook: guild.send.
+ *   Each team supplies areas, projects, repos, recipes, CI checks, production checks, health
+ *   measures, seating, and account pools through an admitted configuration.
+ *
+ * trail:
+ *   telar's append-only trail (SQLite in the installation home at runtime, or in-memory during
+ *   scenarios). Read-only SQL queries over the trail live in modules/queries/.
+ *
+ * human:
+ *   The User talks to the chief of staff in conversation cases, receives clarity-checked
+ *   ask-brief messages, and authorizes reserved classes. Teams run telar init, telar check,
+ *   telar adopt, and telar host. Seats run telar show, telar read, and telar answer.
+ *
+ * measures:
+ *   Acknowledgement latency (time-to-read, time-to-ack) and judgment accuracy in
+ *   modules/queries/. Per-repo health measures checked by health.no-regression. Account caps
+ *   and spendCapUsd.
+ */
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {

@@ -9,21 +9,21 @@ import * as m from "../../messages/index.ts";
 import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation, type TelarSpecV1 } from "../../protocols/index.ts";
 import {
-  guildPluginArgs,
   invokeTelar,
   resolvePinnedTelarBin,
   scenario,
   scenarioId,
+  telarRunArgs,
 } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
-function withRawScenario<T>(rawJson: string, fn: (file: string) => T): T {
+function withRawScenario<T>(rawJson: string, fn: (file: string, dir: string) => T): T {
   const dir = mkdtempSync(path.join(tmpdir(), "telar-lower-parity-"));
   try {
     const file = path.join(dir, "parity.scenario.json");
     writeFileSync(file, rawJson);
-    return fn(file);
+    return fn(file, dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -77,10 +77,11 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
   const guildSpec = guildInstallation(testConfig()).spec;
 
   const runRawScenario = (rawJson: string): void =>
-    withRawScenario(rawJson, (file) => {
+    withRawScenario(rawJson, (file, dir) => {
       const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
       expect(check.exitCode, check.stderr).toBe(0);
-      const run = invokeTelar(bin, ["scenario", "run", ...guildPluginArgs(), "--", file], {
+      const { runArgs } = telarRunArgs(JSON.parse(rawJson), dir);
+      const run = invokeTelar(bin, ["scenario", "run", ...runArgs, file], {
         cwd: REPO_ROOT,
       });
       expect(run.exitCode, run.stderr).toBe(0);

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import {
   areaId,
@@ -9,11 +10,13 @@ import {
 import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
+  APPROVED_USER_MESSAGE_STEPS,
   BRIEF_ORIGIN_DENY_REASON,
   CONVERSATION_FIELD_TABLE,
   GUILD_CLASSES,
   GUILD_ROLES,
   compileConversationFields,
+  composeGuildSendPolicy,
   defineReservedClass,
   evaluateGuildSendPolicy,
   guildInstallation,
@@ -311,7 +314,19 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(guildInstallation(withHook).spec.hooks).toEqual({ send: "guild.send" });
   });
 
-  it("holds back ask-brief to user unless originated from conversation.brief-clear", () => {
+  it("holds back any Message to user unless originated from an approved step, matches compiled spec emits, and composes before team hooks", () => {
+    const compiled = guildInstallation(testConfig()).spec;
+    const emitToUser = Object.entries(compiled.protocols)
+      .flatMap(([protocol, decl]) =>
+        decl.steps.flatMap((step) =>
+          step.then
+            .filter((eff) => eff.kind === "emit-message" && eff.toRole === "user")
+            .map(() => ({ protocol, step: step.name })),
+        ),
+      )
+      .toSorted((a, b) => `${a.protocol}.${a.step}`.localeCompare(`${b.protocol}.${b.step}`));
+    expect(emitToUser).toEqual(APPROVED_USER_MESSAGE_STEPS);
+
     const base = {
       case: { id: "c-000001", protocol: "conversation" },
       toRole: "user" as const,
@@ -320,27 +335,29 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     };
     const denied = { _tag: "Deny", reason: BRIEF_ORIGIN_DENY_REASON } as const;
     const allowed = { _tag: "Allow" } as const;
+    const approvedInput = {
+      ...base,
+      subject: {
+        _tag: "Message" as const,
+        messageKind: "ask-brief",
+        origin: { _tag: "Step" as const, step: "brief-clear" },
+      },
+    };
+    const directSeatInput = {
+      ...base,
+      subject: {
+        _tag: "Message" as const,
+        messageKind: "ask-brief",
+        origin: { _tag: "Seat" as const, seat: "s-000002", role: "chief-of-staff" as const },
+      },
+    };
+
+    expect(evaluateGuildSendPolicy(approvedInput)).toEqual(allowed);
 
     expect(
       evaluateGuildSendPolicy({
-        ...base,
-        subject: {
-          _tag: "Message",
-          messageKind: "ask-brief",
-          origin: { _tag: "Step", step: "brief-clear" },
-        },
-      }),
-    ).toEqual(allowed);
-
-    expect(
-      evaluateGuildSendPolicy({
-        ...base,
+        ...approvedInput,
         case: { id: "c-000001", protocol: "outcome" },
-        subject: {
-          _tag: "Message",
-          messageKind: "ask-brief",
-          origin: { _tag: "Step", step: "brief-clear" },
-        },
       }),
     ).toEqual(denied);
 
@@ -355,12 +372,21 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       }),
     ).toEqual(denied);
 
+    expect(evaluateGuildSendPolicy(directSeatInput)).toEqual(denied);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: { _tag: "Message", messageKind: "ask-brief" },
+      }),
+    ).toEqual(denied);
+
     expect(
       evaluateGuildSendPolicy({
         ...base,
         subject: {
           _tag: "Message",
-          messageKind: "ask-brief",
+          messageKind: "brief-returned",
           origin: { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" },
         },
       }),
@@ -369,9 +395,15 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(
       evaluateGuildSendPolicy({
         ...base,
-        subject: { _tag: "Message", messageKind: "ask-brief" },
+        toRole: "chief-of-staff",
+        seat: { id: "s-000002", role: "chief-of-staff", labels: {} },
+        subject: {
+          _tag: "Message",
+          messageKind: "brief-returned",
+          origin: { _tag: "Seat", seat: "s-000003", role: "reviewer" },
+        },
       }),
-    ).toEqual(denied);
+    ).toEqual(allowed);
 
     expect(
       evaluateGuildSendPolicy({
@@ -389,20 +421,22 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(
       evaluateGuildSendPolicy({
         ...base,
-        subject: {
-          _tag: "Message",
-          messageKind: "brief-returned",
-          origin: { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" },
-        },
-      }),
-    ).toEqual(allowed);
-
-    expect(
-      evaluateGuildSendPolicy({
-        ...base,
         subject: { _tag: "Draft", shape: "waiting-on-you-answer" },
       }),
     ).toEqual(allowed);
+
+    let teamCalls = 0;
+    const permissiveHook = () => {
+      teamCalls += 1;
+      return Effect.succeed(allowed);
+    };
+    const teamDeny = { _tag: "Deny", reason: "team policy" } as const;
+    expect(Effect.runSync(composeGuildSendPolicy(directSeatInput, permissiveHook))).toEqual(denied);
+    expect(teamCalls).toBe(0);
+    expect(Effect.runSync(composeGuildSendPolicy(approvedInput))).toEqual(allowed);
+    expect(
+      Effect.runSync(composeGuildSendPolicy(approvedInput, () => Effect.succeed(teamDeny))),
+    ).toEqual(teamDeny);
   });
 
   it("changes casesHash (not rosterHash) when outcome config projections change", () => {

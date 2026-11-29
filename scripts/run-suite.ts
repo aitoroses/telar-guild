@@ -7,19 +7,17 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import * as Predicate from "effect/Predicate";
 import { withTrail } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   checkStoryCoverage,
-  guildPluginArgs,
-  invokeTelar,
+  invokeTelarAsync,
   parseScenarioStoryHeader,
   resolvePinnedTelarBin,
-  resolveScenarioGuildConfig,
-  specDeclaresGuildSendHook,
+  telarRunArgs,
   type Milestone,
   type Partition,
   type PinnedTelarBin,
@@ -28,13 +26,35 @@ import {
   type ScenarioQueryProof,
   type ScenarioRunRecord,
   type StoryCoverageResult,
+  type TelarExecResult,
 } from "../modules/scenarios/index.ts";
 
 const byName = (a: string, b: string): number => path.basename(a).localeCompare(path.basename(b));
 
-function scenarioDeclaresGuildSendHook(parsed: unknown, file: string): boolean {
-  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return false;
-  return specDeclaresGuildSendHook(parsed["spec"], path.dirname(file));
+export type TelarInvoker = (
+  bin: PinnedTelarBin,
+  args: readonly string[],
+  options?: { readonly cwd?: string },
+) => TelarExecResult | Promise<TelarExecResult>;
+
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out = Array.from<R>({ length: items.length });
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      const item = items[idx];
+      if (item === undefined) continue;
+      out[idx] = await fn(item, idx);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
+  return out;
 }
 
 function listSortedScenarios(dir: string): readonly string[] {
@@ -114,67 +134,84 @@ function runQueryProofsOnTrail(
   }
 }
 
-function runPartition(
+async function runPartition(
   bin: PinnedTelarBin,
   partition: Partition,
   files: readonly string[],
   repoRoot: string,
-  exec: typeof invokeTelar,
+  exec: TelarInvoker,
+  concurrency: number,
   queryProofs: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>,
   seenScenarioIds: Set<ScenarioId>,
-): { readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] } {
-  const headers = files.map((file) => {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    const header = parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" });
-    const declaresSendHook = scenarioDeclaresGuildSendHook(parsed, file);
-    const admittedConfig = declaresSendHook
-      ? resolveScenarioGuildConfig(header.id, header.config, path.dirname(file))
-      : undefined;
-    return {
-      file,
-      admittedConfig,
-      needsPlugin: partition === "config" || declaresSendHook,
-      header,
-    };
-  });
-  const checked = exec(bin, ["check", "scenario", ...files], { cwd: repoRoot });
-  if (checked.exitCode !== 0) process.stderr.write(checked.stderr);
+): Promise<{ readonly ok: boolean; readonly records: readonly ScenarioRunRecord[] }> {
   const trailDir = mkdtempSync(path.join(tmpdir(), `telar-trail-${partition}-`));
   try {
-    const records: ScenarioRunRecord[] = headers.map((entry, index) => {
-      const { file, admittedConfig, needsPlugin, header } = entry;
+    const entries = files.map((file, index) => {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      const header = parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" });
+      const { runArgs } = telarRunArgs(parsed, trailDir, {
+        baseDir: path.dirname(file),
+        forcePlugin: partition === "config",
+        configFileName: `${index}.config.json`,
+      });
       seenScenarioIds.add(header.id);
+      return { file, runArgs, header };
+    });
+    const checked = await exec(bin, ["check", "scenario", ...files], { cwd: repoRoot });
+    if (checked.exitCode !== 0) process.stderr.write(checked.stderr);
+    const results = await runWithConcurrency(entries, concurrency, async (entry, index) => {
+      const { file, runArgs, header } = entry;
+      const out: string[] = [];
+      const err: string[] = [];
       if (checked.exitCode !== 0) {
-        const checkOne = exec(bin, ["check", "scenario", file], { cwd: repoRoot });
+        const checkOne = await exec(bin, ["check", "scenario", file], { cwd: repoRoot });
         if (checkOne.exitCode !== 0) {
-          return { status: "failed", id: header.id, partition, exitCode: checkOne.exitCode };
+          return {
+            record: {
+              status: "failed",
+              id: header.id,
+              partition,
+              exitCode: checkOne.exitCode,
+            } satisfies ScenarioRunRecord,
+            out,
+            err,
+          };
         }
       }
       const trailPath = path.join(trailDir, `${index}.sqlite`);
-      let runPluginArgs: readonly string[] = [];
-      if (needsPlugin) {
-        let cfgPath: string | undefined;
-        if (admittedConfig !== undefined) {
-          cfgPath = path.join(trailDir, `${index}.config.json`);
-          writeFileSync(cfgPath, `${JSON.stringify(admittedConfig.raw)}\n`);
-        }
-        runPluginArgs = [...guildPluginArgs(cfgPath), "--"];
-      }
-      const res = exec(bin, ["scenario", "run", "--trail", trailPath, ...runPluginArgs, file], {
+      const res = await exec(bin, ["scenario", "run", "--trail", trailPath, ...runArgs, file], {
         cwd: repoRoot,
       });
-      process.stdout.write(res.stdout);
-      process.stderr.write(res.stderr);
+      out.push(res.stdout);
+      err.push(res.stderr);
       if (res.exitCode !== 0) {
-        return res.exitCode === 2
-          ? { status: "unsupported", id: header.id, partition, exitCode: 2 }
-          : { status: "failed", id: header.id, partition, exitCode: res.exitCode };
+        return {
+          record: (res.exitCode === 2
+            ? { status: "unsupported", id: header.id, partition, exitCode: 2 }
+            : {
+                status: "failed",
+                id: header.id,
+                partition,
+                exitCode: res.exitCode,
+              }) satisfies ScenarioRunRecord,
+          out,
+          err,
+        };
       }
-      const replay = exec(bin, ["scenario", "replay", trailPath], { cwd: repoRoot });
-      process.stdout.write(replay.stdout);
-      process.stderr.write(replay.stderr);
+      const replay = await exec(bin, ["scenario", "replay", trailPath], { cwd: repoRoot });
+      out.push(replay.stdout);
+      err.push(replay.stderr);
       if (replay.exitCode !== 0) {
-        return { status: "failed", id: header.id, partition, exitCode: replay.exitCode };
+        return {
+          record: {
+            status: "failed",
+            id: header.id,
+            partition,
+            exitCode: replay.exitCode,
+          } satisfies ScenarioRunRecord,
+          out,
+          err,
+        };
       }
       const proofs = queryProofs.get(header.id);
       if (proofs !== undefined && proofs.length > 0) {
@@ -182,27 +219,47 @@ function runPartition(
         if (!proofRes.ok) {
           const msg =
             proofRes.error instanceof Error ? proofRes.error.message : String(proofRes.error);
-          process.stderr.write(
-            `Query proof ${proofRes.failedProof} failed for ${header.id}: ${msg}\n`,
-          );
+          err.push(`Query proof ${proofRes.failedProof} failed for ${header.id}: ${msg}\n`);
           return {
-            status: "failed",
-            id: header.id,
-            partition,
-            exitCode: 1,
-            queryProof: proofRes.failedProof,
+            record: {
+              status: "failed",
+              id: header.id,
+              partition,
+              exitCode: 1,
+              queryProof: proofRes.failedProof,
+            } satisfies ScenarioRunRecord,
+            out,
+            err,
           };
         }
         return {
+          record: {
+            status: "passed",
+            id: header.id,
+            partition,
+            stories: header.stories ?? [],
+            queryProofs: proofRes.names,
+          } satisfies ScenarioRunRecord,
+          out,
+          err,
+        };
+      }
+      return {
+        record: {
           status: "passed",
           id: header.id,
           partition,
           stories: header.stories ?? [],
-          queryProofs: proofRes.names,
-        };
-      }
-      return { status: "passed", id: header.id, partition, stories: header.stories ?? [] };
+        } satisfies ScenarioRunRecord,
+        out,
+        err,
+      };
     });
+    for (const item of results) {
+      for (const s of item.out) process.stdout.write(s);
+      for (const s of item.err) process.stderr.write(s);
+    }
+    const records = results.map((item) => item.record);
     return { ok: records.every((r) => r.status === "passed"), records };
   } finally {
     rmSync(trailDir, { recursive: true, force: true });
@@ -214,7 +271,8 @@ export interface SuiteOptions {
   readonly scenariosDir?: string;
   readonly requireMilestone?: Milestone;
   readonly writeReportPath?: string;
-  readonly invoke?: typeof invokeTelar;
+  readonly invoke?: TelarInvoker;
+  readonly concurrency?: number;
   readonly queryProofs?: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>;
 }
 
@@ -224,7 +282,7 @@ export interface SuiteResult {
   readonly coverage: StoryCoverageResult;
 }
 
-export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
+export async function runScenarioSuite(options?: SuiteOptions): Promise<SuiteResult> {
   const repoRoot = path.resolve(options?.repoRoot ?? process.cwd());
   const scenariosDir = path.resolve(repoRoot, options?.scenariosDir ?? "scenarios");
   const isDefaultDir = options?.scenariosDir === undefined;
@@ -271,20 +329,31 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
       throw new Error(`${path.join(scenariosDir, "core")} has no *.scenario.json files`);
     }
     const bin = resolvePinnedTelarBin({ repoRoot });
-    const exec = options?.invoke ?? invokeTelar;
+    const exec = options?.invoke ?? invokeTelarAsync;
+    const concurrency = options?.concurrency ?? availableParallelism();
     const seenScenarioIds = new Set<ScenarioId>();
-    const core = runPartition(
+    const core = await runPartition(
       bin,
       "core",
       coreFiles,
       repoRoot,
       exec,
+      concurrency,
       allQueryProofs,
       seenScenarioIds,
     );
     const config =
       configFiles.length > 0
-        ? runPartition(bin, "config", configFiles, repoRoot, exec, allQueryProofs, seenScenarioIds)
+        ? await runPartition(
+            bin,
+            "config",
+            configFiles,
+            repoRoot,
+            exec,
+            concurrency,
+            allQueryProofs,
+            seenScenarioIds,
+          )
         : { ok: true, records: [] };
     for (const id of allQueryProofs.keys()) {
       if (!seenScenarioIds.has(id)) {

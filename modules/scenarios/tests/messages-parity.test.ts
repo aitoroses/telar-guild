@@ -9,11 +9,11 @@ import { BoundResolutionSchema, decodeStdBrief } from "../../messages/index.ts";
 import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import {
-  guildPluginArgs,
   invokeTelar,
   resolvePinnedTelarBin,
   scenario,
   scenarioId,
+  telarRunArgs,
   type ScenarioStepV1,
 } from "../index.ts";
 
@@ -65,7 +65,8 @@ describe("pinned telar message parity fixtures", () => {
       const file = path.join(dir, "parity.scenario.json");
       writeFileSync(file, JSON.stringify(sc));
       expect(invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT }).exitCode).toBe(0);
-      const run = invokeTelar(bin, ["scenario", "run", ...guildPluginArgs(), "--", file], {
+      const { runArgs } = telarRunArgs(sc, dir);
+      const run = invokeTelar(bin, ["scenario", "run", ...runArgs, file], {
         cwd: REPO_ROOT,
       });
       expect(run.exitCode, run.stderr).toBe(0);

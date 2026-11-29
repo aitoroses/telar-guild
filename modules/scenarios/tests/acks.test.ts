@@ -8,6 +8,7 @@ import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation, validateAgainstPublishedSchema } from "../../protocols/index.ts";
 import { defineQuery, withTrail } from "../../queries/index.ts";
 import {
+  GENERATED_SCENARIO_PACKS,
   invokeTelar,
   resolvePinnedTelarBin,
   scenario,
@@ -108,7 +109,14 @@ describe("T9 acks parity and draft --message CLI flow", () => {
     }
   });
 
-  it("drafts, checks, answers, and replays an ack debt via telar draft --message", () => {
+  it("drafts, checks, answers, and replays an ack debt via telar draft --message and exposes explicit step ids", () => {
+    const miss = GENERATED_SCENARIO_PACKS.find((p) => p.name === "acks")
+      ?.build()
+      .find((item) => item.scenario.id === "guild/story-43-miss-fires-once");
+    expect(miss?.scenario.steps.map((s) => s.note ?? "")).toEqual(
+      expect.arrayContaining(["[id:clock-miss-1]", "[id:clock-miss-2]", "[id:clock-silence-24h]"]),
+    );
+
     const dir = mkdtempSync(path.join(tmpdir(), "telar-t9-draft-msg-"));
     try {
       const owed = storyScenario({

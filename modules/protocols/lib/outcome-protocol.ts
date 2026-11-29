@@ -10,7 +10,7 @@ import {
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { guildClassName } from "./classes.ts";
-import { compareStringNeed } from "./compare.ts";
+import { compareBoolNeed, compareStringNeed } from "./compare.ts";
 import {
   byFieldEngine,
   compileProtocolFieldTable,
@@ -122,8 +122,6 @@ export interface OutcomeConfigProjection {
   readonly regressionClassByProject: Readonly<
     Record<string, "accept-regression" | "decide-as-user">
   >;
-  readonly allowsLight: Readonly<Record<string, boolean>>;
-  readonly allowsFull: Readonly<Record<string, boolean>>;
 }
 
 function buildOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTable {
@@ -161,6 +159,7 @@ function buildOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTab
     removes: optEngine(OutcomeDesignSchema.fields.removes),
     plan: optEngine(OutcomeDesignSchema.fields.plan),
     estimatedLines: optEngine(OutcomeDesignSchema.fields.estimatedLines),
+    changesShape: optEngine(OutcomeDesignSchema.fields.changesShape),
     repo: optEngine(NE),
     head: optEngine(Head),
     changedLines: optEngine(ChangedLines),
@@ -189,8 +188,6 @@ export function compileOutcomeSchemas(
     schemas: {
       "outcome-open-data": outcomeFields.openData,
       "outcome-data": outcomeFields.data,
-      "outcome-light-open-data": outcomeFields.openData,
-      "outcome-light-data": outcomeFields.data,
       "outcome-design": lowerEffectSchema(OutcomeDesignSchema, options),
       "outcome-build-result": lowerEffectSchema(OutcomeBuildResultSchema, options),
       "outcome-lead-answer": lowerEffectSchema(LeadAnswerSchema, options),
@@ -208,15 +205,14 @@ const openReading = (
     ...(includeHead ? { head: B.fieldArg("head") } : {}),
   });
 
-export interface FullOutcomeProtocolOptions {
-  readonly name: string;
+export interface OutcomeProtocolOptions {
   readonly defaultMaxExchanges: PositiveInt;
   readonly projectMaxExchanges: Readonly<Record<string, PositiveInt>>;
   readonly projection: OutcomeConfigProjection;
   readonly compiledFields: CompiledProtocolFields;
 }
 
-export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): ProtocolDecl {
+export function outcomeProtocol(options: OutcomeProtocolOptions): ProtocolDecl {
   const [lead, builder] = [guildRoleName("lead"), guildRoleName("builder")];
   const s = B.stateName;
   const leadShape = B.schemaName("outcome-lead-answer");
@@ -225,7 +221,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     B.protocolName("reading"),
     B.protocolName("proof"),
     B.protocolName(SEEN_QUESTION.id),
-    B.protocolName(options.name),
+    B.protocolName("outcome"),
   ];
   const roundWhere = { childField: "round", parentField: "round" } as const;
   const seenWhere = { childField: "subject", parentField: "seenAttempt" } as const;
@@ -291,7 +287,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       [leadNeed("SplitPart")],
       [
         openChild(
-          options.name,
+          selfProto,
           "lead",
           {
             project: B.fieldArg("project"),
@@ -317,6 +313,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
         setAns("removes"),
         setAns("plan"),
         setAns("estimatedLines"),
+        setAns("changesShape"),
         setVal("round", B.causeArg("fact")),
       ],
     ),
@@ -387,14 +384,27 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
       linesField: "changedLines",
       inputField: "head",
       question: RESULT_SIZE_QUESTION,
-      onProceedState: s("reading"),
-      onProceedEffects: [
+      onProceedState: s("result-sized"),
+      onSplitState: s("splitting"),
+    }),
+    stp(
+      "open-reviewer-reading",
+      "result-sized",
+      "reading",
+      [compareBoolNeed(B.fieldArg("changesShape"), "eq", B.literalArg(false))],
+      [openReading("reviewer", true)],
+    ),
+    stp(
+      "open-full-readings",
+      "result-sized",
+      "reading",
+      [compareBoolNeed(B.fieldArg("changesShape"), "eq", B.literalArg(true))],
+      [
         openReading("architect", true),
         openReading("verifier", true),
         openReading("reviewer", true),
       ],
-      onSplitState: s("splitting"),
-    }),
+    ),
     stp("accept", "reading", "merging", [leadNeed("Accept"), readingReady]),
     stp("reopen", "reading", "building", [leadNeed("Reopen"), readingEnded], [], reopensRef),
     stp(
@@ -541,6 +551,7 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     "building",
     "result-sizing",
     "size-judging",
+    "result-sized",
     "reading",
     "merging",
     "released",
@@ -560,8 +571,8 @@ export function fullOutcomeProtocol(options: FullOutcomeProtocolOptions): Protoc
     states: [s("ordered"), s("closed"), ...extraStates.map(s)],
     start: s("ordered"),
     final: [s("closed"), s("abandoned"), s("escalation-closed")],
-    data: B.schemaName(`${options.name}-data`),
-    openData: B.schemaName(`${options.name}-open-data`),
+    data: B.schemaName("outcome-data"),
+    openData: B.schemaName("outcome-open-data"),
     engineManagedFields: options.compiledFields.engineManagedFields,
     children: [
       convProto,

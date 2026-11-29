@@ -403,6 +403,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         removes: "Old handler",
         plan: [{ title: "Replace handler", estLines: 120 }],
         estimatedLines: 120,
+        changesShape: true,
       };
       const setupScenario = storyScenario({
         id: scenarioId("guild/story-14-blind-draft-setup"),

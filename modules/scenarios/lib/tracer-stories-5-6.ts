@@ -1,12 +1,6 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
-import {
-  LATEST_TRIAGE_JUDGE,
-  bindChildOn,
-  cheapSeat,
-  driveOutcomeToClosing,
-  judgeAnswer,
-} from "./outcome-template.ts";
+import { bindChildOn, driveOutcomeToClosing } from "./outcome-template.ts";
 import { type NamedScenarioFile } from "./tracer-fixtures.ts";
 import { scenarioId, storyId } from "./types.ts";
 
@@ -65,24 +59,24 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
           subtraction: "Remove old path 2",
         },
       },
-      { bind: { $t2: bindChildOn("$c2", "triage") } },
+      { bind: { $o2: bindChildOn("$c2", "outcome") } },
     )
     .answer(
       { case: "$c2", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Wait on child 2" } },
-      { expect: { states: { $c2: "closing" }, phases: { $c2: "open", $t2: "open" } } },
+      { expect: { states: { $c2: "closing" }, phases: { $c2: "open", $o2: "open" } } },
     )
     .cancel(
-      { case: "$t2", reason: "Scope dropped" },
+      { case: "$o2", reason: "Scope dropped" },
       {
-        states: { $t2: "judging", $c2: "closed" },
-        phases: { $t2: "cancelled", $c2: "closed" },
+        states: { $o2: "designing", $c2: "closed" },
+        phases: { $o2: "cancelled", $c2: "closed" },
         trail: {
           scope: "step",
           contains: [
             {
               kind: "child-ended",
               parent_case_id: "$c2",
-              child_case_id: "$t2",
+              child_case_id: "$o2",
               outcome: "cancelled",
             },
           ],
@@ -101,11 +95,11 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
           subtraction: "Remove old path 3",
         },
       },
-      { bind: { $t3: bindChildOn("$c3", "triage") } },
+      { bind: { $o3: bindChildOn("$c3", "outcome") } },
     )
     .cancel(
       { case: "$c3", reason: "Conversation aborted" },
-      { phases: { $c3: "cancelled", $t3: "cancelled" } },
+      { phases: { $c3: "cancelled", $o3: "cancelled" } },
     )
     .answer(
       {
@@ -119,16 +113,11 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
           subtraction: "Remove old path 1",
         },
       },
-      { bind: { $t1: bindChildOn("$c1", "triage"), $tj1: LATEST_TRIAGE_JUDGE } },
-    )
-    .bindSeat("$rtj1", cheapSeat("$tj1"))
-    .answer(
-      { case: "$tj1", seat: "$rtj1", payload: judgeAnswer("full") },
-      { bind: { $o1: bindChildOn("$t1", "outcome") } },
+      { bind: { $o1: bindChildOn("$c1", "outcome") } },
     )
     .answer(
       { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Try close early" } },
-      { expect: { states: { $c1: "closing" }, phases: { $c1: "open", $t1: "open", $o1: "open" } } },
+      { expect: { states: { $c1: "closing" }, phases: { $c1: "open", $o1: "open" } } },
     )
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 

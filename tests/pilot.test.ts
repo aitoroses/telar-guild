@@ -122,7 +122,7 @@ describe("seat kit", () => {
     })
       .world({ clockStart: "2026-11-29T00:00:00Z" })
       .open("$o1", {
-        protocol: "outcome-light",
+        protocol: "outcome",
         scope: "telar",
         data: { project: "telar", title: "T", doneWhen: "D", subtraction: "Delete the old helper" },
       })

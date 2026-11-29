@@ -1,14 +1,12 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
-  LATEST_TRIAGE_JUDGE,
   SMALL_DESIGN,
   READY_SHAPE,
   bindChild,
   bindChildOn,
   cheapSeat,
   driveOutcomeToClosing,
-  judgeAnswer,
 } from "./outcome-template.ts";
 import {
   CLARITY_CLEAR_ANSWER,
@@ -24,7 +22,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
   const story3Pre = storyScenario({
     id: scenarioId("guild/story-3-order-to-lead-no-relay"),
     title: "Story 3: decision reaches scoped project lead as a debt with no relay",
-    stories: [storyId("story-3")],
+    stories: [storyId("story-3"), storyId("story-21")],
     origin,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
@@ -76,6 +74,29 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         seat: "$cos",
         payload: {
           _tag: "Order",
+          project: "btea",
+          title: "Ship v2",
+          doneWhen: "tests green",
+          subtraction: "Remove v1 shim",
+        },
+      },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/project", code: "not-in-enum" }],
+          },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "Order",
           project: "beta",
           title: "Ship v2",
           doneWhen: "tests green",
@@ -83,14 +104,12 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         },
       },
       {
-        bind: { $t1: bindChildOn("$c1", "triage"), $tj1: LATEST_TRIAGE_JUDGE },
-        expect: { trail: { scope: "step", absent: [{ kind: "message-recorded" }] } },
+        bind: { $o1: bindChildOn("$c1", "outcome") },
+        expect: {
+          states: { $o1: "designing" },
+          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        },
       },
-    )
-    .bindSeat("$r_tj1", cheapSeat("$tj1"))
-    .answer(
-      { case: "$tj1", seat: "$r_tj1", payload: judgeAnswer("full") },
-      { bind: { $o1: bindChildOn("$t1", "outcome") }, expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer(

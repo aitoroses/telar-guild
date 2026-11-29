@@ -50,7 +50,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
           subtraction: "Remove alpha stub",
         },
       },
-      { bind: { $t1: { kind: "case", protocol: "triage", parent: "$a1", scope: "alpha" } } },
+      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", scope: "alpha" } } },
     )
     .answer(
       {
@@ -110,8 +110,8 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
       { expect: { states: { $a1: "closing" }, trail: holdTrail } },
     )
     .cancel(
-      { case: "$t1", reason: "Alpha child ended" },
-      { phases: { $t1: "cancelled", $a1: "closed" }, states: { $a1: "closed" } },
+      { case: "$o1", reason: "Alpha child ended" },
+      { phases: { $o1: "cancelled", $a1: "closed" }, states: { $a1: "closed" } },
     )
     .answer({ case: "$a2", seat: "$cos", payload: { _tag: "Note", understood: "Exchange 1 of 2" } })
     .answer(

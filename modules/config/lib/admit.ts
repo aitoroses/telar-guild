@@ -453,12 +453,12 @@ export function admitGuildConfig(
         "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
       );
     }
-    if (!proj.protocols.includes("outcome") && !proj.protocols.includes("outcome-light")) {
+    if (!proj.protocols.includes("outcome")) {
       addSem(
         ["projects", idx, "protocols"],
         "MissingOutcomeProtocol",
-        `Project "${proj.id}" must allow at least one of "outcome" or "outcome-light"`,
-        'Include "outcome" or "outcome-light" in projects[*].protocols or use a project kind supplying one',
+        `Project "${proj.id}" must allow the "outcome" protocol`,
+        'Include "outcome" in projects[*].protocols or use a project kind supplying it',
       );
     }
     const seenRepos = new Set<string>();

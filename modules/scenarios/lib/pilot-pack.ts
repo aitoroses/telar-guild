@@ -16,10 +16,11 @@ export function buildPilotScenarios(): readonly NamedScenarioFile[] {
     removes: "Remove installation loading from guild",
     plan: [{ title: "Introduce the transport boundary and wire QuickJS", estLines: 240 }],
     estimatedLines: 240,
+    changesShape: true,
   };
   const pilot = storyScenario({
-    id: scenarioId("guild/pilot-outcome-light-root-to-seen-by-check"),
-    title: "Pilot: an outcome-light root case on telar runs from ordered to closed, seen by check",
+    id: scenarioId("guild/pilot-outcome-root-to-seen-by-check"),
+    title: "Pilot: an outcome root case on telar runs from ordered to closed, seen by check",
     stories: [storyId("story-12"), storyId("story-18"), storyId("story-21")],
     origin: { kind: "compiled-from-config", config: admitGuildConfigFile(PILOT_CONFIG_PATH) },
   })
@@ -27,7 +28,7 @@ export function buildPilotScenarios(): readonly NamedScenarioFile[] {
     .open(
       "$o1",
       {
-        protocol: "outcome-light",
+        protocol: "outcome",
         scope: "telar",
         data: {
           project: "telar",
@@ -81,7 +82,7 @@ export function buildPilotScenarios(): readonly NamedScenarioFile[] {
 
   return [
     {
-      fileName: "90-pilot-outcome-light-root.scenario.json",
+      fileName: "90-pilot-outcome-root.scenario.json",
       scenario: driveOutcome(pilot, {
         case: "$o1",
         lead: "$lead",

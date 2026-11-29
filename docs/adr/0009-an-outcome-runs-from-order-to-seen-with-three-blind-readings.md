@@ -4,7 +4,7 @@
 
 On 2026-11-27 the User (Aitor) chose this flow for the `outcome` protocol:
 
-ordered → designing → shaped → (go) → building, with the proof written beside it from the order → result → three blind readings in parallel → one answer from the lead → merging → released → seen → closing → closed, plus one thing to prune.
+ordered → designing → shaped → (go) → building, with the proof written beside it from the order → result → required blind readings in parallel → one answer from the lead → merging → released → seen → closing → closed, plus one thing to prune.
 
 - The three readings are the architect on shape, the verifier running the proof, and the reviewer trying to break it. Whoever builds never judges their own work, and the verifier writes the proof from the order, not from the code.
 - The lead gives "go" unless the action's class needs the User.
@@ -26,7 +26,7 @@ The merge and seen steps have their own ADRs: [0010](0010-a-merge-needs-green-ci
 
 2026-11-28 · lessons from building Milestone A: [telar#22](https://github.com/aitoroses/telar/pull/22).
 
-On 2026-11-28 the maintainer, on the User's order to learn from the build, chose that a change which adds or changes no boundary, state or contract gets one reading, the reviewer's. A change that adds or changes any of them gets the three. The design says which by the change's shape, and whoever built it does not choose. A 28-line CLI flag ([telar#22](https://github.com/aitoroses/telar/pull/22)) would otherwise take the same three readings as a 10,000-line engine. The reviewer is the one kept because its reading broke acceptance criteria that the proof passed.
+On 2026-11-28 the maintainer, on the User's order to learn from the build, chose that a change which adds or changes no boundary, state or contract gets one reading, the reviewer's. A change that adds or changes any of them gets the three. The design declares whether any of the three changes and explains the scope in its summary and plan. The architect checks the declaration during the [design reading](0059-architect-design-review-resumes-after-p4.md) and reopens the design if the declaration is wrong. The accepted declaration determines the result readings. The verifier still writes the proof from the order. A 28-line CLI flag ([telar#22](https://github.com/aitoroses/telar/pull/22)) would otherwise take the same three readings as a 10,000-line engine. The reviewer is the one kept because its reading broke acceptance criteria that the proof passed.
 
 ## Findings carry a reproduction
 

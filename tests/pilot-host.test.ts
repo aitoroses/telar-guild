@@ -220,7 +220,7 @@ const flagValue = (t: WorldThread, flag: string): string | undefined => {
 };
 
 const seating = (t: WorldThread): string =>
-  ["--provider", "--model"].map((flag) => flagValue(t, flag)).join(" ");
+  ["--provider", "--model", "--reasoning-level"].map((flag) => flagValue(t, flag)).join(" ");
 
 const shapeOf = (t: WorldThread): string | undefined =>
   /You owe one answer, `([^`]+)`/.exec(t.prompts[0] ?? "")?.[1];
@@ -317,11 +317,9 @@ it(
     expect(leadThread(w)?.prompts[0]).toContain(`/state/${run}/seats/${lead}/seat`);
     expect(seats.map((t) => t.title.split(" · ")[1] ?? "").toSorted()).toEqual([
       "architect",
-      "architect",
       "builder",
       "lead",
       "reviewer",
-      "verifier",
       "verifier",
     ]);
     expect(seats.every((t) => t.archived)).toBe(true);
@@ -335,12 +333,11 @@ it(
     expect(
       Object.fromEntries(seats.map((t) => [shapeOf(t) ?? t.title.split(" · ")[1], seating(t)])),
     ).toEqual({
-      lead: "acp-claude-personal2 opus",
-      builder: "codex gpt-6-luna",
-      "proof-written": "codex gpt-6-luna",
-      "shape-reading": "acp-gpt6 opus",
-      "proof-reading": "acp-gpt6 opus",
-      "break-reading": "acp-gpt6 opus",
+      lead: "acp-claude-personal2 opus high",
+      builder: "acp-antigravity gemini-4-neon high",
+      "proof-written": "acp-antigravity gemini-4-neon high",
+      "shape-reading": "acp-gpt6 opus high",
+      "break-reading": "acp-gpt6 opus high",
     });
     expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([
       [

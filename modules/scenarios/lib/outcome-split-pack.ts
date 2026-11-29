@@ -74,7 +74,7 @@ function startDesignSplit(
 
 export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
-    { id: "alpha", protocols: ["outcome", "outcome-light"] },
+    { id: "alpha" },
     { id: "beta" },
     { id: "tight", overrides: { maxReopenRounds: 1 } },
   ]);
@@ -357,9 +357,14 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const wrongDeclaration = {
+    title: "Design changes a contract",
+    detail: "The proposed route requires a new request field, so the request contract changes.",
+    evidence: [],
+  };
   const designReopen = storyScenario({
     id: scenarioId("guild/story-16-architect-design-reopen"),
-    title: "Story 16: architect reopen returns outcome-light to designing for a second design",
+    title: "Architect reopens a design that wrongly declares no shape change",
     stories: [storyId("story-16")],
     origin: { kind: "compiled-from-config", config: cfg },
   })
@@ -367,7 +372,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .open(
       "$o1",
       {
-        protocol: "outcome-light",
+        protocol: "outcome",
         scope: "alpha",
         data: {
           project: "alpha",
@@ -381,33 +386,62 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer(
-      { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: {
+          ...SMALL_DESIGN,
+          summary: "Require the route parameter in the request",
+          changesShape: false,
+        },
+      },
       {
         bind: { $dr1: bindChild("reading", "architect") },
         expect: { states: { $o1: "design-review" } },
       },
     )
-    .bindSeat("$arch_dr1", { binding: "case", role: "architect", case: "$dr1" })
+    .bindSeat(
+      "$arch_dr1",
+      { binding: "case", role: "architect", case: "$dr1" },
+      { views: { $arch_dr1: { caseData: { $o1: { changesShape: false } } } } },
+    )
     .answer(
-      { case: "$dr1", seat: "$arch_dr1", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$dr1",
+        seat: "$arch_dr1",
+        payload: { _tag: "Reopen", findings: [wrongDeclaration] },
+      },
       { expect: { states: { $dr1: "reopen", $o1: "design-review" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      {
+        expect: {
+          result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
+          states: { $o1: "design-review" },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [wrongDeclaration] } },
       { expect: { states: { $o1: "designing" } } },
     )
     .answer(
       {
         case: "$o1",
         seat: "$builder",
-        payload: { ...SMALL_DESIGN, summary: "Revised typed table design" },
+        payload: { ...SMALL_DESIGN, summary: "Require the route parameter in the request" },
       },
       {
         bind: { $dr2: bindChild("reading", "architect") },
         expect: { states: { $o1: "design-review" } },
       },
     )
-    .bindSeat("$arch_dr2", { binding: "case", role: "architect", case: "$dr2" })
+    .bindSeat(
+      "$arch_dr2",
+      { binding: "case", role: "architect", case: "$dr2" },
+      { views: { $arch_dr2: { caseData: { $o1: { changesShape: true } } } } },
+    )
     .answer(
       { case: "$dr2", seat: "$arch_dr2", payload: READY_SHAPE },
       { expect: { states: { $dr2: "ready", $o1: "shaped" } } },

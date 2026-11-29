@@ -1,4 +1,7 @@
 import * as Schema from "effect/Schema";
+import type { MessageDecl, ProtocolDecl, TypeSchema } from "telar/spec";
+
+export type { MessageDecl, ProtocolDecl, SpecAckDecl, TypeSchema } from "telar/spec";
 
 const ID_RE = /^[a-z][a-z0-9-]*$/;
 const NS_ID_RE = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
@@ -80,37 +83,6 @@ export type SchemaAnnotations = {
   readonly audience?: Audience;
 };
 export type StructFieldDecl = { readonly schema: TypeSchema; readonly optional?: true };
-export type TypeSchema = (
-  | {
-      readonly kind: "string";
-      readonly brand?: string;
-      readonly nonEmpty?: boolean;
-      readonly maxLength?: PositiveInt;
-      readonly validator?: ValidatorId;
-    }
-  | {
-      readonly kind: "number";
-      readonly brand?: string;
-      readonly integer?: boolean;
-      readonly min?: FiniteNumber;
-      readonly max?: FiniteNumber;
-      readonly exclusiveMin?: FiniteNumber;
-      readonly exclusiveMax?: FiniteNumber;
-    }
-  | { readonly kind: "boolean"; readonly brand?: string }
-  | { readonly kind: "literal"; readonly value: string | FiniteNumber | boolean }
-  | { readonly kind: "enum"; readonly values: NonEmpty<string> }
-  | { readonly kind: "array"; readonly item: TypeSchema; readonly nonEmpty?: boolean }
-  | {
-      readonly kind: "struct";
-      readonly fields: Rec<StructFieldDecl>;
-      readonly validator?: ValidatorId;
-    }
-  | { readonly kind: "union"; readonly tag: string; readonly variants: Rec<TypeSchema> }
-  | { readonly kind: "ref"; readonly schema: SchemaName }
-) &
-  SchemaAnnotations;
-
 export type DelegationDecl = { readonly role: RoleName; readonly forRole: RoleName };
 export type ClassDecl = {
   readonly authorizedRoles: NonEmpty<RoleName>;
@@ -143,24 +115,6 @@ export type MissActionDecl =
       readonly forRole: RoleName;
       readonly dataMap: Rec<MissArgDecl>;
     };
-export type SpecAckDecl =
-  | { readonly kind: "none" }
-  | {
-      readonly kind: "read";
-      readonly within: PositiveInt;
-      readonly onMiss: NonEmpty<MissActionDecl>;
-    }
-  | {
-      readonly kind: "answer";
-      readonly shape: SchemaName;
-      readonly within: PositiveInt;
-      readonly onMiss: NonEmpty<MissActionDecl>;
-    };
-export type MessageDecl = {
-  readonly payload: SchemaName;
-  readonly template: string;
-  readonly ack: SpecAckDecl;
-};
 export type ArgValue =
   | { readonly $field: string }
   | { readonly $answer: string }
@@ -269,21 +223,6 @@ export type EngineManagedFieldPolicy =
     }
   | { readonly digestOf: string; readonly allowFromParentEffect?: boolean }
   | { readonly fromPredecessor: string; readonly allowFromParentEffect?: false };
-export type ProtocolDecl = {
-  readonly states: readonly [StateName, StateName, ...StateName[]];
-  readonly start: StateName;
-  readonly final: NonEmpty<StateName>;
-  readonly data: SchemaName;
-  readonly openData?: SchemaName;
-  readonly engineManagedFields?: Rec<EngineManagedFieldPolicy>;
-  readonly predecessorField?: string;
-  readonly predecessorProtocol?: ProtocolName;
-  readonly roleViews?: Rec<ViewPolicyDecl>;
-  readonly children: readonly ProtocolName[];
-  readonly bounds?: Rec<BoundDecl>;
-  readonly acks?: Rec<SpecAckDecl>;
-  readonly steps: NonEmpty<StepDecl>;
-};
 export type EffortLevel = "low" | "medium" | "high";
 export type FallbackSeatBindingDecl = {
   readonly provider: string;

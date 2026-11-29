@@ -147,16 +147,6 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     expect(tpl.placeholders).toEqual(["title", "count", "urgent", "meta"]);
     expect("render" in tpl).toBe(false);
 
-    expect(m.AskBriefMessageKind.name).toBe("ask-brief");
-    expect(m.AskBriefMessageKind.template.raw).toBe("{{brief}}");
-    expect(m.AskBriefMessageKind.template.placeholders).toEqual(["brief"]);
-    expect("render" in m.AskBriefMessageKind.template).toBe(false);
-    expect(m.AskBriefMessageKind.payloadSchema).toBe(m.AskBriefPayloadSchema);
-    expect(m.AskBriefMessageKind.ack).toEqual({
-      kind: "read",
-      within: 4 * m.HOUR_MS,
-      onMiss: m.defaultMissPolicy("chief-of-staff"),
-    });
     expect(m.BriefReturnedMessageKind.ack).toEqual({
       kind: "answer",
       shape: "ack",

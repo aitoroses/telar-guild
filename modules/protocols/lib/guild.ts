@@ -47,6 +47,7 @@
  */
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { compile, installation } from "telar/spec";
 import {
   isAdmittedGuildConfig,
   resolveSettings,
@@ -64,13 +65,9 @@ import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
-import {
-  CLARITY_POLICY,
-  CLARITY_QUESTION,
-  CONVERSATION_PROTOCOL_NAME,
-  compileConversationFields,
-  conversationProtocol,
-} from "./conversation.ts";
+import { CLARITY_POLICY, CLARITY_QUESTION } from "./clarity.ts";
+import { conversationRoles, decideAsUser, decisionClasses } from "./conversation-contracts.ts";
+import { CONVERSATION_PROTOCOL_NAME, conversationProtocol } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
 import {
   DEFAULT_JUDGMENT_LADDER,
@@ -128,19 +125,11 @@ const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
 ];
 
 const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
-  ["waiting-on-you-answer", M.WaitingOnYouAnswerSchema],
-  ["reopen-request", M.ReopenRequestSchema],
-  ["ask-brief-payload", M.AskBriefPayloadSchema],
   ["brief-returned-payload", M.BriefReturnedPayloadSchema],
   ["missed-ack-answer", M.MissedAckAnswerSchema],
 ];
 
 const GUILD_MESSAGES = {
-  [M.AskBriefMessageKind.name]: B.messageDecl({
-    payload: B.schemaName("ask-brief-payload"),
-    template: M.AskBriefMessageKind.template.raw,
-    ack: B.lowerAckDecl(M.AskBriefMessageKind.ack),
-  }),
   [M.BriefReturnedMessageKind.name]: B.messageDecl({
     payload: B.schemaName("brief-returned-payload"),
     template: M.BriefReturnedMessageKind.template.raw,
@@ -151,22 +140,16 @@ const GUILD_MESSAGES = {
 function compileGuildSchemas(
   projection: OutcomeConfigProjection,
   messages: Readonly<Record<string, MessageDecl>>,
+  conversationSchemas: Readonly<Record<string, TypeSchema>>,
 ) {
   const refs = new Map<Schema.Top, SchemaName>(
     NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, B.schemaName(k)]),
   );
-  const convFields = compileConversationFields({ refs });
   const missedAckFields = compileMissedAckFields({ refs });
   const reading = compileReadingSchemas({ refs });
   const outcome = compileOutcomeSchemas(projection, { refs });
-  const [first, ...rest] = Object.keys(projection.areaByProject);
-  const talking = M.talkingAnswerSchema(
-    first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
-  );
   const schemas: Record<string, TypeSchema> = {
-    "talking-answer": lowerEffectSchema(talking, { refs }),
-    "conversation-open-data": convFields.openData,
-    "conversation-data": convFields.data,
+    ...conversationSchemas,
     "missed-ack-open-data": missedAckFields.openData,
     "missed-ack-data": missedAckFields.data,
     ...COMPARE_SCHEMAS,
@@ -180,7 +163,7 @@ function compileGuildSchemas(
   for (const msg of Object.values(messages)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, convFields, missedAckFields, reading, outcome };
+  return { refs, schemas, missedAckFields, reading, outcome };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -283,10 +266,28 @@ export function guildInstallation(
   const caps: Record<string, RosterCap> = Object.fromEntries(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
-  const messages = options?.messages ? { ...GUILD_MESSAGES, ...options.messages } : GUILD_MESSAGES;
-  const { refs, schemas, convFields, missedAckFields, reading, outcome } = compileGuildSchemas(
+  const conversation = conversationProtocol({
+    defaultMaxExchanges,
+    areaMaxExchanges,
+    projectIds: Object.keys(projection.areaByProject),
+  });
+  // Merge the authored conversation with the protocols still written as wire declarations.
+  const authored = compile(
+    installation({
+      name: "guild",
+      governedBy: decideAsUser,
+      roles: conversationRoles,
+      classes: decisionClasses,
+      root: conversation,
+      protocols: [conversation],
+      roster: { seating: {}, caps: {}, grants: {} },
+    }),
+  );
+  const messages = { ...authored.messages, ...GUILD_MESSAGES, ...options?.messages };
+  const { refs, schemas, missedAckFields, reading, outcome } = compileGuildSchemas(
     projection,
     messages,
+    authored.schemas,
   );
   const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
     outcome: outcomeProtocol({
@@ -297,11 +298,7 @@ export function guildInstallation(
     }),
   };
   const baseProtocols = {
-    [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
-      defaultMaxExchanges,
-      areaMaxExchanges,
-      compiledFields: convFields,
-    }),
+    ...authored.protocols,
     ...orderProtocols,
     reading: readingProtocol(reading.readingFields),
     proof: proofProtocol(reading.proofFields),

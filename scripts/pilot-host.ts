@@ -22,6 +22,7 @@ const PilotFile = Schema.Struct({
   config: NE,
   chiefOfStaffThread: NE,
   checkouts: Schema.Record(Schema.String, NE),
+  readingSeating: Schema.Struct({ provider: NE, model: NE, effort: NE }),
 });
 const Order = Schema.Struct({ project: NE, title: NE, doneWhen: NE, subtraction: NE });
 
@@ -46,6 +47,7 @@ const SeatView = Schema.Struct({
   cases: Schema.Array(
     Schema.Struct({
       id: NE,
+      protocol: NE,
       parent: Schema.NullOr(NE),
       scope: Schema.NullOr(NE),
       state: NE,
@@ -81,6 +83,7 @@ const Pulls = Schema.Array(
     merged_at: Schema.NullOr(Schema.String),
     merge_commit_sha: Schema.NullOr(Schema.String),
     head: Schema.Struct({ sha: NE }),
+    base: Schema.Struct({ ref: NE }),
   }),
 );
 type Pull = (typeof Pulls.Type)[number];
@@ -106,11 +109,11 @@ const CaseScopes = defineQuery({
     FROM facts WHERE kind = 'case-opened' ORDER BY seq`,
   row: Schema.Struct({ id: NE, scope: Schema.String, parent: Schema.String }),
 });
-const CaseProgress = defineQuery({
-  name: "pilot-case-progress",
+const RunStart = defineQuery({
+  name: "pilot-run-start",
   version: 1,
-  sql: "SELECT case_id AS id, max(seq) AS last FROM facts WHERE case_id IS NOT NULL GROUP BY case_id",
-  row: Schema.Struct({ id: NE, last: Schema.Int }),
+  sql: "SELECT min(at_ms) AS at FROM facts",
+  row: Schema.Struct({ at: Schema.Int }),
 });
 const StepFacts = defineQuery({
   name: "pilot-step-facts",
@@ -136,11 +139,13 @@ class HostError extends Error {}
 interface Host {
   readonly trail: string;
   readonly state: string;
+  readonly run: string;
   readonly telar: string;
   readonly configPath: string;
   readonly config: AdmittedGuildConfig;
   readonly cos: string;
   readonly checkouts: Readonly<Record<string, string>>;
+  readonly readingSeating: typeof PilotFile.Type.readingSeating;
 }
 
 function run(cmd: string, args: readonly string[], input?: string) {
@@ -162,7 +167,10 @@ const decodeJson = <A>(schema: Schema.Decoder<A>, text: string): A =>
 const digestOf = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
 
-const threadTitle = (seat: string, role: string): string => `guild ${seat} · ${role}`;
+const threadTitle = (runId: string, seat: string, role: string): string =>
+  `guild ${runId} ${seat} · ${role}`;
+const runOf = (trail: string): string =>
+  `r${(withTrail(trail, (db) => RunStart.run(db))[0]?.at ?? 0).toString(36)}`;
 
 function telar(h: Host, verb: string, rest: readonly string[], input?: string): string {
   return must(
@@ -204,22 +212,29 @@ function ghRead<A>(schema: Schema.Decoder<A>, endpoint: string): A | undefined {
   return undefined;
 }
 
-function ciGreen(slug: string, sha: string): boolean | undefined {
-  const runs = ghRead(CheckRuns, `repos/${slug}/commits/${sha}/check-runs?per_page=100`);
-  if (runs === undefined || runs.check_runs.length === 0) return undefined;
-  const done = runs.check_runs.filter((r) => r.status === "completed");
-  if (done.some((r) => !["success", "skipped", "neutral"].includes(r.conclusion ?? ""))) {
-    return false;
-  }
-  return done.length === runs.check_runs.length ? true : undefined;
+export interface CheckRun {
+  readonly status: string;
+  readonly conclusion: string | null;
 }
 
-const pullsOf = (slug: string, head: string): readonly Pull[] =>
-  ghRead(Pulls, `repos/${slug}/commits/${head}/pulls`) ?? [];
+export function ciVerdict(runs: readonly CheckRun[]): boolean | undefined {
+  if (runs.length === 0) return undefined;
+  const done = runs.filter((r) => r.status === "completed");
+  if (done.some((r) => !["success", "skipped"].includes(r.conclusion ?? ""))) return false;
+  return done.length === runs.length ? true : undefined;
+}
 
-const mergeCommitOf = (slug: string, head: string): string | undefined =>
-  pullsOf(slug, head).find((p) => p.merged_at !== null && p.head.sha === head)?.merge_commit_sha ??
-  undefined;
+function ciGreen(slug: string, sha: string): boolean | undefined {
+  const runs = ghRead(CheckRuns, `repos/${slug}/commits/${sha}/check-runs?per_page=100`);
+  return runs === undefined ? undefined : ciVerdict(runs.check_runs);
+}
+
+const pullsOf = (slug: string, head: string, base: string): readonly Pull[] =>
+  (ghRead(Pulls, `repos/${slug}/commits/${head}/pulls`) ?? []).filter((p) => p.base.ref === base);
+
+const mergeCommitOf = (slug: string, head: string, base: string): string | undefined =>
+  pullsOf(slug, head, base).find((p) => p.merged_at !== null && p.head.sha === head)
+    ?.merge_commit_sha ?? undefined;
 
 function testCount(clone: string, rev: string): number {
   const out = run("git", ["-C", clone, "grep", "-c", "-F", "#[test]", rev, "--"]);
@@ -236,8 +251,8 @@ function observe(h: Host, awaited: Awaited): boolean | undefined {
   if (head === undefined) return undefined;
   if (check === "ci.green") return ciGreen(repoOf(h, args).slug, head);
   if (check !== "production.seen" && check !== "health.no-regression") return undefined;
-  const { slug, clone } = repoOf(h, args);
-  const merged = mergeCommitOf(slug, head);
+  const { slug, clone, repo } = repoOf(h, args);
+  const merged = mergeCommitOf(slug, head, repo.defaultBranch);
   if (merged === undefined) return undefined;
   const green = ciGreen(slug, merged);
   if (check === "production.seen" || green !== true) return green;
@@ -251,8 +266,8 @@ const listThreads = (h: Host): readonly Thread[] =>
     must("bb", ["thread", "list", "--json", "--parent-thread", h.cos]),
   );
 
-const threadOf = (threads: readonly Thread[], seat: string): Thread | undefined =>
-  threads.find((t) => t.title?.startsWith(`guild ${seat} ·`) === true);
+const threadOf = (h: Host, threads: readonly Thread[], seat: string): Thread | undefined =>
+  threads.find((t) => t.title?.startsWith(`guild ${h.run} ${seat} ·`) === true);
 
 function tellOnce(thread: string, digest: string, text: string): void {
   const history = decodeJson(
@@ -268,20 +283,18 @@ function tellOnce(thread: string, digest: string, text: string): void {
   );
 }
 
-const kitDir = (h: Host, seat: string): string => path.join(h.state, "seats", seat);
+const kitDir = (h: Host, seat: string): string => path.join(h.state, h.run, "seats", seat);
 
-function workOf(h: Host, seat: string, view: SeatView) {
+function workOf(seat: string, view: SeatView) {
   const unread = view.messages
     .filter((m) => m.delivery === "delivered" && !m.read)
     .map((m) => ({ case: m.case, message: m.message, kind: m.kind, text: m.text }));
-  const last = new Map(withTrail(h.trail, (db) => CaseProgress.run(db)).map((c) => [c.id, c.last]));
-  const digest = digestOf({
-    seat,
+  const states = view.cases.map((c) => [c.id, c.state]);
+  return {
     debts: view.debts,
     unread,
-    seen: view.cases.map((c) => last.get(c.id)),
-  });
-  return { debts: view.debts, unread, digest };
+    digest: digestOf({ seat, debts: view.debts, unread, states }),
+  };
 }
 
 const describeDebt = (d: Debt): string =>
@@ -330,8 +343,8 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     telar(h, "draft", ["--seat", seat.seat, "--case", debt.case, ...message, "--out", draftFile]);
   }
   const isCos = seat.role === "chief-of-staff";
-  const env = isCos ? "your own" : environment(h.state, seat, at, head);
-  const { digest } = workOf(h, seat.seat, view);
+  const env = isCos ? "your own" : environment(path.join(h.state, h.run), seat, at, head);
+  const { digest } = workOf(seat.seat, view);
   const written = writeSeatKit(
     dir,
     kit,
@@ -353,7 +366,10 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     tellOnce(h.cos, digest, readFileSync(written.brief, "utf8"));
     return;
   }
-  const seating = Object.entries(h.config.data.seating).find(([role]) => role === seat.role)?.[1];
+  const seating =
+    own.protocol === "reading"
+      ? h.readingSeating
+      : Object.entries(h.config.data.seating).find(([role]) => role === seat.role)?.[1];
   if (seating === undefined) throw new HostError(`config seats no ${seat.role}`);
   must("bb", [
     "thread",
@@ -362,7 +378,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     "--environment",
     env,
     "--title",
-    threadTitle(seat.seat, seat.role),
+    threadTitle(h.run, seat.seat, seat.role),
     "--parent-thread",
     h.cos,
     "--parent-notifications",
@@ -417,18 +433,18 @@ function tick(h: Host): void {
   }
   const seats = withTrail(h.trail, (db) => ActiveSeats.run(db));
   for (const seat of seats) {
-    if (seat.role !== "chief-of-staff" && threadOf(threads, seat.seat) === undefined) {
+    if (seat.role !== "chief-of-staff" && threadOf(h, threads, seat.seat) === undefined) {
       seatSeat(h, seat);
     } else if (seat.role === "chief-of-staff" && !existsSync(kitDir(h, seat.seat))) {
       seatSeat(h, seat);
     }
   }
   for (const seat of seats) {
-    const thread = seat.role === "chief-of-staff" ? h.cos : threadOf(threads, seat.seat)?.id;
+    const thread = seat.role === "chief-of-staff" ? h.cos : threadOf(h, threads, seat.seat)?.id;
     const status = threads.find((t) => t.id === thread)?.status ?? "idle";
     if (thread === undefined || status !== "idle") continue;
     const shown = seatView(h, seat.seat);
-    const { digest, ...work } = workOf(h, seat.seat, shown);
+    const { digest, ...work } = workOf(seat.seat, shown);
     if (work.debts.length === 0 && work.unread.length === 0) continue;
     const viewFile = path.join(kitDir(h, seat.seat), "view.json");
     writeFileSync(viewFile, `${JSON.stringify(work, null, 2)}\n`);
@@ -450,7 +466,7 @@ function tick(h: Host): void {
   }
   for (const seat of view.endedSeats) {
     apply(h, [{ kind: "close-seat", seat }]);
-    const thread = threadOf(threads, seat);
+    const thread = threadOf(h, threads, seat);
     if (thread !== undefined) must("bb", ["thread", "archive", thread.id]);
   }
 }
@@ -462,29 +478,33 @@ function mergeOnce(
   threads: readonly Thread[],
 ): void {
   const head = String(awaited.args["head"]);
-  const { slug } = repoOf(h, awaited.args);
-  const pr = pullsOf(slug, head).find((p) => p.state === "open");
+  const { slug, repo } = repoOf(h, awaited.args);
+  const pr = pullsOf(slug, head, repo.defaultBranch).find((p) => p.state === "open");
   if (pr === undefined) return;
+  const ci = pr.head.sha === head ? ciGreen(slug, head) : undefined;
+  if (pr.head.sha === head && ci === undefined) return;
   const refused =
-    pr.head.sha === head
-      ? run("gh", [
-          "pr",
-          "merge",
-          String(pr.number),
-          "--repo",
-          slug,
-          "--merge",
-          "--match-head-commit",
-          head,
-        ])
-      : { status: 1, stderr: `its head moved to ${pr.head.sha}` };
+    pr.head.sha !== head
+      ? { status: 1, stderr: `its head moved to ${pr.head.sha}` }
+      : ci === false
+        ? { status: 1, stderr: "CI on that head is no longer green" }
+        : run("gh", [
+            "pr",
+            "merge",
+            String(pr.number),
+            "--repo",
+            slug,
+            "--merge",
+            "--match-head-commit",
+            head,
+          ]);
   if (refused.status === 0) return;
   const lead = seats.find((s) => s.role === "lead");
-  const thread = lead && threadOf(threads, lead.seat);
+  const thread = lead && threadOf(h, threads, lead.seat);
   if (thread === undefined) return;
   tellOnce(
     thread.id,
-    digestOf({ merge: pr.number, head, pr: pr.head.sha }),
+    digestOf({ merge: pr.number, head, pr: pr.head.sha, why: refused.stderr }),
     `the host did not merge PR #${pr.number} at ${head}: ${refused.stderr.trim()}. The seen check will not hold. Escalate.`,
   );
 }
@@ -499,6 +519,7 @@ function formatMs(ms: number): string {
 }
 
 export function report(trail: string): string {
+  const runId = runOf(trail);
   const since = new Map<string, number>();
   const rows: string[][] = [["case", "role", "seat", "thread", "start", "end", "duration", "paid"]];
   for (const f of withTrail(trail, (db) => StepFacts.run(db))) {
@@ -509,7 +530,7 @@ export function report(trail: string): string {
         f.case_id,
         role,
         seat,
-        seat === "-" ? "-" : threadTitle(seat, role),
+        seat === "-" ? "-" : threadTitle(runId, seat, role),
         new Date(start).toISOString(),
         new Date(f.at).toISOString(),
         formatMs(f.at - start),
@@ -538,10 +559,12 @@ function host(flags: Readonly<Record<string, string>>): Host {
   return {
     trail,
     state: path.dirname(trail),
+    run: existsSync(trail) ? runOf(trail) : "",
     telar: resolvePinnedTelarBin({ repoRoot: GUILD_ROOT }).binPath,
     configPath,
     config: admitGuildConfigFile(configPath),
     cos: pilot.chiefOfStaffThread,
+    readingSeating: pilot.readingSeating,
     checkouts: Object.fromEntries(
       Object.entries(pilot.checkouts).map(([id, dir]) => [id, path.resolve(base, dir)]),
     ),

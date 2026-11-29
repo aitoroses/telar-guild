@@ -4,5 +4,6 @@
   "chiefOfStaffThread": "thr_2qsc3zrkh2",
   "checkouts": {
     "telar": "../../telar"
-  }
+  },
+  "readingSeating": { "provider": "acp-gpt6", "model": "opus", "effort": "high" }
 }

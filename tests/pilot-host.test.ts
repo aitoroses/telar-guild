@@ -10,6 +10,7 @@ import {
   invokeTelar,
   resolvePinnedTelarBin,
 } from "../modules/scenarios/index.ts";
+import { ciVerdict } from "../scripts/pilot-host.ts";
 import { GUILD_SKILL } from "../scripts/pilot/seat.ts";
 import { parseWorld, type World, type WorldThread } from "./pilot-world.ts";
 
@@ -40,7 +41,16 @@ function setUp(): void {
   const start: World = {
     clone: path.join(dir, "clone"),
     realGit,
-    threads: [],
+    threads: [
+      {
+        id: "thr_stale",
+        title: "guild rold s-000001 · lead",
+        status: "idle",
+        archived: false,
+        prompts: ["an earlier run's lead brief"],
+        args: [],
+      },
+    ],
     pulls: [],
     checkRuns: {},
     tests: { [MERGE]: 41, [`${MERGE}^1`]: 41 },
@@ -54,6 +64,7 @@ function setUp(): void {
       config: PILOT_CONFIG_PATH,
       chiefOfStaffThread: "thr_cos",
       checkouts: { telar: "clone" },
+      readingSeating: { provider: "acp-gpt6", model: "opus", effort: "high" },
     }),
   );
   writeFileSync(
@@ -129,6 +140,11 @@ const ONE_SHOT: Readonly<Record<string, object>> = {
   "break-reading": { _tag: "Ready", findings: [], testFindings: [] },
 };
 
+const GREEN = [{ status: "completed", conclusion: "success" }];
+const RED = [{ status: "completed", conclusion: "failure" }];
+const pr7 = (w: World) => w.pulls.find((p) => p.number === 7);
+const leadThread = (w: World) =>
+  w.threads.find((t) => t.args.length > 0 && t.title.endsWith("· lead"));
 const done = new Map<string, number>();
 
 function payTurn(t: WorldThread): void {
@@ -155,15 +171,22 @@ function payTurn(t: WorldThread): void {
     if (payload === undefined) continue;
     if (debt.shape === "outcome-build-result") {
       editWorld((w) => {
-        w.pulls.push({
-          number: 7,
-          state: "open",
-          merged_at: null,
-          merge_commit_sha: null,
+        const pull = (number: number, base: string, merged: string | null) => ({
+          number,
+          state: merged === null ? "open" : "closed",
+          merged_at: merged === null ? null : "2026-11-28T00:00:00Z",
+          merge_commit_sha: merged,
           head: { sha: HEAD },
+          base: { ref: base },
           shas: [HEAD],
         });
-        w.checkRuns[HEAD] = [{ status: "completed", conclusion: "success" }];
+        w.pulls.push(
+          pull(5, "maintenance", null),
+          pull(6, "maintenance", "decoy"),
+          pull(7, "main", null),
+        );
+        w.checkRuns["decoy"] = GREEN;
+        w.checkRuns[HEAD] = RED;
       });
     }
     const out = seatRun(command, ANSWER, { case: debt.case, payload: JSON.stringify(payload) });
@@ -173,7 +196,7 @@ function payTurn(t: WorldThread): void {
 }
 
 function seatsTakeTurns(): void {
-  for (const t of world().threads.filter((x) => x.id !== "thr_cos" && !x.archived)) {
+  for (const t of world().threads.filter((x) => x.args.length > 0 && !x.archived)) {
     if ((done.get(t.id) ?? 0) === t.prompts.length) continue;
     done.set(t.id, t.prompts.length);
     payTurn(t);
@@ -182,6 +205,9 @@ function seatsTakeTurns(): void {
 
 const seating = (t: WorldThread): string =>
   ["--provider", "--model"].map((f) => t.args[t.args.indexOf(f) + 1]).join(" ");
+
+const shapeOf = (t: WorldThread): string | undefined =>
+  /You owe one answer, `([^`]+)`/.exec(t.prompts[0] ?? "")?.[1];
 
 const promptCount = (): number => world().threads.reduce((n, t) => n + t.prompts.length, 0);
 
@@ -203,24 +229,46 @@ it(
     expect(host("order", path.join(dir, "order.json"))).toBe("c-000001\n");
     let quietChecked = false;
     let headMoved = false;
-    for (let i = 0; i < 20 && !closed(); i++) {
+    let redRepeated = false;
+    for (let i = 0; i < 24 && !closed(); i++) {
+      const merging = facts().some(
+        (f) => f.kind === "step-taken" && f.payload.includes('"to":"merging"'),
+      );
+      if (merging && !redRepeated) {
+        redRepeated = true;
+        host("tick");
+        seatsTakeTurns();
+        const leadPrompts = leadThread(world())?.prompts.length;
+        host("tick");
+        expect(leadThread(world())?.prompts.length, "a repeated red check wakes nobody").toBe(
+          leadPrompts,
+        );
+        editWorld((w) => {
+          w.checkRuns[HEAD] = GREEN;
+        });
+      }
       const awaitingSeen = facts().some(
         (f) => f.kind === "step-taken" && f.payload.includes('"to":"seen-checking"'),
       );
       if (awaitingSeen && !headMoved) {
         headMoved = true;
         editWorld((w) => {
-          const pr = w.pulls[0];
+          const pr = pr7(w);
           if (pr !== undefined) pr.head.sha = "pushed-after-reading";
         });
         host("tick");
-        const w = world();
-        expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([]);
-        const lead = w.threads.find((t) => t.title.endsWith("· lead"));
-        expect(lead?.prompts.at(-1)).toContain("did not merge PR #7");
+        expect(world().calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([]);
+        expect(leadThread(world())?.prompts.at(-1)).toContain("did not merge PR #7");
         editWorld((x) => {
-          const pr = x.pulls[0];
+          const pr = pr7(x);
           if (pr !== undefined) pr.head.sha = HEAD;
+          x.checkRuns[HEAD] = RED;
+        });
+        host("tick");
+        expect(world().calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([]);
+        expect(leadThread(world())?.prompts.at(-1)).toContain("no longer green");
+        editWorld((x) => {
+          x.checkRuns[HEAD] = GREEN;
         });
       }
       const before = promptCount();
@@ -235,13 +283,21 @@ it(
     }
     expect(quietChecked).toBe(true);
     expect(headMoved).toBe(true);
+    expect(redRepeated).toBe(true);
     const kinds = facts().map((f) => `${f.kind}:${f.payload}`);
     expect(kinds.some((k) => k.includes('"step":"seen-by-check"'))).toBe(true);
     expect(closed()).toBe(true);
 
     host("tick");
     const w = world();
-    const seats = w.threads.filter((t) => t.title.startsWith("guild "));
+    const seats = w.threads.filter((t) => t.args.length > 0);
+    const stale = w.threads.find((t) => t.id === "thr_stale");
+    expect(stale?.prompts, "an earlier run's thread is never a seat").toEqual([
+      "an earlier run's lead brief",
+    ]);
+    const run = /^guild (r\w+) s-000001 · lead$/.exec(leadThread(w)?.title ?? "")?.[1] ?? "";
+    expect(run).not.toBe("old");
+    expect(leadThread(w)?.prompts[0]).toContain(`/state/${run}/seats/s-000001/seat`);
     expect(seats.map((t) => t.title.split(" · ")[1] ?? "").toSorted()).toEqual([
       "architect",
       "builder",
@@ -251,12 +307,15 @@ it(
       "verifier",
     ]);
     expect(seats.every((t) => t.archived)).toBe(true);
-    expect(Object.fromEntries(seats.map((t) => [t.title.split(" · ")[1], seating(t)]))).toEqual({
+    expect(
+      Object.fromEntries(seats.map((t) => [shapeOf(t) ?? t.title.split(" · ")[1], seating(t)])),
+    ).toEqual({
       lead: "acp-claude-personal2 opus",
       builder: "codex gpt-6-luna",
-      verifier: "codex gpt-6-luna",
-      architect: "acp-gpt6 opus",
-      reviewer: "acp-gpt6 opus",
+      "proof-written": "codex gpt-6-luna",
+      "shape-reading": "acp-gpt6 opus",
+      "proof-reading": "acp-gpt6 opus",
+      "break-reading": "acp-gpt6 opus",
     });
     expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([
       [
@@ -301,12 +360,24 @@ it(
     const answers = facts().filter((f) => f.kind === "answer-recorded").length;
     const steps = lines.slice(1);
     expect(steps.filter((r) => r[1] !== "world")).toHaveLength(answers);
-    expect(steps.filter((r) => r[1] === "world").map((r) => r[7])).toEqual([
+    const world7 = steps.filter((r) => r[1] === "world").map((r) => r[7]);
+    expect(world7).toContain("ci.green failed");
+    expect(world7.slice(-3)).toEqual([
       "ci.green ok",
       "production.seen ok",
       "health.no-regression ok",
     ]);
     for (const r of steps) expect(r[6]).toMatch(/^\d+(ms|s|m\d\ds)$/);
-    expect(steps.at(-1)?.slice(1, 4)).toEqual(["lead", "s-000001", "guild s-000001 · lead"]);
+    expect(steps.at(-1)?.slice(1, 4)).toEqual(["lead", "s-000001", `guild ${run} s-000001 · lead`]);
   },
 );
+
+const checkRun = (conclusion: string | null, status = "completed") => ({ status, conclusion });
+
+it("counts only success and skipped as green CI", () => {
+  expect(ciVerdict([checkRun("success"), checkRun("skipped")])).toBe(true);
+  expect(ciVerdict([checkRun("success"), checkRun("neutral")])).toBe(false);
+  expect(ciVerdict([checkRun("failure")])).toBe(false);
+  expect(ciVerdict([checkRun(null, "in_progress")])).toBeUndefined();
+  expect(ciVerdict([])).toBeUndefined();
+});

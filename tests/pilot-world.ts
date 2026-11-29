@@ -8,6 +8,7 @@ export interface WorldPull {
   merged_at: string | null;
   merge_commit_sha: string | null;
   head: { sha: string };
+  base: { ref: string };
   shas: string[];
 }
 export interface WorldThread {

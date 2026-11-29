@@ -18,9 +18,10 @@ const inlineSpec = (s: ScenarioV1 | undefined): P.TelarSpecV1 => {
   return s.spec;
 };
 
+const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+
 describe("judgmentAccuracy on story 35's trail", () => {
   it("counts a contradicted prediction as labelled and wrong, and one with no override as unlabelled", () => {
-    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
     const rows = runScenarioWithTrail(
       story35OverrideAuthority(),
       (trail) => judgmentAccuracy.run(trail),
@@ -73,7 +74,6 @@ describe("judgmentAccuracy and unrelated cases", () => {
         },
       ],
     };
-    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
     const rows = runScenarioWithTrail(scenario, (trail) => judgmentAccuracy.run(trail), {
       bin,
       repoRoot: REPO_ROOT,
@@ -84,7 +84,9 @@ describe("judgmentAccuracy and unrelated cases", () => {
 
 describe("guild/story-35-single-rung-override-refused", () => {
   it("is in the judgments pack, and its spec has no override protocol to open", () => {
-    const items = GENERATED_SCENARIO_PACKS.flatMap((p) => p.build());
+    const overridePack = GENERATED_SCENARIO_PACKS.find((p) => p.name === "judgments-override");
+    expect(overridePack).toBeDefined();
+    const items = overridePack?.build() ?? [];
     const single = items.find(
       (i) => i.scenario.id === "guild/story-35-single-rung-override-refused",
     );

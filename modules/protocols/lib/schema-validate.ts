@@ -51,7 +51,33 @@ function eq(a: unknown, b: unknown): boolean {
 }
 
 type Ctx = { readonly dir: string; readonly doc: Rec; readonly docs: Map<string, Rec> };
-let defaultCache: { readonly dir: string; readonly docs: Map<string, Rec> } | undefined;
+type SchemaCache = { readonly dir: string; readonly docs: Map<string, Rec> };
+const cacheByRepoRoot = new Map<string, SchemaCache>();
+const patternCache = new Map<string, RegExp>();
+
+function compiledPattern(source: string): RegExp {
+  let re = patternCache.get(source);
+  if (re === undefined) {
+    re = new RegExp(source);
+    patternCache.set(source, re);
+  }
+  return re;
+}
+
+function getSchemaCache(options?: ResolveTelarOptions): SchemaCache {
+  if (options?.pinPath !== undefined || options?.checkoutDir !== undefined) {
+    return { dir: resolvePinnedTelarDesignDir(options), docs: new Map<string, Rec>() };
+  }
+  const key = options?.repoRoot !== undefined ? path.resolve(options.repoRoot) : "";
+  const hit = cacheByRepoRoot.get(key);
+  if (hit !== undefined) return hit;
+  const fresh: SchemaCache = {
+    dir: resolvePinnedTelarDesignDir(options),
+    docs: new Map<string, Rec>(),
+  };
+  cacheByRepoRoot.set(key, fresh);
+  return fresh;
+}
 
 function loadDoc(dir: string, file: string, docs: Map<string, Rec>): Rec {
   const hit = docs.get(file);
@@ -130,7 +156,7 @@ function checkNode(
   if (typeof val === "string") {
     const ml = num(sc, "minLength");
     if (ml !== undefined && Array.from(val).length < ml) add(at, `minLength ${ml}`);
-    if (typeof sc["pattern"] === "string" && !new RegExp(sc["pattern"]).test(val))
+    if (typeof sc["pattern"] === "string" && !compiledPattern(sc["pattern"]).test(val))
       add(at, "pattern");
   } else if (typeof val === "number") {
     const bad =
@@ -153,36 +179,64 @@ function checkNode(
       if (sc["items"] !== undefined) checkNode(ctx, sc["items"], val[i], `${at}[${i}]`, out);
     }
   } else if (isRec(val)) {
-    const entries = Object.entries(val).filter(([, v]) => v !== undefined);
-    const keys = new Set(entries.map(([k]) => k));
     const mp = num(sc, "minProperties");
-    if (mp !== undefined && entries.length < mp) add(at, `minProperties ${mp}`);
+    let count = 0;
     if (Array.isArray(sc["required"])) {
       for (const req of sc["required"]) {
-        if (typeof req === "string" && !keys.has(req)) add(join(at, req), `missing ${req}`);
+        if (typeof req === "string" && (!Object.hasOwn(val, req) || val[req] === undefined)) {
+          add(join(at, req), `missing ${req}`);
+        }
       }
     }
     const props = isRec(sc["properties"]) ? sc["properties"] : undefined;
-    for (const [k, v] of entries) {
+    const propNames = sc["propertyNames"];
+    const addlProps = sc["additionalProperties"];
+    const addlPropsSchema = isRec(addlProps) ? addlProps : undefined;
+    for (const k of Object.keys(val)) {
+      const v = val[k];
+      if (v === undefined) continue;
+      count += 1;
       const kp = join(at, k);
-      if (sc["propertyNames"] !== undefined) checkNode(ctx, sc["propertyNames"], k, kp, out);
+      if (propNames !== undefined) checkNode(ctx, propNames, k, kp, out);
       if (props && Object.hasOwn(props, k)) checkNode(ctx, props[k], v, kp, out);
-      else if (sc["additionalProperties"] === false) add(kp, `unknown field ${k}`);
-      else if (isRec(sc["additionalProperties"]))
-        checkNode(ctx, sc["additionalProperties"], v, kp, out);
+      else if (addlProps === false) add(kp, `unknown field ${k}`);
+      else if (addlPropsSchema !== undefined) checkNode(ctx, addlPropsSchema, v, kp, out);
     }
+    if (mp !== undefined && count < mp) add(at, `minProperties ${mp}`);
   }
   if (Array.isArray(sc["oneOf"])) {
-    const res = sc["oneOf"].map((b) => {
+    const branches = sc["oneOf"];
+    let ok = 0;
+    let firstErrs: SchemaValidationIssue[][] | undefined;
+    for (const b of branches) {
       const errs: SchemaValidationIssue[] = [];
       checkNode(ctx, b, val, at, errs);
-      return { errs, score: isRec(val) ? scoreBranch(ctx, b, val) : 0 };
-    });
-    const ok = res.filter((r) => r.errs.length === 0).length;
+      if (errs.length === 0) {
+        ok += 1;
+        if (ok > 1) return add(at, "matched multiple oneOf branches");
+      } else if (ok === 0) {
+        firstErrs ??= [];
+        firstErrs.push(errs);
+      }
+    }
     if (ok === 1) return;
-    if (ok > 1) return add(at, "matched multiple oneOf branches");
-    const best = res.toSorted((a, b) => b.score - a.score || a.errs.length - b.errs.length)[0];
-    if (best) out.push(...best.errs);
+    const isObj = isRec(val);
+    let bestErrs: SchemaValidationIssue[] | undefined;
+    let bestScore = -1;
+    for (let i = 0; i < branches.length; i += 1) {
+      const errs = firstErrs?.[i];
+      if (errs === undefined) continue;
+      const score = isObj ? scoreBranch(ctx, branches[i], val) : 0;
+      if (
+        bestErrs === undefined ||
+        score > bestScore ||
+        (score === bestScore && errs.length < bestErrs.length)
+      ) {
+        bestErrs = errs;
+        bestScore = score;
+      }
+    }
+    if (bestErrs !== undefined) out.push(...bestErrs);
   }
 }
 
@@ -212,9 +266,7 @@ export function validateAgainstPublishedSchema(
   value: unknown,
   options?: ResolveTelarOptions,
 ): void {
-  const cache = options
-    ? { dir: resolvePinnedTelarDesignDir(options), docs: new Map<string, Rec>() }
-    : (defaultCache ??= { dir: resolvePinnedTelarDesignDir(), docs: new Map<string, Rec>() });
+  const cache = getSchemaCache(options);
   const root = loadDoc(cache.dir, schemaFile, cache.docs);
   const issues: SchemaValidationIssue[] = [];
   checkNode({ dir: cache.dir, doc: root, docs: cache.docs }, root, value, "", issues);

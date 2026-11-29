@@ -63,8 +63,13 @@ function setUp(): void {
       format: "guild.pilot/1",
       config: PILOT_CONFIG_PATH,
       chiefOfStaffThread: "thr_cos",
-      checkouts: { telar: "clone" },
-      readingSeating: { provider: "acp-gpt6", model: "opus", effort: "high" },
+      checkouts: { telar: { path: "clone", project: "proj_3vad4pdr2y" } },
+      readingSeating: {
+        provider: "acp-gpt6",
+        model: "opus",
+        effort: "high",
+        options: ["mode=bypassPermissions"],
+      },
     }),
   );
   writeFileSync(
@@ -90,8 +95,8 @@ const env = () => ({
   PILOT_WORLD: worldFile,
 });
 
-function host(...args: string[]): string {
-  const out = spawnSync(
+function invokeHost(args: readonly string[], pilotFile = path.join(dir, "pilot.json")) {
+  return spawnSync(
     process.execPath,
     [
       path.join(REPO_ROOT, "scripts/pilot-host.ts"),
@@ -99,10 +104,14 @@ function host(...args: string[]): string {
       "--trail",
       trail,
       "--pilot",
-      path.join(dir, "pilot.json"),
+      pilotFile,
     ],
     { encoding: "utf8", env: env() },
   );
+}
+
+function host(...args: string[]): string {
+  const out = invokeHost(args);
   expect(out.status, `pilot-host ${args.join(" ")}: ${out.stderr}`).toBe(0);
   return out.stdout;
 }
@@ -203,8 +212,13 @@ function seatsTakeTurns(): void {
   }
 }
 
+const flagValue = (t: WorldThread, flag: string): string | undefined => {
+  const index = t.args.indexOf(flag);
+  return index === -1 ? undefined : t.args[index + 1];
+};
+
 const seating = (t: WorldThread): string =>
-  ["--provider", "--model"].map((f) => t.args[t.args.indexOf(f) + 1]).join(" ");
+  ["--provider", "--model"].map((flag) => flagValue(t, flag)).join(" ");
 
 const shapeOf = (t: WorldThread): string | undefined =>
   /You owe one answer, `([^`]+)`/.exec(t.prompts[0] ?? "")?.[1];
@@ -307,6 +321,13 @@ it(
       "verifier",
     ]);
     expect(seats.every((t) => t.archived)).toBe(true);
+    for (const t of seats) {
+      expect(flagValue(t, "--project"), t.title).toBe("proj_3vad4pdr2y");
+      expect(flagValue(t, "--permission-mode"), t.title).toBe("full");
+      expect(flagValue(t, "--option"), t.title).toBe(
+        shapeOf(t)?.endsWith("-reading") ? "mode=bypassPermissions" : undefined,
+      );
+    }
     expect(
       Object.fromEntries(seats.map((t) => [shapeOf(t) ?? t.title.split(" · ")[1], seating(t)])),
     ).toEqual({
@@ -373,6 +394,23 @@ it(
 );
 
 const checkRun = (conclusion: string | null, status = "completed") => ({ status, conclusion });
+
+it("refuses to load a pilot checkout without a bb project", () => {
+  const pilotFile = path.join(dir, "missing-project.json");
+  writeFileSync(
+    pilotFile,
+    JSON.stringify({
+      format: "guild.pilot/1",
+      config: PILOT_CONFIG_PATH,
+      chiefOfStaffThread: "thr_cos",
+      checkouts: { telar: { path: "clone" } },
+      readingSeating: { provider: "acp-gpt6", model: "opus", effort: "high" },
+    }),
+  );
+  const out = invokeHost(["report"], pilotFile);
+  expect(out.status).toBe(1);
+  expect(out.stderr).toContain('["checkouts"]["telar"]["project"]');
+});
 
 it("counts only success and skipped as green CI", () => {
   expect(ciVerdict([checkRun("success"), checkRun("skipped")])).toBe(true);

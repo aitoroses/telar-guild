@@ -3,7 +3,12 @@
   "config": "telar.config.json",
   "chiefOfStaffThread": "thr_2qsc3zrkh2",
   "checkouts": {
-    "telar": "../../telar"
+    "telar": { "path": "../../telar", "project": "proj_3vad4pdr2y" }
   },
-  "readingSeating": { "provider": "acp-gpt6", "model": "opus", "effort": "high" }
+  "readingSeating": {
+    "provider": "acp-gpt6",
+    "model": "opus",
+    "effort": "high",
+    "options": ["mode=bypassPermissions"]
+  }
 }

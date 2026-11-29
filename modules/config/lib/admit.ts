@@ -3,7 +3,12 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
-import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
+import {
+  GUILD_PROJECT_PROTOCOL_NAMES,
+  GUILD_ROLE_NAMES,
+  GuildProjectProtocolSchema,
+  isGuildProjectProtocol,
+} from "../../primitives/index.ts";
 import { composeProjectDraft } from "./kinds.ts";
 import {
   AccountConfigSchema,
@@ -29,6 +34,7 @@ import {
   type AreaConfig,
   type ConfigPathSegment,
   type ConfigValidationError,
+  type ConfigValidationErrorCode,
   type GuildConfigData,
   type GuildConfigInput,
   type ProjectConfigData,
@@ -135,7 +141,7 @@ const ProjectConfigDataSchema = Schema.Struct({
     }),
   ),
   doneWhen: NE,
-  protocols: Schema.NonEmptyArray(NE),
+  protocols: Schema.NonEmptyArray(GuildProjectProtocolSchema),
   productionReady: Schema.Boolean,
   overrides: opt(ScopedSettingsSchema),
 });
@@ -165,7 +171,10 @@ function toPathSegment(seg: PropertyKey): ConfigPathSegment {
   return String(seg);
 }
 
-function fixForSchemaIssue(code: string, path: readonly ConfigPathSegment[]): string {
+function fixForSchemaIssue(
+  code: ConfigValidationErrorCode,
+  path: readonly ConfigPathSegment[],
+): string {
   const leaf = path.at(-1);
   if (code === "MissingField") return `Add required field "${String(leaf ?? "value")}"`;
   if (code === "UnexpectedField") {
@@ -184,7 +193,7 @@ function fixForSchemaIssue(code: string, path: readonly ConfigPathSegment[]): st
 
 function schemaErr(
   path: readonly ConfigPathSegment[],
-  code: string,
+  code: ConfigValidationErrorCode,
   reason: string,
   fix: string,
 ): ConfigValidationError {
@@ -243,7 +252,7 @@ function mergeDefaults(overrides: ScopedSettings | undefined): ResolvedSettings 
 
 function semErr(
   path: readonly ConfigPathSegment[],
-  code: string,
+  code: ConfigValidationErrorCode,
   reason: string,
   fix: string,
 ): ConfigValidationError {
@@ -348,7 +357,7 @@ export function admitGuildConfig(
 
   const addSem = (
     path: readonly ConfigPathSegment[],
-    code: string,
+    code: ConfigValidationErrorCode,
     reason: string,
     fix: string,
   ): void => {
@@ -358,7 +367,7 @@ export function admitGuildConfig(
     seen: Set<string>,
     id: string,
     path: readonly ConfigPathSegment[],
-    code: string,
+    code: ConfigValidationErrorCode,
     reason: string,
     fix: string,
   ): void => {
@@ -427,6 +436,7 @@ export function admitGuildConfig(
     }
   }
 
+  const definedProtocolsList = GUILD_PROJECT_PROTOCOL_NAMES.join(", ");
   const seenProjects = new Set<string>();
   for (const [idx, proj] of composedProjects) {
     trackDup(
@@ -453,6 +463,16 @@ export function admitGuildConfig(
         "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
       );
     }
+    proj.protocols.forEach((proto, pIdx) => {
+      if (!isGuildProjectProtocol(proto)) {
+        addSem(
+          ["projects", idx, "protocols", pIdx],
+          "UnknownProtocol",
+          `Project "${proj.id}" declares unknown protocol "${proto}"`,
+          `Use one of the defined project protocols: ${definedProtocolsList}`,
+        );
+      }
+    });
     if (!proj.protocols.includes("outcome")) {
       addSem(
         ["projects", idx, "protocols"],

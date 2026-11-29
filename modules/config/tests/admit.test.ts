@@ -136,7 +136,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (Result.isFailure(admitted)) return;
     expect(isAdmittedGuildConfig(admitted.success)).toBe(true);
     const composedProj = getAdmittedProject(admitted.success, projectId("composed-two-kinds"));
-    expect(composedProj?.data.protocols).toEqual(["outcome", "health", "release"]);
+    expect(composedProj?.data.protocols).toEqual(["outcome"]);
     const toolRepo = getAdmittedRepo(
       admitted.success,
       projectId("composed-two-kinds"),

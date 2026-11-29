@@ -7,7 +7,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import type { GuildRole } from "../../primitives/index.ts";
+import { GUILD_PROJECT_PROTOCOL_NAMES, type GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -446,5 +446,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(a.version.casesHash).not.toBe(b.version.casesHash);
     expect(a.version.casesHash).not.toBe(c.version.casesHash);
     expect(a.version.rosterHash).toBe(b.version.rosterHash);
+    for (const protocol of GUILD_PROJECT_PROTOCOL_NAMES) {
+      expect(Object.hasOwn(a.spec.protocols, protocol), protocol).toBe(true);
+    }
   });
 });

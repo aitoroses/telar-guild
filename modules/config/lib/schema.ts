@@ -411,17 +411,55 @@ export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.S
 
 export type ConfigPathSegment = string | number;
 export type ConfigValidationStage = "schema" | "composition" | "semantic";
+export type ConfigValidationErrorCode =
+  | "InvalidRoot"
+  | "UnexpectedField"
+  | "MissingField"
+  | "InvalidType"
+  | "InvalidValue"
+  | "MissingResolvedField"
+  | "UnknownProjectKind"
+  | "DuplicateAreaId"
+  | "DuplicateAccountId"
+  | "UnknownArea"
+  | "MissingProviderAccount"
+  | "DuplicateProjectId"
+  | "MissingLiveProductionCheck"
+  | "MissingOutcomeProtocol"
+  | "UnknownProtocol"
+  | "DuplicateRepoId"
+  | "DuplicateMeasureId";
+export const ConfigValidationErrorCodeSchema: Schema.Decoder<ConfigValidationErrorCode> =
+  Schema.Literals([
+    "InvalidRoot",
+    "UnexpectedField",
+    "MissingField",
+    "InvalidType",
+    "InvalidValue",
+    "MissingResolvedField",
+    "UnknownProjectKind",
+    "DuplicateAreaId",
+    "DuplicateAccountId",
+    "UnknownArea",
+    "MissingProviderAccount",
+    "DuplicateProjectId",
+    "MissingLiveProductionCheck",
+    "MissingOutcomeProtocol",
+    "UnknownProtocol",
+    "DuplicateRepoId",
+    "DuplicateMeasureId",
+  ]);
 export interface ConfigValidationError {
   readonly stage: ConfigValidationStage;
   readonly path: readonly ConfigPathSegment[];
-  readonly code: string;
+  readonly code: ConfigValidationErrorCode;
   readonly reason: string;
   readonly fix: string;
 }
 export const ConfigValidationErrorSchema: Schema.Decoder<ConfigValidationError> = Schema.Struct({
   stage: Schema.Literals(["schema", "composition", "semantic"]),
   path: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
-  code: NE,
+  code: ConfigValidationErrorCodeSchema,
   reason: NE,
   fix: NE,
 });

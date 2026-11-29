@@ -402,7 +402,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
   const env = isCos ? "your own" : environment(path.join(h.state, h.run), seat, at, head);
   const written = writeSeatKit(
     dir,
-    seatKit({ telar: h.telar, trail: h.trail, seat: seat.seat, config: h.configPath }),
+    seatKit({ trail: h.trail, seat: seat.seat, config: h.configPath }),
     {
       role: seat.role,
       case: own.id,

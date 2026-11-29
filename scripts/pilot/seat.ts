@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { parseLogicLessTemplate } from "../../modules/messages/index.ts";
+import { resolvePinnedTelarBin } from "../../modules/scenarios/index.ts";
 
 const GUILD_ROOT = path.resolve(import.meta.dirname, "../..");
 const SEAT_ENTRY = fileURLToPath(import.meta.url);
@@ -14,14 +15,12 @@ const NE = Schema.NonEmptyString;
 
 export interface SeatKit {
   readonly format: "guild.seat/1";
-  readonly telar: string;
   readonly trail: string;
   readonly seat: string;
   readonly plugin: readonly string[];
 }
 const SeatKitSchema: Schema.Decoder<SeatKit> = Schema.Struct({
   format: Schema.Literal("guild.seat/1"),
-  telar: NE,
   trail: NE,
   seat: NE,
   plugin: Schema.Array(NE),
@@ -121,7 +120,6 @@ const renderSeatBrief = (brief: SeatBrief, debt?: SeatDebt): string =>
       );
 
 export interface SeatKitInput {
-  readonly telar: string;
   readonly trail: string;
   readonly seat: string;
   readonly config: string;
@@ -143,7 +141,6 @@ export const guildPluginArgs = (config: string): readonly string[] => [
 export function seatKit(input: SeatKitInput): SeatKit {
   return {
     format: "guild.seat/1",
-    telar: path.resolve(input.telar),
     trail: path.resolve(input.trail),
     seat: input.seat,
     plugin: guildPluginArgs(input.config),
@@ -226,6 +223,7 @@ function parseJsonObject(text: string): Readonly<Record<string, unknown>> {
 class Seat {
   readonly #kit: SeatKit;
   readonly #drafts: string;
+  #bin: string | undefined;
   constructor(kit: SeatKit, drafts: string) {
     this.#kit = kit;
     this.#drafts = drafts;
@@ -237,15 +235,16 @@ class Seat {
 
   #telar(args: readonly string[], capture = false): { status: number; stdout: string } {
     const [verb = "", ...rest] = args;
-    const run = spawnSync(this.#kit.telar, [verb, ...this.#kit.plugin, ...rest], {
+    this.#bin ??= resolvePinnedTelarBin({ repoRoot: GUILD_ROOT }).binPath;
+    const run = spawnSync(this.#bin, [verb, ...this.#kit.plugin, ...rest], {
       encoding: "utf8",
       stdio: capture ? ["inherit", "pipe", "inherit"] : "inherit",
     });
     return { status: run.status ?? 1, stdout: run.stdout ?? "" };
   }
 
-  #submit(verb: "check" | "answer", file: string, capture = false) {
-    return this.#telar([verb, "--trail", this.#kit.trail, "--", file], capture);
+  #submit(verb: "check" | "answer", file: string) {
+    return this.#telar([verb, "--trail", this.#kit.trail, "--", file]);
   }
 
   check(file: string): number {
@@ -298,11 +297,6 @@ class Seat {
     if (drafted.status !== 0) return drafted.status;
     const draft = parseJsonObject(readFileSync(file, "utf8"));
     writeFileSync(file, JSON.stringify({ ...draft, answer: payload }, null, 2));
-    const checked = this.#submit("check", file, true);
-    if (checked.status !== 0) {
-      writeStdout(checked.stdout);
-      return checked.status;
-    }
     return this.#submit("answer", file).status;
   }
 

@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
-import { durationMs } from "../../messages/index.ts";
+import { BriefReturnedMessageKind, defaultMissPolicy, durationMs } from "../../messages/index.ts";
 import {
   guildInstallation,
   lowerAckDecl,
+  messageDecl,
   positiveInt,
+  schemaName,
   stringSchema,
   type TelarSpecV1,
 } from "../../protocols/index.ts";
@@ -241,5 +243,89 @@ describe("guildInstallation pinned telar check scenario", () => {
     const resShort = checkSpecInTelar(bin, shortIdField, "short-id");
     expect(resShort.exitCode).not.toBe(0);
     expect(resShort.stderr).toContain("22");
+  });
+
+  it("derives missed-ack answer roles from miss policies so defaultMissPolicy('lead') is not stranded", () => {
+    const leadSpec = guildInstallation(testConfig(), {
+      messages: {
+        [BriefReturnedMessageKind.name]: messageDecl({
+          payload: schemaName("brief-returned-payload"),
+          template: BriefReturnedMessageKind.template.raw,
+          ack: lowerAckDecl({
+            kind: "read",
+            within: durationMs(1_000),
+            onMiss: defaultMissPolicy("lead"),
+          }),
+        }),
+      },
+    }).spec;
+
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-missed-ack-lead-"));
+    try {
+      const file = path.join(dir, "lead-missed-ack.scenario.json");
+      const doc = {
+        format: "telar.scenario/1",
+        id: "t9/missed-ack-lead-answer",
+        title: "defaultMissPolicy('lead') opens a missed-ack case that lead can answer",
+        spec: leadSpec,
+        world: { clockStart: "2026-01-01T00:00:00Z" },
+        steps: [
+          {
+            input: {
+              kind: "open",
+              protocol: "conversation",
+              data: {
+                kind: "subject",
+                title: "Lead miss",
+                doneWhen: "Done",
+                area: "core",
+                notes: [],
+              },
+              as: "c1",
+            },
+          },
+          { input: { kind: "bind-seat", binding: "all", role: "chief-of-staff", as: "cos" } },
+          {
+            input: {
+              kind: "message",
+              case: "$c1",
+              seat: "$cos",
+              toRole: "chief-of-staff",
+              messageKind: "brief-returned",
+              payload: { missing: "Missing rollback plan" },
+            },
+          },
+          { input: { kind: "clock", advanceMs: 1_001 } },
+          {
+            input: { kind: "clock", advanceMs: 1_001 },
+            bind: { ma: { kind: "case", protocol: "missed-ack" } },
+            expect: {
+              states: { $ma: "handling" },
+              trail: {
+                scope: "step",
+                contains: [{ kind: "case-opened", protocol: "missed-ack", for_role: "lead" }],
+              },
+            },
+          },
+          { input: { kind: "bind-seat", binding: "case", role: "lead", case: "$ma", as: "lead" } },
+          {
+            input: {
+              kind: "answer",
+              case: "$ma",
+              seat: "$lead",
+              payload: { _tag: "Handled", note: "Lead followed up on missed ack" },
+            },
+            expect: { states: { $ma: "closed" }, phases: { $ma: "closed" } },
+          },
+        ],
+      };
+      writeFileSync(file, JSON.stringify(doc));
+      const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
+      expect(check.exitCode, check.stderr).toBe(0);
+      const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
+      expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

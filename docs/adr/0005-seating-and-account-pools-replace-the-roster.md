@@ -20,3 +20,7 @@ On 2026-11-28 the maintainer, on the User's order to learn from the build, chose
 - **A fix round always gets a fresh seat**, with the original brief, the readings' answer and the branch. Keeping the old seat is never a judgment call.
 - **A seat's context is measured,** with a limit in seating. A long build hands off at a PR boundary, with a note, once its seat passes the limit. Builders passed 200,000 tokens within an hour, inside one ticket.
 - **A seat the provider refused is re-seated once** from the same template, without a person. A second refusal is a debt of the lead.
+
+## Status
+
+Accepted

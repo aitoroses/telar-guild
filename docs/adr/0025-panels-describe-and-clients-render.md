@@ -12,3 +12,7 @@ On 2026-11-27 the User (Aitor) chose this shape for everything a client shows:
 - **Actions are answers** (decision 56). From a panel you can only pay a debt or open a case. Forms are generated from the answer's schema. Everything is TypeScript, typed end to end from the query row to the panel, the piece, the renderer and the answer.
 
 Because panels run where the data is and emit a closed tree, any client can render them safely, and none can bypass the protocol.
+
+## Status
+
+Accepted

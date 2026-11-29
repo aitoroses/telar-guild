@@ -15,3 +15,13 @@ On 2026-11-27 the User (Aitor) chose one home for each kind of state, each with 
 A backup is the trail plus the blobs. Replication is a plugin. There is one writer per installation, and other machines are clients of the single protocol.
 
 **No state files** (decision 78). Nobody, person or agent, writes state by hand. What operator kept as a state file, a cursor, a decisions log or a health file are views of the trail. Drafts live in their case's workspace.
+
+## Status
+
+Amended
+
+## Amended
+
+Successor: [ADR 0062](0062-the-team-configuration-has-a-private-home.md).
+
+The successor records the pilot configuration home.

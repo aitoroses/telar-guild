@@ -13,3 +13,7 @@ telar-guild holds guild's decisions, and telar holds the engine's. The spec ([te
 ## Consequences
 
 Before the first build slice, a cold reader with access to the repos alone must answer questions about the decisions correctly.
+
+## Status
+
+Accepted

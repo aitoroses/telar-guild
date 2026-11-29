@@ -11,3 +11,7 @@ The design allows this, but it is not built now (decision 21).
 ## Since
 
 The readings a change needs are sized to its shape ([ADR 0009](0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#readings-sized-to-the-change)). The merge action checks its own gate, and the head stays pinned while readings run ([ADR 0054](0054-a-rule-that-matters-is-held-by-a-power.md)).
+
+## Status
+
+Accepted

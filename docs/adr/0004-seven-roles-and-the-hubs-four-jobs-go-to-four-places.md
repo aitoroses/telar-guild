@@ -14,3 +14,7 @@ operator had a hub role with four jobs, and its coordinating layers were redefin
 All of this is configurable.
 
 The words hub, notice, callback, tell and wake are retired.
+
+## Status
+
+Accepted

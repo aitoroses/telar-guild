@@ -14,3 +14,7 @@ On 2026-11-27 the User (Aitor) chose that the ack is declared and programmable.
 ## Why
 
 The User's purpose, in the User's own words: to understand the guild better, including waits that should not happen. A message nobody read is invisible unless reading is a fact with a deadline.
+
+## Status
+
+Accepted

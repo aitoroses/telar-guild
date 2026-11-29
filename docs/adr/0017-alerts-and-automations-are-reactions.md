@@ -9,3 +9,7 @@ On 2026-11-27 the User (Aitor) chose one mechanism for everything that starts wo
 - **Sources** (GitHub, CI, chat, cron) are world plugins with granted powers (decision 32). Each turns events into typed facts at the boundary, so everything inside is typed.
 
 Each firing is a case, so it is traced, bounded and measured like any other work.
+
+## Status
+
+Accepted

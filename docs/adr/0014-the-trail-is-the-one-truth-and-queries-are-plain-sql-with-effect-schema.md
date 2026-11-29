@@ -6,7 +6,7 @@ On 2026-11-27 the User (Aitor) chose that the trail is the one truth: SQLite, ap
 
 Queries have names and versions. The generic ones live in `telar-guild/queries/`, and a team's own in its configuration. Queries are held to the same quality as the code: a module with one public surface, tests beside it, and seams held.
 
-Each query is **plain SQL plus an Effect Schema for its row, over `node:sqlite`**. A small `defineQuery` helper exports `{ name, version, params, row, sql, run }`, with a test beside it in CI.
+The original implementation used `defineQuery` over `node:sqlite`. [ADR 0065](0065-guild-declares-queries-and-telar-runs-them.md) defines the current declaration and execution split.
 
 ## Considered options
 
@@ -18,3 +18,13 @@ With plain SQL and a decoding schema, a renamed fact field fails at decode.
 ## Later refinement
 
 telar-proto#30 put a fixture-backed test beside each query. The spec (written afterwards) requires that queries be tested on trails produced by real protocol runs, never on hand-written fixtures, so a renamed fact fails both the scenario that emits it and every query that reads it. The later rule wins: a query's fixture is a trail produced by a scenario.
+
+## Status
+
+Amended
+
+## Amended
+
+Successor: [ADR 0065](0065-guild-declares-queries-and-telar-runs-them.md).
+
+The successor replaces the guild-side runner and its `node:sqlite` dependency.

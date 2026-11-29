@@ -18,3 +18,13 @@ On 2026-11-29 the maintainer amended [ADR 0020](0020-what-text-may-leave-is-a-pr
 
 - Team-specific data policies still live exclusively in `config.sendHook`, unchanged from [ADR 0020](0020-what-text-may-leave-is-a-programmable-hook.md).
 - Any future guild step that emits a message to `user` must be added to the policy's approved step list, checked by the compiled-spec parity test in `modules/protocols/tests/guild-spec.test.ts`.
+
+## Status
+
+Superseded
+
+## Superseded
+
+Successor: [ADR 0058](0058-the-team-send-hook-owns-send-policy.md).
+
+The successor restores [ADR 0020](0020-what-text-may-leave-is-a-programmable-hook.md).

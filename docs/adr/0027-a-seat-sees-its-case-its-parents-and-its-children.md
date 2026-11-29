@@ -9,3 +9,7 @@ On 2026-11-27 the User (Aitor) chose that what a seat sees is declared by its ro
 - the User and the maintainer see everything.
 
 Panels run with the seat's view ([ADR 0025](0025-panels-describe-and-clients-render.md)), so what a client shows never exceeds what its seat may see.
+
+## Status
+
+Accepted

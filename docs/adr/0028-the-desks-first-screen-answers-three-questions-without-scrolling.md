@@ -14,3 +14,7 @@ The first mock had too much scrolling and too many cards, invented data and the 
 - Every action in the desk is an answer to a debt or the opening of a case ([ADR 0025](0025-panels-describe-and-clients-render.md)).
 - The activity dashboard and its six zones are [ADR 0053](0053-the-activity-dashboard-has-six-actionable-zones.md).
 - The look is Loom ([ADR 0039](0039-the-desks-look-is-loom.md)).
+
+## Status
+
+Accepted

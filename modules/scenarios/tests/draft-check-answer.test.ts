@@ -13,13 +13,17 @@ import {
   type TelarSpecV1,
 } from "../../protocols/index.ts";
 import {
+  GENERATED_SCENARIO_PACKS,
   invokeTelar,
   resolvePinnedTelarBin,
+  runScenarioWithTrail,
   scenario,
   scenarioId,
+  stepIdOf,
   storyId,
   storyScenario,
   telarRunArgs,
+  type ScenarioStepV1,
 } from "../index.ts";
 
 const VALID_BRIEF = {
@@ -89,6 +93,25 @@ const CountFacts = defineQuery({
   version: 1,
   sql: "SELECT COUNT(*) AS count FROM facts",
   row: Schema.Struct({ count: Schema.Int }),
+});
+
+const AllFacts = defineQuery({
+  name: "all-facts-ordered",
+  version: 1,
+  sql: "SELECT seq, id, batch_id, at_ms, case_id, spec_version, source, ref, method, kind, payload FROM facts ORDER BY seq ASC",
+  row: Schema.Struct({
+    seq: Schema.Int,
+    id: Schema.NonEmptyString,
+    batch_id: Schema.NonEmptyString,
+    at_ms: Schema.Int,
+    case_id: Schema.NullOr(Schema.NonEmptyString),
+    spec_version: Schema.NonEmptyString,
+    source: Schema.NonEmptyString,
+    ref: Schema.NullOr(Schema.String),
+    method: Schema.NonEmptyString,
+    kind: Schema.NonEmptyString,
+    payload: Schema.NonEmptyString,
+  }),
 });
 
 const CaseAndSeat = defineQuery({
@@ -637,5 +660,57 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("Story 14: every direct SEAT_NOT_ELIGIBLE refusal on proof and reading cases leaves persisted SQLite facts unchanged", () => {
+    const pack = GENERATED_SCENARIO_PACKS.find((p) => p.name === "outcome-close");
+    const entry = pack
+      ?.build()
+      .find((item) => item.scenario.id === scenarioId("guild/story-14-blind-readings"));
+    expect(entry).toBeDefined();
+    if (entry === undefined) return;
+
+    const base = entry.scenario;
+    const expectedRefusalIds = [
+      "refuse-proof-answer-scope",
+      "refuse-proof-send-scope",
+      "refuse-reading-arch-answer",
+      "refuse-reading-ver-answer",
+      "refuse-reading-arch-send",
+      "refuse-reading-ver-send",
+    ] as const;
+
+    const refusalIndices = base.steps.flatMap((step, index) => {
+      const result = step.expect?.["result"];
+      return typeof result === "object" &&
+        result !== null &&
+        Reflect.get(result, "code") === "SEAT_NOT_ELIGIBLE"
+        ? [index]
+        : [];
+    });
+    expect(refusalIndices.map((i) => stepIdOf(base.steps[i] ?? { input: {} }))).toEqual([
+      ...expectedRefusalIds,
+    ]);
+
+    const refusalSet = new Set(refusalIndices);
+    const strippedSteps: ScenarioStepV1[] = base.steps.filter((_, i) => !refusalSet.has(i));
+    const [firstStripped, ...restStripped] = strippedSteps;
+    expect(firstStripped).toBeDefined();
+    if (firstStripped === undefined) return;
+
+    const fullFacts = runScenarioWithTrail(
+      base,
+      (trail) => {
+        for (const proof of entry.queryProofs ?? []) proof.assert(trail);
+        return AllFacts.run(trail);
+      },
+      { bin, repoRoot: REPO_ROOT },
+    );
+    const strippedFacts = runScenarioWithTrail(
+      { ...base, steps: [firstStripped, ...restStripped] },
+      (trail) => AllFacts.run(trail),
+      { bin, repoRoot: REPO_ROOT },
+    );
+    expect(fullFacts).toEqual(strippedFacts);
   });
 });

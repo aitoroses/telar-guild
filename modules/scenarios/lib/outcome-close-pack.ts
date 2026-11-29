@@ -1,5 +1,10 @@
+import assert from "node:assert/strict";
+import * as Schema from "effect/Schema";
+import { defineQuery, type TrailDb } from "../../queries/index.ts";
 import {
   FINDING,
+  PROOF_REF,
+  READING_BIND,
   READY_BREAK,
   READY_PROOF,
   READY_SHAPE,
@@ -10,6 +15,7 @@ import {
   cheapSeat,
   driveOutcome,
   driveReadingRound,
+  driveToBuilding,
   driveToMerging,
   driveToReading,
   judgeAnswer,
@@ -19,6 +25,124 @@ import {
 } from "./outcome-template.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 import type { StoryScenarioBuilder } from "./types.ts";
+
+const STORY_14_EXPECTED_FACT_COUNT = 50;
+
+const story14FactsQuery = defineQuery({
+  name: "story-14-facts",
+  version: 1,
+  row: Schema.Struct({
+    seq: Schema.Int,
+    case_id: Schema.NullOr(Schema.NonEmptyString),
+    kind: Schema.NonEmptyString,
+    payload: Schema.NonEmptyString,
+  }),
+  sql: "SELECT seq, case_id, kind, payload FROM facts ORDER BY seq ASC",
+});
+
+const SeatBoundPayload = Schema.Struct({
+  seat_id: Schema.NonEmptyString,
+  role: Schema.NonEmptyString,
+  binding: Schema.Struct({ kind: Schema.NonEmptyString }),
+});
+
+const CaseOpenedPayload = Schema.Struct({
+  case_id: Schema.NonEmptyString,
+  protocol: Schema.NonEmptyString,
+  for_role: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
+});
+
+const StepTakenPayload = Schema.Struct({
+  to: Schema.NonEmptyString,
+});
+
+const decodeSeatBound = Schema.decodeUnknownSync(SeatBoundPayload);
+const decodeCaseOpened = Schema.decodeUnknownSync(CaseOpenedPayload);
+const decodeStepTaken = Schema.decodeUnknownSync(StepTakenPayload);
+
+function assertStory14RefusalsNoFacts(trail: TrailDb): undefined {
+  const facts = story14FactsQuery.run(trail);
+  assert.equal(
+    facts.length,
+    STORY_14_EXPECTED_FACT_COUNT,
+    `expected ${STORY_14_EXPECTED_FACT_COUNT} persisted facts in Story 14 trail, got ${facts.length}`,
+  );
+  assert.equal(
+    facts.filter((f) => f.kind === "message-recorded").length,
+    0,
+    "refused sends must not persist message-recorded facts",
+  );
+  const ineligibleSeats: { readonly seatId: string; readonly label: string }[] = [];
+  let proofCaseId = "";
+  let verProofBoundSeq = -1;
+  let verReadingCaseId = "";
+  let archReadingCaseId = "";
+  let archReadingBoundSeq = -1;
+  for (const row of facts) {
+    if (row.kind === "seat-bound") {
+      const seat = decodeSeatBound(JSON.parse(row.payload));
+      if (seat.role === "architect" && seat.binding.kind === "all") {
+        ineligibleSeats.push({ seatId: seat.seat_id, label: "$arch_all" });
+      } else if (seat.role === "verifier" && seat.binding.kind === "scope") {
+        ineligibleSeats.push({ seatId: seat.seat_id, label: "$ver_scope" });
+      } else if (seat.role === "verifier" && seat.binding.kind === "case" && verProofBoundSeq < 0) {
+        verProofBoundSeq = row.seq;
+      } else if (seat.role === "architect" && seat.binding.kind === "case") {
+        archReadingBoundSeq = row.seq;
+      }
+    } else if (row.kind === "case-opened") {
+      const opened = decodeCaseOpened(JSON.parse(row.payload));
+      if (opened.protocol === "proof") proofCaseId = opened.case_id;
+      else if (opened.protocol === "reading" && opened.for_role === "verifier") {
+        verReadingCaseId = opened.case_id;
+      } else if (opened.protocol === "reading" && opened.for_role === "architect") {
+        archReadingCaseId = opened.case_id;
+      }
+    }
+  }
+  assert.equal(ineligibleSeats.length, 2, "expected both ineligible seats to bind");
+  assert.ok(proofCaseId.length > 0 && verProofBoundSeq > 0, "expected $proof and $ver_proof facts");
+  assert.ok(verReadingCaseId.length > 0 && archReadingCaseId.length > 0, "expected reading cases");
+  for (const { seatId, label } of ineligibleSeats) {
+    const refs = facts.filter((f) => f.payload.includes(seatId));
+    assert.deepEqual(
+      refs.map((f) => f.kind),
+      ["seat-bound"],
+      `ineligible seat ${label} (${seatId}) must not appear in facts beyond seat-bound`,
+    );
+  }
+  const proofSteps = facts.filter((f) => f.case_id === proofCaseId && f.kind === "step-taken");
+  assert.deepEqual(
+    proofSteps.map((f) => decodeStepTaken(JSON.parse(f.payload)).to),
+    ["written"],
+    "expected only Case verifier write on $proof",
+  );
+  assert.ok(
+    (proofSteps[0]?.seq ?? 0) > verProofBoundSeq,
+    "$proof step must occur after $ver_proof",
+  );
+  const verReadingSteps = facts.filter(
+    (f) => f.case_id === verReadingCaseId && f.kind === "step-taken",
+  );
+  assert.deepEqual(
+    verReadingSteps.map((f) => decodeStepTaken(JSON.parse(f.payload)).to),
+    ["reading-verifier"],
+    "refused verifier reading answer must not persist a step beyond initial assign-verifier",
+  );
+  const archReadingSteps = facts.filter(
+    (f) => f.case_id === archReadingCaseId && f.kind === "step-taken",
+  );
+  assert.deepEqual(
+    archReadingSteps.map((f) => decodeStepTaken(JSON.parse(f.payload)).to),
+    ["reading-architect", "ready"],
+    "expected only initial assign-architect and Case architect Ready on $r_arch",
+  );
+  assert.ok(
+    (archReadingSteps[1]?.seq ?? 0) > archReadingBoundSeq,
+    "$r_arch ready step must occur after $arch_r",
+  );
+  return undefined;
+}
 
 const AGENT_CHECK = {
   _tag: "AgentJudgment" as const,
@@ -167,20 +291,76 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     visibleCases: [own, "$o1" as const],
     hiddenCases: [...readings.filter((r) => r !== own), "$proof" as const],
   });
-  const story14 = driveToReading({
+  const story14 = driveToBuilding({
     id: "guild/story-14-blind-readings",
-    title: "Story 14: blind readings admit only case-bound readers and refuse all/scope seats",
+    title:
+      "Story 14: blind readings and proof admit only case-bound seats and refuse all/scope seats",
     stories: ["story-14"],
     config: cfg,
     project: "beta",
     designReview: false,
   })
-    .bindSeat("$arch_all", { binding: "all", role: "architect" }, { seatDebts: { $arch_all: [] } })
     .bindSeat(
       "$ver_scope",
       { binding: "scope", role: "verifier", scope: "beta" },
       {
         seatDebts: { $ver_scope: [] },
+        views: {
+          $ver_scope: {
+            visibleCases: [],
+            hiddenCases: ["$o1", "$proof"],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$proof", seat: "$ver_scope", payload: { scenarios: [PROOF_REF] } },
+      {
+        id: "refuse-proof-answer-scope",
+        expect: {
+          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          states: { $proof: "writing" },
+        },
+      },
+    )
+    .message(
+      {
+        case: "$proof",
+        seat: "$ver_scope",
+        toRole: "lead",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      {
+        result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+        states: { $proof: "writing" },
+        trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+      },
+      { id: "refuse-proof-send-scope" },
+    )
+    .bindSeat(
+      "$ver_proof",
+      { binding: "case", role: "verifier", case: "$proof" },
+      {
+        seatDebts: {
+          $ver_scope: [],
+          $ver_proof: [{ case: "$proof", shape: "proof-written" }],
+        },
+      },
+    )
+    .answer(
+      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
+      { expect: { states: { $proof: "written" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") },
+      { bind: READING_BIND, expect: { states: { $o1: "reading" } } },
+    )
+    .bindSeat(
+      "$arch_all",
+      { binding: "all", role: "architect" },
+      {
+        seatDebts: { $arch_all: [], $ver_scope: [] },
         views: {
           $ver_scope: {
             visibleCases: [],
@@ -224,6 +404,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .answer(
       { case: "$r_arch", seat: "$arch_all", payload: READY_SHAPE },
       {
+        id: "refuse-reading-arch-answer",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
           states: { $r_arch: "reading-architect" },
@@ -233,6 +414,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .answer(
       { case: "$r_ver", seat: "$ver_scope", payload: READY_PROOF },
       {
+        id: "refuse-reading-ver-answer",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
           states: { $r_ver: "reading-verifier" },
@@ -251,6 +433,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
         trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
       },
+      { id: "refuse-reading-arch-send" },
     )
     .message(
       {
@@ -264,6 +447,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
         trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
       },
+      { id: "refuse-reading-ver-send" },
     )
     .answer(
       { case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE },
@@ -666,7 +850,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
 
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
-    { fileName: "34-story-14-blind-readings.scenario.json", scenario: story14 },
+    {
+      fileName: "34-story-14-blind-readings.scenario.json",
+      scenario: story14,
+      queryProofs: [{ name: "story-14-refusals-no-facts", assert: assertStory14RefusalsNoFacts }],
+    },
     { fileName: "35-story-15-third-reopen-escalation.scenario.json", scenario: story15 },
     { fileName: "36-story-17-merge-other-head-refused.scenario.json", scenario: story17Other },
     { fileName: "37-story-17-rounds-a-b-a.scenario.json", scenario: story17Aba },

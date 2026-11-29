@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import {
   ChangedLines,
   DesignPlanSchema,
+  EngineeringText,
   Head,
   LeadAnswerSchema,
   OutcomeBuildResultSchema,
@@ -136,7 +137,7 @@ function buildFullOutcomeFieldTable(
     project: { owner: "caller", schema: NE },
     title: { owner: "caller", schema: NE },
     doneWhen: { owner: "caller", schema: NE },
-    subtraction: { owner: "caller", schema: NE },
+    subtraction: { owner: "caller", schema: EngineeringText },
     governingDecisions: {
       owner: "engine",
       schema: Schema.Array(RecordedDecisionSchema),
@@ -180,11 +181,11 @@ function buildFullOutcomeFieldTable(
     changedLines: optEngine(ChangedLines),
     round: optEngine(NE),
     seenAttempt: optEngine(NE),
-    endAtReleasedReason: optEngine(NE),
-    prune: optEngine(NE),
+    endAtReleasedReason: optEngine(EngineeringText),
+    prune: optEngine(EngineeringText),
     regressionMeasure: optEngine(NE),
-    regressionReason: optEngine(NE),
-    abandonedReason: optEngine(NE),
+    regressionReason: optEngine(EngineeringText),
+    abandonedReason: optEngine(EngineeringText),
   });
 }
 

@@ -596,6 +596,24 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$cl1",
         seat: "$rev1",
+        payload: { option: "missing", probability: 0.95, cost: 0.001, rationale: "x".repeat(2001) },
+      },
+      {
+        note: "a rationale longer than brief-returned.missing is refused at answer",
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/rationale", code: "too-long" }],
+          },
+          states: { $cl1: "asking-0", $c1: "checking-brief" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$cl1",
+        seat: "$rev1",
         payload: { option: "missing", probability: 0.95, cost: 0.001, rationale: missingMsg },
       },
       {

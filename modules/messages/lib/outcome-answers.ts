@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { engineeringText } from "./brief.ts";
+import { ENGINEERING_TEXT_MAX, engineeringText } from "./brief.ts";
 import { LeadEscalationSchema, type LeadEscalation } from "./kinds.ts";
 import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
 
@@ -51,7 +51,10 @@ export const TestFindingSchema: Schema.Decoder<TestFinding> = Schema.Struct({
   kind: Schema.Literals(["duplicate", "forbidden-state"]).pipe(
     ann("Why the test is flagged as unjustified", "agent"),
   ),
-  reason: engineeringText(2000, "Why the test duplicates another or tests an impossible state"),
+  reason: engineeringText(
+    ENGINEERING_TEXT_MAX,
+    "Why the test duplicates another or tests an impossible state",
+  ),
 }).pipe(Schema.annotate({ description: "One unjustified test flagged by the reviewer" }));
 
 export interface ProofWritten {
@@ -144,7 +147,7 @@ export interface OutcomeDesign {
 
 export const OutcomeDesignSchema: Schema.Decoder<OutcomeDesign> = Schema.Struct({
   summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
-  removes: engineeringText(2000, "What this design removes or simplifies"),
+  removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
   plan: DesignPlanSchema,
   estimatedLines: ChangedLines,
 }).pipe(Schema.annotate({ description: "Builder design for an outcome" }));
@@ -186,29 +189,41 @@ export const LeadAnswerSchema: Schema.Decoder<LeadAnswer> = Schema.Union([
   tag("Accept", {}),
   tag("Reopen", { findings: reopenFindings }),
   tag("LoopEscalation", {
-    question: engineeringText(2000, "Question for the conversation after hitting the reopen limit"),
+    question: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Question for the conversation after hitting the reopen limit",
+    ),
   }),
   tag("Go", {}),
   tag("Merge", {}),
   tag("EndAtReleased", {
-    reason: engineeringText(2000, "Why this outcome ends at released without a seen proof"),
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why this outcome ends at released without a seen proof",
+    ),
   }),
   tag("Close", {
-    prune: engineeringText(2000, "What was pruned or simplified while closing this outcome"),
+    prune: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "What was pruned or simplified while closing this outcome",
+    ),
   }),
   tag("CloseDespiteRegression", {
     measure: agentText("Name of the regressed measure"),
-    reason: engineeringText(2000, "Why closing despite this regression is accepted"),
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why closing despite this regression is accepted",
+    ),
   }),
   tag("RetrySeen", {}),
   tag("SplitPart", {
     title: engineeringText(200, "Short title for one split child outcome"),
-    doneWhen: engineeringText(2000, "Done criteria for this split child outcome"),
+    doneWhen: engineeringText(ENGINEERING_TEXT_MAX, "Done criteria for this split child outcome"),
   }),
   tag("SplitDone", {}),
   tag("AbandonParts", {
     reason: engineeringText(
-      2000,
+      ENGINEERING_TEXT_MAX,
       "Why the split parent is abandoned after parts ended without closing",
     ),
   }),

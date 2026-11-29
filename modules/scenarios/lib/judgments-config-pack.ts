@@ -116,6 +116,19 @@ function story36Decided(): ScenarioV1 {
     "Story 36: scores that disagree climb to the last rung, which decides",
   )
     .answer(
+      { case: "$s", seat: "$first", payload: { ...scored(2), rationale: "x".repeat(2001) } },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/rationale", code: "too-long" }],
+          },
+          states: { $s: "asking-0" },
+        },
+      },
+    )
+    .answer(
       { case: "$s", seat: "$first", payload: scored(2) },
       {
         expect: {

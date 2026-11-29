@@ -77,6 +77,19 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
       { result: { ok: false, code: "INVALID_CASE_DATA" } },
     )
+    .openUnbound(
+      {
+        protocol: "outcome",
+        scope: "beta",
+        data: {
+          project: "beta",
+          title: "Long sub",
+          doneWhen: "Done",
+          subtraction: "x".repeat(2001),
+        },
+      },
+      { result: { ok: false, code: "INVALID_CASE_DATA" } },
+    )
     .open(
       "$o1",
       {

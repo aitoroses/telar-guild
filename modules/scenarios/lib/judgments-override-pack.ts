@@ -71,6 +71,19 @@ export function story35OverrideAuthority(): ScenarioV1 {
     )
     .open("$o1", override("$j1"), { states: { $o1: "overriding-0" } })
     .answer(
+      { case: "$o1", seat: "$mid", payload: { ...verdict("ready"), rationale: "x".repeat(2001) } },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/rationale", code: "too-long" }],
+          },
+          states: { $o1: "overriding-0" },
+        },
+      },
+    )
+    .answer(
       { case: "$o1", seat: "$mid", payload: verdict("ready") },
       { expect: { states: { $o1: "overridden" }, phases: { $o1: "closed" } } },
     )

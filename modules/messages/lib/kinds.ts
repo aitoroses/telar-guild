@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { HOUR_MS, defaultMissPolicy, durationMs } from "./ack.ts";
-import { BriefSchema, engineeringText, type StdBrief } from "./brief.ts";
+import { BriefSchema, ENGINEERING_TEXT_MAX, engineeringText, type StdBrief } from "./brief.ts";
 import { defineMessageKind, type MessageKindDef } from "./template.ts";
 
 const NE = Schema.NonEmptyString;
@@ -290,7 +290,7 @@ export const talkingAnswerSchema = (
       project,
       title: agentText("Short outcome title"),
       doneWhen: agentText("Observable condition that closes the outcome"),
-      subtraction: engineeringText(2000, "What this outcome removes or simplifies"),
+      subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
     }),
     tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
     tag("AskSpend", { brief: BriefSchema, operation: ApproveSpendOpSchema }),
@@ -396,7 +396,10 @@ export interface BriefReturnedPayload {
 }
 
 export const BriefReturnedPayloadSchema: Schema.Decoder<BriefReturnedPayload> = Schema.Struct({
-  missing: engineeringText(2000, "What is missing from the Brief before it can reach the User"),
+  missing: engineeringText(
+    ENGINEERING_TEXT_MAX,
+    "What is missing from the Brief before it can reach the User",
+  ),
 });
 
 export const BriefReturnedMessageKind: MessageKindDef<BriefReturnedPayload> = defineMessageKind({
@@ -417,5 +420,5 @@ export type MissedAckAnswer = {
 };
 
 export const MissedAckAnswerSchema: Schema.Decoder<MissedAckAnswer> = tag("Handled", {
-  note: engineeringText(2000, "How the missed acknowledgement was handled"),
+  note: engineeringText(ENGINEERING_TEXT_MAX, "How the missed acknowledgement was handled"),
 });

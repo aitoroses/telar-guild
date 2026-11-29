@@ -1,17 +1,11 @@
-import {
-  copyFileSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { RepoRecipesSchema, testConfig, testConfigInput } from "../../config/index.ts";
 import {
+  buildConfigScenarios,
   configScenarioPack,
   invokeTelar,
   resolvePinnedTelarBin,
@@ -33,33 +27,34 @@ const PLUGIN_ARGS = [
 describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-free replay", () => {
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
 
-  it("passes all 6 scenarios/config/ files with mandatory plugin-free replay and fails UNSUPPORTED without --plugin", () => {
-    const configDir = path.join(REPO_ROOT, "scenarios", "config");
-    const files = readdirSync(configDir)
-      .filter((name) => name.endsWith(".scenario.json"))
-      .toSorted()
-      .map((name) => path.join(configDir, name));
-    expect(files).toHaveLength(6);
+  it("passes all generated config scenarios with mandatory plugin-free replay and fails UNSUPPORTED without --plugin", () => {
+    const generated = buildConfigScenarios();
+    expect(generated).toHaveLength(5);
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-config-generated-"));
+    try {
+      const files = generated.map((item) => {
+        const file = path.join(dir, item.fileName);
+        writeFileSync(file, JSON.stringify(item.scenario));
+        return file;
+      });
+      const run = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, ...files], {
+        cwd: REPO_ROOT,
+      });
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run.stdout).toContain("config/multi-repo-project");
+      expect(run.stdout).toContain("config/composable-kinds");
+      expect(run.stdout).toContain("config/measure-na-never-zero");
+      expect(run.stdout).toContain("config/area-grouping");
+      expect(run.stdout).toContain("config/invalid-multi-error");
 
-    const check = invokeTelar(bin, ["check", "scenario", ...files], { cwd: REPO_ROOT });
-    expect(check.exitCode, check.stderr).toBe(0);
-
-    const run = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, ...files], {
-      cwd: REPO_ROOT,
-    });
-    expect(run.exitCode, run.stderr).toBe(0);
-    expect(run.stdout).toContain("config/multi-repo-project");
-    expect(run.stdout).toContain("config/composable-kinds");
-    expect(run.stdout).toContain("config/measure-na-never-zero");
-    expect(run.stdout).toContain("config/area-grouping");
-    expect(run.stdout).toContain("config/invalid-multi-error");
-    expect(run.stdout).toContain("config/team-config-pack");
-
-    const withoutPlugin = invokeTelar(bin, ["scenario", "run", files[0] ?? ""], {
-      cwd: REPO_ROOT,
-    });
-    expect(withoutPlugin.exitCode).toBe(2);
-    expect(withoutPlugin.stderr).toContain("UNSUPPORTED");
+      const withoutPlugin = invokeTelar(bin, ["scenario", "run", files[0] ?? ""], {
+        cwd: REPO_ROOT,
+      });
+      expect(withoutPlugin.exitCode).toBe(2);
+      expect(withoutPlugin.stderr).toContain("UNSUPPORTED");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("runs configScenarioPack(testConfig()) green and fails on broken team configs in pinned telar", () => {
@@ -101,12 +96,11 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
   });
 
   it("Story 48 asserts all five distinct recipe fields for both repos and fails on non-check regressions (F6)", () => {
-    const scenarioPath = path.join(
-      REPO_ROOT,
-      "scenarios",
-      "config",
-      "01-multi-repo-project.scenario.json",
-    );
+    const story48 = buildConfigScenarios().find(
+      (item) => item.scenario.id === "config/multi-repo-project",
+    )?.scenario;
+    expect(story48).toBeDefined();
+    if (story48 === undefined) return;
     const StepSchema = Schema.Struct({
       note: Schema.String,
       expect: Schema.Struct({
@@ -125,8 +119,7 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
       }),
       steps: Schema.NonEmptyArray(StepSchema),
     });
-    const rawDoc: unknown = JSON.parse(readFileSync(scenarioPath, "utf8"));
-    const decoded = Schema.decodeUnknownSync(Scenario48Schema)(rawDoc);
+    const decoded = Schema.decodeUnknownSync(Scenario48Schema)(story48);
     const apiRecipes = stepById(decoded, "resolve-api-service").expect.extensions[
       "guild.resolved-repo"
     ].recipes;
@@ -137,15 +130,12 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
 
     const dir = mkdtempSync(path.join(tmpdir(), "telar-f6-probe-"));
     try {
-      copyFileSync(
-        path.join(REPO_ROOT, "scenarios", "config", "spec.json"),
-        path.join(dir, "spec.json"),
+      const originalText = JSON.stringify(story48);
+      const mutatedText = originalText.replace(
+        '"command":"just api-build"',
+        '"command":"wrong-build"',
       );
-      const mutatedText = readFileSync(scenarioPath, "utf8").replace(
-        '"command": "just api-build"',
-        '"command": "wrong-build"',
-      );
-      expect(mutatedText).not.toBe(readFileSync(scenarioPath, "utf8"));
+      expect(mutatedText).not.toBe(originalText);
       const probeFile = path.join(dir, "48-mutated.scenario.json");
       writeFileSync(probeFile, mutatedText);
       const run = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, probeFile], {

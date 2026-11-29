@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testConfig } from "../modules/config/index.ts";
 import {
+  buildConfigScenarios,
   scenarioId,
   storyId,
   storyScenario,
@@ -61,8 +62,13 @@ export function writeSuiteFixture(dir: string): string {
     path.join(dir, "core", "01-pass.scenario.json"),
     JSON.stringify(passingStoryFixture("fixture/core", [storyId("story-1")])),
   );
-  for (const name of ["04-area-grouping.scenario.json", "spec.json"]) {
-    copyFileSync(path.join(REPO_ROOT, "scenarios", "config", name), path.join(dir, "config", name));
-  }
+  const areaGrouping = buildConfigScenarios().find(
+    (item) => item.scenario.id === "config/area-grouping",
+  );
+  if (areaGrouping === undefined) throw new Error("missing config/area-grouping scenario");
+  writeFileSync(
+    path.join(dir, "config", areaGrouping.fileName),
+    JSON.stringify(areaGrouping.scenario),
+  );
   return dir;
 }

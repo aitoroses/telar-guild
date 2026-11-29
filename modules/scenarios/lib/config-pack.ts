@@ -1,9 +1,464 @@
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import { admitGuildConfig, isAdmittedGuildConfig } from "../../config/index.ts";
-import { scenario } from "./builder.ts";
+import {
+  admitGuildConfig,
+  isAdmittedGuildConfig,
+  type AdmittedGuildConfig,
+} from "../../config/index.ts";
+import { scenario, storyScenario } from "./builder.ts";
 import { checkGateReleaseSpec } from "./templates.ts";
-import { scenarioId, type ScenarioV1 } from "./types.ts";
+import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+import { scenarioId, storyId, type ScenarioV1 } from "./types.ts";
+
+const LEAD_SEATING = {
+  lead: { provider: "provider-a", model: "model-v1", effort: "high" },
+} as const;
+const ONE_ACCOUNT = [
+  { id: "acct-a", provider: "provider-a", secretRef: "env:KEY_A", cap: 0.9 },
+] as const;
+
+function baseCfg(
+  areas: readonly Record<string, unknown>[],
+  projects: readonly Record<string, unknown>[],
+  accounts: readonly Record<string, unknown>[] = ONE_ACCOUNT,
+): Readonly<Record<string, unknown>> {
+  return { format: "telar-guild.config/1", seating: LEAD_SEATING, accounts, areas, projects };
+}
+
+function repoEntry(id: string, extra?: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return {
+    id,
+    remote: `git@example.invalid:org/${id}.git`,
+    defaultBranch: "main",
+    idealPath: "docs/ideal.md",
+    ...extra,
+  };
+}
+
+function admitFixture(raw: unknown): AdmittedGuildConfig {
+  const res = admitGuildConfig(raw);
+  if (Result.isFailure(res)) {
+    throw new Error(`config-pack fixture failed admission: ${JSON.stringify(res.failure)}`);
+  }
+  return res.success;
+}
+
+const cmd = (command: string) => ({ _tag: "Command", command }) as const;
+const repoRecipes = (prefix: string) => ({
+  check: cmd(`just ${prefix}-check`),
+  build: cmd(`just ${prefix}-build`),
+  lint: cmd(`just ${prefix}-lint`),
+  typecheck: cmd(`just ${prefix}-typecheck`),
+  test: cmd(`just ${prefix}-test`),
+});
+
+function story48MultiRepo(): ScenarioV1 {
+  const apiRecipes = repoRecipes("api");
+  const libRecipes = repoRecipes("lib");
+  const apiCi = { _tag: "Checks", requiredChecks: ["deploy-smoke"] } as const;
+  const libCi = { _tag: "Checks", requiredChecks: ["library-tests"] } as const;
+  const apiProd = {
+    _tag: "Endpoint",
+    url: "https://api.example.invalid/health",
+    expectStatus: 200,
+  } as const;
+  const libProd = {
+    _tag: "NotProductionReady",
+    reason: "library has no production endpoint",
+  } as const;
+  const admitted = admitFixture(
+    baseCfg(
+      [{ id: "core", folder: "areas/core" }],
+      [
+        {
+          id: "web-platform",
+          area: "core",
+          kinds: ["service"],
+          doneWhen: "Both repos pass checks and api-service is observed in production",
+          productionReady: true,
+          repos: [
+            repoEntry("api-service", {
+              idealPath: "docs/api-ideal.md",
+              recipes: apiRecipes,
+              ci: apiCi,
+              productionCheck: apiProd,
+            }),
+            repoEntry("shared-lib", {
+              idealPath: "docs/lib-ideal.md",
+              recipes: libRecipes,
+              ci: libCi,
+              productionCheck: libProd,
+            }),
+          ],
+        },
+      ],
+    ),
+  );
+  return storyScenario({
+    id: scenarioId("config/multi-repo-project"),
+    title: "Story 48: production-ready project with api-service and shared-lib resolves both repos",
+    stories: [storyId("story-48")],
+    origin: { kind: "plugin-config", config: admitted, spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        resolveFor: { projectId: "web-platform", repoId: "api-service" },
+      },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            repoId: "api-service",
+            idealPath: "docs/api-ideal.md",
+            recipes: apiRecipes,
+            ci: apiCi,
+            productionCheck: apiProd,
+          },
+        },
+      },
+      { id: "resolve-api-service" },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        resolveFor: { projectId: "web-platform", repoId: "shared-lib" },
+      },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.resolved-repo": {
+            repoId: "shared-lib",
+            idealPath: "docs/lib-ideal.md",
+            recipes: libRecipes,
+            ci: libCi,
+            productionCheck: libProd,
+          },
+        },
+      },
+      { id: "resolve-shared-lib" },
+    )
+    .build();
+}
+
+function story49ComposableKinds(): ScenarioV1 {
+  const admitted = admitFixture(
+    baseCfg(
+      [{ id: "tools", folder: "areas/tools" }],
+      [
+        {
+          id: "composed-kit",
+          area: "tools",
+          kinds: ["library", "cli"],
+          doneWhen: "Preset lists union-dedupe onto repo",
+          productionReady: false,
+          repos: [repoEntry("kit-repo", { idealPath: "docs/kit-ideal.md" })],
+        },
+        {
+          id: "explicit-override",
+          area: "tools",
+          kinds: ["library", "cli"],
+          doneWhen: "Explicit protocols and CI replace presets",
+          protocols: ["outcome"],
+          productionReady: false,
+          repos: [
+            repoEntry("custom-repo", {
+              idealPath: "docs/custom-ideal.md",
+              ci: { _tag: "Checks", requiredChecks: ["custom-only"] },
+            }),
+          ],
+        },
+      ],
+    ),
+  );
+  return storyScenario({
+    id: scenarioId("config/composable-kinds"),
+    title: "Story 49: composed kinds union-dedupe lists and explicit project/repo lists replace",
+    stories: [storyId("story-49")],
+    origin: { kind: "plugin-config", config: admitted, spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      { kind: "guild.config-check", resolveFor: { projectId: "composed-kit", repoId: "kit-repo" } },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.resolved-project": {
+            id: "composed-kit",
+            kinds: ["library", "cli"],
+            protocols: ["outcome", "health", "release"],
+          },
+          "guild.resolved-repo": {
+            repoId: "kit-repo",
+            ci: { _tag: "Checks", requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"] },
+            measures: [
+              { id: "lint-warnings", producer: "lint", unit: "warnings" },
+              { id: "typecheck-duration", producer: "typecheck", unit: "ms" },
+              { id: "cli-binary-size", producer: "build", unit: "bytes" },
+            ],
+          },
+        },
+      },
+      { id: "resolve-composed-kit" },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        resolveFor: { projectId: "explicit-override", repoId: "custom-repo" },
+      },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.resolved-project": { id: "explicit-override", protocols: ["outcome"] },
+          "guild.resolved-repo": {
+            repoId: "custom-repo",
+            ci: { _tag: "Checks", requiredChecks: ["custom-only"] },
+          },
+        },
+      },
+      { id: "resolve-explicit-override" },
+    )
+    .build();
+}
+
+function story50MeasureNaNeverZero(): ScenarioV1 {
+  const admitted = admitFixture(
+    baseCfg(
+      [{ id: "core", folder: "areas/core" }],
+      [
+        {
+          id: "docs-proj",
+          area: "core",
+          kinds: ["docs"],
+          doneWhen: "Docs checked",
+          productionReady: false,
+          repos: [repoEntry("docs")],
+        },
+        {
+          id: "svc-proj",
+          area: "core",
+          kinds: ["service"],
+          doneWhen: "Service live",
+          productionReady: true,
+          repos: [repoEntry("service")],
+        },
+      ],
+    ),
+  );
+  return storyScenario({
+    id: scenarioId("config/measure-na-never-zero"),
+    title: "Story 50: absent measures resolve to n/a and reject 0 while declared measures accept 0",
+    stories: [storyId("story-50")],
+    origin: { kind: "plugin-config", config: admitted, spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        measureCheck: {
+          projectId: "docs-proj",
+          repoId: "docs",
+          measureId: "lint-warnings",
+          rawAmount: null,
+          unit: "warnings",
+        },
+      },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.measure-result": { ok: true, reading: { _tag: "NotApplicable" } },
+        },
+      },
+      { id: "docs-null-is-na" },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        measureCheck: {
+          projectId: "docs-proj",
+          repoId: "docs",
+          measureId: "lint-warnings",
+          rawAmount: 0,
+          unit: "warnings",
+        },
+      },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.measure-result": {
+            ok: false,
+            error: { code: "UndeclaredMeasureForRepo", repoId: "docs" },
+          },
+        },
+      },
+      { id: "docs-zero-rejected" },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        measureCheck: {
+          projectId: "svc-proj",
+          repoId: "service",
+          measureId: "lint-warnings",
+          rawAmount: 0,
+          unit: "warnings",
+        },
+      },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.measure-result": {
+            ok: true,
+            reading: { _tag: "Value", amount: 0, unit: "warnings" },
+          },
+        },
+      },
+      { id: "service-zero-accepted" },
+    )
+    .build();
+}
+
+function story51AreaGrouping(): ScenarioV1 {
+  const admitted = admitFixture(
+    baseCfg(
+      [
+        { id: "alpha", folder: "areas/alpha", overrides: { maxReopenRounds: 1 } },
+        { id: "beta", folder: "areas/beta", overrides: { maxReopenRounds: 2 } },
+      ],
+      [
+        {
+          id: "alpha-proj",
+          area: "alpha",
+          kinds: ["library"],
+          doneWhen: "Alpha checks pass",
+          productionReady: false,
+          repos: [repoEntry("alpha-repo")],
+        },
+        {
+          id: "beta-proj",
+          area: "beta",
+          kinds: ["library"],
+          doneWhen: "Beta checks pass",
+          productionReady: false,
+          repos: [repoEntry("beta-repo")],
+        },
+      ],
+    ),
+  );
+  return storyScenario({
+    id: scenarioId("config/area-grouping"),
+    title: "Story 51: areas group projects with area-origin settings and unknown area reports fix",
+    stories: [storyId("story-51")],
+    origin: { kind: "plugin-config", config: admitted, spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      { kind: "guild.config-check", resolveFor: { projectId: "alpha-proj", repoId: "alpha-repo" } },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.resolved-repo": { settings: { maxReopenRounds: { value: 1, origin: "area" } } },
+        },
+      },
+      { id: "resolve-alpha-area" },
+    )
+    .extension(
+      { kind: "guild.config-check", resolveFor: { projectId: "beta-proj", repoId: "beta-repo" } },
+      {
+        extensions: {
+          "guild.config-errors": [],
+          "guild.resolved-repo": { settings: { maxReopenRounds: { value: 2, origin: "area" } } },
+        },
+      },
+      { id: "resolve-beta-area" },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: baseCfg(
+          [
+            { id: "alpha", folder: "areas/alpha" },
+            { id: "beta", folder: "areas/beta" },
+          ],
+          [
+            {
+              id: "orphan",
+              area: "gamma",
+              kinds: ["library"],
+              doneWhen: "Never admits",
+              productionReady: false,
+              repos: [repoEntry("orphan-repo")],
+            },
+          ],
+        ),
+      },
+      {
+        extensions: {
+          "guild.config-errors": [
+            {
+              path: ["projects", 0, "area"],
+              code: "UnknownArea",
+              fix: { $contains: "alpha, beta" },
+            },
+          ],
+        },
+      },
+      { id: "unknown-area-reports-fix" },
+    )
+    .build();
+}
+
+function invalidMultiErrorScenario(): ScenarioV1 {
+  return scenario({
+    id: scenarioId("config/invalid-multi-error"),
+    title: "Partial admission reports Stage 1 and Stage 2 errors together in one pass",
+    spec: checkGateReleaseSpec(),
+  })
+    .config(
+      baseCfg(
+        [{ id: "core", folder: "areas/core" }],
+        [
+          {
+            id: "broken-prod",
+            area: "ghost-area",
+            kinds: ["library"],
+            doneWhen: "done",
+            productionReady: true,
+            repos: [repoEntry("only-lib")],
+          },
+        ],
+        [
+          { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
+          { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
+        ],
+      ),
+    )
+    .extension(
+      { kind: "guild.config-check" },
+      {
+        extensions: {
+          "guild.config-errors": [
+            { stage: "schema", path: ["accounts", 0, "cap"] },
+            { stage: "semantic", path: ["projects", 0, "area"], code: "UnknownArea" },
+            {
+              stage: "semantic",
+              path: ["projects", 0, "productionReady"],
+              code: "MissingLiveProductionCheck",
+            },
+          ],
+        },
+      },
+      { id: "report-stage1-and-stage2-errors" },
+    )
+    .build();
+}
+
+export function buildConfigScenarios(): readonly NamedScenarioFile[] {
+  return [
+    { fileName: "01-multi-repo-project.scenario.json", scenario: story48MultiRepo() },
+    { fileName: "02-composable-kinds.scenario.json", scenario: story49ComposableKinds() },
+    { fileName: "03-measure-na-never-zero.scenario.json", scenario: story50MeasureNaNeverZero() },
+    { fileName: "04-area-grouping.scenario.json", scenario: story51AreaGrouping() },
+    { fileName: "05-invalid-multi-error.scenario.json", scenario: invalidMultiErrorScenario() },
+  ];
+}
 
 export function configScenarioPack(rawTeamConfig: unknown): readonly ScenarioV1[] {
   const raw: unknown = isAdmittedGuildConfig(rawTeamConfig) ? rawTeamConfig.raw : rawTeamConfig;

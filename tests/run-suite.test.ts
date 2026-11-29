@@ -7,6 +7,8 @@ import { defineQuery } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   ScenarioConfigError,
+  checkGateHappyPath,
+  checkGateReleaseSpec,
   invokeTelar,
   parseRunReport,
   scenarioId,
@@ -91,7 +93,7 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }
   }, 30_000);
 
-  it("runs the generated tracer scenarios plus the committed core and config scenarios by default", async () => {
+  it("runs all generated core and config scenario packs by default with no hand-written JSON files", async () => {
     const calls: (readonly string[])[] = [];
     let sawGuildSpecJcs = false;
     const generated = `${path.sep}.telar${path.sep}run-`;
@@ -113,20 +115,12 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }));
     const expectedGenerated = builtPacks.reduce((sum, pack) => sum + pack.items.length, 0);
     expect(sawGuildSpecJcs).toBe(false);
+    expect(runCalls.length).toBe(expectedGenerated);
     expect(runCalls.filter((c) => c.some((arg) => arg.includes(generated))).length).toBe(
       expectedGenerated,
     );
-    expect(
-      runCalls.some((c) =>
-        c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
-      ),
-    ).toBe(true);
     const pluginRuns = runCalls.filter((c) => c.includes("--plugin"));
-    expect(pluginRuns.length).toBe(6 + expectedGenerated);
-    const engineCoreRun = runCalls.find((c) =>
-      c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
-    );
-    expect(engineCoreRun?.includes("--plugin")).toBe(false);
+    expect(pluginRuns.length).toBe(expectedGenerated);
     const ack55Run = pluginRuns.find((c) =>
       c.at(-1)?.endsWith("55-story-44-ack-measures.scenario.json"),
     );
@@ -461,12 +455,17 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(fileArgs.pluginArgs.at(-1)).toBe(fileArgs.configPath);
       expect(
         telarRunArgs(
-          JSON.parse(
-            readFileSync(
-              path.join(REPO_ROOT, "scenarios", "core", "t3-check-gated-release.scenario.json"),
-              "utf8",
-            ),
-          ),
+          checkGateHappyPath({
+            id: scenarioId("t3/core-check-gated-release"),
+            title: "no plugin needed",
+            spec: checkGateReleaseSpec(),
+            protocol: "release",
+            openData: { version: "1.0.0" },
+            startState: "boarded",
+            checks: [
+              { check: "release.ci-green", args: { version: "1.0.0" }, nextState: "verified" },
+            ],
+          }),
           dir,
         ),
       ).toEqual({ runArgs: [], pluginArgs: [] });

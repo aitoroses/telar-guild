@@ -363,14 +363,21 @@ function allocateStepId(
   return { id: candidate, next };
 }
 
+const ALIAS_KEYS = new Set([
+  "case",
+  "seat",
+  "parent",
+  "child",
+  "case_id",
+  "seat_id",
+  "parent_case_id",
+  "child_case_id",
+]);
+
+const rwRef = (v: unknown, map: ReadonlyMap<string, string>): unknown =>
+  typeof v === "string" && v.startsWith("$") ? `$${map.get(v.slice(1)) ?? v.slice(1)}` : v;
+
 function rewriteEmbedded(val: unknown, map: ReadonlyMap<string, string>): unknown {
-  if (typeof val === "string") {
-    if (val.startsWith("$")) {
-      const mapped = map.get(val.slice(1));
-      if (mapped !== undefined) return `$${mapped}`;
-    }
-    return val;
-  }
   if (Array.isArray(val)) return val.map((el) => rewriteEmbedded(el, map));
   if (!isRec(val)) return val;
   const out: Record<string, unknown> = {};
@@ -378,8 +385,12 @@ function rewriteEmbedded(val: unknown, map: ReadonlyMap<string, string>): unknow
     if (k === "$absent" || k === "$contains") {
       out[k] = v;
     } else {
-      const nk = k.startsWith("$") ? `$${map.get(k.slice(1)) ?? k.slice(1)}` : k;
-      out[nk] = rewriteEmbedded(v, map);
+      const nk = k.startsWith("$") ? String(rwRef(k, map)) : k;
+      out[nk] = ALIAS_KEYS.has(k)
+        ? rwRef(v, map)
+        : (k === "visibleCases" || k === "hiddenCases") && Array.isArray(v)
+          ? v.map((el) => rwRef(el, map))
+          : rewriteEmbedded(v, map);
     }
   }
   return out;
@@ -393,22 +404,27 @@ function rewriteScopedStep(
   const match = typeof step.note === "string" ? STEP_NOTE_RE.exec(step.note) : null;
   if (match?.[1] === undefined) throw new Error("Scoped step is missing a step id");
   const prefixedId = stepId(`${prefix}/${match[1]}`);
-  const humanNote = match[2];
-  const rawInput = rewriteEmbedded(step.input, aliasMap);
-  const input: Rec = isRec(rawInput)
-    ? {
-        ...rawInput,
-        ...(typeof rawInput["as"] === "string"
-          ? { as: aliasMap.get(rawInput["as"]) ?? rawInput["as"] }
-          : {}),
-      }
-    : step.input;
+  const input: Rec = Object.fromEntries(
+    Object.entries(step.input).map(([k, v]) => [
+      k,
+      k === "as" && typeof v === "string"
+        ? (aliasMap.get(v) ?? v)
+        : ALIAS_KEYS.has(k)
+          ? rwRef(v, aliasMap)
+          : v,
+    ]),
+  );
   const bind: Readonly<Record<string, Rec>> | undefined = step.bind
     ? Object.fromEntries(
-        Object.entries(step.bind).map(([k, v]) => {
-          const rewritten = rewriteEmbedded(v, aliasMap);
-          return [aliasMap.get(k) ?? k, isRec(rewritten) ? rewritten : v];
-        }),
+        Object.entries(step.bind).map(([k, v]) => [
+          aliasMap.get(k) ?? k,
+          Object.fromEntries(
+            Object.entries(v).map(([dk, dv]) => [
+              dk,
+              ALIAS_KEYS.has(dk) ? rwRef(dv, aliasMap) : dv,
+            ]),
+          ),
+        ]),
       )
     : undefined;
   const rewrittenExpect = step.expect ? rewriteEmbedded(step.expect, aliasMap) : undefined;
@@ -416,7 +432,7 @@ function rewriteScopedStep(
   return {
     id: prefixedId,
     step: {
-      note: formatStepNote(prefixedId, humanNote),
+      note: formatStepNote(prefixedId, match[2]),
       input,
       ...(bind !== undefined ? { bind } : {}),
       ...(expect !== undefined ? { expect } : {}),

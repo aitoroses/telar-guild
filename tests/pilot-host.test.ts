@@ -180,6 +180,9 @@ function seatsTakeTurns(): void {
   }
 }
 
+const seating = (t: WorldThread): string =>
+  ["--provider", "--model"].map((f) => t.args[t.args.indexOf(f) + 1]).join(" ");
+
 const promptCount = (): number => world().threads.reduce((n, t) => n + t.prompts.length, 0);
 
 const Facts = defineQuery({
@@ -248,6 +251,13 @@ it(
       "verifier",
     ]);
     expect(seats.every((t) => t.archived)).toBe(true);
+    expect(Object.fromEntries(seats.map((t) => [t.title.split(" · ")[1], seating(t)]))).toEqual({
+      lead: "acp-claude-personal2 opus",
+      builder: "codex gpt-6-luna",
+      verifier: "codex gpt-6-luna",
+      architect: "acp-gpt6 opus",
+      reviewer: "acp-gpt6 opus",
+    });
     expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([
       [
         "gh",

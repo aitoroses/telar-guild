@@ -104,6 +104,7 @@ function stubSeat(name: string) {
     environment: "/w",
     head: "main",
     chiefOfStaff: "thr_cos",
+    digest: "d0",
   });
   return { command, log, trail };
 }
@@ -150,6 +151,7 @@ describe("seat kit", () => {
       environment: "/work/telar",
       head: "main",
       chiefOfStaff: "thr_cos",
+      digest: "d0",
     });
 
     const mistyped = run(command, ["answer", "--case", caseId, "--json", '{"_tag":"GO"}']);
@@ -189,6 +191,7 @@ describe("seat kit", () => {
       environment: "/w/read",
       head: "abc123",
       chiefOfStaff: "thr_cos",
+      digest: "d0",
     });
     const brief = readFileSync(written.brief, "utf8");
     expect(existsSync(GUILD_SKILL)).toBe(true);

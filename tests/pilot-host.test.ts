@@ -1,0 +1,302 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as Schema from "effect/Schema";
+import { afterAll, expect, it } from "vitest";
+import { defineQuery, withTrail } from "../modules/queries/index.ts";
+import {
+  PILOT_CONFIG_PATH,
+  invokeTelar,
+  resolvePinnedTelarBin,
+} from "../modules/scenarios/index.ts";
+import { GUILD_SKILL } from "../scripts/pilot/seat.ts";
+import { parseWorld, type World, type WorldThread } from "./pilot-world.ts";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const dir = mkdtempSync(path.join(tmpdir(), "guild-pilot-host-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const HEAD = "4b1d0c0ffee";
+const MERGE = `merge-${HEAD}`;
+const trail = path.join(dir, "state", "trail.sqlite");
+const worldFile = path.join(dir, "world.json");
+const bin = path.join(dir, "bin");
+const realGit = spawnSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+
+function setUp(): void {
+  mkdirSync(bin);
+  mkdirSync(path.join(dir, "clone"));
+  for (const tool of ["gh", "bb", "git"]) {
+    const fixture = path.join(import.meta.dirname, "pilot-world.ts");
+    writeFileSync(
+      path.join(bin, tool),
+      `#!/bin/sh\nexec '${process.execPath}' '${fixture}' ${tool} "$@"\n`,
+      {
+        mode: 0o755,
+      },
+    );
+  }
+  const start: World = {
+    clone: path.join(dir, "clone"),
+    realGit,
+    threads: [],
+    pulls: [],
+    checkRuns: {},
+    tests: { [MERGE]: 41, [`${MERGE}^1`]: 41 },
+    calls: [],
+  };
+  writeFileSync(worldFile, JSON.stringify(start));
+  writeFileSync(
+    path.join(dir, "pilot.json"),
+    JSON.stringify({
+      format: "guild.pilot/1",
+      config: PILOT_CONFIG_PATH,
+      chiefOfStaffThread: "thr_cos",
+      checkouts: { telar: "clone" },
+    }),
+  );
+  writeFileSync(
+    path.join(dir, "order.json"),
+    JSON.stringify({
+      project: "telar",
+      title: "Core tests use MemoryTrailStore, and the TestStore helper is gone",
+      doneWhen: "No TestStore in telar-core, just check green, test count unchanged",
+      subtraction: "Delete TestStore from the telar-core test helpers",
+    }),
+  );
+}
+
+const world = (): World => parseWorld(readFileSync(worldFile, "utf8"));
+const editWorld = (fn: (w: World) => void): void => {
+  const w = world();
+  fn(w);
+  writeFileSync(worldFile, JSON.stringify(w));
+};
+const env = () => ({
+  ...process.env,
+  PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+  PILOT_WORLD: worldFile,
+});
+
+function host(...args: string[]): string {
+  const out = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/pilot-host.ts"),
+      ...args,
+      "--trail",
+      trail,
+      "--pilot",
+      path.join(dir, "pilot.json"),
+    ],
+    { encoding: "utf8", env: env() },
+  );
+  expect(out.status, `pilot-host ${args.join(" ")}: ${out.stderr}`).toBe(0);
+  return out.stdout;
+}
+
+const skillBlocks = [...readFileSync(GUILD_SKILL, "utf8").matchAll(/```sh\n\s*(.+)\n\s*```/g)].map(
+  (m) => (m[1] ?? "").trim(),
+);
+const SHOW = skillBlocks.find((b) => b === "seat show") ?? "";
+const ANSWER = skillBlocks.find((b) => b === "seat answer --case <case> --json '<payload>'") ?? "";
+
+function seatRun(command: string, block: string, fill: Readonly<Record<string, string>> = {}) {
+  let line = block.replace(/^seat /, `'${command}' `);
+  for (const [k, v] of Object.entries(fill)) line = line.replaceAll(`<${k}>`, v);
+  return spawnSync("/bin/sh", ["-c", line], { encoding: "utf8", env: env() });
+}
+
+const ShownSeat = Schema.fromJsonString(
+  Schema.Struct({
+    debts: Schema.Array(Schema.Struct({ case: Schema.String, shape: Schema.String })),
+    cases: Schema.Array(Schema.Struct({ id: Schema.String, state: Schema.String })),
+  }),
+);
+
+const LEAD: Readonly<Record<string, object>> = {
+  ordered: { _tag: "Go" },
+  reading: { _tag: "Accept" },
+  merging: { _tag: "Merge" },
+  closing: { _tag: "Close", prune: "Removed the TestStore helper" },
+};
+const REF = { kind: "case", id: "proof-1", title: "Order acceptance proof" };
+const ONE_SHOT: Readonly<Record<string, object>> = {
+  "proof-written": { scenarios: [REF] },
+  "shape-reading": { _tag: "Ready", findings: [] },
+  "proof-reading": { _tag: "Ready", findings: [], ran: [REF] },
+  "break-reading": { _tag: "Ready", findings: [], testFindings: [] },
+};
+
+const done = new Map<string, number>();
+
+function payTurn(t: WorldThread): void {
+  const command = /- Your command: (\S+)/.exec(t.prompts[0] ?? "")?.[1] ?? "";
+  const oneShot = /You owe one answer, `([^`]+)`, on case (\S+)\./.exec(t.prompts.at(-1) ?? "");
+  if (oneShot !== null && t.prompts.length === 1) {
+    const [, shape = "", caseId = ""] = oneShot;
+    const out = seatRun(command, ANSWER, {
+      case: caseId,
+      payload: JSON.stringify(ONE_SHOT[shape]),
+    });
+    expect(out.status, `${shape}: ${out.stdout}${out.stderr}`).toBe(0);
+    return;
+  }
+  const shown = seatRun(command, SHOW);
+  expect(shown.status, shown.stderr).toBe(0);
+  const view = Schema.decodeUnknownSync(ShownSeat)(shown.stdout);
+  for (const debt of view.debts) {
+    const state = view.cases.find((c) => c.id === debt.case)?.state ?? "";
+    const payload =
+      debt.shape === "outcome-build-result"
+        ? { repo: "telar", head: HEAD, changedLines: 180, removedLines: 60 }
+        : LEAD[state];
+    if (payload === undefined) continue;
+    if (debt.shape === "outcome-build-result") {
+      editWorld((w) => {
+        w.pulls.push({
+          number: 7,
+          state: "open",
+          merged_at: null,
+          merge_commit_sha: null,
+          head: { sha: HEAD },
+          shas: [HEAD],
+        });
+        w.checkRuns[HEAD] = [{ status: "completed", conclusion: "success" }];
+      });
+    }
+    const out = seatRun(command, ANSWER, { case: debt.case, payload: JSON.stringify(payload) });
+    if (out.stderr.includes("UNSATISFIED_NEED")) continue;
+    expect(out.status, `${debt.shape}@${state}: ${out.stdout}${out.stderr}`).toBe(0);
+  }
+}
+
+function seatsTakeTurns(): void {
+  for (const t of world().threads.filter((x) => x.id !== "thr_cos" && !x.archived)) {
+    if ((done.get(t.id) ?? 0) === t.prompts.length) continue;
+    done.set(t.id, t.prompts.length);
+    payTurn(t);
+  }
+}
+
+const promptCount = (): number => world().threads.reduce((n, t) => n + t.prompts.length, 0);
+
+const Facts = defineQuery({
+  name: "pilot-host-facts",
+  version: 1,
+  sql: "SELECT kind, payload FROM facts ORDER BY seq",
+  row: Schema.Struct({ kind: Schema.String, payload: Schema.String }),
+});
+const facts = () => withTrail(trail, (db) => Facts.run(db));
+const closed = () =>
+  facts().some((f) => f.kind === "case-closed" && f.payload.includes('"c-000001"'));
+
+it(
+  "runs the pilot order to closed through seen-by-check with stub gh, bb and git",
+  { timeout: 300_000 },
+  () => {
+    setUp();
+    expect(host("order", path.join(dir, "order.json"))).toBe("c-000001\n");
+    let quietChecked = false;
+    let headMoved = false;
+    for (let i = 0; i < 20 && !closed(); i++) {
+      const awaitingSeen = facts().some(
+        (f) => f.kind === "step-taken" && f.payload.includes('"to":"seen-checking"'),
+      );
+      if (awaitingSeen && !headMoved) {
+        headMoved = true;
+        editWorld((w) => {
+          const pr = w.pulls[0];
+          if (pr !== undefined) pr.head.sha = "pushed-after-reading";
+        });
+        host("tick");
+        const w = world();
+        expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([]);
+        const lead = w.threads.find((t) => t.title.endsWith("· lead"));
+        expect(lead?.prompts.at(-1)).toContain("did not merge PR #7");
+        editWorld((x) => {
+          const pr = x.pulls[0];
+          if (pr !== undefined) pr.head.sha = HEAD;
+        });
+      }
+      const before = promptCount();
+      host("tick");
+      if (!quietChecked && i > 0 && promptCount() > before) {
+        quietChecked = true;
+        const nudged = promptCount();
+        host("tick");
+        expect(promptCount(), "a tick with no change sends no nudge").toBe(nudged);
+      }
+      seatsTakeTurns();
+    }
+    expect(quietChecked).toBe(true);
+    expect(headMoved).toBe(true);
+    const kinds = facts().map((f) => `${f.kind}:${f.payload}`);
+    expect(kinds.some((k) => k.includes('"step":"seen-by-check"'))).toBe(true);
+    expect(closed()).toBe(true);
+
+    host("tick");
+    const w = world();
+    const seats = w.threads.filter((t) => t.title.startsWith("guild "));
+    expect(seats.map((t) => t.title.split(" · ")[1] ?? "").toSorted()).toEqual([
+      "architect",
+      "builder",
+      "lead",
+      "reviewer",
+      "verifier",
+      "verifier",
+    ]);
+    expect(seats.every((t) => t.archived)).toBe(true);
+    expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([
+      [
+        "gh",
+        "pr",
+        "merge",
+        "7",
+        "--repo",
+        "aitoroses/telar",
+        "--merge",
+        "--match-head-commit",
+        HEAD,
+      ],
+    ]);
+
+    const proof = seats.find((t) => t.prompts[0]?.includes("`proof-written`"));
+    expect(proof?.prompts).toHaveLength(1);
+    expect(proof?.prompts[0]).toMatch(/answer --case c-000002 --json/);
+    expect(proof?.prompts[0]).toContain('"shape": "proof-written"');
+
+    const replay = invokeTelar(resolvePinnedTelarBin({ repoRoot: REPO_ROOT }), [
+      "scenario",
+      "replay",
+      trail,
+    ]);
+    expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
+
+    const lines = host("report")
+      .trim()
+      .split("\n")
+      .map((l) => l.split("\t"));
+    expect(lines[0]).toEqual([
+      "case",
+      "role",
+      "seat",
+      "thread",
+      "start",
+      "end",
+      "duration",
+      "paid",
+    ]);
+    const answers = facts().filter((f) => f.kind === "answer-recorded").length;
+    const steps = lines.slice(1);
+    expect(steps.filter((r) => r[1] !== "world")).toHaveLength(answers);
+    expect(steps.filter((r) => r[1] === "world").map((r) => r[7])).toEqual([
+      "ci.green ok",
+      "production.seen ok",
+      "health.no-regression ok",
+    ]);
+    for (const r of steps) expect(r[6]).toMatch(/^\d+(ms|s|m\d\ds)$/);
+    expect(steps.at(-1)?.slice(1, 4)).toEqual(["lead", "s-000001", "guild s-000001 · lead"]);
+  },
+);

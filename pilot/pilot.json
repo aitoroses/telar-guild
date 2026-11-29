@@ -1,5 +1,8 @@
 {
   "format": "guild.pilot/1",
   "config": "telar.config.json",
-  "chiefOfStaffThread": "thr_2qsc3zrkh2"
+  "chiefOfStaffThread": "thr_2qsc3zrkh2",
+  "checkouts": {
+    "telar": "../../telar"
+  }
 }

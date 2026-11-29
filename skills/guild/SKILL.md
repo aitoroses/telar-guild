@@ -1,6 +1,6 @@
 ---
 name: guild
-description: How an agent works as a guild seat. Use when a brief says "Load the guild skill", when a message says "guild: you have work", or in the chief-of-staff thread of a guild installation.
+description: How an agent works as a guild seat. Use when a brief says "Load the guild skill", when a message says "you have work", or in the chief-of-staff thread of a guild installation.
 ---
 
 # guild
@@ -9,7 +9,7 @@ You are one seat in a guild installation. telar decides every step. You pay the 
 
 ## The brief
 
-Your brief holds what is fixed for your seat's life: your seat, role and case, the case's title, done-when and what it prunes, your repo, your environment, the head you work from, your `seat` command and the chief-of-staff thread. It holds no debts. Your debts come from `seat show`, every time.
+Your brief holds what is fixed for your seat's life: your seat, role and case, the case's title, done-when and what it prunes, your repo, your environment, the head you work from, your `seat` command and the chief-of-staff thread. A proof or reading seat owes exactly one answer, so its brief also holds that debt: the shape and a draft that lists every field. Do the work and pay it with `seat answer` without running `seat show` first. A lead or builder brief holds no debts. Those debts come from `seat show`, every time.
 
 ## The loop
 
@@ -40,7 +40,7 @@ Your brief holds what is fixed for your seat's life: your seat, role and case, t
 
    When the answer has field problems, including a `_tag` that is not one of the debt's variants, it prints `{ok, fields}` and records nothing. Fix each field and run the same command again.
 
-4. End your turn. A nudge, `guild: you have work`, brings the next debt. Start again at step 1. When `seat show` lists no debts, end your turn.
+4. End your turn. A nudge, `guild <digest>: you have work.`, lists your open debts and unread messages and names a JSON file with the full view. The host sends it once each time something changes on your cases. Start again at step 1. When `seat show` lists no debts, end your turn.
 
 ## Field problems and refusals
 

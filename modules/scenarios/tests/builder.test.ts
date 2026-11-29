@@ -103,7 +103,7 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
         lead: { kind: "seat", role: "lead", case: "$c1" },
       },
     ]);
-    expect(orderStep.note).toBe("[open-child-outcome] opens child outcome");
+    expect(orderStep.note).toBe("[id:open-child-outcome] opens child outcome");
     expect(built.steps.every((s) => stepIdOf(s) !== undefined)).toBe(true);
   });
 
@@ -126,9 +126,19 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       .clock({ advanceMs: nonNegativeInt(5) }, undefined, { id: "tick", note: "advance clock" })
       .cancel({ case: "$c1", reason: "done" })
       .build();
-    expect(stepById(built, "tick").note).toBe("[tick] advance clock");
+    expect(stepById(built, "tick").note).toBe("[id:tick] advance clock");
     expect(stepIdOf(stepById(built, "tick"))).toBe("tick");
     expect(() => stepById(built, "missing-step")).toThrow(/missing-step/);
+
+    expect(stepIdOf({ note: "[x] hand-written" })).toBeUndefined();
+    const proseBrackets: ScenarioV1 = {
+      ...built,
+      steps: [
+        { ...stepById(built, "start-c1"), note: "[x] first hand-written note" },
+        { ...stepById(built, "bind-s1"), note: "[x] second hand-written note" },
+      ],
+    };
+    expect(() => validateScenarioAgainstPublishedSchema(proseBrackets)).not.toThrow();
 
     const withInserted = scenario({
       id: scenarioId("t3/step-ids-inserted"),
@@ -144,7 +154,10 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
 
     const dupRaw: ScenarioV1 = {
       ...built,
-      steps: [stepById(built, "start-c1"), { ...stepById(built, "bind-s1"), note: "[start-c1]" }],
+      steps: [
+        stepById(built, "start-c1"),
+        { ...stepById(built, "bind-s1"), note: "[id:start-c1]" },
+      ],
     };
     expect(() => validateScenarioAgainstPublishedSchema(dupRaw)).toThrow(
       /duplicate step id "start-c1"/,

@@ -14,7 +14,7 @@ import {
 import { NonNegativeInt, StoryId, stepId } from "./types.ts";
 import type * as T from "./types.ts";
 
-const STEP_NOTE_RE = /^\[([a-z0-9][a-z0-9/_.-]*)\](?: ([\s\S]*))?$/;
+const STEP_NOTE_RE = /^\[id:([a-z0-9][a-z0-9/_.-]*)\](?: ([\s\S]*))?$/;
 const SCOPE_PREFIX_RE = /^[a-z0-9][a-z0-9_-]*$/;
 
 export function stepIdOf(step: Pick<T.ScenarioStepV1, "note">): T.StepId | undefined {
@@ -333,7 +333,7 @@ function defaultStepIdBase(input: Rec): string {
 }
 
 const formatStepNote = (id: T.StepId, note?: string): string =>
-  note !== undefined && note.length > 0 ? `[${id}] ${note}` : `[${id}]`;
+  note !== undefined && note.length > 0 ? `[id:${id}] ${note}` : `[id:${id}]`;
 
 const parseMeta = (
   meta: T.StepMeta | undefined,

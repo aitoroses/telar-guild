@@ -143,6 +143,7 @@ function fullWireMatrixSpec(): TelarSpecV1 {
       "status-note": p.messageDecl({
         payload: p.schemaName("note-payload"),
         template: "Note: {{text}}",
+        ack: { kind: "none" },
       }),
     },
     root: p.protocolName("parent"),

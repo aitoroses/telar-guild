@@ -132,10 +132,34 @@ export type ActionDecl = {
   readonly release?: ActionId;
   readonly reversible?: boolean;
 };
+export type MissArgDecl =
+  | { readonly $message: "id" | "kind" | "toRole" | "case" }
+  | { readonly $literal: JsonValue };
+export type MissActionDecl =
+  | { readonly kind: "redeliver" }
+  | {
+      readonly kind: "open";
+      readonly protocol: ProtocolName;
+      readonly forRole: RoleName;
+      readonly dataMap: Rec<MissArgDecl>;
+    };
+export type SpecAckDecl =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "read";
+      readonly within: PositiveInt;
+      readonly onMiss: NonEmpty<MissActionDecl>;
+    }
+  | {
+      readonly kind: "answer";
+      readonly shape: SchemaName;
+      readonly within: PositiveInt;
+      readonly onMiss: NonEmpty<MissActionDecl>;
+    };
 export type MessageDecl = {
   readonly payload: SchemaName;
   readonly template: string;
-  readonly ack: { readonly kind: "none" };
+  readonly ack: SpecAckDecl;
 };
 export type ArgValue =
   | { readonly $field: string }
@@ -257,6 +281,7 @@ export type ProtocolDecl = {
   readonly roleViews?: Rec<ViewPolicyDecl>;
   readonly children: readonly ProtocolName[];
   readonly bounds?: Rec<BoundDecl>;
+  readonly acks?: Rec<SpecAckDecl>;
   readonly steps: NonEmpty<StepDecl>;
 };
 export type EffortLevel = "low" | "medium" | "high";

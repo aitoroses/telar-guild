@@ -25,6 +25,7 @@ import {
   type JudgmentProtocol,
 } from "./judgment.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
+import { compileMissedAckFields, missedAckProtocol } from "./missed-ack.ts";
 import {
   OUTCOME_WORLD_CHECKS,
   OUTCOME_WORLD_SCHEMAS,
@@ -59,16 +60,19 @@ const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
   ["reopen-request", M.ReopenRequestSchema],
   ["ask-brief-payload", M.AskBriefPayloadSchema],
   ["brief-returned-payload", M.BriefReturnedPayloadSchema],
+  ["missed-ack-answer", M.MissedAckAnswerSchema],
 ];
 
 const GUILD_MESSAGES = {
   [M.AskBriefMessageKind.name]: B.messageDecl({
     payload: B.schemaName("ask-brief-payload"),
     template: M.AskBriefMessageKind.template.raw,
+    ack: B.lowerAckDecl(M.AskBriefMessageKind.ack),
   }),
   [M.BriefReturnedMessageKind.name]: B.messageDecl({
     payload: B.schemaName("brief-returned-payload"),
     template: M.BriefReturnedMessageKind.template.raw,
+    ack: B.lowerAckDecl(M.BriefReturnedMessageKind.ack),
   }),
 };
 
@@ -78,6 +82,7 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   );
   const convFields = compileConversationFields({ refs });
   const triageFields = compileTriageFields(projection, { refs });
+  const missedAckFields = compileMissedAckFields({ refs });
   const reading = compileReadingSchemas({ refs });
   const outcome = compileOutcomeSchemas(projection, { refs });
   const [first, ...rest] = Object.keys(projection.allowsFull);
@@ -90,6 +95,8 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
     "conversation-data": convFields.data,
     "triage-open-data": triageFields.openData,
     "triage-data": triageFields.data,
+    "missed-ack-open-data": missedAckFields.openData,
+    "missed-ack-data": missedAckFields.data,
     ...COMPARE_SCHEMAS,
     ...OUTCOME_WORLD_SCHEMAS,
     ...reading.schemas,
@@ -101,7 +108,7 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   for (const msg of Object.values(GUILD_MESSAGES)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, convFields, triageFields, reading, outcome };
+  return { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -199,7 +206,7 @@ export function guildInstallation(
   const caps: Record<string, RosterCap> = Object.fromEntries(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
-  const { refs, schemas, convFields, triageFields, reading, outcome } =
+  const { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome } =
     compileGuildSchemas(projection);
   const spec = installJudgments(
     {
@@ -236,6 +243,7 @@ export function guildInstallation(
         }),
         reading: readingProtocol(reading.readingFields),
         proof: proofProtocol(reading.proofFields),
+        "missed-ack": missedAckProtocol(missedAckFields),
       },
       roster: B.rosterDecl({
         seating,

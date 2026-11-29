@@ -1,5 +1,12 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
+import {
+  NO_ACK,
+  defaultMissPolicy,
+  durationMs,
+  schemaRef,
+  type AckDecl,
+} from "../../messages/index.ts";
 import { CanonicalJsonError, canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
 import * as p from "../index.ts";
 import type { CompiledSpec, TelarSpecV1 } from "../index.ts";
@@ -169,5 +176,130 @@ describe("canonicalJcs & compileSpec", () => {
     ];
     expect(banned.some((k) => k in p)).toBe(false);
     expect(p.compileSpec(base).canonical).toContain('"format":"telar.spec/1"');
+  });
+
+  it("lowers AckDecl and protocol.acks overrides cleanly without emitting schemas.ack", () => {
+    expect(p.lowerAckDecl(NO_ACK)).toEqual({ kind: "none" });
+    const answerAck: AckDecl = {
+      kind: "answer",
+      shape: "ack",
+      within: durationMs(60_000),
+      onMiss: defaultMissPolicy("chief-of-staff"),
+    };
+    expect(p.lowerAckDecl(answerAck)).toEqual({
+      kind: "answer",
+      shape: "ack",
+      within: 60_000,
+      onMiss: [
+        { kind: "redeliver" },
+        {
+          kind: "open",
+          protocol: "missed-ack",
+          forRole: "chief-of-staff",
+          dataMap: {
+            message: { $message: "id" },
+            messageKind: { $message: "kind" },
+            toRole: { $message: "toRole" },
+          },
+        },
+      ],
+    });
+    const readOverride = p.lowerAckDecl({
+      kind: "read",
+      within: durationMs(10_000),
+      onMiss: [
+        {
+          _tag: "Open",
+          protocol: "missed-ack",
+          forRole: "lead",
+          dataMap: {
+            message: { $message: "id" },
+            case: { $message: "case" },
+            tag: { $literal: "urgent" },
+          },
+        },
+      ],
+    });
+    expect(readOverride).toEqual({
+      kind: "read",
+      within: 10_000,
+      onMiss: [
+        {
+          kind: "open",
+          protocol: "missed-ack",
+          forRole: "lead",
+          dataMap: {
+            message: { $message: "id" },
+            case: { $message: "case" },
+            tag: { $literal: "urgent" },
+          },
+        },
+      ],
+    });
+    const customAck = p.lowerAckDecl({
+      kind: "answer",
+      shape: schemaRef("custom-ack"),
+      within: durationMs(5_000),
+      onMiss: [{ _tag: "Redeliver" }],
+    });
+    expect(customAck).toEqual({
+      kind: "answer",
+      shape: "custom-ack",
+      within: 5_000,
+      onMiss: [{ kind: "redeliver" }],
+    });
+    expect(() =>
+      p.lowerAckDecl({
+        kind: "read",
+        within: durationMs(1_000),
+        onMiss: [
+          {
+            _tag: "Open",
+            protocol: "missed-ack",
+            forRole: "lead",
+            dataMap: { bad: { $literal: Number.NaN } },
+          },
+        ],
+      }),
+    ).toThrow(TypeError);
+
+    const base = baseSpec();
+    const releaseProto = base.protocols["release"];
+    expect(releaseProto).toBeDefined();
+    if (releaseProto === undefined) return;
+    const withAcks = p.defineSpec({
+      ...base,
+      schemas: { ...base.schemas, note: ver },
+      messages: {
+        ping: p.messageDecl({
+          payload: p.schemaName("note"),
+          template: "{{version}}",
+          ack: p.lowerAckDecl({
+            kind: "answer",
+            shape: "ack",
+            within: durationMs(1_000),
+            onMiss: [{ _tag: "Redeliver" }],
+          }),
+        }),
+      },
+      protocols: {
+        ...base.protocols,
+        release: {
+          ...releaseProto,
+          acks: {
+            ping: p.lowerAckDecl({
+              kind: "read",
+              within: durationMs(2_000),
+              onMiss: [{ _tag: "Redeliver" }],
+            }),
+          },
+        },
+      },
+    });
+    expect(Object.hasOwn(withAcks.schemas, "ack")).toBe(false);
+    expect(withAcks.protocols["release"]?.acks?.["ping"]).toMatchObject({
+      kind: "read",
+      within: 2_000,
+    });
   });
 });

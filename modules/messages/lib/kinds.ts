@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
-import { BriefSchema, NO_ACK, PersonText, personText, type StdBrief } from "./brief.ts";
+import { HOUR_MS, defaultMissPolicy, durationMs } from "./ack.ts";
+import { BriefSchema, PersonText, personText, type StdBrief } from "./brief.ts";
 import { defineMessageKind, type MessageKindDef } from "./template.ts";
 
 const NE = Schema.NonEmptyString;
@@ -383,7 +384,11 @@ export const AskBriefMessageKind: MessageKindDef<AskBriefPayload> = defineMessag
   name: "ask-brief",
   payloadSchema: AskBriefPayloadSchema,
   template: "{{brief}}",
-  ack: NO_ACK,
+  ack: {
+    kind: "read",
+    within: durationMs(4 * HOUR_MS),
+    onMiss: defaultMissPolicy("chief-of-staff"),
+  },
 });
 
 export interface BriefReturnedPayload {
@@ -400,5 +405,19 @@ export const BriefReturnedMessageKind: MessageKindDef<BriefReturnedPayload> = de
   name: "brief-returned",
   payloadSchema: BriefReturnedPayloadSchema,
   template: "{{missing}}",
-  ack: NO_ACK,
+  ack: {
+    kind: "answer",
+    shape: "ack",
+    within: durationMs(HOUR_MS),
+    onMiss: defaultMissPolicy("chief-of-staff"),
+  },
+});
+
+export type MissedAckAnswer = {
+  readonly _tag: "Handled";
+  readonly note: PersonText;
+};
+
+export const MissedAckAnswerSchema: Schema.Decoder<MissedAckAnswer> = tag("Handled", {
+  note: personText(600, "How the missed acknowledgement was handled"),
 });

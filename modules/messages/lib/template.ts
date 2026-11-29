@@ -1,6 +1,6 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { NoAckSchema, type NoAck } from "./brief.ts";
+import { AckDeclSchema, type AckDecl } from "./ack.ts";
 
 const MESSAGE_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const LOGIC_PREFIXES = new Set(["#", "/", "^", "!", ">", "&"]);
@@ -18,7 +18,7 @@ export interface MessageKindDef<Payload> {
   readonly name: string;
   readonly payloadSchema: Schema.Decoder<Payload>;
   readonly template: ParsedMessageTemplate<Payload>;
-  readonly ack: NoAck;
+  readonly ack: AckDecl;
 }
 
 function extractStructFields(schema: Schema.Top): ReadonlySet<string> {
@@ -97,18 +97,18 @@ export function parseLogicLessTemplate<Payload>(
   });
 }
 
-const decodeNoAck = Schema.decodeUnknownResult(NoAckSchema);
+const decodeAckDecl = Schema.decodeUnknownResult(AckDeclSchema);
 
 export function defineMessageKind<Payload>(input: {
   readonly name: string;
   readonly payloadSchema: Schema.Decoder<Payload>;
   readonly template: string;
-  readonly ack: NoAck;
+  readonly ack: AckDecl;
 }): MessageKindDef<Payload> {
   if (!MESSAGE_NAME_RE.test(input.name)) {
     throw new TemplateError(`Invalid message kind name ${JSON.stringify(input.name)}`);
   }
-  const ackRes = decodeNoAck(input.ack, { onExcessProperty: "error" });
+  const ackRes = decodeAckDecl(input.ack, { onExcessProperty: "error" });
   if (Result.isFailure(ackRes)) {
     throw new TemplateError(`Invalid message ack: ${ackRes.failure.message}`);
   }

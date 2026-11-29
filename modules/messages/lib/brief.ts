@@ -119,13 +119,3 @@ const decodeBriefResult = Schema.decodeUnknownResult(BriefSchema);
 export function decodeStdBrief(raw: unknown): Result.Result<StdBrief, Schema.SchemaError> {
   return decodeBriefResult(raw, { onExcessProperty: "error" });
 }
-
-export interface NoAck {
-  readonly kind: "none";
-}
-
-export const NoAckSchema: Schema.Codec<NoAck> = Schema.Struct({
-  kind: Schema.Literal("none"),
-});
-
-export const NO_ACK: NoAck = Object.freeze({ kind: "none" });

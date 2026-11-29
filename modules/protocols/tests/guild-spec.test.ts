@@ -247,6 +247,55 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
     expect(Object.keys(compiled.spec.checks).filter((k) => k.endsWith(".rung"))).toEqual([]);
     expect(Object.keys(schemas).filter((k) => k.endsWith("-rung-args"))).toEqual([]);
+    expect(Object.hasOwn(schemas, "ack")).toBe(false);
+    expect(compiled.spec.messages["ask-brief"]?.ack).toEqual({
+      kind: "read",
+      within: 14_400_000,
+      onMiss: [
+        { kind: "redeliver" },
+        {
+          kind: "open",
+          protocol: "missed-ack",
+          forRole: "chief-of-staff",
+          dataMap: {
+            message: { $message: "id" },
+            messageKind: { $message: "kind" },
+            toRole: { $message: "toRole" },
+          },
+        },
+      ],
+    });
+    expect(compiled.spec.messages["brief-returned"]?.ack).toEqual({
+      kind: "answer",
+      shape: "ack",
+      within: 3_600_000,
+      onMiss: [
+        { kind: "redeliver" },
+        {
+          kind: "open",
+          protocol: "missed-ack",
+          forRole: "chief-of-staff",
+          dataMap: {
+            message: { $message: "id" },
+            messageKind: { $message: "kind" },
+            toRole: { $message: "toRole" },
+          },
+        },
+      ],
+    });
+    const missedAck = compiled.spec.protocols["missed-ack"];
+    expect(missedAck).toBeDefined();
+    expect(missedAck?.states).toEqual(["open", "handling", "closed"]);
+    expect(missedAck?.start).toBe("open");
+    expect(missedAck?.final).toEqual(["closed"]);
+    expect(schemas["missed-ack-open-data"]).toEqual({
+      kind: "struct",
+      fields: {
+        message: { schema: { kind: "string", nonEmpty: true } },
+        messageKind: { schema: { kind: "string", nonEmpty: true } },
+        toRole: { schema: { kind: "string", nonEmpty: true } },
+      },
+    });
   });
 
   it("emits hooks.send iff config.sendHook is set", () => {

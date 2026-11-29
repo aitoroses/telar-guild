@@ -10,6 +10,7 @@ export * from "./lib/field-table.ts";
 export * from "./lib/conversation.ts";
 export * from "./lib/outcome-protocol.ts";
 export * from "./lib/triage.ts";
+export * from "./lib/missed-ack.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";

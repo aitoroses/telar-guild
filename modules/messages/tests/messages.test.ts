@@ -152,7 +152,92 @@ describe("canonicalJcs, parseLogicLessTemplate, and defineMessageKind", () => {
     expect(m.AskBriefMessageKind.template.placeholders).toEqual(["brief"]);
     expect("render" in m.AskBriefMessageKind.template).toBe(false);
     expect(m.AskBriefMessageKind.payloadSchema).toBe(m.AskBriefPayloadSchema);
+    expect(m.AskBriefMessageKind.ack).toEqual({
+      kind: "read",
+      within: 4 * m.HOUR_MS,
+      onMiss: m.defaultMissPolicy("chief-of-staff"),
+    });
+    expect(m.BriefReturnedMessageKind.ack).toEqual({
+      kind: "answer",
+      shape: "ack",
+      within: m.HOUR_MS,
+      onMiss: m.defaultMissPolicy("chief-of-staff"),
+    });
     expect(Object.keys(m).filter((k) => k.toLowerCase().includes("render"))).toEqual([]);
+  });
+
+  it("enforces DurationMs, non-empty MissPolicy, required AckDecl, and MissedAckAnswer", () => {
+    expect(m.durationMs(1)).toBe(1);
+    expect(m.durationMs(m.HOUR_MS)).toBe(3_600_000);
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => m.durationMs(bad), String(bad)).toThrow();
+    }
+    expect(m.schemaRef("custom-ack")).toBe("custom-ack");
+    expect(() => m.schemaRef("Bad_Ref")).toThrow();
+
+    const custom = m.defineMessageKind({
+      name: "custom-ping",
+      payloadSchema: SamplePayload,
+      template: "{{title}}",
+      ack: {
+        kind: "answer",
+        shape: m.schemaRef("custom-ack"),
+        within: m.durationMs(5_000),
+        onMiss: [
+          { _tag: "Redeliver" },
+          {
+            _tag: "Open",
+            protocol: "missed-ack",
+            forRole: "lead",
+            dataMap: {
+              message: { $message: "id" },
+              case: { $message: "case" },
+              severity: { $literal: "high" },
+            },
+          },
+        ],
+      },
+    });
+    expect(custom.ack.kind).toBe("answer");
+
+    // @ts-expect-error within requires branded DurationMs, not a plain number like 0
+    const badWithin: m.AckDecl = { kind: "read", within: 0, onMiss: [{ _tag: "Redeliver" }] };
+    // @ts-expect-error MissPolicy requires at least one action
+    const emptyPolicy: m.AckDecl = { kind: "read", within: m.durationMs(1000), onMiss: [] };
+    expect([badWithin.kind, emptyPolicy.kind]).toEqual(["read", "read"]);
+    expect(() =>
+      m.defineMessageKind({
+        name: "bad-within",
+        payloadSchema: SamplePayload,
+        template: "{{title}}",
+        ack: badWithin,
+      }),
+    ).toThrow(m.TemplateError);
+    expect(() =>
+      m.defineMessageKind({
+        name: "bad-policy",
+        payloadSchema: SamplePayload,
+        template: "{{title}}",
+        ack: emptyPolicy,
+      }),
+    ).toThrow(m.TemplateError);
+
+    const decodeHandled = Schema.decodeUnknownResult(m.MissedAckAnswerSchema);
+    expect(
+      Result.isSuccess(
+        decodeHandled(
+          { _tag: "Handled", note: "Followed up directly with the recipient" },
+          { onExcessProperty: "error" },
+        ),
+      ),
+    ).toBe(true);
+    for (const bad of [
+      { _tag: "Handled", note: "" },
+      { _tag: "Handled", note: "x".repeat(601) },
+      { _tag: "Handled", note: "ok", extra: 1 },
+    ]) {
+      expect(Result.isFailure(decodeHandled(bad, { onExcessProperty: "error" }))).toBe(true);
+    }
   });
 
   it("rejects empty templates, undeclared fields, logic tags, unclosed braces, and invalid names", () => {

@@ -152,12 +152,12 @@ function toJsonValue(value: unknown, at: string): T.JsonValue {
   }
   if (Array.isArray(value)) return value.map((el, i) => toJsonValue(el, `${at}[${i}]`));
   if (Predicate.isObject(value)) {
-    const out: Record<string, T.JsonValue> = {};
+    const entries: [string, T.JsonValue][] = [];
     for (const [k, v] of Object.entries(value)) {
       if (v === undefined) continue;
-      out[k] = toJsonValue(v, `${at}.${k}`);
+      entries.push([k, toJsonValue(v, `${at}.${k}`)]);
     }
-    return out;
+    return Object.fromEntries(entries);
   }
   throw new TypeError(`${at}: unsupported JSON literal`);
 }

@@ -10,3 +10,7 @@ On 2026-11-27 the maintainer, running the build on the User's (Aitor) handover, 
 - Validation runs in two stages of partial admission. The first decodes each section on its own and collects every schema error with its path, without stopping at the first. The second checks across sections: areas exist, providers have accounts, and a production-ready project has a repo with a production check ([ADR 0043](0043-a-project-is-production-ready-when-one-of-its-repos-has-a-production-check.md)).
 
 The proof is a raw configuration with three chosen errors across both stages, reported together. The composition a team runs is the composition its CI checks.
+
+## Status
+
+Accepted

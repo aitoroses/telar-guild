@@ -17,3 +17,7 @@ Which program or seat pays each need is configuration. The core's side of this i
 **Judgment is programmable** (decision 28). What is fixed is the closed answer, and that every answer is a fact. The question, its seats and the policy between seats are code. The threshold ladder is only std's default; majority, agreement and cost-aware ladders are plugins.
 
 Rules become types, checks and judgments instead of prose. A rule written in prose drifts; a judgment is versioned and its accuracy is measured.
+
+## Status
+
+Accepted

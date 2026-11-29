@@ -16,3 +16,7 @@ It was reached in rounds:
 - The prototype (telar-guild branch `prototype/desk-v3-fable`) is the visual reference, not code to merge. The clean-room panels work rebuilds it ([ADR 0001](0001-guild-is-rebuilt-from-its-spec-in-a-clean-room.md)).
 - Three fixes go into that rebuild: no uppercase monospace eyebrow labels; the phone's sticky action bar stays off the first option's text; and the toast covers no row.
 - The five open choices of the Loom round were accepted, the fifth changed by the toast fix.
+
+## Status
+
+Accepted

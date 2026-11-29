@@ -18,3 +18,7 @@ In operator, decisions were relayed by hand between sessions, and relays lost or
 
 - A conversation with no children may close ([ADR 0045](0045-a-conversation-may-close-with-no-children.md)).
 - The loop between talking and waiting-on-you is bounded ([ADR 0046](0046-a-conversations-exchanges-are-bounded.md)).
+
+## Status
+
+Accepted

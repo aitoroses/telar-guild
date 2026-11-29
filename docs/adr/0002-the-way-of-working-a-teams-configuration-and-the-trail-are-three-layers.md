@@ -14,3 +14,7 @@ operator, the predecessor, mixed the way of working with one person's settings, 
 
 - A personal setting never enters `telar-guild`. If a rule needs one, the configuration schema gains a field.
 - The configuration has its own CI, which validates it and runs guild's scenario pack against it ([ADR 0033](0033-every-scenario-starts-from-a-configuration.md)).
+
+## Status
+
+Accepted

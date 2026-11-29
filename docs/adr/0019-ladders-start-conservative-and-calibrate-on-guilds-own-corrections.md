@@ -10,3 +10,7 @@ On 2026-11-27 the User (Aitor) replaced it with decision 76: ladders start with 
 
 - Early on, more questions climb to stronger seats or to the User.
 - The proof level that replays real recordings records guild's own trails, starting with the pilot ([ADR 0032](0032-three-levels-of-proof.md)).
+
+## Status
+
+Accepted

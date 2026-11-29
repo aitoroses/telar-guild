@@ -11,3 +11,7 @@ Each project declares the protocols its work may use, and triage picks among the
 See [ADR 0007](0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md) for the repos inside a project.
 
 How composed kinds merge their lists is [ADR 0044](0044-composed-project-kinds-merge-their-lists-and-a-projects-own-list-replaces.md).
+
+## Status
+
+Accepted

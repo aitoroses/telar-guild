@@ -13,3 +13,13 @@ telar-guild holds guild's decisions, and telar holds the engine's. The spec ([te
 ## Consequences
 
 Before the first build slice, a cold reader with access to the repos alone must answer questions about the decisions correctly.
+
+## Where decisions and work live
+
+User, 2026-11-29 · repository cleanup order.
+
+An ADR in the repo it binds is the single source for each decision. Open work lives in an issue that names its roadmap item. Under `docs/`, ADRs, schemas, and test vectors carry decisions or contracts. Keep designs in their issue or PR and use git history for designs of closed tickets.
+
+## Status
+
+Accepted

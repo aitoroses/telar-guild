@@ -12,3 +12,7 @@ On 2026-11-27 the User (Aitor) set a rule for every generated text a person read
 ## Why
 
 In operator, what reached the User was often a bare id with no context, which the User could not act on from a phone. A shape with a field for each part of a decision cannot be sent without them.
+
+## Status
+
+Accepted

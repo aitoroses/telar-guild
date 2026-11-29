@@ -18,7 +18,7 @@ In operator, pruning fell from 0.22 to 0.09 deleted lines per added line, and te
 
 ## Size
 
-Decision 22's note left the size of a change (Q20) open until judgment and Jev were modeled. It was decided later: a change above 1,000 changed lines triggers a judgment on whether to split it ([ADR 0051](0051-a-change-above-1000-lines-is-judged-for-a-split.md)).
+Use the size judgment in [ADR 0063](0063-releases-use-github-and-pr-size-is-a-judgment.md).
 
 The merge and seen steps have their own ADRs: [0010](0010-a-merge-needs-green-ci-and-three-readings-on-the-same-head.md) and [0011](0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md).
 
@@ -33,3 +33,7 @@ On 2026-11-28 the maintainer, on the User's order to learn from the build, chose
 2026-11-28 · lessons from building Milestone A: [telar#19](https://github.com/aitoroses/telar/pull/19).
 
 On 2026-11-28 the maintainer chose that each finding of a reading carries a runnable reproduction, stored with the outcome. The next round reruns every stored reproduction first, and each reading then reads only what changed since the last round. At close, the proof's scenarios join the repo's regression set. On the last round of the first engine slice, three short readings of the change alone found two regressions ([telar#19](https://github.com/aitoroses/telar/pull/19)).
+
+## Status
+
+Accepted

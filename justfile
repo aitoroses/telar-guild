@@ -35,7 +35,10 @@ stories:
 watch:
     pnpm exec vitest --watch
 
-hygiene:
+adr-status:
+    bash scripts/check-adr-status.sh
+
+hygiene: adr-status
     typos
     taplo check
     actionlint

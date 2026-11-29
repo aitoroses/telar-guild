@@ -12,3 +12,7 @@ Scenarios are written in code and run as data (decision 81): TypeScript template
 
 - The scenario is the one test seam. A test asserts what a participant can observe: facts, debts, case states, query rows, panel pieces and configuration errors.
 - How stories are counted is [ADR 0042](0042-every-user-story-has-a-scenario-gated-by-milestone.md).
+
+## Status
+
+Accepted

@@ -10,5 +10,9 @@ The last correctness round on the configuration slice found three ways to defeat
 
 ## Consequences
 
-- Each design's invariants end with their threat model ([design template](../design/README.md#design-template)).
+- Each design's invariants end with their threat model ([ADR 0047](0047-no-builder-starts-without-a-reviewed-design.md)).
 - A guarantee that must hold against tampering, such as a reserved class or the merge gate, is held by the engine or a power, not by a type ([ADR 0054](0054-a-rule-that-matters-is-held-by-a-power.md)).
+
+## Status
+
+Accepted

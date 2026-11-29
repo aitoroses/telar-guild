@@ -19,6 +19,12 @@ guild is private, but written ready for the User's teams: agnostic, encoding the
 
 guild is done when a real project goes from order to production on guild and telar without operator, the User works only from guild, and its bb projection reads perfectly. Then operator is archived (decision 1).
 
+## Status
+
+Amended
+
 ## Superseded
+
+Successor: [ADR 0032](0032-three-levels-of-proof.md).
 
 Decision 73 planned to start before the scenario format was settled: the configuration schema and its validator; a tracer-bullet scenario (conversation → outcome → scripted build and readings → merge → seen → closed) written with a small TypeScript API that emits the scenario as data; and a first recording from the desk's data adapter. Decision 75 supersedes only the recording step: replay records guild's own trails instead ([ADR 0032](0032-three-levels-of-proof.md)). The scenario format was settled as `telar.scenario/1` ([ADR 0033](0033-every-scenario-starts-from-a-configuration.md)), and the build cut the tracer bullet into slices ([ADR 0049](0049-the-build-goes-in-vertical-slices-each-green-in-telars-runner.md)).

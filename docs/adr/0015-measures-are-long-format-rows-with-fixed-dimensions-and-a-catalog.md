@@ -12,3 +12,7 @@ On 2026-11-27 the User (Aitor) chose to store measures in long format, one row p
 With fixed dimensions, a question such as "which model's changes need the fewest review rounds?" is one query.
 
 An OpenTelemetry export is an optional plugin, left for later (decision 18).
+
+## Status
+
+Accepted

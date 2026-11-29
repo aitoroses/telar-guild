@@ -23,3 +23,7 @@ Every other caller addresses steps through `stepIdOf` or `stepById`.
 - Every builder-emitted step starts its `note` with `[id:<step-id>]`, followed by a space and any human note.
 - Hand-written notes without `[id:...]` carry no step id and are ignored by duplicate-id validation.
 - When the pinned telar binary accepts `step.id` and rejects duplicates, `validateScenarioStepIds` is deleted ([ADR 0041](0041-guild-calls-the-pinned-telar-binary-and-never-re-implements-a-check.md)).
+
+## Status
+
+Accepted

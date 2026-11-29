@@ -1,8 +1,10 @@
 # The team configuration has a private home
 
-User, 2026-11-29 · C7.
+User, 2026-11-29 · C7 and [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 2b, 4b, 4c, and 77a.
 
-The User authorized the creation of a private `telar-guild-config` repository for the pilot. It is the team's configuration home under [ADR 0035](0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md). The authorization covers creating the repository.
+The team's areas, projects, seating, accounts, and machines live only in its private `telar-guild-config` repository under [ADR 0035](0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md). Guild holds none of this team configuration.
+
+G1 #3 (A3.1) moves the team's configuration from `pilot/` to `telar-guild-config`.
 
 ## Status
 

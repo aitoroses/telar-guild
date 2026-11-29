@@ -222,22 +222,6 @@ function story32AnswerFacts(): ScenarioV1 {
       },
     )
     .answer(
-      {
-        case: "$j",
-        seat: "$cheap",
-        payload: { ...answer("ready", 0.6, 0.001), rationale: "Waiting on pr:42 first" },
-      },
-      {
-        expect: {
-          result: {
-            ok: false,
-            code: "INVALID_ANSWER_SHAPE",
-            fields: [{ path: "/rationale", code: "validator:telar.std/prose/1" }],
-          },
-        },
-      },
-    )
-    .answer(
       { case: "$j", seat: "$cheap", payload: answer("ready", 0.6, 0.001) },
       {
         expect: { trail: { scope: "step", contains: [record("$cheap", 0, "ready", 0.6, 0.001)] } },

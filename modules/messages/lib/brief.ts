@@ -13,11 +13,12 @@ export const PersonText: Schema.brand<typeof Schema.NonEmptyString, "PersonText"
   );
 export type PersonText = typeof PersonText.Type;
 
-export function personText(
-  max: number,
-  description: string,
-): Schema.brand<typeof Schema.NonEmptyString, "PersonText"> {
-  return PersonText.pipe(Schema.check(maxScalarLength(max)), Schema.annotate({ description }));
+export const EngineeringText: typeof Schema.NonEmptyString = Schema.NonEmptyString.pipe(
+  Schema.annotate({ telarAudience: "agent" }),
+);
+
+export function engineeringText(max: number, description: string): Schema.Codec<string> {
+  return EngineeringText.pipe(Schema.check(maxScalarLength(max)), Schema.annotate({ description }));
 }
 
 export const OptionId: Schema.brand<typeof Schema.NonEmptyString, "OptionId"> =

@@ -6,7 +6,6 @@ import {
   LeadAnswerSchema,
   OutcomeBuildResultSchema,
   OutcomeDesignSchema,
-  PersonText,
   RecordedDecisionSchema,
 } from "../../messages/index.ts";
 import * as B from "./builder.ts";
@@ -137,7 +136,7 @@ function buildFullOutcomeFieldTable(
     project: { owner: "caller", schema: NE },
     title: { owner: "caller", schema: NE },
     doneWhen: { owner: "caller", schema: NE },
-    subtraction: { owner: "caller", schema: PersonText },
+    subtraction: { owner: "caller", schema: NE },
     governingDecisions: {
       owner: "engine",
       schema: Schema.Array(RecordedDecisionSchema),
@@ -181,11 +180,11 @@ function buildFullOutcomeFieldTable(
     changedLines: optEngine(ChangedLines),
     round: optEngine(NE),
     seenAttempt: optEngine(NE),
-    endAtReleasedReason: optEngine(PersonText),
-    prune: optEngine(PersonText),
+    endAtReleasedReason: optEngine(NE),
+    prune: optEngine(NE),
     regressionMeasure: optEngine(NE),
-    regressionReason: optEngine(PersonText),
-    abandonedReason: optEngine(PersonText),
+    regressionReason: optEngine(NE),
+    abandonedReason: optEngine(NE),
   });
 }
 

@@ -301,9 +301,13 @@ describe("lowerEffectSchema", () => {
   it("lowers maxLength, string validator, annotations, and enforces message-payload audience", () => {
     expect(
       p.lowerEffectSchema(
-        m
-          .personText(120, "Reason")
-          .pipe(Schema.annotate({ examples: [Schema.decodeUnknownSync(m.PersonText)("Go")] })),
+        m.PersonText.pipe(
+          Schema.check(maxScalarLength(120)),
+          Schema.annotate({
+            description: "Reason",
+            examples: [Schema.decodeUnknownSync(m.PersonText)("Go")],
+          }),
+        ),
       ),
     ).toEqual({
       kind: "string",

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PersonText } from "../../messages/index.ts";
+import { EngineeringText, PersonText } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { checkId } from "./builder.ts";
 import { generateJudgment, type JudgmentOpenData, type JudgmentProtocol } from "./judgment.ts";
@@ -79,14 +79,18 @@ export function scoreAnswerSchema<I, R extends string>(
           Schema.check(Schema.isGreaterThanOrEqualTo(score.scale.min)),
           Schema.check(Schema.isLessThanOrEqualTo(score.scale.max)),
         );
-  return Schema.Struct({ score: value, cost: Usd, rationale: options?.rationale ?? PersonText });
+  return Schema.Struct({
+    score: value,
+    cost: Usd,
+    rationale: options?.rationale ?? EngineeringText,
+  });
 }
 
 export function scoreProtocol<I, R extends string>(
   score: Score<I, R>,
   options?: { readonly rationale?: Schema.Codec<string> },
 ): JudgmentProtocol {
-  const rationale = options?.rationale ?? PersonText;
+  const rationale = options?.rationale ?? EngineeringText;
   return generateJudgment({
     question: score.id,
     questionVersion: score.version,

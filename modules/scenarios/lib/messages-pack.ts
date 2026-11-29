@@ -116,14 +116,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .build();
 
   const oneLine = "write the evidence title on one line, with no line breaks or control characters";
-  const order = {
-    _tag: "Order",
-    project: "demo-app",
-    title: "Drop shim",
-    doneWhen: "Done",
-    subtraction: "Drop legacy pr:42 shim",
-  };
-  const s9Title = "Story 9: bare ids and scheme tokens in Brief or PersonText are refused";
+  const s9Title = "Story 9: bare ids and scheme tokens in a Brief are refused";
   const story9 = start("guild/story-9-bare-id-refused", s9Title, "story-9")
     .answer(
       brief({ context: "Blocked on c-000004 before launch." }),
@@ -137,7 +130,6 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       brief({ evidence: [caseRef("c-000004", "Build\nstatus")] }),
       bad("/brief/evidence/0/title", BRIEF, oneLine),
     )
-    .answer({ case: "$c1", seat: "$cos", payload: order }, bad("/subtraction", PROSE, fix("pr:42")))
     .answer(
       brief({
         context: "Waiting on the release blocker review before shipping.",
@@ -194,7 +186,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                   description: "What this outcome removes or simplifies",
                   kind: "string",
                   required: true,
-                  audience: "person",
+                  audience: "agent",
                 },
                 {
                   path: "/understood",

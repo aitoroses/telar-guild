@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { personText, type PersonText } from "./brief.ts";
+import { engineeringText } from "./brief.ts";
 import { LeadEscalationSchema, type LeadEscalation } from "./kinds.ts";
 import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
 
@@ -25,14 +25,14 @@ export const ChangedLines: typeof Schema.Int = Schema.Int.pipe(
 export type ChangedLines = typeof ChangedLines.Type;
 
 export interface Finding {
-  readonly title: PersonText;
-  readonly detail: PersonText;
+  readonly title: string;
+  readonly detail: string;
   readonly evidence: readonly StdTypedRef[];
 }
 
 export const FindingSchema: Schema.Decoder<Finding> = Schema.Struct({
-  title: personText(120, "Short title summarizing the finding"),
-  detail: personText(600, "What the finding observed and why it matters"),
+  title: engineeringText(200, "Short title summarizing the finding"),
+  detail: engineeringText(4000, "What the finding observed and why it matters"),
   evidence: Schema.Array(StdTypedRefSchema).pipe(
     ann("Typed references supporting the finding", "person"),
   ),
@@ -43,7 +43,7 @@ export type TestFindingKind = "duplicate" | "forbidden-state";
 export interface TestFinding {
   readonly test: StdTypedRef;
   readonly kind: TestFindingKind;
-  readonly reason: PersonText;
+  readonly reason: string;
 }
 
 export const TestFindingSchema: Schema.Decoder<TestFinding> = Schema.Struct({
@@ -51,7 +51,7 @@ export const TestFindingSchema: Schema.Decoder<TestFinding> = Schema.Struct({
   kind: Schema.Literals(["duplicate", "forbidden-state"]).pipe(
     ann("Why the test is flagged as unjustified", "agent"),
   ),
-  reason: personText(300, "Why the test duplicates another or tests an impossible state"),
+  reason: engineeringText(2000, "Why the test duplicates another or tests an impossible state"),
 }).pipe(Schema.annotate({ description: "One unjustified test flagged by the reviewer" }));
 
 export interface ProofWritten {
@@ -121,12 +121,12 @@ export const BreakReadingSchema: Schema.Decoder<BreakReading> = Schema.Union([
 ]).pipe(Schema.annotate({ description: "Reviewer break reading verdict" }));
 
 export interface DesignPlanItem {
-  readonly title: PersonText;
+  readonly title: string;
   readonly estLines: ChangedLines;
 }
 
 export const DesignPlanItemSchema: Schema.Decoder<DesignPlanItem> = Schema.Struct({
-  title: personText(120, "Short title for one planned PR or slice"),
+  title: engineeringText(200, "Short title for one planned PR or slice"),
   estLines: ChangedLines,
 }).pipe(Schema.annotate({ description: "One planned slice in an outcome design" }));
 
@@ -136,15 +136,15 @@ export const DesignPlanSchema: Schema.Decoder<readonly [DesignPlanItem, ...Desig
   );
 
 export interface OutcomeDesign {
-  readonly summary: PersonText;
-  readonly removes: PersonText;
+  readonly summary: string;
+  readonly removes: string;
   readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
   readonly estimatedLines: ChangedLines;
 }
 
 export const OutcomeDesignSchema: Schema.Decoder<OutcomeDesign> = Schema.Struct({
-  summary: personText(600, "What the change builds and how it fits the codebase"),
-  removes: personText(300, "What this design removes or simplifies"),
+  summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
+  removes: engineeringText(2000, "What this design removes or simplifies"),
   plan: DesignPlanSchema,
   estimatedLines: ChangedLines,
 }).pipe(Schema.annotate({ description: "Builder design for an outcome" }));
@@ -166,48 +166,51 @@ export const OutcomeBuildResultSchema: Schema.Decoder<OutcomeBuildResult> = Sche
 export type LeadAnswer =
   | { readonly _tag: "Accept" }
   | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] }
-  | { readonly _tag: "LoopEscalation"; readonly question: PersonText }
+  | { readonly _tag: "LoopEscalation"; readonly question: string }
   | { readonly _tag: "Go" }
   | { readonly _tag: "Merge" }
-  | { readonly _tag: "EndAtReleased"; readonly reason: PersonText }
-  | { readonly _tag: "Close"; readonly prune: PersonText }
+  | { readonly _tag: "EndAtReleased"; readonly reason: string }
+  | { readonly _tag: "Close"; readonly prune: string }
   | {
       readonly _tag: "CloseDespiteRegression";
       readonly measure: string;
-      readonly reason: PersonText;
+      readonly reason: string;
     }
   | { readonly _tag: "RetrySeen" }
-  | { readonly _tag: "SplitPart"; readonly title: PersonText; readonly doneWhen: PersonText }
+  | { readonly _tag: "SplitPart"; readonly title: string; readonly doneWhen: string }
   | { readonly _tag: "SplitDone" }
-  | { readonly _tag: "AbandonParts"; readonly reason: PersonText }
+  | { readonly _tag: "AbandonParts"; readonly reason: string }
   | LeadEscalation;
 
 export const LeadAnswerSchema: Schema.Decoder<LeadAnswer> = Schema.Union([
   tag("Accept", {}),
   tag("Reopen", { findings: reopenFindings }),
   tag("LoopEscalation", {
-    question: personText(300, "Question for the conversation after hitting the reopen limit"),
+    question: engineeringText(2000, "Question for the conversation after hitting the reopen limit"),
   }),
   tag("Go", {}),
   tag("Merge", {}),
   tag("EndAtReleased", {
-    reason: personText(300, "Why this outcome ends at released without a seen proof"),
+    reason: engineeringText(2000, "Why this outcome ends at released without a seen proof"),
   }),
   tag("Close", {
-    prune: personText(300, "What was pruned or simplified while closing this outcome"),
+    prune: engineeringText(2000, "What was pruned or simplified while closing this outcome"),
   }),
   tag("CloseDespiteRegression", {
     measure: agentText("Name of the regressed measure"),
-    reason: personText(300, "Why closing despite this regression is accepted"),
+    reason: engineeringText(2000, "Why closing despite this regression is accepted"),
   }),
   tag("RetrySeen", {}),
   tag("SplitPart", {
-    title: personText(120, "Short title for one split child outcome"),
-    doneWhen: personText(300, "Done criteria for this split child outcome"),
+    title: engineeringText(200, "Short title for one split child outcome"),
+    doneWhen: engineeringText(2000, "Done criteria for this split child outcome"),
   }),
   tag("SplitDone", {}),
   tag("AbandonParts", {
-    reason: personText(300, "Why the split parent is abandoned after parts ended without closing"),
+    reason: engineeringText(
+      2000,
+      "Why the split parent is abandoned after parts ended without closing",
+    ),
   }),
   LeadEscalationSchema,
 ]).pipe(Schema.annotate({ description: "Lead decision on an outcome" }));

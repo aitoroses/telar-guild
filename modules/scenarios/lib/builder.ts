@@ -14,26 +14,13 @@ import {
 import { NonNegativeInt, StoryId, stepId } from "./types.ts";
 import type * as T from "./types.ts";
 
-const STEP_NOTE_RE = /^\[([a-z0-9][a-z0-9/_.-]*)\](?: ([\s\S]*))?$/;
+const STEP_NOTE_RE = /^\[id:([a-z0-9][a-z0-9/_.-]*)\](?: ([\s\S]*))?$/;
 const SCOPE_PREFIX_RE = /^[a-z0-9][a-z0-9_-]*$/;
 
 export function stepIdOf(step: Pick<T.ScenarioStepV1, "note">): T.StepId | undefined {
   if (typeof step.note !== "string") return undefined;
   const match = STEP_NOTE_RE.exec(step.note);
   return match?.[1] !== undefined ? stepId(match[1]) : undefined;
-}
-
-export function stepNoteOf(step: Pick<T.ScenarioStepV1, "note">): string | undefined {
-  if (typeof step.note !== "string") return undefined;
-  const match = STEP_NOTE_RE.exec(step.note);
-  return match ? match[2] : step.note;
-}
-
-export function stepIndexById(sc: Pick<T.ScenarioV1, "steps">, id: string): number {
-  const target = stepId(id);
-  const idx = sc.steps.findIndex((s) => stepIdOf(s) === target);
-  if (idx < 0) throw new Error(`Scenario has no step with id "${target}"`);
-  return idx;
 }
 
 export function stepById<S extends Pick<T.ScenarioStepV1, "note">>(
@@ -44,16 +31,6 @@ export function stepById<S extends Pick<T.ScenarioStepV1, "note">>(
   const found = sc.steps.find((s) => stepIdOf(s) === target);
   if (found === undefined) throw new Error(`Scenario has no step with id "${target}"`);
   return found;
-}
-
-export function sliceThroughStep(
-  sc: T.ScenarioV1,
-  id: string,
-): readonly [T.ScenarioStepV1, ...T.ScenarioStepV1[]] {
-  const idx = stepIndexById(sc, id);
-  const [first, ...rest] = sc.steps.slice(0, idx + 1);
-  if (first === undefined) throw new Error(`Scenario has no step with id "${id}"`);
-  return [first, ...rest];
 }
 
 const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
@@ -356,7 +333,7 @@ function defaultStepIdBase(input: Rec): string {
 }
 
 const formatStepNote = (id: T.StepId, note?: string): string =>
-  note !== undefined && note.length > 0 ? `[${id}] ${note}` : `[${id}]`;
+  note !== undefined && note.length > 0 ? `[id:${id}] ${note}` : `[id:${id}]`;
 
 const parseMeta = (
   meta: T.StepMeta | undefined,
@@ -386,14 +363,21 @@ function allocateStepId(
   return { id: candidate, next };
 }
 
+const ALIAS_KEYS = new Set([
+  "case",
+  "seat",
+  "parent",
+  "child",
+  "case_id",
+  "seat_id",
+  "parent_case_id",
+  "child_case_id",
+]);
+
+const rwRef = (v: unknown, map: ReadonlyMap<string, string>): unknown =>
+  typeof v === "string" && v.startsWith("$") ? `$${map.get(v.slice(1)) ?? v.slice(1)}` : v;
+
 function rewriteEmbedded(val: unknown, map: ReadonlyMap<string, string>): unknown {
-  if (typeof val === "string") {
-    if (val.startsWith("$")) {
-      const mapped = map.get(val.slice(1));
-      if (mapped !== undefined) return `$${mapped}`;
-    }
-    return val;
-  }
   if (Array.isArray(val)) return val.map((el) => rewriteEmbedded(el, map));
   if (!isRec(val)) return val;
   const out: Record<string, unknown> = {};
@@ -401,8 +385,12 @@ function rewriteEmbedded(val: unknown, map: ReadonlyMap<string, string>): unknow
     if (k === "$absent" || k === "$contains") {
       out[k] = v;
     } else {
-      const nk = k.startsWith("$") ? `$${map.get(k.slice(1)) ?? k.slice(1)}` : k;
-      out[nk] = rewriteEmbedded(v, map);
+      const nk = k.startsWith("$") ? String(rwRef(k, map)) : k;
+      out[nk] = ALIAS_KEYS.has(k)
+        ? rwRef(v, map)
+        : (k === "visibleCases" || k === "hiddenCases") && Array.isArray(v)
+          ? v.map((el) => rwRef(el, map))
+          : rewriteEmbedded(v, map);
     }
   }
   return out;
@@ -413,25 +401,30 @@ function rewriteScopedStep(
   prefix: string,
   aliasMap: ReadonlyMap<string, string>,
 ): { readonly step: T.ScenarioStepV1; readonly id: T.StepId } {
-  const rawId = stepIdOf(step);
-  if (rawId === undefined) throw new Error("Scoped step is missing a step id");
-  const prefixedId = stepId(`${prefix}/${rawId}`);
-  const humanNote = stepNoteOf(step);
-  const rawInput = rewriteEmbedded(step.input, aliasMap);
-  const input: Rec = isRec(rawInput)
-    ? {
-        ...rawInput,
-        ...(typeof rawInput["as"] === "string"
-          ? { as: aliasMap.get(rawInput["as"]) ?? rawInput["as"] }
-          : {}),
-      }
-    : step.input;
+  const match = typeof step.note === "string" ? STEP_NOTE_RE.exec(step.note) : null;
+  if (match?.[1] === undefined) throw new Error("Scoped step is missing a step id");
+  const prefixedId = stepId(`${prefix}/${match[1]}`);
+  const input: Rec = Object.fromEntries(
+    Object.entries(step.input).map(([k, v]) => [
+      k,
+      k === "as" && typeof v === "string"
+        ? (aliasMap.get(v) ?? v)
+        : ALIAS_KEYS.has(k)
+          ? rwRef(v, aliasMap)
+          : v,
+    ]),
+  );
   const bind: Readonly<Record<string, Rec>> | undefined = step.bind
     ? Object.fromEntries(
-        Object.entries(step.bind).map(([k, v]) => {
-          const rewritten = rewriteEmbedded(v, aliasMap);
-          return [aliasMap.get(k) ?? k, isRec(rewritten) ? rewritten : v];
-        }),
+        Object.entries(step.bind).map(([k, v]) => [
+          aliasMap.get(k) ?? k,
+          Object.fromEntries(
+            Object.entries(v).map(([dk, dv]) => [
+              dk,
+              ALIAS_KEYS.has(dk) ? rwRef(dv, aliasMap) : dv,
+            ]),
+          ),
+        ]),
       )
     : undefined;
   const rewrittenExpect = step.expect ? rewriteEmbedded(step.expect, aliasMap) : undefined;
@@ -439,7 +432,7 @@ function rewriteScopedStep(
   return {
     id: prefixedId,
     step: {
-      note: formatStepNote(prefixedId, humanNote),
+      note: formatStepNote(prefixedId, match[2]),
       input,
       ...(bind !== undefined ? { bind } : {}),
       ...(expect !== undefined ? { expect } : {}),

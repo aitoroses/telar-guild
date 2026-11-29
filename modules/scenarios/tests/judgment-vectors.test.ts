@@ -117,7 +117,8 @@ const vectorSpec = (judgment: B.JudgmentProtocol, root: string) =>
     {
       name: B.specName("std-judgment-vectors"),
       governedBy: B.className("ops"),
-      schemas: {},
+      schemas: B.COMPARE_SCHEMAS,
+      checks: B.COMPARE_CHECKS,
       classes: { ops: B.classDecl({ authorizedRoles: [B.roleName("judge")] }) },
       roles: {
         judge: B.viewPolicy("all"),

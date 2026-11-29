@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { PersonText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
-import { COMPARE_CHECKS, COMPARE_NUMBER_CHECK, COMPARE_SCHEMAS } from "./compare.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { judgmentOverride } from "./override.ts";
 import { ladder, policyEvaluation, policySeats, rungLabel, type Policy } from "./policy.ts";
@@ -312,14 +311,6 @@ function mergeNew<V>(what: string, base: Rec<V>, extra: Rec<V>): Rec<V> {
   return { ...base, ...extra };
 }
 
-function usesCompareNumber(judgment: JudgmentProtocol): boolean {
-  return Object.values(judgment.protocols).some((p) =>
-    p.steps.some((s) =>
-      s.needs.some((n) => n.kind === "check" && n.check === COMPARE_NUMBER_CHECK),
-    ),
-  );
-}
-
 function installJudgment(spec: B.SpecInput, judgment: JudgmentProtocol): B.SpecInput {
   const roles: Record<string, T.RoleDecl> = { ...spec.roles };
   for (const [role, { seatLabels }] of Object.entries(judgment.roles)) {
@@ -332,32 +323,12 @@ function installJudgment(spec: B.SpecInput, judgment: JudgmentProtocol): B.SpecI
     }
     roles[role] = { ...decl, seatLabels: merged };
   }
-  const needCompare = usesCompareNumber(judgment);
-  const baseChecks = spec.checks ?? {};
-  const compareCheck = COMPARE_CHECKS[COMPARE_NUMBER_CHECK];
-  const compareSchema = COMPARE_SCHEMAS["compare-number-args"];
-  const checks = mergeNew(
-    "check",
-    needCompare && !Object.hasOwn(baseChecks, COMPARE_NUMBER_CHECK) && compareCheck !== undefined
-      ? { ...baseChecks, [COMPARE_NUMBER_CHECK]: compareCheck }
-      : baseChecks,
-    judgment.checks,
-  );
-  const schemas = mergeNew(
-    "schema",
-    needCompare &&
-      !Object.hasOwn(spec.schemas, "compare-number-args") &&
-      compareSchema !== undefined
-      ? { ...spec.schemas, "compare-number-args": compareSchema }
-      : spec.schemas,
-    judgment.schemas,
-  );
   return {
     ...spec,
     roles,
-    checks,
+    checks: mergeNew("check", spec.checks ?? {}, judgment.checks),
     protocols: mergeNew("protocol", spec.protocols, judgment.protocols),
-    schemas,
+    schemas: mergeNew("schema", spec.schemas, judgment.schemas),
   };
 }
 

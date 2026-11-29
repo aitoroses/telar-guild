@@ -214,6 +214,10 @@ _Avoid_: cleanup.
 A file a program derives from a source in the repo, such as a scenario's JSON from its builder. It is not committed beside its source unless a decision says why, and a size plan counts it apart. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0051](docs/adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)).
 _Avoid_: build output, fixture.
 
+**Step id**:
+A stable identifier for one step of a scenario, used by probes to address steps without positional indices. Carried as a `[id:<step-id>]` prefix in `step.note` until `telar.scenario/1` accepts a first-class `id` field. Proposed: the maintainer's, 2026-11-29, not yet decided by the User ([ADR 0056](docs/adr/0056-a-scenario-step-id-lives-in-the-note-until-telar-accepts-a-step-id-field.md)).
+_Avoid_: step index, step name.
+
 ## Data
 
 **Fact**:

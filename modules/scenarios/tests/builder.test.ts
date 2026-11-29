@@ -6,12 +6,9 @@ import {
   nonNegativeInt,
   scenario,
   scenarioId,
-  sliceThroughStep,
   stepById,
   stepId,
   stepIdOf,
-  stepIndexById,
-  stepNoteOf,
   storyId,
   storyScenario,
   validateScenarioAgainstPublishedSchema,
@@ -106,7 +103,7 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
         lead: { kind: "seat", role: "lead", case: "$c1" },
       },
     ]);
-    expect(stepNoteOf(orderStep)).toBe("opens child outcome");
+    expect(orderStep.note).toBe("[id:open-child-outcome] opens child outcome");
     expect(built.steps.every((s) => stepIdOf(s) !== undefined)).toBe(true);
   });
 
@@ -129,10 +126,19 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       .clock({ advanceMs: nonNegativeInt(5) }, undefined, { id: "tick", note: "advance clock" })
       .cancel({ case: "$c1", reason: "done" })
       .build();
-    expect(stepIndexById(built, "tick")).toBe(2);
-    expect(stepNoteOf(stepById(built, "tick"))).toBe("advance clock");
-    expect(sliceThroughStep(built, "tick")).toHaveLength(3);
+    expect(stepById(built, "tick").note).toBe("[id:tick] advance clock");
+    expect(stepIdOf(stepById(built, "tick"))).toBe("tick");
     expect(() => stepById(built, "missing-step")).toThrow(/missing-step/);
+
+    expect(stepIdOf({ note: "[x] hand-written" })).toBeUndefined();
+    const proseBrackets: ScenarioV1 = {
+      ...built,
+      steps: [
+        { ...stepById(built, "start-c1"), note: "[x] first hand-written note" },
+        { ...stepById(built, "bind-s1"), note: "[x] second hand-written note" },
+      ],
+    };
+    expect(() => validateScenarioAgainstPublishedSchema(proseBrackets)).not.toThrow();
 
     const withInserted = scenario({
       id: scenarioId("t3/step-ids-inserted"),
@@ -148,17 +154,44 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
 
     const dupRaw: ScenarioV1 = {
       ...built,
-      steps: [stepById(built, "start-c1"), { ...stepById(built, "bind-s1"), note: "[start-c1]" }],
+      steps: [
+        stepById(built, "start-c1"),
+        { ...stepById(built, "bind-s1"), note: "[id:start-c1]" },
+      ],
     };
     expect(() => validateScenarioAgainstPublishedSchema(dupRaw)).toThrow(
       /duplicate step id "start-c1"/,
     );
 
     const scoped = base
-      .withScope("sub", { cases: { $c: "$c1" }, seats: { $u: "$s1" } }, (s) =>
+      .withScope("sub", { cases: { $c: "$c1" }, seats: { $lead: "$s1" } }, (s) =>
         s
           .bindSeat("$local", { binding: "case", role: "chief-of-staff", case: "$c" })
-          .answer({ case: "$c", seat: "$local", payload: { _tag: "Note", understood: "ok" } }),
+          .answer(
+            {
+              case: "$c",
+              seat: "$local",
+              payload: { _tag: "Note", understood: "$lead", brief: { headline: "$lead" } },
+            },
+            {
+              note: "tell $lead",
+              expect: {
+                states: { $c: "talking" },
+                trail: { contains: [{ kind: "answer-recorded", case: "$c", seat: "$lead" }] },
+              },
+            },
+          )
+          .message(
+            {
+              case: "$c",
+              seat: "$lead",
+              toRole: "user",
+              messageKind: "ask",
+              payload: { headline: "$lead", ask: "Ping $lead" },
+            },
+            undefined,
+            { note: "$lead" },
+          ),
       )
       .build();
     expect(stepById(scoped, "sub/bind-local").input).toMatchObject({
@@ -166,10 +199,25 @@ describe("ScenarioId, StoryId, NonNegativeInt, and ScenarioBuilder", () => {
       case: "$c1",
       as: "sub_local",
     });
-    expect(stepById(scoped, "sub/answer-c-note").input).toMatchObject({
+    const scopedAns = stepById(scoped, "sub/answer-c-note");
+    expect(scopedAns.note).toBe("[id:sub/answer-c-note] tell $lead");
+    expect(scopedAns.input).toMatchObject({
       kind: "answer",
       case: "$c1",
       seat: "$sub_local",
+      payload: { _tag: "Note", understood: "$lead", brief: { headline: "$lead" } },
+    });
+    expect(scopedAns.expect).toEqual({
+      states: { $c1: "talking" },
+      trail: { contains: [{ kind: "answer-recorded", case: "$c1", seat: "$s1" }] },
+    });
+    const scopedMsg = stepById(scoped, "sub/message-c-ask");
+    expect(scopedMsg.note).toBe("[id:sub/message-c-ask] $lead");
+    expect(scopedMsg.input).toMatchObject({
+      kind: "message",
+      case: "$c1",
+      seat: "$s1",
+      payload: { headline: "$lead", ask: "Ping $lead" },
     });
   });
 

@@ -124,7 +124,6 @@ export const judgeAnswer = (
 export type OutcomeSeats = {
   readonly $lead: "lead";
   readonly $builder: "builder";
-  readonly $arch: "architect";
 };
 export type BuildingCases = { readonly $o1: string; readonly $proof: "proof" };
 export type ReadingCases = BuildingCases & {
@@ -237,8 +236,7 @@ export function driveToBuilding(
       { states: { $o1: "designing" } },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: o.project })
-    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$arch", { binding: "all", role: "architect" });
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
   const designIn = { case: "$o1", seat: "$builder", payload: { ...design } } as const;
   const drOpt = {
@@ -248,9 +246,13 @@ export function driveToBuilding(
   const readyDr = (
     x: StoryScenarioBuilder<{ readonly $o1: string; readonly $dr: "reading" }, OutcomeSeats>,
   ) =>
-    x.answer(
-      { case: "$dr", seat: "$arch", payload: { _tag: "Ready", findings: [] } },
-      { expect: { states: { $dr: "ready", $o1: "shaped" } } },
+    x.withScope("dr", { cases: { $o1: "$o1", $dr: "$dr" }, seats: {} }, (sub) =>
+      sub
+        .bindSeat("$arch_dr", { binding: "case", role: "architect", case: "$dr" })
+        .answer(
+          { case: "$dr", seat: "$arch_dr", payload: { _tag: "Ready", findings: [] } },
+          { expect: { states: { $dr: "ready", $o1: "shaped" } } },
+        ),
     );
   const shaped: StoryScenarioBuilder<{ readonly $o1: string }, OutcomeSeats> = (() => {
     if (design.estimatedLines > 1000) {
@@ -313,10 +315,11 @@ export function driveToMerging(
   o: DriveOutcomeOptions,
 ): StoryScenarioBuilder<ReadingCases, OutcomeSeats> {
   return driveToReading(o)
+    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
     .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
-      { case: "$r_arch", seat: "$arch", payload: READY_SHAPE },
+      { case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE },
       { expect: { states: { $r_arch: "ready" } } },
     )
     .answer(
@@ -333,10 +336,9 @@ export function driveToMerging(
     );
 }
 
-type ArchSeats = { readonly $arch: "architect" } & Record<string, string>;
 type ScopedOutcomeBuilder = StoryScenarioBuilder<
   { readonly $c: string },
-  { readonly $lead: string; readonly $builder: string; readonly $arch: "architect" }
+  { readonly $lead: string; readonly $builder: string }
 >;
 const checkEv = (check: string, args: Rec, ok = true) => ({
   kind: "check" as const,
@@ -367,9 +369,10 @@ function runReadingRoundSteps(
         ...(o.expectReading ? { expect: { states: { $c: "reading" } } } : {}),
       },
     )
+    .bindSeat("$ar", { binding: "case", role: "architect", case: "$ra" })
     .bindSeat("$vr", { binding: "case", role: "verifier", case: "$rv" })
     .bindSeat("$rrs", { binding: "case", role: "reviewer", case: "$rr" })
-    .answer({ case: "$ra", seat: "$arch", payload: READY_SHAPE })
+    .answer({ case: "$ra", seat: "$ar", payload: READY_SHAPE })
     .answer({ case: "$rv", seat: "$vr", payload: READY_PROOF })
     .answer({ case: "$rr", seat: "$rrs", payload: o.reviewerPayload ?? READY_BREAK });
   if (o.afterReading === "accept") {
@@ -384,7 +387,10 @@ function runReadingRoundSteps(
   return done;
 }
 
-export function driveReadingRound<C extends Record<string, string>, S extends ArchSeats>(
+export function driveReadingRound<
+  C extends Record<string, string>,
+  S extends Record<string, string>,
+>(
   b: StoryScenarioBuilder<C, S>,
   o: {
     readonly case: keyof C & string;
@@ -400,12 +406,12 @@ export function driveReadingRound<C extends Record<string, string>, S extends Ar
 ): StoryScenarioBuilder<C, S> {
   return b.withScope(
     o.prefix,
-    { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder, $arch: "$arch" } },
+    { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder } },
     (sub) => runReadingRoundSteps(sub, o),
   );
 }
 
-export function driveOutcome<C extends Record<string, string>, S extends ArchSeats>(
+export function driveOutcome<C extends Record<string, string>, S extends Record<string, string>>(
   b: StoryScenarioBuilder<C, S>,
   o: {
     readonly case: keyof C & string;
@@ -429,13 +435,11 @@ export function driveOutcome<C extends Record<string, string>, S extends ArchSea
     o.builder !== undefined
       ? b.withScope(
           o.prefix,
-          { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder, $arch: "$arch" } },
+          { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder } },
           fn,
         )
-      : b.withScope(
-          o.prefix,
-          { cases: { $c: o.case }, seats: { $lead: o.lead, $arch: "$arch" } },
-          (sub) => fn(sub.bindSeat("$builder", { binding: "case", role: "builder", case: "$c" })),
+      : b.withScope(o.prefix, { cases: { $c: o.case }, seats: { $lead: o.lead } }, (sub) =>
+          fn(sub.bindSeat("$builder", { binding: "case", role: "builder", case: "$c" })),
         );
   const toBuilt = (withBuilder: ScopedOutcomeBuilder) => {
     const shaped =

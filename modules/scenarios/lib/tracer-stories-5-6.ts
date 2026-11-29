@@ -53,7 +53,6 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       },
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$arch", { binding: "all", role: "architect" })
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .answer(
       {

@@ -49,7 +49,6 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     })
     .bindSeat("$user", { binding: "all", role: "user" })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$arch", { binding: "all", role: "architect" })
     .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
@@ -166,7 +165,6 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     })
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$arch", { binding: "all", role: "architect" })
     .answer({ case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } });
 
   const story4 = driveShapedToClosing(story4Pre, "alpha", "head-s4")

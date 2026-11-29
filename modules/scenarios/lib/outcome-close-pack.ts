@@ -17,7 +17,7 @@ import {
   type OutcomeSeats,
   type ReadingCases,
 } from "./outcome-template.ts";
-import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 import type { StoryScenarioBuilder } from "./types.ts";
 
 const AGENT_CHECK = {
@@ -41,9 +41,10 @@ function driveTwoReopens(
   head3: string,
 ) {
   const afterR1 = b
+    .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
     .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_arch", seat: "$arch", payload: READY_SHAPE })
+    .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
     .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF })
     .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
     .answer(
@@ -72,9 +73,10 @@ function driveTwoReopens(
         expect: { states: { $o1: "reading" } },
       },
     )
+    .bindSeat("$arch3", { binding: "case", role: "architect", case: "$r3_arch" })
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
-    .answer({ case: "$r3_arch", seat: "$arch", payload: READY_SHAPE })
+    .answer({ case: "$r3_arch", seat: "$arch3", payload: READY_SHAPE })
     .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF });
 }
 
@@ -167,26 +169,101 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   });
   const story14 = driveToReading({
     id: "guild/story-14-blind-readings",
-    title: "Story 14: each case-bound reader sees only its own reading and parent outcome",
+    title: "Story 14: blind readings admit only case-bound readers and refuse all/scope seats",
     stories: ["story-14"],
     config: cfg,
     project: "beta",
     designReview: false,
   })
+    .bindSeat("$arch_all", { binding: "all", role: "architect" }, { seatDebts: { $arch_all: [] } })
+    .bindSeat(
+      "$ver_scope",
+      { binding: "scope", role: "verifier", scope: "beta" },
+      {
+        seatDebts: { $ver_scope: [] },
+        views: {
+          $ver_scope: {
+            visibleCases: [],
+            hiddenCases: ["$o1", "$r_arch", "$r_ver", "$r_rev", "$proof"],
+          },
+        },
+      },
+    )
     .bindSeat(
       "$arch_r",
       { binding: "case", role: "architect", case: "$r_arch" },
-      { views: { $arch_r: blindView("$r_arch") } },
+      {
+        views: { $arch_r: blindView("$r_arch") },
+        seatDebts: {
+          $arch_all: [],
+          $arch_r: [{ case: "$r_arch", shape: "shape-reading" }],
+        },
+      },
     )
     .bindSeat(
       "$ver_r",
       { binding: "case", role: "verifier", case: "$r_ver" },
-      { views: { $ver_r: blindView("$r_ver") } },
+      {
+        views: { $ver_r: blindView("$r_ver") },
+        seatDebts: {
+          $ver_scope: [],
+          $ver_r: [{ case: "$r_ver", shape: "proof-reading" }],
+        },
+      },
     )
     .bindSeat(
       "$rev_r",
       { binding: "case", role: "reviewer", case: "$r_rev" },
-      { views: { $rev_r: blindView("$r_rev") } },
+      {
+        views: { $rev_r: blindView("$r_rev") },
+        seatDebts: {
+          $rev_r: [{ case: "$r_rev", shape: "break-reading" }],
+        },
+      },
+    )
+    .answer(
+      { case: "$r_arch", seat: "$arch_all", payload: READY_SHAPE },
+      {
+        expect: {
+          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          states: { $r_arch: "reading-architect" },
+        },
+      },
+    )
+    .answer(
+      { case: "$r_ver", seat: "$ver_scope", payload: READY_PROOF },
+      {
+        expect: {
+          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          states: { $r_ver: "reading-verifier" },
+        },
+      },
+    )
+    .message(
+      {
+        case: "$r_arch",
+        seat: "$arch_all",
+        toRole: "lead",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      {
+        result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+        trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+      },
+    )
+    .message(
+      {
+        case: "$r_ver",
+        seat: "$ver_scope",
+        toRole: "lead",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      {
+        result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+        trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+      },
     )
     .answer(
       { case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE },

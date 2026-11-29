@@ -371,4 +371,271 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("refuses telar draft with DEBT_NOT_OPEN for All/Scope seats on blind cases while case-bound seats draft and answer (Story 14)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-story14-blind-draft-"));
+    try {
+      const design = {
+        summary: "Small change",
+        removes: "Old handler",
+        plan: [{ title: "Replace handler", estLines: 120 }],
+        estimatedLines: 120,
+      };
+      const setupScenario = storyScenario({
+        id: scenarioId("guild/story-14-blind-draft-setup"),
+        title: "Open blind reading and proof cases with All, Scope, and Case seats",
+        stories: [storyId("story-14")],
+        origin: { kind: "compiled-from-config", config: testConfig() },
+      })
+        .world({ clockStart: "2026-01-01T00:00:00Z" })
+        .open("$o1", {
+          protocol: "outcome",
+          scope: "demo-app",
+          data: {
+            project: "demo-app",
+            title: "Blind proof CLI check",
+            doneWhen: "Checks green",
+            subtraction: "Remove old handler",
+          },
+        })
+        .open("$o2", {
+          protocol: "outcome",
+          scope: "demo-app",
+          data: {
+            project: "demo-app",
+            title: "Blind reading CLI check",
+            doneWhen: "Checks green",
+            subtraction: "Remove old route",
+          },
+        })
+        .bindSeat("$lead", { binding: "scope", role: "lead", scope: "demo-app" })
+        .bindSeat("$b1", { binding: "case", role: "builder", case: "$o1" })
+        .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
+        .bindSeat("$arch_all", { binding: "all", role: "architect" })
+        .bindSeat("$ver_scope", { binding: "scope", role: "verifier", scope: "demo-app" })
+        .answer(
+          { case: "$o1", seat: "$b1", payload: design },
+          {
+            bind: {
+              $dr1: {
+                kind: "case",
+                protocol: "reading",
+                parent: "$o1",
+                forRole: "architect",
+                index: -1,
+              },
+            },
+          },
+        )
+        .bindSeat("$arch_dr1", { binding: "case", role: "architect", case: "$dr1" })
+        .answer({ case: "$dr1", seat: "$arch_dr1", payload: { _tag: "Ready", findings: [] } })
+        .answer(
+          { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+          {
+            bind: { $proof: { kind: "case", protocol: "proof", parent: "$o1", index: -1 } },
+            expect: { states: { $o1: "building", $proof: "writing" } },
+          },
+        )
+        .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
+        .answer(
+          { case: "$o2", seat: "$b2", payload: design },
+          {
+            bind: {
+              $dr2: {
+                kind: "case",
+                protocol: "reading",
+                parent: "$o2",
+                forRole: "architect",
+                index: -1,
+              },
+            },
+            expect: { states: { $o2: "design-review" } },
+          },
+        )
+        .bindSeat("$arch_dr2", { binding: "case", role: "architect", case: "$dr2" })
+        .build();
+
+      const scenarioPath = path.join(dir, "setup.scenario.json");
+      const trailPath = path.join(dir, "trail.sqlite");
+      const { runArgs, pluginArgs } = telarRunArgs(setupScenario, dir);
+      writeFileSync(scenarioPath, JSON.stringify(setupScenario));
+      const run = invokeTelar(
+        bin,
+        ["scenario", "run", "--trail", trailPath, ...runArgs, scenarioPath],
+        { cwd: REPO_ROOT },
+      );
+      expect(run.exitCode, run.stderr).toBe(0);
+
+      const ids = withTrail(trailPath, (trail) => {
+        let readingCaseId = "";
+        let proofCaseId = "";
+        let archAllSeatId = "";
+        let archCaseSeatId = "";
+        let verScopeSeatId = "";
+        let verCaseSeatId = "";
+        for (const row of CaseAndSeat.run(trail)) {
+          const parsed: unknown = JSON.parse(row.payload);
+          if (typeof parsed !== "object" || parsed === null) continue;
+          if (row.kind === "case-opened") {
+            const proto: unknown = Reflect.get(parsed, "protocol");
+            const id: unknown = Reflect.get(parsed, "case_id");
+            if (typeof id !== "string") continue;
+            if (proto === "reading") readingCaseId = id;
+            if (proto === "proof") proofCaseId = id;
+          } else if (row.kind === "seat-bound") {
+            const role: unknown = Reflect.get(parsed, "role");
+            const id: unknown = Reflect.get(parsed, "seat_id");
+            const binding: unknown = Reflect.get(parsed, "binding");
+            if (typeof id !== "string" || typeof binding !== "object" || binding === null) continue;
+            const kind: unknown = Reflect.get(binding, "kind");
+            if (role === "architect" && kind === "all") archAllSeatId = id;
+            if (role === "architect" && kind === "case") archCaseSeatId = id;
+            if (role === "verifier" && kind === "scope") verScopeSeatId = id;
+            if (role === "verifier" && kind === "case") verCaseSeatId = id;
+          }
+        }
+        return {
+          readingCaseId,
+          proofCaseId,
+          archAllSeatId,
+          archCaseSeatId,
+          verScopeSeatId,
+          verCaseSeatId,
+        };
+      });
+      expect(ids.readingCaseId.length).toBeGreaterThan(0);
+      expect(ids.proofCaseId.length).toBeGreaterThan(0);
+      expect(ids.archAllSeatId.length).toBeGreaterThan(0);
+      expect(ids.archCaseSeatId.length).toBeGreaterThan(0);
+      expect(ids.verScopeSeatId.length).toBeGreaterThan(0);
+      expect(ids.verCaseSeatId.length).toBeGreaterThan(0);
+
+      const countBefore = factCount(trailPath);
+      const allDraft = invokeTelar(
+        bin,
+        [
+          "draft",
+          "--trail",
+          trailPath,
+          "--case",
+          ids.readingCaseId,
+          "--seat",
+          ids.archAllSeatId,
+          "--variant",
+          "Ready",
+          "--out",
+          path.join(dir, "all.draft.json"),
+          ...pluginArgs,
+        ],
+        { cwd: REPO_ROOT },
+      );
+      expect(allDraft.exitCode).not.toBe(0);
+      expect(allDraft.stderr).toContain("DEBT_NOT_OPEN");
+      expect(allDraft.stderr).not.toContain("SEAT_NOT_ELIGIBLE");
+
+      const scopeDraft = invokeTelar(
+        bin,
+        [
+          "draft",
+          "--trail",
+          trailPath,
+          "--case",
+          ids.proofCaseId,
+          "--seat",
+          ids.verScopeSeatId,
+          "--out",
+          path.join(dir, "scope.draft.json"),
+          ...pluginArgs,
+        ],
+        { cwd: REPO_ROOT },
+      );
+      expect(scopeDraft.exitCode).not.toBe(0);
+      expect(scopeDraft.stderr).toContain("DEBT_NOT_OPEN");
+      expect(scopeDraft.stderr).not.toContain("SEAT_NOT_ELIGIBLE");
+
+      const proofDraftPath = path.join(dir, "proof.draft.json");
+      const proofDraft = invokeTelar(
+        bin,
+        [
+          "draft",
+          "--trail",
+          trailPath,
+          "--case",
+          ids.proofCaseId,
+          "--seat",
+          ids.verCaseSeatId,
+          "--out",
+          proofDraftPath,
+          ...pluginArgs,
+        ],
+        { cwd: REPO_ROOT },
+      );
+      expect(proofDraft.exitCode, proofDraft.stderr).toBe(0);
+
+      const caseDraftPath = path.join(dir, "case.draft.json");
+      const caseDraft = invokeTelar(
+        bin,
+        [
+          "draft",
+          "--trail",
+          trailPath,
+          "--case",
+          ids.readingCaseId,
+          "--seat",
+          ids.archCaseSeatId,
+          "--variant",
+          "Ready",
+          "--out",
+          caseDraftPath,
+          ...pluginArgs,
+        ],
+        { cwd: REPO_ROOT },
+      );
+      expect(caseDraft.exitCode, caseDraft.stderr).toBe(0);
+
+      const decodedDraft = Schema.decodeUnknownSync(DraftFileSchema)(
+        JSON.parse(readFileSync(caseDraftPath, "utf8")),
+      );
+      const forgedAllDraftPath = path.join(dir, "forged-all.draft.json");
+      writeFileSync(
+        forgedAllDraftPath,
+        JSON.stringify(
+          {
+            ...decodedDraft,
+            debt: { ...decodedDraft.debt, seat: ids.archAllSeatId },
+            answer: { _tag: "Ready", findings: [] },
+          },
+          null,
+          2,
+        ),
+      );
+      const forgedAnswer = invokeTelar(
+        bin,
+        ["answer", "--trail", trailPath, ...runArgs, forgedAllDraftPath],
+        { cwd: REPO_ROOT },
+      );
+      expect(forgedAnswer.exitCode).not.toBe(0);
+      expect(forgedAnswer.stderr).toContain("DEBT_NOT_OPEN");
+      expect(factCount(trailPath)).toBe(countBefore);
+
+      writeFileSync(
+        caseDraftPath,
+        JSON.stringify({ ...decodedDraft, answer: { _tag: "Ready", findings: [] } }, null, 2),
+      );
+      const answered = invokeTelar(
+        bin,
+        ["answer", "--trail", trailPath, ...runArgs, caseDraftPath],
+        { cwd: REPO_ROOT },
+      );
+      expect(answered.exitCode, answered.stderr).toBe(0);
+      expect(answered.stdout).toContain("ANSWER_RECORDED");
+      expect(factCount(trailPath)).toBeGreaterThan(countBefore);
+
+      const replay = invokeTelar(bin, ["scenario", "replay", trailPath], { cwd: REPO_ROOT });
+      expect(replay.exitCode, replay.stderr).toBe(0);
+      expect(replay.stdout).toContain("REPLAY_OK");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

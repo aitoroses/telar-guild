@@ -16,7 +16,6 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
     format: "telar-guild.config/1",
     defaults: {
       maxReopenRounds: 2,
-      maxOpenProposals: 5,
       maxExchangesPerConversation: 50,
       allowNoRegressionOverride: false,
       spendCapUsd: 100,
@@ -46,10 +45,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
         cap: 0.5,
       },
     ],
-    areas: [
-      { id: areaId("core"), folder: "areas/core" },
-      { id: areaId("platform"), folder: "areas/platform", overrides: { maxReopenRounds: 1 } },
-    ],
+    areas: [{ id: areaId("core") }, { id: areaId("platform"), overrides: { maxReopenRounds: 1 } }],
     projects: [
       {
         id: projectId("demo-app"),

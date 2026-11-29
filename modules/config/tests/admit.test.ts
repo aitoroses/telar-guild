@@ -44,7 +44,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           productionReady: true,
           overrides: {
             maxReopenRounds: 1,
-            maxOpenProposals: 8,
             maxExchangesPerConversation: 25,
             allowNoRegressionOverride: true,
             spendCapUsd: 250.5,
@@ -188,8 +187,27 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         ["defaults", "extraDefault"],
       ],
       [
-        { ...base, areas: [{ id: "core", folder: "areas/core", roles: ["hub"] }] },
-        ["areas", 0, "roles"],
+        { ...base, defaults: { ...base.defaults, maxOpenProposals: 5 } },
+        ["defaults", "maxOpenProposals"],
+      ],
+      [{ ...base, areas: [{ id: "core", folder: "areas/core" }] }, ["areas", 0, "folder"]],
+      [{ ...base, areas: [{ id: "core", roles: ["hub"] }] }, ["areas", 0, "roles"]],
+      [
+        {
+          ...base,
+          projects: [
+            {
+              ...base.projects[0],
+              repos: [
+                {
+                  ...base.projects[0]?.repos[0],
+                  measures: [{ id: "lint-warnings", producer: "lint", unit: "warnings" }],
+                },
+              ],
+            },
+          ],
+        },
+        ["projects", 0, "repos", 0, "measures", 0, "producer"],
       ],
       [
         {
@@ -256,7 +274,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
         { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
       ],
-      areas: [{ id: "core", folder: "areas/core" }],
+      areas: [{ id: "core" }],
       projects: [
         {
           id: "broken-prod",
@@ -295,7 +313,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (firstProj === undefined || firstRepo === undefined) throw new Error("fixture missing");
     const dupMeasure = {
       id: measureId("lint-warnings"),
-      producer: "lint",
       unit: "warnings",
     } as const;
     const bad = {
@@ -314,7 +331,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           allowedAreas: ["ghost-area"],
         },
       ],
-      areas: [...base.areas, { id: "core", folder: "areas/dup" }],
+      areas: [...base.areas, { id: "core" }],
       projects: [
         {
           ...firstProj,
@@ -363,6 +380,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
 
   it("proves admitted handles via private registry only and refuses direct construction (F1, C3)", () => {
     expect("isAdmittedProject" in configApi).toBe(false);
+    expect("MeasureProducerSchema" in configApi).toBe(false);
     const good = testConfig();
     const goodRepo = getAdmittedRepo(good, projectId("demo-app"), repoId("api-service"));
     if (goodRepo === undefined) throw new Error("missing repo");

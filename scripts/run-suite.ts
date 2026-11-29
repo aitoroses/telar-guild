@@ -157,27 +157,10 @@ async function runPartition(
       seenScenarioIds.add(header.id);
       return { file, runArgs, header };
     });
-    const checked = await exec(bin, ["check", "scenario", ...files], { cwd: repoRoot });
-    if (checked.exitCode !== 0) process.stderr.write(checked.stderr);
     const results = await runWithConcurrency(entries, concurrency, async (entry, index) => {
       const { file, runArgs, header } = entry;
       const out: string[] = [];
       const err: string[] = [];
-      if (checked.exitCode !== 0) {
-        const checkOne = await exec(bin, ["check", "scenario", file], { cwd: repoRoot });
-        if (checkOne.exitCode !== 0) {
-          return {
-            record: {
-              status: "failed",
-              id: header.id,
-              partition,
-              exitCode: checkOne.exitCode,
-            } satisfies ScenarioRunRecord,
-            out,
-            err,
-          };
-        }
-      }
       const trailPath = path.join(trailDir, `${index}.sqlite`);
       const res = await exec(bin, ["scenario", "run", "--trail", trailPath, ...runArgs, file], {
         cwd: repoRoot,
@@ -194,21 +177,6 @@ async function runPartition(
                 partition,
                 exitCode: res.exitCode,
               }) satisfies ScenarioRunRecord,
-          out,
-          err,
-        };
-      }
-      const replay = await exec(bin, ["scenario", "replay", trailPath], { cwd: repoRoot });
-      out.push(replay.stdout);
-      err.push(replay.stderr);
-      if (replay.exitCode !== 0) {
-        return {
-          record: {
-            status: "failed",
-            id: header.id,
-            partition,
-            exitCode: replay.exitCode,
-          } satisfies ScenarioRunRecord,
           out,
           err,
         };

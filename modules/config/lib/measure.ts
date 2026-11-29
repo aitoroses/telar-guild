@@ -27,22 +27,6 @@ export function evaluateMeasure(
     });
   }
 
-  const producerRecipe = repo.data.recipes[decl.producer];
-  if (producerRecipe["_tag"] === "NotApplicable") {
-    if (rawAmount === null) {
-      return Result.succeed({
-        _tag: "NotApplicable",
-        reason: `Producer "${decl.producer}" is not applicable for repo "${repo.data.id}": ${producerRecipe.reason}`,
-      });
-    }
-    return Result.fail({
-      code: "ProducerNotApplicableForRepo",
-      repoId: repo.data.id,
-      measureId: mId,
-      message: `Producer "${decl.producer}" for measure "${mId}" is not applicable for repo "${repo.data.id}" (got ${String(rawAmount)}); absent measures must be n/a, never zero`,
-    });
-  }
-
   if (rawAmount === null || !Number.isFinite(rawAmount)) {
     return Result.fail({
       code: "MissingValueForDeclaredMeasure",

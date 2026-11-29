@@ -370,10 +370,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     accounts: baseInput.accounts.map((a) =>
       a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
     ),
-    areas: [
-      { id: areaId("alpha"), folder: "areas/alpha" },
-      { id: areaId("beta"), folder: "areas/beta" },
-    ],
+    areas: [{ id: areaId("alpha") }, { id: areaId("beta") }],
     projects: [
       { ...baseProj, id: projectId("beta"), area: areaId("beta"), doneWhen: "Beta passes checks" },
     ],

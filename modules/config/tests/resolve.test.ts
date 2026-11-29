@@ -29,7 +29,7 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
         hasProject: false,
         hasArea: false,
         hasDefault: false,
-        expectedValue: GUILD_DEFAULT_SETTINGS.maxOpenProposals,
+        expectedValue: GUILD_DEFAULT_SETTINGS.maxExchangesPerConversation,
         expectedOrigin: "default",
       },
       {
@@ -163,12 +163,11 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
       const { defaults: _omitted, ...baseNoDefaults } = base;
       const raw = {
         ...baseNoDefaults,
-        ...(row.hasDefault ? { defaults: { maxOpenProposals: 10 } } : {}),
+        ...(row.hasDefault ? { defaults: { maxExchangesPerConversation: 10 } } : {}),
         areas: [
           {
             id: areaId("core"),
-            folder: "areas/core",
-            ...(row.hasArea ? { overrides: { maxOpenProposals: 20 } } : {}),
+            ...(row.hasArea ? { overrides: { maxExchangesPerConversation: 20 } } : {}),
           },
         ],
         accounts: [
@@ -178,11 +177,11 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
         projects: [
           {
             ...proj,
-            ...(row.hasProject ? { overrides: { maxOpenProposals: 30 } } : {}),
+            ...(row.hasProject ? { overrides: { maxExchangesPerConversation: 30 } } : {}),
             repos: [
               {
                 ...r0,
-                ...(row.hasRepo ? { overrides: { maxOpenProposals: 40 } } : {}),
+                ...(row.hasRepo ? { overrides: { maxExchangesPerConversation: 40 } } : {}),
               },
               ...proj.repos.slice(1),
             ],
@@ -197,8 +196,8 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
         projectId: projectId("demo-app"),
         repoId: repoId("api-service"),
       });
-      expect(resolved.maxOpenProposals.value).toBe(row.expectedValue);
-      expect(resolved.maxOpenProposals.origin).toBe(row.expectedOrigin);
+      expect(resolved.maxExchangesPerConversation.value).toBe(row.expectedValue);
+      expect(resolved.maxExchangesPerConversation.origin).toBe(row.expectedOrigin);
     }
   });
 

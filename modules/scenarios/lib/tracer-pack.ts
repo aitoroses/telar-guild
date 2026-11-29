@@ -54,8 +54,8 @@ function tracerConfig(): AdmittedGuildConfig {
       a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
     ),
     areas: [
-      { id: areaId("alpha"), folder: "areas/alpha", overrides: { maxExchangesPerConversation: 2 } },
-      { id: areaId("beta"), folder: "areas/beta", overrides: { maxExchangesPerConversation: 50 } },
+      { id: areaId("alpha"), overrides: { maxExchangesPerConversation: 2 } },
+      { id: areaId("beta"), overrides: { maxExchangesPerConversation: 50 } },
     ],
     projects: [mkTracerProject("alpha", 5), mkTracerProject("beta")],
   });

@@ -1,9 +1,6 @@
 export NODE_COMPILE_CACHE := justfile_directory() / "node_modules/.cache/node-compile"
 
-check: thin fmt-check lint typecheck test scenarios stories hygiene
-
-thin:
-    bash scripts/check-thin.sh
+check: fmt-check lint typecheck test hygiene
 
 fmt:
     pnpm exec oxfmt .
@@ -17,28 +14,19 @@ lint:
 typecheck:
     pnpm exec tsrs --noEmit
 
-typecheck-fallback:
-    pnpm exec tsc --noEmit
+test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios")
 
-test:
-    pnpm exec vitest run
-
-test-ci project:
-    pnpm exec vitest run --project '{{ project }}'
-
-scenarios:
-    node scripts/run-scenarios.ts --report .telar/run-report.json
-
-stories:
-    node scripts/check-stories.ts --require-milestone B
+[private]
+test-ci suite:
+    if [ '{{ suite }}' = 'scenarios' ]; then node scripts/run-scenarios.ts --report .telar/run-report.json --require-milestone B; else pnpm exec vitest run --project '{{ suite }}'; fi
 
 watch:
     pnpm exec vitest --watch
 
-adr-status:
+hygiene:
+    bash scripts/check-thin.sh
+    bash scripts/check-just-recipes.sh
     bash scripts/check-adr-status.sh
-
-hygiene: adr-status
     typos
     taplo check
     actionlint

@@ -105,16 +105,15 @@ const STANDARD_RECIPES: RepoRecipes = deepFreeze({
   typecheck: cmd("just typecheck"),
   test: cmd("just test"),
 });
-const m = (id: string, producer: MeasureDecl["producer"], unit: string): MeasureDecl => ({
+const m = (id: string, unit: string): MeasureDecl => ({
   id: measureId(id),
-  producer,
   unit,
 });
-const LINT_WARNINGS = m("lint-warnings", "lint", "warnings");
-const TEST_DURATION = m("test-duration", "test", "ms");
-const TYPECHECK_MS = m("typecheck-duration", "typecheck", "ms");
-const CLI_BIN_SIZE = m("cli-binary-size", "build", "bytes");
-const BUILD_MS = m("build-duration", "build", "ms");
+const LINT_WARNINGS = m("lint-warnings", "warnings");
+const TEST_DURATION = m("test-duration", "ms");
+const TYPECHECK_MS = m("typecheck-duration", "ms");
+const CLI_BIN_SIZE = m("cli-binary-size", "bytes");
+const BUILD_MS = m("build-duration", "ms");
 const notProd = (reason: string): ProductionCheck => ({ _tag: "NotProductionReady", reason });
 const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiConfig => ({
   _tag: "Checks",

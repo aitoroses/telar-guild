@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { buildAckScenarios } from "./acks-pack.ts";
 import { buildConfigAdmissionScenarios } from "./config-admission-pack.ts";
+import { buildConfigScenarios } from "./config-pack.ts";
 import { buildJudgmentConfigScenarios } from "./judgments-config-pack.ts";
 import { buildJudgmentOverrideScenarios } from "./judgments-override-pack.ts";
 import { buildJudgmentScenarios } from "./judgments-pack.ts";
@@ -79,6 +80,12 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     build: buildAckScenarios,
   },
   {
+    name: "config",
+    file: "config-pack.ts",
+    partition: "config",
+    build: buildConfigScenarios,
+  },
+  {
     name: "pilot",
     file: "pilot-pack.ts",
     partition: "core",
@@ -94,7 +101,6 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
 
 const NON_SUITE_SCENARIO_FILES: ReadonlySet<string> = new Set([
   "builder.ts",
-  "config-pack.ts",
   "generators.ts",
   "packs.ts",
   "templates.ts",

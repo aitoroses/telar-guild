@@ -7,6 +7,8 @@ import { defineQuery } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   ScenarioConfigError,
+  checkGateHappyPath,
+  checkGateReleaseSpec,
   invokeTelar,
   parseRunReport,
   scenarioId,
@@ -19,39 +21,79 @@ import { runScenarioSuite } from "../scripts/run-suite.ts";
 import { REPO_ROOT, passingStoryFixture, writeSuiteFixture } from "./suite-fixtures.ts";
 
 const isRun = (c: readonly string[]): boolean => c[0] === "scenario" && c[1] === "run";
+const isCheck = (c: readonly string[]): boolean => c[0] === "check";
 const isReplay = (c: readonly string[]): boolean => c[0] === "scenario" && c[1] === "replay";
 
 describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
-  it("runs each scenario with a fresh --trail plus separate replay and refuses to credit replay failures (F1)", async () => {
+  it("runs each scenario with a fresh --trail via scenario run alone (F34) and fails on broken scenarios or replay mismatches", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-scripts-suite-"));
     try {
+      const scenariosDir = writeSuiteFixture(path.join(dir, "scenarios"));
       const calls: (readonly string[])[] = [];
+      const outputs: string[] = [];
       const res = await runScenarioSuite({
         repoRoot: REPO_ROOT,
-        scenariosDir: writeSuiteFixture(path.join(dir, "scenarios")),
+        scenariosDir,
         invoke: (bin, args, opts) => {
           calls.push(args);
-          if (isReplay(args) && args[2] !== undefined && calls.filter(isReplay).length === 1) {
-            writeFileSync(args[2], "corrupted-sqlite-trail");
-          }
-          return invokeTelar(bin, args, opts);
+          const out = invokeTelar(bin, args, opts);
+          outputs.push(out.stdout);
+          return out;
         },
       });
       const runCalls = calls.filter(isRun);
       const trails = runCalls.map((c) => c[c.indexOf("--trail") + 1]);
       expect(runCalls.length).toBe(2);
       expect(new Set(trails).size).toBe(runCalls.length);
-      expect(calls.filter(isReplay).map((c) => c[2])).toEqual(trails);
+      expect(calls.filter(isCheck)).toEqual([]);
+      expect(calls.filter(isReplay)).toEqual([]);
       expect(runCalls[1]?.includes("--plugin") && runCalls[1].includes("guild")).toBe(true);
-      expect(res.ok).toBe(false);
-      expect(res.report.runs.map((r) => r.status)).toEqual(["failed", "passed"]);
-      expect(res.coverage.covered).not.toContain("story-1");
+      expect(res.ok).toBe(true);
+      expect(outputs.every((stdout) => stdout.includes("replay ok"))).toBe(true);
+
+      const brokenDir = path.join(dir, "broken");
+      mkdirSync(path.join(brokenDir, "core"), { recursive: true });
+      writeFileSync(
+        path.join(brokenDir, "core", "01-broken.scenario.json"),
+        JSON.stringify({
+          ...passingStoryFixture("fixture/broken", [storyId("story-1")]),
+          steps: [{ input: { kind: "open", protocol: "no-such-protocol", data: {}, as: "c1" } }],
+        }),
+      );
+      const brokenCalls: (readonly string[])[] = [];
+      const brokenRes = await runScenarioSuite({
+        repoRoot: REPO_ROOT,
+        scenariosDir: brokenDir,
+        invoke: (bin, args, opts) => {
+          brokenCalls.push(args);
+          return invokeTelar(bin, args, opts);
+        },
+      });
+      expect(brokenCalls.filter(isCheck)).toEqual([]);
+      expect(brokenCalls.filter(isReplay)).toEqual([]);
+      expect(brokenRes.ok).toBe(false);
+      expect(brokenRes.report.runs[0]?.status).toBe("failed");
+      expect(brokenRes.coverage.covered).not.toContain(storyId("story-1"));
+
+      const mismatchRes = await runScenarioSuite({
+        repoRoot: REPO_ROOT,
+        scenariosDir,
+        invoke: (bin, args, opts) => {
+          if (args.at(-1)?.endsWith("01-pass.scenario.json")) {
+            return { exitCode: 1, stdout: "", stderr: "FAILED: replay mismatch" };
+          }
+          return invokeTelar(bin, args, opts);
+        },
+      });
+      expect(mismatchRes.ok).toBe(false);
+      expect(mismatchRes.report.runs.map((r) => r.status)).toEqual(["failed", "passed"]);
+      expect(mismatchRes.coverage.covered).not.toContain(storyId("story-1"));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
 
-  it("runs the generated tracer scenarios plus the committed core and config scenarios by default", async () => {
+  it("runs all generated core and config scenario packs by default with no hand-written JSON files", async () => {
     const calls: (readonly string[])[] = [];
     let sawGuildSpecJcs = false;
     const generated = `${path.sep}.telar${path.sep}run-`;
@@ -73,20 +115,12 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
     }));
     const expectedGenerated = builtPacks.reduce((sum, pack) => sum + pack.items.length, 0);
     expect(sawGuildSpecJcs).toBe(false);
+    expect(runCalls.length).toBe(expectedGenerated);
     expect(runCalls.filter((c) => c.some((arg) => arg.includes(generated))).length).toBe(
       expectedGenerated,
     );
-    expect(
-      runCalls.some((c) =>
-        c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
-      ),
-    ).toBe(true);
     const pluginRuns = runCalls.filter((c) => c.includes("--plugin"));
-    expect(pluginRuns.length).toBe(6 + expectedGenerated);
-    const engineCoreRun = runCalls.find((c) =>
-      c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
-    );
-    expect(engineCoreRun?.includes("--plugin")).toBe(false);
+    expect(pluginRuns.length).toBe(expectedGenerated);
     const ack55Run = pluginRuns.find((c) =>
       c.at(-1)?.endsWith("55-story-44-ack-measures.scenario.json"),
     );
@@ -360,7 +394,8 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(runCalls[0]?.includes("--config")).toBe(false);
       expect(runCalls[1]?.includes("--plugin")).toBe(true);
       expect(runCalls[1]?.includes("--config")).toBe(true);
-      expect(calls.filter(isReplay)).toHaveLength(2);
+      expect(calls.filter(isCheck)).toEqual([]);
+      expect(calls.filter(isReplay)).toEqual([]);
 
       const expectConfigError = async (
         configValue: unknown,
@@ -420,12 +455,17 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
       expect(fileArgs.pluginArgs.at(-1)).toBe(fileArgs.configPath);
       expect(
         telarRunArgs(
-          JSON.parse(
-            readFileSync(
-              path.join(REPO_ROOT, "scenarios", "core", "t3-check-gated-release.scenario.json"),
-              "utf8",
-            ),
-          ),
+          checkGateHappyPath({
+            id: scenarioId("t3/core-check-gated-release"),
+            title: "no plugin needed",
+            spec: checkGateReleaseSpec(),
+            protocol: "release",
+            openData: { version: "1.0.0" },
+            startState: "boarded",
+            checks: [
+              { check: "release.ci-green", args: { version: "1.0.0" }, nextState: "verified" },
+            ],
+          }),
           dir,
         ),
       ).toEqual({ runArgs: [], pluginArgs: [] });

@@ -36,6 +36,21 @@ export type EngineFieldSpec =
 export type ProtocolFieldSpec = CallerFieldSpec | EngineFieldSpec;
 export type ProtocolFieldTable = Readonly<Record<string, ProtocolFieldSpec>>;
 
+export interface CaseHeadField {
+  readonly field: string;
+  readonly required: boolean;
+}
+
+export function fieldOfSchema(
+  table: ProtocolFieldTable,
+  schema: Schema.Top,
+): CaseHeadField | undefined {
+  for (const [field, spec] of Object.entries(table)) {
+    if (spec.schema === schema) return { field, required: spec.optional !== true };
+  }
+  return undefined;
+}
+
 export function byFieldEngine<V extends JsonValue>(
   field: string,
   schema: Schema.Top,

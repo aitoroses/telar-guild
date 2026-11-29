@@ -50,6 +50,7 @@ export class JudgmentGeneratorError extends Error {
 }
 
 const THEN = "then" as const;
+export const JUDGMENT_INPUT_FIELD = "input" as const;
 const NE = B.stringSchema({ nonEmpty: true });
 const RUNG_INDEX = B.numberSchema({ integer: true, min: B.finiteNumber(0) });
 const field = (schema: T.TypeSchema): T.StructFieldDecl => ({ schema });
@@ -100,7 +101,7 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
     question: field(B.literalSchema(q)),
     questionVersion: field(B.literalSchema(i.questionVersion)),
     outcomes: field(B.arraySchema(outcome, { nonEmpty: true })),
-    input: field(input),
+    [JUDGMENT_INPUT_FIELD]: field(input),
     subject: optional(NE),
   };
   const schemas: Rec<T.TypeSchema> = {
@@ -211,7 +212,7 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
         openData: name("open"),
         engineManagedFields: {
           answers: { allowFromParentEffect: false, default: [] },
-          inputHash: { allowFromParentEffect: false, digestOf: "input" },
+          inputHash: { allowFromParentEffect: false, digestOf: JUDGMENT_INPUT_FIELD },
         },
         steps: [first, ...rest],
       }),

@@ -8,6 +8,7 @@ import {
   type AdmittedGuildConfig,
   type RepoConfigData,
 } from "../modules/config/index.ts";
+import { MissingCaseHeadError, caseHead } from "../modules/protocols/index.ts";
 import { defineQuery, withTrail } from "../modules/queries/index.ts";
 import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
 import { guildPluginArgs, seatKit, writeSeatKit } from "./pilot/seat.ts";
@@ -31,12 +32,18 @@ const PilotFile = Schema.Struct({
 });
 const Order = Schema.Struct({ project: NE, title: NE, doneWhen: NE, subtraction: NE });
 
+const SeatLabel = Schema.Struct({
+  key: NE,
+  values: Schema.NonEmptyArray(NE),
+});
 const Debt = Schema.Struct({
   case: NE,
   role: NE,
   shape: NE,
   variants: Schema.NullOr(Schema.Array(NE)),
+  seatLabel: Schema.optionalKey(SeatLabel),
   message: Schema.optionalKey(NE),
+  boundReached: Schema.optionalKey(NE),
 });
 type Debt = typeof Debt.Type;
 const Awaited = Schema.Struct({ check: NE, args: Json });
@@ -93,13 +100,24 @@ const Pulls = Schema.Array(
 );
 type Pull = (typeof Pulls.Type)[number];
 
-const ActiveSeat = Schema.Struct({ seat: NE, role: NE, bound_case: Schema.String });
+const SeatLabels = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+const ActiveSeat = Schema.Struct({
+  seat: NE,
+  role: NE,
+  binding_kind: Schema.String,
+  bound_case: Schema.String,
+  bound_scope: Schema.String,
+  labels: SeatLabels,
+});
 type ActiveSeat = typeof ActiveSeat.Type;
 const ActiveSeats = defineQuery({
   name: "pilot-active-seats",
   version: 1,
   sql: `SELECT json_extract(b.payload, '$.seat_id') AS seat, json_extract(b.payload, '$.role') AS role,
-    coalesce(json_extract(b.payload, '$.binding.case_id'), '') AS bound_case
+    coalesce(json_extract(b.payload, '$.binding.kind'), '') AS binding_kind,
+    coalesce(json_extract(b.payload, '$.binding.case_id'), '') AS bound_case,
+    coalesce(json_extract(b.payload, '$.binding.scope'), '') AS bound_scope,
+    coalesce(json_extract(b.payload, '$.labels'), '{}') AS labels
     FROM facts b WHERE b.kind = 'seat-bound' AND NOT EXISTS (
       SELECT 1 FROM facts c WHERE c.kind = 'seat-closed'
       AND json_extract(c.payload, '$.seat_id') = json_extract(b.payload, '$.seat_id'))
@@ -305,7 +323,28 @@ function workOf(seat: string, view: SeatView) {
 const describeDebt = (d: Debt): string =>
   `- ${d.role} owes \`${d.shape}\` on case ${d.case}${d.message ? ` (message ${d.message})` : ""}${
     d.variants ? `, one of ${d.variants.join(", ")}` : ""
-  }`;
+  }${d.seatLabel ? ` (label ${d.seatLabel.key}=${d.seatLabel.values.join("|")})` : ""}`;
+
+const seatKey = (
+  binding: string,
+  target: string,
+  role: string,
+  labels: Readonly<Record<string, string>>,
+): string => {
+  const flat = Object.entries(labels)
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(",");
+  return `${binding}:${target}|${role}|${flat}`;
+};
+
+const activeSeatKey = (s: ActiveSeat): string =>
+  seatKey(
+    s.binding_kind,
+    s.binding_kind === "case" ? s.bound_case : s.binding_kind === "scope" ? s.bound_scope : "",
+    s.role,
+    s.labels,
+  );
 
 function environment(
   state: string,
@@ -332,12 +371,15 @@ function environment(
 
 function seatSeat(h: Host, seat: ActiveSeat): void {
   const view = seatView(h, seat.seat);
+  if (view.cases.length === 0) return;
+  const { digest, ...work } = workOf(seat.seat, view);
+  if (seat.bound_case !== "" && work.debts.length === 0 && work.unread.length === 0) return;
   const root = view.cases.find((c) => c.parent === null);
   const own = view.cases.find((c) => c.id === seat.bound_case) ?? root;
   if (root === undefined || own === undefined) throw new HostError(`${seat.seat} sees no case`);
   const data: Json = { ...root.data, ...own.data };
   const at = repoOf(h, { project: data["project"] ?? root.scope });
-  const head = typeof own.data["head"] === "string" ? own.data["head"] : "";
+  const head = caseHead(own) ?? "";
   const debt = seat.bound_case === "" ? undefined : view.debts[0];
   const kit = seatKit({ telar: h.telar, trail: h.trail, seat: seat.seat, config: h.configPath });
   const dir = kitDir(h, seat.seat);
@@ -349,7 +391,6 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
   }
   const isCos = seat.role === "chief-of-staff";
   const env = isCos ? "your own" : environment(path.join(h.state, h.run), seat, at, head);
-  const { digest } = workOf(seat.seat, view);
   const written = writeSeatKit(
     dir,
     kit,
@@ -404,24 +445,45 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
   ]);
 }
 
-function bindSeats(h: Host, debts: readonly Debt[]): readonly Debt[] {
+function bindSeats(
+  h: Host,
+  debts: readonly Debt[],
+  active: readonly ActiveSeat[],
+): { readonly user: readonly Debt[]; readonly hasNonUser: boolean } {
   const scopes = new Map(withTrail(h.trail, (db) => CaseScopes.run(db)).map((c) => [c.id, c]));
   const scopeOf = (id: string): string => {
     const c = scopes.get(id);
     return c === undefined ? "" : c.scope || scopeOf(c.parent);
   };
+  const existing = new Set(active.map(activeSeatKey));
   const inputs = new Map<string, Json>();
   const user: Debt[] = [];
+  let hasNonUser = false;
   for (const d of debts) {
-    if (d.role === "user") user.push(d);
-    else if (d.role === "chief-of-staff") inputs.set(d.role, { role: d.role, binding: "all" });
-    else if (d.role === "lead" || d.role === "builder") {
-      const scope = scopeOf(d.case);
-      inputs.set(`${d.role}@${scope}`, { role: d.role, binding: "scope", scope });
-    } else inputs.set(`${d.role}@${d.case}`, { role: d.role, binding: "case", case: d.case });
+    if (d.role === "user") {
+      user.push(d);
+      continue;
+    }
+    hasNonUser = true;
+    const labels: Readonly<Record<string, string>> =
+      d.seatLabel !== undefined ? { [d.seatLabel.key]: d.seatLabel.values[0] } : {};
+    const withLabels: Json = d.seatLabel !== undefined ? { labels } : {};
+    const [binding, target, spec]: [string, string, Json] =
+      d.role === "chief-of-staff"
+        ? ["all", "", { binding: "all" }]
+        : d.role === "lead" || d.role === "builder"
+          ? (() => {
+              const scope = scopeOf(d.case);
+              return ["scope", scope, { binding: "scope", scope }];
+            })()
+          : ["case", d.case, { binding: "case", case: d.case }];
+    const key = seatKey(binding, target, d.role, labels);
+    if (!existing.has(key) && !inputs.has(key)) {
+      inputs.set(key, { role: d.role, ...spec, ...withLabels });
+    }
   }
   for (const input of inputs.values()) apply(h, [{ kind: "bind-seat", ...input }]);
-  return user;
+  return { user, hasNonUser };
 }
 
 function tick(h: Host): void {
@@ -433,13 +495,24 @@ function tick(h: Host): void {
     apply(h, [{ kind: "world-event", event: { kind: "check", ...awaited, ok } }]);
   }
   const view = hostView(h);
-  const userDebts = bindSeats(h, view.unseatedDebts);
+  const beforeSeats = withTrail(h.trail, (db) => ActiveSeats.run(db));
+  const { user: userDebts, hasNonUser } = bindSeats(h, view.unseatedDebts, beforeSeats);
   if (userDebts.length > 0) {
     tellOnce(
       h.cos,
       digestOf({ user: userDebts }),
       `the User owes these answers. Bring each to the User.\n${userDebts.map(describeDebt).join("\n")}`,
     );
+  }
+  if (hasNonUser) {
+    const stillUnseated = hostView(h).unseatedDebts.filter((d) => d.role !== "user");
+    if (stillUnseated.length > 0) {
+      tellOnce(
+        h.cos,
+        digestOf({ unseated: stillUnseated }),
+        `these debts remain unseated after binding a seat; the host stopped binding.\n${stillUnseated.map(describeDebt).join("\n")}`,
+      );
+    }
   }
   const seats = withTrail(h.trail, (db) => ActiveSeats.run(db));
   for (const seat of seats) {
@@ -625,8 +698,14 @@ if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.me
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (err) {
-    if (!(err instanceof HostError)) throw err;
-    process.stderr.write(`pilot-host: ${err.message}\n`);
-    process.exitCode = 1;
+    if (err instanceof MissingCaseHeadError) {
+      process.stderr.write(`pilot-host: ${err.code}: ${err.message}\n`);
+      process.exitCode = 1;
+    } else if (err instanceof HostError) {
+      process.stderr.write(`pilot-host: ${err.message}\n`);
+      process.exitCode = 1;
+    } else {
+      throw err;
+    }
   }
 }

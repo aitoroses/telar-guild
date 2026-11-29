@@ -14,6 +14,8 @@ import { compareBoolNeed, compareStringNeed } from "./compare.ts";
 import {
   byFieldEngine,
   compileProtocolFieldTable,
+  fieldOfSchema,
+  type CaseHeadField,
   type CompiledProtocolFields,
   type ProtocolFieldTable,
 } from "./field-table.ts";
@@ -124,6 +126,29 @@ export interface OutcomeConfigProjection {
   >;
 }
 
+const OUTCOME_RECORDED_FIELDS: ProtocolFieldTable = Object.freeze({
+  summary: optEngine(OutcomeDesignSchema.fields.summary),
+  removes: optEngine(OutcomeDesignSchema.fields.removes),
+  plan: optEngine(OutcomeDesignSchema.fields.plan),
+  estimatedLines: optEngine(OutcomeDesignSchema.fields.estimatedLines),
+  changesShape: optEngine(OutcomeDesignSchema.fields.changesShape),
+  repo: optEngine(NE),
+  head: optEngine(Head),
+  changedLines: optEngine(ChangedLines),
+  round: optEngine(NE),
+  seenAttempt: optEngine(NE),
+  endAtReleasedReason: optEngine(EngineeringText),
+  prune: optEngine(EngineeringText),
+  regressionMeasure: optEngine(NE),
+  regressionReason: optEngine(EngineeringText),
+  abandonedReason: optEngine(EngineeringText),
+});
+
+export const OUTCOME_HEAD_FIELD: CaseHeadField | undefined = fieldOfSchema(
+  OUTCOME_RECORDED_FIELDS,
+  Head,
+);
+
 function buildOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTable {
   return Object.freeze({
     project: { owner: "caller", schema: NE },
@@ -155,21 +180,7 @@ function buildOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTab
       default: 1000,
       allowFromParentEffect: false,
     },
-    summary: optEngine(OutcomeDesignSchema.fields.summary),
-    removes: optEngine(OutcomeDesignSchema.fields.removes),
-    plan: optEngine(OutcomeDesignSchema.fields.plan),
-    estimatedLines: optEngine(OutcomeDesignSchema.fields.estimatedLines),
-    changesShape: optEngine(OutcomeDesignSchema.fields.changesShape),
-    repo: optEngine(NE),
-    head: optEngine(Head),
-    changedLines: optEngine(ChangedLines),
-    round: optEngine(NE),
-    seenAttempt: optEngine(NE),
-    endAtReleasedReason: optEngine(EngineeringText),
-    prune: optEngine(EngineeringText),
-    regressionMeasure: optEngine(NE),
-    regressionReason: optEngine(EngineeringText),
-    abandonedReason: optEngine(EngineeringText),
+    ...OUTCOME_RECORDED_FIELDS,
   });
 }
 

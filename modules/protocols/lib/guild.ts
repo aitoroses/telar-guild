@@ -1,4 +1,5 @@
-import type * as Schema from "effect/Schema";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import {
   isAdmittedGuildConfig,
   resolveSettings,
@@ -23,8 +24,10 @@ import {
   compileConversationFields,
   conversationProtocol,
 } from "./conversation.ts";
+import type { CaseHeadField } from "./field-table.ts";
 import {
   DEFAULT_JUDGMENT_LADDER,
+  JUDGMENT_INPUT_FIELD,
   installJudgments,
   judgmentProtocol,
   type JudgmentProtocol,
@@ -32,6 +35,7 @@ import {
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
 import { compileMissedAckFields, missedAckProtocol } from "./missed-ack.ts";
 import {
+  OUTCOME_HEAD_FIELD,
   OUTCOME_WORLD_CHECKS,
   OUTCOME_WORLD_SCHEMAS,
   SEEN_QUESTION,
@@ -39,7 +43,13 @@ import {
   outcomeProtocol,
   type OutcomeConfigProjection,
 } from "./outcome-protocol.ts";
-import { compileReadingSchemas, proofProtocol, readingProtocol } from "./reading.ts";
+import type { Question } from "./question.ts";
+import {
+  READING_HEAD_FIELD,
+  compileReadingSchemas,
+  proofProtocol,
+  readingProtocol,
+} from "./reading.ts";
 import { GUILD_ROLES } from "./roles.ts";
 import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
 import type {
@@ -283,4 +293,55 @@ export function guildInstallation(
     ],
   );
   return compileSpec(spec);
+}
+
+const GUILD_QUESTIONS: readonly Question<string, unknown>[] = [
+  CLARITY_QUESTION,
+  DESIGN_SIZE_QUESTION,
+  RESULT_SIZE_QUESTION,
+  SEEN_QUESTION,
+];
+
+export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
+  ...(OUTCOME_HEAD_FIELD !== undefined ? { outcome: OUTCOME_HEAD_FIELD } : {}),
+  ...(READING_HEAD_FIELD !== undefined ? { reading: READING_HEAD_FIELD } : {}),
+  ...Object.fromEntries(
+    GUILD_QUESTIONS.filter((q) => q.input === M.Head).map((q) => [
+      q.id,
+      { field: JUDGMENT_INPUT_FIELD, required: true },
+    ]),
+  ),
+});
+
+export class MissingCaseHeadError extends Error {
+  override readonly name: string = "MissingCaseHeadError";
+  readonly code = "MISSING_CASE_HEAD" as const;
+  readonly caseId: string;
+  readonly protocol: string;
+  readonly field: string;
+  constructor(caseId: string, protocol: string, field: string) {
+    super(`case ${caseId} (${protocol}) is missing head field "${field}"`);
+    this.caseId = caseId;
+    this.protocol = protocol;
+    this.field = field;
+  }
+}
+
+const decodeHead = Schema.decodeUnknownResult(M.Head);
+
+export function caseHead(c: {
+  readonly id: string;
+  readonly protocol: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}): M.Head | undefined {
+  const decl = GUILD_PROTOCOL_HEAD_FIELDS[c.protocol];
+  if (decl === undefined) return undefined;
+  const raw = c.data[decl.field];
+  if (raw === undefined) {
+    if (decl.required) throw new MissingCaseHeadError(c.id, c.protocol, decl.field);
+    return undefined;
+  }
+  const parsed = decodeHead(raw);
+  if (Result.isFailure(parsed)) throw new MissingCaseHeadError(c.id, c.protocol, decl.field);
+  return parsed.success;
 }

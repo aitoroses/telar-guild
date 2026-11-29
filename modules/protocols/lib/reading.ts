@@ -14,6 +14,8 @@ import * as B from "./builder.ts";
 import { compareStringNeed } from "./compare.ts";
 import {
   compileProtocolFieldTable,
+  fieldOfSchema,
+  type CaseHeadField,
   type CompiledProtocolFields,
   type ProtocolFieldTable,
 } from "./field-table.ts";
@@ -64,6 +66,11 @@ export const READING_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
     allowFromParentEffect: false,
   },
 });
+
+export const READING_HEAD_FIELD: CaseHeadField | undefined = fieldOfSchema(
+  READING_FIELD_TABLE,
+  Head,
+);
 
 export interface CompiledReadingSchemas {
   readonly proofFields: CompiledProtocolFields;

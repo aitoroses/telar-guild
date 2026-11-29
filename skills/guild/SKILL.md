@@ -13,56 +13,50 @@ Your brief holds what is fixed for your seat's life: your seat, role and case, t
 
 ## The loop
 
-1. Show your debts, the cases you may see, and your messages:
+1. Show your debts, the cases you may see, and your messages. This also records that you read every delivered message it prints:
 
    ```sh
    seat show
    ```
 
-2. After you read each unread message, record the read:
+2. Do the work each debt asks for. Your role's section says what that is.
+3. Answer each debt in one step. The payload is the answer as JSON. Set `_tag` to the variant you chose when the debt lists variants:
 
    ```sh
-   seat read --message <message>
+   seat answer --case <case> --json '<payload>'
    ```
 
-3. For each debt, write a draft. Add `--variant` when the debt lists variants, and `--message` when you answer a message:
+   To answer a message, name it:
 
    ```sh
-   seat draft --case <case> --out <file>
+   seat answer --case <case> --message <message> --json '<payload>'
    ```
 
-   ```sh
-   seat draft --case <case> --variant <variant> --out <file>
-   ```
+   Without `--json`, `seat answer` reads the payload from stdin. When the answer has field problems, it prints `{ok, fields}` and records nothing. Fix each field and run the same command again.
 
-   ```sh
-   seat draft --case <case> --message <message> --out <file>
-   ```
+4. End your turn. A nudge, `guild: you have work`, brings the next debt. Start again at step 1. When `seat show` lists no debts, end your turn.
 
-4. Do the work the debt asks for. Your role's section says what that is.
-5. Fill `answer` in the draft. Check it until it prints `{"ok":true,"fields":[]}`, then answer:
+## Field problems and refusals
 
-   ```sh
-   seat check <file>
-   ```
+Each field problem has `path`, a JSON pointer into your payload, and `code`, `message` and `fix`. Apply each `fix`. A field whose audience is the User is plain prose with no ids in it. Put ids in the typed ref fields.
 
-   ```sh
-   seat answer <file>
-   ```
+When telar refuses the answer itself, it prints an engine code on stderr. `UNSATISFIED_NEED` means the world is not ready yet, for example CI has not passed. `UNAUTHORIZED_CLASS` means your role may not decide this. Do not retry a refusal. End your turn and wait for the nudge.
 
-6. End your turn. A nudge, `guild: you have work`, brings the next debt. Start again at step 1. When `seat show` lists no debts and no unread messages, end your turn.
+## Seeing the instructions first
 
-## Reading a draft
+You do not need this for most answers. To see every field of an answer with its limits and examples before you answer, write a draft. Then fill its `answer`, check it, and answer from the file:
 
-`seat draft` writes a `telar.draft/1` file:
+```sh
+seat draft --case <case> --variant <variant> --out <file>
+```
 
-- `debt`: the case, your seat, your role, the answer `shape`, and its `variants`.
-- `instructions.fields`: one entry per answer field. `path` is a JSON pointer into `answer`. `required`, `kind`, `limits`, `examples` and `description` say what goes there. `variant` says which variant the field belongs to.
-- `answer`: the skeleton you fill. Set `_tag` to the variant you chose.
+```sh
+seat check <file>
+```
 
-A field whose `audience` is `person` is read by the User. Write it as plain prose with no ids in it, and put ids in the typed ref fields.
-
-`seat check` prints `{ok, fields}`. Each field problem has `path`, `code`, `message` and `fix`. Apply each `fix` and check again. When telar refuses an answer, it prints an engine code on stderr. `UNSATISFIED_NEED` means the world is not ready yet, for example CI has not passed. `UNAUTHORIZED_CLASS` means your role may not decide this. Do not retry a refusal. End your turn and wait for the nudge.
+```sh
+seat answer <file>
+```
 
 ## Roles
 
@@ -103,5 +97,7 @@ The lead's `LeadEscalation` answer opens a conversation for the chief of staff. 
 - As a reader: reading other readings, the builder's thread, or the lead's thread before your own answer is in.
 - As the builder: answering `result` before the pull request exists at the head it names.
 - Any act in the classes `money`, `credentials`, `people` or `irreversible`. Ask the chief of staff instead.
+
+You may use local read-only subagents inside your own environment, for example to search or review code. They never run `seat`, `telar`, `gh` or `bb`, and never push.
 
 Every fact telar writes names your seat, so any breach shows in the trail.

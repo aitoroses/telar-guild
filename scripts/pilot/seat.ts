@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { parseLogicLessTemplate } from "../../modules/messages/index.ts";
 
@@ -136,41 +137,135 @@ export function writeSeatKit(
 }
 
 const SEAT_USAGE = `usage: seat show
+       seat answer --case <case> [--message <message>] [--variant <variant>] [--json <payload>]
        seat draft --case <case> [--message <message>] [--variant <variant>] --out <file>
        seat check <file>
-       seat answer <file>
-       seat read --message <message>`;
+       seat answer <file>`;
 
 const DraftSeatSchema = Schema.Struct({ debt: Schema.Struct({ seat: NE }) });
+const ShownMessagesSchema = Schema.Struct({
+  messages: Schema.Array(
+    Schema.Struct({ message: NE, delivery: Schema.String, read: Schema.Boolean }),
+  ),
+});
 
-function draftSeat(file: string): string {
-  const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
-  return Schema.decodeUnknownSync(DraftSeatSchema)(raw).debt.seat;
+class SeatRefusal extends Error {}
+
+function parseFlags(
+  argv: readonly string[],
+  allowed: readonly string[],
+): Readonly<Record<string, string>> {
+  const flags: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    const [flag, value] = [argv[i], argv[i + 1]];
+    if (flag === undefined || !allowed.includes(flag) || value === undefined || flag in flags) {
+      throw new SeatRefusal(SEAT_USAGE);
+    }
+    flags[flag] = value;
+  }
+  return flags;
 }
 
-export function seatTelarArgs(kit: SeatKit, argv: readonly string[]): readonly string[] | string {
-  const [verb, ...rest] = argv;
-  const own = ["--trail", kit.trail, "--seat", kit.seat];
-  switch (verb) {
-    case "show":
-      return rest.length === 0 ? ["show", ...own, "--json"] : SEAT_USAGE;
-    case "draft":
-      return rest.includes("--seat") || rest.includes("--trail")
-        ? SEAT_USAGE
-        : ["draft", ...own, ...rest, ...kit.plugin];
-    case "read":
-      return rest.length === 2 && rest[0] === "--message" ? ["read", ...own, ...rest] : SEAT_USAGE;
-    case "check":
-    case "answer": {
-      const [file] = rest;
-      if (file === undefined || rest.length !== 1) return SEAT_USAGE;
-      const named = draftSeat(file);
-      if (named !== kit.seat)
-        return `refused: ${file} is a draft for seat ${named}, not ${kit.seat}`;
-      return [verb, "--trail", kit.trail, ...kit.plugin, "--", file];
+function parseJsonObject(text: string): Readonly<Record<string, unknown>> {
+  const value: unknown = JSON.parse(text);
+  if (!Predicate.isObject(value) || Array.isArray(value)) {
+    throw new SeatRefusal("refused: the answer payload must be a JSON object");
+  }
+  return value;
+}
+
+class Seat {
+  readonly #kit: SeatKit;
+  readonly #drafts: string;
+  constructor(kit: SeatKit, drafts: string) {
+    this.#kit = kit;
+    this.#drafts = drafts;
+  }
+
+  #own(): readonly string[] {
+    return ["--trail", this.#kit.trail, "--seat", this.#kit.seat];
+  }
+
+  #telar(args: readonly string[], capture = false): { status: number; stdout: string } {
+    const [verb = "", ...rest] = args;
+    const run = spawnSync(this.#kit.telar, [verb, ...this.#kit.plugin, ...rest], {
+      encoding: "utf8",
+      stdio: capture ? ["inherit", "pipe", "inherit"] : "inherit",
+    });
+    return { status: run.status ?? 1, stdout: run.stdout ?? "" };
+  }
+
+  #onDraft(verb: "check" | "answer", file: string, capture = false) {
+    const draft = parseJsonObject(readFileSync(file, "utf8"));
+    const named = Schema.decodeUnknownSync(DraftSeatSchema)(draft).debt.seat;
+    if (named !== this.#kit.seat) {
+      throw new SeatRefusal(`refused: ${file} is a draft for seat ${named}, not ${this.#kit.seat}`);
     }
-    default:
-      return SEAT_USAGE;
+    return this.#telar([verb, "--trail", this.#kit.trail, "--", file], capture);
+  }
+
+  show(): number {
+    const shown = this.#telar(["show", ...this.#own(), "--json"], true);
+    process.stdout.write(shown.stdout);
+    if (shown.status !== 0) return shown.status;
+    const { messages } = Schema.decodeUnknownSync(Schema.fromJsonString(ShownMessagesSchema))(
+      shown.stdout,
+    );
+    for (const m of messages.filter((x) => x.delivery === "delivered" && !x.read)) {
+      const read = this.#telar(["read", ...this.#own(), "--message", m.message], true);
+      if (read.status !== 0) return read.status;
+    }
+    return 0;
+  }
+
+  draft(rest: readonly string[]): number {
+    parseFlags(rest, ["--case", "--message", "--variant", "--out"]);
+    return this.#telar(["draft", ...this.#own(), ...rest]).status;
+  }
+
+  answerNow(rest: readonly string[]): number {
+    const flags = parseFlags(rest, ["--case", "--message", "--variant", "--json"]);
+    const caseId = flags["--case"];
+    if (caseId === undefined) throw new SeatRefusal(SEAT_USAGE);
+    const payload = parseJsonObject(flags["--json"] ?? readFileSync(0, "utf8"));
+    const tag = payload["_tag"];
+    const variant = flags["--variant"] ?? (typeof tag === "string" ? tag : undefined);
+    mkdirSync(this.#drafts, { recursive: true });
+    const file = path.join(this.#drafts, `${Date.now()}-${process.pid}.draft.json`);
+    const drafted = this.#telar(
+      [
+        "draft",
+        ...this.#own(),
+        "--case",
+        caseId,
+        ...(flags["--message"] !== undefined ? ["--message", flags["--message"]] : []),
+        ...(variant !== undefined ? ["--variant", variant] : []),
+        "--out",
+        file,
+      ],
+      true,
+    );
+    if (drafted.status !== 0) return drafted.status;
+    const draft = parseJsonObject(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...draft, answer: payload }, null, 2));
+    const checked = this.#onDraft("check", file, true);
+    if (checked.status !== 0) {
+      process.stdout.write(checked.stdout);
+      return checked.status;
+    }
+    return this.#onDraft("answer", file).status;
+  }
+
+  run(argv: readonly string[]): number {
+    const [verb, ...rest] = argv;
+    if (verb === "show" && rest.length === 0) return this.show();
+    if (verb === "draft") return this.draft(rest);
+    if (verb === "answer" && rest[0] === "--case") return this.answerNow(rest);
+    const [file] = rest;
+    if ((verb === "check" || verb === "answer") && file !== undefined && rest.length === 1) {
+      return this.#onDraft(verb, file).status;
+    }
+    throw new SeatRefusal(SEAT_USAGE);
   }
 }
 
@@ -178,13 +273,13 @@ function runSeat(argv: readonly string[]): number {
   const [kitPath, ...rest] = argv;
   if (kitPath === undefined) return 2;
   const kit = Schema.decodeUnknownSync(SeatKitSchema)(JSON.parse(readFileSync(kitPath, "utf8")));
-  const args = seatTelarArgs(kit, rest);
-  if (typeof args === "string") {
-    process.stderr.write(`${args}\n`);
+  try {
+    return new Seat(kit, path.join(path.dirname(kitPath), "drafts")).run(rest);
+  } catch (err) {
+    if (!(err instanceof SeatRefusal)) throw err;
+    process.stderr.write(`${err.message}\n`);
     return 2;
   }
-  const run = spawnSync(kit.telar, [...args], { stdio: "inherit" });
-  return run.status ?? 1;
 }
 
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SEAT_ENTRY) {

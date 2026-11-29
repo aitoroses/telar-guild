@@ -16,7 +16,7 @@ import {
   storyScenario,
   telarRunArgs,
 } from "../modules/scenarios/index.ts";
-import { GUILD_SKILL, seatKit, seatTelarArgs, writeSeatKit } from "../scripts/pilot/seat.ts";
+import { GUILD_SKILL, seatKit, writeSeatKit } from "../scripts/pilot/seat.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const dir = mkdtempSync(path.join(tmpdir(), "guild-pilot-"));
@@ -64,7 +64,7 @@ describe("guild spec", () => {
 describe("seat kit", () => {
   const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
 
-  it("pays the lead's go debt through the seat command and refuses another seat's draft", () => {
+  it("pays the lead's go debt in one seat answer, after refusing field problems and another seat's draft", () => {
     const setup = storyScenario({
       id: scenarioId("guild/pilot-seat-kit-setup"),
       title: "Pilot order opened with its lead seated",
@@ -105,54 +105,22 @@ describe("seat kit", () => {
       chiefOfStaff: "thr_cos",
     });
 
-    const draftPath = path.join(dir, "go.draft.json");
-    const drafted = run(command, [
-      "draft",
-      "--case",
-      caseId,
-      "--variant",
-      "Go",
-      "--out",
-      draftPath,
-    ]);
-    expect(drafted.status, drafted.stderr).toBe(0);
-    const draft: unknown = JSON.parse(readFileSync(draftPath, "utf8"));
-    expect(draft).toMatchObject({ debt: { case: caseId, seat: leadSeat, role: "lead" } });
+    const bogus = run(command, ["answer", "--case", caseId, "--json", '{"_tag":"Go","x":1}']);
+    expect(bogus.status).not.toBe(0);
+    expect(JSON.parse(bogus.stdout)).toMatchObject({ ok: false });
+    expect(facts(trail)).toHaveLength(before.length);
 
     const forged = path.join(dir, "forged.draft.json");
-    writeFileSync(
-      forged,
-      JSON.stringify({ ...Object(draft), debt: { seat: builderSeat }, answer: { _tag: "Go" } }),
-    );
+    writeFileSync(forged, JSON.stringify({ debt: { seat: builderSeat }, answer: { _tag: "Go" } }));
     const refused = run(command, ["answer", forged]);
     expect(refused.status).toBe(2);
     expect(refused.stderr).toContain(`draft for seat ${builderSeat}, not ${leadSeat}`);
     expect(facts(trail)).toHaveLength(before.length);
 
-    writeFileSync(draftPath, JSON.stringify({ ...Object(draft), answer: { _tag: "Go" } }));
-    const checked = run(command, ["check", draftPath]);
-    expect(checked.status, checked.stderr).toBe(0);
-    expect(JSON.parse(checked.stdout)).toEqual({ ok: true, fields: [] });
-    const answered = run(command, ["answer", draftPath]);
+    const answered = run(command, ["answer", "--case", caseId, "--json", '{"_tag":"Go"}']);
     expect(answered.status, answered.stderr).toBe(0);
     expect(answered.stdout).toContain("ANSWER_RECORDED");
     expect(facts(trail).length).toBeGreaterThan(before.length);
-  });
-
-  it("maps show and read to the seat's own trail and seat, and refuses another seat or trail", () => {
-    const kit = seatKit({ telar: "/t", trail: "/w/trail.sqlite", seat: "s1", config: "/c.json" });
-    const own = ["--trail", "/w/trail.sqlite", "--seat", "s1"];
-    expect(seatTelarArgs(kit, ["show"])).toEqual(["show", ...own, "--json"]);
-    expect(seatTelarArgs(kit, ["read", "--message", "m1"])).toEqual([
-      "read",
-      ...own,
-      "--message",
-      "m1",
-    ]);
-    expect(seatTelarArgs(kit, ["draft", "--case", "c", "--seat", "s2", "--out", "f"])).toContain(
-      "usage",
-    );
-    expect(seatTelarArgs(kit, ["apply", "inputs.json"])).toContain("usage");
   });
 
   it("writes a brief that points at the guild skill and names no role-* skill", () => {
@@ -176,22 +144,63 @@ describe("seat kit", () => {
     expect(brief).not.toMatch(/\{\{|role-/);
   });
 
-  it("maps every seat command the guild skill lists to a telar call on the seat's own trail", () => {
+  it("runs every seat command the guild skill lists, on the seat's own trail, and show records reads", () => {
+    const log = path.join(dir, "telar.log");
+    const stub = path.join(dir, "stub-telar");
+    writeFileSync(
+      stub,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> '${log}'`,
+        'case "$1" in',
+        `show) printf '%s\\n' '${JSON.stringify({
+          messages: [
+            { message: "m1", delivery: "delivered", read: false },
+            { message: "m2", delivery: "delivered", read: true },
+            { message: "m3", delivery: "withheld", read: false },
+          ],
+        })}' ;;`,
+        `draft) while [ $# -gt 0 ]; do [ "$1" = --out ] && printf '%s' '{"debt":{"seat":"s1"},"answer":{}}' > "$2"; shift; done ;;`,
+        `check) printf '%s\\n' '{"ok":true,"fields":[]}' ;;`,
+        "answer) echo ANSWER_RECORDED ;;",
+        "esac",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const trail = path.join(dir, "stub.sqlite");
+    const kit = seatKit({ telar: stub, trail, seat: "s1", config: "/c.json" });
+    const { command } = writeSeatKit(path.join(dir, "stub"), kit, {
+      role: "lead",
+      case: "c1",
+      title: "T",
+      doneWhen: "D",
+      subtraction: "S",
+      repo: "telar",
+      environment: "/w",
+      head: "main",
+      chiefOfStaff: "thr_cos",
+    });
+    const file = path.join(dir, "skill.draft.json");
+    writeFileSync(file, JSON.stringify({ debt: { seat: "s1" }, answer: { _tag: "Go" } }));
     const blocks = [...readFileSync(GUILD_SKILL, "utf8").matchAll(/```sh\n\s*(.+)\n\s*```/g)];
     const commands = blocks.map((m) => (m[1] ?? "").trim());
-    expect(commands.length).toBeGreaterThanOrEqual(7);
-    const draft = path.join(dir, "skill.draft.json");
-    writeFileSync(draft, JSON.stringify({ debt: { seat: "s1" } }));
-    const kit = seatKit({ telar: "/t", trail: "/w/trail.sqlite", seat: "s1", config: "/c.json" });
-    for (const command of commands) {
-      const [word, ...argv] = command
-        .replaceAll("<file>", draft)
-        .replaceAll(/<[a-z]+>/g, "x")
-        .split(" ");
-      expect(word).toBe("seat");
-      const args = seatTelarArgs(kit, argv);
-      expect(Array.isArray(args), `${command} -> ${String(args)}`).toBe(true);
-      expect(args).toContain("/w/trail.sqlite");
+    expect(commands).toHaveLength(6);
+    for (const line of commands) {
+      expect(line.startsWith("seat ")).toBe(true);
+      const shell = line
+        .replace(/^seat /, `'${command}' `)
+        .replaceAll("<payload>", '{"_tag":"Go"}')
+        .replaceAll("<file>", file)
+        .replaceAll("<case>", "c1")
+        .replaceAll("<message>", "m1")
+        .replaceAll("<variant>", "Go");
+      const out = run("/bin/sh", ["-c", shell]);
+      expect(out.status, `${line}: ${out.stderr}`).toBe(0);
     }
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    for (const call of calls) expect(call).toContain(`--trail ${trail}`);
+    expect(calls.filter((c) => c.startsWith("read "))).toEqual([
+      expect.stringMatching(/--seat s1 --message m1$/),
+    ]);
   });
 });

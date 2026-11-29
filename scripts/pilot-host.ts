@@ -21,8 +21,13 @@ const PilotFile = Schema.Struct({
   format: Schema.Literal("guild.pilot/1"),
   config: NE,
   chiefOfStaffThread: NE,
-  checkouts: Schema.Record(Schema.String, NE),
-  readingSeating: Schema.Struct({ provider: NE, model: NE, effort: NE }),
+  checkouts: Schema.Record(Schema.String, Schema.Struct({ path: NE, project: NE })),
+  readingSeating: Schema.Struct({
+    provider: NE,
+    model: NE,
+    effort: NE,
+    options: Schema.optionalKey(Schema.Array(NE)),
+  }),
 });
 const Order = Schema.Struct({ project: NE, title: NE, doneWhen: NE, subtraction: NE });
 
@@ -144,7 +149,7 @@ interface Host {
   readonly configPath: string;
   readonly config: AdmittedGuildConfig;
   readonly cos: string;
-  readonly checkouts: Readonly<Record<string, string>>;
+  readonly checkouts: typeof PilotFile.Type.checkouts;
   readonly readingSeating: typeof PilotFile.Type.readingSeating;
 }
 
@@ -200,9 +205,9 @@ function repoOf(h: Host, by: { readonly repo?: unknown; readonly project?: unkno
   if (found === undefined) throw new HostError(`no repo for ${JSON.stringify(by)}`);
   const slug = /github\.com[:/](.+?)(?:\.git)?$/.exec(found.remote)?.[1];
   if (slug === undefined) throw new HostError(`repo ${found.id} has no GitHub remote`);
-  const clone = h.checkouts[found.id];
-  if (clone === undefined) throw new HostError(`pilot.json names no checkout for ${found.id}`);
-  return { repo: found, slug, clone };
+  const checkout = h.checkouts[found.id];
+  if (checkout === undefined) throw new HostError(`pilot.json names no checkout for ${found.id}`);
+  return { repo: found, slug, clone: checkout.path, bbProject: checkout.project };
 }
 
 function ghRead<A>(schema: Schema.Decoder<A>, endpoint: string): A | undefined {
@@ -366,7 +371,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     tellOnce(h.cos, digest, readFileSync(written.brief, "utf8"));
     return;
   }
-  const seating =
+  const seating: Host["readingSeating"] | undefined =
     own.protocol === "reading"
       ? h.readingSeating
       : Object.entries(h.config.data.seating).find(([role]) => role === seat.role)?.[1];
@@ -375,8 +380,12 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     "thread",
     "spawn",
     "--json",
+    "--project",
+    at.bbProject,
     "--environment",
     env,
+    "--permission-mode",
+    "full",
     "--title",
     threadTitle(h.run, seat.seat, seat.role),
     "--parent-thread",
@@ -389,6 +398,7 @@ function seatSeat(h: Host, seat: ActiveSeat): void {
     seating.model,
     "--reasoning-level",
     seating.effort,
+    ...(seating.options ?? []).flatMap((option) => ["--option", option]),
     "--prompt-file",
     written.brief,
   ]);
@@ -566,7 +576,10 @@ function host(flags: Readonly<Record<string, string>>): Host {
     cos: pilot.chiefOfStaffThread,
     readingSeating: pilot.readingSeating,
     checkouts: Object.fromEntries(
-      Object.entries(pilot.checkouts).map(([id, dir]) => [id, path.resolve(base, dir)]),
+      Object.entries(pilot.checkouts).map(([id, checkout]) => [
+        id,
+        { ...checkout, path: path.resolve(base, checkout.path) },
+      ]),
     ),
   };
 }

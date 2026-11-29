@@ -461,4 +461,53 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       expect(Result.isSuccess(res), String(ok)).toBe(true);
     }
   });
+
+  it("refuses unknown project protocols with UnknownProtocol listing valid names (F32)", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    if (baseProj === undefined) throw new Error("missing base project");
+
+    const withUnknown = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, protocols: ["outcome", "health", "release"] }],
+    });
+    expect(Result.isFailure(withUnknown)).toBe(true);
+    if (Result.isFailure(withUnknown)) {
+      expect(withUnknown.failure).toEqual([
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 1],
+          code: "UnknownProtocol",
+        }),
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 2],
+          code: "UnknownProtocol",
+        }),
+      ]);
+      expect(withUnknown.failure[0]?.fix).toContain("outcome");
+      expect(withUnknown.failure[1]?.fix).toContain("outcome");
+    }
+
+    const onlyUnknown = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, protocols: ["conversation"] }],
+    });
+    expect(Result.isFailure(onlyUnknown)).toBe(true);
+    if (Result.isFailure(onlyUnknown)) {
+      expect(onlyUnknown.failure).toEqual([
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 0],
+          code: "UnknownProtocol",
+        }),
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols"],
+          code: "MissingOutcomeProtocol",
+        }),
+      ]);
+      expect(onlyUnknown.failure[0]?.fix).toContain("outcome");
+    }
+  });
 });

@@ -7,7 +7,7 @@ import {
   type SeenPath,
 } from "../../config/index.ts";
 import * as M from "../../messages/index.ts";
-import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
+import { GUILD_ROLE_NAMES, type GuildRole } from "../../primitives/index.ts";
 import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
@@ -41,9 +41,11 @@ import { TRIAGE_QUESTION, compileTriageFields, triageProtocol } from "./triage.t
 import type {
   MessageDecl,
   PositiveInt,
+  RoleDecl,
   RosterCap,
   SchemaName,
   SeatBindingDecl,
+  SeatLabelsDecl,
   TypeSchema,
 } from "./types.ts";
 
@@ -169,6 +171,20 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
 export interface GuildInstallationOptions {
   readonly judgments?: readonly JudgmentProtocol[];
   readonly messages?: Readonly<Record<string, MessageDecl>>;
+  readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
+}
+
+function mergeRoleSeatLabels(
+  extra?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>,
+): Readonly<Record<string, RoleDecl>> {
+  if (extra === undefined) return GUILD_ROLES;
+  const roles: Record<string, RoleDecl> = { ...GUILD_ROLES };
+  for (const [role, labels] of Object.entries(extra)) {
+    const base = roles[role];
+    if (base === undefined || labels === undefined) continue;
+    roles[role] = { ...base, seatLabels: { ...base.seatLabels, ...labels } };
+  }
+  return roles;
 }
 
 export function guildInstallation(
@@ -257,7 +273,7 @@ export function guildInstallation(
       schemas,
       checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
       classes: GUILD_CLASSES,
-      roles: GUILD_ROLES,
+      roles: mergeRoleSeatLabels(options?.seatLabels),
       messages,
       root: B.protocolName("conversation"),
       protocols: {

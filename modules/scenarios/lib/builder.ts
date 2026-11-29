@@ -858,8 +858,11 @@ export function storyScenario(init: {
     );
   }
   const spec =
-    origin.judgments === undefined
+    origin.judgments === undefined && origin.seatLabels === undefined
       ? compiledSpecForConfig(config).spec
-      : guildInstallation(config, { judgments: origin.judgments }).spec;
+      : guildInstallation(config, {
+          ...(origin.judgments !== undefined ? { judgments: origin.judgments } : {}),
+          ...(origin.seatLabels !== undefined ? { seatLabels: origin.seatLabels } : {}),
+        }).spec;
   return createStoryBuilder({ ...base, spec });
 }

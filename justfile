@@ -1,6 +1,9 @@
 export NODE_COMPILE_CACHE := justfile_directory() / "node_modules/.cache/node-compile"
 
-check: fmt-check lint typecheck test scenarios stories hygiene
+check: thin fmt-check lint typecheck test scenarios stories hygiene
+
+thin:
+    bash scripts/check-thin.sh
 
 fmt:
     pnpm exec oxfmt .

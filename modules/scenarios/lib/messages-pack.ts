@@ -264,21 +264,6 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                   ],
                 },
               },
-              "chief-of-staff": {
-                shape: "waiting-on-you-answer",
-                variants: ["ResolveDecision"],
-                instructions: {
-                  fields: [
-                    {
-                      path: "/rationale",
-                      description: "Reason for approving or rejecting the pending operation",
-                      kind: "string",
-                      required: true,
-                      audience: "agent",
-                    },
-                  ],
-                },
-              },
             },
           },
         },

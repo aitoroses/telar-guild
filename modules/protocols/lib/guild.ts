@@ -7,7 +7,11 @@ import {
   type SeenPath,
 } from "../../config/index.ts";
 import * as M from "../../messages/index.ts";
-import { GUILD_ROLE_NAMES, type GuildRole } from "../../primitives/index.ts";
+import {
+  GUILD_ROLE_NAMES,
+  type GuildProjectProtocol,
+  type GuildRole,
+} from "../../primitives/index.ts";
 import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
@@ -41,6 +45,7 @@ import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
 import type {
   MessageDecl,
   PositiveInt,
+  ProtocolDecl,
   RoleDecl,
   RosterCap,
   SchemaName,
@@ -225,18 +230,21 @@ export function guildInstallation(
     projection,
     messages,
   );
-  const baseProtocols = {
-    [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
-      defaultMaxExchanges,
-      areaMaxExchanges,
-      compiledFields: convFields,
-    }),
+  const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
     outcome: outcomeProtocol({
       defaultMaxExchanges,
       projectMaxExchanges,
       projection,
       compiledFields: outcome.outcomeFields,
     }),
+  };
+  const baseProtocols = {
+    [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
+      defaultMaxExchanges,
+      areaMaxExchanges,
+      compiledFields: convFields,
+    }),
+    ...orderProtocols,
     reading: readingProtocol(reading.readingFields),
     proof: proofProtocol(reading.proofFields),
   };

@@ -120,10 +120,11 @@ const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiConfig 
   requiredChecks,
 });
 
+// Built-in kinds list only protocols defined today; health and release return in Phase 3.
 export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKindPreset>> =
   Object.freeze({
     service: defineProjectKind({
-      protocols: ["outcome", "health"],
+      protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
       ci: ciChecks(["ci/check", "ci/service-smoke"]),
       productionCheck: {
@@ -133,14 +134,14 @@ export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKin
       measures: [LINT_WARNINGS, TEST_DURATION],
     }),
     library: defineProjectKind({
-      protocols: ["outcome", "health"],
+      protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
       ci: ciChecks(["ci/check", "ci/library-pack"]),
       productionCheck: notProd("library repo has no standalone deployment"),
       measures: [LINT_WARNINGS, TYPECHECK_MS],
     }),
     cli: defineProjectKind({
-      protocols: ["outcome", "release"],
+      protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
       ci: ciChecks(["ci/check", "ci/cli-smoke"]),
       productionCheck: notProd("cli repo is distributed as a binary"),
@@ -160,7 +161,7 @@ export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKin
       measures: [],
     }),
     monorepo: defineProjectKind({
-      protocols: ["outcome", "health", "release"],
+      protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
       ci: ciChecks(["ci/check", "ci/workspace-affected"]),
       productionCheck: notProd("monorepo packages declare per-repo production checks"),

@@ -74,7 +74,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     const composed = composeProjectDraft(makeBaseDraft());
     expect(Result.isSuccess(composed)).toBe(true);
     if (Result.isFailure(composed)) return;
-    expect(composed.success.protocols).toEqual(["outcome", "health", "release"]);
+    expect(composed.success.protocols).toEqual(["outcome"]);
     const repo = composed.success.repos[0];
     expect(repo.ci).toEqual({
       _tag: "Checks",
@@ -89,6 +89,24 @@ describe("config schemas, opaque handle boundary, and project kind composition",
       _tag: "NotProductionReady",
       reason: "cli repo is distributed as a binary",
     });
+
+    const firstKind = defineProjectKind({
+      protocols: ["outcome", "alpha"],
+      recipes: repo.recipes,
+      ci: repo.ci,
+      productionCheck: repo.productionCheck,
+    });
+    const secondKind = defineProjectKind({
+      protocols: ["alpha", "beta"],
+    });
+    const unioned = composeProjectDraft(
+      makeBaseDraft({ kinds: [kindId("first"), kindId("second")] }),
+      { presets: { first: firstKind, second: secondKind } },
+    );
+    expect(Result.isSuccess(unioned)).toBe(true);
+    if (Result.isSuccess(unioned)) {
+      expect(unioned.success.protocols).toEqual(["outcome", "alpha", "beta"]);
+    }
   });
 
   it("lets explicit project and repo fields replace composed preset lists and scalars", () => {

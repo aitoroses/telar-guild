@@ -1,7 +1,11 @@
 import type * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { GuildRoleSchema, type GuildRole } from "../../primitives/index.ts";
+import {
+  GuildRoleSchema,
+  type GuildProjectProtocol,
+  type GuildRole,
+} from "../../primitives/index.ts";
 
 const ID_RE = /^[a-z][a-z0-9-]*$/;
 const NE = Schema.NonEmptyString;
@@ -392,17 +396,40 @@ export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.S
 
 export type ConfigPathSegment = string | number;
 export type ConfigValidationStage = "schema" | "composition" | "semantic";
+export const CONFIG_VALIDATION_ERROR_CODES = [
+  "InvalidRoot",
+  "UnexpectedField",
+  "MissingField",
+  "InvalidType",
+  "InvalidValue",
+  "MissingResolvedField",
+  "UnknownProjectKind",
+  "DuplicateAreaId",
+  "DuplicateAccountId",
+  "UnknownArea",
+  "MissingProviderAccount",
+  "DuplicateProjectId",
+  "MissingLiveProductionCheck",
+  "MissingOutcomeProtocol",
+  "UnknownProtocol",
+  "DuplicateRepoId",
+  "DuplicateMeasureId",
+] as const;
+export const ConfigValidationErrorCodeSchema: Schema.Literals<
+  typeof CONFIG_VALIDATION_ERROR_CODES
+> = Schema.Literals(CONFIG_VALIDATION_ERROR_CODES);
+export type ConfigValidationErrorCode = typeof ConfigValidationErrorCodeSchema.Type;
 export interface ConfigValidationError {
   readonly stage: ConfigValidationStage;
   readonly path: readonly ConfigPathSegment[];
-  readonly code: string;
+  readonly code: ConfigValidationErrorCode;
   readonly reason: string;
   readonly fix: string;
 }
 export const ConfigValidationErrorSchema: Schema.Decoder<ConfigValidationError> = Schema.Struct({
   stage: Schema.Literals(["schema", "composition", "semantic"]),
   path: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
-  code: NE,
+  code: ConfigValidationErrorCodeSchema,
   reason: NE,
   fix: NE,
 });
@@ -417,9 +444,12 @@ export interface ProjectConfigData extends Omit<ProjectDraft, "repos" | "protoco
   readonly repos: readonly [RepoConfigData, ...RepoConfigData[]];
   readonly protocols: readonly [string, ...string[]];
 }
+export interface AdmittedProjectData extends Omit<ProjectConfigData, "protocols"> {
+  readonly protocols: readonly [GuildProjectProtocol, ...GuildProjectProtocol[]];
+}
 export interface GuildConfigData extends Omit<GuildConfigInput, "defaults" | "projects"> {
   readonly defaults: ResolvedSettings;
-  readonly projects: readonly ProjectConfigData[];
+  readonly projects: readonly AdmittedProjectData[];
 }
 
 function freezeInPlace(value: unknown): void {

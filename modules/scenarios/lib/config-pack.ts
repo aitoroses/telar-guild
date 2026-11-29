@@ -185,7 +185,7 @@ function story49ComposableKinds(): ScenarioV1 {
           "guild.resolved-project": {
             id: "composed-kit",
             kinds: ["library", "cli"],
-            protocols: ["outcome", "health", "release"],
+            protocols: ["outcome"],
           },
           "guild.resolved-repo": {
             repoId: "kit-repo",

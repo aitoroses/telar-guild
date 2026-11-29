@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
+import type { GuildProjectProtocol } from "../../primitives/index.ts";
 import * as configApi from "../index.ts";
 import {
   GuildConfigInputSchema,
@@ -135,7 +136,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (Result.isFailure(admitted)) return;
     expect(isAdmittedGuildConfig(admitted.success)).toBe(true);
     const composedProj = getAdmittedProject(admitted.success, projectId("composed-two-kinds"));
-    expect(composedProj?.data.protocols).toEqual(["outcome", "health", "release"]);
+    expect(composedProj?.data.protocols).toEqual(["outcome"]);
     const toolRepo = getAdmittedRepo(
       admitted.success,
       projectId("composed-two-kinds"),
@@ -477,6 +478,80 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         defaults: { ...base.defaults, maxReopenRounds: ok },
       });
       expect(Result.isSuccess(res), String(ok)).toBe(true);
+    }
+  });
+
+  it("refuses unknown project protocols with exactly one UnknownProtocol error per unknown name (F32)", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    if (baseProj === undefined) throw new Error("missing base project");
+
+    const admitted = testConfig(base);
+    const admittedProtocols:
+      | readonly [GuildProjectProtocol, ...GuildProjectProtocol[]]
+      | undefined = admitted.projects[0]?.data.protocols;
+    expect(admittedProtocols).toEqual(["outcome"]);
+
+    const oneUnknown = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, protocols: ["outcome", "health"] }],
+    });
+    expect(Result.isFailure(oneUnknown)).toBe(true);
+    if (Result.isFailure(oneUnknown)) {
+      expect(oneUnknown.failure).toHaveLength(1);
+      expect(oneUnknown.failure[0]).toEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 1],
+          code: "UnknownProtocol",
+        }),
+      );
+      expect(oneUnknown.failure[0]?.fix).toContain("outcome");
+    }
+
+    const withUnknown = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, protocols: ["outcome", "health", "release"] }],
+    });
+    expect(Result.isFailure(withUnknown)).toBe(true);
+    if (Result.isFailure(withUnknown)) {
+      expect(withUnknown.failure).toHaveLength(2);
+      expect(withUnknown.failure).toEqual([
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 1],
+          code: "UnknownProtocol",
+        }),
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 2],
+          code: "UnknownProtocol",
+        }),
+      ]);
+      expect(withUnknown.failure[0]?.fix).toContain("outcome");
+      expect(withUnknown.failure[1]?.fix).toContain("outcome");
+    }
+
+    const onlyUnknown = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, protocols: ["conversation"] }],
+    });
+    expect(Result.isFailure(onlyUnknown)).toBe(true);
+    if (Result.isFailure(onlyUnknown)) {
+      expect(onlyUnknown.failure).toHaveLength(2);
+      expect(onlyUnknown.failure).toEqual([
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 0],
+          code: "UnknownProtocol",
+        }),
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols"],
+          code: "MissingOutcomeProtocol",
+        }),
+      ]);
+      expect(onlyUnknown.failure[0]?.fix).toContain("outcome");
     }
   });
 });

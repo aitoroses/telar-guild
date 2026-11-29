@@ -72,13 +72,13 @@ import {
   conversationProtocol,
 } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
+import { JUDGMENT_INPUT_FIELD } from "./judgment.ts";
+import type { JudgmentProtocol } from "./judgment-types.ts";
 import {
   DEFAULT_JUDGMENT_LADDER,
-  JUDGMENT_INPUT_FIELD,
   installJudgments,
   judgmentProtocol,
-  type JudgmentProtocol,
-} from "./judgment.ts";
+} from "./judgment-installation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
 import { compileMissedAckFields, missedAckProtocol } from "./missed-ack.ts";
 import {
@@ -92,12 +92,7 @@ import {
 } from "./outcome-protocol.ts";
 import type { Policy } from "./policy.ts";
 import type { Question } from "./question.ts";
-import {
-  READING_HEAD_FIELD,
-  compileReadingSchemas,
-  proofProtocol,
-  readingProtocol,
-} from "./reading.ts";
+import { READING_HEAD_FIELD, compileReadingAndProof } from "./reading.ts";
 import { GUILD_ROLES } from "./roles.ts";
 import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
 import type {
@@ -157,7 +152,7 @@ function compileGuildSchemas(
   );
   const convFields = compileConversationFields({ refs });
   const missedAckFields = compileMissedAckFields({ refs });
-  const reading = compileReadingSchemas({ refs });
+  const reading = compileReadingAndProof();
   const outcome = compileOutcomeSchemas(projection, { refs });
   const [first, ...rest] = Object.keys(projection.areaByProject);
   const talking = M.talkingAnswerSchema(
@@ -303,8 +298,7 @@ export function guildInstallation(
       compiledFields: convFields,
     }),
     ...orderProtocols,
-    reading: readingProtocol(reading.readingFields),
-    proof: proofProtocol(reading.proofFields),
+    ...reading.protocols,
   };
   const allAcks = [
     ...Object.values(messages).map((m) => m.ack),
@@ -315,7 +309,7 @@ export function guildInstallation(
       name: B.specName("guild"),
       governedBy: guildClassName("decide-as-user"),
       schemas,
-      checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
+      checks: { ...COMPARE_CHECKS, ...reading.checks, ...OUTCOME_WORLD_CHECKS },
       classes: GUILD_CLASSES,
       roles: mergeRoleSeatLabels(options?.seatLabels),
       messages,

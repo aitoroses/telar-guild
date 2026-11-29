@@ -1,6 +1,7 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
+import type { TypeDef } from "telar/spec";
 import { CanonicalJsonError, canonicalJcs, readMaxScalarLength } from "../../primitives/index.ts";
 import { finiteNumber, positiveInt, validatorId } from "./builder.ts";
 import type {
@@ -506,4 +507,12 @@ export function lowerEffectSchema(schema: Schema.Top, options?: LowerSchemaOptio
     }
   }
   return lowerAst(schema.ast, { refBySchema, refByAst }, true, schema);
+}
+
+// Existing Effect codecs still validate values at Guild's runtime boundaries.
+export function effectType<S extends Schema.Top>(
+  schema: S,
+  options?: LowerSchemaOptions,
+): TypeDef<S["Type"]> {
+  return { kind: "type", node: { tag: "primitive", wire: lowerEffectSchema(schema, options) } };
 }

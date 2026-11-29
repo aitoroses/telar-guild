@@ -1,7 +1,7 @@
 import { DesignPlanSchema, Head, type DesignPlanItem } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { compareNumberNeed } from "./compare.ts";
-import { judgmentOpenDataMap } from "./judgment.ts";
+import { judgmentOpenDataMap } from "./judgment-installation.ts";
 import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
 import { guildRoleName } from "./roles.ts";
 import type { EffectDecl, NeedDecl, StateName, StepDecl } from "./types.ts";

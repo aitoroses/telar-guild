@@ -19,7 +19,7 @@ import {
   type CompiledProtocolFields,
   type ProtocolFieldTable,
 } from "./field-table.ts";
-import { judgmentOpenDataMap } from "./judgment.ts";
+import { judgmentOpenDataMap } from "./judgment-installation.ts";
 import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
 import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
 import { guildRoleName } from "./roles.ts";

@@ -46,7 +46,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             maxOpenProposals: 8,
             maxExchangesPerConversation: 25,
             allowNoRegressionOverride: true,
-            requireDesignReview: false,
             spendCapUsd: 250.5,
           },
           repos: [

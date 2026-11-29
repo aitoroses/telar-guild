@@ -2,8 +2,7 @@
   "format": "telar-guild.config/1",
   "defaults": {
     "maxReopenRounds": 2,
-    "allowNoRegressionOverride": false,
-    "requireDesignReview": false
+    "allowNoRegressionOverride": false
   },
   "seating": {
     "chief-of-staff": { "provider": "claude-code", "model": "claude-opus-5-5", "effort": "high" },

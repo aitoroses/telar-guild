@@ -240,16 +240,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       kind: "struct",
       fields: { input: { schema: { kind: "ref", schema: "std-brief" } } },
     });
-    const lightData = schemas["outcome-light-data"];
-    expect(lightData?.kind).toBe("struct");
-    if (lightData?.kind === "struct") {
-      for (const dead of ["plan", "estimatedLines", "requireDesignReview"]) {
-        expect(
-          Object.hasOwn(lightData.fields, dead),
-          `outcome-light-data should omit ${dead}`,
-        ).toBe(false);
-      }
-    }
     expect(Object.keys(compiled.spec.checks).filter((k) => k.endsWith(".rung"))).toEqual([]);
     expect(Object.keys(schemas).filter((k) => k.endsWith("-rung-args"))).toEqual([]);
     expect(Object.hasOwn(schemas, "ack")).toBe(false);
@@ -450,7 +440,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const c = guildInstallation(
       testConfig({
         ...base,
-        projects: [{ ...p0, overrides: { ...p0.overrides, requireDesignReview: false } }],
+        projects: [{ ...p0, overrides: { ...p0.overrides, maxReopenRounds: 1 } }],
       }),
     );
     expect(a.version.casesHash).not.toBe(b.version.casesHash);

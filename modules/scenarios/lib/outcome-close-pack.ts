@@ -26,7 +26,7 @@ import {
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 import type { StoryScenarioBuilder } from "./types.ts";
 
-const STORY_14_EXPECTED_FACT_COUNT = 50;
+const STORY_14_EXPECTED_FACT_COUNT = 60;
 
 const story14FactsQuery = defineQuery({
   name: "story-14-facts",
@@ -242,13 +242,13 @@ function openSecondOutcome(
 
 export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
-    { id: "alpha", overrides: { requireDesignReview: true } },
-    { id: "beta", overrides: { requireDesignReview: false } },
-    { id: "judged", productionCheck: AGENT_CHECK, overrides: { requireDesignReview: false } },
-    { id: "unready", productionReady: false, overrides: { requireDesignReview: false } },
+    { id: "alpha" },
+    { id: "beta" },
+    { id: "judged", productionCheck: AGENT_CHECK },
+    { id: "unready", productionReady: false },
     {
       id: "override-ok",
-      overrides: { requireDesignReview: false, allowNoRegressionOverride: true },
+      overrides: { allowNoRegressionOverride: true },
     },
   ]);
 
@@ -258,7 +258,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-12"],
     config: cfg,
     project: "alpha",
-    designReview: true,
     head: "head-12",
   })
     .worldEvent(ciGreen("alpha-svc", "head-12"))
@@ -298,7 +297,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-14"],
     config: cfg,
     project: "beta",
-    designReview: false,
   })
     .bindSeat(
       "$ver_scope",
@@ -485,7 +483,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       stories: ["story-15"],
       config: cfg,
       project: "beta",
-      designReview: false,
       head: "head-r1",
     }),
     "beta-svc",
@@ -541,7 +538,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-17"],
     config: cfg,
     project: "beta",
-    designReview: false,
     head: "head-a",
   })
     .worldEvent(ciGreen("beta-svc", "head-b"))
@@ -585,7 +581,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       stories: ["story-17"],
       config: cfg,
       project: "beta",
-      designReview: false,
       head: "head-a",
     }),
     "beta-svc",
@@ -612,7 +607,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       stories: ["story-18"],
       config: cfg,
       project: "beta",
-      designReview: false,
       head: "head-18c",
     })
       .worldEvent(ciGreen("beta-svc", "head-18c"))
@@ -662,7 +656,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-18"],
     config: cfg,
     project: "judged",
-    designReview: false,
     head: "head-18j",
   })
     .worldEvent(ciGreen("judged-svc", "head-18j"))
@@ -701,7 +694,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-18"],
     config: cfg,
     project: "judged",
-    designReview: false,
     head: "head-18r",
   })
     .worldEvent(ciGreen("judged-svc", "head-18r"))
@@ -736,7 +728,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     stories: ["story-18"],
     config: cfg,
     project: "judged",
-    designReview: false,
     head: "head-18a",
   })
     .worldEvent(ciGreen("judged-svc", "head-18a"))
@@ -773,7 +764,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       stories: ["story-19"],
       config: cfg,
       project: "beta",
-      designReview: false,
       head: "head-19a",
     })
       .worldEvent(ciGreen("beta-svc", "head-19a"))

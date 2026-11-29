@@ -142,7 +142,6 @@ export interface DriveOutcomeOptions {
   readonly head?: string;
   readonly design?: DesignFixture;
   readonly resultLines?: number;
-  readonly designReview?: boolean;
 }
 
 export type ChildBind<Par extends string, P extends string> = {
@@ -210,7 +209,6 @@ export function driveToBuilding(
   o: DriveOutcomeOptions,
 ): StoryScenarioBuilder<BuildingCases, OutcomeSeats> {
   const design = o.design ?? SMALL_DESIGN;
-  const review = o.designReview !== false;
   const [s0, ...sRest] = o.stories.map(storyId);
   if (s0 === undefined) throw new Error(`${o.id}: no stories`);
 
@@ -263,13 +261,9 @@ export function driveToBuilding(
         })
         .bindSeat("$ds_cheap", cheapSeat("$ds"));
       const jIn = { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one") } as const;
-      return review
-        ? readyDr(j.answer(jIn, drOpt))
-        : j.answer(jIn, { expect: { states: { $o1: "shaped" } } });
+      return readyDr(j.answer(jIn, drOpt));
     }
-    return review
-      ? readyDr(base.answer(designIn, drOpt))
-      : base.answer(designIn, { expect: { states: { $o1: "shaped" } } });
+    return readyDr(base.answer(designIn, drOpt));
   })();
   return shaped.answer(
     { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
@@ -445,12 +439,18 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
   const toBuilt = (withBuilder: ScopedOutcomeBuilder) => {
     const shaped =
       (o.from ?? "shaped") === "designing"
-        ? withBuilder.answer({ case: "$c", seat: "$builder", payload: { ...SMALL_DESIGN } })
+        ? withBuilder
+            .answer(
+              { case: "$c", seat: "$builder", payload: { ...SMALL_DESIGN } },
+              { bind: { $design: bindChildOn("$c", "reading", "architect") } },
+            )
+            .bindSeat("$architect", { binding: "case", role: "architect", case: "$design" })
+            .answer({ case: "$design", seat: "$architect", payload: READY_SHAPE })
         : withBuilder;
     return shaped
       .answer(
         { case: "$c", seat: "$lead", payload: { _tag: "Go" } },
-        { bind: { $proof: bindChildOn("$c", "proof") } },
+        { bind: { $proof: bindChildOn("$c", "proof") }, expect: { states: { $c: "building" } } },
       )
       .bindSeat("$vp", { binding: "case", role: "verifier", case: "$proof" })
       .answer({ case: "$proof", seat: "$vp", payload: { scenarios: [PROOF_REF] } });
@@ -494,13 +494,14 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
   });
 }
 
-export const driveShapedToClosing = <
+export const driveOutcomeToClosing = <
   C extends { readonly $o1: string } & Record<string, string>,
   S extends OutcomeSeats & Record<string, string>,
 >(
   b: StoryScenarioBuilder<C, S>,
   project: string,
   head: string,
+  from: "designing" | "shaped",
 ): StoryScenarioBuilder<C, S> =>
   driveOutcome(b, {
     case: "$o1",
@@ -509,6 +510,6 @@ export const driveShapedToClosing = <
     prefix: "o1",
     project,
     head,
-    from: "shaped",
+    from,
     to: "closing",
   });

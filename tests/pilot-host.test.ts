@@ -12,7 +12,7 @@ import {
 } from "../modules/scenarios/index.ts";
 import { ciVerdict } from "../scripts/pilot-host.ts";
 import { GUILD_SKILL } from "../scripts/pilot/seat.ts";
-import { parseWorld, type World, type WorldThread } from "./pilot-world.ts";
+import { PILOT_DESIGN, parseWorld, type World, type WorldThread } from "./pilot-world.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const dir = mkdtempSync(path.join(tmpdir(), "guild-pilot-host-"));
@@ -136,7 +136,7 @@ const ShownSeat = Schema.fromJsonString(
 );
 
 const LEAD: Readonly<Record<string, object>> = {
-  ordered: { _tag: "Go" },
+  shaped: { _tag: "Go" },
   reading: { _tag: "Accept" },
   merging: { _tag: "Merge" },
   closing: { _tag: "Close", prune: "Removed the TestStore helper" },
@@ -174,9 +174,11 @@ function payTurn(t: WorldThread): void {
   for (const debt of view.debts) {
     const state = view.cases.find((c) => c.id === debt.case)?.state ?? "";
     const payload =
-      debt.shape === "outcome-build-result"
-        ? { repo: "telar", head: HEAD, changedLines: 180, removedLines: 60 }
-        : LEAD[state];
+      debt.shape === "outcome-design"
+        ? PILOT_DESIGN
+        : debt.shape === "outcome-build-result"
+          ? { repo: "telar", head: HEAD, changedLines: 180, removedLines: 60 }
+          : LEAD[state];
     if (payload === undefined) continue;
     if (debt.shape === "outcome-build-result") {
       editWorld((w) => {
@@ -309,10 +311,12 @@ it(
     expect(stale?.prompts, "an earlier run's thread is never a seat").toEqual([
       "an earlier run's lead brief",
     ]);
-    const run = /^guild (r\w+) s-000001 · lead$/.exec(leadThread(w)?.title ?? "")?.[1] ?? "";
-    expect(run).not.toBe("old");
-    expect(leadThread(w)?.prompts[0]).toContain(`/state/${run}/seats/s-000001/seat`);
+    const [, run = "", lead = ""] =
+      /^guild (r\w+) (s-\d+) · lead$/.exec(leadThread(w)?.title ?? "") ?? [];
+    expect(run).toMatch(/^r/);
+    expect(leadThread(w)?.prompts[0]).toContain(`/state/${run}/seats/${lead}/seat`);
     expect(seats.map((t) => t.title.split(" · ")[1] ?? "").toSorted()).toEqual([
+      "architect",
       "architect",
       "builder",
       "lead",
@@ -354,7 +358,7 @@ it(
 
     const proof = seats.find((t) => t.prompts[0]?.includes("`proof-written`"));
     expect(proof?.prompts).toHaveLength(1);
-    expect(proof?.prompts[0]).toMatch(/answer --case c-000002 --json/);
+    expect(proof?.prompts[0]).toMatch(/answer --case c-\d+ --json/);
     expect(proof?.prompts[0]).toContain('"shape": "proof-written"');
 
     const replay = invokeTelar(resolvePinnedTelarBin({ repoRoot: REPO_ROOT }), [
@@ -389,7 +393,7 @@ it(
       "health.no-regression ok",
     ]);
     for (const r of steps) expect(r[6]).toMatch(/^\d+(ms|s|m\d\ds)$/);
-    expect(steps.at(-1)?.slice(1, 4)).toEqual(["lead", "s-000001", `guild ${run} s-000001 · lead`]);
+    expect(steps.at(-1)?.slice(1, 4)).toEqual(["lead", lead, `guild ${run} ${lead} · lead`]);
   },
 );
 

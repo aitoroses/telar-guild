@@ -19,7 +19,6 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
       maxOpenProposals: 5,
       maxExchangesPerConversation: 50,
       allowNoRegressionOverride: false,
-      requireDesignReview: true,
       spendCapUsd: 100,
     },
     seating: {

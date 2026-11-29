@@ -131,7 +131,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
     );
   }
   const maxReopenRounds: Record<string, PositiveInt> = {};
-  const requireDesignReview: Record<string, boolean> = {};
   const seenBy: Record<string, SeenPath> = {};
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, "accept-regression" | "decide-as-user"> = {};
@@ -143,7 +142,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
       projectId: project.data.id,
     });
     maxReopenRounds[project.data.id] = B.positiveInt(settings.maxReopenRounds.value);
-    requireDesignReview[project.data.id] = settings.requireDesignReview.value;
     seenBy[project.data.id] = seenPath(project);
     areaByProject[project.data.id] = project.data.area;
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
@@ -155,8 +153,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
   return Object.freeze({
     defaultMaxReopenRounds: B.positiveInt(config.data.defaults.maxReopenRounds),
     maxReopenRounds: Object.freeze(maxReopenRounds),
-    defaultRequireDesignReview: config.data.defaults.requireDesignReview,
-    requireDesignReview: Object.freeze(requireDesignReview),
     seenBy: Object.freeze(seenBy),
     defaultArea: config.data.areas[0]?.id ?? "default",
     areaByProject: Object.freeze(areaByProject),
@@ -246,7 +242,6 @@ export function guildInstallation(
     triage: triageProtocol(triageFields),
     outcome: fullOutcomeProtocol({
       name: "outcome",
-      design: true,
       defaultMaxExchanges,
       projectMaxExchanges,
       projection,
@@ -254,11 +249,10 @@ export function guildInstallation(
     }),
     "outcome-light": fullOutcomeProtocol({
       name: "outcome-light",
-      design: false,
       defaultMaxExchanges,
       projectMaxExchanges,
       projection,
-      compiledFields: outcome.lightFields,
+      compiledFields: outcome.outcomeFields,
     }),
     reading: readingProtocol(reading.readingFields),
     proof: proofProtocol(reading.proofFields),

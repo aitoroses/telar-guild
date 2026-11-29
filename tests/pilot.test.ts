@@ -25,6 +25,7 @@ import {
   telarRunArgs,
 } from "../modules/scenarios/index.ts";
 import { GUILD_SKILL, seatKit, writeSeatKit } from "../scripts/pilot/seat.ts";
+import { PILOT_DESIGN } from "./pilot-world.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const dir = mkdtempSync(path.join(tmpdir(), "guild-pilot-"));
@@ -127,6 +128,22 @@ describe("seat kit", () => {
       })
       .bindSeat("$lead", { binding: "scope", role: "lead", scope: "telar" })
       .bindSeat("$builder", { binding: "scope", role: "builder", scope: "telar" })
+      .answer(
+        { case: "$o1", seat: "$builder", payload: PILOT_DESIGN },
+        {
+          bind: {
+            $design: {
+              kind: "case",
+              protocol: "reading",
+              parent: "$o1",
+              forRole: "architect",
+              index: -1,
+            },
+          },
+        },
+      )
+      .bindSeat("$architect", { binding: "case", role: "architect", case: "$design" })
+      .answer({ case: "$design", seat: "$architect", payload: { _tag: "Ready", findings: [] } })
       .build();
     const trail = path.join(dir, "trail.sqlite");
     const scenarioPath = path.join(dir, "setup.scenario.json");

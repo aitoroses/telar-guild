@@ -29,13 +29,6 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
         default: "none",
         allowFromParentEffect: false,
       },
-      requireDesignReview: {
-        owner: "engine",
-        schema: Schema.Boolean,
-        byField: { field: "project", values: proj.requireDesignReview },
-        default: proj.defaultRequireDesignReview,
-        allowFromParentEffect: false,
-      },
     });
     const [open, done] = [P.stateName("open"), P.stateName("done")];
     const spec = P.defineSpec({
@@ -98,7 +91,7 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
       .open(
         "$p",
         { protocol: "parent", data: { project: "demo-app", round: "r2" } },
-        { data: { $p: { seenBy: "check", requireDesignReview: true } } },
+        { data: { $p: { seenBy: "check" } } },
       )
       .open("$pr", {
         protocol: "proof",

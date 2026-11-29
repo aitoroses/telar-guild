@@ -187,7 +187,6 @@ export interface ResolvedSettings {
   readonly maxOpenProposals: number;
   readonly maxExchangesPerConversation: number;
   readonly allowNoRegressionOverride: boolean;
-  readonly requireDesignReview: boolean;
   readonly spendCapUsd: number;
 }
 export type ScopedSettings = { readonly [K in keyof ResolvedSettings]?: ResolvedSettings[K] };
@@ -196,7 +195,6 @@ export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struc
   maxOpenProposals: opt(PositiveInt),
   maxExchangesPerConversation: opt(PositiveInt),
   allowNoRegressionOverride: opt(Schema.Boolean),
-  requireDesignReview: opt(Schema.Boolean),
   spendCapUsd: opt(PositiveFinite),
 });
 export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.Struct({
@@ -204,7 +202,6 @@ export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.S
   maxOpenProposals: PositiveInt,
   maxExchangesPerConversation: PositiveInt,
   allowNoRegressionOverride: Schema.Boolean,
-  requireDesignReview: Schema.Boolean,
   spendCapUsd: PositiveFinite,
 });
 
@@ -213,7 +210,6 @@ export const GUILD_DEFAULT_SETTINGS: ResolvedSettings = Object.freeze({
   maxOpenProposals: 5,
   maxExchangesPerConversation: 50,
   allowNoRegressionOverride: false,
-  requireDesignReview: true,
   spendCapUsd: 100,
 });
 

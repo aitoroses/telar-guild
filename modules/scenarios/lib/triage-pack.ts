@@ -3,6 +3,7 @@ import {
   LATEST_TRIAGE_JUDGE,
   bindChildOn,
   cheapSeat,
+  driveOutcome,
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -30,7 +31,7 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
     { id: "light-only", protocols: ["outcome-light"] },
   ]);
 
-  const story21 = storyScenario({
+  const light = storyScenario({
     id: scenarioId("guild/story-21-triage-picks-allowed-protocol"),
     title:
       "Story 21: triage routes all four combinations of light/full judgment and allowed protocols",
@@ -68,13 +69,19 @@ export function buildTriageScenarios(): readonly NamedScenarioFile[] {
       { case: "$tj1", seat: "$r1", payload: lightAns },
       {
         bind: { $o1: bindChildOn("$t1", "outcome-light") },
-        expect: { states: { $tj1: "settled-light", $t1: "running", $o1: "ordered" } },
+        expect: { states: { $tj1: "settled-light", $t1: "running", $o1: "designing" } },
       },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead_both", payload: { _tag: "Go" } },
-      { expect: { states: { $o1: "building" } } },
-    )
+    );
+
+  const story21 = driveOutcome(light, {
+    case: "$o1",
+    lead: "$lead_both",
+    prefix: "light",
+    project: "both",
+    head: "head-light",
+    from: "designing",
+    to: "building",
+  })
     .answer(cosOrder("full-only", "Row 2 light"), {
       bind: { $t2: bindChildOn("$c1", "triage"), $tj2: LATEST_TRIAGE_JUDGE },
     })

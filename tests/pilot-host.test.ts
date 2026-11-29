@@ -972,3 +972,107 @@ it(
     expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
   },
 );
+
+it(
+  "tells each digest to a thread once even on a busy thread, and tells again on a new digest",
+  { timeout: 120_000 },
+  () => {
+    const s = setUpSub("tell-once");
+    mkdirSync(path.dirname(s.subTrail), { recursive: true });
+    const specFile = path.join(s.sub, "user-debt.spec.json");
+    const openFile = path.join(s.sub, "open.json");
+    const THEN = "then" as const;
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        format: "telar.spec/1",
+        name: "tell-once",
+        governedBy: "ops",
+        schemas: { empty: { kind: "struct", fields: {} } },
+        classes: { ops: { authorizedRoles: ["user"], requires: [], admitsImpossible: false } },
+        roles: { user: { view: "all" } },
+        checks: {},
+        actions: {},
+        messages: {},
+        hooks: { send: "guild.send" },
+        root: "work",
+        protocols: {
+          work: {
+            states: ["open", "done"],
+            start: "open",
+            final: ["done"],
+            data: "empty",
+            children: [],
+            steps: [
+              {
+                name: "finish",
+                from: "open",
+                to: "done",
+                needs: [{ kind: "answer", roles: ["user"], shape: "empty" }],
+                [THEN]: [],
+              },
+            ],
+          },
+        },
+        roster: { seating: {}, caps: {}, grants: {} },
+      }),
+    );
+    writeFileSync(
+      openFile,
+      JSON.stringify([{ kind: "open", protocol: "work", scope: "telar", data: {} }]),
+    );
+    const binTelar = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const apply = (extra: readonly string[] = []) => {
+      const out = invokeTelar(binTelar, [
+        "apply",
+        "--trail",
+        s.subTrail,
+        ...extra,
+        "--plugin",
+        "guild",
+        "--exec",
+        process.execPath,
+        "--arg",
+        path.join(REPO_ROOT, "scripts/guild-config-plugin.ts"),
+        "--arg",
+        "--config",
+        "--arg",
+        PILOT_CONFIG_PATH,
+        openFile,
+      ]);
+      expect(out.exitCode, out.stderr).toBe(0);
+    };
+    apply(["--spec", specFile]);
+
+    const tells = () =>
+      s.readWorld().calls.filter((c) => c[0] === "bb" && c[1] === "thread" && c[2] === "tell");
+
+    s.runSubHost("tick");
+    expect(tells()).toHaveLength(1);
+    expect(s.readWorld().threads.find((t) => t.id === "thr_cos")?.prompts).toHaveLength(1);
+
+    const w = s.readWorld();
+    const cos = w.threads.find((t) => t.id === "thr_cos");
+    for (let i = 0; i < 60; i++) cos?.prompts.push(`unrelated busy message ${i}`);
+    writeFileSync(path.join(s.sub, "world.json"), JSON.stringify(w));
+
+    s.runSubHost("tick");
+    expect(tells(), "same digest on a busy thread sends no second tell").toHaveLength(1);
+
+    apply();
+    s.runSubHost("tick");
+    expect(tells(), "a new digest sends again").toHaveLength(2);
+    expect(
+      s
+        .readWorld()
+        .threads.find((t) => t.id === "thr_cos")
+        ?.prompts.at(-1),
+    ).toContain("c-000002");
+
+    s.runSubHost("tick");
+    expect(tells(), "the new digest is also sent only once").toHaveLength(2);
+    expect(
+      s.readWorld().calls.filter((c) => c[0] === "bb" && c[1] === "thread" && c[2] === "history"),
+    ).toEqual([]);
+  },
+);

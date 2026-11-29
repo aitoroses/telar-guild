@@ -104,11 +104,6 @@ function bb(w: World, args: readonly string[]): number {
     if (thread === undefined)
       w.threads.push({ id, title: "", status: "idle", archived: false, prompts: [text], args: [] });
     else thread.prompts.push(text);
-  } else if (verb === "history") {
-    const prompts = (thread?.prompts ?? []).toReversed().slice(0, Number(flag(args, "--limit")));
-    process.stdout.write(
-      JSON.stringify(prompts.map((text) => ({ input: [{ type: "text", text }] }))),
-    );
   } else if (verb === "archive" && thread !== undefined) {
     thread.archived = true;
   } else return 2;

@@ -230,8 +230,8 @@ const promptCount = (): number => world().threads.reduce((n, t) => n + t.prompts
 const Facts = defineQuery({
   name: "pilot-host-facts",
   version: 1,
-  sql: "SELECT kind, payload FROM facts ORDER BY seq",
-  row: Schema.Struct({ kind: Schema.String, payload: Schema.String }),
+  sql: "SELECT coalesce(case_id, '') AS case_id, kind, payload FROM facts ORDER BY seq",
+  row: Schema.Struct({ case_id: Schema.String, kind: Schema.String, payload: Schema.String }),
 });
 const facts = () => withTrail(trail, (db) => Facts.run(db));
 const closed = () =>
@@ -420,3 +420,291 @@ it("counts only success and skipped as green CI", () => {
   expect(ciVerdict([checkRun(null, "in_progress")])).toBeUndefined();
   expect(ciVerdict([])).toBeUndefined();
 });
+
+function setUpSub(name: string) {
+  const sub = path.join(dir, name);
+  const subBin = path.join(sub, "bin");
+  const subTrail = path.join(sub, "state", "trail.sqlite");
+  const subWorld = path.join(sub, "world.json");
+  const subClone = path.join(sub, "clone");
+  const subPilot = path.join(sub, "pilot.json");
+  const subOrder = path.join(sub, "order.json");
+  mkdirSync(subBin, { recursive: true });
+  mkdirSync(subClone, { recursive: true });
+  for (const tool of ["gh", "bb", "git"]) {
+    const fixture = path.join(import.meta.dirname, "pilot-world.ts");
+    writeFileSync(
+      path.join(subBin, tool),
+      `#!/bin/sh\nexec '${process.execPath}' '${fixture}' ${tool} "$@"\n`,
+      { mode: 0o755 },
+    );
+  }
+  const start: World = {
+    clone: subClone,
+    realGit,
+    threads: [],
+    pulls: [],
+    checkRuns: {},
+    tests: { [MERGE]: 41, [`${MERGE}^1`]: 41 },
+    calls: [],
+  };
+  writeFileSync(subWorld, JSON.stringify(start));
+  writeFileSync(
+    subPilot,
+    JSON.stringify({
+      format: "guild.pilot/1",
+      config: PILOT_CONFIG_PATH,
+      chiefOfStaffThread: "thr_cos",
+      checkouts: { telar: { path: "clone", project: "proj_3vad4pdr2y" } },
+      readingSeating: {
+        provider: "acp-gpt6",
+        model: "opus",
+        effort: "high",
+        options: ["mode=bypassPermissions"],
+      },
+    }),
+  );
+  writeFileSync(
+    subOrder,
+    JSON.stringify({
+      project: "telar",
+      title: "Split check for oversized build result",
+      doneWhen: "Oversized result-size judgment runs with labelled seat and build head",
+      subtraction: "Delete legacy duplicate helper",
+    }),
+  );
+  const subEnv = {
+    ...process.env,
+    PATH: `${subBin}:${process.env["PATH"] ?? ""}`,
+    PILOT_WORLD: subWorld,
+  };
+  const runSubHost = (...args: string[]): string => {
+    const out = spawnSync(
+      process.execPath,
+      [
+        path.join(REPO_ROOT, "scripts/pilot-host.ts"),
+        ...args,
+        "--trail",
+        subTrail,
+        "--pilot",
+        subPilot,
+      ],
+      { encoding: "utf8", env: subEnv },
+    );
+    expect(out.status, `pilot-host ${args.join(" ")}: ${out.stderr}`).toBe(0);
+    return out.stdout;
+  };
+  const readWorld = (): World => parseWorld(readFileSync(subWorld, "utf8"));
+  const readFacts = () => withTrail(subTrail, (db) => Facts.run(db));
+  return { sub, subTrail, subClone, subOrder, subEnv, runSubHost, readWorld, readFacts };
+}
+
+it(
+  "binds one labelled seat with the build head for result-size and advances to reading",
+  { timeout: 300_000 },
+  () => {
+    const s = setUpSub("incident");
+    expect(s.runSubHost("order", s.subOrder)).toBe("c-000001\n");
+    const seen = new Map<string, number>();
+    const runSeatCmd = (
+      command: string,
+      block: string,
+      fill: Readonly<Record<string, string>> = {},
+    ) => {
+      let line = block.replace(/^seat /, `'${command}' `);
+      for (const [k, v] of Object.entries(fill)) line = line.replaceAll(`<${k}>`, v);
+      return spawnSync("/bin/sh", ["-c", line], { encoding: "utf8", env: s.subEnv });
+    };
+    const sizeOpened = () =>
+      s.readFacts().find((f) => f.kind === "case-opened" && f.payload.includes('"result-size"'));
+    for (let i = 0; i < 12 && sizeOpened() === undefined; i++) {
+      s.runSubHost("tick");
+      for (const t of s.readWorld().threads.filter((x) => x.args.length > 0 && !x.archived)) {
+        if ((seen.get(t.id) ?? 0) === t.prompts.length) continue;
+        seen.set(t.id, t.prompts.length);
+        const command = /- Your command: (\S+)/.exec(t.prompts[0] ?? "")?.[1] ?? "";
+        const oneShot = /You owe one answer, `([^`]+)`, on case (\S+)\./.exec(
+          t.prompts.at(-1) ?? "",
+        );
+        if (oneShot !== null && t.prompts.length === 1) {
+          const [, shape = "", caseId = ""] = oneShot;
+          const out = runSeatCmd(command, ANSWER, {
+            case: caseId,
+            payload: JSON.stringify(ONE_SHOT[shape]),
+          });
+          expect(out.status, `${shape}: ${out.stdout}${out.stderr}`).toBe(0);
+          continue;
+        }
+        const shown = runSeatCmd(command, SHOW);
+        expect(shown.status, shown.stderr).toBe(0);
+        const view = Schema.decodeUnknownSync(ShownSeat)(shown.stdout);
+        for (const debt of view.debts) {
+          const state = view.cases.find((c) => c.id === debt.case)?.state ?? "";
+          const payload =
+            debt.shape === "outcome-design"
+              ? PILOT_DESIGN
+              : debt.shape === "outcome-build-result"
+                ? { repo: "telar", head: HEAD, changedLines: 2319, removedLines: 232 }
+                : LEAD[state];
+          if (payload === undefined) continue;
+          const out = runSeatCmd(command, ANSWER, {
+            case: debt.case,
+            payload: JSON.stringify(payload),
+          });
+          expect(out.status, `${debt.shape}@${state}: ${out.stdout}${out.stderr}`).toBe(0);
+        }
+      }
+    }
+    const opened = sizeOpened();
+    expect(opened, "result-size child case opened").toBeDefined();
+    const sizeCase = opened?.case_id ?? "";
+    expect(sizeCase).toMatch(/^c-\d+$/);
+    const callsBefore = s.readWorld().calls.length;
+
+    s.runSubHost("tick");
+    s.runSubHost("tick");
+
+    const sizeBinds = s
+      .readFacts()
+      .filter((f) => f.kind === "seat-bound" && f.payload.includes(`"${sizeCase}"`));
+    const BoundPayload = Schema.fromJsonString(
+      Schema.Struct({ labels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)) }),
+    );
+    expect(sizeBinds, "binds exactly one seat across repeated ticks").toHaveLength(1);
+    expect(Schema.decodeUnknownSync(BoundPayload)(sizeBinds[0]?.payload ?? "{}").labels).toEqual({
+      rung: "cheap",
+    });
+
+    const newFetches = s
+      .readWorld()
+      .calls.slice(callsBefore)
+      .filter((c) => c[0] === "git" && c[3] === "fetch");
+    expect(newFetches).toContainEqual(["git", "-C", s.subClone, "fetch", "-q", "origin", HEAD]);
+    expect(newFetches.some((c) => c.at(-1) === "main")).toBe(false);
+
+    const sizeThreads = s
+      .readWorld()
+      .threads.filter((t) => t.prompts[0]?.includes("`result-size-answer`"));
+    expect(sizeThreads).toHaveLength(1);
+    expect(sizeThreads[0]?.prompts[0]).toContain(`- Work from: ${HEAD}`);
+
+    const cos = s.readWorld().threads.find((t) => t.id === "thr_cos");
+    expect(cos?.prompts ?? []).toEqual([]);
+
+    const command = /- Your command: (\S+)/.exec(sizeThreads[0]?.prompts[0] ?? "")?.[1] ?? "";
+    const answered = runSeatCmd(command, ANSWER, {
+      case: sizeCase,
+      payload: JSON.stringify({
+        option: "one",
+        probability: 0.95,
+        cost: 0.01,
+        rationale: "Single cohesive change that fits one review",
+      }),
+    });
+    expect(answered.status, `${answered.stdout}${answered.stderr}`).toBe(0);
+
+    const stepsAfter = s
+      .readFacts()
+      .filter((f) => f.kind === "step-taken")
+      .map((f) => f.payload);
+    expect(stepsAfter.some((p) => p.includes('"to":"settled-one"'))).toBe(true);
+    expect(stepsAfter.some((p) => p.includes('"to":"reading"'))).toBe(true);
+
+    const replay = invokeTelar(resolvePinnedTelarBin({ repoRoot: REPO_ROOT }), [
+      "scenario",
+      "replay",
+      s.subTrail,
+    ]);
+    expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
+  },
+);
+
+it(
+  "tells chief of staff once and stops binding when a debt stays unseated",
+  { timeout: 120_000 },
+  () => {
+    const s = setUpSub("stuck");
+    mkdirSync(path.dirname(s.subTrail), { recursive: true });
+    const specFile = path.join(s.sub, "blind-builder.spec.json");
+    const openFile = path.join(s.sub, "open.json");
+    const THEN = "then" as const;
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        format: "telar.spec/1",
+        name: "stuck-unseated",
+        governedBy: "ops",
+        schemas: { empty: { kind: "struct", fields: {} } },
+        classes: { ops: { authorizedRoles: ["builder"], requires: [], admitsImpossible: false } },
+        roles: { builder: { view: "blind" } },
+        checks: {},
+        actions: {},
+        messages: {},
+        hooks: { send: "guild.send" },
+        root: "work",
+        protocols: {
+          work: {
+            states: ["open", "done"],
+            start: "open",
+            final: ["done"],
+            data: "empty",
+            children: [],
+            steps: [
+              {
+                name: "finish",
+                from: "open",
+                to: "done",
+                needs: [{ kind: "answer", roles: ["builder"], shape: "empty" }],
+                [THEN]: [],
+              },
+            ],
+          },
+        },
+        roster: { seating: {}, caps: {}, grants: {} },
+      }),
+    );
+    writeFileSync(
+      openFile,
+      JSON.stringify([{ kind: "open", protocol: "work", scope: "telar", data: {} }]),
+    );
+    const binTelar = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const opened = invokeTelar(binTelar, [
+      "apply",
+      "--trail",
+      s.subTrail,
+      "--spec",
+      specFile,
+      "--plugin",
+      "guild",
+      "--exec",
+      process.execPath,
+      "--arg",
+      path.join(REPO_ROOT, "scripts/guild-config-plugin.ts"),
+      "--arg",
+      "--config",
+      "--arg",
+      PILOT_CONFIG_PATH,
+      openFile,
+    ]);
+    expect(opened.exitCode, opened.stderr).toBe(0);
+
+    s.runSubHost("tick");
+    const bindsAfterFirst = s.readFacts().filter((f) => f.kind === "seat-bound");
+    expect(bindsAfterFirst).toHaveLength(1);
+    const cosAfterFirst = s.readWorld().threads.find((t) => t.id === "thr_cos");
+    expect(cosAfterFirst?.prompts).toHaveLength(1);
+    expect(cosAfterFirst?.prompts[0]).toContain("c-000001");
+    expect(cosAfterFirst?.prompts[0]).toContain("builder");
+
+    s.runSubHost("tick");
+    s.runSubHost("tick");
+    const bindsAfterMore = s.readFacts().filter((f) => f.kind === "seat-bound");
+    expect(bindsAfterMore, "never binds a second seat for the same unseated debt").toHaveLength(1);
+    const cosAfterMore = s.readWorld().threads.find((t) => t.id === "thr_cos");
+    expect(cosAfterMore?.prompts, "tells chief of staff only once").toHaveLength(1);
+    expect(s.readWorld().threads.filter((t) => t.args.length > 0)).toHaveLength(0);
+
+    const replay = invokeTelar(binTelar, ["scenario", "replay", s.subTrail]);
+    expect(replay.stdout, replay.stderr).toMatch(/^REPLAY_OK/);
+  },
+);

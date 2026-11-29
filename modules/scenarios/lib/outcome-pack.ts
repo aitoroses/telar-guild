@@ -2,14 +2,16 @@ import { storyScenario } from "./builder.ts";
 import {
   LARGE_DESIGN,
   PROOF_REF,
+  READY_BREAK,
   SMALL_DESIGN,
+  bindChild,
   buildResult,
   driveToBuilding,
   driveToReading,
   outcomeConfig,
 } from "./outcome-template.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-import { scenarioId, storyId } from "./types.ts";
+import { nonNegativeInt, scenarioId, storyId } from "./types.ts";
 
 export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([{ id: "alpha" }, { id: "beta" }]);
@@ -44,6 +46,46 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-1") },
       { expect: { states: { $o1: "reading" } } },
+    )
+    .build();
+
+  const reviewerOnly = driveToBuilding({
+    id: "guild/story-21-reviewer-only",
+    title: "Story 21: a design with no shape change gets only the reviewer reading",
+    stories: ["story-21"],
+    config: cfg,
+    project: "beta",
+    design: {
+      ...SMALL_DESIGN,
+      summary: "Remove an unused private helper. Keep the same inputs, outputs and state.",
+      removes: "Unused private helper",
+      plan: [{ title: "Delete the unused helper", estLines: 20 }],
+      estimatedLines: 20,
+      changesShape: false,
+    },
+  })
+    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
+    .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-no-shape", 20) },
+      {
+        bind: { $review: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading", $review: "reading-reviewer" },
+          trail: {
+            scope: "step",
+            counts: [
+              { match: { kind: "case-opened", protocol: "reading" }, equals: nonNegativeInt(1) },
+            ],
+          },
+        },
+      },
+    )
+    .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$review" })
+    .answer({ case: "$review", seat: "$reviewer", payload: READY_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { expect: { states: { $o1: "merging" } } },
     )
     .build();
 
@@ -104,7 +146,12 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$builder",
-        payload: { summary: SMALL_DESIGN.summary, plan: SMALL_DESIGN.plan, estimatedLines: 240 },
+        payload: {
+          summary: SMALL_DESIGN.summary,
+          plan: SMALL_DESIGN.plan,
+          estimatedLines: SMALL_DESIGN.estimatedLines,
+          changesShape: SMALL_DESIGN.changesShape,
+        },
       },
       {
         expect: {
@@ -182,6 +229,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
 
   return [
     { fileName: "30-story-13-proof-before-result.scenario.json", scenario: story13 },
+    { fileName: "48-story-21-reviewer-only.scenario.json", scenario: reviewerOnly },
     { fileName: "31-story-16-large-design-one-review.scenario.json", scenario: story16 },
     { fileName: "32-story-22-subtraction-required.scenario.json", scenario: story22 },
     { fileName: "57-story-9-engineering-text-cites-code.scenario.json", scenario: engineeringText },

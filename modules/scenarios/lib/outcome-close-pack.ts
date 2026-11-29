@@ -24,9 +24,9 @@ import {
   type ReadingCases,
 } from "./outcome-template.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-import type { StoryScenarioBuilder } from "./types.ts";
+import { nonNegativeInt, type StoryScenarioBuilder } from "./types.ts";
 
-const STORY_14_EXPECTED_FACT_COUNT = 60;
+const STORY_14_EXPECTED_FACT_COUNT = 63;
 
 const story14FactsQuery = defineQuery({
   name: "story-14-facts",
@@ -352,7 +352,23 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") },
-      { bind: READING_BIND, expect: { states: { $o1: "reading" } } },
+      {
+        bind: READING_BIND,
+        expect: {
+          states: {
+            $o1: "reading",
+            $r_arch: "reading-architect",
+            $r_ver: "reading-verifier",
+            $r_rev: "reading-reviewer",
+          },
+          trail: {
+            scope: "step",
+            counts: [
+              { match: { kind: "case-opened", protocol: "reading" }, equals: nonNegativeInt(3) },
+            ],
+          },
+        },
+      },
     )
     .bindSeat(
       "$arch_all",

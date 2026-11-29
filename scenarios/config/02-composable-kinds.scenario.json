@@ -34,7 +34,7 @@
         "area": "tools",
         "kinds": ["library", "cli"],
         "doneWhen": "Explicit protocols and CI replace presets",
-        "protocols": ["outcome-light"],
+        "protocols": ["outcome"],
         "productionReady": false,
         "repos": [
           {
@@ -87,7 +87,7 @@
           "guild.config-errors": [],
           "guild.resolved-project": {
             "id": "explicit-override",
-            "protocols": ["outcome-light"]
+            "protocols": ["outcome"]
           },
           "guild.resolved-repo": {
             "repoId": "custom-repo",

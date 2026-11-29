@@ -292,7 +292,7 @@ export function conversationProtocol(options: {
     engineManagedFields: options.compiledFields.engineManagedFields,
     predecessorField: "previousCase",
     roleViews: { "chief-of-staff": B.viewPolicy("lineage", { includePredecessor: true }) },
-    children: [B.protocolName("triage"), clarityProto],
+    children: [B.protocolName("outcome"), clarityProto],
     bounds: { [exchanges]: exchangesBound },
     steps: [
       B.stepDecl({ name: B.stepName("start"), from: open, to: talking }),
@@ -320,7 +320,7 @@ export function conversationProtocol(options: {
         [THEN]: [
           {
             kind: "open-child",
-            protocol: B.protocolName("triage"),
+            protocol: B.protocolName("outcome"),
             forRole: lead,
             seatScopeFromField: "project",
             dataMap: {

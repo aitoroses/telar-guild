@@ -138,24 +138,23 @@ export const DesignPlanSchema: Schema.Decoder<readonly [DesignPlanItem, ...Desig
     ann("Ordered plan of slices and line estimates for this design", "person"),
   );
 
-export interface OutcomeDesign {
-  readonly summary: string;
-  readonly removes: string;
-  readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
-  readonly estimatedLines: ChangedLines;
-}
-
 export const OutcomeDesignSchema: Schema.Struct<{
   readonly summary: Schema.Codec<string>;
   readonly removes: Schema.Codec<string>;
   readonly plan: typeof DesignPlanSchema;
   readonly estimatedLines: typeof ChangedLines;
+  readonly changesShape: typeof Schema.Boolean;
 }> = Schema.Struct({
   summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
   removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
   plan: DesignPlanSchema,
   estimatedLines: ChangedLines,
+  changesShape: Schema.Boolean.pipe(
+    ann("Whether the design adds or changes a boundary, state or contract", "person"),
+  ),
 }).pipe(Schema.annotate({ description: "Builder design for an outcome" }));
+
+export type OutcomeDesign = typeof OutcomeDesignSchema.Type;
 
 export interface OutcomeBuildResult {
   readonly repo: string;

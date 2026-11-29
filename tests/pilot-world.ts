@@ -3,10 +3,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as Predicate from "effect/Predicate";
 
 export const PILOT_DESIGN = {
-  summary: "Move setup to the shared store",
-  removes: "Delete the duplicate test store",
-  plan: [{ title: "Replace the test store", estLines: 120 }],
+  summary: "Inline duplicate test setup while keeping the same store and inputs",
+  removes: "Delete the private setup wrapper",
+  plan: [{ title: "Inline the setup wrapper", estLines: 120 }],
   estimatedLines: 120,
+  changesShape: false,
 } as const;
 
 export interface WorldPull {

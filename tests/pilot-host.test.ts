@@ -317,11 +317,9 @@ it(
     expect(leadThread(w)?.prompts[0]).toContain(`/state/${run}/seats/${lead}/seat`);
     expect(seats.map((t) => t.title.split(" · ")[1] ?? "").toSorted()).toEqual([
       "architect",
-      "architect",
       "builder",
       "lead",
       "reviewer",
-      "verifier",
       "verifier",
     ]);
     expect(seats.every((t) => t.archived)).toBe(true);
@@ -339,7 +337,6 @@ it(
       builder: "codex gpt-6-luna",
       "proof-written": "codex gpt-6-luna",
       "shape-reading": "acp-gpt6 opus",
-      "proof-reading": "acp-gpt6 opus",
       "break-reading": "acp-gpt6 opus",
     });
     expect(w.calls.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([

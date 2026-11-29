@@ -32,13 +32,12 @@ import {
   OUTCOME_WORLD_SCHEMAS,
   SEEN_QUESTION,
   compileOutcomeSchemas,
-  fullOutcomeProtocol,
+  outcomeProtocol,
   type OutcomeConfigProjection,
 } from "./outcome-protocol.ts";
 import { compileReadingSchemas, proofProtocol, readingProtocol } from "./reading.ts";
 import { GUILD_ROLES } from "./roles.ts";
 import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
-import { TRIAGE_QUESTION, compileTriageFields, triageProtocol } from "./triage.ts";
 import type {
   MessageDecl,
   PositiveInt,
@@ -94,11 +93,10 @@ function compileGuildSchemas(
     NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, B.schemaName(k)]),
   );
   const convFields = compileConversationFields({ refs });
-  const triageFields = compileTriageFields(projection, { refs });
   const missedAckFields = compileMissedAckFields({ refs });
   const reading = compileReadingSchemas({ refs });
   const outcome = compileOutcomeSchemas(projection, { refs });
-  const [first, ...rest] = Object.keys(projection.allowsFull);
+  const [first, ...rest] = Object.keys(projection.areaByProject);
   const talking = M.talkingAnswerSchema(
     first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
   );
@@ -106,8 +104,6 @@ function compileGuildSchemas(
     "talking-answer": lowerEffectSchema(talking, { refs }),
     "conversation-open-data": convFields.openData,
     "conversation-data": convFields.data,
-    "triage-open-data": triageFields.openData,
-    "triage-data": triageFields.data,
     "missed-ack-open-data": missedAckFields.openData,
     "missed-ack-data": missedAckFields.data,
     ...COMPARE_SCHEMAS,
@@ -121,7 +117,7 @@ function compileGuildSchemas(
   for (const msg of Object.values(messages)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome };
+  return { refs, schemas, convFields, missedAckFields, reading, outcome };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -134,8 +130,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
   const seenBy: Record<string, SeenPath> = {};
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, "accept-regression" | "decide-as-user"> = {};
-  const allowsLight: Record<string, boolean> = {};
-  const allowsFull: Record<string, boolean> = {};
   for (const project of config.projects) {
     const settings = resolveSettings(config, {
       areaId: project.data.area,
@@ -147,8 +141,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
       ? "accept-regression"
       : "decide-as-user";
-    allowsLight[project.data.id] = project.data.protocols.includes("outcome-light");
-    allowsFull[project.data.id] = project.data.protocols.includes("outcome");
   }
   return Object.freeze({
     defaultMaxReopenRounds: B.positiveInt(config.data.defaults.maxReopenRounds),
@@ -160,8 +152,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
       ? "accept-regression"
       : "decide-as-user",
     regressionClassByProject: Object.freeze(regressionClassByProject),
-    allowsLight: Object.freeze(allowsLight),
-    allowsFull: Object.freeze(allowsFull),
   });
 }
 
@@ -231,24 +221,17 @@ export function guildInstallation(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
   const messages = options?.messages ? { ...GUILD_MESSAGES, ...options.messages } : GUILD_MESSAGES;
-  const { refs, schemas, convFields, triageFields, missedAckFields, reading, outcome } =
-    compileGuildSchemas(projection, messages);
+  const { refs, schemas, convFields, missedAckFields, reading, outcome } = compileGuildSchemas(
+    projection,
+    messages,
+  );
   const baseProtocols = {
     [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
       defaultMaxExchanges,
       areaMaxExchanges,
       compiledFields: convFields,
     }),
-    triage: triageProtocol(triageFields),
-    outcome: fullOutcomeProtocol({
-      name: "outcome",
-      defaultMaxExchanges,
-      projectMaxExchanges,
-      projection,
-      compiledFields: outcome.outcomeFields,
-    }),
-    "outcome-light": fullOutcomeProtocol({
-      name: "outcome-light",
+    outcome: outcomeProtocol({
       defaultMaxExchanges,
       projectMaxExchanges,
       projection,
@@ -288,7 +271,6 @@ export function guildInstallation(
       judgmentProtocol(DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
       judgmentProtocol(RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
       judgmentProtocol(SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
-      judgmentProtocol(TRIAGE_QUESTION, DEFAULT_JUDGMENT_LADDER, { refs }),
       ...(options?.judgments ?? []),
     ],
   );

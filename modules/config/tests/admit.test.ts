@@ -93,7 +93,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           area: areaId("platform"),
           kinds: [],
           doneWhen: "Explicit project with zero kinds",
-          protocols: ["outcome-light"],
+          protocols: ["outcome"],
           productionReady: false,
           repos: [
             {

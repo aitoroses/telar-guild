@@ -87,7 +87,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [18, "B", "Seen in production via production check or judgment with evidence"],
     [19, "B", "Outcome refuses to close if an ideal measure regressed"],
     [20, "C", "Cross-repo work uses one parent outcome with ordered child merges"],
-    [21, "B", "Projects declare allowed protocols and triage picks by complexity"],
+    [21, "B", "Project orders open outcomes and review size follows the design"],
     [22, "B", "Orders ask what a change prunes with the same weight as additions"],
     [23, "B", "Reviewer flags duplicate or design-forbidden tests"],
   ]),

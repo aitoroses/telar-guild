@@ -595,7 +595,7 @@ function order(h: Host, file: string): string {
   }
   const entries = apply(
     h,
-    [{ kind: "open", protocol: "outcome-light", scope: o.project, data: { ...o } }],
+    [{ kind: "open", protocol: "outcome", scope: o.project, data: { ...o } }],
     spec,
   );
   const opened = entries.find((e) => e["kind"] === "case-opened")?.["case"];

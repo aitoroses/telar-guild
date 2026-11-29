@@ -18,7 +18,6 @@ export interface OutcomeProjectSpec {
   readonly id: string;
   readonly area?: string;
   readonly repo?: string;
-  readonly protocols?: readonly [string, ...string[]];
   readonly productionReady?: boolean;
   readonly productionCheck?: ProductionCheck;
   readonly overrides?: ScopedSettings;
@@ -50,7 +49,6 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
         ],
         doneWhen: `${p.id} passes checks and is observed`,
         productionReady: p.productionReady ?? true,
-        ...(p.protocols !== undefined ? { protocols: p.protocols } : {}),
         ...(p.overrides !== undefined ? { overrides: p.overrides } : {}),
       };
     }),
@@ -84,13 +82,15 @@ export interface DesignFixture {
   readonly removes: string;
   readonly plan: readonly { readonly title: string; readonly estLines: number }[];
   readonly estimatedLines: number;
+  readonly changesShape: boolean;
 }
 
 export const SMALL_DESIGN: DesignFixture = Object.freeze({
-  summary: "Replace legacy dispatch with typed table",
+  summary: "Require a typed request at the public dispatch boundary",
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }] as const,
   estimatedLines: 240,
+  changesShape: true,
 });
 
 export const LARGE_DESIGN: DesignFixture = Object.freeze({
@@ -101,6 +101,7 @@ export const LARGE_DESIGN: DesignFixture = Object.freeze({
     { title: "Wire runtime and delete legacy decoder", estLines: 550 },
   ] as const,
   estimatedLines: 1200,
+  changesShape: true,
 });
 
 export const buildResult = (repo: string, head: string, changedLines = 180): Rec => ({
@@ -175,16 +176,6 @@ export const READING_BIND: {
   $r_arch: bindChild("reading", "architect"),
   $r_ver: bindChild("reading", "verifier"),
   $r_rev: bindChild("reading", "reviewer"),
-};
-
-export const LATEST_TRIAGE_JUDGE: {
-  readonly kind: "case";
-  readonly protocol: "triage-judgment";
-  readonly index: -1;
-} = {
-  kind: "case",
-  protocol: "triage-judgment",
-  index: -1,
 };
 
 export const READY_SHAPE: Rec = Object.freeze({ _tag: "Ready", findings: [] });

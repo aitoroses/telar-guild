@@ -6,7 +6,7 @@ On 2026-11-27 the User (Aitor) chose that a **project** is a file in the team's 
 
 **Project kinds** are composable presets, written as functions in guild. A project is its kinds plus overrides, so adding a project is choosing its kinds and overriding what differs (decision 41). Composition is allowed throughout the design. A measure a repo does not produce is n/a, never zero, so comparisons stay honest.
 
-Each project declares the protocols its work may use, and triage picks among them (decision 42). Small fixes stay light and big changes get design first.
+Each project declares the protocols its work may use (decision 42) and must include `outcome` for project orders.
 
 See [ADR 0007](0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md) for the repos inside a project.
 
@@ -14,4 +14,10 @@ How composed kinds merge their lists is [ADR 0044](0044-composed-project-kinds-m
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0009](0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md).
+
+Project orders open `outcome` directly. The reviewed design determines which result readings are required.

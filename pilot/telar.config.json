@@ -68,7 +68,7 @@
         }
       ],
       "doneWhen": "The outcome's change is merged to main and CI is green on its merge commit",
-      "protocols": ["outcome-light"],
+      "protocols": ["outcome"],
       "productionReady": true
     }
   ]

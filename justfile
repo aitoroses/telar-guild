@@ -14,9 +14,7 @@ lint:
 typecheck:
     pnpm exec tsrs --noEmit
 
-test:
-    pnpm exec vitest run
-    node scripts/run-scenarios.ts --report .telar/run-report.json --require-milestone B
+test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios")
 
 [private]
 test-ci suite:

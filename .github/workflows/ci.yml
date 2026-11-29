@@ -57,7 +57,7 @@ jobs:
           - name: test-modules
             run: just test-ci modules
           - name: test-rest
-            run: just test-ci '!modules'
+            run: just test-ci repo
           - name: scenarios
             run: just test-ci scenarios
     name: telar (${{ matrix.name }})

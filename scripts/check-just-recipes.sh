@@ -6,7 +6,7 @@ baseline=scripts/just-recipes-baseline.txt
 justfile=${JUSTFILE:-justfile}
 
 allowed=$(sort -u "$baseline")
-actual=$(just --justfile "$justfile" --summary | tr ' ' '\n' | sed '/^$/d' | sort -u)
+actual=$(just --justfile "$justfile" --dump --dump-format json | jq -r '.recipes | keys[]' | sort -u)
 
 failed=0
 reject() {
@@ -18,7 +18,7 @@ extra=$(comm -13 <(printf '%s\n' "$allowed") <(printf '%s\n' "$actual"))
 removed=$(comm -23 <(printf '%s\n' "$allowed") <(printf '%s\n' "$actual"))
 
 if [[ -n $extra ]]; then
-    reject "Extra public just recipes not in $baseline (add a step to an existing recipe instead):"$'\n'"$extra"
+    reject "Extra just recipes not in $baseline (add a step to an existing recipe instead):"$'\n'"$extra"
 fi
 if [[ -n $removed ]]; then
     reject "Remove retired recipes from $baseline in this PR:"$'\n'"$removed"
@@ -37,4 +37,4 @@ fi
 
 (( failed == 0 )) || exit 1
 count=$(printf '%s\n' "$actual" | awk 'END { print NR }')
-printf 'just-recipes: %s public recipes, matches %s\n' "$count" "$baseline"
+printf 'just-recipes: %s recipes, matches %s\n' "$count" "$baseline"

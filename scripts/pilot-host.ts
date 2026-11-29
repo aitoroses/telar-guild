@@ -286,20 +286,23 @@ const listThreads = (h: Host): readonly Thread[] =>
 const threadOf = (h: Host, threads: readonly Thread[], seat: string): Thread | undefined =>
   threads.find((t) => t.title?.startsWith(`guild ${h.run} ${seat} ·`) === true);
 
-function markTold(h: Host, thread: string, digest: string): void {
-  const dir = path.join(h.state, h.run, "told", thread);
+function markTold(h: Host, key: string, digest: string): void {
+  const dir = path.join(h.state, h.run, "told");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, digest), "");
+  writeFileSync(path.join(dir, key), digest);
 }
 
-function tellOnce(h: Host, thread: string, digest: string, text: string): void {
-  if (existsSync(path.join(h.state, h.run, "told", thread, digest))) return;
-  must(
-    "bb",
-    ["thread", "tell", thread, "--mode", "queue", "--message-file", "-"],
-    `guild ${digest}: ${text}`,
-  );
-  markTold(h, thread, digest);
+function tellOnce(h: Host, thread: string, digest: string, text: string, key = thread): void {
+  const file = path.join(h.state, h.run, "told", key);
+  const had = existsSync(file);
+  if (had && readFileSync(file, "utf8") === digest) return;
+  if (text === "") {
+    if (had) writeFileSync(file, digest);
+    return;
+  }
+  const args = ["thread", "tell", thread, "--mode", "queue", "--message-file", "-"];
+  must("bb", args, `guild ${digest}: ${text}`);
+  markTold(h, key, digest);
 }
 
 const kitDir = (h: Host, seat: string): string => path.join(h.state, h.run, "seats", seat);
@@ -308,11 +311,10 @@ function workOf(seat: string, view: SeatView) {
   const unread = view.messages
     .filter((m) => m.delivery === "delivered" && !m.read)
     .map((m) => ({ case: m.case, message: m.message, kind: m.kind, text: m.text }));
-  const states = view.cases.map((c) => [c.id, c.state]);
   return {
     debts: view.debts,
     unread,
-    digest: digestOf({ seat, debts: view.debts, unread, states }),
+    digest: digestOf({ seat, debts: view.debts, unread }),
   };
 }
 
@@ -501,16 +503,16 @@ function tick(h: Host): void {
   }
   const view = hostView(h);
   const { user, nonUser } = bindSeats(h, view.unseatedDebts);
-  const tellCos = (tag: string, list: readonly Debt[], head: string) =>
-    list.length > 0 &&
-    tellOnce(h, h.cos, digestOf({ [tag]: list }), `${head}\n${list.map(describeDebt).join("\n")}`);
+  const tellCos = (tag: string, list: readonly Debt[], head: string) => {
+    const body = list.length > 0 ? `${head}\n${list.map(describeDebt).join("\n")}` : "";
+    tellOnce(h, h.cos, digestOf({ [tag]: list }), body, `${h.cos}.${tag}`);
+  };
   tellCos("user", user, "the User owes these answers. Bring each to the User.");
-  if (nonUser)
-    tellCos(
-      "unseated",
-      hostView(h).unseatedDebts.filter((d) => d.role !== "user"),
-      "these debts remain unseated after binding a seat; the host stopped binding.",
-    );
+  tellCos(
+    "unseated",
+    nonUser ? hostView(h).unseatedDebts.filter((d) => d.role !== "user") : [],
+    "these debts remain unseated after binding a seat; the host stopped binding.",
+  );
   const seats = withTrail(h.trail, (db) => ActiveSeats.run(db));
   for (const s of seats)
     if (
@@ -523,8 +525,12 @@ function tick(h: Host): void {
     if (thread === undefined || status !== "idle") continue;
     const shown = seatView(h, seat.seat);
     const { digest, ...work } = workOf(seat.seat, shown);
-    if (work.debts.length === 0 && work.unread.length === 0) continue;
-    const viewFile = path.join(kitDir(h, seat.seat), "view.json");
+    if (work.debts.length === 0 && work.unread.length === 0) {
+      tellOnce(h, thread, digest, "");
+      continue;
+    }
+    const dir = kitDir(h, seat.seat);
+    const viewFile = path.join(dir, "view.json");
     writeFileSync(viewFile, `${JSON.stringify(work, null, 2)}\n`);
     const lines = [
       ...work.debts.map(describeDebt),
@@ -533,12 +539,8 @@ function tick(h: Host): void {
         .map((c) => `- case ${c.id} is in state ${c.state}`),
       ...work.unread.map((m) => `- unread ${m.kind} ${m.message} on case ${m.case}`),
     ];
-    tellOnce(
-      h,
-      thread,
-      digest,
-      `you have work.\n${lines.join("\n")}\nFull view: ${viewFile}. Run \`${path.join(kitDir(h, seat.seat), "seat")} show\` to read it and mark messages read.`,
-    );
+    const msg = `you have work.\n${lines.join("\n")}\nFull view: ${viewFile}. Run \`${path.join(dir, "seat")} show\` to read it and mark messages read.`;
+    tellOnce(h, thread, digest, msg);
   }
   for (const awaited of view.awaitedChecks.filter((a) => a.check === "production.seen")) {
     mergeOnce(h, awaited, seats, threads);
@@ -581,12 +583,9 @@ function mergeOnce(
   const lead = seats.find((s) => s.role === "lead");
   const thread = lead && threadOf(h, threads, lead.seat);
   if (thread === undefined) return;
-  tellOnce(
-    h,
-    thread.id,
-    digestOf({ merge: pr.number, head, pr: pr.head.sha, why: refused.stderr }),
-    `the host did not merge PR #${pr.number} at ${head}: ${refused.stderr.trim()}. The seen check will not hold. Escalate.`,
-  );
+  const digest = digestOf({ merge: pr.number, head, pr: pr.head.sha, why: refused.stderr });
+  const msg = `the host did not merge PR #${pr.number} at ${head}: ${refused.stderr.trim()}. The seen check will not hold. Escalate.`;
+  tellOnce(h, thread.id, digest, msg, `${thread.id}.merge`);
 }
 
 function formatMs(ms: number): string {

@@ -1076,3 +1076,293 @@ it(
     ).toEqual([]);
   },
 );
+
+it(
+  "nudges a seat only when its debts or unread change, not on case state changes",
+  { timeout: 120_000 },
+  () => {
+    const s = setUpSub("nudge-digest");
+    mkdirSync(path.dirname(s.subTrail), { recursive: true });
+    const specFile = path.join(s.sub, "nudge-digest.spec.json");
+    const inputFile = path.join(s.sub, "input.json");
+    const THEN = "then" as const;
+    const openData = { project: "telar", title: "Work", doneWhen: "Done", subtraction: "None" };
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        format: "telar.spec/1",
+        name: "nudge-digest",
+        governedBy: "ops",
+        schemas: {
+          empty: { kind: "struct", fields: {} },
+          open: {
+            kind: "struct",
+            fields: {
+              project: { schema: { kind: "string", nonEmpty: true } },
+              title: { schema: { kind: "string", nonEmpty: true } },
+              doneWhen: { schema: { kind: "string", nonEmpty: true } },
+              subtraction: { schema: { kind: "string", nonEmpty: true } },
+            },
+          },
+        },
+        classes: {
+          ops: { authorizedRoles: ["chief-of-staff"], requires: [], admitsImpossible: false },
+        },
+        roles: { "chief-of-staff": { view: "all" } },
+        checks: { "world.moved": { input: "empty" } },
+        actions: {},
+        messages: {},
+        hooks: { send: "guild.send" },
+        root: "work",
+        protocols: {
+          work: {
+            states: ["open", "moved", "done"],
+            start: "open",
+            final: ["done"],
+            data: "open",
+            children: [],
+            steps: [
+              {
+                name: "move",
+                from: "open",
+                to: "moved",
+                needs: [{ kind: "check", check: "world.moved", args: {} }],
+                [THEN]: [],
+              },
+              {
+                name: "finish-open",
+                from: "open",
+                to: "done",
+                needs: [{ kind: "answer", roles: ["chief-of-staff"], shape: "empty" }],
+                [THEN]: [],
+              },
+              {
+                name: "finish-moved",
+                from: "moved",
+                to: "done",
+                needs: [{ kind: "answer", roles: ["chief-of-staff"], shape: "empty" }],
+                [THEN]: [],
+              },
+            ],
+          },
+        },
+        roster: { seating: {}, caps: {}, grants: {} },
+      }),
+    );
+    const binTelar = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const apply = (inputs: readonly unknown[], extra: readonly string[] = []) => {
+      writeFileSync(inputFile, JSON.stringify(inputs));
+      const out = invokeTelar(binTelar, [
+        "apply",
+        "--trail",
+        s.subTrail,
+        ...extra,
+        "--plugin",
+        "guild",
+        "--exec",
+        process.execPath,
+        "--arg",
+        path.join(REPO_ROOT, "scripts/guild-config-plugin.ts"),
+        "--arg",
+        "--config",
+        "--arg",
+        PILOT_CONFIG_PATH,
+        inputFile,
+      ]);
+      expect(out.exitCode, out.stderr).toBe(0);
+    };
+    apply(
+      [{ kind: "open", protocol: "work", scope: "telar", data: openData }],
+      ["--spec", specFile],
+    );
+
+    const tells = () =>
+      s.readWorld().calls.filter((c) => c[0] === "bb" && c[1] === "thread" && c[2] === "tell");
+
+    s.runSubHost("tick");
+    expect(tells()).toHaveLength(1);
+
+    apply([
+      { kind: "world-event", event: { kind: "check", check: "world.moved", args: {}, ok: true } },
+    ]);
+    expect(
+      s
+        .readFacts()
+        .some(
+          (f) =>
+            f.kind === "step-taken" &&
+            f.case_id === "c-000001" &&
+            f.payload.includes('"to":"moved"'),
+        ),
+    ).toBe(true);
+
+    s.runSubHost("tick");
+    expect(
+      tells(),
+      "a state change with unchanged debts and unread sends no new nudge",
+    ).toHaveLength(1);
+
+    apply([{ kind: "open", protocol: "work", scope: "telar", data: openData }]);
+    s.runSubHost("tick");
+    expect(tells(), "a new debt sends a new nudge").toHaveLength(2);
+    const nudge =
+      s
+        .readWorld()
+        .threads.find((t) => t.id === "thr_cos")
+        ?.prompts.at(-1) ?? "";
+    expect(nudge).toContain("c-000002");
+    expect(nudge).toContain("- case c-000001 is in state moved");
+    expect(nudge).toContain("- case c-000002 is in state open");
+
+    s.runSubHost("tick");
+    expect(tells(), "unchanged debts send no further nudge").toHaveLength(2);
+  },
+);
+
+it(
+  "nudges a seat again when the same debt returns after a no-work tick",
+  { timeout: 120_000 },
+  () => {
+    const s = setUpSub("returning-debt");
+    mkdirSync(path.dirname(s.subTrail), { recursive: true });
+    const specFile = path.join(s.sub, "returning-debt.spec.json");
+    const inputFile = path.join(s.sub, "input.json");
+    const THEN = "then" as const;
+    const openData = { project: "telar", title: "Work", doneWhen: "Done", subtraction: "None" };
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        format: "telar.spec/1",
+        name: "returning-debt",
+        governedBy: "ops",
+        schemas: {
+          empty: { kind: "struct", fields: {} },
+          open: {
+            kind: "struct",
+            fields: {
+              project: { schema: { kind: "string", nonEmpty: true } },
+              title: { schema: { kind: "string", nonEmpty: true } },
+              doneWhen: { schema: { kind: "string", nonEmpty: true } },
+              subtraction: { schema: { kind: "string", nonEmpty: true } },
+            },
+          },
+        },
+        classes: {
+          ops: { authorizedRoles: ["builder"], requires: [], admitsImpossible: false },
+        },
+        roles: { builder: { view: "lineage" } },
+        checks: { "world.reopen": { input: "empty" }, "world.done": { input: "empty" } },
+        actions: {},
+        messages: {},
+        hooks: { send: "guild.send" },
+        root: "work",
+        protocols: {
+          work: {
+            states: ["building", "waiting", "done"],
+            start: "building",
+            final: ["done"],
+            data: "open",
+            children: [],
+            steps: [
+              {
+                name: "submit",
+                from: "building",
+                to: "waiting",
+                needs: [{ kind: "answer", roles: ["builder"], shape: "empty" }],
+                [THEN]: [],
+              },
+              {
+                name: "reopen",
+                from: "waiting",
+                to: "building",
+                needs: [{ kind: "check", check: "world.reopen", args: {} }],
+                [THEN]: [],
+                bound: { max: 2, onLimit: "builder" },
+              },
+              {
+                name: "finish",
+                from: "waiting",
+                to: "done",
+                needs: [{ kind: "check", check: "world.done", args: {} }],
+                [THEN]: [],
+              },
+            ],
+          },
+        },
+        roster: { seating: {}, caps: {}, grants: {} },
+      }),
+    );
+    const binTelar = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const apply = (inputs: readonly unknown[], extra: readonly string[] = []) => {
+      writeFileSync(inputFile, JSON.stringify(inputs));
+      const out = invokeTelar(binTelar, [
+        "apply",
+        "--trail",
+        s.subTrail,
+        ...extra,
+        "--plugin",
+        "guild",
+        "--exec",
+        process.execPath,
+        "--arg",
+        path.join(REPO_ROOT, "scripts/guild-config-plugin.ts"),
+        "--arg",
+        "--config",
+        "--arg",
+        PILOT_CONFIG_PATH,
+        inputFile,
+      ]);
+      expect(out.exitCode, out.stderr).toBe(0);
+    };
+    apply(
+      [{ kind: "open", protocol: "work", scope: "telar", data: openData }],
+      ["--spec", specFile],
+    );
+
+    const builder = () => s.readWorld().threads.find((t) => t.title.endsWith("· builder"));
+
+    s.runSubHost("tick");
+    expect(builder()?.prompts).toHaveLength(1);
+
+    s.runSubHost("tick");
+    expect(builder()?.prompts, "same debt sends no duplicate nudge").toHaveLength(1);
+
+    const command = /- Your command: (\S+)/.exec(builder()?.prompts[0] ?? "")?.[1] ?? "";
+    const answered = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        ANSWER.replace(/^seat /, `'${command}' `)
+          .replace("<case>", "c-000001")
+          .replace("<payload>", "{}"),
+      ],
+      { encoding: "utf8", env: s.subEnv },
+    );
+    expect(answered.status, `${answered.stdout}${answered.stderr}`).toBe(0);
+
+    s.runSubHost("tick");
+    expect(builder()?.prompts, "no-work tick sends no nudge").toHaveLength(1);
+
+    apply([
+      { kind: "world-event", event: { kind: "check", check: "world.reopen", args: {}, ok: true } },
+    ]);
+    expect(
+      s
+        .readFacts()
+        .some(
+          (f) =>
+            f.kind === "step-taken" &&
+            f.case_id === "c-000001" &&
+            f.payload.includes('"step":"reopen"'),
+        ),
+    ).toBe(true);
+
+    s.runSubHost("tick");
+    expect(builder()?.prompts, "returning identical debt nudges seat again").toHaveLength(2);
+    expect(builder()?.prompts.at(-1)).toContain("c-000001");
+    expect(builder()?.prompts.at(-1)).toContain("`empty`");
+
+    s.runSubHost("tick");
+    expect(builder()?.prompts, "returned debt is nudged once").toHaveLength(2);
+  },
+);

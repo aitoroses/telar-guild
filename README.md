@@ -8,7 +8,9 @@ The specification lives in [telar-guild#1](https://github.com/aitoroses/telar-gu
 
 ## Commands a team runs
 
-A team drives guild through the `telar` CLI ([telar ADR 0043](https://github.com/aitoroses/telar/blob/main/docs/adr/0043-the-cli-has-one-verb-per-act-and-takes-its-context-from-the-configuration.md)). Context comes from `telar.config.ts` in the team's repository, the installation home on the machine, and `TELAR_SEAT`.
+These are the verbs of [telar ADR 0043](https://github.com/aitoroses/telar/blob/main/docs/adr/0043-the-cli-has-one-verb-per-act-and-takes-its-context-from-the-configuration.md). Until each lands, `telar --help` lists the ones the binary has.
+
+Context comes from `telar.config.ts` in the team's repository, the installation home on the machine, and `TELAR_SEAT`.
 
 - `telar init <installation>`: write a starting `telar.config.ts`, `telar.lock`, and `tsconfig.json`.
 - `telar check`: lock imports, type-check the configuration, run guild's admission, verify the compiled spec, and replay guild's scenario pack on a fake world.
@@ -47,14 +49,57 @@ Read these files in order to see what guild does before looking at lowering or t
 
 ### Protocols (who does what)
 
-**`conversation`** ([conversation.ts](modules/protocols/lib/conversation.ts)). The root protocol. It holds a thread (subject, person, or ritual) between the User and the chief of staff. The chief of staff records notes, records decisions, and opens child `outcome` cases for a project's lead. Decisions require authorization: the User authorizes any class, the chief of staff may decide `decide-as-user` when the User is away, and only the User may authorize the four reserved classes (`money`, `credentials`, `people`, `irreversible`). When the chief of staff asks the User for a decision, guild runs a `clarity` judgment on the Brief first. If clear, guild emits `ask-brief` and waits for the User. If context is missing, guild emits `brief-returned` to the chief of staff. Exchanges are bounded (default 50, configurable per area), and the conversation closes once all child cases end.
+#### `conversation` ([conversation.ts](modules/protocols/lib/conversation.ts))
 
-**`outcome`** ([outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts)). One unit of software delivery for a project, opened by the chief of staff from a conversation or by a lead splitting a large outcome. The builder writes a design first. If `estimatedLines` exceeds `sizeLimit` (1000), a `design-size` judgment decides whether to continue as one or split into up to 10 child outcomes. The architect reviews the design blindly, and once ready the lead gives `Go` (`go` class), which starts building and opens a blind `proof` case for the verifier. After the verifier finishes the proof and the builder delivers a `Result`, `changedLines` above `sizeLimit` triggers a `result-size` judgment. Guild then opens blind `reading` cases: `reviewer` alone when `changesShape` is false, or `architect`, `verifier`, and `reviewer` together when `changesShape` is true. The lead accepts into merging or reopens building. Reopens are bounded (default 2, configurable to 1 or 2). Once the bound is reached, the lead cannot reopen again and must submit `LoopEscalation`, which opens a conversation with the chief of staff. Under the `merge` class (`lead` or `user`), the lead merges once `ci.green` passes and all current-round readings are `ready`. After release, guild verifies production using the project's configured path (`production.seen` check, `seen` judgment with up to 5 retries, or `EndAtReleased` when none is set). The outcome closes once `health.no-regression` passes, or `CloseDespiteRegression` is authorized under `accept-regression` or `decide-as-user`. The lead can escalate to the chief of staff from any active state.
+The root protocol: a thread (`subject`, `person`, or `ritual`) between the User and the chief of staff, with exchanges bounded by `maxExchangesPerConversation` per area.
 
-**`proof`** ([reading.ts](modules/protocols/lib/reading.ts)). Opened automatically when the lead gives `Go` on an outcome. The verifier works with a blind view of the build and writes the verification scenarios from the order (`project`, `title`, `doneWhen`, `subtraction`). The outcome cannot leave `building` until the verifier records those scenario refs and closes the proof case as `written`.
+1. `chief-of-staff` → records notes (`Note`, `Reply`) → stays in `talking`.
+2. `user` or `chief-of-staff` → records a decision (`decide-*`) → requires authorization (`decide-as-user` delegates to `chief-of-staff` when away; reserved classes `money`, `credentials`, `people`, `irreversible` require `user`).
+3. `chief-of-staff` → opens a project `outcome` (`Order`) → assigns the child outcome to `lead`.
+4. `chief-of-staff` → asks the User for a decision (`ask-*`) → opens a `clarity` judgment on the Brief.
+5. `clarity` → settles `yes` to emit `ask-brief` to `user` (`waiting-on-you`), or settles `missing` to emit `brief-returned` to `chief-of-staff` (`talking`).
+6. `user` (or `chief-of-staff` on a non-reserved class when away) → answers (`UserReply` or `ResolveDecision`) → returns to `talking`.
+7. `user` or `chief-of-staff` → requests close (`CloseRequest`) → enters `closing`, waits for all child cases to end, then moves to `closed`.
 
-**`reading`** ([reading.ts](modules/protocols/lib/reading.ts)). One blind evaluation of a design or build result, assigned to `architect`, `verifier`, or `reviewer`. The reader answers `Ready` or `Reopen` with typed findings. The verifier also records which scenarios it ran, and the reviewer also records test findings. Every reading for the active round must end `ready` before the lead can advance the design, accept the result, or merge.
+#### `outcome` ([outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts))
 
-**Judgments (`clarity`, `design-size`, `result-size`, `seen`) and overrides (`*-override`)** ([judgment.ts](modules/protocols/lib/judgment.ts), [sizing.ts](modules/protocols/lib/sizing.ts), [override.ts](modules/protocols/lib/override.ts)). Structured questions answered along a cost-ordered ladder of rungs. `clarity` checks whether a Brief is ready for the User (`reviewer` cheap rung at 0.9, then `architect` strong rung). `design-size`, `result-size`, and `seen` use the default ladder (`reviewer` cheap rung at 0.9, `architect` strong rung at 0.8, then `user`). Each rung returns an option, probability, rationale, and cost. If the probability meets the rung's threshold the judgment settles, and otherwise it climbs to the next rung. Every multi-rung judgment also installs a `<question>-override` protocol so a higher rung can record a superseding answer on the trail for accuracy tracking.
+One unit of software delivery for a project, opened by `chief-of-staff` from a conversation or by `lead` splitting an outcome. From any active state, `lead` can escalate (`LeadEscalation`, bounded by `maxExchangesPerConversation`) into a `conversation` with `chief-of-staff`.
 
-**`missed-ack`** ([missed-ack.ts](modules/protocols/lib/missed-ack.ts)). Opened automatically when a message is not acknowledged before its deadline (4 hours for `ask-brief`, 1 hour for `brief-returned`). The role named in the message's miss policy (the chief of staff for guild's built-in messages) handles the missed acknowledgement and records a note to close the case.
+1. `builder` → submits the design (`OutcomeDesign`) → checks `estimatedLines` against `sizeLimit`.
+2. Guild → opens a blind `reading` for `architect` when within `sizeLimit`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `architect` reading, `split` goes to splitting).
+3. `architect` → finishes design `reading` → `ready` moves to `shaped`; `reopen` lets `lead` reopen `designing` (design reopens bounded by `maxReopenRounds`), or submit `LoopEscalation` to `chief-of-staff` once the design-reopen bound is reached.
+4. `lead` → gives `Go` (`go` class) → moves to `building` and opens a blind `proof` case for `verifier`.
+5. `verifier` writes `proof` and `builder` submits `Result` → checks `changedLines` against `sizeLimit` (above `sizeLimit` opens `result-size` judgment for `one` or `split`).
+6. Guild → opens blind `reading` cases (`reviewer` alone when `changesShape` is false; `architect`, `verifier`, and `reviewer` when `changesShape` is true) → enters `reading`.
+7. `lead` → accepts (`Accept`, all readings `ready`) into `merging`, or reopens `building` (`Reopen`, result reopens bounded by `maxReopenRounds`), or submits `LoopEscalation` to `chief-of-staff` once the result-reopen bound is reached.
+8. `lead` → merges (`Merge`, `merge` class for `lead` or `user`, requiring `ci.green` and `ready` readings) → moves to `released`.
+9. Guild → verifies production via the project's `seenBy` setting (`production.seen` check, `seen` judgment with bounded retries, or `lead` submits `EndAtReleased` when none is set) → moves to `closing`.
+10. `lead` → closes (`Close`, requiring `health.no-regression` and ended children), or `lead`, `user`, or `chief-of-staff` submits `CloseDespiteRegression` (authorized by `regressionClass`: `accept-regression` or `decide-as-user`) → moves to `closed`.
+11. `lead` (when `design-size` or `result-size` settles `split`) → opens child `outcome` cases (`SplitPart`, bounded by `max-split-parts`), marks `SplitDone`, and closes once all child outcomes close (or abandons with `AbandonParts`).
+
+#### `proof` ([reading.ts](modules/protocols/lib/reading.ts))
+
+Opened automatically when `lead` gives `Go` on an outcome.
+
+1. `verifier` → reads only the order (`blind` view) and records verification scenario refs (`ProofWritten`) → ends in `written`, unblocking the outcome's `Result`.
+
+#### `reading` ([reading.ts](modules/protocols/lib/reading.ts))
+
+One blind evaluation of a design or build result, assigned to `architect`, `verifier`, or `reviewer`.
+
+1. Guild → routes the reading to its assigned reader (`architect`, `verifier`, or `reviewer`) with a `blind` view.
+2. Reader → submits `Ready` or `Reopen` with typed findings (`verifier` also records ran scenarios; `reviewer` also records test findings) → ends in `ready` or `reopen`.
+
+#### Judgments (`clarity`, `design-size`, `result-size`, `seen`) and overrides (`*-override`) ([judgment.ts](modules/protocols/lib/judgment.ts), [sizing.ts](modules/protocols/lib/sizing.ts), [override.ts](modules/protocols/lib/override.ts))
+
+Structured questions answered along a cost-ordered ladder (`clarity` uses `reviewer` cheap rung then `architect` strong rung; `design-size`, `result-size`, and `seen` use `DEFAULT_JUDGMENT_LADDER`: `reviewer` cheap rung, `architect` strong rung, then `user`).
+
+1. Current rung → answers with option, probability, rationale, and cost → enters the policy check.
+2. Policy check → settles when probability meets the rung's configured threshold, or climbs to the next rung.
+3. Higher rung → may open `<question>-override` to record a superseding option and rationale → feeds `judgment-accuracy`.
+
+#### `missed-ack` ([missed-ack.ts](modules/protocols/lib/missed-ack.ts))
+
+Opened automatically when a message is not acknowledged within its declared `ack.within` window (`ask-brief`, `brief-returned`).
+
+1. Role named in the message's miss policy (`chief-of-staff` for guild's built-in messages) → handles the missed acknowledgement and records a `note` → ends in `closed`.

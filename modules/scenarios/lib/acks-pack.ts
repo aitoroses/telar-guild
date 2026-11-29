@@ -897,7 +897,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
   const withheldReadRefused = storyScenario({
     id: scenarioId("guild/story-43-withheld-read-refused"),
     title:
-      "Story 43: read from a withheld seat is refused with MESSAGE_NOT_DELIVERED and the miss still fires",
+      "Story 43: read from a withheld seat is refused with MESSAGE_NOT_DELIVERED and a withheld message runs no miss",
     stories: [storyId("story-43")],
     origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig).spec },
   })
@@ -926,6 +926,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
         id: "send-withheld-ask-brief",
         bind: { $m1: { kind: "message", messageKind: "ask-brief", case: "$o1" } },
         expect: {
+          seatDebts: { $reviewer: [] },
           trail: {
             scope: "step",
             contains: [{ kind: "message-withheld", message: "$m1", seat_id: "$reviewer" }],
@@ -947,18 +948,14 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     .clock(
       { advanceMs: fourH1 },
       {
+        seatDebts: { $reviewer: [] },
         trail: {
           scope: "all",
-          absent: [{ kind: "message-read" }],
-          counts: [
-            {
-              match: { kind: "ack-missed", message: "$m1", attempt: 1, action: "redeliver" },
-              equals: n(1),
-            },
-          ],
+          absent: [{ kind: "message-read" }, { kind: "ack-missed" }],
+          counts: [{ match: { kind: "ack-missed", message: "$m1" }, equals: n(0) }],
         },
       },
-      { id: "miss-fires-after-withheld" },
+      { id: "no-miss-after-withheld" },
     )
     .build();
 

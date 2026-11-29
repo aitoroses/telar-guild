@@ -13,6 +13,7 @@ import {
   type TelarSpecV1,
 } from "../../protocols/index.ts";
 import {
+  guildPluginArgs,
   invokeTelar,
   resolvePinnedTelarBin,
   scenario,
@@ -155,10 +156,15 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
 
       const scenarioPath = path.join(dir, "setup.scenario.json");
       const trailPath = path.join(dir, "trail.sqlite");
+      const plugin = guildPluginArgs();
       writeFileSync(scenarioPath, JSON.stringify(setupScenario));
-      const run = invokeTelar(bin, ["scenario", "run", "--trail", trailPath, scenarioPath], {
-        cwd: REPO_ROOT,
-      });
+      const run = invokeTelar(
+        bin,
+        ["scenario", "run", "--trail", trailPath, ...plugin, "--", scenarioPath],
+        {
+          cwd: REPO_ROOT,
+        },
+      );
       expect(run.exitCode, run.stderr).toBe(0);
 
       const { caseId, cosSeatId } = readIds(trailPath);
@@ -179,6 +185,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
           "AskNonReserved",
           "--out",
           draftPath,
+          ...plugin,
         ],
         { cwd: REPO_ROOT },
       );
@@ -211,9 +218,13 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       };
       writeFileSync(draftPath, JSON.stringify(overlongDraft, null, 2));
 
-      const badCheck = invokeTelar(bin, ["check", "--trail", trailPath, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const badCheck = invokeTelar(
+        bin,
+        ["check", "--trail", trailPath, ...plugin, "--", draftPath],
+        {
+          cwd: REPO_ROOT,
+        },
+      );
       expect(badCheck.exitCode).not.toBe(0);
       const problems = Schema.decodeUnknownSync(CheckOutputSchema)(JSON.parse(badCheck.stdout));
       expect(problems.ok).toBe(false);
@@ -235,9 +246,13 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         },
       };
       writeFileSync(spendDraftPath, JSON.stringify(spendDraft, null, 2));
-      const rehearsed = invokeTelar(bin, ["check", "--trail", trailPath, spendDraftPath], {
-        cwd: REPO_ROOT,
-      });
+      const rehearsed = invokeTelar(
+        bin,
+        ["check", "--trail", trailPath, ...plugin, "--", spendDraftPath],
+        {
+          cwd: REPO_ROOT,
+        },
+      );
       expect(rehearsed.exitCode).not.toBe(0);
       expect(rehearsed.stderr).toContain("UNAUTHORIZED_CLASS");
       expect(factCount(trailPath)).toBe(countBefore);
@@ -251,9 +266,13 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         },
       };
       writeFileSync(draftPath, JSON.stringify(validDraft, null, 2));
-      const okCheck = invokeTelar(bin, ["check", "--trail", trailPath, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const okCheck = invokeTelar(
+        bin,
+        ["check", "--trail", trailPath, ...plugin, "--", draftPath],
+        {
+          cwd: REPO_ROOT,
+        },
+      );
       expect(okCheck.exitCode, okCheck.stderr).toBe(0);
       expect(Schema.decodeUnknownSync(CheckOutputSchema)(JSON.parse(okCheck.stdout))).toEqual({
         ok: true,
@@ -261,9 +280,13 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       });
       expect(factCount(trailPath)).toBe(countBefore);
 
-      const submitted = invokeTelar(bin, ["answer", "--trail", trailPath, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const submitted = invokeTelar(
+        bin,
+        ["answer", "--trail", trailPath, ...plugin, "--", draftPath],
+        {
+          cwd: REPO_ROOT,
+        },
+      );
       expect(submitted.exitCode, submitted.stderr).toBe(0);
       expect(submitted.stdout).toContain("ANSWER_RECORDED");
       expect(factCount(trailPath)).toBeGreaterThan(countBefore);

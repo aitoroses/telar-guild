@@ -1,15 +1,29 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { GuildRoleSchema } from "../../primitives/index.ts";
-import type { SendHookInput, SendVerdict } from "./schema.ts";
+import type { SendHookInput, SendHookSubject, SendOrigin, SendVerdict } from "./schema.ts";
 
 const NE = Schema.NonEmptyString;
 const opt = Schema.optionalKey;
 const tag = Schema.TaggedStruct;
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 
+export type SendOriginWire =
+  | { readonly _tag: "Step"; readonly step: string }
+  | { readonly _tag: "Seat"; readonly seat: string; readonly role: string };
+
+export const SendOriginWireSchema: Schema.Codec<SendOriginWire> = Schema.Union([
+  tag("Step", { step: NE }),
+  tag("Seat", { seat: NE, role: NE }),
+]);
+
 export type SendHookSubjectWire =
-  | { readonly _tag: "Message"; readonly message: string; readonly messageKind: string }
+  | {
+      readonly _tag: "Message";
+      readonly message: string;
+      readonly messageKind: string;
+      readonly origin?: SendOriginWire;
+    }
   | { readonly _tag: "Draft"; readonly shape: string; readonly variant?: string };
 
 export interface SendHookArgsWire {
@@ -31,7 +45,7 @@ export interface SendHookArgsWire {
 
 export const SendHookArgsWireSchema: Schema.Codec<SendHookArgsWire> = Schema.Struct({
   subject: Schema.Union([
-    tag("Message", { message: NE, messageKind: NE }),
+    tag("Message", { message: NE, messageKind: NE, origin: opt(SendOriginWireSchema) }),
     tag("Draft", { shape: NE, variant: opt(NE) }),
   ]),
   case: Schema.Struct({
@@ -84,16 +98,38 @@ export function decodeSendVerdict(raw: unknown): Result.Result<SendVerdict, Sche
   return decodeTeamVerdict(raw, DECODE_OPTS);
 }
 
+function mapOrigin(origin: SendOriginWire): Result.Result<SendOrigin, Schema.SchemaError> {
+  if (origin["_tag"] === "Step") {
+    return Result.succeed({ _tag: "Step", step: origin.step });
+  }
+  const role = decodeRole(origin.role);
+  if (Result.isFailure(role)) return Result.fail(role.failure);
+  return Result.succeed({ _tag: "Seat", seat: origin.seat, role: role.success });
+}
+
 export function toTeam(args: SendHookArgsWire): Result.Result<SendHookInput, Schema.SchemaError> {
   const toRole = decodeRole(args.toRole);
   if (Result.isFailure(toRole)) return Result.fail(toRole.failure);
   const seatRole = decodeRole(args.seat.role);
   if (Result.isFailure(seatRole)) return Result.fail(seatRole.failure);
+  let subject: SendHookSubject;
+  if (args.subject["_tag"] === "Message") {
+    if (args.subject.origin !== undefined) {
+      const origin = mapOrigin(args.subject.origin);
+      if (Result.isFailure(origin)) return Result.fail(origin.failure);
+      subject = {
+        _tag: "Message",
+        messageKind: args.subject.messageKind,
+        origin: origin.success,
+      };
+    } else {
+      subject = { _tag: "Message", messageKind: args.subject.messageKind };
+    }
+  } else {
+    subject = { _tag: "Draft", shape: args.subject.shape };
+  }
   return Result.succeed({
-    subject:
-      args.subject["_tag"] === "Message"
-        ? { _tag: "Message", messageKind: args.subject.messageKind }
-        : { _tag: "Draft", shape: args.subject.shape },
+    subject,
     case: {
       id: args.case.id,
       protocol: args.case.protocol,

@@ -16,9 +16,11 @@ import { withTrail } from "../modules/queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   checkStoryCoverage,
+  guildPluginArgs,
   invokeTelar,
   parseScenarioStoryHeader,
   resolvePinnedTelarBin,
+  specDeclaresGuildSendHook,
   type Milestone,
   type Partition,
   type PinnedTelarBin,
@@ -30,6 +32,22 @@ import {
 } from "../modules/scenarios/index.ts";
 
 const byName = (a: string, b: string): number => path.basename(a).localeCompare(path.basename(b));
+
+function scenarioNeedsGuildPlugin(parsed: unknown, file: string, partition: Partition): boolean {
+  if (partition === "config") return true;
+  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return false;
+  const spec = parsed["spec"];
+  if (typeof spec === "string") {
+    const specPath = path.resolve(path.dirname(file), spec);
+    if (!existsSync(specPath)) return false;
+    try {
+      return specDeclaresGuildSendHook(JSON.parse(readFileSync(specPath, "utf8")));
+    } catch {
+      return false;
+    }
+  }
+  return specDeclaresGuildSendHook(spec);
+}
 
 function listSortedScenarios(dir: string): readonly string[] {
   return existsSync(dir)
@@ -112,7 +130,6 @@ function runPartition(
   bin: PinnedTelarBin,
   partition: Partition,
   files: readonly string[],
-  pluginArgs: readonly string[],
   repoRoot: string,
   exec: typeof invokeTelar,
   queryProofs: ReadonlyMap<ScenarioId, readonly ScenarioQueryProof[]>,
@@ -131,6 +148,7 @@ function runPartition(
     return {
       file,
       admittedConfig,
+      needsPlugin: scenarioNeedsGuildPlugin(parsed, file, partition),
       header: parseScenarioStoryHeader(parsed, { requireConfig: partition === "config" }),
     };
   });
@@ -138,7 +156,8 @@ function runPartition(
   if (checked.exitCode !== 0) process.stderr.write(checked.stderr);
   const trailDir = mkdtempSync(path.join(tmpdir(), `telar-trail-${partition}-`));
   try {
-    const records: ScenarioRunRecord[] = headers.map(({ file, admittedConfig, header }, index) => {
+    const records: ScenarioRunRecord[] = headers.map((entry, index) => {
+      const { file, admittedConfig, needsPlugin, header } = entry;
       seenScenarioIds.add(header.id);
       if (checked.exitCode !== 0) {
         const checkOne = exec(bin, ["check", "scenario", file], { cwd: repoRoot });
@@ -147,11 +166,14 @@ function runPartition(
         }
       }
       const trailPath = path.join(trailDir, `${index}.sqlite`);
-      let runPluginArgs = pluginArgs;
-      if (admittedConfig !== undefined && pluginArgs.length > 0) {
-        const cfgPath = path.join(trailDir, `${index}.config.json`);
-        writeFileSync(cfgPath, `${JSON.stringify(admittedConfig)}\n`);
-        runPluginArgs = [...pluginArgs.slice(0, -1), "--arg", "--config", "--arg", cfgPath, "--"];
+      let runPluginArgs: readonly string[] = [];
+      if (needsPlugin) {
+        let cfgPath: string | undefined;
+        if (admittedConfig !== undefined) {
+          cfgPath = path.join(trailDir, `${index}.config.json`);
+          writeFileSync(cfgPath, `${JSON.stringify(admittedConfig)}\n`);
+        }
+        runPluginArgs = [...guildPluginArgs(cfgPath), "--"];
       }
       const res = exec(bin, ["scenario", "run", "--trail", trailPath, ...runPluginArgs, file], {
         cwd: repoRoot,
@@ -270,7 +292,6 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
       bin,
       "core",
       coreFiles,
-      [],
       repoRoot,
       exec,
       allQueryProofs,
@@ -278,24 +299,7 @@ export function runScenarioSuite(options?: SuiteOptions): SuiteResult {
     );
     const config =
       configFiles.length > 0
-        ? runPartition(
-            bin,
-            "config",
-            configFiles,
-            [
-              "--plugin",
-              "guild",
-              "--exec",
-              "node",
-              "--arg",
-              "scripts/guild-config-plugin.ts",
-              "--",
-            ],
-            repoRoot,
-            exec,
-            allQueryProofs,
-            seenScenarioIds,
-          )
+        ? runPartition(bin, "config", configFiles, repoRoot, exec, allQueryProofs, seenScenarioIds)
         : { ok: true, records: [] };
     for (const id of allQueryProofs.keys()) {
       if (!seenScenarioIds.has(id)) {

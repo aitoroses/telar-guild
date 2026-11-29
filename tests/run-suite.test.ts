@@ -78,11 +78,17 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
       ),
     ).toBe(true);
-    const generatedConfig = builtPacks.flatMap((p) =>
-      p.items.filter((item) => (item.partition ?? p.partition) === "config"),
-    ).length;
     const pluginRuns = runCalls.filter((c) => c.includes("--plugin"));
-    expect(pluginRuns.length).toBe(6 + generatedConfig);
+    expect(pluginRuns.length).toBe(6 + expectedGenerated);
+    const engineCoreRun = runCalls.find((c) =>
+      c.at(-1)?.endsWith("scenarios/core/t3-check-gated-release.scenario.json"),
+    );
+    expect(engineCoreRun?.includes("--plugin")).toBe(false);
+    const ack55Run = pluginRuns.find((c) =>
+      c.at(-1)?.endsWith("55-story-44-ack-measures.scenario.json"),
+    );
+    expect(ack55Run?.includes("--plugin")).toBe(true);
+    expect(ack55Run?.includes("--config")).toBe(false);
     const story39Run = pluginRuns.find((c) =>
       c.at(-1)?.endsWith("14-story-39-send-hook-withholds.scenario.json"),
     );

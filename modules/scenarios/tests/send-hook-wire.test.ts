@@ -65,6 +65,24 @@ const makeCall = (labels: Readonly<Record<string, string>>) =>
       rendered: '{"format":"telar.draft/1"}',
     },
   });
+const directBriefCall = (protocol: string, origin?: unknown) =>
+  JSON.stringify({
+    type: "call",
+    id: "h-origin",
+    point: "hook:guild.send",
+    args: {
+      subject: {
+        _tag: "Message",
+        message: "f-000010",
+        messageKind: "ask-brief",
+        ...(origin !== undefined ? { origin } : {}),
+      },
+      case: { id: "c-000001", protocol },
+      toRole: "user",
+      seat: { id: "s-000001", role: "user", labels: {} },
+      rendered: "# Brief\n\nUrgency: normal",
+    },
+  });
 const readTrailEntities = (trailPath: string) =>
   withTrail(trailPath, (trail) => {
     let caseId = "";
@@ -121,11 +139,18 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
       const mapped = toTeam(guildArgs);
       expect(Result.isSuccess(mapped), `${vec.name} mapped`).toBe(true);
       if (Result.isSuccess(mapped)) {
+        const expectedSubject =
+          guildArgs.subject["_tag"] === "Message"
+            ? {
+                _tag: "Message",
+                messageKind: guildArgs.subject.messageKind,
+                ...(guildArgs.subject.origin !== undefined
+                  ? { origin: guildArgs.subject.origin }
+                  : {}),
+              }
+            : { _tag: "Draft", shape: guildArgs.subject.shape };
         expect(mapped.success, vec.name).toStrictEqual({
-          subject:
-            guildArgs.subject["_tag"] === "Message"
-              ? { _tag: "Message", messageKind: guildArgs.subject.messageKind }
-              : { _tag: "Draft", shape: guildArgs.subject.shape },
+          subject: expectedSubject,
           case: {
             id: guildArgs.case.id,
             protocol: guildArgs.case.protocol,
@@ -137,6 +162,53 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
           rendered: guildArgs.rendered,
         });
       }
+    }
+    expect(
+      Result.isFailure(
+        decodeSendHookArgsWire({
+          subject: {
+            _tag: "Draft",
+            shape: "outcome-answer",
+            origin: { _tag: "Step", step: "brief-clear" },
+          },
+          case: { id: "c-000001", protocol: "outcome" },
+          toRole: "lead",
+          seat: { id: "s-000001", role: "lead", labels: {} },
+          rendered: "{}",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeSendHookArgsWire({
+          subject: {
+            _tag: "Message",
+            message: "f-000001",
+            messageKind: "ask-brief",
+            origin: { _tag: "Step", step: "brief-clear", extra: 1 },
+          },
+          case: { id: "c-000001", protocol: "conversation" },
+          toRole: "user",
+          seat: { id: "s-000001", role: "user", labels: {} },
+          rendered: "hi",
+        }),
+      ),
+    ).toBe(true);
+    const nonGuildOrigin = decodeSendHookArgsWire({
+      subject: {
+        _tag: "Message",
+        message: "f-000001",
+        messageKind: "ask-brief",
+        origin: { _tag: "Seat", seat: "s-000002", role: "owner" },
+      },
+      case: { id: "c-000001", protocol: "conversation" },
+      toRole: "user",
+      seat: { id: "s-000001", role: "user", labels: {} },
+      rendered: "hi",
+    });
+    expect(Result.isSuccess(nonGuildOrigin)).toBe(true);
+    if (Result.isSuccess(nonGuildOrigin)) {
+      expect(Result.isFailure(toTeam(nonGuildOrigin.success))).toBe(true);
     }
     for (const bad of fixture.malformedVerdicts)
       expect(Result.isFailure(decodeSendVerdictWire(bad)), JSON.stringify(bad)).toBe(true);
@@ -175,9 +247,13 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
           `export const emptyThrow = () => Effect.sync(() => { throw new Error(); });`,
           `export const byChannel = (i) => i.seat.labels.channel === "direct"`,
           `  ? Effect.succeed({ _tag: "Allow" }) : Effect.succeed({ _tag: "Deny", reason: "needs direct label" });`,
-          `export const logAllowLead = (i) => i.seat.role === "lead"`,
-          `  ? Effect.log("allowing delivery").pipe(Effect.as({ _tag: "Allow" }))`,
-          `  : Effect.succeed({ _tag: "Deny", reason: "beta project text may only reach lead seats" });`,
+          `export const allowAll = () => Effect.succeed({ _tag: "Allow" });`,
+          `export const logAllowLead = (i) => {`,
+          `  const isBeta = i.case.project === "beta" || i.case.scope === "beta";`,
+          `  return isBeta && i.seat.role !== "lead"`,
+          `    ? Effect.succeed({ _tag: "Deny", reason: "beta project text may only reach lead seats" })`,
+          `    : Effect.log("allowing delivery").pipe(Effect.as({ _tag: "Allow" }));`,
+          `};`,
         ].join("\n"),
       );
       expect(decodeErr(await runCall(relMod, "extraKeyAllow")).code).toBe("HOOK_ERROR");
@@ -194,6 +270,55 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
         type: "answer",
         id: "h-1",
         value: { allow: false, reason: "needs direct label" },
+      });
+
+      const defaultState: PluginRuntimeState = {};
+      expect(
+        JSON.parse(
+          await handleStdioCallLineAsync(makeCall({}), defaultState, { repoRoot: REPO_ROOT }),
+        ),
+      ).toEqual({ type: "answer", id: "h-1", value: { allow: true } });
+      expect(
+        JSON.parse(
+          await handleStdioCallLineAsync(
+            directBriefCall("conversation", { _tag: "Step", step: "brief-clear" }),
+            defaultState,
+            { repoRoot: REPO_ROOT },
+          ),
+        ),
+      ).toEqual({ type: "answer", id: "h-origin", value: { allow: true } });
+      for (const deniedCall of [
+        directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" }),
+        directBriefCall("outcome", { _tag: "Step", step: "brief-clear" }),
+        directBriefCall("conversation"),
+      ]) {
+        expect(
+          JSON.parse(
+            await handleStdioCallLineAsync(deniedCall, defaultState, { repoRoot: REPO_ROOT }),
+          ),
+        ).toEqual({
+          type: "answer",
+          id: "h-origin",
+          value: { allow: false, reason: p.BRIEF_ORIGIN_DENY_REASON },
+        });
+      }
+      const permissiveTeamState: PluginRuntimeState = {
+        admittedConfig: testConfig({
+          sendHook: { module: repoRelativePath(relMod), export: "allowAll" },
+        }),
+      };
+      expect(
+        JSON.parse(
+          await handleStdioCallLineAsync(
+            directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "lead" }),
+            permissiveTeamState,
+            { repoRoot: REPO_ROOT },
+          ),
+        ),
+      ).toEqual({
+        type: "answer",
+        id: "h-origin",
+        value: { allow: false, reason: p.BRIEF_ORIGIN_DENY_REASON },
       });
 
       expect(story39).toBeDefined();

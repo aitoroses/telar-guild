@@ -70,8 +70,11 @@ export const SendHookRefSchema: Schema.Decoder<SendHookRef> = Schema.Struct({
   export: NE,
 });
 
+export type SendOrigin =
+  | { readonly _tag: "Step"; readonly step: string }
+  | { readonly _tag: "Seat"; readonly seat: string; readonly role: GuildRole };
 export type SendHookSubject =
-  | { readonly _tag: "Message"; readonly messageKind: string }
+  | { readonly _tag: "Message"; readonly messageKind: string; readonly origin?: SendOrigin }
   | { readonly _tag: "Draft"; readonly shape: string };
 export type SendHookInput = {
   readonly subject: SendHookSubject;

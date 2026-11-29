@@ -9,11 +9,13 @@ import {
 import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
+  BRIEF_ORIGIN_DENY_REASON,
   CONVERSATION_FIELD_TABLE,
   GUILD_CLASSES,
   GUILD_ROLES,
   compileConversationFields,
   defineReservedClass,
+  evaluateGuildSendPolicy,
   guildInstallation,
   type AskSpecMap,
   type DecideSpecMap,
@@ -298,8 +300,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
   });
 
-  it("emits hooks.send iff config.sendHook is set", () => {
-    expect(guildInstallation(testConfig()).spec.hooks).toBeUndefined();
+  it("always emits hooks.send whether or not config.sendHook is set", () => {
+    expect(guildInstallation(testConfig()).spec.hooks).toEqual({ send: "guild.send" });
     const withHook = testConfig({
       sendHook: {
         module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
@@ -307,6 +309,100 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     });
     expect(guildInstallation(withHook).spec.hooks).toEqual({ send: "guild.send" });
+  });
+
+  it("holds back ask-brief to user unless originated from conversation.brief-clear", () => {
+    const base = {
+      case: { id: "c-000001", protocol: "conversation" },
+      toRole: "user" as const,
+      seat: { id: "s-000001", role: "user" as const, labels: {} },
+      rendered: "# Headline\n\nUrgency: normal",
+    };
+    const denied = { _tag: "Deny", reason: BRIEF_ORIGIN_DENY_REASON } as const;
+    const allowed = { _tag: "Allow" } as const;
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: {
+          _tag: "Message",
+          messageKind: "ask-brief",
+          origin: { _tag: "Step", step: "brief-clear" },
+        },
+      }),
+    ).toEqual(allowed);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        case: { id: "c-000001", protocol: "outcome" },
+        subject: {
+          _tag: "Message",
+          messageKind: "ask-brief",
+          origin: { _tag: "Step", step: "brief-clear" },
+        },
+      }),
+    ).toEqual(denied);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: {
+          _tag: "Message",
+          messageKind: "ask-brief",
+          origin: { _tag: "Step", step: "start" },
+        },
+      }),
+    ).toEqual(denied);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: {
+          _tag: "Message",
+          messageKind: "ask-brief",
+          origin: { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" },
+        },
+      }),
+    ).toEqual(denied);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: { _tag: "Message", messageKind: "ask-brief" },
+      }),
+    ).toEqual(denied);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        toRole: "lead",
+        seat: { id: "s-000002", role: "lead", labels: {} },
+        subject: {
+          _tag: "Message",
+          messageKind: "ask-brief",
+          origin: { _tag: "Seat", seat: "s-000003", role: "chief-of-staff" },
+        },
+      }),
+    ).toEqual(allowed);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: {
+          _tag: "Message",
+          messageKind: "brief-returned",
+          origin: { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" },
+        },
+      }),
+    ).toEqual(allowed);
+
+    expect(
+      evaluateGuildSendPolicy({
+        ...base,
+        subject: { _tag: "Draft", shape: "waiting-on-you-answer" },
+      }),
+    ).toEqual(allowed);
   });
 
   it("changes casesHash (not rosterHash) when outcome config projections change", () => {

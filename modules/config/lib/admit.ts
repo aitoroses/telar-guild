@@ -6,8 +6,8 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import {
   GUILD_PROJECT_PROTOCOL_NAMES,
   GUILD_ROLE_NAMES,
-  GuildProjectProtocolSchema,
   isGuildProjectProtocol,
+  type GuildProjectProtocol,
 } from "../../primitives/index.ts";
 import { composeProjectDraft } from "./kinds.ts";
 import {
@@ -31,6 +31,7 @@ import {
   deepFreeze,
   isLiveProductionCheck,
   type AccountConfig,
+  type AdmittedProjectData,
   type AreaConfig,
   type ConfigPathSegment,
   type ConfigValidationError,
@@ -57,16 +58,16 @@ class AdmittedRepo {
 }
 
 class AdmittedProject {
-  readonly #projectData: ProjectConfigData;
+  readonly #projectData: AdmittedProjectData;
   readonly #projectRepos: readonly [AdmittedRepo, ...AdmittedRepo[]];
-  constructor(data: ProjectConfigData, repos: readonly [AdmittedRepo, ...AdmittedRepo[]]) {
+  constructor(data: AdmittedProjectData, repos: readonly [AdmittedRepo, ...AdmittedRepo[]]) {
     this.#projectData = deepFreeze(data);
     const list: readonly [AdmittedRepo, ...AdmittedRepo[]] = [repos[0], ...repos.slice(1)];
     Object.freeze(list);
     this.#projectRepos = list;
     Object.freeze(this);
   }
-  get data(): ProjectConfigData {
+  get data(): AdmittedProjectData {
     return this.#projectData;
   }
   get repos(): readonly [AdmittedRepo, ...AdmittedRepo[]] {
@@ -141,7 +142,7 @@ const ProjectConfigDataSchema = Schema.Struct({
     }),
   ),
   doneWhen: NE,
-  protocols: Schema.NonEmptyArray(GuildProjectProtocolSchema),
+  protocols: Schema.NonEmptyArray(NE),
   productionReady: Schema.Boolean,
   overrides: opt(ScopedSettingsSchema),
 });
@@ -438,6 +439,11 @@ export function admitGuildConfig(
 
   const definedProtocolsList = GUILD_PROJECT_PROTOCOL_NAMES.join(", ");
   const seenProjects = new Set<string>();
+  const validatedProjects: [
+    number,
+    ProjectConfigData,
+    readonly [GuildProjectProtocol, ...GuildProjectProtocol[]],
+  ][] = [];
   for (const [idx, proj] of composedProjects) {
     trackDup(
       seenProjects,
@@ -463,8 +469,11 @@ export function admitGuildConfig(
         "Add a live productionCheck (Endpoint, LogQuery, or AgentJudgment) to at least one repo or set productionReady: false",
       );
     }
+    const validProtocols: GuildProjectProtocol[] = [];
     proj.protocols.forEach((proto, pIdx) => {
-      if (!isGuildProjectProtocol(proto)) {
+      if (isGuildProjectProtocol(proto)) {
+        validProtocols.push(proto);
+      } else {
         addSem(
           ["projects", idx, "protocols", pIdx],
           "UnknownProtocol",
@@ -473,6 +482,10 @@ export function admitGuildConfig(
         );
       }
     });
+    const [firstValidProto, ...restValidProtos] = validProtocols;
+    if (validProtocols.length === proj.protocols.length && firstValidProto !== undefined) {
+      validatedProjects.push([idx, proj, [firstValidProto, ...restValidProtos]]);
+    }
     if (!proj.protocols.includes("outcome")) {
       addSem(
         ["projects", idx, "protocols"],
@@ -515,10 +528,10 @@ export function admitGuildConfig(
     ["defaults"],
     errors,
   );
-  const checkedProjects: ProjectConfigData[] = [];
-  for (const [idx, proj] of composedProjects) {
+  const checkedProjects: AdmittedProjectData[] = [];
+  for (const [idx, proj, protocols] of validatedProjects) {
     const checked = decodeSection(decResolvedProject, proj, ["projects", idx], errors);
-    if (checked !== undefined) checkedProjects.push(checked);
+    if (checked !== undefined) checkedProjects.push({ ...checked, protocols });
   }
   if (errors.length > 0 || resolvedDefaults === undefined) {
     return Result.fail(errors);

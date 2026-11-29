@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
+import type { GuildProjectProtocol } from "../../primitives/index.ts";
 import * as configApi from "../index.ts";
 import {
   GuildConfigInputSchema,
@@ -462,10 +463,33 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     }
   });
 
-  it("refuses unknown project protocols with UnknownProtocol listing valid names (F32)", () => {
+  it("refuses unknown project protocols with exactly one UnknownProtocol error per unknown name (F32)", () => {
     const base = testConfigInput();
     const baseProj = base.projects[0];
     if (baseProj === undefined) throw new Error("missing base project");
+
+    const admitted = testConfig(base);
+    const admittedProtocols:
+      | readonly [GuildProjectProtocol, ...GuildProjectProtocol[]]
+      | undefined = admitted.projects[0]?.data.protocols;
+    expect(admittedProtocols).toEqual(["outcome"]);
+
+    const oneUnknown = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, protocols: ["outcome", "health"] }],
+    });
+    expect(Result.isFailure(oneUnknown)).toBe(true);
+    if (Result.isFailure(oneUnknown)) {
+      expect(oneUnknown.failure).toHaveLength(1);
+      expect(oneUnknown.failure[0]).toEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "protocols", 1],
+          code: "UnknownProtocol",
+        }),
+      );
+      expect(oneUnknown.failure[0]?.fix).toContain("outcome");
+    }
 
     const withUnknown = admitGuildConfig({
       ...base,
@@ -473,6 +497,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     });
     expect(Result.isFailure(withUnknown)).toBe(true);
     if (Result.isFailure(withUnknown)) {
+      expect(withUnknown.failure).toHaveLength(2);
       expect(withUnknown.failure).toEqual([
         expect.objectContaining({
           stage: "semantic",
@@ -495,6 +520,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     });
     expect(Result.isFailure(onlyUnknown)).toBe(true);
     if (Result.isFailure(onlyUnknown)) {
+      expect(onlyUnknown.failure).toHaveLength(2);
       expect(onlyUnknown.failure).toEqual([
         expect.objectContaining({
           stage: "semantic",

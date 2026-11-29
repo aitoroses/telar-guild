@@ -9,6 +9,7 @@ import { guildInstallation, validateAgainstPublishedSchema } from "../../protoco
 import { ackMeasures, defineQuery, withTrail } from "../../queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
+  guildPluginArgs,
   invokeTelar,
   resolvePinnedTelarBin,
   runScenarioWithTrail,
@@ -103,7 +104,9 @@ describe("T9 acks parity and draft --message CLI flow", () => {
     try {
       const scPath = path.join(dir, "std-ack-parity.scenario.json");
       writeFileSync(scPath, JSON.stringify({ ...base, steps }));
-      const run = invokeTelar(bin, ["scenario", "run", scPath], { cwd: REPO_ROOT });
+      const run = invokeTelar(bin, ["scenario", "run", ...guildPluginArgs(), "--", scPath], {
+        cwd: REPO_ROOT,
+      });
       expect(run.exitCode, run.stderr).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -151,9 +154,11 @@ describe("T9 acks parity and draft --message CLI flow", () => {
       const trailPath = path.join(dir, "owed.sqlite");
       const draftPath = path.join(dir, "ack.draft.json");
       writeFileSync(scPath, JSON.stringify(owed));
+      const plugin = guildPluginArgs();
       expect(
-        invokeTelar(bin, ["scenario", "run", "--trail", trailPath, scPath], { cwd: REPO_ROOT })
-          .exitCode,
+        invokeTelar(bin, ["scenario", "run", "--trail", trailPath, ...plugin, "--", scPath], {
+          cwd: REPO_ROOT,
+        }).exitCode,
       ).toBe(0);
 
       const { caseId, seatId, messageId } = withTrail(trailPath, (trail) => {
@@ -186,6 +191,7 @@ describe("T9 acks parity and draft --message CLI flow", () => {
           messageId,
           "--out",
           draftPath,
+          ...plugin,
         ],
         { cwd: REPO_ROOT },
       );
@@ -202,23 +208,33 @@ describe("T9 acks parity and draft --message CLI flow", () => {
         rawDraft,
       );
       writeFileSync(draftPath, JSON.stringify({ ...baseDraft, answer: { _tag: "Cannot" } }));
-      const badCheck = invokeTelar(bin, ["check", "--trail", trailPath, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const badCheck = invokeTelar(
+        bin,
+        ["check", "--trail", trailPath, ...plugin, "--", draftPath],
+        {
+          cwd: REPO_ROOT,
+        },
+      );
       expect(badCheck.exitCode).toBe(1);
       expect(badCheck.stdout).toContain("/reason");
 
       writeFileSync(draftPath, JSON.stringify({ ...baseDraft, answer: { _tag: "WillDo" } }));
       expect(
-        invokeTelar(bin, ["check", "--trail", trailPath, draftPath], { cwd: REPO_ROOT }).exitCode,
+        invokeTelar(bin, ["check", "--trail", trailPath, ...plugin, "--", draftPath], {
+          cwd: REPO_ROOT,
+        }).exitCode,
       ).toBe(0);
       expect(
-        invokeTelar(bin, ["answer", "--trail", trailPath, draftPath], { cwd: REPO_ROOT }).exitCode,
+        invokeTelar(bin, ["answer", "--trail", trailPath, ...plugin, "--", draftPath], {
+          cwd: REPO_ROOT,
+        }).exitCode,
       ).toBe(0);
       expect(invokeTelar(bin, ["scenario", "replay", trailPath], { cwd: REPO_ROOT }).exitCode).toBe(
         0,
       );
-      const dup = invokeTelar(bin, ["answer", "--trail", trailPath, draftPath], { cwd: REPO_ROOT });
+      const dup = invokeTelar(bin, ["answer", "--trail", trailPath, ...plugin, "--", draftPath], {
+        cwd: REPO_ROOT,
+      });
       expect(dup.exitCode).toBe(1);
       expect(dup.stderr).toContain("DEBT_NOT_OPEN");
     } finally {

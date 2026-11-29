@@ -8,7 +8,13 @@ import { testConfig } from "../../config/index.ts";
 import * as m from "../../messages/index.ts";
 import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation, type TelarSpecV1 } from "../../protocols/index.ts";
-import { invokeTelar, resolvePinnedTelarBin, scenario, scenarioId } from "../index.ts";
+import {
+  guildPluginArgs,
+  invokeTelar,
+  resolvePinnedTelarBin,
+  scenario,
+  scenarioId,
+} from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -74,7 +80,9 @@ describe("lowerEffectSchema runtime TS/Rust parity in pinned telar scenario run"
     withRawScenario(rawJson, (file) => {
       const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
       expect(check.exitCode, check.stderr).toBe(0);
-      const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
+      const run = invokeTelar(bin, ["scenario", "run", ...guildPluginArgs(), "--", file], {
+        cwd: REPO_ROOT,
+      });
       expect(run.exitCode, run.stderr).toBe(0);
     });
 

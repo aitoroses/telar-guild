@@ -29,6 +29,9 @@ import type { BoundDecl, PositiveInt, ProtocolDecl, StepDecl } from "./types.ts"
 const NE = Schema.NonEmptyString;
 const THEN = "then" as const;
 
+export const CONVERSATION_PROTOCOL_NAME = "conversation";
+export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
+
 export const CLARITY_QUESTION: Question<"yes" | "missing", StdBrief> = defineQuestion({
   id: questionId("clarity"),
   text: questionText("Is this Brief clear, complete, and ready for the User?"),
@@ -333,7 +336,7 @@ export function conversationProtocol(options: {
       }),
       ...askSteps,
       B.stepDecl({
-        name: B.stepName("brief-clear"),
+        name: B.stepName(BRIEF_CLEAR_STEP_NAME),
         from: checkingBrief,
         to: waiting,
         needs: [

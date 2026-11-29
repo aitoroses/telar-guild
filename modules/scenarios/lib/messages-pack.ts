@@ -5,8 +5,8 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import { caseRef } from "../../messages/index.ts";
-import { guildInstallation } from "../../protocols/index.ts";
+import { HOUR_MS, caseRef } from "../../messages/index.ts";
+import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import {
   CLARITY_CLEAR_ANSWER,
@@ -16,7 +16,7 @@ import {
   TRACER_VALID_BRIEF_MARKDOWN,
   type NamedScenarioFile,
 } from "./tracer-fixtures.ts";
-import { scenarioId, storyId } from "./types.ts";
+import { nonNegativeInt, scenarioId, storyId } from "./types.ts";
 
 const convData = (title: string, doneWhen: string) => ({
   protocol: "conversation",
@@ -404,7 +404,8 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
 
   const story39 = storyScenario({
     id: scenarioId("guild/story-39-send-hook-withholds"),
-    title: "Story 39: send hook withholds beta text from reviewer and delivers to lead",
+    title:
+      "Story 39: send hook enforces beta policy and withholds direct ask-brief to user while delivering clarity-approved Brief",
     stories: [storyId("story-39")],
     origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig).spec },
   })
@@ -419,9 +420,20 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         subtraction: "Drop legacy beta handler",
       },
     })
+    .open("$c1", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Alpha decision",
+        doneWhen: "User decides from a clear Brief",
+        area: "alpha",
+        notes: [],
+      },
+    })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$o1" })
+    .bindSeat("$user", { binding: "all", role: "user" })
     .message(
       {
         case: "$o1",
@@ -455,10 +467,106 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         payload: { brief: TRACER_VALID_BRIEF },
       },
       {
+        id: "direct-brief-to-lead",
+        bind: { $mLead: { kind: "message", messageKind: "ask-brief", case: "$o1" } },
+        expect: {
+          trail: {
+            scope: "step",
+            contains: [{ kind: "message-delivered", case_id: "$o1", seat_id: "$lead", attempt: 1 }],
+            absent: [{ kind: "message-withheld", seat_id: "$lead" }],
+          },
+        },
+      },
+    )
+    .message(
+      {
+        case: "$c1",
+        seat: "$cos",
+        toRole: "user",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      {
+        id: "direct-brief-to-user",
+        bind: { $mDirect: { kind: "message", messageKind: "ask-brief", case: "$c1" } },
+        expect: {
+          result: { ok: true },
+          seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$c1",
+                message_kind: "ask-brief",
+                to_role: "user",
+              },
+              {
+                kind: "message-withheld",
+                case_id: "$c1",
+                message: "$mDirect",
+                seat_id: "$user",
+                attempt: 1,
+                reason: BRIEF_ORIGIN_DENY_REASON,
+              },
+            ],
+            absent: [{ kind: "message-delivered", message: "$mDirect" }],
+          },
+        },
+      },
+    )
+    .read(
+      { seat: "$user", message: "$mDirect" },
+      { result: { ok: false, code: "MESSAGE_NOT_DELIVERED" } },
+      { id: "direct-brief-read-refused" },
+    )
+    .clock(
+      { advanceMs: nonNegativeInt(4 * HOUR_MS + 1) },
+      {
+        seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
         trail: {
           scope: "step",
-          contains: [{ kind: "message-delivered", case_id: "$o1", seat_id: "$lead", attempt: 1 }],
-          absent: [{ kind: "message-withheld", seat_id: "$lead" }],
+          contains: [{ kind: "ack-missed", message: "$mLead", attempt: 1, action: "redeliver" }],
+          absent: [
+            { kind: "ack-missed", message: "$mDirect" },
+            { kind: "message-delivered", message: "$mDirect" },
+            { kind: "message-withheld", message: "$mDirect" },
+          ],
+        },
+      },
+      { id: "direct-brief-no-miss" },
+    )
+    .answer(ask(TRACER_VALID_BRIEF), {
+      id: "clarity-ask-brief",
+      bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+      expect: { states: { $c1: "checking-brief" } },
+    })
+    .bindSeat("$revClarity", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$revClarity", payload: CLARITY_CLEAR_ANSWER },
+      {
+        id: "clarity-approved-delivers-to-user",
+        expect: {
+          states: { $c1: "waiting-on-you" },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$c1",
+                message_kind: "ask-brief",
+                to_role: "user",
+                rendered: TRACER_VALID_BRIEF_MARKDOWN,
+              },
+              { kind: "message-delivered", case_id: "$c1", seat_id: "$user", attempt: 1 },
+            ],
+            absent: [{ kind: "message-withheld", seat_id: "$user" }],
+          },
         },
       },
     )

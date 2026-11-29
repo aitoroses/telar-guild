@@ -4,6 +4,7 @@ import { testConfig } from "../../config/index.ts";
 import { TRAIL_FACT_COLUMNS, TrailQueryError, defineQuery } from "../../queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
+  ScenarioConfigError,
   ScenarioTrailError,
   resolvePinnedTelarBin,
   runScenarioWithTrail,
@@ -119,6 +120,33 @@ describe("runScenarioWithTrail over pinned telar", () => {
       expect(err).toBeInstanceOf(ScenarioTrailError);
       if (err instanceof ScenarioTrailError) {
         expect(err.code).toBe("RUN_FAILED");
+      }
+    }
+  });
+
+  it("raises ScenarioConfigError before starting telar when a send-hook scenario declares unreadable or rejected config", () => {
+    const base = GENERATED_SCENARIO_PACKS[0]?.build()[0]?.scenario;
+    expect(base).toBeDefined();
+    if (base === undefined) return;
+
+    for (const [config, code] of [
+      ["team-config.json", "UNREADABLE_CONFIG"],
+      [{ format: "telar-guild.config/1" }, "REJECTED_CONFIG"],
+    ] as const) {
+      let invoked = false;
+      try {
+        runScenarioWithTrail({ ...base, config }, () => "unreachable", {
+          bin,
+          invoke: () => {
+            invoked = true;
+            return { exitCode: 0, stdout: "", stderr: "" };
+          },
+        });
+        expect.unreachable(`Expected ScenarioConfigError(${code})`);
+      } catch (err: unknown) {
+        expect(err).toBeInstanceOf(ScenarioConfigError);
+        if (err instanceof ScenarioConfigError) expect(err.code).toBe(code);
+        expect(invoked).toBe(false);
       }
     }
   });

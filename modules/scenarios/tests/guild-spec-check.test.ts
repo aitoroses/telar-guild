@@ -14,6 +14,7 @@ import {
   type TelarSpecV1,
 } from "../../protocols/index.ts";
 import {
+  guildPluginArgs,
   invokeTelar,
   resolvePinnedTelarBin,
   scenario,
@@ -108,7 +109,10 @@ describe("guildInstallation pinned telar check scenario", () => {
       const file = path.join(dir, "guild-spec.scenario.json");
       writeFileSync(file, JSON.stringify(probe));
       expect(invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT }).exitCode).toBe(0);
-      expect(invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT }).exitCode).toBe(0);
+      expect(
+        invokeTelar(bin, ["scenario", "run", ...guildPluginArgs(), "--", file], { cwd: REPO_ROOT })
+          .exitCode,
+      ).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -322,7 +326,9 @@ describe("guildInstallation pinned telar check scenario", () => {
       writeFileSync(file, JSON.stringify(doc));
       const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
       expect(check.exitCode, check.stderr).toBe(0);
-      const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
+      const run = invokeTelar(bin, ["scenario", "run", ...guildPluginArgs(), "--", file], {
+        cwd: REPO_ROOT,
+      });
       expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

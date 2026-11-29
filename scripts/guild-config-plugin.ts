@@ -28,6 +28,7 @@ import type { ResolveTelarOptions } from "../modules/primitives/index.ts";
 import {
   MajorityCheckArgsSchema,
   ScoreCheckArgsSchema,
+  evaluateGuildSendPolicy,
   majorityDecision,
   sameDecision,
   scoreDecision,
@@ -388,12 +389,18 @@ export async function handleStdioCallLineAsync(
   if (Result.isFailure(wireArgs)) return fail("INVALID_INPUT", wireArgs.failure.message);
   const teamInput = toTeam(wireArgs.success);
   if (Result.isFailure(teamInput)) return fail("INVALID_INPUT", teamInput.failure.message);
+  const builtInVerdict = evaluateGuildSendPolicy(teamInput.success);
+  if (builtInVerdict["_tag"] === "Deny") {
+    const wireVerdict = toWire(builtInVerdict);
+    if (Result.isFailure(wireVerdict)) return fail("HOOK_ERROR", wireVerdict.failure.message);
+    return encodeValidatedFrame(
+      { type: "answer", id: callId, value: wireVerdict.success },
+      options,
+    );
+  }
   const hookRef = state.admittedConfig?.data.sendHook;
   if (hookRef === undefined) {
-    return fail(
-      "MISSING_SEND_HOOK",
-      "No admitted configuration with sendHook is loaded for hook:guild.send",
-    );
+    return encodeValidatedFrame({ type: "answer", id: callId, value: { allow: true } }, options);
   }
   let hookFn: SendHook;
   try {

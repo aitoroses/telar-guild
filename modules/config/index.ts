@@ -78,6 +78,7 @@ export {
   type SendHookInput,
   type SendHookRef,
   type SendHookSubject,
+  type SendOrigin,
   type SendVerdict,
   type SettingOrigin,
 } from "./lib/schema.ts";

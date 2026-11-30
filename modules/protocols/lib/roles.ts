@@ -5,11 +5,10 @@ import {
   type AnyRole,
   type AuthClass,
   type Role,
+  type RoleDecl,
 } from "telar/spec";
 import type { DecisionClass } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
-import { roleName, viewPolicy } from "./builder.ts";
-import type { RoleDecl, RoleName } from "./types.ts";
 
 export const SEAT_LABEL_KEYS: {
   readonly runtime: "runtime";
@@ -22,19 +21,19 @@ export const SEAT_LABEL_KEYS: {
 });
 export type SeatLabelKey = (typeof SEAT_LABEL_KEYS)[keyof typeof SEAT_LABEL_KEYS];
 
-export function guildRoleName(r: GuildRole): RoleName {
-  return roleName(r);
+export function guildRoleName(r: GuildRole): GuildRole {
+  return r;
 }
 
 export const GUILD_ROLES: Readonly<Record<GuildRole, RoleDecl>> = Object.freeze({
-  user: viewPolicy("all"),
-  "chief-of-staff": viewPolicy("all"),
-  lead: viewPolicy("lineage"),
-  builder: viewPolicy("lineage"),
-  verifier: viewPolicy("blind"),
-  reviewer: viewPolicy("blind"),
-  architect: viewPolicy("all"),
-  maintainer: viewPolicy("all"),
+  user: { view: "all" },
+  "chief-of-staff": { view: "all" },
+  lead: { view: "lineage" },
+  builder: { view: "lineage" },
+  verifier: { view: "blind" },
+  reviewer: { view: "blind" },
+  architect: { view: "all" },
+  maintainer: { view: "all" },
 });
 
 export const user: Role<"user"> = role("user", { view: "all" });

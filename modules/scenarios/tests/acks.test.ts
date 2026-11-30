@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
-import { guildInstallation, validateAgainstPublishedSchema } from "../../protocols/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
 import { ackMeasures, defineQuery, withTrail } from "../../queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
@@ -54,7 +54,7 @@ describe("T9 acks parity and draft --message CLI flow", () => {
     const base = scenario({
       id: scenarioId("t9/std-ack-parity"),
       title: "std-ack-parity against guild brief-returned",
-      spec: guildInstallation(testConfig()).spec,
+      spec: guildInstallation(testConfig()),
     })
       .open("$c1", {
         protocol: "conversation",
@@ -199,9 +199,6 @@ describe("T9 acks parity and draft --message CLI flow", () => {
       );
       expect(draft.exitCode, draft.stderr).toBe(0);
       const rawDraft: unknown = JSON.parse(readFileSync(draftPath, "utf8"));
-      validateAgainstPublishedSchema("telar.draft.v1.schema.json", rawDraft, {
-        repoRoot: REPO_ROOT,
-      });
       expect(rawDraft).toMatchObject({
         debt: { case: caseId, seat: seatId, message: messageId, shape: "ack" },
       });

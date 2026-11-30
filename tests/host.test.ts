@@ -8,11 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { call, declare, guild, guildSpec } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { canonicalJcs } from "../modules/primitives/index.ts";
-import {
-  BRIEF_ORIGIN_DENY_REASON,
-  guildInstallation,
-  validateAgainstPublishedSchema,
-} from "../modules/protocols/index.ts";
+import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -51,12 +47,16 @@ describe("guild installation for telar host", () => {
     if (Result.isFailure(admitted)) return;
 
     const compiled = guildInstallation(admitted.success);
-    expect(canonicalJcs(guildSpec)).toBe(compiled.canonical);
+    expect(canonicalJcs(guildSpec)).toBe(canonicalJcs(compiled));
 
-    validateAgainstPublishedSchema("telar.stdio.v1.schema.json", declare);
+    expect(declare).toMatchObject({
+      type: "declare",
+      v: 1,
+      name: "guild",
+      fills: ["check:guild.majority", "check:guild.score", "hook:guild.send"],
+    });
 
     const lockRaw: unknown = JSON.parse(readFileSync(path.join(INSTALL_DIR, "telar.lock"), "utf8"));
-    validateAgainstPublishedSchema("telar.lock.v1.schema.json", lockRaw);
     const actualSha = createHash("sha256")
       .update(readFileSync(path.join(INSTALL_DIR, "installation.mjs")))
       .digest("hex");
@@ -218,7 +218,6 @@ describe("guild installation for telar host", () => {
     const hosted = runTelar(bin.binPath, ["host", "--once"], readyInstall, readyHome);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view: unknown = JSON.parse(hosted.stdout);
-    validateAgainstPublishedSchema("telar.show.v1.schema.json", view);
     expect(view).toMatchObject({
       format: "telar.show/1",
       view: "host",

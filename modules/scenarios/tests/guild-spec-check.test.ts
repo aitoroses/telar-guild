@@ -1,17 +1,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { ack, contract, guide, message, type TelarSpecV1 } from "telar/spec";
+import { ENGINEERING_TEXT_MAX, defaultMissPolicy, engineeringText } from "telar/std";
 import { describe, expect, it } from "vitest";
 import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
-import {
-  guildInstallation,
-  positiveInt,
-  schemaName,
-  protocolName,
-  roleName,
-  stringSchema,
-  type TelarSpecV1,
-} from "../../protocols/index.ts";
+import { MISSED_ACK } from "../../messages/index.ts";
+import { guildInstallation, lead } from "../../protocols/index.ts";
 import {
   invokeTelar,
   resolvePinnedTelarBin,
@@ -116,7 +111,7 @@ describe("guildInstallation pinned telar check scenario", () => {
   });
 
   it("admits protocol.acks override and refuses invalid ack specs in pinned telar check scenario", () => {
-    const baseSpec = guildInstallation(testConfig()).spec;
+    const baseSpec = guildInstallation(testConfig());
     const conv = baseSpec.protocols["conversation"];
     expect(conv).toBeDefined();
     if (conv === undefined) return;
@@ -130,7 +125,7 @@ describe("guildInstallation pinned telar check scenario", () => {
           acks: {
             "ask-brief": {
               kind: "read",
-              within: positiveInt(60_000),
+              within: 60_000,
               onMiss: [{ kind: "redeliver" }],
             },
           },
@@ -166,7 +161,7 @@ describe("guildInstallation pinned telar check scenario", () => {
 
     const reservedAckSchema = {
       ...baseSpec,
-      schemas: { ...baseSpec.schemas, ack: stringSchema({ nonEmpty: true }) },
+      schemas: { ...baseSpec.schemas, ack: { kind: "string", nonEmpty: true } },
     };
     const resReserved = checkSpecInTelar(bin, reservedAckSchema, "reserved-ack");
     expect(resReserved.exitCode).not.toBe(0);
@@ -234,9 +229,9 @@ describe("guildInstallation pinned telar check scenario", () => {
         "missed-ack-data": {
           kind: "struct",
           fields: {
-            message: { schema: stringSchema({ nonEmpty: true, maxLength: positiveInt(10) }) },
-            messageKind: { schema: stringSchema({ nonEmpty: true }) },
-            toRole: { schema: stringSchema({ nonEmpty: true }) },
+            message: { schema: { kind: "string", nonEmpty: true, maxLength: 10 } },
+            messageKind: { schema: { kind: "string", nonEmpty: true } },
+            toRole: { schema: { kind: "string", nonEmpty: true } },
           },
         },
       },
@@ -247,31 +242,22 @@ describe("guildInstallation pinned telar check scenario", () => {
   });
 
   it("lets the role named in the miss policy answer the missed-ack debt", () => {
+    const leadNotice = message("lead-notice", {
+      payload: contract("lead-notice-payload", {
+        missing: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "What is missing from the Brief before it can reach the User",
+        ),
+      }),
+      template: (payload) => guide`${payload.missing}`,
+      ack: ack.read({
+        within: 1_000,
+        onMiss: defaultMissPolicy(MISSED_ACK, lead),
+      }),
+    });
     const leadSpec = guildInstallation(testConfig(), {
-      messages: {
-        "brief-returned": {
-          payload: schemaName("brief-returned-payload"),
-          template: "{{missing}}",
-          ack: {
-            kind: "read",
-            within: positiveInt(1_000),
-            onMiss: [
-              { kind: "redeliver" },
-              {
-                kind: "open",
-                protocol: protocolName("missed-ack"),
-                forRole: roleName("lead"),
-                dataMap: {
-                  message: { $message: "id" },
-                  messageKind: { $message: "kind" },
-                  toRole: { $message: "toRole" },
-                },
-              },
-            ],
-          },
-        },
-      },
-    }).spec;
+      extraMessages: [leadNotice],
+    });
 
     const dir = mkdtempSync(path.join(tmpdir(), "telar-missed-ack-lead-"));
     try {
@@ -304,7 +290,7 @@ describe("guildInstallation pinned telar check scenario", () => {
               case: "$c1",
               seat: "$cos",
               toRole: "chief-of-staff",
-              messageKind: "brief-returned",
+              messageKind: "lead-notice",
               payload: { missing: "Missing rollback plan" },
             },
           },

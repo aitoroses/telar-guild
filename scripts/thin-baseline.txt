@@ -1,7 +1,6 @@
-28 6
+24 6
 modules/config/lib/admit.ts
 modules/primitives/lib/telar-pin.ts
-modules/protocols/lib/schema-validate.ts
 modules/queries/lib/trail.ts
 modules/scenarios/lib/packs.ts
 modules/scenarios/lib/telar-bin.ts

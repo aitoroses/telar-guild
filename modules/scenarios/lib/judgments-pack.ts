@@ -1,35 +1,43 @@
 import { createHash } from "node:crypto";
-import * as Schema from "effect/Schema";
 import type { ScenarioBuilder, TelarScenarioV1 } from "telar/scenario";
+import {
+  t,
+  type AnyProtocol,
+  type AnyTypeDef,
+  type JsonObject,
+  type SeatLabelsDecl,
+} from "telar/spec";
+import {
+  choiceKind,
+  engineeringText,
+  judgmentProtocol,
+  ladder,
+  type JudgmentPolicyDef,
+  type JudgmentProtocolBundle,
+  type JudgmentRung,
+  type LadderPolicy,
+} from "telar/std";
 import { testConfig } from "../../config/index.ts";
-import { canonicalJcs } from "../../primitives/index.ts";
+import { canonicalJcs, type GuildRole } from "../../primitives/index.ts";
 import * as P from "../../protocols/index.ts";
 import { scenarioId, storyId, type Partition } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const ReleaseInput: Schema.Struct<{ readonly head: Schema.NonEmptyString }> = Schema.Struct({
-  head: Schema.NonEmptyString,
-});
+export const RELEASE_READY = {
+  id: "release-ready",
+  version: "1",
+  outcomes: ["ready", "not-ready"] as const,
+} as const;
 
-export const RELEASE_READY: P.Question<"ready" | "not-ready", typeof ReleaseInput.Type> =
-  P.defineQuestion({
-    id: P.questionId("release-ready"),
-    text: P.questionText("Is this change ready to release?"),
-    input: ReleaseInput,
-    options: [
-      { id: "ready", description: P.oneLine("The change can ship as it is") },
-      { id: "not-ready", description: P.oneLine("The change needs more work before it ships") },
-    ],
-    requiresEvidence: false,
-  });
+export const RELEASE_READY_INPUT: AnyTypeDef = t.struct({ head: t.string({ nonEmpty: true }) });
 
-export const DEFAULT_LADDER: P.Policy = P.ladder(
+export const DEFAULT_LADDER: LadderPolicy = ladder(
   [
-    { role: "reviewer", label: P.rungLabel("cheap"), threshold: 0.9 },
-    { role: "architect", label: P.rungLabel("strong"), threshold: 0.8 },
+    { role: P.reviewer, label: "cheap", threshold: 0.9 },
+    { role: P.architect, label: "strong", threshold: 0.8 },
   ],
-  { role: "user", label: P.rungLabel("user") },
+  { role: P.user, label: "user" },
 );
 
 export const RELEASE_INPUT = { head: "4f2a9c1" } as const;
@@ -38,6 +46,29 @@ const ANSWER_SHAPE = "release-ready-answer";
 export const RELEASE_INPUT_HASH: string = createHash("sha256")
   .update(canonicalJcs(INPUT), "utf8")
   .digest("hex");
+
+export const RELEASE_OPEN_DATA: JsonObject = {
+  question: RELEASE_READY.id,
+  questionVersion: RELEASE_READY.version,
+  outcomes: [...RELEASE_READY.outcomes],
+  input: RELEASE_INPUT,
+};
+
+export function releaseReadyJudgment(policy: {
+  readonly rungs: readonly [JudgmentRung, ...JudgmentRung[]];
+  readonly policy: JudgmentPolicyDef;
+}): JudgmentProtocolBundle<"release-ready", "ready" | "not-ready"> {
+  return judgmentProtocol({
+    question: RELEASE_READY.id,
+    questionVersion: RELEASE_READY.version,
+    input: RELEASE_READY_INPUT,
+    rationale: engineeringText(),
+    kind: choiceKind({ options: RELEASE_READY.outcomes, annotated: true }),
+    rungs: policy.rungs,
+    policy: policy.policy,
+  });
+}
+
 const answer = (option: string, probability: number, cost: number) => ({
   option,
   probability,
@@ -49,7 +80,8 @@ export function judgmentStoryScenario(init: {
   readonly id: string;
   readonly title: string;
   readonly stories: readonly [string, ...string[]];
-  readonly judgments: readonly P.JudgmentProtocol[];
+  readonly extraProtocols: readonly AnyProtocol[];
+  readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly partition?: Partition;
 }): ScenarioBuilder {
   const config = testConfig();
@@ -64,9 +96,17 @@ export function judgmentStoryScenario(init: {
         ? {
             kind: "plugin-config",
             config,
-            spec: P.guildInstallation(config, { judgments: init.judgments }).spec,
+            spec: P.guildInstallation(config, {
+              extraProtocols: init.extraProtocols,
+              ...(init.seatLabels !== undefined ? { seatLabels: init.seatLabels } : {}),
+            }),
           }
-        : { kind: "compiled-from-config", config, judgments: init.judgments },
+        : {
+            kind: "compiled-from-config",
+            config,
+            extraProtocols: init.extraProtocols,
+            ...(init.seatLabels !== undefined ? { seatLabels: init.seatLabels } : {}),
+          },
   }).world({ clockStart: "2026-01-01T00:00:00Z" });
 }
 
@@ -75,11 +115,11 @@ const ladderBase = (id: string, title: string, story: string) =>
     id,
     title,
     stories: [story],
-    judgments: [P.judgmentProtocol(RELEASE_READY, DEFAULT_LADDER)],
+    extraProtocols: [releaseReadyJudgment(DEFAULT_LADDER).protocol],
   })
     .open("$j", {
-      protocol: "release-ready",
-      data: { ...P.judgmentOpenData(RELEASE_READY, INPUT) },
+      protocol: RELEASE_READY.id,
+      data: RELEASE_OPEN_DATA,
     })
     .bindSeat("$cheap", {
       binding: "case",
@@ -199,8 +239,8 @@ function story32AnswerFacts(): TelarScenarioV1 {
   )
     .openUnbound(
       {
-        protocol: "release-ready",
-        data: { ...P.judgmentOpenData(RELEASE_READY, INPUT), input: 7 },
+        protocol: RELEASE_READY.id,
+        data: { ...RELEASE_OPEN_DATA, input: 7 },
       },
       { expect: { result: { ok: false, code: "INVALID_CASE_DATA" } } },
     )

@@ -14,7 +14,7 @@ const vote = (rung: number, option: string, probability: number) => ({
   probability,
 });
 const scored = (rung: number, score: number) => ({ ...record, rung, score });
-const seat = (label: string) => ({ role: "architect", label: B.rungLabel(label), threshold: 0.5 });
+const seat = (label: string) => ({ role: B.architect, label, threshold: 0.5 });
 const answer = (holds: boolean) => ({ type: "answer", id: "c-1", value: { holds } });
 
 function call(point: string, args: unknown): unknown {
@@ -32,14 +32,17 @@ const majority = (answers: readonly unknown[], rung: number, want: unknown) =>
 const score = (answers: readonly unknown[], rung: number, want: unknown) =>
   call("check:guild.score", { answers, params: { spread: 2 }, rung, rungCount: 3, expect: want });
 
-describe("majority()", () => {
-  const user = { role: "user", label: B.rungLabel("user") } as const;
+describe("majorityPolicy()", () => {
+  const user = { role: B.user, label: "user" } as const;
   const seats = [seat("first"), seat("second"), seat("third")] as const;
 
   it("admits only a quorum from floor(n/2)+1 to n", () => {
-    expect(() => B.majority(seats, user, 1)).toThrow("must be an integer from 2 to 3");
-    expect(() => B.majority(seats, user, 4)).toThrow("must be an integer from 2 to 3");
-    expect(B.majority(seats, user, 2)).toMatchObject({ _tag: "Majority", quorum: 2 });
+    expect(() => B.majorityPolicy(seats, user, 1)).toThrow("must be an integer from 2 to 3");
+    expect(() => B.majorityPolicy(seats, user, 4)).toThrow("must be an integer from 2 to 3");
+    expect(B.majorityPolicy(seats, user, 2).policy).toMatchObject({
+      evaluator: "guild.majority",
+      params: { quorum: 2 },
+    });
   });
 });
 

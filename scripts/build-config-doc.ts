@@ -57,6 +57,7 @@ const OPAQUE = new Set([
   "projects[].overrides",
   "projects[].repos[].recipes",
   "projects[].repos[].ci",
+  "projects[].repos[].ciAccess",
   "projects[].repos[].productionCheck",
   "projects[].repos[].measures",
   "projects[].repos[].overrides",
@@ -98,6 +99,7 @@ projects[].repos[].defaultBranch | repos | \`"main"\` | \`InvalidValue\` when em
 projects[].repos[].idealPath | repos | \`"docs/ideal.md"\` | \`InvalidValue\` when empty | Path to the repository ideal document | None | |
 projects[].repos[].recipes | repos | \`{ check: { _tag: "Command", command: "just check" }, ... }\` | \`MissingResolvedField\` when neither kind nor repo supplies recipes | Local \`check\`, \`build\`, \`lint\`, \`typecheck\`, and \`test\` commands | None | |
 projects[].repos[].ci | repos | \`{ _tag: "Checks", requiredChecks: ["ci/check"] }\` | \`MissingResolvedField\`, \`InvalidValue\`, or \`InvalidRepoRemote\` | \`github-checks\` observer for \`ci.green\` and its GitHub API grant | \`check-observed\` (\`ci.green\`) | projects[].repos[].ci. |
+projects[].repos[].ciAccess | repos | \`{ _tag: "Token", secretRef: "gh_token" }\` or \`{ _tag: "Public" }\` | \`MissingResolvedField\` when the resolved \`ci\` is \`Checks\` and \`ciAccess\` is absent; without a token GitHub answers private repos with 404 and allows 60 requests an hour per IP | How \`ci.green\` reads GitHub. \`Token\` names a \`secrets.json\` key holding a fine-grained, read-only token limited to the listed repos, with Checks: read, Commit statuses: read and Metadata: read; it becomes the repo's observer \`secretRef\` and a \`secrets\` entry on the \`api.github.com\` grant only. \`Public\` reads unauthenticated. ciAccess is read only when ci is Checks. The api.github.com grant also allows PUT (std's githubMerge), and telar offers a granted secret to every method on that origin, so a token with write access would let std's GitHub pieces write with it: keep it read-only. | \`check-observed\` (\`ci.green\`) | |
 projects[].repos[].productionCheck | repos | \`{ _tag: "Endpoint", url: "https://api.example.com/health", expectStatus: 200 }\` | \`MissingResolvedField\`, \`MissingLiveProductionCheck\`, \`InvalidEndpointUrl\`, \`MixedProductionCheckObservers\`, or missing \`LogQuery.command\` | \`http-status\` or \`command\` observer for \`production.seen\` (plus grant), or \`seen\` judgment | \`check-observed\` (\`production.seen\`) or \`seen\` answers | |
 projects[].repos[].measures | repos | \`[{ id: "lint-warnings", unit: "warnings" }]\` | \`DuplicateMeasureId\` or \`InvalidValue\` | Declared repo health measures checked by \`health.no-regression\` | \`check-observed\` (\`health.no-regression\`) | |
 projects[].repos[].measureCommand | repos | \`["just", "measure"]\` | \`InvalidValue\` when empty array or empty element | \`command\` observer for \`health.no-regression\` and its \`process\` grant | \`check-observed\` (\`health.no-regression\`) | |

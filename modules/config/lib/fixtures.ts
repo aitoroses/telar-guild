@@ -58,6 +58,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
             defaultBranch: "main",
             idealPath: "docs/api-ideal.md",
             ci: { _tag: "Checks", requiredChecks: ["deploy-smoke"] },
+            ciAccess: { _tag: "Public" },
             productionCheck: {
               _tag: "Endpoint",
               url: "https://api.example.invalid/health",
@@ -71,6 +72,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
             defaultBranch: "main",
             idealPath: "docs/lib-ideal.md",
             ci: { _tag: "Checks", requiredChecks: ["library-tests"] },
+            ciAccess: { _tag: "Public" },
             productionCheck: {
               _tag: "NotProductionReady",
               reason: "shared library has no production endpoint",

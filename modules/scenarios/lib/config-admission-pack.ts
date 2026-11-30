@@ -1,10 +1,11 @@
+import type { TelarScenarioV1 } from "telar/scenario";
 import { testConfig, testConfigInput } from "../../config/index.ts";
-import { storyScenario } from "./builder.ts";
-import { checkGateReleaseSpec } from "./templates.ts";
+import { checkGateReleaseSpec } from "./generators.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import { scenarioId, storyId, type ScenarioV1 } from "./types.ts";
 
-function unknownProtocolRefused(): ScenarioV1 {
+function unknownProtocolRefused(): TelarScenarioV1 {
   const base = testConfigInput();
   const baseProj = base.projects[0];
   if (baseProj === undefined) {
@@ -23,15 +24,18 @@ function unknownProtocolRefused(): ScenarioV1 {
         resolveFor: { projectId: baseProj.id, repoId: baseProj.repos[0].id },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-project": {
-            id: baseProj.id,
-            protocols: ["outcome"],
+        id: "admit-built-in-kind",
+        note: "built-in kinds resolve only defined protocols",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-project": {
+              id: baseProj.id,
+              protocols: ["outcome"],
+            },
           },
         },
       },
-      { id: "admit-built-in-kind", note: "built-in kinds resolve only defined protocols" },
     )
     .extension(
       {
@@ -42,24 +46,27 @@ function unknownProtocolRefused(): ScenarioV1 {
         },
       },
       {
-        extensions: {
-          "guild.config-errors": [
-            {
-              stage: "semantic",
-              path: ["projects", 0, "protocols", 1],
-              code: "UnknownProtocol",
-              fix: { $contains: "outcome" },
-            },
-            {
-              stage: "semantic",
-              path: ["projects", 0, "protocols", 2],
-              code: "UnknownProtocol",
-              fix: { $contains: "outcome" },
-            },
-          ],
+        id: "refuse-unknown-protocols",
+        note: "unknown protocols fail admission with valid names",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols", 1],
+                code: "UnknownProtocol",
+                fix: { $contains: "outcome" },
+              },
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols", 2],
+                code: "UnknownProtocol",
+                fix: { $contains: "outcome" },
+              },
+            ],
+          },
         },
       },
-      { id: "refuse-unknown-protocols", note: "unknown protocols fail admission with valid names" },
     )
     .extension(
       {
@@ -70,25 +77,25 @@ function unknownProtocolRefused(): ScenarioV1 {
         },
       },
       {
-        extensions: {
-          "guild.config-errors": [
-            {
-              stage: "semantic",
-              path: ["projects", 0, "protocols", 0],
-              code: "UnknownProtocol",
-              fix: { $contains: "outcome" },
-            },
-            {
-              stage: "semantic",
-              path: ["projects", 0, "protocols"],
-              code: "MissingOutcomeProtocol",
-            },
-          ],
-        },
-      },
-      {
         id: "refuse-unknown-without-outcome",
         note: "unknown protocol without outcome reports both UnknownProtocol and MissingOutcomeProtocol",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols", 0],
+                code: "UnknownProtocol",
+                fix: { $contains: "outcome" },
+              },
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols"],
+                code: "MissingOutcomeProtocol",
+              },
+            ],
+          },
+        },
       },
     )
     .build();

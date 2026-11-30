@@ -1,4 +1,3 @@
-import { storyScenario } from "./builder.ts";
 import {
   FINDING,
   LARGE_DESIGN,
@@ -17,8 +16,9 @@ import {
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import { scenarioId, storyId } from "./types.ts";
 
 const TEST_FINDINGS = [
   { test: PROOF_REF, kind: "duplicate", reason: "Duplicates the main acceptance proof" },
@@ -54,7 +54,7 @@ function startDesignSplit(
           subtraction: "Remove superseded legacy module",
         },
       },
-      { states: { $o1: "designing" } },
+      { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
@@ -242,7 +242,10 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       prune: "Removed part one legacy",
     },
   )
-    .cancel({ case: "$p2", reason: "Part two superseded" }, { phases: { $p2: "cancelled" } })
+    .cancel(
+      { case: "$p2", reason: "Part two superseded" },
+      { expect: { phases: { $p2: "cancelled" } } },
+    )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Cannot close" } },
       {
@@ -381,7 +384,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           subtraction: "Remove old router",
         },
       },
-      { states: { $o1: "designing" } },
+      { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
@@ -403,7 +406,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat(
       "$arch_dr1",
       { binding: "case", role: "architect", case: "$dr1" },
-      { views: { $arch_dr1: { caseData: { $o1: { changesShape: false } } } } },
+      { expect: { views: { $arch_dr1: { caseData: { $o1: { changesShape: false } } } } } },
     )
     .answer(
       {
@@ -440,7 +443,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat(
       "$arch_dr2",
       { binding: "case", role: "architect", case: "$dr2" },
-      { views: { $arch_dr2: { caseData: { $o1: { changesShape: true } } } } },
+      { expect: { views: { $arch_dr2: { caseData: { $o1: { changesShape: true } } } } } },
     )
     .answer(
       { case: "$dr2", seat: "$arch_dr2", payload: READY_SHAPE },

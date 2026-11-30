@@ -1,18 +1,12 @@
 import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
+import type { ScenarioBuilder, TelarScenarioV1 } from "telar/scenario";
 import { testConfig } from "../../config/index.ts";
 import { canonicalJcs } from "../../primitives/index.ts";
 import * as P from "../../protocols/index.ts";
-import { storyScenario } from "./builder.ts";
-import type { Partition } from "./stories.ts";
+import { scenarioId, storyId, type Partition } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import {
-  scenarioId,
-  storyId,
-  type EmptyBindings,
-  type ScenarioV1,
-  type StoryScenarioBuilder,
-} from "./types.ts";
 
 const ReleaseInput: Schema.Struct<{ readonly head: Schema.NonEmptyString }> = Schema.Struct({
   head: Schema.NonEmptyString,
@@ -57,7 +51,7 @@ export function judgmentStoryScenario(init: {
   readonly stories: readonly [string, ...string[]];
   readonly judgments: readonly P.JudgmentProtocol[];
   readonly partition?: Partition;
-}): StoryScenarioBuilder<EmptyBindings, EmptyBindings> {
+}): ScenarioBuilder {
   const config = testConfig();
   const [s0, ...sRest] = init.stories.map(storyId);
   if (s0 === undefined) throw new Error(`${init.id}: no stories`);
@@ -98,15 +92,17 @@ const ladderBase = (id: string, title: string, story: string) =>
       "$user",
       { binding: "all", role: "user", labels: { rung: "user" } },
       {
-        seatDebts: {
-          $cheap: [{ case: "$j", shape: ANSWER_SHAPE }],
-          $strong: [],
-          $user: [],
+        expect: {
+          seatDebts: {
+            $cheap: [{ case: "$j", shape: ANSWER_SHAPE }],
+            $strong: [],
+            $user: [],
+          },
         },
       },
     );
 
-function story33Climbs(): ScenarioV1 {
+function story33Climbs(): TelarScenarioV1 {
   return ladderBase(
     "guild/story-33-ladder-climbs",
     "Story 33: an unsure classifier escalates and the strong rung settles before the User",
@@ -135,7 +131,7 @@ function story33Climbs(): ScenarioV1 {
     .build();
 }
 
-function story33StopsCheap(): ScenarioV1 {
+function story33StopsCheap(): TelarScenarioV1 {
   return ladderBase(
     "guild/story-33-ladder-stops-at-cheap-rung",
     "Story 33: a confident classifier settles at the cheap rung and nobody above it owes",
@@ -155,7 +151,7 @@ function story33StopsCheap(): ScenarioV1 {
     .build();
 }
 
-function story33UnlabelledSeat(): ScenarioV1 {
+function story33UnlabelledSeat(): TelarScenarioV1 {
   return ladderBase(
     "guild/story-33-unlabelled-seat-refused",
     "Story 33: a seat of the rung's role without the rung's label cannot answer it",
@@ -173,7 +169,7 @@ function story33UnlabelledSeat(): ScenarioV1 {
     .build();
 }
 
-function story32AnswerFacts(): ScenarioV1 {
+function story32AnswerFacts(): TelarScenarioV1 {
   const record = (
     seat: string,
     rung: number,
@@ -206,7 +202,7 @@ function story32AnswerFacts(): ScenarioV1 {
         protocol: "release-ready",
         data: { ...P.judgmentOpenData(RELEASE_READY, INPUT), input: 7 },
       },
-      { result: { ok: false, code: "INVALID_CASE_DATA" } },
+      { expect: { result: { ok: false, code: "INVALID_CASE_DATA" } } },
     )
     .answer(
       { case: "$j", seat: "$cheap", payload: answer("ready", 1.2, 0.001) },

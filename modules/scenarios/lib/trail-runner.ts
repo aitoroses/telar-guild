@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
+import type { TelarScenarioV1 } from "telar/scenario";
 import { admitGuildConfig, type AdmittedGuildConfig } from "../../config/index.ts";
 import { withTrail, type SyncTrailResult, type TrailDb } from "../../queries/index.ts";
 import { invokeTelar, resolvePinnedTelarBin, type PinnedTelarBin } from "./telar-bin.ts";
-import type { ScenarioV1 } from "./types.ts";
 
 function guildPluginArgs(configPath?: string): readonly string[] {
   return [
@@ -177,7 +177,7 @@ export interface RunScenarioWithTrailOptions {
 }
 
 export function runScenarioWithTrail<A>(
-  scenario: ScenarioV1,
+  scenario: TelarScenarioV1,
   fn: (trail: TrailDb) => SyncTrailResult<A>,
   options?: RunScenarioWithTrailOptions,
 ): A {

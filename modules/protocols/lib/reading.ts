@@ -1,191 +1,162 @@
-import * as Schema from "effect/Schema";
 import {
-  BreakReadingSchema,
-  EngineeringText,
-  FindingSchema,
-  Head,
-  ProofReadingSchema,
-  ProofWrittenSchema,
-  ShapeReadingSchema,
-  StdTypedRefSchema,
-  TestFindingSchema,
-} from "../../messages/index.ts";
-import * as B from "./builder.ts";
-import { compareStringNeed } from "./compare.ts";
-import {
-  compileProtocolFieldTable,
-  fieldOfSchema,
-  type CaseHeadField,
-  type CompiledProtocolFields,
-  type ProtocolFieldTable,
-} from "./field-table.ts";
-import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
-import { guildRoleName } from "./roles.ts";
-import type { EffectDecl, ProtocolDecl, SchemaName, StepDecl, TypeSchema } from "./types.ts";
+  answer,
+  contract,
+  engine,
+  fields,
+  fromAnswer,
+  protocol,
+  roleView,
+  set,
+  step,
+  t,
+  type AnyTypeDef,
+  type FieldSchemaMap,
+} from "telar/spec";
+import { engineeringText, readingProtocol, stdCompareChecks, typedRef } from "telar/std";
+import type { CaseHeadField } from "./field-table.ts";
+import { architect, reviewer, verifier } from "./roles.ts";
+import { compileProtocolFragment } from "./telar-spec-fragment.ts";
+import type { TelarSpecV1 } from "./types.ts";
 
-const NE = Schema.NonEmptyString;
-const THEN = "then" as const;
+const nonEmpty = t.string({ nonEmpty: true });
+const personArray = <S extends AnyTypeDef>(item: S, description: string, required?: true) =>
+  t.array(item, { ...(required ? { nonEmpty: true } : {}), description, audience: "person" });
 
-export const ReaderRoleSchema: Schema.Literals<readonly ["architect", "verifier", "reviewer"]> =
-  Schema.Literals(["architect", "verifier", "reviewer"]);
-export type ReaderRole = typeof ReaderRoleSchema.Type;
+const compareString = stdCompareChecks("guild").string;
 
-export const PROOF_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
-  project: { owner: "caller", schema: NE },
-  title: { owner: "caller", schema: NE },
-  doneWhen: { owner: "caller", schema: NE },
-  subtraction: { owner: "caller", schema: EngineeringText },
-  scenarios: {
-    owner: "engine",
-    schema: Schema.NonEmptyArray(StdTypedRefSchema),
-    optional: true,
-    allowFromParentEffect: false,
-  },
+const head = t.string({
+  nonEmpty: true,
+  brand: "Head",
+  description: "Commit id of the outcome result",
+  audience: "agent",
 });
-
-export const READING_FIELD_TABLE: ProtocolFieldTable = Object.freeze({
-  reader: { owner: "caller", schema: ReaderRoleSchema },
-  round: { owner: "caller", schema: NE },
-  head: { owner: "caller", schema: Head, optional: true },
-  findings: {
-    owner: "engine",
-    schema: Schema.Array(FindingSchema),
-    default: [],
-    allowFromParentEffect: false,
+const finding = contract(
+  "finding",
+  {
+    title: engineeringText(200, "Short title summarizing the finding"),
+    detail: engineeringText(4000, "What the finding observed and why it matters"),
+    evidence: personArray(typedRef, "Typed references supporting the finding"),
   },
-  ran: {
-    owner: "engine",
-    schema: Schema.NonEmptyArray(StdTypedRefSchema),
-    optional: true,
-    allowFromParentEffect: false,
-  },
-  testFindings: {
-    owner: "engine",
-    schema: Schema.Array(TestFindingSchema),
-    optional: true,
-    allowFromParentEffect: false,
-  },
-});
-
-export const READING_HEAD_FIELD: CaseHeadField | undefined = fieldOfSchema(
-  READING_FIELD_TABLE,
-  Head,
+  { description: "One concrete finding from a reading" },
 );
+const testFinding = contract(
+  "test-finding",
+  {
+    test: typedRef,
+    kind: t.enum(["duplicate", "forbidden-state"], {
+      description: "Why the test is flagged as unjustified",
+      audience: "agent",
+    }),
+    reason: engineeringText(2000, "Why the test duplicates another or tests an impossible state"),
+  },
+  { description: "One unjustified test flagged by the reviewer" },
+);
+const proofWritten = contract(
+  "proof-written",
+  {
+    scenarios: personArray(
+      typedRef,
+      "Typed references to proof scenarios written from the order",
+      true,
+    ),
+  },
+  { description: "Proof scenarios authored from the order" },
+);
+const readyFindings = personArray(finding, "Non-blocking findings noted during the reading");
+const reopenFindings = personArray(
+  finding,
+  "Blocking findings explaining why the outcome must reopen",
+  true,
+);
+const verdict = (name: string, description: string, extra: FieldSchemaMap = {}) =>
+  contract(
+    name,
+    t.union(
+      {
+        Ready: { findings: readyFindings, ...extra },
+        Reopen: { findings: reopenFindings, ...extra },
+      },
+      { description },
+    ),
+  );
 
-export interface CompiledReadingSchemas {
-  readonly proofFields: CompiledProtocolFields;
-  readonly readingFields: CompiledProtocolFields;
-  readonly schemas: Readonly<Record<string, TypeSchema>>;
-}
-
-export function compileReadingSchemas(options?: LowerSchemaOptions): CompiledReadingSchemas {
-  const refs = new Map<Schema.Top, SchemaName>(options?.refs ?? []);
-  const named: readonly (readonly [string, Schema.Top])[] = [
-    ["finding", FindingSchema],
-    ["test-finding", TestFindingSchema],
-  ];
-  for (const [k, s] of named) {
-    if (!refs.has(s)) refs.set(s, B.schemaName(k));
-  }
-  const lowerOpts: LowerSchemaOptions = { refs };
-  const proofFields = compileProtocolFieldTable(PROOF_FIELD_TABLE, lowerOpts);
-  const readingFields = compileProtocolFieldTable(READING_FIELD_TABLE, lowerOpts);
-  const schemas: Record<string, TypeSchema> = {
-    "proof-open-data": proofFields.openData,
-    "proof-data": proofFields.data,
-    "reading-open-data": readingFields.openData,
-    "reading-data": readingFields.data,
-    "proof-written": lowerEffectSchema(ProofWrittenSchema, lowerOpts),
-    "shape-reading": lowerEffectSchema(ShapeReadingSchema, lowerOpts),
-    "proof-reading": lowerEffectSchema(ProofReadingSchema, lowerOpts),
-    "break-reading": lowerEffectSchema(BreakReadingSchema, lowerOpts),
-  };
-  for (const [k, s] of named) schemas[k] = lowerEffectSchema(s, lowerOpts);
-  return { proofFields, readingFields, schemas };
-}
-
-const setFromAnswer = (field: string): EffectDecl => ({
-  kind: "record-data",
-  mode: "set",
-  targetField: field,
-  fromAnswerField: field,
+const proofData = fields({
+  project: nonEmpty,
+  title: nonEmpty,
+  doneWhen: nonEmpty,
+  subtraction: engineeringText(),
+  scenarios: engine(t.optional(t.array(typedRef, { nonEmpty: true })), {
+    allowFromParentEffect: false,
+  }),
+});
+const proof = protocol("proof", {
+  states: ["writing", "written"],
+  start: "writing",
+  final: ["written"],
+  data: proofData,
+  roleViews: [roleView(architect, "blind"), roleView(verifier, "blind")],
+  steps: [
+    step("write-proof", {
+      from: "writing",
+      to: "written",
+      needs: [answer(verifier, proofWritten)],
+      then: [set(proofData.scenarios, fromAnswer("scenarios"))],
+    }),
+  ],
 });
 
-export function proofProtocol(compiledFields: CompiledProtocolFields): ProtocolDecl {
-  const [writing, written] = [B.stateName("writing"), B.stateName("written")];
-  return B.protocolDecl({
-    states: [writing, written],
-    start: writing,
-    final: [written],
-    data: B.schemaName("proof-data"),
-    openData: B.schemaName("proof-open-data"),
-    engineManagedFields: compiledFields.engineManagedFields,
-    roleViews: { architect: B.viewPolicy("blind"), verifier: B.viewPolicy("blind") },
-    steps: [
-      B.stepDecl({
-        name: B.stepName("write-proof"),
-        from: writing,
-        to: written,
-        needs: [B.answerNeed([guildRoleName("verifier")], B.schemaName("proof-written"))],
-        [THEN]: [setFromAnswer("scenarios")],
-      }),
-    ],
-  });
-}
+const readingData = fields({
+  reader: t.enum(["architect", "verifier", "reviewer"]),
+  round: nonEmpty,
+  head: t.optional(head),
+  findings: engine(t.array(finding), { default: [] }),
+  ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
+  testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),
+});
 
-const READER_SPECS = [
-  { role: "architect", shape: "shape-reading", extra: [] },
-  { role: "verifier", shape: "proof-reading", extra: ["ran"] },
-  { role: "reviewer", shape: "break-reading", extra: ["testFindings"] },
-] as const;
+export const READING_HEAD_FIELD: CaseHeadField = { field: readingData.head.name, required: false };
 
-export function readingProtocol(compiledFields: CompiledProtocolFields): ProtocolDecl {
-  const [opening, ready, reopen] = [
-    B.stateName("opening"),
-    B.stateName("ready"),
-    B.stateName("reopen"),
-  ];
-  const roleStates = READER_SPECS.map((s) => B.stateName(`reading-${s.role}`));
-  const steps: StepDecl[] = READER_SPECS.flatMap(({ role, shape, extra }, i) => {
-    const state = roleStates[i] ?? opening;
-    const effects = [setFromAnswer("findings"), ...extra.map(setFromAnswer)];
-    return [
-      B.stepDecl({
-        name: B.stepName(`assign-${role}`),
-        from: opening,
-        to: state,
-        needs: [compareStringNeed(B.fieldArg("reader"), "eq", B.literalArg(role))],
-      }),
-      B.stepDecl({
-        name: B.stepName(`${role}-ready`),
-        from: state,
-        to: ready,
-        needs: [B.answerNeed([guildRoleName(role)], B.schemaName(shape), ["Ready"])],
-        [THEN]: effects,
-      }),
-      B.stepDecl({
-        name: B.stepName(`${role}-reopen`),
-        from: state,
-        to: reopen,
-        needs: [B.answerNeed([guildRoleName(role)], B.schemaName(shape), ["Reopen"])],
-        [THEN]: effects,
-      }),
-    ];
-  });
-  const [first, ...rest] = steps;
-  if (first === undefined) throw new Error("readingProtocol has no steps");
-  return B.protocolDecl({
-    states: [opening, ready, reopen, ...roleStates],
-    start: opening,
-    final: [ready, reopen],
-    data: B.schemaName("reading-data"),
-    openData: B.schemaName("reading-open-data"),
-    engineManagedFields: compiledFields.engineManagedFields,
-    roleViews: {
-      architect: B.viewPolicy("blind"),
-      verifier: B.viewPolicy("blind"),
-      reviewer: B.viewPolicy("blind"),
+const ranProofs = personArray(
+  typedRef,
+  "Typed references to proof scenarios run during verification",
+  true,
+);
+const reviewerTests = personArray(
+  testFinding,
+  "Tests flagged as duplicate or impossible-state; empty when all are justified",
+);
+const verdictToState = { Ready: "ready", Reopen: "reopen" } as const;
+
+const reading = readingProtocol({
+  name: "reading",
+  data: readingData,
+  finalStates: ["ready", "reopen"],
+  readerField: readingData.reader,
+  compareStringCheck: compareString,
+  readers: [
+    {
+      role: architect,
+      answerShape: verdict("shape-reading", "Architect shape reading verdict"),
+      recordFields: [readingData.findings],
+      verdictToState,
     },
-    steps: [first, ...rest],
-  });
+    {
+      role: verifier,
+      answerShape: verdict("proof-reading", "Verifier proof reading verdict", { ran: ranProofs }),
+      recordFields: [readingData.findings, readingData.ran],
+      verdictToState,
+    },
+    {
+      role: reviewer,
+      answerShape: verdict("break-reading", "Reviewer break reading verdict", {
+        testFindings: reviewerTests,
+      }),
+      recordFields: [readingData.findings, readingData.testFindings],
+      verdictToState,
+    },
+  ],
+});
+
+export function compileReadingAndProof(): Pick<TelarSpecV1, "protocols" | "schemas" | "checks"> {
+  return compileProtocolFragment(reading, [architect, verifier, reviewer], [reading, proof]);
 }

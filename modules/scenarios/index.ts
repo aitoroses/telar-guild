@@ -1,6 +1,23 @@
-export * from "./lib/types.ts";
-export * from "./lib/builder.ts";
-export * from "./lib/templates.ts";
+export {
+  ScenarioCompileError,
+  absent,
+  bindCase,
+  bindMessage,
+  bindSeatRef,
+  checkGateHappyPath,
+  contains,
+  refusalPreservesState,
+  scenario,
+  stepById,
+  stepIdOf,
+  validateScenario,
+  type CaseBindingDescriptor,
+  type EmptyBindings,
+  type ScenarioBuilder,
+  type ScenarioStepV1,
+  type TelarScenarioV1,
+} from "telar/scenario";
+export { storyScenario, type ScenarioConfigOrigin } from "./lib/story-scenario.ts";
 export * from "./lib/generators.ts";
 export * from "./lib/config-pack.ts";
 export {
@@ -19,4 +36,3 @@ export {
   story35SingleRung,
 } from "./lib/judgments-override-pack.ts";
 export { RELEASE_READY } from "./lib/judgments-pack.ts";
-export { PILOT_CONFIG_PATH } from "./lib/pilot-pack.ts";

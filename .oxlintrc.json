@@ -21,6 +21,7 @@
     "import/no-cycle": "error",
     "import/no-default-export": "error",
     "unicorn/require-module-specifiers": "off",
+    "unicorn/no-thenable": "off",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/no-floating-promises": "error",
@@ -36,6 +37,15 @@
   },
   "ignorePatterns": ["node_modules", "dist", "coverage", "installation/installation.mjs"],
   "overrides": [
+    {
+      "files": [
+        "modules/protocols/lib/conversation.ts",
+        "modules/protocols/lib/outcome-protocol.ts"
+      ],
+      "rules": {
+        "unicorn/no-thenable": "off"
+      }
+    },
     {
       "files": ["vitest.config.ts", "installation/telar.config.ts"],
       "rules": {

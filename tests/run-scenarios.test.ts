@@ -134,7 +134,11 @@ describe("scenario runner and live story coverage CLI scripts (F2/F8)", () => {
         stories: [storyId("story-51")],
         origin: { kind: "compiled-from-config", config: testConfig() },
       })
-        .open("$c1", { protocol: "conversation", data: { title: 123 } }, { result: { ok: true } })
+        .open(
+          "$c1",
+          { protocol: "conversation", data: { title: 123 } },
+          { expect: { result: { ok: true } } },
+        )
         .build();
       writeFileSync(path.join(coreDir, "02-part-b.scenario.json"), JSON.stringify(failingScenario));
 

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import type { TelarScenarioV1 } from "telar/scenario";
 import * as P from "../../protocols/index.ts";
 import { judgmentAccuracy, type JudgmentAccuracyRow, type TrailDb } from "../../queries/index.ts";
 import {
@@ -8,7 +9,6 @@ import {
   RELEASE_READY,
 } from "./judgments-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import type { ScenarioV1 } from "./types.ts";
 
 const label = P.rungLabel;
 const USER = { role: "user", label: label("user") } as const;
@@ -53,7 +53,7 @@ function assertAccuracy(trail: TrailDb): undefined {
   return undefined;
 }
 
-export function story35OverrideAuthority(): ScenarioV1 {
+export function story35OverrideAuthority(): TelarScenarioV1 {
   return judgmentStoryScenario({
     id: "guild/story-35-override-authority",
     title: "Story 35: only a higher rung overrides, and the latest override is the truth",
@@ -69,7 +69,7 @@ export function story35OverrideAuthority(): ScenarioV1 {
       { case: "$j1", seat: "$r1", payload: choice("ready", 0.95) },
       { expect: { states: { $j1: "settled-ready" }, phases: { $j1: "closed" } } },
     )
-    .open("$o1", override("$j1"), { states: { $o1: "overriding-0" } })
+    .open("$o1", override("$j1"), { expect: { states: { $o1: "overriding-0" } } })
     .answer(
       { case: "$o1", seat: "$mid", payload: { ...verdict("ready"), rationale: "x".repeat(2001) } },
       {
@@ -87,7 +87,7 @@ export function story35OverrideAuthority(): ScenarioV1 {
       { case: "$o1", seat: "$mid", payload: verdict("ready") },
       { expect: { states: { $o1: "overridden" }, phases: { $o1: "closed" } } },
     )
-    .open("$o2", override("$j1"), { states: { $o2: "overriding-0" } })
+    .open("$o2", override("$j1"), { expect: { states: { $o2: "overriding-0" } } })
     .answer(
       { case: "$o2", seat: "$strong", payload: verdict("not-ready") },
       { expect: { states: { $o2: "overridden" }, data: { $o2: { option: "not-ready" } } } },
@@ -99,7 +99,7 @@ export function story35OverrideAuthority(): ScenarioV1 {
       { case: "$j2", seat: "$mid", payload: choice("ready", 0.85) },
       { expect: { states: { $j2: "settled-ready" }, data: { $j2: { settledRungIndex: 1 } } } },
     )
-    .open("$o3", override("$j2"), { states: { $o3: "overriding-1" } })
+    .open("$o3", override("$j2"), { expect: { states: { $o3: "overriding-1" } } })
     .answer(
       { case: "$o3", seat: "$mid", payload: verdict("not-ready") },
       {
@@ -122,7 +122,7 @@ export function story35OverrideAuthority(): ScenarioV1 {
       { case: "$j3", seat: "$user", payload: choice("not-ready", 0.5) },
       { expect: { states: { $j3: "settled-not-ready" }, data: { $j3: { settledRungIndex: 3 } } } },
     )
-    .openUnbound(override("$j3"), { result: { ok: false, code: "NO_DECISION" } })
+    .openUnbound(override("$j3"), { expect: { result: { ok: false, code: "NO_DECISION" } } })
     .open("$j4", judgment)
     .bindSeat("$r4", { binding: "case", role: "reviewer", case: "$j4", labels: { rung: "cheap" } })
     .answer(
@@ -134,7 +134,7 @@ export function story35OverrideAuthority(): ScenarioV1 {
 
 export const SINGLE_RUNG: P.Policy = P.ladder([], USER);
 
-export function story35SingleRung(): ScenarioV1 {
+export function story35SingleRung(): TelarScenarioV1 {
   const answered = {
     kind: "case-data-recorded",
     case: "$j" as const,

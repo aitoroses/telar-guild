@@ -219,7 +219,7 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
     const older = B.defineQuestion({ ...question, text: B.questionText("Ship this change?") });
     expect(older.version).not.toBe(question.version);
     const input = { lines: 12, title: "Ship the fix" };
-    const refused = { result: { ok: false as const, code: "INVALID_CASE_DATA" } };
+    const refused = { expect: { result: { ok: false as const, code: "INVALID_CASE_DATA" } } };
     const value = scenario({
       id: scenarioId("t7/judgment-pins-its-question"),
       title: "ship-it refuses open data of another question or version",

@@ -25,10 +25,12 @@ import {
 import {
   MajorityCheckArgsSchema,
   ScoreCheckArgsSchema,
+  admitGuildGrants,
   composeGuildSendPolicy,
   majorityDecision,
   sameDecision,
   scoreDecision,
+  type GuildGrantOptions,
 } from "../modules/protocols/index.ts";
 import {
   buildAckScenarios,
@@ -76,6 +78,7 @@ export interface GuildHostConfigInput {
   readonly spec?: TelarSpecV1;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
   readonly seating?: HostSeatingOptions;
+  readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
 }
@@ -86,6 +89,7 @@ export interface GuildHostConfigBase {
   readonly seating: HostSeatingOptions & {
     readonly roles: Readonly<Record<string, RoleSeatingOptions>>;
   };
+  readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
 }
@@ -239,8 +243,58 @@ function normalizeHostConfig(options: GuildHostConfigInput): GuildHostConfigBase
     ...(options.spec !== undefined ? { spec: options.spec } : {}),
     ...(options.initialCases !== undefined ? { initialCases: options.initialCases } : {}),
     seating: { ...seating, roles },
+    ...(options.grants !== undefined ? { grants: options.grants } : {}),
     ...(options.checks !== undefined ? { checks: options.checks } : {}),
     ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),
+  };
+}
+
+function applyHostGrants(spec: TelarSpecV1, grants: GuildGrantOptions | undefined): TelarSpecV1 {
+  if (
+    grants === undefined ||
+    typeof grants !== "object" ||
+    grants === null ||
+    Array.isArray(grants)
+  ) {
+    return spec;
+  }
+  const builderPushBranches: string[] = [];
+  if (Array.isArray(grants.builderPushBranches)) {
+    for (const branch of grants.builderPushBranches) {
+      if (
+        typeof branch === "string" &&
+        branch.trim().length > 0 &&
+        branch !== "main" &&
+        !builderPushBranches.includes(branch)
+      ) {
+        builderPushBranches.push(branch);
+      }
+    }
+  }
+  const baseBuilder = spec.roster.grants["builder"];
+  const baseStd = spec.roster.grants["telar.std"];
+  return {
+    ...spec,
+    roster: {
+      ...spec.roster,
+      grants: {
+        ...spec.roster.grants,
+        builder: {
+          ...baseBuilder,
+          git: {
+            repos: baseBuilder?.git?.repos ?? [],
+            pushBranches: builderPushBranches,
+          },
+        },
+        "telar.std": {
+          ...baseStd,
+          ...(grants.githubApi !== undefined ? { network: [grants.githubApi] } : {}),
+          ...(grants.extraProcess !== undefined
+            ? { process: [...(baseStd?.process ?? []), ...grants.extraProcess] }
+            : {}),
+        },
+      },
+    },
   };
 }
 
@@ -294,6 +348,7 @@ function admitHostConfig(config: GuildHostConfigBase): readonly AdmissionProblem
       });
     }
   }
+  problems.push(...admitGuildGrants(config.grants));
   return problems;
 }
 
@@ -304,7 +359,7 @@ const guildInstallationDef: DefinedInstallation<
 > = defineInstallation({
   name: "guild",
   config: normalizeHostConfig,
-  spec: () => guildSpec,
+  spec: (config) => applyHostGrants(guildSpec, config.grants),
   pack: () => PACK_SCENARIOS,
   test: guildTests,
   admit: admitHostConfig,

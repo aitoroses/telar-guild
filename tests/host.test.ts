@@ -256,6 +256,43 @@ describe("guild installation for telar host", () => {
       ],
     });
 
+    const mainGrantCfg = guild.config({
+      name: "guild",
+      grants: { builderPushBranches: ["main"] },
+    });
+    const mainGrantAdmit = call({
+      type: "call",
+      id: "ia3",
+      point: "install:admit",
+      args: { config: mainGrantCfg },
+    });
+    expect(mainGrantAdmit).toMatchObject({ type: "answer", id: "ia3" });
+    const mainProblems = mainGrantAdmit["value"];
+    expect(Array.isArray(mainProblems)).toBe(true);
+    if (Array.isArray(mainProblems)) {
+      expect(mainProblems).toHaveLength(1);
+      const first: unknown = mainProblems[0];
+      expect(first).toEqual({
+        path: "grants.builderPushBranches[0]",
+        message: 'push grant refused for protected default branch "main"',
+        fix: 'Remove "main" from grants.builderPushBranches; builders push to feature branches and merges land via telar.github-merge.',
+      });
+    }
+    expect(mainGrantCfg.spec).toMatchObject({
+      roster: { grants: { builder: { git: { pushBranches: [] } } } },
+    });
+
+    const featureGrantCfg = guild.config({
+      name: "guild",
+      grants: { builderPushBranches: ["feat/slice"] },
+    });
+    expect(
+      call({ type: "call", id: "ia4", point: "install:admit", args: { config: featureGrantCfg } }),
+    ).toEqual({ type: "answer", id: "ia4", value: [] });
+    expect(featureGrantCfg.spec).toMatchObject({
+      roster: { grants: { builder: { git: { pushBranches: ["feat/slice"] } } } },
+    });
+
     const specReply = call({
       type: "call",
       id: "is1",
@@ -311,6 +348,33 @@ export default guild.config({
     expect(teamCheck.status, teamCheck.stderr).toBe(0);
     expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
     expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
+
+    const badGrantConfig = path.join(root, "bad-grant-config");
+    mkdirSync(badGrantConfig, { recursive: true });
+    writeFileSync(
+      path.join(badGrantConfig, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+export default guild.config({
+  name: "team-bad-grant",
+  grants: {
+    builderPushBranches: ["main"],
+  },
+});
+`,
+    );
+    const badGrantCheck = runTelar(bin.binPath, ["check"], badGrantConfig, home);
+    expect(badGrantCheck.status).not.toBe(0);
+    const refusal: unknown = JSON.parse(badGrantCheck.stderr);
+    expect(refusal).toMatchObject({ code: "CHECK_FAILED" });
+    if (typeof refusal === "object" && refusal !== null && "message" in refusal) {
+      expect(typeof refusal.message).toBe("string");
+      if (typeof refusal.message === "string") {
+        expect(refusal.message).toContain("grants.builderPushBranches[0]");
+        expect(refusal.message).toContain('"main"');
+        expect(refusal.message).toContain("telar.github-merge");
+      }
+    }
   });
 
   it("runs telar host --once from an empty home on installation/ with no telar apply", () => {
@@ -389,6 +453,20 @@ export default guild.config({
 
     const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
+    // The host seats only waiting debts; an open conversation's talking debt is not waiting.
+    const trailPath = path.join(home, ".local", "share", "telar", "guild", "trail.sqlite");
+    const bindPath = path.join(root, "bind-chief-of-staff.json");
+    writeFileSync(
+      bindPath,
+      JSON.stringify([{ kind: "bind-seat", binding: "all", role: "chief-of-staff" }]),
+    );
+    const bound = runTelar(
+      bin.binPath,
+      ["apply", "--trail", trailPath, bindPath],
+      installCopy,
+      home,
+    );
+    expect(bound.status, bound.stderr).toBe(0);
 
     const shown = runTelar(bin.binPath, ["show"], unrelated, home, {
       TELAR_SEAT: "guild/s-000001",

@@ -76,7 +76,7 @@ Then answer with `seat answer --case`, as in the loop. A draft file is never sub
 
 - `Go`: the architect has accepted the design and the order is ready to build.
 - `Reopen`: return a design after the architect requests changes. For a result, answer `Accept` or `Reopen` after the required readings are in. Carry the findings the builder must fix.
-- `Merge`: once CI is green on the result's head. The bridge merges the pull request, not you.
+- `Merge`: record the merge decision once readings are accepted; telar enforces the merge gate (`verify_merge_gate`) and runs the merge.
 - `Close`: once the change is seen and has no regression, with what was pruned.
 - `LeadEscalation`: when you cannot decide. It opens a conversation for the chief of staff with your question.
 
@@ -106,12 +106,11 @@ The lead's `LeadEscalation` answer opens a conversation for the chief of staff. 
 
 - Running `telar` yourself, passing another seat id, or opening the trail file in any other way.
 - Loading operator's `role-*` skills. They answer in files and messages, and a guild seat answers only in the trail.
-- `gh pr merge`, or pushing to `main`.
 - `bb thread spawn`, or `bb thread tell` to any thread.
 - As a reader: reading other readings, the builder's thread, or the lead's thread before your own answer is in.
 - As the builder: answering `result` before the pull request exists at the head it names.
 - Any act in the classes `money`, `credentials`, `people` or `irreversible`.
 
-You may use local read-only subagents inside your own environment, for example to search or review code. They never run `seat`, `telar`, `gh` or `bb`, and never push.
+You may use local read-only subagents inside your own environment, for example to search or review code. They never run `seat`, `telar` or `bb`.
 
 Every fact telar writes names your seat, so any breach shows in the trail.

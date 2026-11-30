@@ -23,11 +23,18 @@ export interface HostSeatingOptions {
   readonly roles?: Readonly<Record<string, RoleSeatingOptions>>;
 }
 
+export interface GuildHostGrantOptions {
+  readonly builderPushBranches?: readonly string[];
+  readonly githubApi?: Readonly<Record<string, unknown>>;
+  readonly extraProcess?: readonly Readonly<Record<string, unknown>>[];
+}
+
 export interface GuildHostConfigInput {
   readonly name: string;
   readonly spec?: Readonly<Record<string, unknown>>;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
   readonly seating?: HostSeatingOptions;
+  readonly grants?: GuildHostGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
 }
@@ -39,6 +46,7 @@ export interface GuildHostConfig {
   readonly seating: HostSeatingOptions & {
     readonly roles: Readonly<Record<string, RoleSeatingOptions>>;
   };
+  readonly grants?: GuildHostGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
 }

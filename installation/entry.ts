@@ -1,6 +1,16 @@
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import {
+  PluginCallError,
+  defineInstallation,
+  type AdmissionProblem,
+  type ConfiguredInstallation,
+  type DeclareFrame,
+  type DefinedInstallation,
+  type InstallationCallReply,
+  type TelarSpecV1,
+} from "telar/spec";
 import { guildSpec as compiledGuildSpec } from "virtual:guild-spec";
 import { decodeSendHookArgsWire, toTeam, toWire } from "../modules/config/index.ts";
 import {
@@ -39,16 +49,15 @@ export interface HostSeatingOptions {
 
 export interface GuildHostConfigInput {
   readonly name: string;
-  readonly spec?: Readonly<Record<string, unknown>>;
+  readonly spec?: TelarSpecV1;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
   readonly seating?: HostSeatingOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
 }
 
-export interface GuildHostConfig {
+export interface GuildHostConfigBase {
   readonly name: string;
-  readonly spec: Readonly<Record<string, unknown>>;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
   readonly seating: HostSeatingOptions & {
     readonly roles: Readonly<Record<string, RoleSeatingOptions>>;
@@ -57,31 +66,25 @@ export interface GuildHostConfig {
   readonly pollIntervalMs?: number;
 }
 
-export interface DeclareFrame {
-  readonly type: "declare";
-  readonly v: 1;
-  readonly name: "guild";
-  readonly capabilities: readonly string[];
-  readonly opens: readonly string[];
-  readonly fills: readonly string[];
-  readonly wraps: readonly string[];
-}
+export type GuildHostConfig = ConfiguredInstallation<GuildHostConfigBase>;
 
-const POINT_INSTALL_ADMIT = "install:admit";
-const POINT_INSTALL_SPEC = "install:spec";
-const POINT_INSTALL_PACK = "install:pack";
-const POINT_MAJORITY = "check:guild.majority";
-const POINT_SCORE = "check:guild.score";
-const POINT_SEND_HOOK = "hook:guild.send";
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 const VALID_RUNNERS = new Set(["bb", "claude", "claude-code"]);
 const VALID_BINDINGS = new Set(["all", "scope", "case"]);
 
-interface AdmissionProblem {
-  readonly path: string;
-  readonly message: string;
-  readonly fix: string;
-}
+const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
+const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
+
+const DEFAULT_ROLE_SEATING: Readonly<Record<string, RoleSeatingOptions>> = Object.freeze({
+  user: Object.freeze({ manual: true }),
+  "chief-of-staff": Object.freeze({ binding: "all" }),
+  lead: Object.freeze({ binding: "scope" }),
+  builder: Object.freeze({ binding: "scope" }),
+  architect: Object.freeze({ binding: "case" }),
+  verifier: Object.freeze({ binding: "case" }),
+  reviewer: Object.freeze({ binding: "case" }),
+  maintainer: Object.freeze({ binding: "all" }),
+});
 
 const PACK_SCENARIOS: readonly Readonly<Record<string, unknown>>[] = Object.freeze([
   Object.freeze({
@@ -149,70 +152,49 @@ const PACK_SCENARIOS: readonly Readonly<Record<string, unknown>>[] = Object.free
   }),
 ]);
 
-const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
-const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
-
-const DEFAULT_ROLE_SEATING: Readonly<Record<string, RoleSeatingOptions>> = Object.freeze({
-  user: Object.freeze({ manual: true }),
-  "chief-of-staff": Object.freeze({ binding: "all" }),
-  lead: Object.freeze({ binding: "scope" }),
-  builder: Object.freeze({ binding: "scope" }),
-  architect: Object.freeze({ binding: "case" }),
-  verifier: Object.freeze({ binding: "case" }),
-  reviewer: Object.freeze({ binding: "case" }),
-  maintainer: Object.freeze({ binding: "all" }),
-});
-
-export const guildSpec: Readonly<Record<string, unknown>> = compiledGuildSpec;
-
-export const declare: DeclareFrame = Object.freeze({
-  type: "declare",
-  v: 1,
-  name: "guild",
-  capabilities: [],
-  opens: [],
-  fills: [POINT_MAJORITY, POINT_SCORE, POINT_SEND_HOOK],
-  wraps: [],
-});
+export const guildSpec: TelarSpecV1 = compiledGuildSpec;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return Predicate.isObject(value) && !Array.isArray(value);
 }
 
-function errorReply(id: string, code: string, message: string): Readonly<Record<string, unknown>> {
-  return { type: "error", id, code, message: message.trim().length > 0 ? message : code };
-}
-
-function extractConfig(args: unknown): Readonly<Record<string, unknown>> | undefined {
-  if (!isRecord(args)) return undefined;
-  const config = args["config"];
-  return isRecord(config) ? config : undefined;
-}
-
-function admitHostConfig(args: unknown): readonly AdmissionProblem[] {
-  const config = extractConfig(args);
-  if (config === undefined) {
-    return [
-      {
-        path: "",
-        message: "configuration must be an object",
-        fix: "Export default guild.config({ name: ... }) from telar.config.ts.",
-      },
-    ];
+function normalizeHostConfig(options: GuildHostConfigInput): GuildHostConfigBase {
+  const seating: HostSeatingOptions = isRecord(options.seating) ? options.seating : {};
+  const customRoles = isRecord(seating.roles) ? seating.roles : {};
+  const roles: Record<string, RoleSeatingOptions> = {};
+  for (const [role, defaults] of Object.entries(DEFAULT_ROLE_SEATING)) {
+    const override = customRoles[role];
+    roles[role] = isRecord(override) ? { ...defaults, ...override } : { ...defaults };
   }
+  for (const [role, entry] of Object.entries(customRoles)) {
+    if (!(role in roles) && isRecord(entry)) {
+      roles[role] = { ...entry };
+    }
+  }
+  return {
+    name: options.name,
+    ...(options.spec !== undefined ? { spec: options.spec } : {}),
+    ...(options.initialCases !== undefined ? { initialCases: options.initialCases } : {}),
+    seating: { ...seating, roles },
+    ...(options.checks !== undefined ? { checks: options.checks } : {}),
+    ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),
+  };
+}
+
+function admitHostConfig(config: GuildHostConfigBase): readonly AdmissionProblem[] {
   const problems: AdmissionProblem[] = [];
-  const name = config["name"];
-  if (typeof name !== "string" || name.trim().length === 0) {
+  if (typeof config.name !== "string" || config.name.trim().length === 0) {
     problems.push({
       path: "name",
       message: "name must be a non-empty string",
       fix: "Set a non-empty string name in guild.config({ name: ... }).",
     });
   }
-  const pollIntervalMs = config["pollIntervalMs"];
   if (
-    pollIntervalMs !== undefined &&
-    (typeof pollIntervalMs !== "number" || !Number.isInteger(pollIntervalMs) || pollIntervalMs <= 0)
+    config.pollIntervalMs !== undefined &&
+    (typeof config.pollIntervalMs !== "number" ||
+      !Number.isInteger(config.pollIntervalMs) ||
+      config.pollIntervalMs <= 0)
   ) {
     problems.push({
       path: "pollIntervalMs",
@@ -220,152 +202,82 @@ function admitHostConfig(args: unknown): readonly AdmissionProblem[] {
       fix: "Set pollIntervalMs to a positive integer in milliseconds or omit it.",
     });
   }
-  const seating = config["seating"];
-  if (seating !== undefined) {
-    if (!isRecord(seating)) {
+  const runner: unknown = config.seating.runner;
+  if (runner !== undefined && (typeof runner !== "string" || !VALID_RUNNERS.has(runner))) {
+    problems.push({
+      path: "seating.runner",
+      message: `unknown runner ${JSON.stringify(runner)}`,
+      fix: 'Use "bb", "claude", or "claude-code".',
+    });
+  }
+  for (const [role, entry] of Object.entries(config.seating.roles)) {
+    const binding: unknown = entry.binding;
+    if (binding !== undefined && (typeof binding !== "string" || !VALID_BINDINGS.has(binding))) {
       problems.push({
-        path: "seating",
-        message: "seating must be an object",
-        fix: "Pass a seating object or omit seating in guild.config(...).",
+        path: `seating.roles.${role}.binding`,
+        message: `unknown binding ${JSON.stringify(binding)}`,
+        fix: 'Use "all", "scope", or "case".',
       });
-    } else {
-      const runner = seating["runner"];
-      if (runner !== undefined && (typeof runner !== "string" || !VALID_RUNNERS.has(runner))) {
-        problems.push({
-          path: "seating.runner",
-          message: `unknown runner ${JSON.stringify(runner)}`,
-          fix: 'Use "bb", "claude", or "claude-code".',
-        });
-      }
-      const roles = seating["roles"];
-      if (roles !== undefined) {
-        if (!isRecord(roles)) {
-          problems.push({
-            path: "seating.roles",
-            message: "seating.roles must be an object",
-            fix: "Map each role name to a role seating object.",
-          });
-        } else {
-          for (const [role, entry] of Object.entries(roles)) {
-            if (!isRecord(entry)) {
-              problems.push({
-                path: `seating.roles.${role}`,
-                message: "role seating entry must be an object",
-                fix: `Provide a role seating object for ${role}.`,
-              });
-              continue;
-            }
-            const binding = entry["binding"];
-            if (
-              binding !== undefined &&
-              (typeof binding !== "string" || !VALID_BINDINGS.has(binding))
-            ) {
-              problems.push({
-                path: `seating.roles.${role}.binding`,
-                message: `unknown binding ${JSON.stringify(binding)}`,
-                fix: 'Use "all", "scope", or "case".',
-              });
-            }
-            const roleRunner = entry["runner"];
-            if (
-              roleRunner !== undefined &&
-              (typeof roleRunner !== "string" || !VALID_RUNNERS.has(roleRunner))
-            ) {
-              problems.push({
-                path: `seating.roles.${role}.runner`,
-                message: `unknown runner ${JSON.stringify(roleRunner)}`,
-                fix: 'Use "bb", "claude", or "claude-code".',
-              });
-            }
-          }
-        }
-      }
+    }
+    const roleRunner: unknown = entry.runner;
+    if (
+      roleRunner !== undefined &&
+      (typeof roleRunner !== "string" || !VALID_RUNNERS.has(roleRunner))
+    ) {
+      problems.push({
+        path: `seating.roles.${role}.runner`,
+        message: `unknown runner ${JSON.stringify(roleRunner)}`,
+        fix: 'Use "bb", "claude", or "claude-code".',
+      });
     }
   }
   return problems;
 }
 
-export function call(frame: unknown): Readonly<Record<string, unknown>> {
-  const id = isRecord(frame) && typeof frame["id"] === "string" ? frame["id"] : "unknown";
-  if (!isRecord(frame) || frame["type"] !== "call") {
-    const got = isRecord(frame) ? frame["type"] : typeof frame;
-    return errorReply(id, "UNEXPECTED_FRAME", `Expected call frame, got ${String(got)}`);
-  }
-  if (frame["wrap"] === true) {
-    return errorReply(id, "UNSUPPORTED_WRAP", "wrap calls are not supported");
-  }
-  const point = frame["point"];
-  const args = frame["args"];
-  if (point === POINT_INSTALL_ADMIT) {
-    return { type: "answer", id, value: admitHostConfig(args) };
-  }
-  if (point === POINT_INSTALL_SPEC) {
-    const config = extractConfig(args);
-    const spec = config !== undefined && isRecord(config["spec"]) ? config["spec"] : guildSpec;
-    return { type: "answer", id, value: spec };
-  }
-  if (point === POINT_INSTALL_PACK) {
-    return { type: "answer", id, value: PACK_SCENARIOS };
-  }
-  if (point === POINT_MAJORITY) {
-    const decoded = decodeMajorityArgs(args, DECODE_OPTS);
-    if (Result.isFailure(decoded)) {
-      return errorReply(id, "INVALID_INPUT", decoded.failure.message);
-    }
-    const holds = sameDecision(majorityDecision(decoded.success), decoded.success.expect);
-    return { type: "answer", id, value: { holds } };
-  }
-  if (point === POINT_SCORE) {
-    const decoded = decodeScoreArgs(args, DECODE_OPTS);
-    if (Result.isFailure(decoded)) {
-      return errorReply(id, "INVALID_INPUT", decoded.failure.message);
-    }
-    const holds = sameDecision(scoreDecision(decoded.success), decoded.success.expect);
-    return { type: "answer", id, value: { holds } };
-  }
-  if (point === POINT_SEND_HOOK) {
-    const wireArgs = decodeSendHookArgsWire(args);
-    if (Result.isFailure(wireArgs)) {
-      return errorReply(id, "INVALID_INPUT", wireArgs.failure.message);
-    }
-    const teamInput = toTeam(wireArgs.success);
-    if (Result.isFailure(teamInput)) {
-      return errorReply(id, "INVALID_INPUT", teamInput.failure.message);
-    }
-    const wireVerdict = toWire(evaluateGuildSendPolicy(teamInput.success));
-    if (Result.isFailure(wireVerdict)) {
-      return errorReply(id, "HOOK_ERROR", wireVerdict.failure.message);
-    }
-    return { type: "answer", id, value: wireVerdict.success };
-  }
-  return errorReply(id, "UNKNOWN_POINT", `Unsupported extension point ${String(point)}`);
-}
-
-export const guild: { readonly config: (options: GuildHostConfigInput) => GuildHostConfig } =
-  Object.freeze({
-    config(options: GuildHostConfigInput): GuildHostConfig {
-      if (!isRecord(options) || typeof options.name !== "string" || options.name.length === 0) {
-        throw new TypeError("guild.config requires a non-empty name");
+const guildInstallationDef: DefinedInstallation<
+  "guild",
+  GuildHostConfigInput,
+  GuildHostConfigBase
+> = defineInstallation({
+  name: "guild",
+  config: normalizeHostConfig,
+  spec: () => guildSpec,
+  pack: () => PACK_SCENARIOS,
+  admit: admitHostConfig,
+  fills: {
+    "check:guild.majority": (args) => {
+      const decoded = decodeMajorityArgs(args, DECODE_OPTS);
+      if (Result.isFailure(decoded)) {
+        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
       }
-      const seating: HostSeatingOptions = options.seating ?? {};
-      const customRoles = seating.roles ?? {};
-      const roles: Record<string, RoleSeatingOptions> = {};
-      for (const [role, defaults] of Object.entries(DEFAULT_ROLE_SEATING)) {
-        const override = customRoles[role];
-        roles[role] = override !== undefined ? { ...defaults, ...override } : { ...defaults };
-      }
-      for (const [role, entry] of Object.entries(customRoles)) {
-        if (!(role in roles)) {
-          roles[role] = { ...entry };
-        }
-      }
-      return {
-        name: options.name,
-        spec: options.spec ?? guildSpec,
-        ...(options.initialCases !== undefined ? { initialCases: options.initialCases } : {}),
-        seating: { ...seating, roles },
-        ...(options.checks !== undefined ? { checks: options.checks } : {}),
-        ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),
-      };
+      return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
     },
-  });
+    "check:guild.score": (args) => {
+      const decoded = decodeScoreArgs(args, DECODE_OPTS);
+      if (Result.isFailure(decoded)) {
+        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
+      }
+      return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
+    },
+    "hook:guild.send": (args) => {
+      const wireArgs = decodeSendHookArgsWire(args);
+      if (Result.isFailure(wireArgs)) {
+        throw new PluginCallError("INVALID_INPUT", wireArgs.failure.message);
+      }
+      const teamInput = toTeam(wireArgs.success);
+      if (Result.isFailure(teamInput)) {
+        throw new PluginCallError("INVALID_INPUT", teamInput.failure.message);
+      }
+      const wireVerdict = toWire(evaluateGuildSendPolicy(teamInput.success));
+      if (Result.isFailure(wireVerdict)) {
+        throw new PluginCallError("HOOK_ERROR", wireVerdict.failure.message);
+      }
+      return wireVerdict.success;
+    },
+  },
+});
+
+export const declare: DeclareFrame<"guild"> = guildInstallationDef.declare;
+export const call: (frame: unknown) => InstallationCallReply = guildInstallationDef.call;
+export const guild: DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConfigBase> =
+  guildInstallationDef;

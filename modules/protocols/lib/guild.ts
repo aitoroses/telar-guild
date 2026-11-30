@@ -46,19 +46,19 @@
  *   and spendCapUsd.
  */
 import { compile, defineClass, installation, role, type AnyRole } from "telar/spec";
+import { missedAckProtocol } from "telar/std";
 import {
   isAdmittedGuildConfig,
   projectRoster,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
-import { AskBriefMessageKind, BriefReturnedMessageKind } from "../../messages/index.ts";
+import { AskBriefMessageKind, BriefReturnedMessageKind, MISSED_ACK } from "../../messages/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../../primitives/index.ts";
 import { GUILD_CLASSES } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { legacyProtocols } from "./guild-legacy.ts";
 import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
 import { assertMessagePayloadAudience } from "./lower-schema.ts";
-import { missedAckProtocol } from "./missed-ack.ts";
 import { GUILD_ROLES } from "./roles.ts";
 import type { MessageDecl, SeatLabelsDecl } from "./types.ts";
 
@@ -116,11 +116,17 @@ export function guildInstallation(
   const governedBy = classes.find((cls) => cls.name === "decide-as-user");
   if (governedBy === undefined) throw new Error("Guild requires the decide-as-user class");
 
+  const extraResponsible = Object.values(options?.messages ?? {}).flatMap((m) =>
+    m.ack.kind === "none"
+      ? []
+      : m.ack.onMiss.flatMap((a) =>
+          a.kind === "open" && a.protocol === MISSED_ACK.name && a.forRole !== "chief-of-staff"
+            ? [findRole(a.forRole)]
+            : [],
+        ),
+  );
   const missedAck = missedAckProtocol({
-    messages,
-    overrides: options?.messages ?? {},
-    protocolAcks: Object.values(legacy.protocols).flatMap((p) => Object.values(p.acks ?? {})),
-    findRole,
+    responsible: [findRole("chief-of-staff"), ...new Set(extraResponsible)],
   });
   const authored = compile(
     installation({

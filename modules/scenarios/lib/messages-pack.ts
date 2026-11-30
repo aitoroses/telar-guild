@@ -5,7 +5,8 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import { HOUR_MS, caseRef } from "../../messages/index.ts";
+import { HOUR_MS } from "telar/std";
+import { caseRef } from "../../messages/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../../protocols/index.ts";
 import { storyScenario } from "./builder.ts";
 import {

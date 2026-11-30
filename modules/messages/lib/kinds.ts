@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
-import { BriefSchema, ENGINEERING_TEXT_MAX, engineeringText, type StdBrief } from "./brief.ts";
+import { ENGINEERING_TEXT_MAX } from "telar/std";
+import { BriefSchema, engineeringText, type StdBrief } from "./brief-legacy.ts";
 
 const NE = Schema.NonEmptyString;
 const opt = Schema.optionalKey;
@@ -368,13 +369,4 @@ export const LeadEscalationSchema: Schema.Codec<LeadEscalation> = tag("LeadEscal
   doneWhen: agentText("Condition that closes the escalation conversation"),
   area: agentText("Area id owning the escalation conversation"),
   question: agentText("Question the lead escalates to the chief of staff"),
-});
-
-export type MissedAckAnswer = {
-  readonly _tag: "Handled";
-  readonly note: string;
-};
-
-export const MissedAckAnswerSchema: Schema.Decoder<MissedAckAnswer> = tag("Handled", {
-  note: engineeringText(ENGINEERING_TEXT_MAX, "How the missed acknowledgement was handled"),
 });

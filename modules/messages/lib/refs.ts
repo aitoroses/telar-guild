@@ -1,47 +1,15 @@
 import * as Schema from "effect/Schema";
-import { contract, t, type StructContract, type TypeDef } from "telar/spec";
+import type { StdTypedRef } from "telar/std";
 
-export interface StdTypedRef {
-  readonly kind: string;
-  readonly id: string;
-  readonly title: string;
-}
+export type { StdTypedRef } from "telar/std";
 
-const refFields = {
-  kind: {
-    audience: "agent",
-    description: "Kind of referenced resource (for example, case, pr, project, repo)",
-  },
-  id: {
-    audience: "agent",
-    description: "Identifier of the referenced resource within its kind",
-  },
-  title: {
-    audience: "person",
-    description: "One-line human-readable title shown as the link label",
-  },
-} as const;
-
-const refText = ({ audience, description }: (typeof refFields)[keyof typeof refFields]) =>
-  Schema.NonEmptyString.pipe(Schema.annotate({ telarAudience: audience, description }));
+const refText = (telarAudience: "agent" | "person", description: string) =>
+  Schema.NonEmptyString.pipe(Schema.annotate({ telarAudience, description }));
 
 export const StdTypedRefSchema: Schema.Codec<StdTypedRef> = Schema.Struct({
-  kind: refText(refFields.kind),
-  id: refText(refFields.id),
-  title: refText(refFields.title),
-});
-
-export const TypedRefContract: StructContract<
-  "typed-ref",
-  {
-    readonly kind: TypeDef<string>;
-    readonly id: TypeDef<string>;
-    readonly title: TypeDef<string>;
-  }
-> = contract("typed-ref", {
-  kind: t.string({ nonEmpty: true, ...refFields.kind }),
-  id: t.string({ nonEmpty: true, ...refFields.id }),
-  title: t.string({ nonEmpty: true, ...refFields.title }),
+  kind: refText("agent", "Kind of referenced resource (for example, case, pr, project, repo)"),
+  id: refText("agent", "Identifier of the referenced resource within its kind"),
+  title: refText("person", "One-line human-readable title shown as the link label"),
 });
 
 const decodeRef = Schema.decodeUnknownSync(StdTypedRefSchema);

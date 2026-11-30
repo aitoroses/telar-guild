@@ -8,7 +8,7 @@ import {
   testConfigInput,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
-import { HOUR_MS } from "../../messages/index.ts";
+import { HOUR_MS } from "telar/std";
 import { SEAT_LABEL_KEYS, guildInstallation } from "../../protocols/index.ts";
 import { ackMeasures, defineQuery, type AckMeasureRow, type TrailDb } from "../../queries/index.ts";
 import { storyScenario } from "./builder.ts";

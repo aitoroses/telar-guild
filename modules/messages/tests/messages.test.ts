@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { role } from "telar/spec";
+import { HOUR_MS, defaultMissPolicy, missedAckAnswer } from "telar/std";
 import { describe, expect, it } from "vitest";
 import { CanonicalJsonError, canonicalJcs } from "../../primitives/index.ts";
 import * as m from "../index.ts";
@@ -116,26 +117,11 @@ describe("StdTypedRef, StdBrief, and BoundResolution", () => {
   });
 });
 
-describe("Message guides, acknowledgements, and pilot templates", () => {
-  const SamplePayload = Schema.Struct({
-    title: Schema.NonEmptyString,
-    count: Schema.Int,
-    urgent: Schema.Boolean,
-    meta: Schema.Struct({ b: Schema.NonEmptyString, a: Schema.NonEmptyString }),
-  });
-
-  it("parses logic-less templates without exposing a local Brief JSON renderer", () => {
+describe("Message guides and acknowledgements", () => {
+  it("authors guild messages on telar/std without exposing a local Brief JSON renderer", () => {
     expect("canonicalJcs" in m).toBe(false);
     expect(canonicalJcs({ b: 1, a: -0 })).toBe('{"a":0,"b":1}');
     expect(() => canonicalJcs(new Date(0))).toThrow(CanonicalJsonError);
-
-    const tpl = m.parseLogicLessTemplate(
-      "{{title}} (#{{count}}, urgent={{urgent}}) {{meta}}",
-      SamplePayload,
-    );
-    expect(tpl.raw).toBe("{{title}} (#{{count}}, urgent={{urgent}}) {{meta}}");
-    expect(tpl.placeholders).toEqual(["title", "count", "urgent", "meta"]);
-    expect("render" in tpl).toBe(false);
 
     expect(m.AskBriefMessageKind.name).toBe("ask-brief");
     expect(m.AskBriefMessageKind.template.template).toBe("{{brief}}");
@@ -146,35 +132,17 @@ describe("Message guides, acknowledgements, and pilot templates", () => {
     );
     expect(m.AskBriefMessageKind.ack).toEqual({
       kind: "read",
-      within: 4 * m.HOUR_MS,
-      onMiss: m.defaultMissPolicy(role("chief-of-staff", { view: "all" })),
+      within: 4 * HOUR_MS,
+      onMiss: defaultMissPolicy(m.MISSED_ACK, role("chief-of-staff", { view: "all" })),
     });
     expect(m.BriefReturnedMessageKind.ack).toEqual({
       kind: "answer",
       shape: "ack",
-      within: m.HOUR_MS,
-      onMiss: m.defaultMissPolicy(role("chief-of-staff", { view: "all" })),
+      within: HOUR_MS,
+      onMiss: defaultMissPolicy(m.MISSED_ACK, role("chief-of-staff", { view: "all" })),
     });
+    expect(m.missedAckAnswer).toBe(missedAckAnswer);
     expect(Object.keys(m).filter((k) => k.toLowerCase().includes("render"))).toEqual([]);
-  });
-
-  it("decodes the missed-ack answer", () => {
-    const decodeHandled = Schema.decodeUnknownResult(m.MissedAckAnswerSchema);
-    expect(
-      Result.isSuccess(
-        decodeHandled(
-          { _tag: "Handled", note: "Followed up directly with the recipient" },
-          { onExcessProperty: "error" },
-        ),
-      ),
-    ).toBe(true);
-    for (const bad of [
-      { _tag: "Handled", note: "" },
-      { _tag: "Handled", note: "x".repeat(2001) },
-      { _tag: "Handled", note: "ok", extra: 1 },
-    ]) {
-      expect(Result.isFailure(decodeHandled(bad, { onExcessProperty: "error" }))).toBe(true);
-    }
   });
 
   it("caps a finding's detail at 4,000 scalars", () => {
@@ -182,22 +150,5 @@ describe("Message guides, acknowledgements, and pilot templates", () => {
     const finding = { title: "Replay", evidence: [] };
     expect(Result.isSuccess(decodeFinding({ ...finding, detail: "🙂".repeat(4000) }))).toBe(true);
     expect(Result.isFailure(decodeFinding({ ...finding, detail: "🙂".repeat(4001) }))).toBe(true);
-  });
-
-  it("rejects empty templates, undeclared fields, logic tags, and unclosed braces", () => {
-    for (const bad of [
-      "",
-      "Hello {{missing}}",
-      "{{#if title}}yes{{/if}}",
-      "{{^urgent}}no{{/urgent}}",
-      "{{>partial}}",
-      "Unclosed {{title",
-      "Stray title}}",
-      "Space {{ title }}",
-      "Empty {{}}",
-      "Nested {{{title}}}",
-    ]) {
-      expect(() => m.parseLogicLessTemplate(bad, SamplePayload), bad).toThrow(m.TemplateError);
-    }
   });
 });

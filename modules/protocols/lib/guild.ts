@@ -66,6 +66,7 @@ import { AskBriefMessageKind, BriefReturnedMessageKind, MISSED_ACK } from "../..
 import type { GuildRole } from "../../primitives/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol } from "./conversation.ts";
+import { guildRosterGrants, type GuildGrantOptions } from "./grants.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
@@ -91,6 +92,7 @@ export interface GuildInstallationOptions {
   readonly extraProtocols?: readonly AnyProtocol[];
   readonly extraMessages?: readonly AnyMessageKind[];
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
+  readonly grants?: GuildGrantOptions;
 }
 
 export function guildInstallation(
@@ -182,7 +184,10 @@ export function guildInstallation(
         ...(options?.extraProtocols ?? []),
       ],
       messages: [...mergedMessages.values()],
-      roster: projectRoster(config),
+      roster: {
+        ...projectRoster(config),
+        grants: guildRosterGrants(config, options?.grants),
+      },
       hooks: { send: "guild.send" },
     }),
   );

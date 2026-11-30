@@ -811,6 +811,34 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const story17GrantRefused = driveToMerging({
+    id: "guild/story-17-merge-unauthorized-seat-refused",
+    title: "Story 17: seat without merge authority is refused while authorized lead succeeds",
+    stories: ["story-17"],
+    config: cfg,
+    project: "beta",
+    head: "head-granted",
+  })
+    .worldEvent(ciGreen("beta-svc", "head-granted"))
+    .answer(
+      { case: "$o1", seat: "$builder", payload: { _tag: "Merge" } },
+      { expect: { result: { ok: false, code: "WRONG_ROLE" }, states: { $o1: "merging" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "seen-checking" },
+          trail: {
+            contains: [
+              { kind: "authorization-recorded", case: "$o1", class: "merge", by_role: "lead" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
   const story17Aba = driveTwoReopens(
     driveToReading({
       id: "guild/story-17-rounds-a-b-a",
@@ -1091,6 +1119,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       scenario: story15IndependentBounds,
     },
     { fileName: "36-story-17-merge-other-head-refused.scenario.json", scenario: story17Other },
+    {
+      fileName: "60-story-17-merge-unauthorized-seat-refused.scenario.json",
+      scenario: story17GrantRefused,
+    },
     { fileName: "37-story-17-rounds-a-b-a.scenario.json", scenario: story17Aba },
     { fileName: "38-story-18-seen-by-check.scenario.json", scenario: story18Check },
     { fileName: "39-story-18-seen-by-judgment.scenario.json", scenario: story18Judgment },

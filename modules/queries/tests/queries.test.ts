@@ -193,7 +193,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
         }
       }
     }
-    expect(resolveGuildConfigPath("projects[].repos[].measureCommand")).toBe(false);
+    expect(resolveGuildConfigPath("projects[].repos[].nonexistentField")).toBe(false);
     expect(resolveGuildConfigPath("targets.first-pass-rate")).toBe(false);
   });
 

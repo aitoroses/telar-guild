@@ -329,8 +329,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "`health.no-regression` readings before and after",
     [
       field("projects[].repos[].measures"),
+      field("projects[].repos[].measureCommand"),
       field("defaults.allowNoRegressionOverride"),
-      pending("repos.<id>.measureCommand (pending #128)"),
     ],
     "needs telar F3 observer evidence on health.no-regression",
   ),
@@ -344,7 +344,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     [
       field("projects[].repos[].idealPath"),
       field("projects[].repos[].measures"),
-      pending("repos.<id>.measureCommand (pending #128)"),
+      field("projects[].repos[].measureCommand"),
     ],
     "needs telar F3 observer evidence and guild#14 ideal measures",
   ),

@@ -65,6 +65,7 @@ import {
   buildOutcomeSplitScenarios,
   buildProbeScenarios,
   buildTracerScenarios,
+  buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
 import { ackMeasures } from "../modules/queries/index.ts";
@@ -244,6 +245,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
   buildProbeScenarios,
+  buildWorldObserverScenarios,
 ];
 
 export function guildTests(): readonly InstallationTest[] {
@@ -382,61 +384,22 @@ function problemPath(path: readonly ConfigPathSegment[]): string {
     .join("");
 }
 
+function validHostGrants(grants: GuildGrantOptions | undefined): GuildGrantOptions | undefined {
+  return grants !== undefined &&
+    typeof grants === "object" &&
+    grants !== null &&
+    !Array.isArray(grants)
+    ? grants
+    : undefined;
+}
+
 function teamSpec(config: GuildHostConfig): TelarSpecV1 {
   const team = admitTeam(config);
   if (Result.isFailure(team)) {
     throw new PluginCallError("INVALID_CONFIG", "the team configuration failed admission");
   }
-  return applyHostGrants(guildInstallation(team.success), config.grants);
-}
-
-function applyHostGrants(spec: TelarSpecV1, grants: GuildGrantOptions | undefined): TelarSpecV1 {
-  if (
-    grants === undefined ||
-    typeof grants !== "object" ||
-    grants === null ||
-    Array.isArray(grants)
-  ) {
-    return spec;
-  }
-  const builderPushBranches: string[] = [];
-  if (Array.isArray(grants.builderPushBranches)) {
-    for (const branch of grants.builderPushBranches) {
-      if (
-        typeof branch === "string" &&
-        branch.trim().length > 0 &&
-        branch !== "main" &&
-        !builderPushBranches.includes(branch)
-      ) {
-        builderPushBranches.push(branch);
-      }
-    }
-  }
-  const baseBuilder = spec.roster.grants["builder"];
-  const baseStd = spec.roster.grants["telar.std"];
-  return {
-    ...spec,
-    roster: {
-      ...spec.roster,
-      grants: {
-        ...spec.roster.grants,
-        builder: {
-          ...baseBuilder,
-          git: {
-            repos: baseBuilder?.git?.repos ?? [],
-            pushBranches: builderPushBranches,
-          },
-        },
-        "telar.std": {
-          ...baseStd,
-          ...(grants.githubApi !== undefined ? { network: [grants.githubApi] } : {}),
-          ...(grants.extraProcess !== undefined
-            ? { process: [...(baseStd?.process ?? []), ...grants.extraProcess] }
-            : {}),
-        },
-      },
-    },
-  };
+  const grants = validHostGrants(config.grants);
+  return guildInstallation(team.success, grants !== undefined ? { grants } : undefined);
 }
 
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {

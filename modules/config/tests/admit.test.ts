@@ -63,7 +63,12 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               defaultBranch: "main",
               idealPath: "docs/lq.md",
               ci: { _tag: "NotApplicable", reason: "batch job" },
-              productionCheck: { _tag: "LogQuery", source: "logs", query: "level:error" },
+              productionCheck: {
+                _tag: "LogQuery",
+                source: "logs",
+                query: "level:error",
+                command: ["log-query", "--source", "logs"],
+              },
             },
             {
               id: repoId("aj"),
@@ -552,6 +557,191 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         }),
       ]);
       expect(onlyUnknown.failure[0]?.fix).toContain("outcome");
+    }
+  });
+
+  it("refuses LogQuery without command with path and fix, and admits repo measureCommand", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing fixture");
+
+    const missingCommand = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              productionCheck: { _tag: "LogQuery", source: "logs", query: "status=ok" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(missingCommand)).toBe(true);
+    if (Result.isFailure(missingCommand)) {
+      expect(missingCommand.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "schema",
+          path: ["projects", 0, "repos", 0, "productionCheck", "command"],
+          code: "MissingField",
+        }),
+      );
+      const err = missingCommand.failure.find((e) => e.path.at(-1) === "command");
+      expect(err?.fix).toContain("command");
+    }
+
+    const withMeasure = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              measureCommand: ["just", "measure"],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(withMeasure)).toBe(true);
+    if (Result.isSuccess(withMeasure)) {
+      expect(withMeasure.success.projects[0]?.repos[0]?.data.measureCommand).toEqual([
+        "just",
+        "measure",
+      ]);
+    }
+  });
+
+  it("refuses non-owner/name remote with CI checks, invalid Endpoint URL, and mixed Endpoint+LogQuery projects", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing fixture");
+
+    const badRemote = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              remote: "/local/path/api",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(badRemote)).toBe(true);
+    if (Result.isFailure(badRemote)) {
+      expect(badRemote.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "remote"],
+          code: "InvalidRepoRemote",
+        }),
+      );
+      expect(badRemote.failure[0]?.fix).toContain("owner/repo");
+    }
+
+    const localNoCi = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              remote: "/local/path/api",
+              ci: { _tag: "NotApplicable", reason: "local repo" },
+              productionCheck: { _tag: "NotProductionReady", reason: "local" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(localNoCi)).toBe(true);
+
+    const badUrl = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              productionCheck: { _tag: "Endpoint", url: "not-a-url", expectStatus: 200 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(badUrl)).toBe(true);
+    if (Result.isFailure(badUrl)) {
+      expect(badUrl.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "productionCheck", "url"],
+          code: "InvalidEndpointUrl",
+        }),
+      );
+      expect(badUrl.failure[0]?.fix).toContain("https://");
+    }
+
+    const mixedObservers = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          id: projectId("web"),
+          productionReady: true,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("web-repo"),
+              productionCheck: {
+                _tag: "Endpoint",
+                url: "https://web.example.invalid/health",
+                expectStatus: 200,
+              },
+            },
+          ],
+        },
+        {
+          ...baseProj,
+          id: projectId("worker"),
+          productionReady: true,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("worker-repo"),
+              productionCheck: {
+                _tag: "LogQuery",
+                source: "logs",
+                query: "ok",
+                command: ["log-check"],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(mixedObservers)).toBe(true);
+    if (Result.isFailure(mixedObservers)) {
+      expect(mixedObservers.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 1, "repos", 0, "productionCheck"],
+          code: "MixedProductionCheckObservers",
+        }),
+      );
+      expect(mixedObservers.failure[0]?.fix).toContain("Endpoint");
     }
   });
 });

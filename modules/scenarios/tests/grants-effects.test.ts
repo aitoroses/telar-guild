@@ -427,6 +427,12 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
         methods: ["GET", "PUT"],
         pathPrefixes: ["/repos/"],
       },
+      {
+        scheme: "https",
+        authority: "api.example.invalid",
+        methods: ["GET"],
+        pathPrefixes: ["/health"],
+      },
     ]);
     expect(stdGrants?.process?.some((p) => p.executable === "gh")).toBe(false);
   });

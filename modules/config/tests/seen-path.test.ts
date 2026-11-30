@@ -49,7 +49,12 @@ describe("seenPath (ADR 0011, ADR 0043, Q6)", () => {
     url: "https://svc.example.invalid/health",
     expectStatus: 200,
   };
-  const lq: ProductionCheck = { _tag: "LogQuery", source: "logs", query: "status=ok" };
+  const lq: ProductionCheck = {
+    _tag: "LogQuery",
+    source: "logs",
+    query: "status=ok",
+    command: ["log-query", "--source", "logs"],
+  };
   const aj: ProductionCheck = { _tag: "AgentJudgment", instructions: "Verify live version" };
   const nr: ProductionCheck = { _tag: "NotProductionReady", reason: "library" };
 

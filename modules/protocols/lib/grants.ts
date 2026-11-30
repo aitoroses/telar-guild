@@ -4,7 +4,14 @@ import type {
   NetworkGrantDecl,
   ProcessGrantDecl,
 } from "telar/spec";
-import type { AdmittedGuildConfig } from "../../config/index.ts";
+import {
+  parseHttpEndpointUrl,
+  repoOwnerAndName,
+  repoSlugFromRemote,
+  type AdmittedGuildConfig,
+} from "../../config/index.ts";
+
+export { repoOwnerAndName, repoSlugFromRemote };
 
 export interface GuildGrantOptions {
   readonly builderPushBranches?: readonly string[];
@@ -19,13 +26,15 @@ const DEFAULT_GITHUB_API: NetworkGrantDecl = {
   pathPrefixes: ["/repos/"],
 };
 
-export function repoSlugFromRemote(remote: string, fallbackId: string): string {
-  const trimmed = remote.trim().replace(/\.git$/, "");
-  const ssh = /^[^@\s]+@[^:\s]+:([^/\s]+\/[^/\s]+)$/.exec(trimmed);
-  if (ssh?.[1] !== undefined) return ssh[1];
-  const url = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)$/.exec(trimmed);
-  if (url?.[1] !== undefined) return url[1];
-  return fallbackId;
+function endpointNetworkGrant(rawUrl: string): NetworkGrantDecl | undefined {
+  const parsed = parseHttpEndpointUrl(rawUrl);
+  if (parsed === undefined) return undefined;
+  return Object.freeze({
+    scheme: parsed.scheme,
+    authority: parsed.authority,
+    methods: Object.freeze(["GET"] as const),
+    pathPrefixes: Object.freeze([parsed.pathPrefix] as const),
+  });
 }
 
 function protectedBranchesFor(config?: AdmittedGuildConfig): ReadonlySet<string> {
@@ -92,11 +101,49 @@ export function guildRosterGrants(
 ): Readonly<Record<string, GranteeGrantsDecl>> {
   const repoSet = new Set<string>();
   const protectedBranches = protectedBranchesFor(config);
+  const derivedNetwork: NetworkGrantDecl[] = [];
+  const seenNetwork = new Set<string>();
+  const derivedProcess: ProcessGrantDecl[] = [];
+  const seenProcess = new Set<string>();
+  const addProcessCommand = (command: readonly [string, ...string[]]): void => {
+    const [executable, ...args] = command;
+    const key = JSON.stringify([executable, args]);
+    if (seenProcess.has(key)) return;
+    seenProcess.add(key);
+    derivedProcess.push(Object.freeze({ executable, args: Object.freeze(args) }));
+  };
   for (const project of config.projects) {
     for (const repo of project.data.repos) {
       repoSet.add(repoSlugFromRemote(repo.remote, repo.id));
+      if (project.data.productionReady) {
+        if (repo.productionCheck["_tag"] === "Endpoint") {
+          const grant = endpointNetworkGrant(repo.productionCheck.url);
+          if (grant !== undefined) {
+            const key = `${grant.scheme ?? "https"}|${grant.authority}|${(grant.pathPrefixes ?? []).join(",")}`;
+            if (!seenNetwork.has(key)) {
+              seenNetwork.add(key);
+              derivedNetwork.push(grant);
+            }
+          }
+        } else if (repo.productionCheck["_tag"] === "LogQuery") {
+          addProcessCommand(repo.productionCheck.command);
+        }
+      }
+      if (repo.measureCommand !== undefined) {
+        addProcessCommand(repo.measureCommand);
+      }
     }
   }
+  derivedNetwork.sort((a, b) =>
+    `${a.authority}|${a.scheme ?? "https"}|${(a.pathPrefixes ?? []).join(",")}`.localeCompare(
+      `${b.authority}|${b.scheme ?? "https"}|${(b.pathPrefixes ?? []).join(",")}`,
+    ),
+  );
+  derivedProcess.sort((a, b) =>
+    JSON.stringify([a.executable, a.args ?? []]).localeCompare(
+      JSON.stringify([b.executable, b.args ?? []]),
+    ),
+  );
   const repos = [...repoSet].toSorted();
   const builderPushBranches: string[] = [];
   for (const branch of options?.builderPushBranches ?? []) {
@@ -109,7 +156,12 @@ export function guildRosterGrants(
   }
   const stdProcess: readonly ProcessGrantDecl[] = [
     { executable: "git", argsPrefix: ["-C"] },
+    ...derivedProcess,
     ...(options?.extraProcess ?? []),
+  ];
+  const stdNetwork: readonly NetworkGrantDecl[] = [
+    options?.githubApi ?? DEFAULT_GITHUB_API,
+    ...derivedNetwork,
   ];
   return Object.freeze({
     builder: Object.freeze({
@@ -121,7 +173,7 @@ export function guildRosterGrants(
     }),
     "telar.std": Object.freeze({
       process: Object.freeze(stdProcess),
-      network: Object.freeze([options?.githubApi ?? DEFAULT_GITHUB_API]),
+      network: Object.freeze(stdNetwork),
       clock: true,
       git: Object.freeze({
         repos: Object.freeze([...repos]),

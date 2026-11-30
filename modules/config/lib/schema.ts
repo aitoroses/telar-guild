@@ -215,7 +215,12 @@ export type LiveProductionCheck =
       readonly expectStatus: number;
       readonly versionField?: string;
     }
-  | { readonly _tag: "LogQuery"; readonly source: string; readonly query: string }
+  | {
+      readonly _tag: "LogQuery";
+      readonly source: string;
+      readonly query: string;
+      readonly command: readonly [string, ...string[]];
+    }
   | { readonly _tag: "AgentJudgment"; readonly instructions: string };
 export type ProductionCheck =
   | LiveProductionCheck
@@ -226,7 +231,11 @@ const EndpointSchema = tag("Endpoint", {
   expectStatus: Schema.Int,
   versionField: opt(NE),
 });
-const LogQuerySchema = tag("LogQuery", { source: NE, query: NE });
+const LogQuerySchema = tag("LogQuery", {
+  source: NE,
+  query: NE,
+  command: Schema.NonEmptyArray(NE),
+});
 const AgentJudgmentSchema = tag("AgentJudgment", { instructions: NE });
 const NotProdReadySchema = tag("NotProductionReady", { reason: NE });
 
@@ -289,6 +298,7 @@ export interface RepoDraft {
   readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
   readonly measures?: readonly MeasureDecl[];
+  readonly measureCommand?: readonly [string, ...string[]];
   readonly overrides?: ScopedSettings;
 }
 export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
@@ -300,6 +310,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   ci: opt(RepoCiConfigSchema),
   productionCheck: opt(ProductionCheckSchema),
   measures: opt(Schema.Array(MeasureDeclSchema)),
+  measureCommand: opt(Schema.NonEmptyArray(NE)),
   overrides: opt(ScopedSettingsSchema),
 });
 
@@ -436,6 +447,9 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "DuplicateRepoId",
   "DuplicateMeasureId",
   "UnknownProject",
+  "InvalidRepoRemote",
+  "InvalidEndpointUrl",
+  "MixedProductionCheckObservers",
 ] as const;
 export const ConfigValidationErrorCodeSchema: Schema.Literals<
   typeof CONFIG_VALIDATION_ERROR_CODES
@@ -487,4 +501,68 @@ function cloneFrozen<T>(value: T): T {
 
 export function deepFreeze<T>(value: T): T {
   return cloneFrozen(value);
+}
+
+export function repoSlugFromRemote(remote: string, fallbackId: string): string {
+  const trimmed = remote.trim().replace(/\.git$/, "");
+  const ssh = /^[^@\s]+@[^:\s]+:([^/\s]+\/[^/\s]+)$/.exec(trimmed);
+  if (ssh?.[1] !== undefined) return ssh[1];
+  const url = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)$/.exec(trimmed);
+  if (url?.[1] !== undefined) return url[1];
+  return fallbackId;
+}
+
+export function repoOwnerAndName(
+  remote: string,
+): { readonly owner: string; readonly name: string } | undefined {
+  const slug = repoSlugFromRemote(remote, "");
+  const slash = slug.indexOf("/");
+  if (slash <= 0 || slash === slug.length - 1) return undefined;
+  const owner = slug.slice(0, slash);
+  const name = slug.slice(slash + 1);
+  if (owner.includes("/") || name.includes("/")) return undefined;
+  return { owner, name };
+}
+
+export interface ParsedHttpEndpointUrl {
+  readonly scheme: "http" | "https";
+  readonly authority: string;
+  readonly pathPrefix: string;
+}
+
+const HTTP_URL_RE = /^(https?):\/\/([^/?#\s]+)(\/[^?#\s]*)?(?:[?#][^\s]*)?$/;
+
+function isValidAuthority(authority: string): boolean {
+  if (authority.length === 0 || authority.includes("@")) return false;
+  if (authority.startsWith("[")) {
+    const close = authority.indexOf("]");
+    if (close <= 1) return false;
+    const rest = authority.slice(close + 1);
+    if (rest.length === 0) return true;
+    if (!rest.startsWith(":")) return false;
+    const port = Number(rest.slice(1));
+    return /^\d+$/.test(rest.slice(1)) && port >= 1 && port <= 65535;
+  }
+  const parts = authority.split(":");
+  if (parts.length > 2) return false;
+  const [host, portStr] = parts;
+  if (host === undefined || host.length === 0) return false;
+  if (portStr === undefined) return true;
+  const port = Number(portStr);
+  return /^\d+$/.test(portStr) && port >= 1 && port <= 65535;
+}
+
+export function parseHttpEndpointUrl(rawUrl: string): ParsedHttpEndpointUrl | undefined {
+  if (rawUrl.trim() !== rawUrl) return undefined;
+  const match = HTTP_URL_RE.exec(rawUrl);
+  if (match === null) return undefined;
+  const scheme = match[1] === "http" ? "http" : "https";
+  const authority = match[2];
+  if (authority === undefined || !isValidAuthority(authority)) return undefined;
+  const rawPath = match[3];
+  return {
+    scheme,
+    authority,
+    pathPrefix: rawPath !== undefined && rawPath.length > 0 ? rawPath : "/",
+  };
 }

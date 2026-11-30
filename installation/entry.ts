@@ -26,8 +26,10 @@ import {
   GuildOpeningSchema,
   ProjectDraftSchema,
   ScopedSettingsSchema,
+  STRICT_DECODE,
   admitGuildConfig,
   checkGuildConfig,
+  schemaIssueErrors,
   type AccountConfig,
   type AdmittedGuildConfig,
   type AreaConfig,
@@ -104,6 +106,8 @@ export interface OpeningInput {
  * `install:admit` names the problem.
  */
 export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
+  /** What the team wrote, for `install:admit` to decode strictly. Nothing else reads it. */
+  readonly input?: unknown;
   readonly openings?: unknown;
   readonly initialCases?: readonly OpeningInput[];
   readonly spec?: TelarSpecV1;
@@ -137,6 +141,8 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   areas: opt(Schema.Array(AreaConfigSchema)),
   projects: opt(Schema.Array(ProjectDraftSchema)),
 });
+
+const decodeHostConfigInput = Schema.decodeUnknownResult(GuildHostConfigInputSchema);
 
 const DEFAULT_PACK_AREA = "default";
 const DEFAULT_PACK_PROJECT = "demo";
@@ -349,6 +355,7 @@ function normalizeHostConfig(options: GuildHostConfigInput | GuildHostConfig): G
   ];
   return {
     name: options.name,
+    input: "input" in options ? options.input : options,
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(options.seating !== undefined ? { seating: options.seating } : {}),
@@ -429,11 +436,18 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
     });
   }
   problems.push(...admitGuildGrants(config.grants));
-  const team = admitTeam(config);
-  if (Result.isFailure(team)) {
-    for (const error of team.failure) {
-      problems.push({ path: problemPath(error.path), message: error.reason, fix: error.fix });
-    }
+  const decoded = decodeHostConfigInput(config.input, STRICT_DECODE);
+  const errors = [
+    ...(Result.isFailure(decoded) ? schemaIssueErrors(decoded.failure.issue) : []),
+    ...Result.match(admitTeam(config), { onSuccess: () => [], onFailure: (failure) => failure }),
+  ];
+  const seen = new Set<string>();
+  for (const error of errors) {
+    const problem = { path: problemPath(error.path), message: error.reason, fix: error.fix };
+    const key = `${problem.path}\u0000${problem.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    problems.push(problem);
   }
   return problems;
 }

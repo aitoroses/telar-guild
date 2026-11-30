@@ -33,7 +33,7 @@
  *
  * trail:
  *   telar's append-only trail (SQLite in the installation home at runtime, or in-memory during
- *   scenarios). Read-only SQL queries over the trail live in modules/queries/.
+ *   scenarios). The installation declares read-only queries over it; telar show <query> runs them.
  *
  * human:
  *   The User talks to the chief of staff in conversation cases, receives clarity-checked
@@ -41,8 +41,8 @@
  *   telar adopt, and telar host. Seats run telar show, telar read, and telar answer.
  *
  * measures:
- *   Acknowledgement latency (time-to-read, time-to-ack) and judgment accuracy in
- *   modules/queries/. Per-repo health measures checked by health.no-regression. Account caps
+ *   Acknowledgement latency (time-to-read, time-to-ack) in modules/queries/ and judgment
+ *   accuracy from telar/std. Per-repo health measures checked by health.no-regression. Account caps
  *   and spendCapUsd.
  */
 import {

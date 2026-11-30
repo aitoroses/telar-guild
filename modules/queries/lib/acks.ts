@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
+import { defineQuery, type Query } from "telar/spec";
 import { GuildRoleSchema } from "../../primitives/index.ts";
 import { defineMeasureCatalog, type MeasureCatalogEntry } from "./catalog.ts";
-import { defineQuery, type TrailQuery } from "./query.ts";
 
 const NE = Schema.NonEmptyString;
 
@@ -179,10 +179,9 @@ CROSS JOIN measures ms
 ORDER BY b.atMs, b.message, b.seat, ms.measure
 `;
 
-export const ackMeasures: TrailQuery<AckMeasureRow> = defineQuery({
+export const ackMeasures: Query<AckMeasureRow> = defineQuery({
   name: "ack-measures",
-  version: 1,
-  row: AckMeasureRowSchema,
+  row: Schema.toStandardSchemaV1(AckMeasureRowSchema),
   sql: SQL,
 });
 

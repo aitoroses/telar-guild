@@ -2,20 +2,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { Head } from "../../messages/index.ts";
 import type { CaseHeadField } from "./field-table.ts";
-import { GUILD_JUDGMENT_SPECS } from "./guild-legacy.ts";
-import { JUDGMENT_INPUT_FIELD } from "./judgment.ts";
-import { OUTCOME_HEAD_FIELD } from "./outcome-protocol.ts";
 import { READING_HEAD_FIELD } from "./reading.ts";
+import { OUTCOME_JUDGMENT_HEAD_FIELDS } from "./sizing.ts";
 
 export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
-  ...(OUTCOME_HEAD_FIELD !== undefined ? { outcome: OUTCOME_HEAD_FIELD } : {}),
+  outcome: { field: "head", required: false },
+  ...OUTCOME_JUDGMENT_HEAD_FIELDS,
   ...(READING_HEAD_FIELD !== undefined ? { reading: READING_HEAD_FIELD } : {}),
-  ...Object.fromEntries(
-    GUILD_JUDGMENT_SPECS.filter(([q]) => q.input === Head).map(([q]) => [
-      q.id,
-      { field: JUDGMENT_INPUT_FIELD, required: true },
-    ]),
-  ),
 });
 
 export class MissingCaseHeadError extends Error {

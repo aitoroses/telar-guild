@@ -39,8 +39,5 @@ export const COMPARE_CHECKS: Readonly<Record<string, CheckDecl>> = Object.freeze
 export const compareNumberNeed = (left: ArgValue, op: OrderCompareOp, right: ArgValue): NeedDecl =>
   B.checkNeed(COMPARE_NUMBER_CHECK, { left, op: B.literalArg(op), right });
 
-export const compareBoolNeed = (left: ArgValue, op: EqCompareOp, right: ArgValue): NeedDecl =>
-  B.checkNeed(COMPARE_BOOL_CHECK, { left, op: B.literalArg(op), right });
-
 export const compareStringNeed = (left: ArgValue, op: EqCompareOp, right: ArgValue): NeedDecl =>
   B.checkNeed(COMPARE_STRING_CHECK, { left, op: B.literalArg(op), right });

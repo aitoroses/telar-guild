@@ -16,6 +16,7 @@ export {
   clarityOverride,
 } from "./lib/clarity.ts";
 export * from "./lib/outcome-protocol.ts";
+export type { OutcomeConfigProjection } from "./lib/outcome-contracts.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";

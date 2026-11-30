@@ -58,10 +58,12 @@ import type { GuildRole } from "../../primitives/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { conversationProtocol } from "./conversation.ts";
-import { legacyProtocols } from "./guild-legacy.ts";
+import { legacyProtocols, projectOutcomeConfig } from "./guild-legacy.ts";
 import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
 import { assertMessagePayloadAudience } from "./lower-schema.ts";
+import { outcomeProtocol } from "./outcome-protocol.ts";
 import { chiefOfStaff, decideAsUser, guildClasses, guildRoles } from "./roles.ts";
+import { outcomeJudgments } from "./sizing.ts";
 import type { MessageDecl, SeatLabelsDecl } from "./types.ts";
 
 export { caseHead, GUILD_PROTOCOL_HEAD_FIELDS, MissingCaseHeadError } from "./case-head.ts";
@@ -69,6 +71,7 @@ export { projectOutcomeConfig } from "./guild-legacy.ts";
 
 const messages = [AskBriefMessageKind, BriefReturnedMessageKind];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
+  user: ["user"],
   reviewer: ["cheap"],
   architect: ["strong"],
 };
@@ -87,7 +90,22 @@ export function guildInstallation(
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
 
-  const { judgments, projectIds, ...legacy } = legacyProtocols(config);
+  const projection = projectOutcomeConfig(config);
+  const defaultMaxExchanges = config.data.defaults.maxExchangesPerConversation;
+  const areaMaxExchanges = Object.fromEntries(
+    config.data.areas.map((a) => [
+      a.id,
+      resolveSettings(config, { areaId: a.id }).maxExchangesPerConversation.value,
+    ]),
+  );
+  const projectMaxExchanges = Object.fromEntries(
+    config.projects.map((p) => [
+      p.data.id,
+      resolveSettings(config, { areaId: p.data.area, projectId: p.data.id })
+        .maxExchangesPerConversation.value,
+    ]),
+  );
+
   const extraSeatLabels: Readonly<Record<string, SeatLabelsDecl | undefined>> =
     options?.seatLabels ?? {};
   const roles: readonly AnyRole[] = guildRoles.map((base) => {
@@ -107,15 +125,11 @@ export function guildInstallation(
   };
 
   const conversation = conversationProtocol({
-    defaultMaxExchanges: config.data.defaults.maxExchangesPerConversation,
-    areaMaxExchanges: Object.fromEntries(
-      config.data.areas.map((a) => [
-        a.id,
-        resolveSettings(config, { areaId: a.id }).maxExchangesPerConversation.value,
-      ]),
-    ),
-    projectIds,
+    defaultMaxExchanges,
+    areaMaxExchanges,
+    projectIds: Object.keys(projection.areaByProject),
   });
+  const outcome = outcomeProtocol({ defaultMaxExchanges, projectMaxExchanges, projection });
   const extraResponsible = Object.values(options?.messages ?? {}).flatMap((m) =>
     m.ack.kind === "none"
       ? []
@@ -136,22 +150,29 @@ export function guildInstallation(
       roles,
       classes: guildClasses,
       root: conversation,
-      protocols: [conversation, clarityJudgment.protocol, clarityOverride, missedAck],
+      protocols: [
+        conversation,
+        clarityJudgment.protocol,
+        clarityOverride,
+        outcome,
+        ...outcomeJudgments.protocols,
+        missedAck,
+      ],
       messages,
       roster: projectRoster(config),
       hooks: { send: "guild.send" },
     }),
   );
 
+  const legacy = legacyProtocols();
   const spec = installJudgments(
     {
       ...authored,
       schemas: { ...legacy.schemas, ...authored.schemas },
-      checks: { ...legacy.checks, ...authored.checks },
       protocols: { ...legacy.protocols, ...authored.protocols },
       messages: { ...authored.messages, ...options?.messages },
     },
-    [...judgments, ...(options?.judgments ?? [])],
+    options?.judgments ?? [],
   );
 
   for (const message of Object.values(spec.messages)) {

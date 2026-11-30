@@ -26,7 +26,6 @@
   "include": [
     ".claude/**/*.ts",
     "installation/entry.ts",
-    "installation/virtual-spec.d.ts",
     "modules/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",

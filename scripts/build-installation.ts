@@ -1,26 +1,9 @@
-import * as Result from "effect/Result";
 import { rolldown } from "rolldown";
-import { admitGuildConfig } from "../modules/config/index.ts";
-import { guildInstallation } from "../modules/protocols/index.ts";
+import { renderInstallationDeclarations } from "./render-declarations.ts";
 
 export const REBUILD_INSTALLATION_CMD: string = "bash scripts/build-installation.sh";
 
-const VIRTUAL_SPEC_ID = "virtual:guild-spec";
-
 export async function renderInstallationModule(): Promise<string> {
-  const admitted = admitGuildConfig({
-    format: "telar-guild.config/1",
-    seating: {},
-    accounts: [],
-    areas: [],
-    projects: [],
-  });
-  if (Result.isFailure(admitted)) {
-    throw new Error(`default guild config failed admission: ${JSON.stringify(admitted.failure)}`);
-  }
-  const compiled = guildInstallation(admitted.success);
-  const specSource = `export const guildSpec = JSON.parse(${JSON.stringify(JSON.stringify(compiled))});\n`;
-
   const bundle = await rolldown({
     input: "installation/entry.ts",
     platform: "neutral",
@@ -33,17 +16,6 @@ export async function renderInstallationModule(): Promise<string> {
       }
       defaultHandler(warning);
     },
-    plugins: [
-      {
-        name: "guild-spec",
-        resolveId(id) {
-          return id === VIRTUAL_SPEC_ID ? id : null;
-        },
-        load(id) {
-          return id === VIRTUAL_SPEC_ID ? specSource : null;
-        },
-      },
-    ],
   });
   try {
     const { output } = await bundle.generate({ format: "esm", minify: true });
@@ -65,5 +37,9 @@ if (
   entry !== undefined &&
   (entry === "scripts/build-installation.ts" || entry.endsWith("/scripts/build-installation.ts"))
 ) {
-  process.stdout.write(await renderInstallationModule());
+  process.stdout.write(
+    process.argv[2] === "declarations"
+      ? renderInstallationDeclarations()
+      : await renderInstallationModule(),
+  );
 }

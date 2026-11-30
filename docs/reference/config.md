@@ -39,10 +39,10 @@ See [Configure your team](../how-to/configure-your-team.md) for setup steps, [Im
 
 ## Areas
 
-| Field               | Type                      | Example                               | Refusal                                                 | Drives                                                                       | Recorded as                               | Measured by |
-| ------------------- | ------------------------- | ------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------- | ----------- |
-| `areas[].id`        | string (required)         | `"web"`                               | `InvalidValue` (`[a-z][a-z0-9-]*`) or `DuplicateAreaId` | Area id referenced by projects, accounts, conversations, and exchange bounds | `case-opened` (`data.area`)               | None        |
-| `areas[].overrides` | ScopedSettings (optional) | `{ maxExchangesPerConversation: 20 }` | Same rules as `defaults.*`                              | Area-level overrides for scoped settings                                     | Protocol bounds and authorization classes | None        |
+| Field               | Type                      | Example                               | Refusal                                                 | Drives                                                                                                                     | Recorded as                               | Measured by |
+| ------------------- | ------------------------- | ------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------- |
+| `areas[].id`        | string (required)         | `"web"`                               | `InvalidValue` (`[a-z][a-z0-9-]*`) or `DuplicateAreaId` | Area id referenced by projects, accounts, conversations, and exchange bounds. `telar host` opens one `area` case per entry | `case-opened` (`data.area`)               | None        |
+| `areas[].overrides` | ScopedSettings (optional) | `{ maxExchangesPerConversation: 20 }` | Same rules as `defaults.*`                              | Area-level overrides for scoped settings                                                                                   | Protocol bounds and authorization classes | None        |
 
 ## Projects
 

@@ -10,7 +10,9 @@
  * roles:
  *   user (the person guild works for, alone authorizes reserved classes: money, credentials,
  *   people, irreversible), chief-of-staff (faces the User in conversations, opens outcomes,
- *   writes Briefs, decides non-reserved classes when the User is away), lead (runs a project's
+ *   writes Briefs, decides non-reserved classes when the User is away), area (holds one area's
+ *   context for its whole life and opens its topics), area-architect (answers for quality and
+ *   order across one area), topic (holds one conversation with the User), lead (runs a project's
  *   outcomes from design through merge and close), builder (writes the design and builds the
  *   change), verifier (writes the proof blindly from the order and runs it), reviewer (tries
  *   to break the result and checks tests blindly, cheap judgment rung), architect (reads
@@ -18,7 +20,8 @@
  *   improving guild).
  *
  * work:
- *   Conversations (root protocol) hold User and chief-of-staff exchanges, record decisions,
+ *   Areas (root protocol, one per configured area) open topics, which are conversations.
+ *   Conversations hold User and chief-of-staff exchanges, record decisions,
  *   gate User asks behind a clarity judgment, and open outcomes. Each outcome moves through
  *   design, size check, architect review, go, build plus blind proof, size check, blind
  *   readings (reviewer, plus architect and verifier on shape changes), merge, production seen,
@@ -48,7 +51,6 @@
 import {
   compile,
   installation,
-  role,
   type AnyMessageKind,
   type AnyProtocol,
   type AnyRole,
@@ -70,12 +72,19 @@ import {
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
+import { areaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol } from "./conversation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
-import { chiefOfStaff, decideAsUser, guildClasses, guildRoles } from "./roles.ts";
+import {
+  GUILD_ROLE_BINDINGS,
+  chiefOfStaff,
+  decideAsUser,
+  guildClasses,
+  guildRoles,
+} from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 
 export {
@@ -143,7 +152,7 @@ export function guildInstallation(
       const [first, ...rest] = combined;
       if (first !== undefined) merged[key] = [first, ...rest];
     }
-    return role(withRungs.name, { view: withRungs.view, seatLabels: merged });
+    return { ...withRungs, seatLabels: merged };
   });
   const findRole = (name: string): AnyRole => {
     const found = roles.find((r) => r.name === name);
@@ -181,8 +190,9 @@ export function guildInstallation(
       governedBy: decideAsUser,
       roles,
       classes: guildClasses,
-      root: conversation,
+      root: areaProtocol,
       protocols: [
+        areaProtocol,
         conversation,
         clarityJudgment.protocol,
         clarityOverride,
@@ -196,6 +206,7 @@ export function guildInstallation(
       messages: [...mergedMessages.values()],
       roster: {
         ...projectRoster(config),
+        bindings: GUILD_ROLE_BINDINGS,
         grants: world.grants,
       },
       hooks: { send: "guild.send" },

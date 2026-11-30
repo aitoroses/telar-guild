@@ -84,7 +84,7 @@ accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z
 accounts[].secretRef | accounts | \`"anthropic-primary"\` | \`InvalidValue\` when empty or untrimmed | Secret key read from installation home \`secrets.json\` | None | |
 accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
 accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
-areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds | \`case-opened\` (\`data.area\`) | |
+areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
 areas[].overrides | areas | \`{ maxExchangesPerConversation: 20 }\` | Same rules as \`defaults.*\` | Area-level overrides for scoped settings | Protocol bounds and authorization classes | |
 projects[].id | projects | \`"storefront"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateProjectId\` | Project scope for \`outcome\` cases and scoped seats | \`case-opened\` (\`data.project\`, \`scope\`) | |
 projects[].area | projects | \`"web"\` | \`UnknownArea\` when absent from \`areas\` | Links project to its area and area overrides | \`case-opened\` | |

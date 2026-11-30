@@ -137,11 +137,14 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     ]);
     expect(Object.keys(GUILD_ROLES).toSorted()).toEqual([
       "architect",
+      "area",
+      "area-architect",
       "builder",
       "chief-of-staff",
       "lead",
       "maintainer",
       "reviewer",
+      "topic",
       "user",
       "verifier",
     ]);
@@ -529,7 +532,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("db844d57df902b7c695cb495d90b7b51eca1239d686d18a9b0923812eeabcf36");
+    expect(casesHash).toBe("f3095b676c5effee86cea365cc1703d104575a96a479f9aae64d9c314aafdb99");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

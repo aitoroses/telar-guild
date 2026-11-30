@@ -52,6 +52,7 @@ import {
 } from "../modules/protocols/index.ts";
 import {
   buildAckScenarios,
+  buildAreaScenarios,
   buildConfigAdmissionScenarios,
   buildConfigScenarios,
   buildJudgmentConfigScenarios,
@@ -95,7 +96,7 @@ export interface GuildHostConfigInput {
 /** telar's `open` input for one opening; `telar host` opens each once, keyed by its content. */
 export interface OpeningInput {
   readonly kind: "open";
-  readonly protocol: "conversation" | "outcome";
+  readonly protocol: "area" | "conversation" | "outcome";
   readonly scope?: string;
   readonly data: Readonly<Record<string, unknown>>;
 }
@@ -237,6 +238,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildOutcomeCloseScenarios,
   buildOutcomeSplitScenarios,
   buildAckScenarios,
+  buildAreaScenarios,
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
   buildProbeScenarios,
@@ -338,15 +340,24 @@ function openingInput(opening: GuildOpening): OpeningInput {
 
 const decodeOpenings = Schema.decodeUnknownOption(Schema.Array(GuildOpeningSchema));
 
+const areaInput = ({ id }: AreaConfig): OpeningInput => ({
+  kind: "open",
+  protocol: "area",
+  data: { area: id },
+});
+
 // telar hands an evaluated configuration back to `config` when it has no spec. There the team's
 // openings already sit in `openings` and `initialCases` holds telar's inputs.
 function normalizeHostConfig(options: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
   const openings: unknown = "openings" in options ? options.openings : options.initialCases;
-  const inputs = Option.getOrUndefined(decodeOpenings(openings))?.map(openingInput);
+  const inputs = [
+    ...(options.areas ?? []).map(areaInput),
+    ...(Option.getOrUndefined(decodeOpenings(openings))?.map(openingInput) ?? []),
+  ];
   return {
     name: options.name,
     ...(openings !== undefined ? { openings } : {}),
-    ...(inputs !== undefined ? { initialCases: inputs } : {}),
+    ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(options.seating !== undefined ? { seating: options.seating } : {}),
     ...(options.grants !== undefined ? { grants: options.grants } : {}),
     ...(options.checks !== undefined ? { checks: options.checks } : {}),

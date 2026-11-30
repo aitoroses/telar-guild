@@ -17,4 +17,10 @@ The words hub, notice, callback, tell and wake are retired.
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0073](0073-an-area-is-a-long-lived-case-with-its-own-seat-architect-and-topics.md).
+
+The successor adds three roles, `area`, `area-architect` and `topic`, each with typed debts.

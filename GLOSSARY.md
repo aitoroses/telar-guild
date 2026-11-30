@@ -28,7 +28,7 @@ _Avoid_: protected actions, admin actions.
 
 **Chief of staff**:
 The role whose seat is the one conversational seat facing the User. It answers the debts of the User's conversations and, when the User is away, decides in the User's name outside the reserved classes (Aitor, 2026-11-27, decision 6; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md)).
-_Avoid_: hub, conductor, topic.
+_Avoid_: hub, conductor.
 
 **Lead**:
 The role that runs a project's outcomes, gives "go" unless the action's class needs the User, and gives the one answer after the readings (Aitor, 2026-11-27, decisions 6, 8 and 19).
@@ -49,6 +49,14 @@ _Avoid_: approver.
 **Architect**:
 The role that answers for a codebase's health: it reads each outcome's design and shape, answers health rounds with a reading, and proposes gardening (Aitor, 2026-11-27, decisions 6, 10 and 12).
 _Avoid_: tech lead.
+
+**Area seat**:
+The seat of the `area` role. It holds one area's context for as long as the area lives and opens its topics (the User, 2026-11-30, W66; [ADR 0073](docs/adr/0073-an-area-is-a-long-lived-case-with-its-own-seat-architect-and-topics.md)).
+_Avoid_: hub, operator.
+
+**Area architect**:
+The role that answers for quality and order across one area (the User, 2026-11-30, W66; [ADR 0073](docs/adr/0073-an-area-is-a-long-lived-case-with-its-own-seat-architect-and-topics.md)).
+_Avoid_: chief architect.
 
 **Maintainer**:
 The role that improves guild itself through measured and tried changes, adopted under its own class (Aitor, 2026-11-27, decisions 6, 37 and 38; [ADR 0023](docs/adr/0023-the-maintainer-adopts-one-tried-change-at-a-time-and-reports-after.md)).
@@ -81,8 +89,12 @@ A first-class part of a project, with its own ideal, recipes, CI and production 
 _Avoid_: codebase (for the configured element), service.
 
 **Area**:
-A field and a configuration folder that groups projects, shown as a section in a client. It adds no roles (Aitor, 2026-11-27, decision 8).
+A long-lived case on the `area` protocol, one per configured area, that groups projects and opens topics. It has its own seat and its own architect (the User, 2026-11-30, W66; [ADR 0073](docs/adr/0073-an-area-is-a-long-lived-case-with-its-own-seat-architect-and-topics.md)).
 _Avoid_: hub, domain.
+
+**Topic**:
+A conversation that an area opens, held by its own topic seat. It isolates one need (the User, 2026-11-30, W66; [ADR 0073](docs/adr/0073-an-area-is-a-long-lived-case-with-its-own-seat-architect-and-topics.md)).
+_Avoid_: thread, lane.
 
 **Project kind**:
 A composable preset for projects. A project is its kinds plus overrides (Aitor, 2026-11-27, decision 41; [ADR 0006](docs/adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)).

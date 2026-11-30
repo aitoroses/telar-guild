@@ -196,13 +196,9 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       const res = admitGuildConfig(withMeasure(measure));
       expect(Result.isFailure(res), code).toBe(true);
       if (Result.isFailure(res)) {
-        expect(res.failure).toContainEqual(
-          expect.objectContaining({
-            code,
-            path,
-            fix: expect.stringContaining('"lower" or "higher"'),
-          }),
-        );
+        const problem = res.failure.find((e) => e.path.join(".") === path.join("."));
+        expect(problem?.code).toBe(code);
+        expect(problem?.fix).toContain('"lower" or "higher"');
       }
     }
     const ok = admitGuildConfig(

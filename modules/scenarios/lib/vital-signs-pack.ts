@@ -88,6 +88,7 @@ const closeWith = (head: string, healthReadings: Readonly<Record<string, number>
     prefix: head,
     project: "alpha",
     head,
+    from: "designing",
     to: "closed",
     healthReadings,
   }) as const;
@@ -118,7 +119,15 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
       {
         name: "measures-regressed",
         sql: REGRESSED_SQL,
-        rows: [],
+        rows: [
+          {
+            measure: "measures-regressed",
+            value: 1,
+            case: "c-000007",
+            project: "alpha",
+            repo: "alpha-svc",
+          },
+        ],
       },
     ],
   };

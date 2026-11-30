@@ -14,6 +14,7 @@ lint:
     bash scripts/build-config-doc.sh --check
     bash scripts/build-runners-doc.sh --check
     pnpm exec oxlint --type-aware --deny-warnings
+    bash "$(node --input-type=module -e 'import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);')/scripts/ci-lint.sh" .github/workflows
 
 typecheck:
     bash scripts/sync-telar-sdk.sh
@@ -39,4 +40,3 @@ hygiene:
     taplo check
     actionlint
     zizmor .github/workflows
-    scripts/ci-lint.sh

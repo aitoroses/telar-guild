@@ -23,7 +23,7 @@ jobs:
           - recipe: fmt-check
             tools: just node pnpm
           - recipe: lint
-            tools: just node pnpm
+            tools: just node pnpm yq
           - recipe: typecheck
             tools: just node pnpm
           - recipe: hygiene

@@ -32,6 +32,7 @@ mkdir -p "$tmp_dir/home" "$tmp_dir/install"
 cp installation/installation.mjs "$tmp_dir/install/installation.mjs"
 cp installation/installation.d.mts "$tmp_dir/install/installation.d.mts"
 cp installation/telar.config.ts "$tmp_dir/install/telar.config.ts"
+(cd "$tmp_dir/install" && env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" update > /dev/null)
 (cd "$tmp_dir/install" && env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" check > /dev/null)
 cp "$tmp_dir/install/telar.lock" installation/telar.lock
 chmod 644 installation/telar.lock

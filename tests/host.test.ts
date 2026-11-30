@@ -237,7 +237,6 @@ describe("guild installation for telar host", () => {
     const home = path.join(root, "home");
     mkdirSync(home, { recursive: true });
     cpSync(INSTALL_DIR, installCopy, { recursive: true });
-    rmSync(path.join(installCopy, "telar.lock"));
 
     const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);

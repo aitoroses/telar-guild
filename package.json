@@ -4,8 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "effect": "^4.1.6",
-    "telar": "file:vendor/telar-spec-13281ff.tgz"
+    "effect": "^4.1.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

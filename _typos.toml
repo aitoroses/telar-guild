@@ -3,7 +3,3 @@ extend-ignore-identifiers-re = ["^thr_[a-z0-9]+$"]
 
 [files]
 extend-exclude = ["installation/installation.mjs"]
-
-[type.tgz]
-extend-glob = ["*.tgz"]
-check-file = false

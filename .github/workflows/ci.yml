@@ -39,8 +39,23 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - if: matrix.recipe != 'hygiene'
         run: pnpm install --frozen-lockfile
+      - if: matrix.recipe == 'lint' || matrix.recipe == 'typecheck'
+        id: telar-pin
+        shell: bash
+        run: |
+          commit="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("telar-pin.json", "utf8")); console.log(p.commit);')"
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+      - if: matrix.recipe == 'lint' || matrix.recipe == 'typecheck'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aitoroses/telar
+          ref: ${{ steps.telar-pin.outputs.commit }}
+          ssh-key: ${{ secrets.TELAR_DEPLOY_KEY }}
+          path: .telar/src
+          persist-credentials: false
       - env:
           THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
+          TELAR_CHECKOUT: ${{ (matrix.recipe == 'lint' || matrix.recipe == 'typecheck') && '.telar/src' || '' }}
         run: just ${{ matrix.recipe }}
 
   telar:
@@ -131,6 +146,8 @@ jobs:
         run: git ls-files -z | xargs -0 touch -h -d "@$(git log -1 --format=%ct)"
       - if: steps.affected.outputs.code == 'true'
         name: Build pinned telar binary
-        run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; resolvePinnedTelarBin();'
+        run: |
+          bash scripts/sync-telar-sdk.sh
+          node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; resolvePinnedTelarBin();'
       - if: steps.affected.outputs.code == 'true'
         run: ${{ matrix.run }}

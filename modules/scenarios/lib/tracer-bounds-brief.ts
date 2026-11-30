@@ -37,7 +37,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
     .open("$b1", convData("Beta high limit", "Passes 3 exchanges", "beta"))
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
-    .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "scope", value: "alpha" })
     .answer(
       {
         case: "$a1",
@@ -50,7 +50,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
           subtraction: "Remove alpha stub",
         },
       },
-      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", scope: "alpha" } } },
+      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", index: -1 } } },
     )
     .answer(
       {

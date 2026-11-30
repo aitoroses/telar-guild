@@ -51,8 +51,8 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     })
     .bindSeat("$user", { binding: "all", role: "user" })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead_alpha", { binding: "scope", role: "lead", scope: "alpha" })
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "scope", value: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
     .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
     .bindSeat("$b_other", { binding: "case", role: "builder", case: "$o_other" })
     .answer(
@@ -220,7 +220,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         subtraction: "Remove v1 endpoint handler",
       },
     })
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
   const story4 = driveOutcomeToClosing(story4Pre, "alpha", "head-s4", "designing")

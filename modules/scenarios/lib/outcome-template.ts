@@ -226,7 +226,7 @@ export function driveToBuilding(
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: o.project })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: o.project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
   const designIn = { case: "$o1", seat: "$builder", payload: { ...design } } as const;

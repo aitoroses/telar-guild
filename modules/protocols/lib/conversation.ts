@@ -91,9 +91,9 @@ export function conversationProtocol(opts: {
         then: [
           openChild(outcomeRef, {
             for: lead,
-            seatScopeFrom: "project",
             data: {
               project: fromAnswer("project"),
+              scope: fromAnswer("project"),
               title: fromAnswer("title"),
               doneWhen: fromAnswer("doneWhen"),
               subtraction: fromAnswer("subtraction"),

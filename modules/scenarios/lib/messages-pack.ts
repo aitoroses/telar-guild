@@ -412,7 +412,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       },
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
     .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$o1" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .message(

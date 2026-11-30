@@ -41,6 +41,11 @@ const fakeBbShowJson = (
   });
 };
 
+function processResult(exitCode: number, stdout: string, stderr = ""): WorldProcessResult {
+  const at = "2026-11-30T10:00:00.000Z";
+  return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
+}
+
 describe("guild/runner/bb/1", () => {
   it("builds bb CLI args, admits options, and derives grants", () => {
     const args = bbSpawnArgs({
@@ -79,7 +84,7 @@ describe("guild/runner/bb/1", () => {
     });
     expect(
       resolveParentThread(
-        { installation: "acme", seat: "s-1", role: "lead" },
+        { installation: "acme", seat: "s-1", role: "lead", binding: { kind: "all" } },
         { parentThread: "thr_r" },
       ),
     ).toBe("thr_r");
@@ -125,20 +130,21 @@ describe("guild/runner/bb/1", () => {
 
   it("drives wake, poll, end, holder (provider not account), and throws on failed show", () => {
     const calls: WorldProcessRequest[] = [];
-    let showReply: WorldProcessResult = {
-      exitCode: 0,
-      stdout: fakeBbShowJson({ id: "thr_42", status: "active" }),
-      stderr: "",
-    };
+    let showReply = processResult(0, fakeBbShowJson({ id: "thr_42", status: "active" }));
     const powers: WorldPowers = {
       process(req): WorldProcessResult {
         calls.push(req);
         const sub = req.args?.[1];
-        if (sub === "spawn") return { exitCode: 0, stdout: '{"id":"thr_42"}', stderr: "" };
-        return sub === "show" ? showReply : { exitCode: 0, stdout: "{}", stderr: "" };
+        if (sub === "spawn") return processResult(0, '{"id":"thr_42"}');
+        return sub === "show" ? showReply : processResult(0, "{}");
       },
     };
-    const seat = { installation: "acme", seat: "s-000001", role: "lead" };
+    const seat = {
+      installation: "acme",
+      seat: "s-000001",
+      role: "lead",
+      binding: { kind: "all" } as const,
+    };
     const woke = bbRunner.wake({ seat, prompt: "first", options: { model: "sonnet" } }, powers);
     expect(woke).toEqual({
       ref: "thr_42",
@@ -155,11 +161,7 @@ describe("guild/runner/bb/1", () => {
     });
     expect(polled.holder?.account).toBeUndefined();
 
-    showReply = {
-      exitCode: 0,
-      stdout: fakeBbShowJson({ id: "thr_42", status: "idle" }),
-      stderr: "",
-    };
+    showReply = processResult(0, fakeBbShowJson({ id: "thr_42", status: "idle" }));
     expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
       state: "idle",
@@ -170,14 +172,13 @@ describe("guild/runner/bb/1", () => {
       state: "working",
     });
 
-    showReply = { exitCode: 1, stdout: "", stderr: "bb daemon unavailable" };
+    showReply = processResult(1, "", "bb daemon unavailable");
     expect(() => bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toThrow(RunnerError);
 
-    showReply = {
-      exitCode: 0,
-      stdout: fakeBbShowJson({ id: "thr_42", status: "idle", archivedAt: 1796042075000 }),
-      stderr: "",
-    };
+    showReply = processResult(
+      0,
+      fakeBbShowJson({ id: "thr_42", status: "idle", archivedAt: 1796042075000 }),
+    );
     expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
       state: "ended",

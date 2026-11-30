@@ -1,15 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { existsSync, readFileSync } from "node:fs";
-
-function dirty(): string {
-  if (!existsSync("/proc/meminfo")) return "";
-  const info = readFileSync("/proc/meminfo", "utf8");
-  const kb = (key: string) => /^(\w+):\s+(\d+)/m.exec(info.split("\n").find((l) => l.startsWith(`${key}:`)) ?? "")?.[2] ?? "?";
-  return ` dirty=${kb("Dirty")}kB wb=${kb("Writeback")}kB`;
-}
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -29,6 +21,9 @@ import { testConfig } from "../../config/index.ts";
 import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
 
 const EXPECTED_TOKEN = "guild-secret-token";
+// The trail's fsyncs on a CI disk wait behind the job's unflushed writes (cache restore, the
+// telar link) and took 1.4-1.6 s there. tmpfs has no writeback, so they return at once.
+const SCRATCH = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
 
 interface CliResult {
   readonly status: number | null;
@@ -44,13 +39,7 @@ function runTelarAsync(
   input?: string,
 ): Promise<CliResult> {
   return new Promise((resolve, reject) => {
-    const t0 = performance.now();
     const child = spawn(binPath, [...args], { cwd, env });
-    child.on("close", () =>
-      process.stderr.write(
-        `W32T ${args.slice(0, 2).join(" ")} ${(performance.now() - t0).toFixed(0)}ms${dirty()}\n`,
-      ),
-    );
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => {
@@ -69,15 +58,6 @@ function runTelarAsync(
 }
 
 function runGit(cwd: string, args: readonly string[]): string {
-  const t0 = performance.now();
-  try {
-    return runGitInner(cwd, args);
-  } finally {
-    process.stderr.write(`W32T git ${args[0] ?? ""} ${(performance.now() - t0).toFixed(0)}ms${dirty()}\n`);
-  }
-}
-
-function runGitInner(cwd: string, args: readonly string[]): string {
   return execFileSync("git", [...args], {
     cwd,
     encoding: "utf8",
@@ -128,15 +108,6 @@ function parseCompletedFact(raw: unknown): ActionCompletedFact {
 }
 
 function readCompletedActions(trailPath: string): ActionCompletedFact[] {
-  const t0 = performance.now();
-  try {
-    return readCompletedActionsInner(trailPath);
-  } finally {
-    process.stderr.write(`W32T sqlite ${(performance.now() - t0).toFixed(0)}ms${dirty()}\n`);
-  }
-}
-
-function readCompletedActionsInner(trailPath: string): ActionCompletedFact[] {
   const db = new DatabaseSync(trailPath, { readOnly: true });
   try {
     const rows = db
@@ -459,11 +430,8 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
       mergeCalls: 0,
       authorizedRequests: 0,
     };
-    const m0 = performance.now();
     const server = await startMockGithub(ghState);
-    process.stderr.write(`W32T server ${(performance.now() - m0).toFixed(0)}ms\n`);
-    process.stderr.write(`W32T start\n`);
-    const dir = mkdtempSync(path.join(tmpdir(), "guild-f125-grants-"));
+    const dir = mkdtempSync(path.join(SCRATCH, "guild-f125-grants-"));
     try {
       const bareDir = path.join(dir, "remote.git");
       const workDir = path.join(dir, "work");

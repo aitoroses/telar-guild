@@ -7,7 +7,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import { canonicalJcs, type GuildRole } from "../../primitives/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -27,7 +27,7 @@ import {
 
 function splitParts(spec: TelarSpecV1) {
   const { roster, ...casesPart } = spec;
-  return { cases: canonicalJcs(casesPart), roster: canonicalJcs(roster) };
+  return { cases: casesPart, roster };
 }
 
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
@@ -73,12 +73,12 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         }),
       ),
     );
-    expect(modelEdited.cases).toBe(baseParts.cases);
-    expect(modelEdited.roster).not.toBe(baseParts.roster);
+    expect(modelEdited.cases).toEqual(baseParts.cases);
+    expect(modelEdited.roster).not.toEqual(baseParts.roster);
 
     const boundEdited = splitParts(guildInstallation(testConfig(twoAreaInput(4))));
-    expect(boundEdited.cases).not.toBe(baseParts.cases);
-    expect(boundEdited.roster).toBe(baseParts.roster);
+    expect(boundEdited.cases).not.toEqual(baseParts.cases);
+    expect(boundEdited.roster).toEqual(baseParts.roster);
   });
 
   it("derives openData, data, and engineManagedFields from one table with zero drift", () => {
@@ -437,9 +437,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       }),
     );
     const c = splitParts(cSpec);
-    expect(a.cases).not.toBe(b.cases);
-    expect(a.cases).not.toBe(c.cases);
-    expect(a.roster).toBe(b.roster);
+    expect(a.cases).not.toEqual(b.cases);
+    expect(a.cases).not.toEqual(c.cases);
+    expect(a.roster).toEqual(b.roster);
 
     const outcome = cSpec.protocols["outcome"];
     expect(outcome?.bounds?.["design-reopens"]).toEqual(outcome?.bounds?.["reopens"]);

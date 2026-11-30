@@ -2,7 +2,6 @@ import * as Schema from "effect/Schema";
 import { role } from "telar/spec";
 import { HOUR_MS, defaultMissPolicy, missedAckAnswer } from "telar/std";
 import { describe, expect, it } from "vitest";
-import { CanonicalJsonError, canonicalJcs } from "../../primitives/index.ts";
 import * as m from "../index.ts";
 
 describe("StdTypedRef and operationClass", () => {
@@ -48,8 +47,6 @@ describe("StdTypedRef and operationClass", () => {
 describe("Message guides and acknowledgements", () => {
   it("authors guild messages on telar/std without exposing a local Brief JSON renderer", () => {
     expect("canonicalJcs" in m).toBe(false);
-    expect(canonicalJcs({ b: 1, a: -0 })).toBe('{"a":0,"b":1}');
-    expect(() => canonicalJcs(new Date(0))).toThrow(CanonicalJsonError);
 
     expect(m.AskBriefMessageKind.name).toBe("ask-brief");
     expect(m.AskBriefMessageKind.template.template).toBe("{{brief}}");

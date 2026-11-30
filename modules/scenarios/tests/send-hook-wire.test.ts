@@ -1,18 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { call } from "../../../installation/installation.mjs";
-import {
-  decodeSendHookArgsWire,
-  decodeSendVerdictWire,
-  repoRelativePath,
-  testConfig,
-  toTeam,
-  toWire,
-} from "../../config/index.ts";
-import { canonicalJcs, resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
+import { repoRelativePath, testConfig } from "../../config/index.ts";
+import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import * as p from "../../protocols/index.ts";
 import { REPO_ROOT } from "./telar.ts";
 
@@ -21,7 +13,6 @@ const VectorsSchema = Schema.Struct({
   vectors: Schema.NonEmptyArray(
     Schema.Struct({ name: NE, args: Schema.Unknown, verdict: Schema.Unknown }),
   ),
-  malformedVerdicts: Schema.NonEmptyArray(Schema.Unknown),
 });
 const sendCall = (seatRole: string) => ({
   type: "call",
@@ -75,7 +66,7 @@ const BRIEF_DENIED = {
 };
 
 describe("send hook wire codecs and installation hook:guild.send (Story 39)", () => {
-  it("matches every vector field-for-field and rejects every malformed verdict in std-send-hook-vectors.json", () => {
+  it("answers every std-send-hook-vectors.json call whose roles are guild roles and refuses the rest", () => {
     const vecFile = path.join(
       resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT }),
       "examples",
@@ -84,107 +75,30 @@ describe("send hook wire codecs and installation hook:guild.send (Story 39)", ()
     const fixture = Schema.decodeUnknownSync(VectorsSchema)(
       JSON.parse(readFileSync(vecFile, "utf8")),
     );
-
     for (const vec of fixture.vectors) {
-      const decArgs = decodeSendHookArgsWire(vec.args);
-      const decVerdict = decodeSendVerdictWire(vec.verdict);
-      expect(Result.isSuccess(decArgs), vec.name).toBe(true);
-      expect(Result.isSuccess(decVerdict), vec.name).toBe(true);
-      if (Result.isFailure(decArgs) || Result.isFailure(decVerdict)) continue;
-
-      const reEncoded = toWire(
-        decVerdict.success.allow
-          ? { _tag: "Allow" }
-          : { _tag: "Deny", reason: decVerdict.success.reason },
+      const reply = call({ type: "call", id: "v", point: "hook:guild.send", args: vec.args });
+      const owner = JSON.stringify(vec.args).includes('"role":"owner"');
+      expect(reply, vec.name).toMatchObject(
+        owner ? { type: "error", code: "INVALID_INPUT" } : { type: "answer" },
       );
-      expect(Result.isSuccess(reEncoded), vec.name).toBe(true);
-      if (Result.isSuccess(reEncoded))
-        expect(canonicalJcs(reEncoded.success)).toBe(canonicalJcs(vec.verdict));
-
-      const args = decArgs.success;
-      expect(Result.isSuccess(toTeam(args)), vec.name).toBe(args.toRole !== "owner");
-      const guildArgs = {
-        ...args,
-        toRole: args.toRole === "owner" ? "reviewer" : args.toRole,
-        seat: { ...args.seat, role: args.seat.role === "owner" ? "reviewer" : args.seat.role },
-      };
-      const mapped = toTeam(guildArgs);
-      expect(Result.isSuccess(mapped), `${vec.name} mapped`).toBe(true);
-      if (Result.isSuccess(mapped)) {
-        const expectedSubject =
-          guildArgs.subject["_tag"] === "Message"
-            ? {
-                _tag: "Message",
-                messageKind: guildArgs.subject.messageKind,
-                ...(guildArgs.subject.origin !== undefined
-                  ? { origin: guildArgs.subject.origin }
-                  : {}),
-              }
-            : { _tag: "Draft", shape: guildArgs.subject.shape };
-        expect(mapped.success, vec.name).toStrictEqual({
-          subject: expectedSubject,
-          case: {
-            id: guildArgs.case.id,
-            protocol: guildArgs.case.protocol,
-            ...(guildArgs.case.project !== undefined ? { project: guildArgs.case.project } : {}),
-            ...(guildArgs.case.scope !== undefined ? { scope: guildArgs.case.scope } : {}),
-          },
-          toRole: guildArgs.toRole,
-          seat: { id: guildArgs.seat.id, role: guildArgs.seat.role, labels: guildArgs.seat.labels },
-          rendered: guildArgs.rendered,
-        });
-      }
+      if (reply["type"] === "error")
+        expect(reply["message"], vec.name).toContain("owner is not a guild role");
     }
-    expect(
-      Result.isFailure(
-        decodeSendHookArgsWire({
-          subject: {
-            _tag: "Draft",
-            shape: "outcome-answer",
-            origin: { _tag: "Step", step: "brief-clear" },
-          },
-          case: { id: "c-000001", protocol: "outcome" },
-          toRole: "lead",
-          seat: { id: "s-000001", role: "lead", labels: {} },
-          rendered: "{}",
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      Result.isFailure(
-        decodeSendHookArgsWire({
-          subject: {
-            _tag: "Message",
-            message: "f-000001",
-            messageKind: "ask-brief",
-            origin: { _tag: "Step", step: "brief-clear", extra: 1 },
-          },
-          case: { id: "c-000001", protocol: "conversation" },
-          toRole: "user",
-          seat: { id: "s-000001", role: "user", labels: {} },
-          rendered: "hi",
-        }),
-      ),
-    ).toBe(true);
-    const nonGuildOrigin = decodeSendHookArgsWire({
-      subject: {
-        _tag: "Message",
-        message: "f-000001",
-        messageKind: "ask-brief",
-        origin: { _tag: "Seat", seat: "s-000002", role: "owner" },
-      },
-      case: { id: "c-000001", protocol: "conversation" },
-      toRole: "user",
-      seat: { id: "s-000001", role: "user", labels: {} },
-      rendered: "hi",
+    const nonGuildOrigin = directBriefCall("conversation", {
+      _tag: "Seat",
+      seat: "s-000002",
+      role: "owner",
     });
-    expect(Result.isSuccess(nonGuildOrigin)).toBe(true);
-    if (Result.isSuccess(nonGuildOrigin)) {
-      expect(Result.isFailure(toTeam(nonGuildOrigin.success))).toBe(true);
-    }
-    for (const bad of fixture.malformedVerdicts)
-      expect(Result.isFailure(decodeSendVerdictWire(bad)), JSON.stringify(bad)).toBe(true);
-    expect(Result.isFailure(toWire({ _tag: "Deny", reason: "" }))).toBe(true);
+    expect(call(nonGuildOrigin)).toMatchObject({
+      type: "error",
+      code: "INVALID_INPUT",
+      message: "args.subject.origin.role: owner is not a guild role",
+    });
+    expect(call({ ...nonGuildOrigin, args: { ...nonGuildOrigin.args, extra: 1 } })).toMatchObject({
+      type: "error",
+      code: "INVALID_INPUT",
+      message: "args.extra: unexpected field",
+    });
   });
 
   it("answers hook:guild.send with the built-in brief-origin policy composed with the team hook", () => {

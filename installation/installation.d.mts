@@ -1,27 +1,4 @@
-export interface RoleSeatingOptions {
-  readonly binding?: "all" | "scope" | "case";
-  readonly manual?: boolean;
-  readonly threadId?: string;
-  readonly runner?: "bb" | "claude" | "claude-code";
-  readonly provider?: string;
-  readonly model?: string;
-  readonly effort?: string;
-  readonly options?: readonly string[];
-}
-
-export interface HostSeatingOptions {
-  readonly runner?: "bb" | "claude" | "claude-code";
-  readonly bbBin?: string;
-  readonly claudeBin?: string;
-  readonly project?: string;
-  readonly parentThread?: string;
-  readonly environment?: string;
-  readonly provider?: string;
-  readonly model?: string;
-  readonly effort?: string;
-  readonly options?: readonly string[];
-  readonly roles?: Readonly<Record<string, RoleSeatingOptions>>;
-}
+import type { Seating } from "telar/spec";
 
 export interface GuildHostGrantOptions {
   readonly builderPushBranches?: readonly string[];
@@ -33,7 +10,7 @@ export interface GuildHostConfigInput {
   readonly name: string;
   readonly spec?: Readonly<Record<string, unknown>>;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
-  readonly seating?: HostSeatingOptions;
+  readonly seating?: Seating;
   readonly grants?: GuildHostGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
@@ -43,9 +20,7 @@ export interface GuildHostConfig {
   readonly name: string;
   readonly spec: Readonly<Record<string, unknown>>;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
-  readonly seating: HostSeatingOptions & {
-    readonly roles: Readonly<Record<string, RoleSeatingOptions>>;
-  };
+  readonly seating?: Seating;
   readonly grants?: GuildHostGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;

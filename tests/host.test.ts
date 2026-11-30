@@ -230,8 +230,8 @@ describe("guild installation for telar host", () => {
 
     const cfg = guild.config({ name: "guild" });
     expect(cfg.name).toBe("guild");
-    expect(cfg.seating.roles["user"]).toEqual({ manual: true });
-    expect(cfg.seating.roles["chief-of-staff"]).toEqual({ binding: "all" });
+    expect(cfg.seating?.roles?.["user"]).toEqual({ manual: true });
+    expect(cfg.seating?.roles?.["chief-of-staff"]).toEqual({ binding: "all" });
 
     expect(
       call({ type: "call", id: "ia1", point: "install:admit", args: { config: cfg } }),
@@ -242,17 +242,13 @@ describe("guild installation for telar host", () => {
       id: "ia2",
       point: "install:admit",
       args: {
-        config: { name: "", seating: { runner: "bogus", roles: { lead: { binding: "nope" } } } },
+        config: { name: "" },
       },
     });
     expect(badAdmit).toMatchObject({
       type: "answer",
       id: "ia2",
-      value: [
-        expect.objectContaining({ path: "name" }),
-        expect.objectContaining({ path: "seating.runner" }),
-        expect.objectContaining({ path: "seating.roles.lead.binding" }),
-      ],
+      value: [expect.objectContaining({ path: "name" })],
     });
 
     const mainGrantCfg = guild.config({

@@ -31,6 +31,21 @@ export const AskBriefMessageKind: MessageKind<
   ack: ack.read({ within: 4 * HOUR_MS, onMiss: followUp }),
 });
 
+export const ConversationAnsweredMessageKind: MessageKind<
+  "conversation-answered",
+  StructContract<string, { readonly title: TypeDef<string>; readonly said: TypeDef<string> }>
+> = message("conversation-answered", {
+  payload: contract("conversation-answered-payload", {
+    title: engineeringText(200, "Title of the conversation that was answered"),
+    said: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "What the conversation's answer recorded: a note, an order's title or a close reason",
+    ),
+  }),
+  template: (payload) => guide`${payload.title}: ${payload.said}`,
+  ack: ack.none(),
+});
+
 export const BriefReturnedMessageKind: MessageKind<
   "brief-returned",
   StructContract<string, { readonly missing: TypeDef<string> }>

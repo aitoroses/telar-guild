@@ -19,6 +19,7 @@ import {
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import {
   askBrief,
+  conversationAnswered,
   conversationData as data,
   decisionRoutes,
   reopenRequest,
@@ -31,6 +32,10 @@ export const CONVERSATION_PROTOCOL_NAME = "conversation";
 export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
 const outcomeRef = protocolRef("outcome");
+// Reaches only lead seats on the conversation's scope. An escalation conversation takes the
+// escalating outcome's project as its scope, so its lead sees each answer as unread work.
+const answered = (said: string) =>
+  emit(conversationAnswered, { to: lead, payload: { title: data.title, said: fromAnswer(said) } });
 
 export function conversationProtocol(opts: {
   readonly defaultMaxExchanges: number;
@@ -60,7 +65,7 @@ export function conversationProtocol(opts: {
         from: "talking",
         to: "talking",
         needs: [answer(chiefOfStaff, talking, ["Note", "Reply"])],
-        then: [append(data.notes, fromAnswer("understood"))],
+        then: [append(data.notes, fromAnswer("understood")), answered("understood")],
         bound: exchanges,
       }),
       ...decisionRoutes.map(({ decide, suffix, cls }) =>
@@ -95,6 +100,7 @@ export function conversationProtocol(opts: {
               governingDecisions: data.decisions,
             },
           }),
+          answered("title"),
         ],
         bound: exchanges,
       }),
@@ -169,6 +175,7 @@ export function conversationProtocol(opts: {
         from: "talking",
         to: "closing",
         needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
+        then: [answered("reason")],
       }),
       step("reopen-close", {
         from: "closing",

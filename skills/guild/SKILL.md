@@ -100,7 +100,7 @@ Bring each user debt to the User as a Brief, and record the User's answer. Answe
 
 ## Escalating
 
-The lead's `LeadEscalation` answer opens a conversation for the chief of staff. No other way to reach another seat exists.
+The lead's `LeadEscalation` answer opens a conversation for the chief of staff. No other way to reach another seat exists. Each chief-of-staff answer on it (`Note`, `Reply`, `Order`, `CloseRequest`) reaches you as a `conversation-answered` message: read it, read the conversation's notes, then pay your debt.
 
 ## Never allowed
 

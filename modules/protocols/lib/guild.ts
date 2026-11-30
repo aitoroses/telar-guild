@@ -62,7 +62,12 @@ import {
   resolveSettings,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
-import { AskBriefMessageKind, BriefReturnedMessageKind, MISSED_ACK } from "../../messages/index.ts";
+import {
+  AskBriefMessageKind,
+  BriefReturnedMessageKind,
+  ConversationAnsweredMessageKind,
+  MISSED_ACK,
+} from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol } from "./conversation.ts";
@@ -81,7 +86,11 @@ export {
 } from "./case-head.ts";
 export { projectOutcomeConfig } from "./outcome-contracts.ts";
 
-const defaultMessages: readonly AnyMessageKind[] = [AskBriefMessageKind, BriefReturnedMessageKind];
+const defaultMessages: readonly AnyMessageKind[] = [
+  AskBriefMessageKind,
+  BriefReturnedMessageKind,
+  ConversationAnsweredMessageKind,
+];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
   user: ["user"],
   reviewer: ["cheap"],

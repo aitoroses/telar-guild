@@ -90,7 +90,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     if (data?.kind === "struct" && openData?.kind === "struct") {
       const callerFields = Object.keys(openData.fields);
       const engineFields = Object.keys(conversation?.engineManagedFields ?? {});
-      expect(engineFields).toHaveLength(6);
+      expect(engineFields).toHaveLength(7);
       expect(callerFields.filter((field) => engineFields.includes(field))).toEqual([]);
       expect([...callerFields, ...engineFields].toSorted()).toEqual(
         Object.keys(data.fields).toSorted(),

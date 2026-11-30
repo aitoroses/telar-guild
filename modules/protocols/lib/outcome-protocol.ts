@@ -60,13 +60,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const escalateFrom = <const S extends string>(from: S) =>
     step(`escalate-${from}`, {
       from, to: from, needs: [leadAnswers("LeadEscalation")], bound: escalations,
-      then: [openChild(conversation, { for: chiefOfStaff, data: {
+      then: [openChild(conversation, { for: chiefOfStaff, seatScopeFrom: project, data: {
         kind: "subject", title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-        area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), notes: [],
+        area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), project, notes: [],
       } })],
     });
-  const escalateReopens = openChild(conversation, { for: chiefOfStaff, data: {
-    kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), notes: [],
+  const escalateReopens = openChild(conversation, { for: chiefOfStaff, seatScopeFrom: project, data: {
+    kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), project, notes: [],
   } });
   const splitPart = (name: string, from: "splitting" | "parts-open") =>
     step(name, {

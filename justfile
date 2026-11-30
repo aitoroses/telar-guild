@@ -30,6 +30,7 @@ hygiene:
     bash scripts/check-thin.sh
     bash scripts/check-just-recipes.sh
     bash scripts/check-adr-status.sh
+    bash scripts/check-readme-links.sh
     typos
     taplo check
     actionlint

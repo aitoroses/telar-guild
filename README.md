@@ -29,17 +29,19 @@ To verify changes in this repository, run `just check`.
 
 ### Reading order
 
-Read these files in order to see what guild does before looking at lowering or test plumbing:
+Read these files in order to see what guild does before looking at test plumbing. telar compiles guild into its wire spec, so guild holds no compiler.
 
 1. [GLOSSARY.md](GLOSSARY.md): guild's domain words (User, chief of staff, outcome, Brief, reading, judgment). telar's core words live in [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md).
-2. [modules/protocols/lib/guild.ts](modules/protocols/lib/guild.ts): the installation entry point. Start with the fiche comment at the top, then read `guildInstallation` to see how roles, classes, messages, protocols, checks, and judgments fit together.
+2. [modules/protocols/lib/guild.ts](modules/protocols/lib/guild.ts): the spec. Start with the fiche comment at the top, then read `guildInstallation` to see how roles, classes, messages, protocols, checks, and judgments fit together.
 3. [modules/protocols/lib/roles.ts](modules/protocols/lib/roles.ts) and [modules/protocols/lib/classes.ts](modules/protocols/lib/classes.ts): the eight roles with their view policies (`all`, `lineage`, `blind`) and the nine authorization classes, including the four reserved classes only the User may authorize.
-4. The protocol files in `modules/protocols/lib/`: [conversation.ts](modules/protocols/lib/conversation.ts), [outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts), [reading.ts](modules/protocols/lib/reading.ts) (`proof` and `reading`), [judgment.ts](modules/protocols/lib/judgment.ts) (with [sizing.ts](modules/protocols/lib/sizing.ts) and [override.ts](modules/protocols/lib/override.ts)), and [missed-ack.ts](modules/protocols/lib/missed-ack.ts). Skip `builder.ts`, `compile.ts`, `field-table.ts`, `lower-schema.ts`, `schema-validate.ts`, and `types.ts` on a first pass. Those compile guild into telar's wire spec.
-5. [modules/messages/lib/kinds.ts](modules/messages/lib/kinds.ts), [modules/messages/lib/outcome-answers.ts](modules/messages/lib/outcome-answers.ts), and [modules/messages/lib/brief.ts](modules/messages/lib/brief.ts): the typed answers seats submit and the Briefs people read.
-6. [modules/config/lib/schema.ts](modules/config/lib/schema.ts), [modules/config/lib/kinds.ts](modules/config/lib/kinds.ts), and [modules/config/lib/admit.ts](modules/config/lib/admit.ts): what a team configures (areas, projects built from composable kinds, repos, recipes, CI checks, production checks, health measures, seating, accounts, and defaults) and how `admitGuildConfig` validates it.
-7. [modules/queries/index.ts](modules/queries/index.ts): the `ack-measures` query and its catalog. The installation declares it with telar/std's `judgment-accuracy`, and `telar show <query>` runs either.
-8. [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts) and the `*-pack.ts` files in `modules/scenarios/lib/`: executable scenarios that prove each user story in the pinned `telar` binary.
-9. [docs/adr/](docs/adr/): architectural decisions when you want the reason behind a rule.
+4. The protocol files in `modules/protocols/lib/`: [conversation.ts](modules/protocols/lib/conversation.ts) with [conversation-contracts.ts](modules/protocols/lib/conversation-contracts.ts), [outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts) with [outcome-contracts.ts](modules/protocols/lib/outcome-contracts.ts), and [reading.ts](modules/protocols/lib/reading.ts) (`proof` and `reading`).
+5. The judgment ladders: [clarity.ts](modules/protocols/lib/clarity.ts) (`clarity`) and [sizing.ts](modules/protocols/lib/sizing.ts) (`design-size`, `result-size`, `seen`). Each is built with telar/std's `judgmentProtocol` and ships its override with `judgmentOverrideProtocol`. The `missed-ack` protocol is telar/std's `missedAckProtocol`, added in `guild.ts`.
+6. [modules/messages/lib/kinds.ts](modules/messages/lib/kinds.ts), [modules/messages/lib/outcome-answers.ts](modules/messages/lib/outcome-answers.ts), and [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): the typed answers seats submit, and the messages (`ask-brief`, `brief-returned`) whose Briefs people read.
+7. [modules/config/lib/schema.ts](modules/config/lib/schema.ts), [modules/config/lib/kinds.ts](modules/config/lib/kinds.ts), and [modules/config/lib/admit.ts](modules/config/lib/admit.ts): what a team configures (areas, projects built from composable kinds, repos, recipes, CI checks, production checks, health measures, seating, accounts, and defaults) and how `admitGuildConfig` validates it.
+8. [installation/entry.ts](installation/entry.ts): what a team's `telar.config.ts` imports. `guild.config` admits the team's configuration and compiles its spec, and the file answers telar's install points (`admit`, `spec`, `pack`, `test`) and guild's checks and send hook. [installation/installation.d.mts](installation/installation.d.mts) is generated from it.
+9. [modules/queries/index.ts](modules/queries/index.ts): the `ack-measures` query and its catalog. The installation declares it with telar/std's `judgment-accuracy`, and `telar show <query>` runs either.
+10. [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts) and the `*-pack.ts` files in `modules/scenarios/lib/`: executable scenarios that prove each user story in the pinned `telar` binary.
+11. [docs/adr/](docs/adr/): architectural decisions when you want the reason behind a rule.
 
 ### Protocols (who does what)
 
@@ -84,15 +86,15 @@ One blind evaluation of a design or build result, assigned to `architect`, `veri
 1. Guild → routes the reading to its assigned reader (`architect`, `verifier`, or `reviewer`) with a `blind` view.
 2. Reader → submits `Ready` or `Reopen` with typed findings (`verifier` also records ran scenarios; `reviewer` also records test findings) → ends in `ready` or `reopen`.
 
-#### Judgments (`clarity`, `design-size`, `result-size`, `seen`) and overrides (`*-override`) ([judgment.ts](modules/protocols/lib/judgment.ts), [sizing.ts](modules/protocols/lib/sizing.ts), [override.ts](modules/protocols/lib/override.ts))
+#### Judgments (`clarity`, `design-size`, `result-size`, `seen`) and overrides (`*-override`) ([clarity.ts](modules/protocols/lib/clarity.ts), [sizing.ts](modules/protocols/lib/sizing.ts))
 
-Structured questions answered along a cost-ordered ladder (`clarity` uses `reviewer` cheap rung then `architect` strong rung; `design-size`, `result-size`, and `seen` use `DEFAULT_JUDGMENT_LADDER`: `reviewer` cheap rung, `architect` strong rung, then `user`).
+Structured questions answered along a cost-ordered ladder (`clarity` uses `reviewer` cheap rung then `architect` strong rung; `design-size`, `result-size`, and `seen` share one ladder in `sizing.ts`: `reviewer` cheap rung, `architect` strong rung, then `user`).
 
 1. Current rung → answers with option, probability, rationale, and cost → enters the policy check.
 2. Policy check → settles when probability meets the rung's configured threshold, or climbs to the next rung.
 3. Higher rung → may open `<question>-override` to record a superseding option and rationale → feeds `judgment-accuracy`.
 
-#### `missed-ack` ([missed-ack.ts](modules/protocols/lib/missed-ack.ts))
+#### `missed-ack` (telar/std's `missedAckProtocol`, added in [guild.ts](modules/protocols/lib/guild.ts))
 
 Opened automatically when a message is not acknowledged within its declared `ack.within` window (`ask-brief`, `brief-returned`).
 

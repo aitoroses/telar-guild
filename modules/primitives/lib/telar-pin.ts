@@ -320,7 +320,8 @@ export function resolvePinnedTelarBin(options?: ResolveTelarOptions): {
     return { binPath, pin };
   }
   const target = targetFor(options?.platform ?? process.platform, options?.arch ?? process.arch);
-  const cacheDir = path.join(root, ".telar", "release", pin.version, target);
+  // Keyed by the pinned asset sha256: a pin that names another asset never reuses this binary.
+  const cacheDir = path.join(root, ".telar", "release", pin.version, target, pin.assets[target]);
   const binPath = path.join(cacheDir, "telar");
   if (!existsSync(binPath)) downloadVerified(cacheDir, pin, target, options?.gh ?? "gh", env);
   const recorded = readFileSync(path.join(cacheDir, RECORD), "utf8").trim();

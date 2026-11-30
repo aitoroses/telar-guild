@@ -101,7 +101,7 @@ function fakeRelease(version = "0.1.0") {
   const resolve = (extra?: Readonly<Record<string, string>>) =>
     resolvePinnedTelarBin({ repoRoot: root, gh, env: { ...env, ...extra }, ...LINUX });
   const calls = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
-  const cacheDir = path.join(root, ".telar", "release", "0.1.0", TARGET);
+  const cacheDir = path.join(root, ".telar", "release", "0.1.0", TARGET, sha);
   return { root, gh, env, resolve, calls, writePin, cacheDir };
 }
 
@@ -132,6 +132,20 @@ describe("resolvePinnedTelarBin (ADR 0041: the verified release asset)", () => {
     expect(rest).toEqual([]);
     r.resolve();
     expect(r.calls()).toHaveLength(2);
+  });
+
+  it("downloads and verifies again when the pin names another asset at the same version", () => {
+    const r = fakeRelease();
+    const first = r.resolve().binPath;
+    const build = path.join(r.root, "build");
+    writeFileSync(path.join(build, "telar"), '#!/bin/sh\necho "telar 0.1.0"\n# rebuilt\n');
+    const tarball = path.join(r.root, "release", `telar-${TARGET}.tar.gz`);
+    spawnSync("tar", ["-czf", tarball, "-C", build, "telar"]);
+    r.writePin(createHash("sha256").update(readFileSync(tarball)).digest("hex"));
+    const second = r.resolve().binPath;
+    expect(second).not.toBe(first);
+    expect(r.calls()).toHaveLength(4);
+    expect(readFileSync(second, "utf8")).toContain("# rebuilt");
   });
 
   it("refuses a tarball whose sha256 is not the pin's, and caches nothing", () => {

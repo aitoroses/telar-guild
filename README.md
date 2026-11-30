@@ -6,42 +6,9 @@ This repository defines the roles, protocols, messages, authorization classes, j
 
 The specification lives in [telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1). Earlier discovery work is tagged `v0-discovery`.
 
-## Commands a team runs
+## Getting started
 
-These are the verbs of [telar ADR 0043](https://github.com/aitoroses/telar/blob/main/docs/adr/0043-the-cli-has-one-verb-per-act-and-takes-its-context-from-the-configuration.md). Until each lands, `telar --help` lists the ones the binary has.
-
-Context comes from `telar.config.ts` in the team's repository, the installation home on the machine, and `TELAR_SEAT`.
-
-- `telar init <installation>`: write a starting `telar.config.ts`, `telar.lock`, and `tsconfig.json`.
-- `telar check`: lock imports, type-check the configuration, run guild's admission, verify the compiled spec, and replay guild's scenario pack on a fake world.
-- `telar adopt`: inspect a spec or seating version change and adopt it under the governing class (`decide-as-user`).
-- `telar host [--once]`: run the installation, create its home on first run, and advance seats and world checks.
-
-Inside a seat (`TELAR_SEAT=<name>/<seat>`):
-
-- `telar show`: list the seat's open debts, cases, and messages. Without `TELAR_SEAT`, show the host view.
-- `telar read <message>`: print a message and record that it was read.
-- `telar answer <case> [file]`: print a draft without a file, or check and submit an answer with one.
-
-### Open the first conversation
-
-1. In `telar.config.ts`, declare an area and add one conversation to `initialCases`. Keep the import `telar init` wrote:
-
-   ```ts
-   export default guild.config({
-     name: "acme",
-     areas: [{ id: "web" }],
-     initialCases: [
-       { area: "web", title: "Getting started", question: "What should we ship first?" },
-     ],
-     seating: { runner: "bb" },
-   });
-   ```
-
-   An opening is a conversation `{ area, title, question }` between the User and the chief of staff, or an outcome `{ project, title, doneWhen, subtraction }`. `telar check` refuses an opening whose area or project the configuration does not declare, with its path and a fix.
-
-2. Run `telar check`, then `telar host --once`. Each pass opens every opening that the trail does not hold yet, keyed by its content. Running the host again opens nothing, an opening added later opens on the next pass, and editing an opening's text opens a new case. The host seats roles with `seating.runner`, and the host view lists them in `seats`, for example `{"seat":"s-000001","role":"chief-of-staff"}`.
-3. Read that seat's view with the seat id from `seats`: `TELAR_SEAT=acme/s-000001 telar show`.
+Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a team configuration with `telar`, validate it with `telar check`, and run your first `telar host --once` pass. Look up every team configuration field and its measures in [Team configuration](docs/reference/config.md).
 
 To verify changes in this repository, run `just check`.
 

@@ -79,8 +79,8 @@ defaults.maxReopenRounds | defaults | \`2\` | \`InvalidValue\` when not an integ
 defaults.maxExchangesPerConversation | defaults | \`50\` | \`InvalidValue\` when not an integer \`>= 1\` | Exchange bound in \`conversation\` and escalation bound in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
 defaults.allowNoRegressionOverride | defaults | \`false\` | \`InvalidType\` when not a boolean | Class for \`CloseDespiteRegression\` (\`accept-regression\` vs \`decide-as-user\`) | \`authorization-recorded\`, \`step-taken\` | |
 defaults.spendCapUsd | defaults | \`100\` | \`InvalidValue\` when not a finite number \`> 0\` | \`roster.spendCapUsd\` | Spec roster hash | |
-accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\` | \`seat-bound\` \`account\` label | |
-accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | \`seat-bound\` labels | |
+accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\` | None | |
+accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | None | |
 accounts[].secretRef | accounts | \`"anthropic-primary"\` | \`InvalidValue\` when empty or untrimmed | Secret key read from installation home \`secrets.json\` | None | |
 accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
 accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
@@ -233,7 +233,9 @@ function measuresForField(
           : meta.pendingMeasures.includes(lever.note),
       ),
     )
-    .map((entry) => entry.name);
+    .map((entry) =>
+      entry.ready ? `\`${entry.name}\`` : `\`${entry.name}\` (not ready: ${entry.notReadyReason})`,
+    );
 }
 
 function formatTable(
@@ -312,7 +314,7 @@ export function renderConfigReference(
         meta.refusal,
         meta.drives,
         meta.recordedAs,
-        ms.length === 0 ? "None" : ms.map((name) => `\`${name}\``).join(", "),
+        ms.length === 0 ? "None" : ms.join(", "),
       ];
     });
     lines.push(

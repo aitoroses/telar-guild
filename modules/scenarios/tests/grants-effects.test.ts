@@ -16,12 +16,10 @@ import {
   step,
   t,
 } from "telar/spec";
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
-import { resolvePinnedTelarBin } from "../../primitives/index.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const EXPECTED_TOKEN = "guild-secret-token";
 
 interface CliResult {
@@ -416,7 +414,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
   });
 
   it("refuses ungranted seats and executes granted step actions via telar host on the pinned binary", async () => {
-    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const binPath = inject("telarBin");
     const ghState: MockGithubState = {
       checkStatus: "in_progress",
       checkConclusion: "success",
@@ -484,9 +482,9 @@ export { installation as "guild-grants" };
         "utf8",
       );
 
-      const checked = await runTelarAsync(bin.binPath, ["check"], installDir, env);
+      const checked = await runTelarAsync(binPath, ["check"], installDir, env);
       expect(checked.status, checked.stderr).toBe(0);
-      const initHost = await runTelarAsync(bin.binPath, ["host", "--once"], installDir, env);
+      const initHost = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
       expect(initHost.status, initHost.stderr).toBe(0);
       const trailPath = path.join(xdgData, "telar", "guild-grants", "trail.sqlite");
 
@@ -496,14 +494,14 @@ export { installation as "guild-grants" };
       ): Promise<ActionCompletedFact> => {
         const before = readCompletedActions(trailPath).length;
         const applied = await runTelarAsync(
-          bin.binPath,
+          binPath,
           ["apply", "--trail", trailPath, "-"],
           installDir,
           env,
           JSON.stringify([{ kind: "open", protocol: protocolName, data }]),
         );
         expect(applied.status, applied.stderr).toBe(0);
-        const hosted = await runTelarAsync(bin.binPath, ["host", "--once"], installDir, env);
+        const hosted = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
         expect(hosted.status, hosted.stderr).toBe(0);
         const after = readCompletedActions(trailPath);
         expect(after.length).toBe(before + 1);
@@ -626,7 +624,7 @@ export { installation as "guild-grants" };
       expect(grantedPush).toMatchObject({ ok: true, output: { localHead: ffHead } });
 
       const replayed = await runTelarAsync(
-        bin.binPath,
+        binPath,
         ["scenario", "replay", trailPath],
         installDir,
         env,

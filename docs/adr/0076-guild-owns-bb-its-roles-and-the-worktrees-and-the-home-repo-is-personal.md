@@ -10,7 +10,7 @@ telar knows no Git, bb, project, repo or kind of role. What telar gives up, guil
 4. **guild owns which roles get a worktree.**
    - Upper roles run with the Home Repo as their working directory, so they inherit its context.
    - Code roles get a worktree. guild uses telar/std `gitWorkspace` and the `read` power to prepare `state/<inst>/repos/<repo>.git` and `state/<inst>/workspaces/<seat>/[<repo>/]` inside the roots telar grants, spawns bb with `--environment <workspace>`, and deletes the worktree in `runner.end`.
-5. **What a case produces.** A workspace holds temporary work, and it goes with its seat. What must survive is a commit, a pull request, a URL, or a file under `share/<inst>/artifacts/<case>/`, and the trail names it with a ref.
+5. **What a case produces.** A workspace holds temporary work, and it goes with its seat. What must survive is a commit, a pull request, a URL, or a file under `share/<inst>/artifacts/<case>/`, and the trail names it with a ref. `artifacts/<case>/` is a place, not kept storage (N3): telar never reads it, never deletes it with its case, and names it only as a `path` ref.
 6. **The team's live data is typed and outside `cases_hash`.** Users, commits, pull requests and conventions are typed, sit outside `cases_hash`, and reach a seat through its brief. A live case opens when someone pays a manual debt with `telar answer`, or through a source.
 7. **guild publishes `dist/guild.telar.json`,** built by `telar build`, with release-please and GitHub artifact attestations. Cutting a release is the User's call (W39).
 

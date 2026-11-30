@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 77 and 78.
 
-On 2026-11-27 the User (Aitor) chose one home for each kind of state, each with its owner and its lifetime (decision 77):
+On 2026-11-27 the User chose one home for each kind of state, each with its owner and its lifetime (decision 77):
 
 - **Repos, changed by pull request:** `telar`, `telar-guild`, `telar-guild-config`, and each product repo with its code, its `docs/ideal.md`, and the ADRs and specs its cases write.
 - **An installation's home**, following the XDG base directories:

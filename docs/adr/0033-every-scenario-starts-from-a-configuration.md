@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 72, 73 and 81; [telar-proto#16](https://github.com/aitoroses/telar-proto/issues/16).
 
-On 2026-11-27 the User (Aitor) chose one configuration schema with three uses (decision 72): a team's real configuration, test configurations composed from the same presets, and the presets themselves. Every scenario starts from a configuration.
+On 2026-11-27 the User chose one configuration schema with three uses (decision 72): a team's real configuration, test configurations composed from the same presets, and the presets themselves. Every scenario starts from a configuration.
 
 guild exports a pack of generic scenarios. The CI of each `telar-guild-config` validates its configuration and runs that pack against it with a fake world, so a team learns that its configuration breaks guild's behavior before it runs.
 

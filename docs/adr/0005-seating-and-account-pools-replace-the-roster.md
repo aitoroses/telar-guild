@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 7.
 
-On 2026-11-27 the User (Aitor) chose **seating** over operator's roster. In operator, who sat in which role, on which account and model, was written into rule text and patched by hand when quotas ran out.
+On 2026-11-27 the User chose **seating** over operator's roster. In operator, who sat in which role, on which account and model, was written into rule text and patched by hand when quotas ran out.
 
 - Seating says which model and effort sit in each role. Changing a model is a configuration change.
 - Accounts are a pool per provider, with caps and constraints.

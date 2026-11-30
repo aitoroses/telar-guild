@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 12, 39, 45, 47 and 48.
 
-On 2026-11-27 the User (Aitor) chose to treat the shape of each codebase, its **garden**, as a closed loop that is programmed and can be tuned: measure → target → judged proposal → outcome → the effect measured.
+On 2026-11-27 the User chose to treat the shape of each codebase, its **garden**, as a closed loop that is programmed and can be tuned: measure → target → judged proposal → outcome → the effect measured.
 
 - **Measured per repo** (decision 45): growth, pruning, structure and navigation, with programmable targets, as part of health. How a measure is taken is programmable too: a program (a structural analyzer, a script, CI) or an agent who looks and returns a number with evidence, as a score or an estimate.
 - **Navigation is scored** (decision 48): from time to time a fresh reader follows the path to answer "where does X live" or "what happens when Y", and gives a calibrated score with evidence.

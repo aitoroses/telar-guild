@@ -2,7 +2,7 @@
 
 2026-11-27 · build log, design decisions for the configuration; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 41 and 44.
 
-On 2026-11-27 the maintainer, running the build on the User's (Aitor) handover, chose one public entry point, `admitGuildConfig(raw)`, through which every raw configuration is admitted. The scenario for story 49 and a team's CI call the same path.
+On 2026-11-27 the maintainer, running the build on the User's handover, chose one public entry point, `admitGuildConfig(raw)`, through which every raw configuration is admitted. The scenario for story 49 and a team's CI call the same path.
 
 - Every project in a raw configuration is decoded as a draft (its kinds plus overrides) and composed once; there is no route for an already-composed project ([ADR 0044](0044-composed-project-kinds-merge-their-lists-and-a-projects-own-list-replaces.md)).
 - The presets' repo defaults (recipes, CI, production check, measures) are projected onto each resolved repo. A field set on the repo replaces the preset's default.

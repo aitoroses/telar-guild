@@ -32,6 +32,7 @@ export { buildOutcomeScenarios } from "./lib/outcome-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";
+export { buildWorldObserverScenarios } from "./lib/world-observers-pack.ts";
 export * from "./lib/stories.ts";
 export {
   SINGLE_RUNG,

@@ -258,6 +258,7 @@ export function composeProjectDraft(
         ci,
         productionCheck,
         measures: [...measures],
+        ...(repo.measureCommand !== undefined ? { measureCommand: [...repo.measureCommand] } : {}),
         ...(repo.overrides !== undefined ? { overrides: repo.overrides } : {}),
       });
     }

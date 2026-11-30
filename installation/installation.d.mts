@@ -116,6 +116,7 @@ export interface GuildHostConfigInput {
         readonly _tag: "LogQuery";
         readonly source: string;
         readonly query: string;
+        readonly command: NonEmpty<string>;
       } | {
         readonly _tag: "AgentJudgment";
         readonly instructions: string;
@@ -127,6 +128,7 @@ export interface GuildHostConfigInput {
         readonly id: string;
         readonly unit: string;
       }[];
+      readonly measureCommand?: NonEmpty<string>;
       readonly overrides?: {
         readonly maxReopenRounds?: number;
         readonly maxExchangesPerConversation?: number;

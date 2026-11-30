@@ -1,11 +1,11 @@
 // oxfmt-ignore
 import {
-  answer, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
+  answer, anyOf, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
   openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
-  ciGreen, designAnswer, leadAnswer, noRegression, outcomeFields, productionSeen, resultAnswer,
+  designAnswer, leadAnswer, outcomeChecks, outcomeFields, resultAnswer,
   type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
@@ -27,6 +27,8 @@ const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, lea
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, resultSize, seen } = outcomeJudgments;
   const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
+  const { ciGreen, productionSeen, noRegression } = outcomeChecks(options.projection);
+  const { ciNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
@@ -76,6 +78,16 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         subtraction, governingDecisions,
       } })],
     });
+
+  const [firstNaRepo, ...restNaRepos] = ciNotApplicableRepos;
+  const mergeCiNeed =
+    firstNaRepo === undefined
+      ? ciGreen({ repo, head })
+      : anyOf(
+          ciGreen({ repo, head }),
+          compareString({ left: repo, op: "eq", right: firstNaRepo }),
+          ...restNaRepos.map((naRepo) => compareString({ left: repo, op: "eq", right: naRepo })),
+        );
 
   return protocol("outcome", {
     start: "ordered",
@@ -148,7 +160,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("escalation-ended", { from: "escalated", to: "escalation-closed",
         needs: [childrenEnded({ protocol: conversation, allowEmpty: false })] }),
       step("merge", { from: "merging", to: "released",
-        needs: [leadAnswers("Merge"), ciGreen({ repo, head }), readingReady, authorize(merge)] }),
+        needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge)] }),
       escalateFrom("merging"),
 
       step("await-seen-check", { from: "released", to: "seen-checking",

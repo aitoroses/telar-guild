@@ -16,6 +16,7 @@ Each breach was found after its cost was paid, although the rule was written dow
 
 - The git power is a world plugin with grants ([ADR 0017](0017-alerts-and-automations-are-reactions.md)), built in T12 with these refusals and their scenarios.
 - Briefs stop restating these rules.
+- 2026-11-30: no guild grant holds the push rules any more. Since [telar#250](https://github.com/aitoroses/telar/pull/250), std actions take only `roster.grants["telar.std"]`, so the per-seat `builder` push grant was read by nothing, and guild deleted it with `grants.builderPushBranches`. "A reading pins its head" stays in git-push's `openReadingHeads` check, and "merge checks its own gate" stays in github-merge, but no seat holds a push grant, so no step can push. Push policy returns once, in telar N6's gitPush port, as a `telar.std` process grant with `argsPrefix`.
 
 ## Status
 

@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,13 +16,14 @@ import {
   step,
   t,
 } from "telar/spec";
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
-import { resolvePinnedTelarBin } from "../../primitives/index.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const EXPECTED_TOKEN = "guild-secret-token";
+// The trail's fsyncs on a CI disk wait behind the job's unflushed writes (cache restore, the
+// telar link) and took 1.4-1.6 s there. tmpfs has no writeback, so they return at once.
+const SCRATCH = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
 
 interface CliResult {
   readonly status: number | null;
@@ -223,6 +224,11 @@ async function startMockGithub(state: MockGithubState): Promise<{
   };
 }
 
+const proc = (grantee: string) => ({
+  protocol: "proc",
+  data: { grantee, executable: "git", args: ["--version"] },
+});
+
 function buildActionHarnessSpec(authority: string) {
   const lead = role("lead", { view: "all" });
   const ops = defineClass("ops", { authorized: [lead] });
@@ -416,7 +422,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
   });
 
   it("refuses ungranted seats and executes granted step actions via telar host on the pinned binary", async () => {
-    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const binPath = inject("telarBin");
     const ghState: MockGithubState = {
       checkStatus: "in_progress",
       checkConclusion: "success",
@@ -425,7 +431,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
       authorizedRequests: 0,
     };
     const server = await startMockGithub(ghState);
-    const dir = mkdtempSync(path.join(tmpdir(), "guild-f125-grants-"));
+    const dir = mkdtempSync(path.join(SCRATCH, "guild-f125-grants-"));
     try {
       const bareDir = path.join(dir, "remote.git");
       const workDir = path.join(dir, "work");
@@ -484,149 +490,125 @@ export { installation as "guild-grants" };
         "utf8",
       );
 
-      const checked = await runTelarAsync(bin.binPath, ["check"], installDir, env);
+      const checked = await runTelarAsync(binPath, ["check"], installDir, env);
       expect(checked.status, checked.stderr).toBe(0);
-      const initHost = await runTelarAsync(bin.binPath, ["host", "--once"], installDir, env);
+      const initHost = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
       expect(initHost.status, initHost.stderr).toBe(0);
       const trailPath = path.join(xdgData, "telar", "guild-grants", "trail.sqlite");
 
-      const runStepAction = async (
-        protocolName: string,
-        data: Record<string, unknown>,
-      ): Promise<ActionCompletedFact> => {
-        const before = readCompletedActions(trailPath).length;
+      // One apply opens every case of a batch and one host pass runs all their actions,
+      // so the test spawns telar 7 times instead of 23.
+      const runStepActions = async (
+        opens: readonly { readonly protocol: string; readonly data: Record<string, unknown> }[],
+      ): Promise<ActionCompletedFact[]> => {
         const applied = await runTelarAsync(
-          bin.binPath,
+          binPath,
           ["apply", "--trail", trailPath, "-"],
           installDir,
           env,
-          JSON.stringify([{ kind: "open", protocol: protocolName, data }]),
+          JSON.stringify(
+            opens.map(({ protocol: name, data }) => ({ kind: "open", protocol: name, data })),
+          ),
         );
         expect(applied.status, applied.stderr).toBe(0);
-        const hosted = await runTelarAsync(bin.binPath, ["host", "--once"], installDir, env);
+        const caseIds = applied.stdout
+          .split("\n")
+          .filter((line) => line.trim().length > 0)
+          .map((line): unknown => JSON.parse(line))
+          .flatMap((entry) =>
+            typeof entry === "object" &&
+            entry !== null &&
+            "kind" in entry &&
+            entry.kind === "case-opened" &&
+            "case" in entry &&
+            typeof entry.case === "string"
+              ? [entry.case]
+              : [],
+          );
+        expect(caseIds).toHaveLength(opens.length);
+        const hosted = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
         expect(hosted.status, hosted.stderr).toBe(0);
-        const after = readCompletedActions(trailPath);
-        expect(after.length).toBe(before + 1);
-        const last = after.at(-1);
-        if (last === undefined) {
-          throw new Error("missing action-completed fact");
-        }
-        return last;
+        const completed = readCompletedActions(trailPath);
+        return caseIds.map((caseId) => {
+          const facts = completed.filter((fact) => fact.case_id === caseId);
+          expect(facts, caseId).toHaveLength(1);
+          const [fact] = facts;
+          if (fact === undefined) throw new Error(`missing action-completed fact for ${caseId}`);
+          return fact;
+        });
       };
 
-      const ungrantedProc = await runStepAction("proc", {
-        grantee: "reviewer",
-        executable: "git",
-        args: ["--version"],
+      const merge = (grantee: string) => ({
+        protocol: "merge",
+        data: {
+          grantee,
+          repo: "team/api-service",
+          pr: 12,
+          head: ghState.prHead,
+          requiredChecks: ["deploy-smoke"],
+          requiredReadings: 1,
+          readingHeads: [ghState.prHead],
+          apiScheme: "http",
+          apiAuthority: server.authority,
+          secretRef: "githubToken",
+        },
       });
-      expect(ungrantedProc).toMatchObject({ ok: false, code: "GRANT_REFUSED" });
+      const push = (
+        grantee: string,
+        branch: string,
+        openReadingHeads: readonly { readonly branch: string; readonly head: string }[],
+      ) => ({
+        protocol: "push",
+        data: {
+          grantee,
+          repoDir: workDir,
+          repo: "team/api-service",
+          branch,
+          force: false,
+          openReadingHeads,
+        },
+      });
 
-      const grantedProc = await runStepAction("proc", {
-        grantee: "telar.std",
-        executable: "git",
-        args: ["--version"],
-      });
-      expect(grantedProc).toMatchObject({ ok: true, output: { exitCode: 0 } });
-
-      const ungrantedMerge = await runStepAction("merge", {
-        grantee: "builder",
-        repo: "team/api-service",
-        pr: 12,
-        head: ghState.prHead,
-        requiredChecks: ["deploy-smoke"],
-        requiredReadings: 1,
-        readingHeads: [ghState.prHead],
-        apiScheme: "http",
-        apiAuthority: server.authority,
-        secretRef: "githubToken",
-      });
-      expect(ungrantedMerge).toMatchObject({ ok: false, code: "GRANT_REFUSED" });
-      expect(ghState.mergeCalls).toBe(0);
-
-      const pendingMerge = await runStepAction("merge", {
-        grantee: "telar.std",
-        repo: "team/api-service",
-        pr: 12,
-        head: ghState.prHead,
-        requiredChecks: ["deploy-smoke"],
-        requiredReadings: 1,
-        readingHeads: [ghState.prHead],
-        apiScheme: "http",
-        apiAuthority: server.authority,
-        secretRef: "githubToken",
-      });
-      expect(pendingMerge).toMatchObject({ ok: false, code: "MERGE_GATE_REFUSED" });
+      const refused = await runStepActions([
+        proc("reviewer"),
+        proc("telar.std"),
+        merge("builder"),
+        merge("telar.std"),
+        push("reviewer", "feat/guild-slice", []),
+        push("builder", "main", []),
+        push("builder", "feat/guild-slice", [{ branch: "feat/guild-slice", head: initHead }]),
+      ]);
+      expect(refused).toMatchObject([
+        { ok: false, code: "GRANT_REFUSED" },
+        { ok: true, output: { exitCode: 0 } },
+        { ok: false, code: "GRANT_REFUSED" },
+        { ok: false, code: "MERGE_GATE_REFUSED" },
+        { ok: false, code: "PUSH_NOT_GRANTED" },
+        { ok: false, code: "PUSH_NOT_GRANTED" },
+        { ok: false, code: "HEAD_PINNED_BY_READINGS" },
+      ]);
       expect(ghState.mergeCalls).toBe(0);
 
       ghState.checkStatus = "completed";
       ghState.checkConclusion = "success";
-
-      const grantedMerge = await runStepAction("merge", {
-        grantee: "telar.std",
-        repo: "team/api-service",
-        pr: 12,
-        head: ghState.prHead,
-        requiredChecks: ["deploy-smoke"],
-        requiredReadings: 1,
-        readingHeads: [ghState.prHead],
-        apiScheme: "http",
-        apiAuthority: server.authority,
-        secretRef: "githubToken",
-      });
-      expect(grantedMerge).toMatchObject({
-        ok: true,
-        output: { merged: true, sha: ghState.prHead },
-      });
-      expect(ghState.mergeCalls).toBe(1);
-      expect(ghState.authorizedRequests).toBeGreaterThanOrEqual(4);
-
-      const reviewerPush = await runStepAction("push", {
-        grantee: "reviewer",
-        repoDir: workDir,
-        repo: "team/api-service",
-        branch: "feat/guild-slice",
-        force: false,
-        openReadingHeads: [],
-      });
-      expect(reviewerPush).toMatchObject({ ok: false, code: "PUSH_NOT_GRANTED" });
-
-      const mainPush = await runStepAction("push", {
-        grantee: "builder",
-        repoDir: workDir,
-        repo: "team/api-service",
-        branch: "main",
-        force: false,
-        openReadingHeads: [],
-      });
-      expect(mainPush).toMatchObject({ ok: false, code: "PUSH_NOT_GRANTED" });
-
-      const pinnedPush = await runStepAction("push", {
-        grantee: "builder",
-        repoDir: workDir,
-        repo: "team/api-service",
-        branch: "feat/guild-slice",
-        force: false,
-        openReadingHeads: [{ branch: "feat/guild-slice", head: initHead }],
-      });
-      expect(pinnedPush).toMatchObject({ ok: false, code: "HEAD_PINNED_BY_READINGS" });
-
       writeFileSync(path.join(workDir, "f.txt"), "v2\n", "utf8");
       runGit(workDir, ["add", "f.txt"]);
       runGit(workDir, ["commit", "-m", "ff"]);
       const ffHead = runGit(workDir, ["rev-parse", "HEAD"]);
 
-      const grantedPush = await runStepAction("push", {
-        grantee: "builder",
-        repoDir: workDir,
-        repo: "team/api-service",
-        branch: "feat/guild-slice",
-        force: false,
-        openReadingHeads: [],
-      });
-      expect(grantedPush).toMatchObject({ ok: true, output: { localHead: ffHead } });
+      const granted = await runStepActions([
+        merge("telar.std"),
+        push("builder", "feat/guild-slice", []),
+      ]);
+      expect(granted).toMatchObject([
+        { ok: true, output: { merged: true, sha: ghState.prHead } },
+        { ok: true, output: { localHead: ffHead } },
+      ]);
+      expect(ghState.mergeCalls).toBe(1);
+      expect(ghState.authorizedRequests).toBeGreaterThanOrEqual(4);
 
       const replayed = await runTelarAsync(
-        bin.binPath,
+        binPath,
         ["scenario", "replay", trailPath],
         installDir,
         env,

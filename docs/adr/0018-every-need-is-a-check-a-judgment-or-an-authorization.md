@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 23, 24, 25 and 28.
 
-On 2026-11-27 the User (Aitor) chose that every need of a step in guild is one of three kinds (decision 23):
+On 2026-11-27 the User chose that every need of a step in guild is one of three kinds (decision 23):
 
 - a **check**: a program reads the world;
 - a **judgment**: a closed question answered by a ladder of seats;

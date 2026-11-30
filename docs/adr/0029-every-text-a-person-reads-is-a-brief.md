@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 60, 63 and 64; [telar-proto#28](https://github.com/aitoroses/telar-proto/issues/28).
 
-On 2026-11-27 the User (Aitor) set a rule for every generated text a person reads: it carries the context to act on it, the way one briefs a manager for a decision, and never a bare id.
+On 2026-11-27 the User set a rule for every generated text a person reads: it carries the context to act on it, the way one briefs a manager for a decision, and never a bare id.
 
 - **The Brief** (decision 60). Whatever is shown to a person uses std's `Brief`, or a shape that extends it: a headline, context, the ask, options each with its consequence, a recommendation with its reason, evidence as typed refs, and urgency.
 - **Typed refs, never bare ids.** Ids appear only as typed refs (`CaseRef`, `PrRef`, `RunRef`, …), which renderers show as titled links. A bare id in the prose fails the check.

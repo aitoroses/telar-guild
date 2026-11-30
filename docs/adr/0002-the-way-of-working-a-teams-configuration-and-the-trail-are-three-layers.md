@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 2 and 4.
 
-On 2026-11-27 the User (Aitor) chose to split guild into three layers:
+On 2026-11-27 the User chose to split guild into three layers:
 
 - **`telar-guild`** holds roles, protocols, message templates, classes, generic world adapters and docs. It is shareable and agnostic, encodes how the work is done, and names no person, company, account or machine.
 - **`telar-guild-config`** holds one team's areas, projects, seating, accounts, machines and preferences. It is typed, and guild validates it at start and reports typed errors.

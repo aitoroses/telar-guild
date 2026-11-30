@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 1, 3, 4, 73 and 75.
 
-On 2026-11-27 the User (Aitor) chose to design guild from first principles, in telar's words, over porting operator, the way of working guild succeeds. operator works, but its rules live in prose restated in several places and its coordinating layers were redefined four times, each change leaving patch rules behind. So operator is evidence, not a template, and each of its mechanisms must earn its place again (decision 3).
+On 2026-11-27 the User chose to design guild from first principles, in telar's words, over porting operator, the way of working guild succeeds. operator works, but its rules live in prose restated in several places and its coordinating layers were redefined four times, each change leaving patch rules behind. So operator is evidence, not a template, and each of its mechanisms must earn its place again (decision 3).
 
 Nothing from operator enters this repository except evidence that has already been distilled: what operator learned, the garden research, the inventory of travelling texts, the decisions on telar-proto#29 and the spec ([telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1)). The work goes in this order (decision 75):
 

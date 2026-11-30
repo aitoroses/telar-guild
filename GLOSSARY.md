@@ -5,11 +5,11 @@ The words of guild, an installation of telar. telar's own words (case, protocol,
 ## The system
 
 **guild**:
-An installation of telar that encodes a way of working for building and shipping software with agents, agnostic of any team (Aitor, 2026-11-27, decisions 2 and 3; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md)). guild is its name, not a word of telar.
+An installation of telar that encodes a way of working for building and shipping software with agents, agnostic of any team (the User, 2026-11-27, decisions 2 and 3; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md)). guild is its name, not a word of telar.
 _Avoid_: operator (its predecessor), factory.
 
 **Configuration**:
-One team's areas, projects, seating, accounts, machines and preferences, kept in a person's Home Repo as `telar.config.ts`, typed and validated by guild at start (Aitor, 2026-11-27, decision 2; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
+One team's areas, projects, seating, accounts, machines and preferences, kept in a person's Home Repo as `telar.config.ts`, typed and validated by guild at start (the User, 2026-11-27, decision 2; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
 _Avoid_: settings file.
 
 **Opening**:
@@ -17,37 +17,37 @@ A conversation `{ area, title, question }` or an outcome `{ project, title, done
 _Avoid_: initial case (telar's input it becomes), seed.
 
 **User**:
-The person guild works for. The User talks to guild through conversations with the chief of staff, answers what blocks on the User, and alone authorizes the reserved classes (Aitor, 2026-11-27, decisions 6 and 9; [telar-proto#3](https://github.com/aitoroses/telar-proto/issues/3) makes User an installation word).
+The person guild works for. The User talks to guild through conversations with the chief of staff, answers what blocks on the User, and alone authorizes the reserved classes (the User, 2026-11-27, decisions 6 and 9; [telar-proto#3](https://github.com/aitoroses/telar-proto/issues/3) makes User an installation word).
 _Avoid_: owner, operator.
 
 **Reserved classes**:
-The four classes only the User authorizes: money, credentials, messages to people, and what cannot be undone. No seat decides them in the User's name (Aitor, 2026-11-27, decisions 6 and 37; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md)).
+The four classes only the User authorizes: money, credentials, messages to people, and what cannot be undone. No seat decides them in the User's name (the User, 2026-11-27, decisions 6 and 37; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md)).
 _Avoid_: protected actions, admin actions.
 
 ## Roles and seating
 
 **Chief of staff**:
-The role whose seat is the one conversational seat facing the User. It answers the debts of the User's conversations and, when the User is away, decides in the User's name outside the reserved classes (Aitor, 2026-11-27, decision 6; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md)).
+The role whose seat is the one conversational seat facing the User. It answers the debts of the User's conversations and, when the User is away, decides in the User's name outside the reserved classes (the User, 2026-11-27, decision 6; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md)).
 _Avoid_: hub, conductor.
 
 **Lead**:
-The role that runs a project's outcomes, gives "go" unless the action's class needs the User, and gives the one answer after the readings (Aitor, 2026-11-27, decisions 6, 8 and 19).
+The role that runs a project's outcomes, gives "go" unless the action's class needs the User, and gives the one answer after the readings (the User, 2026-11-27, decisions 6, 8 and 19).
 _Avoid_: team lead, lane.
 
 **Builder**:
-The role that builds an outcome's change (Aitor, 2026-11-27, decision 6).
+The role that builds an outcome's change (the User, 2026-11-27, decision 6).
 _Avoid_: developer, worker.
 
 **Verifier**:
-The role that writes an outcome's proof from the order, not from the code, and runs it as one of the three readings (Aitor, 2026-11-27, decisions 6 and 19).
+The role that writes an outcome's proof from the order, not from the code, and runs it as one of the three readings (the User, 2026-11-27, decisions 6 and 19).
 _Avoid_: tester, QA.
 
 **Reviewer**:
-The role that tries to break an outcome's result and checks that every test is justified (Aitor, 2026-11-27, decisions 6, 19 and 46).
+The role that tries to break an outcome's result and checks that every test is justified (the User, 2026-11-27, decisions 6, 19 and 46).
 _Avoid_: approver.
 
 **Architect**:
-The role that answers for a codebase's health: it reads each outcome's design and shape, answers health rounds with a reading, and proposes gardening (Aitor, 2026-11-27, decisions 6, 10 and 12).
+The role that answers for a codebase's health: it reads each outcome's design and shape, answers health rounds with a reading, and proposes gardening (the User, 2026-11-27, decisions 6, 10 and 12).
 _Avoid_: tech lead.
 
 **Area seat**:
@@ -59,33 +59,33 @@ The role that answers for quality and order across one area (the User, 2026-11-3
 _Avoid_: chief architect.
 
 **Maintainer**:
-The role that improves guild itself through measured and tried changes, adopted under its own class (Aitor, 2026-11-27, decisions 6, 37 and 38; [ADR 0023](docs/adr/0023-the-maintainer-adopts-one-tried-change-at-a-time-and-reports-after.md)).
+The role that improves guild itself through measured and tried changes, adopted under its own class (the User, 2026-11-27, decisions 6, 37 and 38; [ADR 0023](docs/adr/0023-the-maintainer-adopts-one-tried-change-at-a-time-and-reports-after.md)).
 _Avoid_: admin, operator.
 
 **Seating**:
-The configuration of which model and effort sit in each role, kept apart from the rules. It is not a lease of an account, which the priority role makes while running (Aitor, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)). In telar's terms it is part of a version's roster part ([telar ADR 0009](https://github.com/aitoroses/telar/blob/main/docs/adr/0009-a-version-has-a-cases-part-and-a-roster-part.md)).
+The configuration of which model and effort sit in each role, kept apart from the rules. It is not a lease of an account, which the priority role makes while running (the User, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)). In telar's terms it is part of a version's roster part ([telar ADR 0009](https://github.com/aitoroses/telar/blob/main/docs/adr/0009-a-version-has-a-cases-part-and-a-roster-part.md)).
 _Avoid_: roster (in guild's prose), assignment.
 
 **Account pool**:
-The accounts of one provider, with their caps and constraints, from which seats are given accounts (Aitor, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)).
+The accounts of one provider, with their caps and constraints, from which seats are given accounts (the User, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)).
 _Avoid_: account list, quota.
 
 **Priority role**:
-The machine's role that leases an account to a seat, moves it when quota runs out, and picks between requests when two want the last of something (Aitor, 2026-11-27, decision 7; [telar ADR 0015](https://github.com/aitoroses/telar/blob/main/docs/adr/0015-the-machine-is-an-installation-of-std.md)).
+The machine's role that leases an account to a seat, moves it when quota runs out, and picks between requests when two want the last of something (the User, 2026-11-27, decision 7; [telar ADR 0015](https://github.com/aitoroses/telar/blob/main/docs/adr/0015-the-machine-is-an-installation-of-std.md)).
 _Avoid_: scheduler, conductor.
 
 **Jev**:
-A decision-engine plugin in guild's world that sits as a seat on a ladder. It is not a role, and the core does not know it (Aitor, 2026-11-27, decision 24; [ADR 0018](docs/adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)).
+A decision-engine plugin in guild's world that sits as a seat on a ladder. It is not a role, and the core does not know it (the User, 2026-11-27, decision 24; [ADR 0018](docs/adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)).
 _Avoid_: Jev role, classifier role.
 
 ## Work
 
 **Project**:
-A file in the configuration that names its repos, done-when, limits, production readiness, area and the protocols its work may use. Its work is outcomes run by its lead (Aitor, 2026-11-27, decisions 8 and 42; [ADR 0006](docs/adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)).
+A file in the configuration that names its repos, done-when, limits, production readiness, area and the protocols its work may use. Its work is outcomes run by its lead (the User, 2026-11-27, decisions 8 and 42; [ADR 0006](docs/adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)).
 _Avoid_: card, lane, workstream.
 
 **Repo**:
-A first-class part of a project, with its own ideal, recipes, CI and production check. A project has one or more (Aitor, 2026-11-27, decision 40; [ADR 0007](docs/adr/0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)).
+A first-class part of a project, with its own ideal, recipes, CI and production check. A project has one or more (the User, 2026-11-27, decision 40; [ADR 0007](docs/adr/0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)).
 _Avoid_: codebase (for the configured element), service.
 
 **Area**:
@@ -97,31 +97,31 @@ A conversation that an area opens, held by its own topic seat. It isolates one n
 _Avoid_: thread, lane.
 
 **Project kind**:
-A composable preset for projects. A project is its kinds plus overrides (Aitor, 2026-11-27, decision 41; [ADR 0006](docs/adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)).
+A composable preset for projects. A project is its kinds plus overrides (the User, 2026-11-27, decision 41; [ADR 0006](docs/adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)).
 _Avoid_: template, type.
 
 **Specificity**:
-The order in which a setting resolves: repo, then project, then area, then guild's default (Aitor, 2026-11-27, decision 44; [ADR 0007](docs/adr/0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)).
+The order in which a setting resolves: repo, then project, then area, then guild's default (the User, 2026-11-27, decision 44; [ADR 0007](docs/adr/0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)).
 _Avoid_: inheritance, cascade.
 
 **Conversation**:
-A case on the `conversation` protocol in which the User and the chief of staff talk about one subject, person or ritual, with a done-when. It cannot close while its children are open (Aitor, 2026-11-27, decision 9; [ADR 0008](docs/adr/0008-the-user-talks-to-guild-through-conversations-with-the-chief-of-staff.md)).
+A case on the `conversation` protocol in which the User and the chief of staff talk about one subject, person or ritual, with a done-when. It cannot close while its children are open (the User, 2026-11-27, decision 9; [ADR 0008](docs/adr/0008-the-user-talks-to-guild-through-conversations-with-the-chief-of-staff.md)).
 _Avoid_: topic, thread, chat.
 
 **Ritual**:
-A series of conversation cases on a cadence, such as a weekly review, each case following the last (Aitor, 2026-11-27, decision 9).
+A series of conversation cases on a cadence, such as a weekly review, each case following the last (the User, 2026-11-27, decision 9).
 _Avoid_: recurring topic, cron.
 
 **Outcome**:
-A case on the `outcome` protocol: one change, from its order through the readings and merge to seen in production and closed. A project that is not production-ready ends its outcomes at released, with an explicit decision (Aitor, 2026-11-27, decisions 8, 19 and 22; [ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md)).
+A case on the `outcome` protocol: one change, from its order through the readings and merge to seen in production and closed. A project that is not production-ready ends its outcomes at released, with an explicit decision (the User, 2026-11-27, decisions 8, 19 and 22; [ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md)).
 _Avoid_: card, task, ticket, lane.
 
 **Order**:
-What a seat sends to open an outcome. The order template asks what the change removes or simplifies with the same weight as its tests (Aitor, 2026-11-27, decisions 9, 19 and 46).
+What a seat sends to open an outcome. The order template asks what the change removes or simplifies with the same weight as its tests (the User, 2026-11-27, decisions 9, 19 and 46).
 _Avoid_: request, brief.
 
 **Proof**:
-The evidence that an outcome does what its order asks, which the verifier writes from the order beside the build and runs as a reading (Aitor, 2026-11-27, decision 19). It is not telar's check, a need a program pays.
+The evidence that an outcome does what its order asks, which the verifier writes from the order beside the build and runs as a reading (the User, 2026-11-27, decision 19). It is not telar's check, a need a program pays.
 _Avoid_: test plan.
 
 **Reproduction**:
@@ -129,29 +129,29 @@ A runnable form of a reading's finding, stored with its outcome, that the next r
 _Avoid_: repro script, regression note.
 
 **Released**:
-The state of an outcome after its merge and before seen (Aitor, 2026-11-27, decisions 19 and 22).
+The state of an outcome after its merge and before seen (the User, 2026-11-27, decisions 19 and 22).
 _Avoid_: deployed, shipped.
 
 **Seen**:
-The state of an outcome whose change was observed in production, by a production check or by a judgment with evidence (Aitor, 2026-11-27, decisions 19 and 22; [ADR 0011](docs/adr/0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md)).
+The state of an outcome whose change was observed in production, by a production check or by a judgment with evidence (the User, 2026-11-27, decisions 19 and 22; [ADR 0011](docs/adr/0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md)).
 _Avoid_: done, deployed.
 
 **Production check**:
-A repo's way of observing a change in production: a version or health endpoint, a log query, or an agent's judgment that ran the check and brings back evidence (Aitor, 2026-11-27, decision 22; [ADR 0043](docs/adr/0043-a-project-is-production-ready-when-one-of-its-repos-has-a-production-check.md)).
+A repo's way of observing a change in production: a version or health endpoint, a log query, or an agent's judgment that ran the check and brings back evidence (the User, 2026-11-27, decision 22; [ADR 0043](docs/adr/0043-a-project-is-production-ready-when-one-of-its-repos-has-a-production-check.md)).
 _Avoid_: smoke test, health check (for this).
 
 **Production-ready**:
-Said of a project in the configuration: at least one of its repos has a live production check, and every other repo says why it has none. An outcome's own arrival is shown by its seen state, not by this setting (Aitor, 2026-11-27, decision 22; the repo rule is the maintainer's, [ADR 0043](docs/adr/0043-a-project-is-production-ready-when-one-of-its-repos-has-a-production-check.md)).
+Said of a project in the configuration: at least one of its repos has a live production check, and every other repo says why it has none. An outcome's own arrival is shown by its seen state, not by this setting (the User, 2026-11-27, decision 22; the repo rule is the maintainer's, [ADR 0043](docs/adr/0043-a-project-is-production-ready-when-one-of-its-repos-has-a-production-check.md)).
 _Avoid_: live, deployed.
 
 **Triage**:
-The choice, among the protocols a project allows, of the one a piece of work follows (Aitor, 2026-11-27, decision 42).
+The choice, among the protocols a project allows, of the one a piece of work follows (the User, 2026-11-27, decision 42).
 _Avoid_: routing (for this choice).
 
 ## Needs and judgment
 
 **Need**:
-What must hold for a step to move. Every need is one of three kinds: a check, an answer of a declared shape, or an authorization by a class (Aitor, 2026-11-27, decisions 23 and 29; [ADR 0018](docs/adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)).
+What must hold for a step to move. Every need is one of three kinds: a check, an answer of a declared shape, or an authorization by a class (the User, 2026-11-27, decisions 23 and 29; [ADR 0018](docs/adr/0018-every-need-is-a-check-a-judgment-or-an-authorization.md)).
 _Avoid_: gate, condition, requirement.
 
 **Threat model**:
@@ -159,71 +159,71 @@ What a guarantee protects against. guild's type and lint guarantees protect agai
 _Avoid_: security model, trust boundary (for this).
 
 **Judgment**:
-An answer of a closed shape: one option from a fixed list, given by the seats of a ladder. It is a kind of answer, not a fourth kind of need, and every answer is a fact (Aitor, 2026-11-27, decisions 23, 28 and 29).
+An answer of a closed shape: one option from a fixed list, given by the seats of a ladder. It is a kind of answer, not a fourth kind of need, and every answer is a fact (the User, 2026-11-27, decisions 23, 28 and 29).
 _Avoid_: verdict (telar's std word for a fixed answer set), opinion.
 
 **Question**:
-The versioned template a judgment asks, with a one-line description of each option (Aitor, 2026-11-27, decision 25).
+The versioned template a judgment asks, with a one-line description of each option (the User, 2026-11-27, decision 25).
 _Avoid_: prompt.
 
 **Ladder**:
-The seats that may answer a question and the policy between them, both programmable. std's default orders seats from the cheapest and climbs when confidence is under a threshold; majority, agreement and cost-aware ladders are plugins (Aitor, 2026-11-27, decisions 23, 25 and 28; [ADR 0019](docs/adr/0019-ladders-start-conservative-and-calibrate-on-guilds-own-corrections.md)).
+The seats that may answer a question and the policy between them, both programmable. std's default orders seats from the cheapest and climbs when confidence is under a threshold; majority, agreement and cost-aware ladders are plugins (the User, 2026-11-27, decisions 23, 25 and 28; [ADR 0019](docs/adr/0019-ladders-start-conservative-and-calibrate-on-guilds-own-corrections.md)).
 _Avoid_: escalation chain, cascade.
 
 **Reaction**:
-std's protocol for work that starts on its own: trigger, judgment, route, with a dedupe key and a bound. A reaction case starts from a world event, a schedule or a query condition (Aitor, 2026-11-27, decisions 30 and 31; [ADR 0017](docs/adr/0017-alerts-and-automations-are-reactions.md)).
+std's protocol for work that starts on its own: trigger, judgment, route, with a dedupe key and a bound. A reaction case starts from a world event, a schedule or a query condition (the User, 2026-11-27, decisions 30 and 31; [ADR 0017](docs/adr/0017-alerts-and-automations-are-reactions.md)).
 _Avoid_: hook, trigger (for the case itself).
 
 **Automation**:
-A file of guild or of a configuration that uses the reaction protocol, or a protocol of its own, to start work on its own (Aitor, 2026-11-27, decision 31).
+A file of guild or of a configuration that uses the reaction protocol, or a protocol of its own, to start work on its own (the User, 2026-11-27, decision 31).
 _Avoid_: bot, job.
 
 **Alert**:
-A rule: a query, a condition, a cadence and an owning role. When it fires it opens one case for that role, a conversation when it needs the User, and no second case while that one is open (Aitor, 2026-11-27, decisions 16 and 30; [ADR 0017](docs/adr/0017-alerts-and-automations-are-reactions.md)).
+A rule: a query, a condition, a cadence and an owning role. When it fires it opens one case for that role, a conversation when it needs the User, and no second case while that one is open (the User, 2026-11-27, decisions 16 and 30; [ADR 0017](docs/adr/0017-alerts-and-automations-are-reactions.md)).
 _Avoid_: notification (that is what reaches the User), alarm.
 
 **Source**:
-A world plugin with granted powers that turns the events of an outside system, such as CI, GitHub, chat or cron, into typed facts at the boundary (Aitor, 2026-11-27, decision 32).
+A world plugin with granted powers that turns the events of an outside system, such as CI, GitHub, chat or cron, into typed facts at the boundary (the User, 2026-11-27, decision 32).
 _Avoid_: integration, connector.
 
 ## Messages
 
 **Brief**:
-The shape of every text a person reads: headline, context, the ask, options each with its consequence, a recommendation with its reason, evidence as typed refs, and urgency (Aitor, 2026-11-27, decision 60; [ADR 0029](docs/adr/0029-every-text-a-person-reads-is-a-brief.md)). Defined in telar's std.
+The shape of every text a person reads: headline, context, the ask, options each with its consequence, a recommendation with its reason, evidence as typed refs, and urgency (the User, 2026-11-27, decision 60; [ADR 0029](docs/adr/0029-every-text-a-person-reads-is-a-brief.md)). Defined in telar's std.
 _Avoid_: summary, notice, update.
 
 **Typed ref**:
-A reference to a case, pull request, run or other thing by kind and id, shown by renderers as a titled link. The only way an id appears in a text (Aitor, 2026-11-27, decision 60).
+A reference to a case, pull request, run or other thing by kind and id, shown by renderers as a titled link. The only way an id appears in a text (the User, 2026-11-27, decision 60).
 _Avoid_: bare id, link.
 
 **Ack**:
-The acknowledgement a message kind or a protocol declares, resolved by specificity: none, read, an answer of std's `Ack` shape (understood, will-do, or cannot with a reason), or a shape of its own, with a deadline (`within`) and a policy for a miss (`onMiss`). Sent, delivered, read and acked are facts (Aitor, 2026-11-27, decision 65; [ADR 0031](docs/adr/0031-each-message-kind-declares-its-ack.md)).
+The acknowledgement a message kind or a protocol declares, resolved by specificity: none, read, an answer of std's `Ack` shape (understood, will-do, or cannot with a reason), or a shape of its own, with a deadline (`within`) and a policy for a miss (`onMiss`). Sent, delivered, read and acked are facts (the User, 2026-11-27, decision 65; [ADR 0031](docs/adr/0031-each-message-kind-declares-its-ack.md)).
 _Avoid_: receipt, callback.
 
 **Notification**:
-A message to the User, by a channel plugin, about something that blocks on the User: a question work depends on, or an approval (Aitor, 2026-11-27, decision 52; [ADR 0026](docs/adr/0026-notifications-go-out-only-for-what-blocks.md)).
+A message to the User, by a channel plugin, about something that blocks on the User: a question work depends on, or an approval (the User, 2026-11-27, decision 52; [ADR 0026](docs/adr/0026-notifications-go-out-only-for-what-blocks.md)).
 _Avoid_: notice, ping, wake.
 
 ## Health and the garden
 
 **Ideal**:
-What a codebase should be, kept in its repo as `docs/ideal.md` with one check per measurable sentence. An area's ideal lives in the configuration (Aitor, 2026-11-27, decision 10; [ADR 0012](docs/adr/0012-each-repo-keeps-its-ideal-and-nothing-measured-may-get-worse.md)).
+What a codebase should be, kept in its repo as `docs/ideal.md` with one check per measurable sentence. An area's ideal lives in the configuration (the User, 2026-11-27, decision 10; [ADR 0012](docs/adr/0012-each-repo-keeps-its-ideal-and-nothing-measured-may-get-worse.md)).
 _Avoid_: standards, guidelines.
 
 **Health**:
-How far a codebase is from its ideal, measured by a case on the `health` protocol: a small health round after each closed outcome and a full one weekly, each answered by the architect with a reading (Aitor, 2026-11-27, decision 10).
+How far a codebase is from its ideal, measured by a case on the `health` protocol: a small health round after each closed outcome and a full one weekly, each answered by the architect with a reading (the User, 2026-11-27, decision 10).
 _Avoid_: health file (it is a view), vital signs (those are guild's).
 
 **Garden**:
-A repo's code seen as a whole that is measured and tended: its growth, pruning, structure and navigation, with programmable targets (Aitor, 2026-11-27, decision 45; [ADR 0013](docs/adr/0013-the-garden-is-a-measured-loop-of-bounded-proposals.md)).
+A repo's code seen as a whole that is measured and tended: its growth, pruning, structure and navigation, with programmable targets (the User, 2026-11-27, decision 45; [ADR 0013](docs/adr/0013-the-garden-is-a-measured-loop-of-bounded-proposals.md)).
 _Avoid_: codebase quality, tech debt.
 
 **Gardening**:
-The proposal step of the health round. Its proposals are ranked by a judgment and become debts of the lead, at most N open at once; the lead accepts one by opening a gardening outcome, or declines it with a reason. Gardening outcomes are separate from product outcomes and bounded in number (Aitor, 2026-11-27, decisions 12, 39 and 47).
+The proposal step of the health round. Its proposals are ranked by a judgment and become debts of the lead, at most N open at once; the lead accepts one by opening a gardening outcome, or declines it with a reason. Gardening outcomes are separate from product outcomes and bounded in number (the User, 2026-11-27, decisions 12, 39 and 47).
 _Avoid_: cleanup, refactoring sprint.
 
 **Prune**:
-To remove or simplify code within an outcome. Every outcome's design states what it prunes, and closing prunes one thing. It is not a gardening outcome (Aitor, 2026-11-27, decision 46).
+To remove or simplify code within an outcome. Every outcome's design states what it prunes, and closing prunes one thing. It is not a gardening outcome (the User, 2026-11-27, decision 46).
 _Avoid_: cleanup.
 
 **Generated artifact**:
@@ -237,75 +237,75 @@ _Avoid_: step index, step name.
 ## Data
 
 **Fact**:
-One typed entry of the trail, with its provenance (Aitor, 2026-11-27, decisions 14 and 36).
+One typed entry of the trail, with its provenance (the User, 2026-11-27, decisions 14 and 36).
 _Avoid_: event, log line, record.
 
 **Provenance**:
-The source, ref and method of a fact or measure: where it came from, what it points to there, and how it was taken (Aitor, 2026-11-27, decision 36; [ADR 0016](docs/adr/0016-facts-carry-provenance-and-external-tables-are-joined-not-copied.md)).
+The source, ref and method of a fact or measure: where it came from, what it points to there, and how it was taken (the User, 2026-11-27, decision 36; [ADR 0016](docs/adr/0016-facts-carry-provenance-and-external-tables-are-joined-not-copied.md)).
 _Avoid_: metadata, origin.
 
 **External table**:
-Data a source plugin declares and reads from outside the trail, materialized on demand and joined by queries, not copied in (Aitor, 2026-11-27, decision 36).
+Data a source plugin declares and reads from outside the trail, materialized on demand and joined by queries, not copied in (the User, 2026-11-27, decision 36).
 _Avoid_: import, mirror.
 
 **Measure**:
-One long-format row: a name, a value and the fixed dimensions case, project, repo, role, seat, model, account and spec version. A measure a repo does not produce is n/a, never zero (Aitor, 2026-11-27, decisions 15, 40 and 41; [ADR 0015](docs/adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md)).
+One long-format row: a name, a value and the fixed dimensions case, project, repo, role, seat, model, account and spec version. A measure a repo does not produce is n/a, never zero (the User, 2026-11-27, decisions 15, 40 and 41; [ADR 0015](docs/adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md)).
 _Avoid_: metric, stat.
 
 **Measure catalog**:
-The declaration of each measure's name, unit, kind (counter, gauge or duration) and the aggregations that make sense for it (Aitor, 2026-11-27, decision 15).
+The declaration of each measure's name, unit, kind (counter, gauge or duration) and the aggregations that make sense for it (the User, 2026-11-27, decision 15).
 _Avoid_: metrics registry, schema (telar's word).
 
 **Query**:
-A named, versioned SQL query over the trail whose rows are typed by an Effect Schema (Aitor, 2026-11-27, decisions 14 and 27; [ADR 0014](docs/adr/0014-the-trail-is-the-one-truth-and-queries-are-plain-sql-with-effect-schema.md)).
+A named, versioned SQL query over the trail whose rows are typed by an Effect Schema (the User, 2026-11-27, decisions 14 and 27; [ADR 0014](docs/adr/0014-the-trail-is-the-one-truth-and-queries-are-plain-sql-with-effect-schema.md)).
 _Avoid_: report, script.
 
 **Chart view**:
-A file that pairs a query with a chart kind, for clients to render. It is not a seat's view of the trail, not a panel and not a component (Aitor, 2026-11-27, decision 17, where it is called a view). The name "chart view" is proposed, to keep it apart from telar's view.
+A file that pairs a query with a chart kind, for clients to render. It is not a seat's view of the trail, not a panel and not a component (the User, 2026-11-27, decision 17, where it is called a view). The name "chart view" is proposed, to keep it apart from telar's view.
 _Avoid_: view (alone), report.
 
 **Vital signs**:
-The named queries that say whether guild pays for itself, one family per goal: works, converges, arrives and costs little (Aitor, 2026-11-27, decision 34; [ADR 0021](docs/adr/0021-vital-signs-are-named-queries-one-family-per-goal.md)).
+The named queries that say whether guild pays for itself, one family per goal: works, converges, arrives and costs little (the User, 2026-11-27, decision 34; [ADR 0021](docs/adr/0021-vital-signs-are-named-queries-one-family-per-goal.md)).
 _Avoid_: KPIs, health (that is a codebase's).
 
 **Target**:
-A programmable value a measure may be steered toward (Aitor, 2026-11-27, decisions 34 and 45).
+A programmable value a measure may be steered toward (the User, 2026-11-27, decisions 34 and 45).
 _Avoid_: goal, threshold (a ladder's).
 
 **Correction**:
-A fact recording that the User reopened, declined, overrode or said "not like this" to something, classified by what it corrects (Aitor, 2026-11-27, decision 35; [ADR 0022](docs/adr/0022-corrections-are-classified-facts.md)).
+A fact recording that the User reopened, declined, overrode or said "not like this" to something, classified by what it corrects (the User, 2026-11-27, decision 35; [ADR 0022](docs/adr/0022-corrections-are-classified-facts.md)).
 _Avoid_: feedback, feedback memory.
 
 **Round**:
-The maintainer's improvement case on the `round` protocol: measure, listen, diagnose, propose one change as a candidate version, try it by replay, adopt or reject it, and prune one thing. Full weekly, small when an alert fires. A health round is the architect's, on the `health` protocol (Aitor, 2026-11-27, decision 38).
+The maintainer's improvement case on the `round` protocol: measure, listen, diagnose, propose one change as a candidate version, try it by replay, adopt or reject it, and prune one thing. Full weekly, small when an alert fires. A health round is the architect's, on the `health` protocol (the User, 2026-11-27, decision 38).
 _Avoid_: retro, iteration.
 
 **Workspace**:
-One seat's worktree for temporary work, prepared by guild with telar/std `gitWorkspace` inside a root telar grants, and deleted when the seat's runner ends (Aitor, 2026-11-27, decisions 77 and 78; [ADR 0035](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
+One seat's worktree for temporary work, prepared by guild with telar/std `gitWorkspace` inside a root telar grants, and deleted when the seat's runner ends (the User, 2026-11-27, decisions 77 and 78; [ADR 0035](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
 _Avoid_: scratch.
 
 ## The desk
 
 **Desk**:
-guild's interface for the User: one client of telar's single protocol, sitting in the User's seat, where every action answers a debt or opens a case (Aitor, 2026-11-27, decisions 49, 50 and 56; [ADR 0024](docs/adr/0024-the-desk-is-one-client-of-the-single-protocol.md)).
+guild's interface for the User: one client of telar's single protocol, sitting in the User's seat, where every action answers a debt or opens a case (the User, 2026-11-27, decisions 49, 50 and 56; [ADR 0024](docs/adr/0024-the-desk-is-one-client-of-the-single-protocol.md)).
 _Avoid_: dashboard (one of its screens, [ADR 0053](docs/adr/0053-the-activity-dashboard-has-six-actionable-zones.md)), app.
 
 **Panel**:
-A plugin that describes what a client shows, as a serializable tree of pieces, and runs in the installation with the seat's view (Aitor, 2026-11-27, decisions 51, 54 and 55; [ADR 0025](docs/adr/0025-panels-describe-and-clients-render.md)).
+A plugin that describes what a client shows, as a serializable tree of pieces, and runs in the installation with the seat's view (the User, 2026-11-27, decisions 51, 54 and 55; [ADR 0025](docs/adr/0025-panels-describe-and-clients-render.md)).
 _Avoid_: widget, page.
 
 **Piece**:
-One element of the closed vocabulary panels are written in, with its own Effect Schema. Plugins add pieces by bringing their schema, a component per client and a fallback built from basic pieces (Aitor, 2026-11-27, decision 54).
+One element of the closed vocabulary panels are written in, with its own Effect Schema. Plugins add pieces by bringing their schema, a component per client and a fallback built from basic pieces (the User, 2026-11-27, decision 54).
 _Avoid_: component (that is a renderer's).
 
 **Renderer**:
-A client's typed registry from each piece to the component that draws it (Aitor, 2026-11-27, decision 54).
+A client's typed registry from each piece to the component that draws it (the User, 2026-11-27, decision 54).
 _Avoid_: theme, view.
 
 **Pilot**:
-The move of one real project to guild whole, with a way back, compared with its own earlier numbers (Aitor, 2026-11-27, decisions 74(b) and 76; [ADR 0034](docs/adr/0034-migration-is-a-pilot-not-a-process-shadow.md)).
+The move of one real project to guild whole, with a way back, compared with its own earlier numbers (the User, 2026-11-27, decisions 74(b) and 76; [ADR 0034](docs/adr/0034-migration-is-a-pilot-not-a-process-shadow.md)).
 _Avoid_: shadow, migration (telar's word for moving open cases).
 
 ## Retired words
 
-hub, notice, callback, tell and wake (Aitor, 2026-11-27, decision 6); card and lane (decision 8); roster for guild's seating (decision 7); blob, for what a case produces (the User, 2026-11-30, W70 revised by W71 H, [ADR 0036](docs/adr/0036-what-a-case-produces-is-stored-by-content.md) superseded): the trail names it with a ref. Use the terms above instead.
+hub, notice, callback, tell and wake (the User, 2026-11-27, decision 6); card and lane (decision 8); roster for guild's seating (decision 7); blob, for what a case produces (the User, 2026-11-30, W70 revised by W71 H, [ADR 0036](docs/adr/0036-what-a-case-produces-is-stored-by-content.md) superseded): the trail names it with a ref. Use the terms above instead.

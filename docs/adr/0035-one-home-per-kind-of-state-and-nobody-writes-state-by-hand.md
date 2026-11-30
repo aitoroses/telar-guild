@@ -28,4 +28,4 @@ The successor records the pilot configuration home.
 
 Successor: [ADR 0076](0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md).
 
-The successor moves workspaces out of telar's home. A workspace belongs to a seat: a worktree that guild prepares with telar/std `gitWorkspace` inside a root telar grants under `state/<inst>/`, deleted when the seat's runner ends. The case's scratch folder goes. Temporary work stays in the seat's workspace, and what must survive is named on the trail by a ref.
+The successor moves workspaces out of telar's home. A workspace belongs to a seat: a worktree that guild prepares with telar/std `gitWorkspace` inside a root telar grants under `state/<inst>/`, deleted when the seat's runner ends. The case's scratch folder goes. Temporary work stays in the seat's workspace, and what must survive is named on the trail by a ref. `blobs/` goes with ADR 0036, and a backup is the trail.

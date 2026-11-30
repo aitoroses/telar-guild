@@ -284,10 +284,6 @@ _Avoid_: retro, iteration.
 One seat's worktree for temporary work, prepared by guild with telar/std `gitWorkspace` inside a root telar grants, and deleted when the seat's runner ends (Aitor, 2026-11-27, decisions 77 and 78; [ADR 0035](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
 _Avoid_: scratch.
 
-**Blob**:
-A file a case produced, stored under its content hash and referenced by facts (Aitor, 2026-11-27, decision 79; [ADR 0036](docs/adr/0036-what-a-case-produces-is-stored-by-content.md)).
-_Avoid_: attachment, artifact.
-
 ## The desk
 
 **Desk**:
@@ -312,4 +308,4 @@ _Avoid_: shadow, migration (telar's word for moving open cases).
 
 ## Retired words
 
-hub, notice, callback, tell and wake (Aitor, 2026-11-27, decision 6); card and lane (decision 8); roster for guild's seating (decision 7). Use the terms above instead.
+hub, notice, callback, tell and wake (Aitor, 2026-11-27, decision 6); card and lane (decision 8); roster for guild's seating (decision 7); blob, for what a case produces (the User, 2026-11-30, W70 revised by W71 H, [ADR 0036](docs/adr/0036-what-a-case-produces-is-stored-by-content.md) superseded): the trail names it with a ref. Use the terms above instead.

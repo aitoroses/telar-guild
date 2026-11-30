@@ -57,8 +57,8 @@ describe("STORY_INVENTORY and story coverage gating", () => {
       point: "install:test",
       args: { config: { name: "guild" } },
     });
-    expect(reply["type"]).toBe("answer");
-    const tests = decodeTests(reply["value"]);
+    if (reply.type !== "answer") throw new Error(reply.message);
+    const tests = decodeTests(reply.value);
     const covered: readonly CoveredScenario[] = tests.map(({ scenario: doc, proofs }) => {
       const header = parseScenarioStoryHeader(doc);
       return {

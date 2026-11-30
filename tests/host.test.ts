@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
 import { afterAll, describe, expect, inject, it } from "vitest";
-import { call, declare, guild, guildSpec } from "../installation/installation.mjs";
+import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import {
@@ -93,6 +93,36 @@ function runTelar(
   });
 }
 
+// A team's own configuration: one area and one project, written as plain JSON values.
+const ACME_CONFIG = {
+  name: "acme",
+  areas: [{ id: "web" }],
+  projects: [
+    {
+      id: "storefront",
+      area: "web",
+      kinds: ["service"],
+      repos: [
+        {
+          id: "storefront",
+          remote: "https://example.com/acme/storefront.git",
+          defaultBranch: "main",
+          idealPath: "storefront",
+        },
+      ],
+      doneWhen: "the checkout flow passes its tests",
+      productionReady: false,
+    },
+  ],
+} as const;
+
+function teamConfigSource(config: object): string {
+  return `import { guild } from "../installation/installation.mjs";
+
+export default guild.config(${JSON.stringify(config, null, 2)});
+`;
+}
+
 describe("guild installation for telar host", () => {
   it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
     await assertInstallationFresh(INSTALL_DIR);
@@ -108,7 +138,7 @@ describe("guild installation for telar host", () => {
     if (Result.isFailure(admitted)) return;
 
     const compiled = guildInstallation(admitted.success);
-    expect(guildSpec).toEqual(compiled);
+    expect(guild.config({ name: "guild" }).spec).toEqual(compiled);
 
     expect(declare).toMatchObject({
       type: "declare",
@@ -287,8 +317,8 @@ describe("guild installation for telar host", () => {
       point: "install:admit",
       args: { config: mainGrantCfg },
     });
-    expect(mainGrantAdmit).toMatchObject({ type: "answer", id: "ia3" });
-    const mainProblems = mainGrantAdmit["value"];
+    if (mainGrantAdmit.type !== "answer") throw new Error(mainGrantAdmit.message);
+    const mainProblems = mainGrantAdmit.value;
     expect(Array.isArray(mainProblems)).toBe(true);
     if (Array.isArray(mainProblems)) {
       expect(mainProblems).toHaveLength(1);
@@ -320,7 +350,7 @@ describe("guild installation for telar host", () => {
       point: "install:spec",
       args: { config: cfg },
     });
-    expect(specReply).toEqual({ type: "answer", id: "is1", value: guildSpec });
+    expect(specReply).toEqual({ type: "answer", id: "is1", value: cfg.spec });
 
     const packReply = call({
       type: "call",
@@ -328,8 +358,23 @@ describe("guild installation for telar host", () => {
       point: "install:pack",
       args: { config: cfg },
     });
-    expect(packReply).toMatchObject({ type: "answer", id: "ip1" });
-    expect(Array.isArray(packReply["value"]) && packReply["value"].length).toBe(2);
+    if (packReply.type !== "answer") throw new Error(packReply.message);
+    expect(Array.isArray(packReply.value) && packReply.value.length).toBe(2);
+
+    // telar sends the evaluated configuration as JSON.
+    const teamCfg: unknown = JSON.parse(JSON.stringify(guild.config(ACME_CONFIG)));
+    const teamPack = call({
+      type: "call",
+      id: "ip2",
+      point: "install:pack",
+      args: { config: teamCfg },
+    });
+    if (teamPack.type !== "answer") throw new Error(teamPack.message);
+    expect(Array.isArray(teamPack.value) && teamPack.value.length).toBe(2);
+    const packed = JSON.stringify(teamPack.value);
+    expect(packed).toContain('"area":"web"');
+    expect(packed).toContain('"id":"guild/pack-outcome-storefront"');
+    expect(packed).toContain('"project":"storefront"');
   });
 
   it.concurrent("passes telar check on installation/ and on a separate config dir importing it", async () => {
@@ -374,12 +419,40 @@ export default guild.config({
 });
 `,
     );
-    // The three checks read separate config dirs, so they run at once.
-    const [selfCheck, teamCheck, badGrantCheck] = await Promise.all([
+    const acmeConfig = path.join(root, "acme-config");
+    mkdirSync(acmeConfig, { recursive: true });
+    writeFileSync(path.join(acmeConfig, "telar.config.ts"), teamConfigSource(ACME_CONFIG));
+    const unknownKindConfig = path.join(root, "unknown-kind-config");
+    mkdirSync(unknownKindConfig, { recursive: true });
+    writeFileSync(
+      path.join(unknownKindConfig, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        projects: [{ ...ACME_CONFIG.projects[0], kinds: ["spaceship"] }],
+      }),
+    );
+    // The checks read separate config dirs, so they run at once.
+    const [selfCheck, teamCheck, badGrantCheck, acmeCheck, unknownKindCheck] = await Promise.all([
       runTelar(binPath, ["check"], installCopy, home),
       runTelar(binPath, ["check"], teamConfig, home),
       runTelar(binPath, ["check"], badGrantConfig, home),
+      runTelar(binPath, ["check"], acmeConfig, home),
+      runTelar(binPath, ["check"], unknownKindConfig, home),
     ]);
+    expect(acmeCheck.status, acmeCheck.stderr).toBe(0);
+    expect(acmeCheck.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
+    expect(unknownKindCheck.status).not.toBe(0);
+    const unknownKindRefusal: unknown = JSON.parse(unknownKindCheck.stderr);
+    expect(unknownKindRefusal).toMatchObject({ code: "CHECK_FAILED" });
+    const unknownKindMessage =
+      typeof unknownKindRefusal === "object" &&
+      unknownKindRefusal !== null &&
+      "message" in unknownKindRefusal
+        ? unknownKindRefusal.message
+        : undefined;
+    expect(unknownKindMessage).toContain(
+      'projects[0].kinds[0]: Unknown project kind "spaceship" (Use one of the declared project kinds: cli, docs, library, monorepo, service)',
+    );
     expect(selfCheck.status, selfCheck.stderr).toBe(0);
     expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
     expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);

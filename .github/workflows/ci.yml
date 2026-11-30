@@ -63,7 +63,7 @@ jobs:
     timeout-minutes: 10
     env:
       CARGO_INCREMENTAL: "0"
-      RUSTUP_TOOLCHAIN: "1.100.0"
+      RUST_VERSION: "1.100.0"
       TELAR_CHECKOUT: .telar/src
     strategy:
       fail-fast: false
@@ -110,9 +110,15 @@ jobs:
       - if: steps.affected.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
       - if: steps.affected.outputs.code == 'true'
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
-        with:
-          toolchain: "1.100.0"
+        name: Use the runner's Rust when it is the pinned version
+        shell: bash
+        run: |
+          if [ "$(rustc +stable --version | cut -d' ' -f2)" = "$RUST_VERSION" ]; then
+            echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
+          else
+            rustup toolchain install "$RUST_VERSION" --profile minimal
+            echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
+          fi
       - if: steps.affected.outputs.code == 'true'
         id: telar-pin
         shell: bash
@@ -136,9 +142,14 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: telar-${{ runner.os }}-rust-1.100.0-${{ steps.telar-pin.outputs.commit }}
+          key: telar-v2-${{ runner.os }}-rust-${{ env.RUST_VERSION }}-${{ steps.telar-pin.outputs.commit }}
           restore-keys: |
-            telar-${{ runner.os }}-rust-1.100.0-
+            telar-v2-${{ runner.os }}-rust-${{ env.RUST_VERSION }}-
+            telar-${{ runner.os }}-rust-${{ env.RUST_VERSION }}-
+      - if: steps.telar-cache.outputs.cache-hit != 'true' && steps.telar-cache.outputs.cache-matched-key != ''
+        name: Drop telar's own crates restored from another pin
+        working-directory: .telar/src
+        run: cargo clean --config "build.build-dir='target'" $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | "-p " + .name')
       - if: steps.telar-cache.outputs.cache-hit == 'true'
         name: Date telar sources at their commit so the exact-pin build stays fresh
         shell: bash

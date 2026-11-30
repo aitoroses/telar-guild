@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
@@ -13,6 +12,7 @@ import {
   type DefinedInstallation,
   type InstallationCallReply,
   type InstallationTest,
+  type Seating,
   type SendHookArgs,
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
@@ -55,36 +55,11 @@ import {
 import { ackMeasures } from "../modules/queries/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
-export interface RoleSeatingOptions {
-  readonly binding?: "all" | "scope" | "case";
-  readonly manual?: boolean;
-  readonly threadId?: string;
-  readonly runner?: "bb" | "claude" | "claude-code";
-  readonly provider?: string;
-  readonly model?: string;
-  readonly effort?: string;
-  readonly options?: readonly string[];
-}
-
-export interface HostSeatingOptions {
-  readonly runner?: "bb" | "claude" | "claude-code";
-  readonly bbBin?: string;
-  readonly claudeBin?: string;
-  readonly project?: string;
-  readonly parentThread?: string;
-  readonly environment?: string;
-  readonly provider?: string;
-  readonly model?: string;
-  readonly effort?: string;
-  readonly options?: readonly string[];
-  readonly roles?: Readonly<Record<string, RoleSeatingOptions>>;
-}
-
 export interface GuildHostConfigInput {
   readonly name: string;
   readonly spec?: TelarSpecV1;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
-  readonly seating?: HostSeatingOptions;
+  readonly seating?: Seating;
   readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
@@ -93,9 +68,7 @@ export interface GuildHostConfigInput {
 export interface GuildHostConfigBase {
   readonly name: string;
   readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
-  readonly seating: HostSeatingOptions & {
-    readonly roles: Readonly<Record<string, RoleSeatingOptions>>;
-  };
+  readonly seating?: Seating;
   readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
@@ -104,22 +77,22 @@ export interface GuildHostConfigBase {
 export type GuildHostConfig = ConfiguredInstallation<GuildHostConfigBase>;
 
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
-const VALID_RUNNERS = new Set(["bb", "claude", "claude-code"]);
-const VALID_BINDINGS = new Set(["all", "scope", "case"]);
 
 const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
 const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
 
-const DEFAULT_ROLE_SEATING: Readonly<Record<string, RoleSeatingOptions>> = Object.freeze({
-  user: Object.freeze({ manual: true }),
-  "chief-of-staff": Object.freeze({ binding: "all" }),
-  lead: Object.freeze({ binding: "scope" }),
-  builder: Object.freeze({ binding: "scope" }),
-  architect: Object.freeze({ binding: "case" }),
-  verifier: Object.freeze({ binding: "case" }),
-  reviewer: Object.freeze({ binding: "case" }),
-  maintainer: Object.freeze({ binding: "all" }),
-});
+const DEFAULT_SEATING: Seating = {
+  roles: {
+    user: { manual: true },
+    "chief-of-staff": { binding: "all" },
+    lead: { binding: "scope" },
+    builder: { binding: "scope" },
+    architect: { binding: "case" },
+    verifier: { binding: "case" },
+    reviewer: { binding: "case" },
+    maintainer: { binding: "all" },
+  },
+};
 
 const PACK_SCENARIOS: readonly Readonly<Record<string, unknown>>[] = Object.freeze([
   Object.freeze({
@@ -270,28 +243,12 @@ function teamSendHook(): SendHook | undefined {
   return hook;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return Predicate.isObject(value) && !Array.isArray(value);
-}
-
 function normalizeHostConfig(options: GuildHostConfigInput): GuildHostConfigBase {
-  const seating: HostSeatingOptions = isRecord(options.seating) ? options.seating : {};
-  const customRoles = isRecord(seating.roles) ? seating.roles : {};
-  const roles: Record<string, RoleSeatingOptions> = {};
-  for (const [role, defaults] of Object.entries(DEFAULT_ROLE_SEATING)) {
-    const override = customRoles[role];
-    roles[role] = isRecord(override) ? { ...defaults, ...override } : { ...defaults };
-  }
-  for (const [role, entry] of Object.entries(customRoles)) {
-    if (!(role in roles) && isRecord(entry)) {
-      roles[role] = { ...entry };
-    }
-  }
   return {
     name: options.name,
     ...(options.spec !== undefined ? { spec: options.spec } : {}),
     ...(options.initialCases !== undefined ? { initialCases: options.initialCases } : {}),
-    seating: { ...seating, roles },
+    ...(options.seating !== undefined ? { seating: options.seating } : {}),
     ...(options.grants !== undefined ? { grants: options.grants } : {}),
     ...(options.checks !== undefined ? { checks: options.checks } : {}),
     ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),
@@ -368,35 +325,6 @@ function admitHostConfig(config: GuildHostConfigBase): readonly AdmissionProblem
       fix: "Set pollIntervalMs to a positive integer in milliseconds or omit it.",
     });
   }
-  const runner: unknown = config.seating.runner;
-  if (runner !== undefined && (typeof runner !== "string" || !VALID_RUNNERS.has(runner))) {
-    problems.push({
-      path: "seating.runner",
-      message: `unknown runner ${JSON.stringify(runner)}`,
-      fix: 'Use "bb", "claude", or "claude-code".',
-    });
-  }
-  for (const [role, entry] of Object.entries(config.seating.roles)) {
-    const binding: unknown = entry.binding;
-    if (binding !== undefined && (typeof binding !== "string" || !VALID_BINDINGS.has(binding))) {
-      problems.push({
-        path: `seating.roles.${role}.binding`,
-        message: `unknown binding ${JSON.stringify(binding)}`,
-        fix: 'Use "all", "scope", or "case".',
-      });
-    }
-    const roleRunner: unknown = entry.runner;
-    if (
-      roleRunner !== undefined &&
-      (typeof roleRunner !== "string" || !VALID_RUNNERS.has(roleRunner))
-    ) {
-      problems.push({
-        path: `seating.roles.${role}.runner`,
-        message: `unknown runner ${JSON.stringify(roleRunner)}`,
-        fix: 'Use "bb", "claude", or "claude-code".',
-      });
-    }
-  }
   problems.push(...admitGuildGrants(config.grants));
   return problems;
 }
@@ -412,6 +340,7 @@ const guildInstallationDef: DefinedInstallation<
   pack: () => PACK_SCENARIOS,
   test: guildTests,
   admit: admitHostConfig,
+  seating: DEFAULT_SEATING,
   queries: [judgmentAccuracy, ackMeasures],
   fills: {
     "input:guild.config-check": (args) => {

@@ -9,7 +9,6 @@ export {
   bbShowArgs,
   bbSpawnArgs,
   bbTellArgs,
-  parseBbLogWork,
   parseBbShow,
   parseBbSpawn,
 } from "./runners/bb-cli.ts";

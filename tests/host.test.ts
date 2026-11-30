@@ -204,7 +204,6 @@ case "\${2:-}" in
     st="$(cat "$STATE")"
     printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme s-000001","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
     ;;
-  log) printf '[]\\n' ;;
   archive)
     printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
     printf '{"ok":true}\\n'

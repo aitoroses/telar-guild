@@ -13,7 +13,6 @@ import {
   bbSpawnArgs,
   bbTellArgs,
   deriveRunnerProcessGrants,
-  parseBbLogWork,
   parseBbShow,
   parseBbSpawn,
   resolveParentThread,
@@ -41,12 +40,6 @@ const fakeBbShowJson = (
     },
   });
 };
-
-/** Recorded from `bb thread log --json` with redacted ids (no completion/usage events yet). */
-const REAL_BB_LOG_JSON =
-  '[{"id":"evt_1","scope":{"kind":"thread"},"threadId":"thread-fake-1","seq":1,"createdAt":1796035096774,"type":"client/turn/requested","data":{"direction":"outbound","source":"spawn"}},' +
-  '{"id":"evt_2","scope":{"kind":"thread"},"threadId":"thread-fake-1","seq":2,"createdAt":1796035097000,"type":"turn/started","data":{}},' +
-  '{"id":"evt_3","scope":{"kind":"thread"},"threadId":"thread-fake-1","seq":3,"createdAt":1796035099500,"type":"item/completed","data":{}}]';
 
 describe("guild/runner/bb/1", () => {
   it("builds bb CLI args, admits options, and derives grants", () => {
@@ -111,7 +104,7 @@ describe("guild/runner/bb/1", () => {
     });
   });
 
-  it("parses real bb show and log JSON without inventing data", () => {
+  it("parses real bb show JSON without inventing data", () => {
     expect(parseBbSpawn('{"thread":{"id":"thread-fake-1"}}')).toEqual({ id: "thread-fake-1" });
     const showCases = [
       [{ status: "active" }, "working"],
@@ -128,20 +121,6 @@ describe("guild/runner/bb/1", () => {
       });
     }
     expect(() => parseBbShow(fakeBbShowJson({ status: "paused" }), "x")).toThrow(RunnerError);
-
-    expect(parseBbLogWork(REAL_BB_LOG_JSON, "thread-fake-1")).toEqual([]);
-    const completedLog =
-      '[{"id":"e1","seq":1,"type":"turn/started","createdAt":1796035097000,"data":{}},' +
-      '{"id":"e2","seq":2,"type":"turn/completed","createdAt":1796035102000,"data":{"costUsd":0.15,"usage":{"inputTokens":100,"outputTokens":40}}},' +
-      '{"id":"e3","seq":3,"type":"turn/completed","createdAt":1796035105000,"data":{}}]';
-    expect(parseBbLogWork(completedLog, "thread-fake-1")).toEqual([
-      {
-        id: "e2",
-        startedAt: new Date(1796035097000).toISOString(),
-        endedAt: new Date(1796035102000).toISOString(),
-        readings: { usd: 0.15, "tokens.input": 100, "tokens.output": 40 },
-      },
-    ]);
   });
 
   it("drives wake, poll, end, labels (provider not account), and throws on failed show", () => {

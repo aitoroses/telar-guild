@@ -38,7 +38,7 @@ import {
   type MeasureRow,
   type VitalSignMeasureName,
 } from "./lib/catalog.ts";
-import { convergesMeasures, linesPruned } from "./lib/converges.ts";
+import { convergesMeasures, linesPruned, measuresRegressed } from "./lib/converges.ts";
 import { ciDuration, costsMeasures, idleWakes, reviewRounds, workReadings } from "./lib/costs.ts";
 import { estimateRatio, firstPassRate, reopenRate, worksMeasures } from "./lib/works.ts";
 
@@ -68,6 +68,7 @@ export {
   estimateRatio,
   firstPassRate,
   linesPruned,
+  measuresRegressed,
   orderToSeen,
   renderMeasuresReference,
   reopenRate,
@@ -109,6 +110,7 @@ export const VITAL_SIGN_QUERIES: readonly Query<MeasureRow>[] = [
   reopenRate,
   estimateRatio,
   linesPruned,
+  measuresRegressed,
   orderToSeen,
   seenShare,
   waitByRole,

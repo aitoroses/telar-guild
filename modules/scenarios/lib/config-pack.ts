@@ -224,9 +224,9 @@ function story49ComposableKinds(): TelarScenarioV1 {
                 requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
               },
               measures: [
-                { id: "lint-warnings", unit: "warnings" },
-                { id: "typecheck-duration", unit: "ms" },
-                { id: "cli-binary-size", unit: "bytes" },
+                { id: "lint-warnings", unit: "warnings", better: "lower" },
+                { id: "typecheck-duration", unit: "ms", better: "lower" },
+                { id: "cli-binary-size", unit: "bytes", better: "lower" },
               ],
             },
           },

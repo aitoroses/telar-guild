@@ -33,7 +33,6 @@ describe("vital-sign coverage", () => {
     expect(unproved.map((e) => e.name)).toEqual([]);
     expect(VITAL_SIGN_CATALOG.filter((e) => !e.ready).map((e) => e.name)).toEqual([
       "escaped-defects",
-      "measures-regressed",
       "distance-to-ideal",
     ]);
   });

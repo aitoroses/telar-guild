@@ -29,7 +29,7 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
             remote: "git@example.invalid:org/svc.git",
             defaultBranch: "main",
             idealPath: "docs/svc.md",
-            measures: [{ id: measureId("lint-warnings"), unit: "warnings" }],
+            measures: [{ id: measureId("lint-warnings"), unit: "warnings", better: "lower" }],
           },
           {
             id: repoId("docs-repo"),

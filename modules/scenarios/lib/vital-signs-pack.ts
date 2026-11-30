@@ -1,3 +1,4 @@
+import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { vitalSigns } from "../../queries/index.ts";
 import {
   FINDING,
@@ -71,6 +72,56 @@ const work = (
 });
 
 const WAIT_SUMMARY_SQL = `SELECT measure, role, COUNT(*) AS answers, SUM(value) AS total_ms FROM (${vitalSigns.sql}) WHERE measure = 'wait-by-role' GROUP BY measure, role ORDER BY role`;
+
+const REGRESSED_SQL = `SELECT measure, value, "case", project, repo FROM (${vitalSigns.sql}) WHERE measure = 'measures-regressed'`;
+
+const outcomeData = (title: string) => ({
+  project: "alpha",
+  title,
+  doneWhen: "Checks green and observed",
+  subtraction: "Remove superseded code path",
+});
+
+function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScenarioFile {
+  const closeWith = (head: string, healthReadings: Readonly<Record<string, number>>) =>
+    ({
+      lead: "$lead",
+      prefix: head,
+      project: "alpha",
+      head,
+      to: "closed",
+      healthReadings,
+    }) as const;
+  const opened = storyScenario({
+    id: scenarioId("guild/w54-measures-regressed"),
+    title:
+      "measures-regressed counts declared measures that moved the wrong way since the repo's last health check",
+    stories: [storyId("story-55")],
+    origin: { kind: "compiled-from-config", config },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
+    .open("$o1", { protocol: "outcome", scope: "alpha", data: outcomeData("First outcome") });
+  const first = driveOutcome(opened, {
+    case: "$o1",
+    ...closeWith("head-r1", { "lint-warnings": 3, "test-duration": 1000 }),
+  }).open("$o2", { protocol: "outcome", scope: "alpha", data: outcomeData("Second outcome") });
+  const second = driveOutcome(first, {
+    case: "$o2",
+    ...closeWith("head-r2", { "lint-warnings": 5, "test-duration": 900, coverage: 10 }),
+  });
+  return {
+    fileName: "77-w54-measures-regressed.scenario.json",
+    scenario: second.build(),
+    queryProofs: [
+      {
+        name: "measures-regressed",
+        sql: REGRESSED_SQL,
+        rows: [],
+      },
+    ],
+  };
+}
 
 export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
   const config = outcomeConfig([
@@ -416,5 +467,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
         { name: "vital-signs-work", sql: WORK_PROOF_SQL, rows: expectedWork },
       ],
     },
+    buildMeasuresRegressedScenario(config),
   ];
 }

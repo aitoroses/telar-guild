@@ -177,6 +177,40 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     }
   });
 
+  it("refuses a repo measure without a direction, with a fix that names better", () => {
+    const base = testConfigInput();
+    const withMeasure = (measure: Readonly<Record<string, unknown>>) => ({
+      ...base,
+      projects: [
+        {
+          ...base.projects[0],
+          repos: [{ ...base.projects[0]?.repos[0], measures: [measure] }],
+        },
+      ],
+    });
+    const path = ["projects", 0, "repos", 0, "measures", 0, "better"];
+    for (const [measure, code] of [
+      [{ id: "lint-warnings", unit: "warnings" }, "MissingField"],
+      [{ id: "lint-warnings", unit: "warnings", better: "sideways" }, "InvalidValue"],
+    ] as const) {
+      const res = admitGuildConfig(withMeasure(measure));
+      expect(Result.isFailure(res), code).toBe(true);
+      if (Result.isFailure(res)) {
+        expect(res.failure).toContainEqual(
+          expect.objectContaining({
+            code,
+            path,
+            fix: expect.stringContaining('"lower" or "higher"'),
+          }),
+        );
+      }
+    }
+    const ok = admitGuildConfig(
+      withMeasure({ id: "lint-warnings", unit: "warnings", better: "lower" }),
+    );
+    expect(Result.isSuccess(ok)).toBe(true);
+  });
+
   it("rejects non-object roots and excess unknown keys at every nesting level including areas.roles", () => {
     for (const root of [null, 42, "str", [], new Date()]) {
       const r = admitGuildConfig(root);
@@ -319,6 +353,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     const dupMeasure = {
       id: measureId("lint-warnings"),
       unit: "warnings",
+      better: "lower",
     } as const;
     const bad = {
       ...base,

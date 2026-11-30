@@ -30,6 +30,45 @@ export const linesPruned: Query<MeasureRow> = defineMeasureQuery(
   ORDER BY at, "case"`,
 );
 
+const reading = (readings: string, measure: string): string =>
+  `json_extract(${readings}, '$."' || ${measure} || '"')`;
+
+export const measuresRegressed: Query<MeasureRow> = defineMeasureQuery(
+  "measures-regressed",
+  `WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
+  health AS (
+    SELECT h.seq, h.at_ms, h.spec_version, h.case_id,
+           json_extract(h.payload, '$.args.repo') AS repo,
+           json_extract(h.payload, '$.evidence.readings') AS readings
+    FROM facts h
+    WHERE h.kind = 'check-observed' AND json_extract(h.payload, '$.check') = 'health.no-regression'
+      AND json_extract(h.payload, '$.evidence.readings') IS NOT NULL
+  ),
+  paired AS (
+    SELECT a.*, (SELECT b.readings FROM health b WHERE b.repo = a.repo AND b.seq < a.seq
+                 ORDER BY b.seq DESC LIMIT 1) AS before
+    FROM health a
+  )
+  SELECT 'measures-regressed' AS measure,
+         (SELECT COUNT(*) FROM json_each(co.opened_data, '$.measureBetter') mb
+          WHERE json_extract(mb.value, '$.repo') = p.repo
+            AND CASE json_extract(mb.value, '$.better')
+              WHEN 'lower' THEN ${reading("p.readings", "json_extract(mb.value, '$.measure')")} > ${reading("p.before", "json_extract(mb.value, '$.measure')")}
+              WHEN 'higher' THEN ${reading("p.readings", "json_extract(mb.value, '$.measure')")} < ${reading("p.before", "json_extract(mb.value, '$.measure')")}
+            END) AS value,
+         p.at_ms AS at, p.case_id AS "case", cd.project, p.repo,
+         NULL AS role, NULL AS seat, NULL AS keyKind, NULL AS "key", NULL AS model, NULL AS account,
+         NULL AS runtime, p.spec_version AS specVersion
+  FROM paired p
+  JOIN (SELECT o.case_id, json_extract(o.payload, '$.data') AS opened_data FROM facts o
+        WHERE o.kind = 'case-opened' AND json_extract(o.payload, '$.protocol') = 'outcome') co
+    ON co.case_id = p.case_id
+  LEFT JOIN case_dims cd ON cd.case_id = p.case_id
+  WHERE p.before IS NOT NULL
+  ORDER BY at, "case"`,
+);
+
 export const convergesMeasures: Query<MeasureRow> = combineMeasureQueries("vital-signs-converges", [
   linesPruned,
+  measuresRegressed,
 ]);

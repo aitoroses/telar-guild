@@ -414,6 +414,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     readonly afterMerge?: "released" | "seen-checking";
     readonly checkRegressionBlock?: boolean;
     readonly prune?: string;
+    readonly healthReadings?: Readonly<Record<string, number>>;
   },
 ): ScenarioBuilder<C, S> {
   const repo = o.repo ?? `${o.project}-svc`;
@@ -477,7 +478,12 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
           },
         )
       : atClosing;
-    const healthy = checked.worldEvent(checkEv("health.no-regression", { repo, head: o.head }));
+    const health = checkEv("health.no-regression", { repo, head: o.head });
+    const healthy = checked.worldEvent(
+      o.healthReadings !== undefined
+        ? { ...health, evidence: { readings: o.healthReadings } }
+        : health,
+    );
     return o.to === "closed"
       ? healthy.answer(
           { case: "$c", seat: "$lead", payload: { _tag: "Close", prune } },

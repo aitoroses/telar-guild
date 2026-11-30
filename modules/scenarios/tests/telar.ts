@@ -18,7 +18,7 @@ export function telar(args: readonly string[], cwd: string = INSTALL_DIR): Telar
   return { exitCode: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
 }
 
-/** Runs `scenarios` (specs inline) with `telar test` in a scratch installation whose `install:test` returns them. */
+/** Runs `scenarios` (specs inline) with `telar test` in a scratch `defineInstallation` whose `test` returns them. */
 export function telarTest(scenarios: readonly unknown[]): TelarRun {
   const dir = mkdtempSync(path.join(tmpdir(), "guild-telar-test-"));
   try {
@@ -27,22 +27,20 @@ export function telarTest(scenarios: readonly unknown[]): TelarRun {
       typeof first === "object" && first !== null && "spec" in first ? first.spec : undefined;
     const tests = scenarios.map((scenario) => ({ scenario }));
     writeFileSync(
-      path.join(dir, "installation.mjs"),
-      `const spec = ${JSON.stringify(spec)};
-const tests = ${JSON.stringify(tests)};
-export const fixture = { config: (settings) => settings };
-export const declare = { type: "declare", v: 1, name: "fixture", capabilities: [], opens: [], fills: [], wraps: [] };
-export function call(frame) {
-  const answer = (value) => ({ type: "answer", id: frame.id, value });
-  if (frame.point === "install:admit" || frame.point === "install:pack") return answer([]);
-  if (frame.point === "install:spec") return answer(spec);
-  if (frame.point === "install:test") return answer(tests);
-  return { type: "error", id: frame.id, code: "UNKNOWN_POINT", message: frame.point };
-}
+      path.join(dir, "installation.ts"),
+      `import { defineInstallation } from "telar/spec";
+
+export const fixture = defineInstallation({
+  name: "fixture",
+  spec: () => (${JSON.stringify(spec)}),
+  test: () => ${JSON.stringify(tests)},
+});
+export const declare = fixture.declare;
+export const call = fixture.call;
 `,
       "utf8",
     );
-    const init = telar(["init", "./installation.mjs"], dir);
+    const init = telar(["init", "./installation.ts"], dir);
     if (init.exitCode !== 0) return init;
     return telar(["test"], dir);
   } finally {

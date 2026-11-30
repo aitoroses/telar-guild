@@ -123,6 +123,75 @@ export default guild.config(${JSON.stringify(config, null, 2)});
 `;
 }
 
+const KICKOFF = { area: "web", title: "Getting started", question: "What should we ship first?" };
+
+interface HostView {
+  readonly seats: readonly { readonly seat: string; readonly role: string }[];
+  readonly unseatedDebts: readonly { readonly case: string; readonly role: string }[];
+}
+
+function parseView(stdout: string): HostView {
+  const view: unknown = JSON.parse(stdout);
+  if (
+    typeof view !== "object" ||
+    view === null ||
+    !("seats" in view) ||
+    !Array.isArray(view.seats) ||
+    !("unseatedDebts" in view) ||
+    !Array.isArray(view.unseatedDebts)
+  ) {
+    throw new Error(`not a host view: ${stdout}`);
+  }
+  const seats = view.seats.map((s: unknown) => {
+    if (typeof s !== "object" || s === null || !("seat" in s) || !("role" in s)) {
+      throw new Error(`not a seat: ${JSON.stringify(s)}`);
+    }
+    return { seat: String(s.seat), role: String(s.role) };
+  });
+  const unseatedDebts = view.unseatedDebts.map((d: unknown) => {
+    if (typeof d !== "object" || d === null || !("case" in d) || !("role" in d)) {
+      throw new Error(`not a debt: ${JSON.stringify(d)}`);
+    }
+    return { case: String(d.case), role: String(d.role) };
+  });
+  return { seats, unseatedDebts };
+}
+
+// An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
+function openingWorld(tag: string, openings: readonly object[]) {
+  const root = path.join(scratch, tag);
+  const config = path.join(root, "acme");
+  const home = path.join(root, "home");
+  mkdirSync(config, { recursive: true });
+  mkdirSync(home, { recursive: true });
+  cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+  const fakeBb = path.join(root, "fake-bb");
+  writeFileSync(
+    fakeBb,
+    `#!/bin/sh
+case "\${2:-}" in
+  list) printf '[]\\n' ;;
+  spawn) printf '{"id":"thread-1","title":"t","status":"idle","completedTurns":0}\\n' ;;
+  *) exit 0 ;;
+esac
+`,
+  );
+  chmodSync(fakeBb, 0o755);
+  const writeConfig = (cases: readonly object[]): void => {
+    writeFileSync(
+      path.join(config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        initialCases: cases,
+        seating: { runner: "bb", bbBin: fakeBb },
+      }),
+    );
+  };
+  writeConfig(openings);
+  return { config, home, writeConfig };
+}
+
 describe("guild installation for telar host", () => {
   it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
     await assertInstallationFresh(INSTALL_DIR);
@@ -497,6 +566,45 @@ export default guild.config({
     );
   });
 
+  it.concurrent("reaches a seat view from one conversation with the README's commands", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("opening-walk", [KICKOFF]);
+    const checked = await runTelar(binPath, ["check"], world.config, world.home);
+    expect(checked.status, checked.stderr).toBe(0);
+
+    const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
+    expect(hosted.status, hosted.stderr).toBe(0);
+    const view = parseView(hosted.stdout);
+    expect(view.seats).toEqual([{ seat: "s-000001", role: "chief-of-staff" }]);
+
+    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+      TELAR_SEAT: `acme/${view.seats[0]?.seat ?? ""}`,
+    });
+    expect(shown.status, shown.stderr).toBe(0);
+    expect(JSON.parse(shown.stdout)).toMatchObject({
+      view: "seat",
+      seat: { id: "s-000001", role: "chief-of-staff" },
+      brief: { guide: { cases: [{ case: "c-000001", protocol: "conversation" }] } },
+    });
+  });
+
+  it.concurrent("opens each opening once, and a later one alone on the next run", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("opening-once", [KICKOFF]);
+    const checked = await runTelar(binPath, ["check"], world.config, world.home);
+    expect(checked.status, checked.stderr).toBe(0);
+    const userCases = async (): Promise<readonly string[]> => {
+      const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
+      expect(hosted.status, hosted.stderr).toBe(0);
+      return parseView(hosted.stdout).unseatedDebts.map((debt) => debt.case);
+    };
+
+    expect(await userCases()).toEqual(["c-000001"]);
+    expect(await userCases()).toEqual(["c-000001"]);
+    world.writeConfig([KICKOFF, { area: "web", title: "Roadmap", question: "What comes next?" }]);
+    expect(await userCases()).toEqual(["c-000001", "c-000002"]);
+  });
+
   it.concurrent("runs seat show and answer from an unrelated cwd via host.json configDir", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "seat-unrelated-cwd");
@@ -527,13 +635,8 @@ esac
 
 export default guild.config({
   name: "guild",
-  initialCases: [
-    {
-      kind: "open",
-      protocol: "conversation",
-      data: { kind: "subject", area: "default", title: "Host check", doneWhen: "Verified", notes: [] },
-    },
-  ],
+  areas: [{ id: "default" }],
+  initialCases: [{ area: "default", title: "Host check", question: "Verified" }],
   seating: {
     runner: "bb",
     bbBin: ${JSON.stringify(fakeBb)},
@@ -548,20 +651,7 @@ export default guild.config({
 
     const hosted = await runTelar(binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
-    // The host seats only waiting debts; an open conversation's talking debt is not waiting.
-    const trailPath = path.join(home, ".local", "share", "telar", "guild", "trail.sqlite");
-    const bindPath = path.join(root, "bind-chief-of-staff.json");
-    writeFileSync(
-      bindPath,
-      JSON.stringify([{ kind: "bind-seat", binding: "all", role: "chief-of-staff" }]),
-    );
-    const bound = await runTelar(
-      binPath,
-      ["apply", "--trail", trailPath, bindPath],
-      installCopy,
-      home,
-    );
-    expect(bound.status, bound.stderr).toBe(0);
+    expect(parseView(hosted.stdout).seats).toEqual([{ seat: "s-000001", role: "chief-of-staff" }]);
 
     const shown = await runTelar(binPath, ["show"], unrelated, home, {
       TELAR_SEAT: "guild/s-000001",

@@ -12,6 +12,7 @@ import { composeProjectDraft } from "./kinds.ts";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
+  GuildOpeningSchema,
   AreaId,
   GUILD_DEFAULT_SETTINGS,
   GuildConfigFormatSchema,
@@ -38,6 +39,7 @@ import {
   type GuildConfigData,
   type GuildConfigInput,
   type ProjectConfigData,
+  type GuildOpening,
   type ProjectDraft,
   type RepoConfigData,
   type ResolvedSettings,
@@ -117,6 +119,7 @@ const ROOT_KEYS = new Set([
   "accounts",
   "areas",
   "projects",
+  "initialCases",
 ]);
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 const formatIssue = SchemaIssue.makeFormatterDefault();
@@ -152,6 +155,7 @@ const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
 const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
 const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
 const decArea = Schema.decodeUnknownResult(AreaConfigSchema);
+const decOpening = Schema.decodeUnknownResult(GuildOpeningSchema);
 const decProject = Schema.decodeUnknownResult(ProjectDraftSchema);
 const decResolvedDefaults = Schema.decodeUnknownResult(ResolvedSettingsSchema);
 const decResolvedProject = Schema.decodeUnknownResult(ProjectConfigDataSchema);
@@ -347,6 +351,9 @@ export function admitGuildConfig(
   const accounts = decodeArrayItems<AccountConfig>(raw, "accounts", decAccount, errors);
   const areas = decodeArrayItems<AreaConfig>(raw, "areas", decArea, errors);
   const projectDrafts = decodeArrayItems<ProjectDraft>(raw, "projects", decProject, errors);
+  const openings = Object.hasOwn(raw, "initialCases")
+    ? decodeArrayItems<GuildOpening>(raw, "initialCases", decOpening, errors)
+    : undefined;
 
   const composedProjects: [number, ProjectConfigData][] = [];
   for (const [idx, draft] of projectDrafts) {
@@ -517,6 +524,27 @@ export function admitGuildConfig(
     });
   }
 
+  const declaredProjectsList = [...seenProjects].toSorted().join(", ") || "(none declared)";
+  for (const [idx, opening] of openings ?? []) {
+    if ("area" in opening) {
+      if (!seenAreas.has(opening.area)) {
+        addSem(
+          ["initialCases", idx, "area"],
+          "UnknownArea",
+          `Conversation "${opening.title}" opens in undeclared area "${opening.area}"`,
+          `Use one of the declared areas: ${declaredAreasList}`,
+        );
+      }
+    } else if (!seenProjects.has(opening.project)) {
+      addSem(
+        ["initialCases", idx, "project"],
+        "UnknownProject",
+        `Outcome "${opening.title}" names undeclared project "${opening.project}"`,
+        `Use one of the declared projects: ${declaredProjectsList}`,
+      );
+    }
+  }
+
   if (errors.length > 0 || format === undefined || seating === undefined) {
     return Result.fail(errors);
   }
@@ -543,6 +571,7 @@ export function admitGuildConfig(
     accounts: accounts.map(([, a]) => a),
     areas: areas.map(([, a]) => a),
     projects: checkedProjects,
+    ...(openings !== undefined ? { initialCases: openings.map(([, o]) => o) } : {}),
   };
   const admittedProjects = resolvedData.projects.map((p) => {
     const repos = p.repos.map((r) => {
@@ -564,6 +593,7 @@ export function admitGuildConfig(
     accounts: accounts.map(([, a]) => a),
     areas: areas.map(([, a]) => a),
     projects: projectDrafts.map(([, d]) => d),
+    ...(openings !== undefined ? { initialCases: openings.map(([, o]) => o) } : {}),
   };
   const admitted = new AdmittedGuildConfig(resolvedData, admittedProjects, rawInput);
   admittedGuildConfigs.add(admitted);

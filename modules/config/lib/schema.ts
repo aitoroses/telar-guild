@@ -375,6 +375,25 @@ export const AreaConfigSchema: Schema.Decoder<AreaConfig> = Schema.Struct({
 
 export const GuildConfigFormatSchema: Schema.Decoder<"telar-guild.config/1"> =
   Schema.Literal("telar-guild.config/1");
+/** A conversation between the User and the chief of staff, opened from the configuration. */
+export interface ConversationOpening {
+  readonly area: AreaId;
+  readonly title: string;
+  readonly question: string;
+}
+/** A project outcome, opened from the configuration. */
+export interface OutcomeOpening {
+  readonly project: ProjectId;
+  readonly title: string;
+  readonly doneWhen: string;
+  readonly subtraction: string;
+}
+export type GuildOpening = ConversationOpening | OutcomeOpening;
+export const GuildOpeningSchema: Schema.Decoder<GuildOpening> = Schema.Union([
+  Schema.Struct({ area: AreaId, title: NE, question: NE }),
+  Schema.Struct({ project: ProjectId, title: NE, doneWhen: NE, subtraction: NE }),
+]);
+
 export interface GuildConfigInput {
   readonly format: "telar-guild.config/1";
   readonly defaults?: ScopedSettings;
@@ -383,6 +402,7 @@ export interface GuildConfigInput {
   readonly accounts: readonly AccountConfig[];
   readonly areas: readonly AreaConfig[];
   readonly projects: readonly ProjectDraft[];
+  readonly initialCases?: readonly GuildOpening[];
 }
 export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.Struct({
   format: GuildConfigFormatSchema,
@@ -392,6 +412,7 @@ export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.S
   accounts: Schema.Array(AccountConfigSchema),
   areas: Schema.Array(AreaConfigSchema),
   projects: Schema.Array(ProjectDraftSchema),
+  initialCases: opt(Schema.Array(GuildOpeningSchema)),
 });
 
 export type ConfigPathSegment = string | number;
@@ -414,6 +435,7 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "UnknownProtocol",
   "DuplicateRepoId",
   "DuplicateMeasureId",
+  "UnknownProject",
 ] as const;
 export const ConfigValidationErrorCodeSchema: Schema.Literals<
   typeof CONFIG_VALIDATION_ERROR_CODES

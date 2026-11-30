@@ -43,16 +43,21 @@ function printObject(schema: Json, depth: number): string {
   return `{\n${lines.join("\n")}\n${pad(depth)}}`;
 }
 
+function isUnion(schema: Json): boolean {
+  return list(schema["anyOf"]).length > 1 || list(schema["enum"]).length > 1;
+}
+
 function printArray(schema: Json, depth: number): string {
   const items = schema["items"];
-  const rest = isJson(items) ? printType(items, depth) : undefined;
+  const printed = isJson(items) ? printType(items, depth) : undefined;
+  const rest = printed !== undefined && isJson(items) && isUnion(items) ? `(${printed})` : printed;
   const prefix = list(schema["prefixItems"]).map((item) => {
     if (!isJson(item)) throw new Error("prefixItems entry has no schema");
     return printType(item, depth);
   });
-  if (prefix.length === 0) return `readonly ${group(rest ?? "unknown")}[]`;
+  if (prefix.length === 0) return `readonly ${rest ?? "unknown"}[]`;
   if (prefix.length === 1 && prefix[0] === rest) return `NonEmpty<${rest}>`;
-  const tail = rest === undefined ? [] : [`...${group(rest)}[]`];
+  const tail = rest === undefined ? [] : [`...${rest}[]`];
   return `readonly [${[...prefix, ...tail].join(", ")}]`;
 }
 
@@ -113,8 +118,20 @@ import type {
 
 export interface GuildHostConfigInput ${input}
 
-/** A configuration that failed team admission carries no spec; \`telar check\` names the problem. */
-export type GuildHostConfig = GuildHostConfigInput & { readonly spec?: TelarSpecV1 };
+/** telar's \`open\` input for one opening; \`telar host\` opens each once, keyed by its content. */
+export interface OpeningInput {
+  readonly kind: "open";
+  readonly protocol: "conversation" | "outcome";
+  readonly scope?: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/** What \`guild.config\` returns. A configuration that failed team admission carries no spec. */
+export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
+  readonly openings?: unknown;
+  readonly initialCases?: readonly OpeningInput[];
+  readonly spec?: TelarSpecV1;
+};
 
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;

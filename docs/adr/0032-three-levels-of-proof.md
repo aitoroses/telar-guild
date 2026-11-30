@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 71, 74 and 76.
 
-On 2026-11-27 the User (Aitor) chose three levels of proof (decision 71):
+On 2026-11-27 the User chose three levels of proof (decision 71):
 
 - **A: synthetic scenarios.** Deterministic, on every commit, under 10 seconds.
 - **B: replay of real recordings.** Run locally and nightly, with an anonymized slice in CI. It asserts invariants: every debt has a shape, every Brief validates, every query decodes, and every panel renders.

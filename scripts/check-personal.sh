@@ -3,7 +3,7 @@ set -euo pipefail
 export LC_ALL=C
 
 patterns=()
-for word in $(printf '%s\n' gatdees 2lanosrep | rev); do patterns+=(-e "$word"); done
+for word in $(printf '%s\n' gatdees 2lanosrep rotia | rev); do patterns+=(-e "$word"); done
 
 failures=$(
   {

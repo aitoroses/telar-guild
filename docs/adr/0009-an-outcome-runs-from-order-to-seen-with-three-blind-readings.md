@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 19, 20 and 46.
 
-On 2026-11-27 the User (Aitor) chose this flow for the `outcome` protocol:
+On 2026-11-27 the User chose this flow for the `outcome` protocol:
 
 ordered → designing → shaped → (go) → building, with the proof written beside it from the order → result → required blind readings in parallel → one answer from the lead → merging → released → seen → closing → closed, plus one thing to prune.
 

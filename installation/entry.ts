@@ -20,7 +20,14 @@ import {
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
 } from "telar/spec";
-import { caseStory, cases, commandObserver, judgmentAccuracy } from "telar/std";
+import {
+  caseStory,
+  cases,
+  commandObserver,
+  githubChecksObserver,
+  httpStatusObserver,
+  judgmentAccuracy,
+} from "telar/std";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
@@ -517,9 +524,9 @@ type GuildDef = DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConf
 
 const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
-  capabilities: ["process"],
+  capabilities: ["process", "network"],
   runners: GUILD_RUNNERS,
-  observers: [commandObserver],
+  observers: [commandObserver, githubChecksObserver, httpStatusObserver],
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,

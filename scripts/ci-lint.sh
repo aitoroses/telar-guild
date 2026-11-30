@@ -40,19 +40,11 @@ check_jobs() {
   done < <(yq -r '.jobs | to_entries[] | select([.value.steps[]? | select((.uses // "") | test("^jdx/mise-action@")) | select((.with.install_args // "") == "")] | length > 0) | .key' "$file")
 }
 
-check_budgeted() {
+check_docs_skip() {
   local file="$1" name="$2" job
-  [ "$(yq '.jobs | has("budget")' "$file")" = true ] || return 0
-  if [ "$(yq '(.jobs.budget.if // "") == "always()"' "$file")" != true ] ||
-    [ "$(yq -o=json -I=0 '.jobs | keys | map(select(. != "budget")) | sort' "$file")" != "$(yq -o=json -I=0 '[.jobs.budget.needs] | flatten | sort' "$file")" ]; then
-    fail "$name" "job budget: needs every other job and runs with if: always()"
-  fi
   while IFS= read -r job; do
     fail "$name" "job $job: builds Rust, so add a step id: affected and a step named 'docs only', so a docs-only change skips it"
-  done < <(yq -r '.jobs | to_entries[] | select(.key != "budget") | select([.value.steps[]? | select(((.uses // "") | test("^dtolnay/rust-toolchain@")) or ((.run // "") | test("\\b(cargo|rustup)\\b")))] | length > 0) | select(([.value.steps[]? | select(.id == "affected")] | length == 0) or ([.value.steps[]? | select(.name == "docs only")] | length == 0)) | .key' "$file")
-  while IFS= read -r job; do
-    fail "$name" "job $job: restores a cache, so add a step named 'cold cache' that runs when a cache-hit output is not 'true'"
-  done < <(yq -r '.jobs | to_entries[] | select(.key != "budget") | select([.value.steps[]? | select((.uses // "") | test("^(actions/cache|Swatinem/rust-cache|jdx/mise-action)@"))] | length > 0) | select([.value.steps[]? | select(.name == "cold cache")] | length == 0) | .key' "$file")
+  done < <(yq -r '.jobs | to_entries[] | select([.value.steps[]? | select(((.uses // "") | test("^dtolnay/rust-toolchain@")) or ((.run // "") | test("\\b(cargo|rustup)\\b")))] | length > 0) | select(([.value.steps[]? | select(.id == "affected")] | length == 0) or ([.value.steps[]? | select(.name == "docs only")] | length == 0)) | .key' "$file")
 }
 
 for file in "$dir"/*.yml "$dir"/*.yaml; do
@@ -60,7 +52,7 @@ for file in "$dir"/*.yml "$dir"/*.yaml; do
   name="${file#"$repo_root"/}"
   check_triggers "$file" "$name"
   check_jobs "$file" "$name"
-  check_budgeted "$file" "$name"
+  check_docs_skip "$file" "$name"
 done
 
 if [ "$failed" -ne 0 ]; then

@@ -104,6 +104,9 @@ jobs:
             fi
           fi
           echo "code=${code}" >> "$GITHUB_OUTPUT"
+      - if: steps.affected.outputs.code != 'true'
+        name: docs only
+        run: echo "docs-only change; the telar job skips its steps"
       - if: steps.affected.outputs.code == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:

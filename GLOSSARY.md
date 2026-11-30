@@ -12,6 +12,10 @@ _Avoid_: operator (its predecessor), factory.
 One team's areas, projects, seating, accounts, machines and preferences, kept in its own `telar-guild-config` repo, typed and validated by guild at start (Aitor, 2026-11-27, decision 2; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md)).
 _Avoid_: settings file.
 
+**Opening**:
+A conversation `{ area, title, question }` or an outcome `{ project, title, doneWhen, subtraction }` that a team lists in its configuration's `initialCases`. Admission refuses one whose area or project the configuration does not declare, and `telar host` opens each once, keyed by its content. Proposed: the architect's, 2026-11-30, not yet decided by the User.
+_Avoid_: initial case (telar's input it becomes), seed.
+
 **User**:
 The person guild works for. The User talks to guild through conversations with the chief of staff, answers what blocks on the User, and alone authorizes the reserved classes (Aitor, 2026-11-27, decisions 6 and 9; [telar-proto#3](https://github.com/aitoroses/telar-proto/issues/3) makes User an installation word).
 _Avoid_: owner, operator.

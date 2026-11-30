@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
-import { afterAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
@@ -61,8 +61,9 @@ interface TelarRun {
   readonly stderr: string;
 }
 
-// Each telar call is CPU-bound (user time equals wall time on CI), so the tests that spawn
-// telar run concurrently on the runner's cores instead of one after another.
+// Each telar call is CPU-bound (user time equals wall time on CI). The tests that spawn telar run
+// one after another: CI's runner has two cores and rules.test.ts holds one, so concurrent tests
+// would each wait on the others' calls inside their own timeout.
 function runTelar(
   binPath: string,
   args: readonly string[],
@@ -123,7 +124,92 @@ export default guild.config(${JSON.stringify(config, null, 2)});
 `;
 }
 
+const KICKOFF = { area: "web", title: "Getting started", question: "What should we ship first?" };
+
+interface HostView {
+  readonly seats: readonly { readonly seat: string; readonly role: string }[];
+  readonly unseatedDebts: readonly { readonly case: string; readonly role: string }[];
+}
+
+function parseView(stdout: string): HostView {
+  const view: unknown = JSON.parse(stdout);
+  if (
+    typeof view !== "object" ||
+    view === null ||
+    !("seats" in view) ||
+    !Array.isArray(view.seats) ||
+    !("unseatedDebts" in view) ||
+    !Array.isArray(view.unseatedDebts)
+  ) {
+    throw new Error(`not a host view: ${stdout}`);
+  }
+  const seats = view.seats.map((s: unknown) => {
+    if (typeof s !== "object" || s === null || !("seat" in s) || !("role" in s)) {
+      throw new Error(`not a seat: ${JSON.stringify(s)}`);
+    }
+    return { seat: String(s.seat), role: String(s.role) };
+  });
+  const unseatedDebts = view.unseatedDebts.map((d: unknown) => {
+    if (typeof d !== "object" || d === null || !("case" in d) || !("role" in d)) {
+      throw new Error(`not a debt: ${JSON.stringify(d)}`);
+    }
+    return { case: String(d.case), role: String(d.role) };
+  });
+  return { seats, unseatedDebts };
+}
+
+// An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
+// `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
+// whatever openings its config lists.
+function openingWorld(tag: string, openings: readonly object[], from?: string) {
+  const root = path.join(scratch, tag);
+  const config = path.join(root, "acme");
+  const home = path.join(root, "home");
+  if (from === undefined) {
+    mkdirSync(config, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+  } else {
+    cpSync(from, root, { recursive: true });
+  }
+  const fakeBb = path.join(root, "fake-bb");
+  writeFileSync(
+    fakeBb,
+    `#!/bin/sh
+case "\${2:-}" in
+  list) printf '[]\\n' ;;
+  spawn) printf '{"id":"thread-1","title":"t","status":"idle","completedTurns":0}\\n' ;;
+  *) exit 0 ;;
+esac
+`,
+  );
+  chmodSync(fakeBb, 0o755);
+  const writeConfig = (cases: readonly object[]): void => {
+    writeFileSync(
+      path.join(config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: cases,
+        seating: { runner: "bb", bbBin: fakeBb },
+      }),
+    );
+  };
+  writeConfig(openings);
+  return { root, config, home, writeConfig };
+}
+
 describe("guild installation for telar host", () => {
+  // Every telar call evaluates guild's bundle and admits its spec, and a host pass does both
+  // once per phase, so the outside-config tests share one check instead of each running one.
+  let checkedRoot = "";
+  beforeAll(async () => {
+    const world = openingWorld("checked", [KICKOFF]);
+    const checked = await runTelar(inject("telarBin"), ["check"], world.config, world.home);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(checked.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
+    checkedRoot = world.root;
+  });
+
   it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
     await assertInstallationFresh(INSTALL_DIR);
 
@@ -377,7 +463,7 @@ describe("guild installation for telar host", () => {
     expect(packed).toContain('"project":"storefront"');
   });
 
-  it.concurrent("passes telar check on installation/ and on a separate config dir importing it", async () => {
+  it("passes telar check on installation/ and on a separate config dir importing it", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "telar-check");
     const installCopy = path.join(root, "installation");
@@ -405,23 +491,6 @@ export default guild.config({
 });
 `,
     );
-    const badGrantConfig = path.join(root, "bad-grant-config");
-    mkdirSync(badGrantConfig, { recursive: true });
-    writeFileSync(
-      path.join(badGrantConfig, "telar.config.ts"),
-      `import { guild } from "../installation/installation.mjs";
-
-export default guild.config({
-  name: "team-bad-grant",
-  grants: {
-    builderPushBranches: ["main"],
-  },
-});
-`,
-    );
-    const acmeConfig = path.join(root, "acme-config");
-    mkdirSync(acmeConfig, { recursive: true });
-    writeFileSync(path.join(acmeConfig, "telar.config.ts"), teamConfigSource(ACME_CONFIG));
     const unknownKindConfig = path.join(root, "unknown-kind-config");
     mkdirSync(unknownKindConfig, { recursive: true });
     writeFileSync(
@@ -429,18 +498,15 @@ export default guild.config({
       teamConfigSource({
         ...ACME_CONFIG,
         projects: [{ ...ACME_CONFIG.projects[0], kinds: ["spaceship"] }],
+        grants: { builderPushBranches: ["main"] },
       }),
     );
     // The checks read separate config dirs, so they run at once.
-    const [selfCheck, teamCheck, badGrantCheck, acmeCheck, unknownKindCheck] = await Promise.all([
+    const [selfCheck, teamCheck, unknownKindCheck] = await Promise.all([
       runTelar(binPath, ["check"], installCopy, home),
       runTelar(binPath, ["check"], teamConfig, home),
-      runTelar(binPath, ["check"], badGrantConfig, home),
-      runTelar(binPath, ["check"], acmeConfig, home),
       runTelar(binPath, ["check"], unknownKindConfig, home),
     ]);
-    expect(acmeCheck.status, acmeCheck.stderr).toBe(0);
-    expect(acmeCheck.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
     expect(unknownKindCheck.status).not.toBe(0);
     const unknownKindRefusal: unknown = JSON.parse(unknownKindCheck.stderr);
     expect(unknownKindRefusal).toMatchObject({ code: "CHECK_FAILED" });
@@ -453,133 +519,70 @@ export default guild.config({
     expect(unknownKindMessage).toContain(
       'projects[0].kinds[0]: Unknown project kind "spaceship" (Use one of the declared project kinds: cli, docs, library, monorepo, service)',
     );
+    expect(unknownKindMessage).toContain("grants.builderPushBranches[0]");
+    expect(unknownKindMessage).toContain('"main"');
+    expect(unknownKindMessage).toContain("telar.github-merge");
     expect(selfCheck.status, selfCheck.stderr).toBe(0);
     expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
     expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
     expect(teamCheck.status, teamCheck.stderr).toBe(0);
     expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
     expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
-    expect(badGrantCheck.status).not.toBe(0);
-    const refusal: unknown = JSON.parse(badGrantCheck.stderr);
-    expect(refusal).toMatchObject({ code: "CHECK_FAILED" });
-    if (typeof refusal === "object" && refusal !== null && "message" in refusal) {
-      expect(typeof refusal.message).toBe("string");
-      if (typeof refusal.message === "string") {
-        expect(refusal.message).toContain("grants.builderPushBranches[0]");
-        expect(refusal.message).toContain('"main"');
-        expect(refusal.message).toContain("telar.github-merge");
-      }
-    }
   });
 
-  it.concurrent("runs telar host --once from an empty home on installation/ with no telar apply", async () => {
+  it("takes a checked outside config to a seat view and an answer", async () => {
     const binPath = inject("telarBin");
-    const root = path.join(scratch, "empty-home");
-    const installCopy = path.join(root, "guild");
-    const home = path.join(root, "home");
-    mkdirSync(home, { recursive: true });
-    cpSync(INSTALL_DIR, installCopy, { recursive: true });
-
-    const hosted = await runTelar(binPath, ["host", "--once"], installCopy, home);
-    expect(hosted.status, hosted.stderr).toBe(0);
-    const view: unknown = JSON.parse(hosted.stdout);
-    expect(view).toMatchObject({
-      format: "telar.show/1",
-      view: "host",
-      unseatedDebts: [],
-      stuckSeats: [],
-      endedSeats: [],
-    });
-    expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
-    expect(existsSync(path.join(home, ".config", "telar", "guild", "host.json"))).toBe(true);
-    expect(existsSync(path.join(home, ".local", "share", "telar", "guild", "trail.sqlite"))).toBe(
-      true,
-    );
-  });
-
-  it.concurrent("runs seat show and answer from an unrelated cwd via host.json configDir", async () => {
-    const binPath = inject("telarBin");
-    const root = path.join(scratch, "seat-unrelated-cwd");
-    const installCopy = path.join(root, "guild");
-    const home = path.join(root, "home");
-    const unrelated = path.join(root, "unrelated-repo");
-    mkdirSync(home, { recursive: true });
+    const world = openingWorld("opening-walk", [KICKOFF], checkedRoot);
+    const unrelated = path.join(world.root, "unrelated-repo");
     mkdirSync(unrelated, { recursive: true });
-    cpSync(INSTALL_DIR, installCopy, { recursive: true });
-
-    const fakeBb = path.join(root, "fake-bb");
-    writeFileSync(
-      fakeBb,
-      `#!/bin/sh
-set -eu
-case "\${2:-}" in
-  list) printf '[]\\n' ;;
-  spawn) printf '{"id":"thread-1","title":"telar guild s-000001 · chief-of-staff","status":"idle","completedTurns":0}\\n' ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(fakeBb, 0o755);
-
-    writeFileSync(
-      path.join(installCopy, "telar.config.ts"),
-      `import { guild } from "./installation.mjs";
-
-export default guild.config({
-  name: "guild",
-  initialCases: [
-    {
-      kind: "open",
-      protocol: "conversation",
-      data: { kind: "subject", area: "default", title: "Host check", doneWhen: "Verified", notes: [] },
-    },
-  ],
-  seating: {
-    runner: "bb",
-    bbBin: ${JSON.stringify(fakeBb)},
-  },
-});
-`,
-    );
     writeFileSync(
       path.join(unrelated, "telar.config.ts"),
       'import { broken } from "./does-not-exist.mjs";\nexport default broken;\n',
     );
-
-    const hosted = await runTelar(binPath, ["host", "--once"], installCopy, home);
+    const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
     expect(hosted.status, hosted.stderr).toBe(0);
-    // The host seats only waiting debts; an open conversation's talking debt is not waiting.
-    const trailPath = path.join(home, ".local", "share", "telar", "guild", "trail.sqlite");
-    const bindPath = path.join(root, "bind-chief-of-staff.json");
-    writeFileSync(
-      bindPath,
-      JSON.stringify([{ kind: "bind-seat", binding: "all", role: "chief-of-staff" }]),
-    );
-    const bound = await runTelar(
-      binPath,
-      ["apply", "--trail", trailPath, bindPath],
-      installCopy,
-      home,
-    );
-    expect(bound.status, bound.stderr).toBe(0);
+    const view = parseView(hosted.stdout);
+    expect(view.seats).toEqual([{ seat: "s-000001", role: "chief-of-staff" }]);
+    expect(existsSync(path.join(world.home, ".config", "telar", "acme", "host.json"))).toBe(true);
+    expect(
+      existsSync(path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite")),
+    ).toBe(true);
 
-    const shown = await runTelar(binPath, ["show"], unrelated, home, {
-      TELAR_SEAT: "guild/s-000001",
-    });
+    // The seat verbs load the installation from host.json, not from the cwd's broken config.
+    const seat = { TELAR_SEAT: `acme/${view.seats[0]?.seat ?? ""}` };
+    const shown = await runTelar(binPath, ["show"], unrelated, world.home, seat);
     expect(shown.status, shown.stderr).toBe(0);
-    const seatView: unknown = JSON.parse(shown.stdout);
-    expect(seatView).toMatchObject({
+    expect(JSON.parse(shown.stdout)).toMatchObject({
       format: "telar.show/1",
       view: "seat",
       seat: { id: "s-000001", role: "chief-of-staff" },
+      brief: { guide: { cases: [{ case: "c-000001", protocol: "conversation" }] } },
     });
-
-    const notePath = path.join(root, "note.json");
+    const notePath = path.join(world.root, "note.json");
     writeFileSync(notePath, '{"_tag":"Note","understood":"Verified from unrelated cwd."}\n');
-    const answered = await runTelar(binPath, ["answer", "c-000001", notePath], unrelated, home, {
-      TELAR_SEAT: "guild/s-000001",
-    });
+    const answered = await runTelar(
+      binPath,
+      ["answer", "c-000001", notePath],
+      unrelated,
+      world.home,
+      seat,
+    );
     expect(answered.status, answered.stderr).toBe(0);
     expect(answered.stdout).toContain("ANSWER_RECORDED c-000001 s-000001");
+  });
+
+  it("opens each opening once, and one added later alone on the next run", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("opening-once", [KICKOFF], checkedRoot);
+    const userCases = async (): Promise<readonly string[]> => {
+      const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
+      expect(hosted.status, hosted.stderr).toBe(0);
+      return parseView(hosted.stdout).unseatedDebts.map((debt) => debt.case);
+    };
+
+    expect(await userCases()).toEqual(["c-000001"]);
+    // Reopening KICKOFF would show c-000003; adding ROADMAP opens c-000002 alone.
+    world.writeConfig([KICKOFF, { area: "web", title: "Roadmap", question: "What comes next?" }]);
+    expect(await userCases()).toEqual(["c-000001", "c-000002"]);
   });
 });

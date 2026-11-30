@@ -12,7 +12,16 @@ import type {
 export interface GuildHostConfigInput {
   readonly name: string;
   readonly seating?: Seating;
-  readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
+  readonly initialCases?: readonly ({
+    readonly area: string;
+    readonly title: string;
+    readonly question: string;
+  } | {
+    readonly project: string;
+    readonly title: string;
+    readonly doneWhen: string;
+    readonly subtraction: string;
+  })[];
   readonly grants?: {
     readonly builderPushBranches?: readonly string[];
     readonly githubApi?: NetworkGrantDecl;
@@ -137,8 +146,20 @@ export interface GuildHostConfigInput {
   }[];
 }
 
-/** A configuration that failed team admission carries no spec; `telar check` names the problem. */
-export type GuildHostConfig = GuildHostConfigInput & { readonly spec?: TelarSpecV1 };
+/** telar's `open` input for one opening; `telar host` opens each once, keyed by its content. */
+export interface OpeningInput {
+  readonly kind: "open";
+  readonly protocol: "conversation" | "outcome";
+  readonly scope?: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/** What `guild.config` returns. A configuration that failed team admission carries no spec. */
+export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
+  readonly openings?: unknown;
+  readonly initialCases?: readonly OpeningInput[];
+  readonly spec?: TelarSpecV1;
+};
 
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;

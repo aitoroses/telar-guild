@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
@@ -22,6 +23,7 @@ import { judgmentAccuracy } from "telar/std";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
+  GuildOpeningSchema,
   ProjectDraftSchema,
   ScopedSettingsSchema,
   admitGuildConfig,
@@ -31,6 +33,7 @@ import {
   type AreaConfig,
   type ConfigPathSegment,
   type ConfigValidationError,
+  type GuildOpening,
   type ProjectDraft,
   type ScopedSettings,
   type SendHook,
@@ -70,7 +73,7 @@ import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 export interface GuildHostConfigInput {
   readonly name: string;
   readonly seating?: Seating;
-  readonly initialCases?: readonly Readonly<Record<string, unknown>>[];
+  readonly initialCases?: readonly GuildOpening[];
   readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
@@ -80,8 +83,24 @@ export interface GuildHostConfigInput {
   readonly projects?: readonly ProjectDraft[];
 }
 
-/** A configuration that failed team admission carries no spec; `install:admit` names the problem. */
-export type GuildHostConfig = GuildHostConfigInput & { readonly spec?: TelarSpecV1 };
+/** telar's `open` input for one opening; `telar host` opens each once, keyed by its content. */
+export interface OpeningInput {
+  readonly kind: "open";
+  readonly protocol: "conversation" | "outcome";
+  readonly scope?: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * What `guild.config` returns: the team's openings move to `openings` and `initialCases` holds
+ * telar's inputs for them. A configuration that failed team admission carries no spec;
+ * `install:admit` names the problem.
+ */
+export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
+  readonly openings?: unknown;
+  readonly initialCases?: readonly OpeningInput[];
+  readonly spec?: TelarSpecV1;
+};
 
 const opt = Schema.optionalKey;
 
@@ -96,7 +115,7 @@ function telarType<T>(name: string): Schema.Decoder<T> {
 export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = Schema.Struct({
   name: Schema.String,
   seating: opt(telarType<Seating>("Seating")),
-  initialCases: opt(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
+  initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
     Schema.Struct({
       builderPushBranches: opt(Schema.Array(Schema.String)),
@@ -203,7 +222,7 @@ function outcomeScenario(id: string, project: string): Readonly<Record<string, u
 }
 
 /** The pack proves the team's own configuration: its first area and every project it declares. */
-function packScenarios(config: GuildHostConfigInput): readonly Readonly<Record<string, unknown>>[] {
+function packScenarios(config: GuildHostConfig): readonly Readonly<Record<string, unknown>>[] {
   const projects = config.projects ?? [];
   const outcomes =
     projects.length === 0
@@ -293,10 +312,43 @@ function teamSendHook(): SendHook | undefined {
   return hook;
 }
 
-function normalizeHostConfig(options: GuildHostConfigInput): GuildHostConfigInput {
+function openingInput(opening: GuildOpening): OpeningInput {
+  return "area" in opening
+    ? {
+        kind: "open",
+        protocol: "conversation",
+        data: {
+          kind: "subject",
+          area: opening.area,
+          title: opening.title,
+          doneWhen: opening.question,
+          notes: [],
+        },
+      }
+    : {
+        kind: "open",
+        protocol: "outcome",
+        scope: opening.project,
+        data: {
+          project: opening.project,
+          title: opening.title,
+          doneWhen: opening.doneWhen,
+          subtraction: opening.subtraction,
+        },
+      };
+}
+
+const decodeOpenings = Schema.decodeUnknownOption(Schema.Array(GuildOpeningSchema));
+
+// telar hands an evaluated configuration back to `config` when it has no spec. There the team's
+// openings already sit in `openings` and `initialCases` holds telar's inputs.
+function normalizeHostConfig(options: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
+  const openings: unknown = "openings" in options ? options.openings : options.initialCases;
+  const inputs = Option.getOrUndefined(decodeOpenings(openings))?.map(openingInput);
   return {
     name: options.name,
-    ...(options.initialCases !== undefined ? { initialCases: options.initialCases } : {}),
+    ...(openings !== undefined ? { openings } : {}),
+    ...(inputs !== undefined ? { initialCases: inputs } : {}),
     ...(options.seating !== undefined ? { seating: options.seating } : {}),
     ...(options.grants !== undefined ? { grants: options.grants } : {}),
     ...(options.checks !== undefined ? { checks: options.checks } : {}),
@@ -309,7 +361,7 @@ function normalizeHostConfig(options: GuildHostConfigInput): GuildHostConfigInpu
 }
 
 function admitTeam(
-  config: GuildHostConfigInput,
+  config: GuildHostConfig,
 ): Result.Result<AdmittedGuildConfig, readonly ConfigValidationError[]> {
   return admitGuildConfig({
     format: "telar-guild.config/1",
@@ -318,6 +370,7 @@ function admitTeam(
     accounts: config.accounts ?? [],
     areas: config.areas ?? [],
     projects: config.projects ?? [],
+    ...(config.openings !== undefined ? { initialCases: config.openings } : {}),
   });
 }
 
@@ -329,7 +382,7 @@ function problemPath(path: readonly ConfigPathSegment[]): string {
     .join("");
 }
 
-function teamSpec(config: GuildHostConfigInput): TelarSpecV1 {
+function teamSpec(config: GuildHostConfig): TelarSpecV1 {
   const team = admitTeam(config);
   if (Result.isFailure(team)) {
     throw new PluginCallError("INVALID_CONFIG", "the team configuration failed admission");
@@ -386,7 +439,7 @@ function applyHostGrants(spec: TelarSpecV1, grants: GuildGrantOptions | undefine
   };
 }
 
-function admitHostConfig(config: GuildHostConfigInput): readonly AdmissionProblem[] {
+function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
   const problems: AdmissionProblem[] = [];
   if (typeof config.name !== "string" || config.name.trim().length === 0) {
     problems.push({
@@ -417,48 +470,45 @@ function admitHostConfig(config: GuildHostConfigInput): readonly AdmissionProble
   return problems;
 }
 
-const guildInstallationDef: DefinedInstallation<
-  "guild",
-  GuildHostConfigInput,
-  GuildHostConfigInput
-> = defineInstallation({
-  name: "guild",
-  config: normalizeHostConfig,
-  spec: teamSpec,
-  pack: packScenarios,
-  test: guildTests,
-  admit: admitHostConfig,
-  seating: DEFAULT_SEATING,
-  queries: [judgmentAccuracy, ackMeasures],
-  fills: {
-    "input:guild.config-check": (args) => {
-      const checked = checkGuildConfig(args);
-      if (Result.isFailure(checked)) {
-        throw new PluginCallError(checked.failure.code, checked.failure.message);
-      }
-      scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
-      return { extensions: checked.success.extensions };
+const guildInstallationDef: DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConfig> =
+  defineInstallation({
+    name: "guild",
+    config: normalizeHostConfig,
+    spec: teamSpec,
+    pack: packScenarios,
+    test: guildTests,
+    admit: admitHostConfig,
+    seating: DEFAULT_SEATING,
+    queries: [judgmentAccuracy, ackMeasures],
+    fills: {
+      "input:guild.config-check": (args) => {
+        const checked = checkGuildConfig(args);
+        if (Result.isFailure(checked)) {
+          throw new PluginCallError(checked.failure.code, checked.failure.message);
+        }
+        scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
+        return { extensions: checked.success.extensions };
+      },
+      "check:guild.majority": (args) => {
+        const decoded = decodeMajorityArgs(args, DECODE_OPTS);
+        if (Result.isFailure(decoded)) {
+          throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
+        }
+        return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
+      },
+      "check:guild.score": (args) => {
+        const decoded = decodeScoreArgs(args, DECODE_OPTS);
+        if (Result.isFailure(decoded)) {
+          throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
+        }
+        return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
+      },
+      "hook:guild.send": (args) => {
+        const input = toGuildSendInput(decodeSendHookArgs(args));
+        return toWireVerdict(Effect.runSync(composeGuildSendPolicy(input, teamSendHook())));
+      },
     },
-    "check:guild.majority": (args) => {
-      const decoded = decodeMajorityArgs(args, DECODE_OPTS);
-      if (Result.isFailure(decoded)) {
-        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
-      }
-      return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
-    },
-    "check:guild.score": (args) => {
-      const decoded = decodeScoreArgs(args, DECODE_OPTS);
-      if (Result.isFailure(decoded)) {
-        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
-      }
-      return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
-    },
-    "hook:guild.send": (args) => {
-      const input = toGuildSendInput(decodeSendHookArgs(args));
-      return toWireVerdict(Effect.runSync(composeGuildSendPolicy(input, teamSendHook())));
-    },
-  },
-});
+  });
 
 export const declare: DeclareFrame<"guild"> = guildInstallationDef.declare;
 export const call: (frame: unknown) => InstallationCallReply = guildInstallationDef.call;
@@ -472,8 +522,10 @@ export interface GuildInstallation {
 /** `config` compiles the team's spec only once its configuration admits, so `install:admit` can refuse it. */
 export const guild: GuildInstallation = Object.freeze({
   ...guildInstallationDef,
-  config: (options: GuildHostConfigInput): GuildHostConfig =>
-    Result.isFailure(admitTeam(options))
-      ? normalizeHostConfig(options)
-      : guildInstallationDef.config(options),
+  config: (options: GuildHostConfigInput): GuildHostConfig => {
+    const normalized = normalizeHostConfig(options);
+    return Result.isFailure(admitTeam(normalized))
+      ? normalized
+      : guildInstallationDef.config(options);
+  },
 });

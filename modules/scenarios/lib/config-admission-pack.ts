@@ -142,6 +142,74 @@ function invalidAccountCapRefused(): TelarScenarioV1 {
     .build();
 }
 
+function openingOutsideConfigRefused(): TelarScenarioV1 {
+  const base = testConfigInput();
+  const area = base.areas[0]?.id;
+  const project = base.projects[0]?.id;
+  if (area === undefined || project === undefined) {
+    throw new Error("testConfigInput missing base area or project");
+  }
+  const outcome = { title: "Ship it", doneWhen: "It runs", subtraction: "Nothing to remove." };
+  return storyScenario({
+    id: scenarioId("config/opening-outside-config-refused"),
+    title: "Story 49: admission refuses an opening whose area or project the configuration lacks",
+    stories: [storyId("story-49")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          initialCases: [
+            { area, title: "Kickoff", question: "What ships first?" },
+            { project, ...outcome },
+          ],
+        },
+      },
+      {
+        id: "admit-declared-openings",
+        note: "openings in a declared area and project admit",
+        expect: { extensions: { "guild.config-errors": [] } },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          initialCases: [
+            { area: "nowhere", title: "Kickoff", question: "What ships first?" },
+            { project: "nowhere", ...outcome },
+          ],
+        },
+      },
+      {
+        id: "refuse-undeclared-openings",
+        note: "each opening outside the configuration fails with its path and the declared names",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["initialCases", 0, "area"],
+                code: "UnknownArea",
+                fix: { $contains: area },
+              },
+              {
+                stage: "semantic",
+                path: ["initialCases", 1, "project"],
+                code: "UnknownProject",
+                fix: { $contains: project },
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
 export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
   return [
     {
@@ -151,6 +219,10 @@ export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "08-invalid-account-cap-refused.scenario.json",
       scenario: invalidAccountCapRefused(),
+    },
+    {
+      fileName: "10-opening-outside-config-refused.scenario.json",
+      scenario: openingOutsideConfigRefused(),
     },
     ...configScenarioPack(testConfig()).map((scenario, i) => ({
       fileName: `09-team-config-pack-${i}.scenario.json`,

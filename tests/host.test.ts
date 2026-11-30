@@ -161,10 +161,18 @@ function parseView(stdout: string): HostView {
 // An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
 // `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
 // whatever openings its config lists.
-function openingWorld(tag: string, openings: readonly object[], from?: string) {
+function openingWorld(
+  tag: string,
+  openings: readonly object[],
+  from?: string,
+  seating: object = { runner: "guild/runner/bb/1" },
+) {
   const root = path.join(scratch, tag);
   const config = path.join(root, "acme");
   const home = path.join(root, "home");
+  const binDir = path.join(root, "bin");
+  const logFile = path.join(root, "bb.log");
+  const stateFile = path.join(root, "bb-state.txt");
   if (from === undefined) {
     mkdirSync(config, { recursive: true });
     mkdirSync(home, { recursive: true });
@@ -172,30 +180,53 @@ function openingWorld(tag: string, openings: readonly object[], from?: string) {
   } else {
     cpSync(from, root, { recursive: true });
   }
-  const fakeBb = path.join(root, "fake-bb");
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(stateFile, "active", "utf8");
+  const fakeBb = path.join(binDir, "bb");
   writeFileSync(
     fakeBb,
     `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(logFile)}
+STATE=${JSON.stringify(stateFile)}
 case "\${2:-}" in
-  list) printf '[]\\n' ;;
-  spawn) printf '{"id":"thread-1","title":"t","status":"idle","completedTurns":0}\\n' ;;
+  spawn)
+    cat >/dev/null
+    printf 'SPAWN env=%s args=%s\\n' "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  tell)
+    cat >/dev/null
+    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  show)
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","status":"%s","archivedAt":null,"completedTurns":1}}\\n' "$3" "$st"
+    ;;
+  log) printf '[]\\n' ;;
+  archive)
+    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
   *) exit 0 ;;
 esac
 `,
   );
   chmodSync(fakeBb, 0o755);
+  const env = { PATH: `${binDir}:/usr/bin:/bin` };
   const writeConfig = (cases: readonly object[]): void => {
     writeFileSync(
       path.join(config, "telar.config.ts"),
       teamConfigSource({
         ...ACME_CONFIG,
         initialCases: cases,
-        seating: { runner: "bb", bbBin: fakeBb },
+        seating,
       }),
     );
   };
   writeConfig(openings);
-  return { root, config, home, writeConfig };
+  return { root, config, home, binDir, logFile, stateFile, env, writeConfig };
 }
 
 describe("guild installation for telar host", () => {
@@ -230,11 +261,15 @@ describe("guild installation for telar host", () => {
       type: "declare",
       v: 1,
       name: "guild",
+      capabilities: ["process"],
       fills: [
         "input:guild.config-check",
         "check:guild.majority",
         "check:guild.score",
         "hook:guild.send",
+        "runner:wake",
+        "runner:poll",
+        "runner:end",
       ],
     });
   });
@@ -481,10 +516,13 @@ describe("guild installation for telar host", () => {
 export default guild.config({
   name: "team-s4",
   seating: {
-    runner: "bb",
+    runner: "guild/runner/bb/1",
     roles: {
-      builder: { provider: "acp-claude-seedtag", model: "opus" },
-      lead: { provider: "acp-claude-personal2" },
+      builder: {
+        runner: "guild/runner/bb/1",
+        options: { provider: "acp-claude-seedtag", model: "opus" },
+      },
+      lead: { runner: "guild/runner/bb/1", options: { provider: "acp-claude-personal2" } },
       "chief-of-staff": { manual: true },
     },
   },
@@ -539,7 +577,7 @@ export default guild.config({
       path.join(unrelated, "telar.config.ts"),
       'import { broken } from "./does-not-exist.mjs";\nexport default broken;\n',
     );
-    const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
+    const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view = parseView(hosted.stdout);
     expect(view.seats).toEqual([{ seat: "s-000001", role: "chief-of-staff" }]);
@@ -575,7 +613,13 @@ export default guild.config({
     const binPath = inject("telarBin");
     const world = openingWorld("opening-once", [KICKOFF], checkedRoot);
     const userCases = async (): Promise<readonly string[]> => {
-      const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
+      const hosted = await runTelar(
+        binPath,
+        ["host", "--once"],
+        world.config,
+        world.home,
+        world.env,
+      );
       expect(hosted.status, hosted.stderr).toBe(0);
       return parseView(hosted.stdout).unseatedDebts.map((debt) => debt.case);
     };
@@ -584,5 +628,39 @@ export default guild.config({
     // Reopening KICKOFF would show c-000003; adding ROADMAP opens c-000002 alone.
     world.writeConfig([KICKOFF, { area: "web", title: "Roadmap", question: "What comes next?" }]);
     expect(await userCases()).toEqual(["c-000001", "c-000002"]);
+  });
+
+  it("drives guild/runner/bb/1 via fake bb on PATH: spawn, tell same thread, then archive ended seat", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-runner-lifecycle", [KICKOFF], checkedRoot, {
+      runner: "guild/runner/bb/1",
+      roles: { "chief-of-staff": { binding: "case", runner: "guild/runner/bb/1" } },
+    });
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    expect(readFileSync(world.logFile, "utf8")).toContain("SPAWN env=acme/s-000001");
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const logAfter2 = readFileSync(world.logFile, "utf8");
+    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(1);
+    expect(logAfter2).toContain("TELL env=acme/s-000001 id=thread-1");
+
+    const closePath = path.join(world.root, "close.json");
+    writeFileSync(closePath, '{"_tag":"CloseRequest","reason":"Finished."}\n');
+    const closed = await runTelar(
+      binPath,
+      ["answer", "c-000001", closePath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: "acme/s-000001" },
+    );
+    expect(closed.status, closed.stderr).toBe(0);
+
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
   });
 });

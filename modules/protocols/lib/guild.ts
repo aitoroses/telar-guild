@@ -69,6 +69,7 @@ import {
   MISSED_ACK,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
+import type { GuildSeating } from "../../world/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol } from "./conversation.ts";
 import { guildRosterGrants, type GuildGrantOptions } from "./grants.ts";
@@ -102,6 +103,7 @@ export interface GuildInstallationOptions {
   readonly extraMessages?: readonly AnyMessageKind[];
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly grants?: GuildGrantOptions;
+  readonly seating?: GuildSeating;
 }
 
 export function guildInstallation(
@@ -195,7 +197,7 @@ export function guildInstallation(
       messages: [...mergedMessages.values()],
       roster: {
         ...projectRoster(config),
-        grants: guildRosterGrants(config, options?.grants),
+        grants: guildRosterGrants(config, options?.grants, options?.seating),
       },
       hooks: { send: "guild.send" },
     }),

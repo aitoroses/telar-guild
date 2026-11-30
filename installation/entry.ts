@@ -7,6 +7,7 @@ import {
   decodeSendHookArgs,
   decodeSendVerdict,
   defineInstallation,
+  mergeSeating,
   type AdmissionProblem,
   type DeclareFrame,
   type DefinedInstallation,
@@ -14,7 +15,6 @@ import {
   type InstallationTest,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
-  type Seating,
   type SendHookArgs,
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
@@ -70,11 +70,12 @@ import {
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
 import { VITAL_SIGN_QUERIES, ackMeasures } from "../modules/queries/index.ts";
+import { DEFAULT_GUILD_SEATING, bbRunner, type GuildSeating } from "../modules/world/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 export interface GuildHostConfigInput {
   readonly name: string;
-  readonly seating?: Seating;
+  readonly seating?: GuildSeating;
   readonly initialCases?: readonly GuildOpening[];
   readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
@@ -116,7 +117,7 @@ function telarType<T>(name: string): Schema.Decoder<T> {
 /** What a team writes in `guild.config(...)`. `installation.d.mts` is generated from it. */
 export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = Schema.Struct({
   name: Schema.String,
-  seating: opt(telarType<Seating>("Seating")),
+  seating: opt(telarType<GuildSeating>("Seating")),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
     Schema.Struct({
@@ -137,19 +138,6 @@ const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
 
 const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
 const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
-
-const DEFAULT_SEATING: Seating = {
-  roles: {
-    user: { manual: true },
-    "chief-of-staff": { binding: "all" },
-    lead: { binding: "scope" },
-    builder: { binding: "scope" },
-    architect: { binding: "case" },
-    verifier: { binding: "case" },
-    reviewer: { binding: "case" },
-    maintainer: { binding: "all" },
-  },
-};
 
 const DEFAULT_PACK_AREA = "default";
 const DEFAULT_PACK_PROJECT = "demo";
@@ -401,7 +389,11 @@ function teamSpec(config: GuildHostConfig): TelarSpecV1 {
     throw new PluginCallError("INVALID_CONFIG", "the team configuration failed admission");
   }
   const grants = validHostGrants(config.grants);
-  return guildInstallation(team.success, grants !== undefined ? { grants } : undefined);
+  const seating = mergeSeating(DEFAULT_GUILD_SEATING, config.seating);
+  return guildInstallation(team.success, {
+    ...(grants !== undefined ? { grants } : {}),
+    ...(seating !== undefined ? { seating } : {}),
+  });
 }
 
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
@@ -435,45 +427,53 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
   return problems;
 }
 
-const guildInstallationDef: DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConfig> =
-  defineInstallation({
-    name: "guild",
-    config: normalizeHostConfig,
-    spec: teamSpec,
-    pack: packScenarios,
-    test: guildTests,
-    admit: admitHostConfig,
-    seating: DEFAULT_SEATING,
-    queries: [judgmentAccuracy, ackMeasures, ...VITAL_SIGN_QUERIES],
-    fills: {
-      "input:guild.config-check": (args) => {
-        const checked = checkGuildConfig(args);
-        if (Result.isFailure(checked)) {
-          throw new PluginCallError(checked.failure.code, checked.failure.message);
-        }
-        scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
-        return { extensions: checked.success.extensions };
-      },
-      "check:guild.majority": (args) => {
-        const decoded = decodeMajorityArgs(args, DECODE_OPTS);
-        if (Result.isFailure(decoded)) {
-          throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
-        }
-        return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
-      },
-      "check:guild.score": (args) => {
-        const decoded = decodeScoreArgs(args, DECODE_OPTS);
-        if (Result.isFailure(decoded)) {
-          throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
-        }
-        return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
-      },
-      "hook:guild.send": (args) => {
-        const input = toGuildSendInput(decodeSendHookArgs(args));
-        return toWireVerdict(Effect.runSync(composeGuildSendPolicy(input, teamSendHook())));
-      },
+type GuildDef = DefinedInstallation<
+  "guild",
+  GuildHostConfigInput,
+  GuildHostConfig,
+  readonly [typeof bbRunner]
+>;
+
+const guildInstallationDef: GuildDef = defineInstallation({
+  name: "guild",
+  capabilities: ["process"],
+  runners: [bbRunner],
+  config: normalizeHostConfig,
+  spec: teamSpec,
+  pack: packScenarios,
+  test: guildTests,
+  admit: admitHostConfig,
+  seating: DEFAULT_GUILD_SEATING,
+  queries: [judgmentAccuracy, ackMeasures, ...VITAL_SIGN_QUERIES],
+  fills: {
+    "input:guild.config-check": (args) => {
+      const checked = checkGuildConfig(args);
+      if (Result.isFailure(checked)) {
+        throw new PluginCallError(checked.failure.code, checked.failure.message);
+      }
+      scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
+      return { extensions: checked.success.extensions };
     },
-  });
+    "check:guild.majority": (args) => {
+      const decoded = decodeMajorityArgs(args, DECODE_OPTS);
+      if (Result.isFailure(decoded)) {
+        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
+      }
+      return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
+    },
+    "check:guild.score": (args) => {
+      const decoded = decodeScoreArgs(args, DECODE_OPTS);
+      if (Result.isFailure(decoded)) {
+        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
+      }
+      return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
+    },
+    "hook:guild.send": (args) => {
+      const input = toGuildSendInput(decodeSendHookArgs(args));
+      return toWireVerdict(Effect.runSync(composeGuildSendPolicy(input, teamSendHook())));
+    },
+  },
+});
 
 export const declare: DeclareFrame<"guild"> = guildInstallationDef.declare;
 export const call: (frame: unknown) => InstallationCallReply = guildInstallationDef.call;

@@ -444,41 +444,22 @@ describe("guild installation for telar host", () => {
       })),
     });
 
-    const mainGrantCfg = guild.config({
-      name: "guild",
-      grants: { builderPushBranches: ["main"] },
-    });
-    const mainGrantAdmit = call({
+    const pushGrantAdmit = call({
       type: "call",
       id: "ia3",
       point: "install:admit",
-      args: { config: mainGrantCfg },
+      args: { config: { name: "guild", grants: { builderPushBranches: ["feat/slice"] } } },
     });
-    if (mainGrantAdmit.type !== "answer") throw new Error(mainGrantAdmit.message);
-    const mainProblems = mainGrantAdmit.value;
-    expect(Array.isArray(mainProblems)).toBe(true);
-    if (Array.isArray(mainProblems)) {
-      expect(mainProblems).toHaveLength(1);
-      const first: unknown = mainProblems[0];
-      expect(first).toEqual({
-        path: "grants.builderPushBranches[0]",
-        message: 'push grant refused for protected default branch "main"',
-        fix: 'Remove "main" from grants.builderPushBranches; builders push to feature branches and merges land via telar.std/action/github-merge/1.',
-      });
-    }
-    expect(mainGrantCfg.spec).toMatchObject({
-      roster: { grants: { builder: { git: { pushBranches: [] } } } },
-    });
-
-    const featureGrantCfg = guild.config({
-      name: "guild",
-      grants: { builderPushBranches: ["feat/slice"] },
-    });
-    expect(
-      call({ type: "call", id: "ia4", point: "install:admit", args: { config: featureGrantCfg } }),
-    ).toEqual({ type: "answer", id: "ia4", value: [] });
-    expect(featureGrantCfg.spec).toMatchObject({
-      roster: { grants: { builder: { git: { pushBranches: ["feat/slice"] } } } },
+    expect(pushGrantAdmit).toEqual({
+      type: "answer",
+      id: "ia3",
+      value: [
+        {
+          path: "grants.builderPushBranches",
+          message: "Expected no excess property",
+          fix: 'Remove unsupported field "builderPushBranches"',
+        },
+      ],
     });
 
     const specReply = call({
@@ -553,7 +534,6 @@ export default guild.config({
       teamConfigSource({
         ...ACME_CONFIG,
         projects: [{ ...ACME_CONFIG.projects[0], kinds: ["spaceship"] }],
-        grants: { builderPushBranches: ["main"] },
       }),
     );
     // Built in a variable, so the type check passes and admission is what refuses the keys.
@@ -566,7 +546,7 @@ export default guild.config({
 const config = {
   name: "guild",
   foo: 1,
-  grants: { extraProcess: [], foo: 1 },
+  grants: { extraProcess: [], foo: 1, builderPushBranches: ["feat/slice"] },
   checks: { command: ["true"], bar: 1 },
 };
 
@@ -581,7 +561,7 @@ export default guild.config(config);
       runTelar(binPath, ["check"], unknownKeysConfig, home),
     ]);
     expect(unknownKeysCheck.status).not.toBe(0);
-    for (const keyPath of ["foo", "grants.foo", "checks.bar"]) {
+    for (const keyPath of ["foo", "grants.foo", "grants.builderPushBranches", "checks.bar"]) {
       expect(unknownKeysCheck.stderr).toContain(`${keyPath}: Expected no excess property`);
     }
     expect(unknownKindCheck.status).not.toBe(0);
@@ -596,9 +576,6 @@ export default guild.config(config);
     expect(unknownKindMessage).toContain(
       'projects[0].kinds[0]: Unknown project kind "spaceship" (Use one of the declared project kinds: cli, docs, library, monorepo, service)',
     );
-    expect(unknownKindMessage).toContain("grants.builderPushBranches[0]");
-    expect(unknownKindMessage).toContain('"main"');
-    expect(unknownKindMessage).toContain("telar.std/action/github-merge/1");
 
     expect(selfCheck.status, selfCheck.stderr).toBe(0);
     expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");

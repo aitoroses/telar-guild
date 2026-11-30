@@ -48,7 +48,6 @@ export interface GuildHostConfigInput {
     readonly subtraction: string;
   })[];
   readonly grants?: {
-    readonly builderPushBranches?: readonly string[];
     readonly githubApi?: NetworkGrantDecl;
     readonly extraProcess?: readonly ProcessGrantDecl[];
   };

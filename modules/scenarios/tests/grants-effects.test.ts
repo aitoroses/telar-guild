@@ -8,7 +8,7 @@ import { stdActions } from "telar/std";
 import { describe, expect, inject, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
-import { admitGuildGrants, guildRosterGrants, guildWorld } from "../../world/index.ts";
+import { guildRosterGrants, guildWorld } from "../../world/index.ts";
 
 const EXPECTED_TOKEN = "guild-secret-token";
 const COMPLETED_ACTIONS_QUERY = "completed-actions";
@@ -320,7 +320,6 @@ function buildActionHarnessSpec(authority: string) {
   });
 
   const grants = guildRosterGrants(testConfig(), {
-    builderPushBranches: ["feat/guild-slice"],
     githubApi: {
       scheme: "http",
       authority,
@@ -344,21 +343,9 @@ function buildActionHarnessSpec(authority: string) {
 }
 
 describe("guild scoped grants and git/GitHub/process effects (telar#125)", () => {
-  it("admits grant configs with structured problems for protected branches and excludes gh from std process grants", () => {
+  it("derives telar.std network grants for the GitHub API and production endpoints, and keeps gh out of std process grants", () => {
     const cfg = testConfig();
-    const problems = admitGuildGrants({ builderPushBranches: ["main"] }, cfg);
-    expect(problems).toHaveLength(1);
-    expect(problems[0]?.path).toBe("grants.builderPushBranches[0]");
-    expect(problems[0]?.message).toContain('"main"');
-    expect(problems[0]?.fix).toContain("grants.builderPushBranches");
-    expect(admitGuildGrants({ builderPushBranches: ["feat/guild-slice"] }, cfg)).toEqual([]);
-
-    const grants = guildRosterGrants(cfg, { builderPushBranches: ["main", "feat/guild-slice"] });
-    expect(grants["builder"]?.git?.pushBranches).toEqual(["feat/guild-slice"]);
-
-    const compiled = guildInstallation(cfg, {
-      world: guildWorld(cfg, { grants: { builderPushBranches: ["feat/guild-slice"] } }),
-    });
+    const compiled = guildInstallation(cfg, { world: guildWorld(cfg) });
     const stdGrants = compiled.roster.grants["telar.std"];
     expect(stdGrants?.network).toEqual([
       {

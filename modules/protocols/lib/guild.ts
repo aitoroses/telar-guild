@@ -47,6 +47,8 @@
  */
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { compile, installation } from "telar/spec";
+import { withRungLabels } from "telar/std";
 import {
   isAdmittedGuildConfig,
   resolveSettings,
@@ -64,13 +66,8 @@ import * as B from "./builder.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
-import {
-  CLARITY_POLICY,
-  CLARITY_QUESTION,
-  CONVERSATION_PROTOCOL_NAME,
-  compileConversationFields,
-  conversationProtocol,
-} from "./conversation.ts";
+import { clarityJudgment, clarityOverride } from "./clarity.ts";
+import { CONVERSATION_PROTOCOL_NAME, conversationProtocol } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
 import {
   DEFAULT_JUDGMENT_LADDER,
@@ -98,7 +95,16 @@ import {
   proofProtocol,
   readingProtocol,
 } from "./reading.ts";
-import { GUILD_ROLES } from "./roles.ts";
+import {
+  GUILD_ROLES,
+  architect,
+  chiefOfStaff,
+  decideAsUser,
+  decisionClasses,
+  lead,
+  reviewer,
+  user,
+} from "./roles.ts";
 import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
 import type {
   MessageDecl,
@@ -128,59 +134,38 @@ const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
 ];
 
 const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
-  ["waiting-on-you-answer", M.WaitingOnYouAnswerSchema],
-  ["reopen-request", M.ReopenRequestSchema],
-  ["ask-brief-payload", M.AskBriefPayloadSchema],
-  ["brief-returned-payload", M.BriefReturnedPayloadSchema],
   ["missed-ack-answer", M.MissedAckAnswerSchema],
 ];
-
-const GUILD_MESSAGES = {
-  [M.AskBriefMessageKind.name]: B.messageDecl({
-    payload: B.schemaName("ask-brief-payload"),
-    template: M.AskBriefMessageKind.template.raw,
-    ack: B.lowerAckDecl(M.AskBriefMessageKind.ack),
-  }),
-  [M.BriefReturnedMessageKind.name]: B.messageDecl({
-    payload: B.schemaName("brief-returned-payload"),
-    template: M.BriefReturnedMessageKind.template.raw,
-    ack: B.lowerAckDecl(M.BriefReturnedMessageKind.ack),
-  }),
-};
 
 function compileGuildSchemas(
   projection: OutcomeConfigProjection,
   messages: Readonly<Record<string, MessageDecl>>,
+  authoredSchemas: Readonly<Record<string, TypeSchema>>,
 ) {
   const refs = new Map<Schema.Top, SchemaName>(
     NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, B.schemaName(k)]),
   );
-  const convFields = compileConversationFields({ refs });
   const missedAckFields = compileMissedAckFields({ refs });
   const reading = compileReadingSchemas({ refs });
   const outcome = compileOutcomeSchemas(projection, { refs });
-  const [first, ...rest] = Object.keys(projection.areaByProject);
-  const talking = M.talkingAnswerSchema(
-    first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
-  );
   const schemas: Record<string, TypeSchema> = {
-    "talking-answer": lowerEffectSchema(talking, { refs }),
-    "conversation-open-data": convFields.openData,
-    "conversation-data": convFields.data,
     "missed-ack-open-data": missedAckFields.openData,
     "missed-ack-data": missedAckFields.data,
     ...COMPARE_SCHEMAS,
     ...OUTCOME_WORLD_SCHEMAS,
     ...reading.schemas,
     ...outcome.schemas,
+    ...authoredSchemas,
   };
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
-    schemas[k] = lowerEffectSchema(s, { refs });
+    if (!Object.hasOwn(schemas, k)) {
+      schemas[k] = lowerEffectSchema(s, { refs });
+    }
   }
   for (const msg of Object.values(messages)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, convFields, missedAckFields, reading, outcome };
+  return { refs, schemas, missedAckFields, reading, outcome };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -225,14 +210,16 @@ export interface GuildInstallationOptions {
 }
 
 function mergeRoleSeatLabels(
-  extra?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>,
+  ...layers: readonly (Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>> | undefined)[]
 ): Readonly<Record<string, RoleDecl>> {
-  if (extra === undefined) return GUILD_ROLES;
   const roles: Record<string, RoleDecl> = { ...GUILD_ROLES };
-  for (const [role, labels] of Object.entries(extra)) {
-    const base = roles[role];
-    if (base === undefined || labels === undefined) continue;
-    roles[role] = { ...base, seatLabels: { ...base.seatLabels, ...labels } };
+  for (const extra of layers) {
+    if (extra === undefined) continue;
+    for (const [role, labels] of Object.entries(extra)) {
+      const base = roles[role];
+      if (base === undefined || labels === undefined) continue;
+      roles[role] = { ...base, seatLabels: { ...base.seatLabels, ...labels } };
+    }
   }
   return roles;
 }
@@ -283,10 +270,34 @@ export function guildInstallation(
   const caps: Record<string, RosterCap> = Object.fromEntries(
     config.data.accounts.map((a) => [a.id, B.rosterCap(a.cap)]),
   );
-  const messages = options?.messages ? { ...GUILD_MESSAGES, ...options.messages } : GUILD_MESSAGES;
-  const { refs, schemas, convFields, missedAckFields, reading, outcome } = compileGuildSchemas(
+  const conversation = conversationProtocol({
+    defaultMaxExchanges,
+    areaMaxExchanges,
+    projectIds: Object.keys(projection.areaByProject),
+  });
+  // Merge the authored conversation and clarity protocols with the remaining wire declarations.
+  const authored = compile(
+    installation({
+      name: "guild",
+      governedBy: decideAsUser,
+      roles: [
+        user,
+        chiefOfStaff,
+        lead,
+        withRungLabels(reviewer, ["cheap"]),
+        withRungLabels(architect, ["strong"]),
+      ],
+      classes: decisionClasses,
+      root: conversation,
+      protocols: [conversation, clarityJudgment.protocol, clarityOverride],
+      roster: { seating: {}, caps: {}, grants: {} },
+    }),
+  );
+  const messages = { ...authored.messages, ...options?.messages };
+  const { refs, schemas, missedAckFields, reading, outcome } = compileGuildSchemas(
     projection,
     messages,
+    authored.schemas,
   );
   const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
     outcome: outcomeProtocol({
@@ -297,11 +308,7 @@ export function guildInstallation(
     }),
   };
   const baseProtocols = {
-    [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
-      defaultMaxExchanges,
-      areaMaxExchanges,
-      compiledFields: convFields,
-    }),
+    ...authored.protocols,
     ...orderProtocols,
     reading: readingProtocol(reading.readingFields),
     proof: proofProtocol(reading.proofFields),
@@ -310,14 +317,19 @@ export function guildInstallation(
     ...Object.values(messages).map((m) => m.ack),
     ...Object.values(baseProtocols).flatMap((p) => Object.values(p.acks ?? {})),
   ];
+  const authoredSeatLabels: Partial<Record<GuildRole, SeatLabelsDecl>> = {};
+  for (const roleName of GUILD_ROLE_NAMES) {
+    const labels = authored.roles[roleName]?.seatLabels;
+    if (labels !== undefined) authoredSeatLabels[roleName] = labels;
+  }
   const spec = installJudgments(
     {
       name: B.specName("guild"),
       governedBy: guildClassName("decide-as-user"),
       schemas,
-      checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
+      checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS, ...authored.checks },
       classes: GUILD_CLASSES,
-      roles: mergeRoleSeatLabels(options?.seatLabels),
+      roles: mergeRoleSeatLabels(authoredSeatLabels, options?.seatLabels),
       messages,
       root: B.protocolName(CONVERSATION_PROTOCOL_NAME),
       protocols: {
@@ -341,7 +353,6 @@ export function guildInstallation(
 }
 
 const GUILD_JUDGMENT_SPECS: readonly (readonly [Question<string, unknown>, Policy])[] = [
-  [CLARITY_QUESTION, CLARITY_POLICY],
   [DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
   [RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
   [SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER],

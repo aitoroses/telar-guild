@@ -149,15 +149,21 @@ export const MeasureCatalogEntrySchema: Schema.Decoder<MeasureCatalogEntry> = Sc
   }),
 ]);
 
+export const SeatKeyKindSchema: Schema.Literals<readonly ["case", "field", "ancestor", "all"]> =
+  Schema.Literals(["case", "field", "ancestor", "all"]);
+export type SeatKeyKind = typeof SeatKeyKindSchema.Type;
+
 export const MeasureRowSchema: Schema.Struct<{
   readonly measure: typeof VitalSignMeasureNameSchema;
   readonly value: Schema.NullOr<typeof Schema.Finite>;
   readonly at: typeof Schema.Int;
-  readonly case: typeof Schema.NonEmptyString;
+  readonly case: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly project: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly repo: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly role: Schema.NullOr<typeof GuildRoleSchema>;
   readonly seat: Schema.NullOr<typeof Schema.NonEmptyString>;
+  readonly keyKind: Schema.NullOr<typeof SeatKeyKindSchema>;
+  readonly key: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly model: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly account: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly runtime: Schema.NullOr<typeof Schema.NonEmptyString>;
@@ -166,11 +172,13 @@ export const MeasureRowSchema: Schema.Struct<{
   measure: VitalSignMeasureNameSchema,
   value: Schema.NullOr(Schema.Finite),
   at: Schema.Int,
-  case: NE,
+  case: Schema.NullOr(NE),
   project: Schema.NullOr(NE),
   repo: Schema.NullOr(NE),
   role: Schema.NullOr(GuildRoleSchema),
   seat: Schema.NullOr(NE),
+  keyKind: Schema.NullOr(SeatKeyKindSchema),
+  key: Schema.NullOr(NE),
   model: Schema.NullOr(NE),
   account: Schema.NullOr(NE),
   runtime: Schema.NullOr(NE),
@@ -257,8 +265,8 @@ const D_P50: MeasureKindSpec = { kind: "duration", aggregations: ["p50"] };
 const D_P50_P90: MeasureKindSpec = { kind: "duration", aggregations: ["p50", "p90"] };
 const D_P50_MAX: MeasureKindSpec = { kind: "duration", aggregations: ["p50", "max"] };
 const D_ACK: MeasureKindSpec = { kind: "duration", aggregations: ["count", "p50", "p90", "max"] };
-const COST_WAIT = "needs telar F1 seat labels and F2 work-recorded";
-const COST_FROM = "`work-recorded` readings attributed to cases";
+const COST_FROM =
+  "`work-recorded` readings, under the seat's key as of the work (`keyKind`, `key`); `case` is set only for a case key";
 const COST_LEVERS: readonly [ConfigLever, ...ConfigLever[]] = [
   field("seating.<role>"),
   field("accounts[].cap"),
@@ -332,7 +340,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
       field("projects[].repos[].measureCommand"),
       field("defaults.allowNoRegressionOverride"),
     ],
-    "needs telar F3 observer evidence on health.no-regression",
+    "needs a direction (`better`: lower or higher) on repo measures",
   ),
   waitingEntry(
     "converges",
@@ -408,7 +416,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "user `answer-recorded`, `message-recorded` and `message-acked` in outcome tree",
     [field("defaults.maxExchangesPerConversation"), field("defaults.allowNoRegressionOverride")],
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "usd",
     "usd",
@@ -416,9 +424,9 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Spend in USD attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    COST_WAIT,
+    "work-readings",
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "tokens-input",
     "tokens",
@@ -426,9 +434,9 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Input tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    COST_WAIT,
+    "work-readings",
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "tokens-output",
     "tokens",
@@ -436,9 +444,9 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Output tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    COST_WAIT,
+    "work-readings",
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "tokens-cache-read",
     "tokens",
@@ -446,9 +454,9 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Cache-read tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    COST_WAIT,
+    "work-readings",
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "tokens-cache-write",
     "tokens",
@@ -456,7 +464,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Cache-write tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    COST_WAIT,
+    "work-readings",
   ),
   readyEntry(
     "costs",
@@ -467,25 +475,23 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "reading child cases grouped by round",
     [field("seating.<role>"), field("defaults.maxReopenRounds")],
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "idle-wakes",
     "count",
     C_SUM,
     "Runner turns with no trail act recorded in their window",
-    "`work-recorded` with no act in its window",
+    "`work-recorded` with no `answer-recorded`, `message-read` or `message-acked` by its seat between its `started_at` and `ended_at`",
     [field("seating.<role>"), pending("host pollIntervalMs")],
-    "needs telar F2 work-recorded",
   ),
-  waitingEntry(
+  readyEntry(
     "costs",
     "ci-duration",
     "ms",
     D_P50,
     "CI and feedback-loop duration reported by observers",
-    "`durationMs` in `check-observed` observer evidence",
+    "`evidence.durationMs` on `ci.green` `check-observed`: from the first start to the last completion across the required runs",
     [field("projects[].repos[].ci.requiredChecks")],
-    "needs telar F3 observer evidence durationMs",
   ),
 ]);
 
@@ -495,6 +501,15 @@ export const SEATS_CTE: string = compactSql(`
   seats AS (
     SELECT json_extract(s.payload, '$.seat_id') AS seat_id,
            json_extract(s.payload, '$.role') AS role,
+           CASE json_extract(s.payload, '$.binding.kind')
+             WHEN 'scope' THEN 'field' ELSE json_extract(s.payload, '$.binding.kind')
+           END AS key_kind,
+           CASE json_extract(s.payload, '$.binding.kind')
+             WHEN 'case' THEN json_extract(s.payload, '$.binding.case_id')
+             WHEN 'ancestor' THEN json_extract(s.payload, '$.binding.case_id')
+             WHEN 'field' THEN json_extract(s.payload, '$.binding.field') || '=' || json_extract(s.payload, '$.binding.value')
+             WHEN 'scope' THEN 'scope=' || json_extract(s.payload, '$.binding.scope')
+           END AS seat_key,
            json_extract(s.payload, '$.holder.model') AS model,
            json_extract(s.payload, '$.holder.account') AS account,
            json_extract(s.payload, '$.holder.runtime') AS runtime,
@@ -570,14 +585,28 @@ const ROW_SHAPE_FIELDS: readonly (readonly [string, string, string])[] = [
   ["`measure`", "string", "Catalog measure name (`[a-z][a-z0-9-]*`)"],
   ["`value`", "number \\| null", "Measured value in the catalog unit; `null` means n/a, never 0"],
   ["`at`", "integer", "Engine clock timestamp in Unix milliseconds"],
-  ["`case`", "string", "Case id the row belongs to"],
+  [
+    "`case`",
+    "string \\| null",
+    "Case id the row belongs to (the enclosing outcome for work); `null` when the row belongs to no case",
+  ],
   ["`project`", "string \\| null", "Project id from the case or its enclosing outcome"],
   ["`repo`", "string \\| null", "Repository id from case data or its enclosing outcome"],
   ["`role`", "string \\| null", "Guild role that acted, or `null` for outcome-wide rows"],
   ["`seat`", "string \\| null", "Seat id that acted, or `null` when no single seat owns the row"],
-  ["`model`", "string \\| null", "Seat `model` label from `seat-bound`; `null` until telar F1"],
-  ["`account`", "string \\| null", "Seat `account` label from `seat-bound`; `null` until telar F1"],
-  ["`runtime`", "string \\| null", "Seat `runtime` label from `seat-bound`; `null` until telar F1"],
+  [
+    "`keyKind`",
+    "string \\| null",
+    "Kind of the seat's key as of the act: `case`, `field`, `ancestor` or `all`",
+  ],
+  [
+    "`key`",
+    "string \\| null",
+    "The seat's key: the case id, `<field>=<value>` or the ancestor case id; `null` for `all`",
+  ],
+  ["`model`", "string \\| null", "`model` in the seat's `seat-bound` holder as of the act"],
+  ["`account`", "string \\| null", "`account` in the seat's `seat-bound` holder as of the act"],
+  ["`runtime`", "string \\| null", "`runtime` in the seat's `seat-bound` holder as of the act"],
   ["`specVersion`", "string", "SHA-256 `spec_version` of the fact that produced the row"],
 ];
 
@@ -625,7 +654,7 @@ export function renderMeasuresReference(
     "",
     "## Row shape",
     "",
-    "Every vital-signs row has the same twelve columns. Unknown dimensions are `null`, never guessed or coerced to zero.",
+    "Every vital-signs row has the same fourteen columns. Unknown dimensions are `null`, never guessed or coerced to zero.",
     "",
     ...formatMarkdownTable(["Field", "Type", "Source"], ROW_SHAPE_FIELDS),
     "",

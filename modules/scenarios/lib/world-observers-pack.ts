@@ -7,6 +7,7 @@ import {
   testConfigInput,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
+import { ciDuration } from "../../queries/index.ts";
 import { driveToMerging } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -298,6 +299,26 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     { fileName: "65-w46-ci-green-fake-github-green.scenario.json", scenario: green },
     { fileName: "66-w46-ci-green-fake-github-failed.scenario.json", scenario: failed },
     { fileName: "67-w46-ci-green-fake-github-pending.scenario.json", scenario: pending },
-    { fileName: "68-w54-f3-observer-evidence-fake-github.scenario.json", scenario: evidence },
+    {
+      fileName: "68-w54-f3-observer-evidence-fake-github.scenario.json",
+      scenario: evidence,
+      queryProofs: [
+        {
+          name: "ci-duration",
+          sql: `SELECT measure, value, "case", project, repo, role, seat FROM (${ciDuration.sql})`,
+          rows: [
+            {
+              measure: "ci-duration",
+              value: 90_000,
+              case: "c-000001",
+              project: "api-proj",
+              repo: "api",
+              role: null,
+              seat: null,
+            },
+          ],
+        },
+      ],
+    },
   ];
 }

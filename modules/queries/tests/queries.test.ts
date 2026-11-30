@@ -113,20 +113,16 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       "time-to-read",
       "time-to-ack",
       "user-touches",
-      "review-rounds",
-    ]);
-    expect(notReadyNames).toEqual([
-      "escaped-defects",
-      "measures-regressed",
-      "distance-to-ideal",
       "usd",
       "tokens-input",
       "tokens-output",
       "tokens-cache-read",
       "tokens-cache-write",
+      "review-rounds",
       "idle-wakes",
       "ci-duration",
     ]);
+    expect(notReadyNames).toEqual(["escaped-defects", "measures-regressed", "distance-to-ideal"]);
 
     for (const entry of VITAL_SIGN_CATALOG) {
       expect(Schema.decodeUnknownSync(MeasureCatalogEntrySchema)(entry)).toEqual(entry);
@@ -219,6 +215,8 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       repo: "alpha-svc",
       role: "lead" as const,
       seat: "s-000001",
+      keyKind: "field" as const,
+      key: "project=alpha",
       model: null,
       account: null,
       runtime: null,
@@ -230,12 +228,9 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
     };
     const projected = ackRowToMeasureRow(ackRow);
     expect(decode(projected)).toEqual(projected);
-    expect(decode({ ...projected, value: null, role: null, seat: null })).toEqual({
-      ...projected,
-      value: null,
-      role: null,
-      seat: null,
-    });
+    const unkeyed = { value: null, case: null, role: null, seat: null, keyKind: null, key: null };
+    expect(decode({ ...projected, ...unkeyed })).toEqual({ ...projected, ...unkeyed });
+    expect(() => decode({ ...projected, keyKind: "scope" })).toThrow();
     expect(() => decode({ ...projected, value: Number.NaN })).toThrow();
     expect(() => decode({ ...projected, measure: "unknown-measure" })).toThrow();
   });

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { ScenarioBuilder, TelarScenarioV1 } from "telar/scenario";
 import {
   t,
@@ -18,7 +17,7 @@ import {
   type LadderPolicy,
 } from "telar/std";
 import { testConfig } from "../../config/index.ts";
-import { canonicalJcs, type GuildRole } from "../../primitives/index.ts";
+import { canonicalJcs, sha256Hex, type GuildRole } from "../../primitives/index.ts";
 import * as P from "../../protocols/index.ts";
 import { scenarioId, storyId, type Partition } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -43,9 +42,7 @@ export const DEFAULT_LADDER: LadderPolicy = ladder(
 export const RELEASE_INPUT = { head: "4f2a9c1" } as const;
 const INPUT = RELEASE_INPUT;
 const ANSWER_SHAPE = "release-ready-answer";
-export const RELEASE_INPUT_HASH: string = createHash("sha256")
-  .update(canonicalJcs(INPUT), "utf8")
-  .digest("hex");
+export const RELEASE_INPUT_HASH: string = sha256Hex(canonicalJcs(INPUT));
 
 export const RELEASE_OPEN_DATA: JsonObject = {
   question: RELEASE_READY.id,

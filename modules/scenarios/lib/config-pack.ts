@@ -7,7 +7,7 @@ import {
   isAdmittedGuildConfig,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
-import { checkGateReleaseSpec } from "./generators.ts";
+import { checkGateReleaseSpec } from "./check-gate-spec.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";

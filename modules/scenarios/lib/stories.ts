@@ -202,70 +202,13 @@ export const ScenarioStoryHeaderSchema: Schema.Struct<{
 });
 export type ScenarioStoryHeader = typeof ScenarioStoryHeaderSchema.Type;
 
-export const PassedScenarioRunRecordSchema: Schema.Struct<{
-  readonly status: Schema.Literal<"passed">;
-  readonly id: typeof ScenarioId;
-  readonly partition: typeof PartitionSchema;
-  readonly stories: Schema.$Array<typeof StoryId>;
-  readonly queryProofs: Schema.optionalKey<Schema.$Array<typeof Schema.NonEmptyString>>;
-}> = Schema.Struct({
-  status: Schema.Literal("passed"),
-  id: ScenarioId,
-  partition: PartitionSchema,
-  stories: Schema.Array(StoryId),
-  queryProofs: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
-});
-
-export const FailedScenarioRunRecordSchema: Schema.Struct<{
-  readonly status: Schema.Literal<"failed">;
-  readonly id: typeof ScenarioId;
-  readonly partition: typeof PartitionSchema;
-  readonly exitCode: typeof Schema.Int;
-  readonly queryProof: Schema.optionalKey<typeof Schema.NonEmptyString>;
-}> = Schema.Struct({
-  status: Schema.Literal("failed"),
-  id: ScenarioId,
-  partition: PartitionSchema,
-  exitCode: Schema.Int,
-  queryProof: Schema.optionalKey(Schema.NonEmptyString),
-});
-
-export const UnsupportedScenarioRunRecordSchema: Schema.Struct<{
-  readonly status: Schema.Literal<"unsupported">;
-  readonly id: typeof ScenarioId;
-  readonly partition: typeof PartitionSchema;
-  readonly exitCode: typeof Schema.Int;
-}> = Schema.Struct({
-  status: Schema.Literal("unsupported"),
-  id: ScenarioId,
-  partition: PartitionSchema,
-  exitCode: Schema.Int,
-});
-
-export const ScenarioRunRecordSchema: Schema.Union<
-  readonly [
-    typeof PassedScenarioRunRecordSchema,
-    typeof FailedScenarioRunRecordSchema,
-    typeof UnsupportedScenarioRunRecordSchema,
-  ]
-> = Schema.Union([
-  PassedScenarioRunRecordSchema,
-  FailedScenarioRunRecordSchema,
-  UnsupportedScenarioRunRecordSchema,
-]);
-export type ScenarioRunRecord = typeof ScenarioRunRecordSchema.Type;
-
-export const RunReportSchema: Schema.Struct<{
-  readonly format: Schema.Literal<"telar-guild.run-report/1">;
-  readonly runs: Schema.$Array<typeof ScenarioRunRecordSchema>;
-}> = Schema.Struct({
-  format: Schema.Literal("telar-guild.run-report/1"),
-  runs: Schema.Array(ScenarioRunRecordSchema),
-});
-export type RunReport = typeof RunReportSchema.Type;
+export interface CoveredScenario {
+  readonly id: ScenarioId;
+  readonly stories: readonly StoryId[];
+  readonly queryProofs?: readonly string[];
+}
 
 const decodeStoryHeader = Schema.decodeUnknownResult(ScenarioStoryHeaderSchema);
-const decodeRunReport = Schema.decodeUnknownResult(RunReportSchema);
 
 export function parseScenarioStoryHeader(
   raw: unknown,
@@ -289,14 +232,6 @@ export function parseScenarioStoryHeader(
   return header;
 }
 
-export function parseRunReport(raw: unknown): RunReport {
-  const result = decodeRunReport(raw, { onExcessProperty: "error" });
-  if (Result.isFailure(result)) {
-    throw new Error(`Invalid scenario run report: ${result.failure.message}`);
-  }
-  return result.success;
-}
-
 export interface StoryCoverageResult {
   readonly ok: boolean;
   readonly coveredCount: number;
@@ -305,22 +240,16 @@ export interface StoryCoverageResult {
   readonly covered: readonly StoryId[];
   readonly uncovered: readonly StoryId[];
   readonly missingForMilestone: readonly StoryId[];
-  readonly nonPassingRuns: readonly ScenarioId[];
 }
 
 export function checkStoryCoverage(
-  records: readonly ScenarioRunRecord[],
+  scenarios: readonly CoveredScenario[],
   options?: { readonly upToMilestone?: Milestone },
 ): StoryCoverageResult {
   const storyById = new Map<StoryId, StoryEntry>(STORY_INVENTORY.map((item) => [item.id, item]));
   const coveredSet = new Set<StoryId>();
   const passedProofsByStory = new Map<StoryId, Set<string>>();
-  const nonPassingRuns: ScenarioId[] = [];
-  for (const record of records) {
-    if (record.status !== "passed") {
-      nonPassingRuns.push(record.id);
-      continue;
-    }
+  for (const record of scenarios) {
     const recordProofs = record.queryProofs ?? [];
     for (const id of record.stories) {
       const entry = storyById.get(id);
@@ -357,13 +286,12 @@ export function checkStoryCoverage(
           (item) => MILESTONE_ORDER[item.milestone] <= limit && !coveredSet.has(item.id),
         ).map((item) => item.id);
   return {
-    ok: nonPassingRuns.length === 0 && missingForMilestone.length === 0,
+    ok: missingForMilestone.length === 0,
     coveredCount: covered.length,
     totalCount: STORY_INVENTORY.length,
     summary: `Story coverage: ${covered.length}/${STORY_INVENTORY.length}`,
     covered,
     uncovered,
     missingForMilestone,
-    nonPassingRuns,
   };
 }

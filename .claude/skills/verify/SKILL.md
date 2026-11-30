@@ -45,16 +45,16 @@ A `FAIL` line names what to fix. Rerun `launch` after you advance the pin or cha
 Generate the scenarios from source, then drive them:
 
 ```sh
-$V gen                          # GENERATED_SCENARIO_PACKS + configScenarioPack(testConfigInput())
+$V gen                          # SCENARIO_PACKS + configScenarioPack(testConfigInput())
 $V gen path/to/team-config.json # configScenarioPack on a team's own raw configuration
 $V drive .telar/verify/scenarios/core/05-story-5-refuse-close-with-open-outcome.scenario.json
 $V drive scenarios/config/03-measure-na-never-zero.scenario.json
-$V gate                         # just scenarios && just stories (Milestone A gate)
+$V gate                         # telar test + the story coverage gate
 ```
 
-- `gen` writes `.telar/verify/scenarios/core/` and `.telar/verify/scenarios/config/`. It materializes every pack in `GENERATED_SCENARIO_PACKS` under its partition (`modules/scenarios/index.ts`), the same exported list `scripts/run-suite.ts` uses at run time. Each generated scenario embeds its compiled spec inline, so `gen` writes no `guild.spec.jcs` file. Generated core scenarios live only in TypeScript builders and are not committed under `scenarios/core/`; `scripts/run-suite.ts` refuses committed core files that duplicate a generated scenario id. Config also gets `configScenarioPack(raw)`, and `gen` prints `admitGuildConfig: admitted` or each admission error with its fix.
-- `drive <file>...` runs, for each file, `telar check scenario`, then `telar scenario run --trail <fresh sqlite>`, then `telar scenario replay <trail>`. It stops at the first command that fails. A scenario with a `guild.config-check` step, a `guild.*` computed check such as `guild.majority` or `guild.score` in its spec, or `spec.hooks.send` gets `--plugin guild --exec node --arg scripts/guild-config-plugin.ts`, plus `--arg --config --arg <config.json>` whenever the scenario carries an admitted `config` so `hook:guild.send` works without a prior `guild.config-check` step. Fresh-process `telar draft` or `telar check` against a trail with `hooks.send` needs the same `--plugin` and `--arg --config --arg <path>` flags. Replay never loads the plugin. Exit 0 means all three passed. Exit 1 means a check or expectation failed, and the transcript names the step. Exit 2 from `scenario run` means a step or hook needed a plugin that was not passed.
-- `gate` runs `just scenarios` and then `just stories`. Both materialize `GENERATED_SCENARIO_PACKS` into a temporary git-ignored `.telar/run-*` directory, add committed `scenarios/core/*.scenario.json` and `scenarios/config/*.scenario.json`, and remove the run directory and trails on exit. `just stories` requires every Milestone A story to be covered by a scenario that passed with replay in the same run. Today the gate prints `Story coverage: 22/64`.
+- `gen` writes `.telar/verify/scenarios/core/` and `.telar/verify/scenarios/config/`. It materializes every pack in `SCENARIO_PACKS` (`installation/entry.ts`), the list the installation's `test` returns to `telar test`. Each generated scenario embeds its compiled spec inline. Config also gets `configScenarioPack(raw)`, and `gen` prints `admitGuildConfig: admitted` or each admission error with its fix.
+- `drive <file>...` runs, for each file, `telar check scenario`, then `telar scenario run --trail <fresh sqlite>`, both inside `installation/`, then `telar scenario replay <trail>`. Inside `installation/`, telar loads the guild installation from `telar.config.ts` as the `guild` plugin, so `guild.config-check` steps, `guild.*` checks and `hooks.send` work with no flags. A team send hook in a scenario's `config` takes effect after the scenario's first `guild.config-check` step. Replay never loads the plugin. Exit 0 means all three passed. Exit 1 means a check or expectation failed, and the transcript names the step. Exit 2 from `scenario run` means a step or hook needed a plugin that was not loaded.
+- `gate` runs `just test-ci scenarios` (`telar test` in `installation/`: every scenario the installation's `test` returns, concurrently, with its trail proofs) and then the story coverage test in `modules/scenarios/tests/stories.test.ts`, which requires every story up to Milestone B to be covered by those scenarios and their named proofs.
 
 The journeys, with their exact commands and the trail facts that prove them, are in the [feature map](features/README.md).
 
@@ -75,7 +75,7 @@ Proof standards:
 - A `PASSED` line alone does not prove a journey. Read the facts that show the effect, as each feature file names them. For example, check that `child-ended` comes before the conversation's `finish` step.
 - A rejected input writes no fact. Its proof is the scenario's `expect.result.code`, which shows in the transcript as a passing step, together with the absence of the fact it would have written.
 - Drive the scenarios that `gen` produced, or the committed ones. Never edit a scenario to make it pass. For a negative control, change one expectation in a copy and give it a new `id`. It must exit 1 with `FAILED … expected …`.
-- Use the real plugin. Do not stub the stdio guild-config plugin.
+- Use the real plugin: the bundled `installation/installation.mjs`. Rebuild it with `bash scripts/build-installation.sh` after changing a pack.
 
 ## Cleanup
 

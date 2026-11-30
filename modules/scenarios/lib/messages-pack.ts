@@ -387,6 +387,10 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig) },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .extension(
+      { kind: "guild.config-check" },
+      { id: "load-team-config", expect: { extensions: { "guild.config-errors": [] } } },
+    )
     .open("$o1", {
       protocol: "outcome",
       scope: "beta",

@@ -1,8 +1,8 @@
-import { isDeepStrictEqual } from "node:util";
 import type { TelarScenarioV1 } from "telar/scenario";
+import type { ProtocolDecl, TelarSpecV1 } from "telar/spec";
 import { engineeringText, judgmentOverrideProtocol, ladder, type LadderPolicy } from "telar/std";
 import * as P from "../../protocols/index.ts";
-import { judgmentAccuracy, type JudgmentAccuracyRow, type TrailDb } from "../../queries/index.ts";
+import { judgmentAccuracy, type JudgmentAccuracyRow } from "../../queries/index.ts";
 import {
   judgmentStoryScenario,
   RELEASE_INPUT_HASH,
@@ -45,14 +45,6 @@ const row = (rung: number, labelled: number, correct: number, unlabelled: number
   accuracy: labelled === 0 ? null : correct / labelled,
 });
 export const STORY_35_ACCURACY: readonly JudgmentAccuracyRow[] = [row(0, 1, 0, 1), row(1, 1, 1, 0)];
-
-function assertAccuracy(trail: TrailDb): undefined {
-  const rows = judgmentAccuracy.run(trail);
-  if (!isDeepStrictEqual(rows, STORY_35_ACCURACY)) {
-    throw new Error(`judgment-accuracy rows ${JSON.stringify(rows)}`);
-  }
-  return undefined;
-}
 
 export function story35OverrideAuthority(): TelarScenarioV1 {
   const bundle = releaseReadyJudgment(FOUR_RUNGS);
@@ -191,12 +183,79 @@ export function story35SingleRung(): TelarScenarioV1 {
     .build();
 }
 
+const THEN = "then" as const;
+
+const inlineSpec = (s: TelarScenarioV1): TelarSpecV1 => {
+  if (typeof s.spec !== "object") throw new Error(`${s.id} has no inline spec`);
+  return s.spec;
+};
+
+export function story35UnrelatedCase(): TelarScenarioV1 {
+  const s = story35OverrideAuthority();
+  const spec = inlineSpec(s);
+  const step = spec.protocols["release-ready-override"]?.steps.find(
+    (x) => x.name === "override-0-architect",
+  );
+  if (step === undefined) throw new Error("story 35 has no override-0-architect step");
+  const followup: ProtocolDecl = {
+    states: ["pending", "done"],
+    start: "pending",
+    final: ["done"],
+    data: "followup-data",
+    children: [],
+    steps: [{ ...step, name: "followup-reply", from: "pending", to: "done", [THEN]: [] }],
+  };
+  return {
+    ...s,
+    id: "guild/story-35-unrelated-case",
+    title:
+      "Story 35: judgment accuracy ignores a later closed case of another protocol that names the judgment",
+    spec: {
+      ...spec,
+      schemas: {
+        ...spec.schemas,
+        "followup-data": {
+          kind: "struct",
+          fields: { judgment: { schema: { kind: "string", nonEmpty: true } } },
+        },
+      },
+      protocols: { ...spec.protocols, followup },
+    },
+    steps: [
+      ...s.steps,
+      { input: { kind: "open", protocol: "followup", data: { judgment: "$j1" }, as: "f" } },
+      {
+        input: {
+          kind: "answer",
+          case: "$f",
+          seat: "$mid",
+          payload: { option: "ready", rationale: "Read the followup" },
+        },
+        expect: { phases: { $f: "closed" } },
+      },
+    ],
+  };
+}
+
 export function buildJudgmentOverrideScenarios(): readonly NamedScenarioFile[] {
   return [
     {
       fileName: "24-story-35-override-authority.scenario.json",
       scenario: story35OverrideAuthority(),
-      queryProofs: [{ name: "judgment-accuracy", assert: assertAccuracy }],
+      queryProofs: [
+        { name: "judgment-accuracy", sql: judgmentAccuracy.sql, rows: STORY_35_ACCURACY },
+      ],
+    },
+    {
+      fileName: "26-story-35-unrelated-case.scenario.json",
+      scenario: story35UnrelatedCase(),
+      queryProofs: [
+        {
+          name: "judgment-accuracy-unrelated-case",
+          sql: judgmentAccuracy.sql,
+          rows: STORY_35_ACCURACY,
+        },
+      ],
     },
     {
       fileName: "25-story-35-single-rung-override-refused.scenario.json",

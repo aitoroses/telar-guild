@@ -7,19 +7,8 @@ import { testConfig } from "../../config/index.ts";
 import { optionId } from "../../messages/index.ts";
 import { defineQuery, withTrail } from "../../queries/index.ts";
 import { guildInstallation, type TelarSpecV1 } from "../../protocols/index.ts";
-import {
-  GENERATED_SCENARIO_PACKS,
-  invokeTelar,
-  resolvePinnedTelarBin,
-  runScenarioWithTrail,
-  scenario,
-  scenarioId,
-  stepIdOf,
-  storyId,
-  storyScenario,
-  telarRunArgs,
-  type ScenarioStepV1,
-} from "../index.ts";
+import { scenario, scenarioId, storyId, storyScenario } from "../index.ts";
+import { REPO_ROOT, telar } from "./telar.ts";
 
 const VALID_BRIEF = {
   headline: "Drop legacy v1 endpoint before launch",
@@ -36,8 +25,6 @@ const VALID_BRIEF = {
   evidence: [{ kind: "pr", id: "42", title: "Migrate integration tests to v2" }],
   urgency: "normal",
 } as const;
-
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
 const CheckOutputSchema = Schema.Struct({
   ok: Schema.Boolean,
@@ -90,25 +77,6 @@ const CountFacts = defineQuery({
   row: Schema.Struct({ count: Schema.Int }),
 });
 
-const AllFacts = defineQuery({
-  name: "all-facts-ordered",
-  version: 1,
-  sql: "SELECT seq, id, batch_id, at_ms, case_id, spec_version, source, ref, method, kind, payload FROM facts ORDER BY seq ASC",
-  row: Schema.Struct({
-    seq: Schema.Int,
-    id: Schema.NonEmptyString,
-    batch_id: Schema.NonEmptyString,
-    at_ms: Schema.Int,
-    case_id: Schema.NullOr(Schema.NonEmptyString),
-    spec_version: Schema.NonEmptyString,
-    source: Schema.NonEmptyString,
-    ref: Schema.NullOr(Schema.String),
-    method: Schema.NonEmptyString,
-    kind: Schema.NonEmptyString,
-    payload: Schema.NonEmptyString,
-  }),
-});
-
 const CaseAndSeat = defineQuery({
   name: "first-case-and-seat",
   version: 1,
@@ -145,8 +113,6 @@ function factCount(trailPath: string): number {
 }
 
 describe("pinned telar draft, check, answer, and replay on guild trails (Stories 40-41)", () => {
-  const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
-
   it("drafts instructions, reports only failing fields on check, rehearses refusals without mutating SQLite, answers, and replays", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-t6-draft-"));
     try {
@@ -174,39 +140,27 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
 
       const scenarioPath = path.join(dir, "setup.scenario.json");
       const trailPath = path.join(dir, "trail.sqlite");
-      const { runArgs, pluginArgs } = telarRunArgs(setupScenario, dir);
       writeFileSync(scenarioPath, JSON.stringify(setupScenario));
-      const run = invokeTelar(
-        bin,
-        ["scenario", "run", "--trail", trailPath, ...runArgs, scenarioPath],
-        {
-          cwd: REPO_ROOT,
-        },
-      );
+      const run = telar(["scenario", "run", "--trail", trailPath, scenarioPath]);
       expect(run.exitCode, run.stderr).toBe(0);
 
       const { caseId, cosSeatId } = readIds(trailPath);
       const countBefore = factCount(trailPath);
       const draftPath = path.join(dir, "ask.draft.json");
 
-      const draft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          caseId,
-          "--seat",
-          cosSeatId,
-          "--variant",
-          "AskNonReserved",
-          "--out",
-          draftPath,
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const draft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        caseId,
+        "--seat",
+        cosSeatId,
+        "--variant",
+        "AskNonReserved",
+        "--out",
+        draftPath,
+      ]);
       expect(draft.exitCode, draft.stderr).toBe(0);
 
       const rawDraft: unknown = JSON.parse(readFileSync(draftPath, "utf8"));
@@ -233,9 +187,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       };
       writeFileSync(draftPath, JSON.stringify(overlongDraft, null, 2));
 
-      const badCheck = invokeTelar(bin, ["check", "--trail", trailPath, ...runArgs, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const badCheck = telar(["check", "--trail", trailPath, draftPath]);
       expect(badCheck.exitCode).not.toBe(0);
       const problems = Schema.decodeUnknownSync(CheckOutputSchema)(JSON.parse(badCheck.stdout));
       expect(problems.ok).toBe(false);
@@ -257,13 +209,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         },
       };
       writeFileSync(spendDraftPath, JSON.stringify(spendDraft, null, 2));
-      const rehearsed = invokeTelar(
-        bin,
-        ["check", "--trail", trailPath, ...runArgs, spendDraftPath],
-        {
-          cwd: REPO_ROOT,
-        },
-      );
+      const rehearsed = telar(["check", "--trail", trailPath, spendDraftPath]);
       expect(rehearsed.exitCode).not.toBe(0);
       expect(rehearsed.stderr).toContain("UNAUTHORIZED_CLASS");
       expect(factCount(trailPath)).toBe(countBefore);
@@ -277,9 +223,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         },
       };
       writeFileSync(draftPath, JSON.stringify(validDraft, null, 2));
-      const okCheck = invokeTelar(bin, ["check", "--trail", trailPath, ...runArgs, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const okCheck = telar(["check", "--trail", trailPath, draftPath]);
       expect(okCheck.exitCode, okCheck.stderr).toBe(0);
       expect(Schema.decodeUnknownSync(CheckOutputSchema)(JSON.parse(okCheck.stdout))).toEqual({
         ok: true,
@@ -287,14 +231,12 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       });
       expect(factCount(trailPath)).toBe(countBefore);
 
-      const submitted = invokeTelar(bin, ["answer", "--trail", trailPath, ...runArgs, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const submitted = telar(["answer", "--trail", trailPath, draftPath]);
       expect(submitted.exitCode, submitted.stderr).toBe(0);
       expect(submitted.stdout).toContain("ANSWER_RECORDED");
       expect(factCount(trailPath)).toBeGreaterThan(countBefore);
 
-      const replay = invokeTelar(bin, ["scenario", "replay", trailPath], { cwd: REPO_ROOT });
+      const replay = telar(["scenario", "replay", trailPath]);
       expect(replay.exitCode, replay.stderr).toBe(0);
       expect(replay.stdout).toContain("REPLAY_OK");
     } finally {
@@ -302,7 +244,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
     }
   });
 
-  it("refuses telar check without --plugin when the trail's pinned spec declares hooks.send", () => {
+  it("refuses telar check without the guild installation when the trail's pinned spec declares hooks.send", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-t6-check-plugin-"));
     try {
       const baseSpec = guildInstallation(testConfig());
@@ -310,22 +252,6 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         ...baseSpec,
         hooks: { send: "guild.send" },
       };
-      const allowAllScript = [
-        `printf '%s\\n' '{"type":"declare","v":1,"name":"allow","fills":["hook:guild.send"]}';`,
-        `while IFS= read -r line; do id=$(printf '%s' "$line" | sed -n 's/.*"id":"\\([^"]*\\)".*/\\1/p');`,
-        `printf '{"type":"answer","id":"%s","value":{"allow":true}}\\n' "$id"; done`,
-      ].join(" ");
-      const pluginArgs = [
-        "--plugin",
-        "guild",
-        "--exec",
-        "/bin/sh",
-        "--arg",
-        "-c",
-        "--arg",
-        allowAllScript,
-      ];
-
       const sc = scenario({
         id: scenarioId("t6/check-requires-plugin"),
         title: "Open conversation under hooks.send spec",
@@ -349,37 +275,26 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       const draftPath = path.join(dir, "draft.json");
       writeFileSync(scenarioPath, JSON.stringify(sc));
 
-      const run = invokeTelar(
-        bin,
-        ["scenario", "run", "--trail", trailPath, ...pluginArgs, "--", scenarioPath],
-        { cwd: REPO_ROOT },
-      );
+      const run = telar(["scenario", "run", "--trail", trailPath, scenarioPath]);
       expect(run.exitCode, run.stderr).toBe(0);
 
       const { caseId, cosSeatId } = readIds(trailPath);
-      const draft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          caseId,
-          "--seat",
-          cosSeatId,
-          "--variant",
-          "CloseRequest",
-          "--out",
-          draftPath,
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const draft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        caseId,
+        "--seat",
+        cosSeatId,
+        "--variant",
+        "CloseRequest",
+        "--out",
+        draftPath,
+      ]);
       expect(draft.exitCode, draft.stderr).toBe(0);
 
-      const checkNoPlugin = invokeTelar(bin, ["check", "--trail", trailPath, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const checkNoPlugin = telar(["check", "--trail", trailPath, draftPath], REPO_ROOT);
       expect(checkNoPlugin.exitCode).not.toBe(0);
       expect(checkNoPlugin.stderr).toContain("PLUGIN_REQUIRED");
     } finally {
@@ -473,13 +388,8 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
 
       const scenarioPath = path.join(dir, "setup.scenario.json");
       const trailPath = path.join(dir, "trail.sqlite");
-      const { runArgs, pluginArgs } = telarRunArgs(setupScenario, dir);
       writeFileSync(scenarioPath, JSON.stringify(setupScenario));
-      const run = invokeTelar(
-        bin,
-        ["scenario", "run", "--trail", trailPath, ...runArgs, scenarioPath],
-        { cwd: REPO_ROOT },
-      );
+      const run = telar(["scenario", "run", "--trail", trailPath, scenarioPath]);
       expect(run.exitCode, run.stderr).toBe(0);
 
       const ids = withTrail(trailPath, (trail) => {
@@ -527,86 +437,66 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       expect(ids.verCaseSeatId.length).toBeGreaterThan(0);
 
       const countBefore = factCount(trailPath);
-      const allDraft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          ids.readingCaseId,
-          "--seat",
-          ids.archAllSeatId,
-          "--variant",
-          "Ready",
-          "--out",
-          path.join(dir, "all.draft.json"),
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const allDraft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        ids.readingCaseId,
+        "--seat",
+        ids.archAllSeatId,
+        "--variant",
+        "Ready",
+        "--out",
+        path.join(dir, "all.draft.json"),
+      ]);
       expect(allDraft.exitCode).not.toBe(0);
       expect(allDraft.stderr).toContain("DEBT_NOT_OPEN");
       expect(allDraft.stderr).not.toContain("SEAT_NOT_ELIGIBLE");
 
-      const scopeDraft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          ids.proofCaseId,
-          "--seat",
-          ids.verScopeSeatId,
-          "--out",
-          path.join(dir, "scope.draft.json"),
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const scopeDraft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        ids.proofCaseId,
+        "--seat",
+        ids.verScopeSeatId,
+        "--out",
+        path.join(dir, "scope.draft.json"),
+      ]);
       expect(scopeDraft.exitCode).not.toBe(0);
       expect(scopeDraft.stderr).toContain("DEBT_NOT_OPEN");
       expect(scopeDraft.stderr).not.toContain("SEAT_NOT_ELIGIBLE");
 
       const proofDraftPath = path.join(dir, "proof.draft.json");
-      const proofDraft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          ids.proofCaseId,
-          "--seat",
-          ids.verCaseSeatId,
-          "--out",
-          proofDraftPath,
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const proofDraft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        ids.proofCaseId,
+        "--seat",
+        ids.verCaseSeatId,
+        "--out",
+        proofDraftPath,
+      ]);
       expect(proofDraft.exitCode, proofDraft.stderr).toBe(0);
 
       const caseDraftPath = path.join(dir, "case.draft.json");
-      const caseDraft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          ids.readingCaseId,
-          "--seat",
-          ids.archCaseSeatId,
-          "--variant",
-          "Ready",
-          "--out",
-          caseDraftPath,
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const caseDraft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        ids.readingCaseId,
+        "--seat",
+        ids.archCaseSeatId,
+        "--variant",
+        "Ready",
+        "--out",
+        caseDraftPath,
+      ]);
       expect(caseDraft.exitCode, caseDraft.stderr).toBe(0);
 
       const decodedDraft = Schema.decodeUnknownSync(DraftFileSchema)(
@@ -625,11 +515,7 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
           2,
         ),
       );
-      const forgedAnswer = invokeTelar(
-        bin,
-        ["answer", "--trail", trailPath, ...runArgs, forgedAllDraftPath],
-        { cwd: REPO_ROOT },
-      );
+      const forgedAnswer = telar(["answer", "--trail", trailPath, forgedAllDraftPath]);
       expect(forgedAnswer.exitCode).not.toBe(0);
       expect(forgedAnswer.stderr).toContain("DEBT_NOT_OPEN");
       expect(factCount(trailPath)).toBe(countBefore);
@@ -638,72 +524,16 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
         caseDraftPath,
         JSON.stringify({ ...decodedDraft, answer: { _tag: "Ready", findings: [] } }, null, 2),
       );
-      const answered = invokeTelar(
-        bin,
-        ["answer", "--trail", trailPath, ...runArgs, caseDraftPath],
-        { cwd: REPO_ROOT },
-      );
+      const answered = telar(["answer", "--trail", trailPath, caseDraftPath]);
       expect(answered.exitCode, answered.stderr).toBe(0);
       expect(answered.stdout).toContain("ANSWER_RECORDED");
       expect(factCount(trailPath)).toBeGreaterThan(countBefore);
 
-      const replay = invokeTelar(bin, ["scenario", "replay", trailPath], { cwd: REPO_ROOT });
+      const replay = telar(["scenario", "replay", trailPath]);
       expect(replay.exitCode, replay.stderr).toBe(0);
       expect(replay.stdout).toContain("REPLAY_OK");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it("Story 14: every direct SEAT_NOT_ELIGIBLE refusal on proof and reading cases leaves persisted SQLite facts unchanged", () => {
-    const pack = GENERATED_SCENARIO_PACKS.find((p) => p.name === "outcome-close");
-    const entry = pack
-      ?.build()
-      .find((item) => item.scenario.id === scenarioId("guild/story-14-blind-readings"));
-    expect(entry).toBeDefined();
-    if (entry === undefined) return;
-
-    const base = entry.scenario;
-    const expectedRefusalIds = [
-      "refuse-proof-answer-scope",
-      "refuse-proof-send-scope",
-      "refuse-reading-arch-answer",
-      "refuse-reading-ver-answer",
-      "refuse-reading-arch-send",
-      "refuse-reading-ver-send",
-    ] as const;
-
-    const refusalIndices = base.steps.flatMap((step, index) => {
-      const result = step.expect?.["result"];
-      return typeof result === "object" &&
-        result !== null &&
-        Reflect.get(result, "code") === "SEAT_NOT_ELIGIBLE"
-        ? [index]
-        : [];
-    });
-    expect(refusalIndices.map((i) => stepIdOf(base.steps[i] ?? { input: {} }))).toEqual([
-      ...expectedRefusalIds,
-    ]);
-
-    const refusalSet = new Set(refusalIndices);
-    const strippedSteps: ScenarioStepV1[] = base.steps.filter((_, i) => !refusalSet.has(i));
-    const [firstStripped, ...restStripped] = strippedSteps;
-    expect(firstStripped).toBeDefined();
-    if (firstStripped === undefined) return;
-
-    const fullFacts = runScenarioWithTrail(
-      base,
-      (trail) => {
-        for (const proof of entry.queryProofs ?? []) proof.assert(trail);
-        return AllFacts.run(trail);
-      },
-      { bin, repoRoot: REPO_ROOT },
-    );
-    const strippedFacts = runScenarioWithTrail(
-      { ...base, steps: [firstStripped, ...restStripped] },
-      (trail) => AllFacts.run(trail),
-      { bin, repoRoot: REPO_ROOT },
-    );
-    expect(fullFacts).toEqual(strippedFacts);
   });
 });

@@ -24,11 +24,11 @@ Preconditions:
 - `$V gen` has run, and `E=$($V evidence)` is set.
 
 - **Drive.** Run `$V drive .telar/verify/scenarios/core/2[0-5]-*.scenario.json .telar/verify/scenarios/config/2[0-2]-*.scenario.json`. Each transcript shows `PASSED … replay ok` and `REPLAY_OK`. Story 35's override authority shows `27 steps` and `7 cases, 95 entries`.
-- **Plugin.** For Stories 34 and 36, the transcript's `scenario run` line carries `--plugin guild`, because the spec has a `guild.*` computed check. Replay runs without it.
+- **Plugin.** Stories 34 and 36 need the `guild` plugin for their `guild.*` computed checks. `drive` runs inside `installation/`, where telar loads it. Replay runs without it.
 - **Answer fact.** Run `jq -c 'select(.kind=="case-data-recorded" and .payload.field=="answers") | .payload.value' $E/guild-story-35-single-rung-override-refused/facts.jsonl`. It shows one answer at `rung` 0 with `option` `ready`, `probability` 0.7 and the question's `questionVersion`.
-- **Accuracy.** `just scenarios` runs Story 35's `judgment-accuracy` query proof on the same trail. Rung 0 has 1 labelled, 0 correct and 1 unlabelled. Rung 1 has 1 labelled and 1 correct.
+- **Accuracy.** `telar test` runs Story 35's `judgment-accuracy` trail proof on the same trail. Rung 0 has 1 labelled, 0 correct and 1 unlabelled. Rung 1 has 1 labelled and 1 correct.
 
 ## Gotchas
 
-- Do not drive Stories 34 and 36 with a bare `telar scenario run`. Without `--plugin guild` it exits 2 with `UNSUPPORTED … evaluator guild.majority is not registered`.
+- Do not drive Stories 34 and 36 with `telar scenario run` outside `installation/`. Without the `guild` plugin it exits 2 with `UNSUPPORTED … evaluator guild.majority is not registered`.
 - The override protocol exists only when the policy has two or more seats. Opening `release-ready-override` against a one-rung spec fails `telar check scenario` with `unknown identifier`.

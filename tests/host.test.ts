@@ -18,7 +18,7 @@ import { call, declare, guild, guildSpec } from "../installation/installation.mj
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { canonicalJcs } from "../modules/primitives/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
-import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
+import { resolvePinnedTelarBin } from "../modules/primitives/index.ts";
 import {
   REBUILD_INSTALLATION_CMD,
   renderInstallationModule,
@@ -89,7 +89,12 @@ describe("guild installation for telar host", () => {
       type: "declare",
       v: 1,
       name: "guild",
-      fills: ["check:guild.majority", "check:guild.score", "hook:guild.send"],
+      fills: [
+        "input:guild.config-check",
+        "check:guild.majority",
+        "check:guild.score",
+        "hook:guild.send",
+      ],
     });
   });
 

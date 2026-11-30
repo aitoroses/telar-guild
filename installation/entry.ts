@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -9,18 +10,41 @@ import {
   type DeclareFrame,
   type DefinedInstallation,
   type InstallationCallReply,
+  type InstallationTest,
   type TelarSpecV1,
 } from "telar/spec";
 import { guildSpec as compiledGuildSpec } from "virtual:guild-spec";
-import { decodeSendHookArgsWire, toTeam, toWire } from "../modules/config/index.ts";
+import {
+  checkGuildConfig,
+  decodeSendHookArgsWire,
+  toTeam,
+  toWire,
+  type AdmittedGuildConfig,
+  type SendHook,
+} from "../modules/config/index.ts";
 import {
   MajorityCheckArgsSchema,
   ScoreCheckArgsSchema,
-  evaluateGuildSendPolicy,
+  composeGuildSendPolicy,
   majorityDecision,
   sameDecision,
   scoreDecision,
 } from "../modules/protocols/index.ts";
+import {
+  buildAckScenarios,
+  buildConfigAdmissionScenarios,
+  buildConfigScenarios,
+  buildJudgmentConfigScenarios,
+  buildJudgmentOverrideScenarios,
+  buildJudgmentScenarios,
+  buildMessagesScenarios,
+  buildOutcomeCloseScenarios,
+  buildOutcomeScenarios,
+  buildOutcomeSplitScenarios,
+  buildTracerScenarios,
+  type NamedScenarioFile,
+} from "../modules/scenarios/index.ts";
+import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 export interface RoleSeatingOptions {
   readonly binding?: "all" | "scope" | "case";
@@ -154,6 +178,45 @@ const PACK_SCENARIOS: readonly Readonly<Record<string, unknown>>[] = Object.free
 
 export const guildSpec: TelarSpecV1 = compiledGuildSpec;
 
+export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
+  buildTracerScenarios,
+  buildMessagesScenarios,
+  buildJudgmentScenarios,
+  buildJudgmentOverrideScenarios,
+  buildJudgmentConfigScenarios,
+  buildOutcomeScenarios,
+  buildOutcomeCloseScenarios,
+  buildOutcomeSplitScenarios,
+  buildAckScenarios,
+  buildConfigScenarios,
+  buildConfigAdmissionScenarios,
+];
+
+export function guildTests(): readonly InstallationTest[] {
+  return SCENARIO_PACKS.flatMap((build) => build()).map(({ scenario, queryProofs }) =>
+    queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs },
+  );
+}
+
+const TEAM_SEND_HOOKS: Readonly<Record<string, SendHook>> = {
+  "scenarios/config/lead-only-send-hook.ts#restrictBetaToLead": restrictBetaToLead,
+};
+
+let scenarioConfig: AdmittedGuildConfig | undefined;
+
+function teamSendHook(): SendHook | undefined {
+  const ref = scenarioConfig?.data.sendHook;
+  if (ref === undefined) return undefined;
+  const hook = TEAM_SEND_HOOKS[`${ref.module}#${ref.export}`];
+  if (hook === undefined) {
+    throw new PluginCallError(
+      "MISSING_HOOK_EXPORT",
+      `Send hook ${ref.module}#${ref.export} is not part of the guild installation`,
+    );
+  }
+  return hook;
+}
+
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return Predicate.isObject(value) && !Array.isArray(value);
 }
@@ -243,8 +306,17 @@ const guildInstallationDef: DefinedInstallation<
   config: normalizeHostConfig,
   spec: () => guildSpec,
   pack: () => PACK_SCENARIOS,
+  test: guildTests,
   admit: admitHostConfig,
   fills: {
+    "input:guild.config-check": (args) => {
+      const checked = checkGuildConfig(args);
+      if (Result.isFailure(checked)) {
+        throw new PluginCallError(checked.failure.code, checked.failure.message);
+      }
+      scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
+      return { extensions: checked.success.extensions };
+    },
     "check:guild.majority": (args) => {
       const decoded = decodeMajorityArgs(args, DECODE_OPTS);
       if (Result.isFailure(decoded)) {
@@ -268,7 +340,8 @@ const guildInstallationDef: DefinedInstallation<
       if (Result.isFailure(teamInput)) {
         throw new PluginCallError("INVALID_INPUT", teamInput.failure.message);
       }
-      const wireVerdict = toWire(evaluateGuildSendPolicy(teamInput.success));
+      const verdict = Effect.runSync(composeGuildSendPolicy(teamInput.success, teamSendHook()));
+      const wireVerdict = toWire(verdict);
       if (Result.isFailure(wireVerdict)) {
         throw new PluginCallError("HOOK_ERROR", wireVerdict.failure.message);
       }

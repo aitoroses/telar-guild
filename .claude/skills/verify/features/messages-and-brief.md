@@ -21,11 +21,11 @@ Preconditions: `$V doctor` prints zero `FAIL` lines, `$V gen` has run, and `E=$(
 
 - **Stories 8, 9, 40, 41:** run `$V drive .telar/verify/scenarios/core/1{0,1,2,3}-*.scenario.json`. Confirm `message-recorded` in `$E/guild-story-8-brief-renders/facts.jsonl` holds rendered Markdown with `- [Migrate integration tests to v2](telar:pr/42)` and `message-delivered`.
 - **Draft/check/answer on a real trail:** on a trail `$T` with an open `talking` debt, run `"$BIN" draft --trail "$T" --case "$C" --seat "$S" --out d.json`, break one field, run `"$BIN" check --trail "$T" d.json` (one failing field, fact count unchanged), fix it, run `"$BIN" answer --trail "$T" d.json`, and verify `"$BIN" scenario replay "$T"`.
-- **Story 39 and `--config`:** run `$V drive .telar/verify/scenarios/core/14-story-39-send-hook-withholds.scenario.json`. `verify.sh` passes `--plugin guild --exec node --arg scripts/guild-config-plugin.ts --arg --config --arg "$E/guild-story-39-send-hook-withholds/config.json" --`. Confirm `message-withheld` for the reviewer seat and `message-delivered` for the lead seat. Pass the same `--plugin` and `--arg --config --arg <config.json>` flags to fresh-process `telar draft` and `telar check`.
+- **Story 39 and `--config`:** run `$V drive .telar/verify/scenarios/core/14-story-39-send-hook-withholds.scenario.json`. The scenario's first step, `guild.config-check`, hands its team configuration and send hook to the installation. Confirm `message-withheld` for the reviewer seat and `message-delivered` for the lead seat. Run fresh-process `telar draft` and `telar check` inside `installation/` too.
 - **Story 42 (`checking-brief` / `clarity`):** run `$V drive .telar/verify/scenarios/core/15-story-42-unclear-brief-returns.scenario.json`. Confirm `brief-returned` reaches `chief-of-staff` on `settled-missing`, resubmission opens a new `clarity` child, `settled-yes` delivers `ask-brief` to `user`, and `pendingDecisionClass` rejects `$cos` with `UNAUTHORIZED_CLASS`.
 
 ## Gotchas
 
-- Without `--plugin guild`, `telar scenario run` exits 2 (`UNSUPPORTED`), while `telar draft` and `telar check` fail with `PLUGIN_REQUIRED`.
-- Without `--arg --config --arg <path>`, a fresh plugin fails `hook:guild.send` with `MISSING_SEND_HOOK`.
+- Outside `installation/`, `telar scenario run` exits 2 (`UNSUPPORTED`), while `telar draft` and `telar check` fail with `PLUGIN_REQUIRED`.
+- A fresh process has no team configuration until a `guild.config-check` step runs, so `hook:guild.send` applies only guild's built-in policy.
 - Stdout carries frames only; team hook Effect logs write to stderr.

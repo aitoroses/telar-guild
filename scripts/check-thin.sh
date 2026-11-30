@@ -56,5 +56,24 @@ if [[ -n ${THIN_BASE:-} ]]; then
     fi
 fi
 
+count_lines() {
+    local file total=0
+    while IFS= read -r file; do
+        [[ -f $file ]] && total=$((total + $(awk 'END { print NR }' "$file")))
+    done < <(git ls-files --cached --others --exclude-standard -- "$@")
+    echo "$total"
+}
+
+compiler=$(count_lines 'modules/protocols/lib/'{builder,compile,judgment,judgment-installation,judgment-types,lower-schema,policy,question,schema-validate,score,types}.ts modules/messages/lib/brief-legacy.ts)
+scenario_kit=$(count_lines 'modules/scenarios/lib/'{builder,templates,types,pilot-pack,trail-runner,telar-bin,packs}.ts 'scripts/'{run-suite,run-scenarios,guild-config-plugin}.ts)
+stand_in_host=$(count_lines scripts/pilot-host.ts scripts/pilot pilot)
+for part in "compiler $compiler" "scenario kit $scenario_kit" "stand-in host $stand_in_host"; do
+    lines=${part##* }
+    if (( lines > 0 )); then
+        reject "${part% *} grew to $lines lines (S3 holds it at 0). telar owns it."
+    fi
+done
+
 (( failed == 0 )) || exit 1
 printf 'thin: %s Node imports, %s spawn matches, and no allowlist drift\n' "$imports" "$spawns"
+printf 'thin: compiler %s, scenario kit %s, stand-in host %s lines\n' "$compiler" "$scenario_kit" "$stand_in_host"

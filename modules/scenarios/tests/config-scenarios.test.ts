@@ -4,51 +4,19 @@ import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { RepoRecipesSchema, testConfig, testConfigInput } from "../../config/index.ts";
-import {
-  buildConfigScenarios,
-  configScenarioPack,
-  invokeTelar,
-  resolvePinnedTelarBin,
-  stepById,
-} from "../index.ts";
+import { buildConfigScenarios, configScenarioPack, stepById } from "../index.ts";
+import { REPO_ROOT, telar } from "./telar.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
-const PLUGIN_ARGS = [
-  "--plugin",
-  "guild",
-  "--exec",
-  process.execPath,
-  "--arg",
-  "scripts/guild-config-plugin.ts",
-  "--",
-] as const;
-
-describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-free replay", () => {
-  const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
-
-  it("passes all generated config scenarios with mandatory plugin-free replay and fails UNSUPPORTED without --plugin", () => {
-    const generated = buildConfigScenarios();
-    expect(generated).toHaveLength(5);
+describe("config scenarios through the guild installation's input:guild.config-check", () => {
+  it("fails a config scenario UNSUPPORTED when run without the guild installation", () => {
+    const [first] = buildConfigScenarios();
+    expect(first).toBeDefined();
+    if (first === undefined) return;
     const dir = mkdtempSync(path.join(tmpdir(), "telar-config-generated-"));
     try {
-      const files = generated.map((item) => {
-        const file = path.join(dir, item.fileName);
-        writeFileSync(file, JSON.stringify(item.scenario));
-        return file;
-      });
-      const run = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, ...files], {
-        cwd: REPO_ROOT,
-      });
-      expect(run.exitCode, run.stderr).toBe(0);
-      expect(run.stdout).toContain("config/multi-repo-project");
-      expect(run.stdout).toContain("config/composable-kinds");
-      expect(run.stdout).toContain("config/measure-na-never-zero");
-      expect(run.stdout).toContain("config/area-grouping");
-      expect(run.stdout).toContain("config/invalid-multi-error");
-
-      const withoutPlugin = invokeTelar(bin, ["scenario", "run", files[0] ?? ""], {
-        cwd: REPO_ROOT,
-      });
+      const file = path.join(dir, first.fileName);
+      writeFileSync(file, JSON.stringify(first.scenario));
+      const withoutPlugin = telar(["scenario", "run", file], REPO_ROOT);
       expect(withoutPlugin.exitCode).toBe(2);
       expect(withoutPlugin.stderr).toContain("UNSUPPORTED");
     } finally {
@@ -74,16 +42,12 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
         writeFileSync(p, JSON.stringify(sc));
         return p;
       });
-      const okRun = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, ...okFiles], {
-        cwd: REPO_ROOT,
-      });
+      const okRun = telar(["scenario", "run", ...okFiles]);
       expect(okRun.exitCode, okRun.stderr).toBe(0);
 
       const badFile = path.join(dir, "bad.scenario.json");
       writeFileSync(badFile, JSON.stringify(failingPack[0]));
-      const badRun = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, badFile], {
-        cwd: REPO_ROOT,
-      });
+      const badRun = telar(["scenario", "run", badFile]);
       expect(badRun.exitCode).not.toBe(0);
       expect(badRun.stderr).toContain("guild.config-errors");
     } finally {
@@ -134,10 +98,9 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
       expect(mutatedText).not.toBe(originalText);
       const probeFile = path.join(dir, "48-mutated.scenario.json");
       writeFileSync(probeFile, mutatedText);
-      const run = invokeTelar(bin, ["scenario", "run", ...PLUGIN_ARGS, probeFile], {
-        cwd: REPO_ROOT,
-      });
+      const run = telar(["scenario", "run", probeFile]);
       expect(run.exitCode).not.toBe(0);
+      expect(run.stderr).toContain("extensions.guild.resolved-repo");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

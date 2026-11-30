@@ -26,7 +26,7 @@ export async function renderInstallationModule(): Promise<string> {
     input: "installation/entry.ts",
     platform: "neutral",
     treeshake: {
-      moduleSideEffects: (id) => !id.startsWith("node:"),
+      moduleSideEffects: false,
     },
     onwarn(warning, defaultHandler) {
       if (warning.code === "UNRESOLVED_IMPORT" && warning.exporter?.startsWith("node:") === true) {

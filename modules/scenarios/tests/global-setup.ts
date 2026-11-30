@@ -1,5 +1,5 @@
 import path from "node:path";
-import { resolvePinnedTelarBin } from "../index.ts";
+import { resolvePinnedTelarBin } from "../../primitives/index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 

@@ -1,10 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { buildGeneratedReleaseScenario, checkGatedReleaseScenarioArb } from "../index.ts";
-import { telar } from "./telar.ts";
+import { invalidLines, telarTest } from "./telar.ts";
 
 describe("fast-check generated scenarios through pinned telar", () => {
   it("rejects invalid ReleaseScenarioVariant before emitting a scenario (F7)", () => {
@@ -32,17 +29,7 @@ describe("fast-check generated scenarios through pinned telar", () => {
     const samples = fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 50 });
     expect(samples).toHaveLength(50);
 
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-gen-50-"));
-    try {
-      const files = samples.map((item, index) => {
-        const filePath = path.join(dir, `gen-${String(index).padStart(2, "0")}.scenario.json`);
-        writeFileSync(filePath, JSON.stringify(item));
-        return filePath;
-      });
-      const checked = telar(["check", "scenario", ...files]);
-      expect(checked.exitCode, checked.stderr).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const checked = telarTest(samples);
+    expect(invalidLines(checked), checked.stderr).toEqual([]);
   });
 });

@@ -510,48 +510,34 @@ export { installation as "guild-grants" };
       expect(checked.status, checked.stderr).toBe(0);
       const initHost = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
       expect(initHost.status, initHost.stderr).toBe(0);
-      const trailPath = path.join(xdgData, "telar", "guild-grants", "trail.sqlite");
 
-      // One apply opens every case of a batch and one host pass runs all their actions,
-      // so the test spawns telar 7 times instead of 23.
+      const initialCases: unknown[] = [];
       const runStepActions = async (
         opens: readonly { readonly protocol: string; readonly data: Record<string, unknown> }[],
       ): Promise<ActionCompletedFact[]> => {
-        const applied = await runTelarAsync(
-          binPath,
-          ["apply", "--trail", trailPath, "-"],
-          installDir,
-          env,
-          JSON.stringify(
-            opens.map(({ protocol: name, data }) => ({ kind: "open", protocol: name, data })),
-          ),
+        const before = new Set(
+          (await readCompletedActions(binPath, installDir, env)).map((fact) => fact.case_id),
         );
-        expect(applied.status, applied.stderr).toBe(0);
-        const caseIds = applied.stdout
-          .split("\n")
-          .filter((line) => line.trim().length > 0)
-          .map((line): unknown => JSON.parse(line))
-          .flatMap((entry) =>
-            typeof entry === "object" &&
-            entry !== null &&
-            "kind" in entry &&
-            entry.kind === "case-opened" &&
-            "case" in entry &&
-            typeof entry.case === "string"
-              ? [entry.case]
-              : [],
-          );
-        expect(caseIds).toHaveLength(opens.length);
+        for (const { protocol: name, data } of opens) {
+          initialCases.push({
+            kind: "open",
+            protocol: name,
+            scope: `step-${initialCases.length}`,
+            data,
+          });
+        }
+        writeFileSync(
+          path.join(installDir, "telar.config.ts"),
+          `import { spec } from "./installation.js";\n\nexport default { name: "guild-grants", spec, initialCases: ${JSON.stringify(initialCases)} };\n`,
+          "utf8",
+        );
         const hosted = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
         expect(hosted.status, hosted.stderr).toBe(0);
-        const completed = await readCompletedActions(binPath, installDir, env);
-        return caseIds.map((caseId) => {
-          const facts = completed.filter((fact) => fact.case_id === caseId);
-          expect(facts, caseId).toHaveLength(1);
-          const [fact] = facts;
-          if (fact === undefined) throw new Error(`missing action-completed fact for ${caseId}`);
-          return fact;
-        });
+        const opened = (await readCompletedActions(binPath, installDir, env))
+          .filter((fact) => !before.has(fact.case_id))
+          .toSorted((left, right) => left.case_id.localeCompare(right.case_id));
+        expect(opened).toHaveLength(opens.length);
+        return opened;
       };
 
       const merge = (grantee: string) => ({
@@ -623,12 +609,7 @@ export { installation as "guild-grants" };
       expect(ghState.mergeCalls).toBe(1);
       expect(ghState.authorizedRequests).toBeGreaterThanOrEqual(4);
 
-      const replayed = await runTelarAsync(
-        binPath,
-        ["scenario", "replay", trailPath],
-        installDir,
-        env,
-      );
+      const replayed = await runTelarAsync(binPath, ["replay"], installDir, env);
       expect(replayed.status, replayed.stderr).toBe(0);
       expect(replayed.stdout).toContain("REPLAY_OK");
     } finally {

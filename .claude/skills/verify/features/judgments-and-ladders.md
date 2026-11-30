@@ -27,4 +27,4 @@ Preconditions: `$V doctor` prints zero `FAIL` lines, and `$V gate` has run with 
 ## Gotchas
 
 - Stories 34 and 36 need the guild installation's `guild.*` check fills. Without them a step is `UNSUPPORTED`, which fails the gate.
-- The override protocol exists only when the policy has two or more seats. Opening `release-ready-override` against a one-rung spec fails `telar check scenario` with `unknown identifier`.
+- The override protocol exists only when the policy has two or more seats. Opening `release-ready-override` against a one-rung spec fails `telar test` with `unknown identifier`.

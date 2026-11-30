@@ -334,7 +334,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "count",
     C_SUM,
     "Count of declared health measures that moved the wrong way at an outcome's health check",
-    "`evidence.readings` on an outcome's `health.no-regression` against the repo's previous observation, by each measure's `better` as of the outcome's opening",
+    "the last `evidence.readings` on an outcome's `health.no-regression` against the last one another outcome shipped before it on that repo, by each measure's `better` as of the outcome's opening",
     [
       field("projects[].repos[].measures"),
       field("projects[].repos[].measureCommand"),

@@ -39,7 +39,8 @@ export const measuresRegressed: Query<MeasureRow> = defineMeasureQuery(
   health AS (
     SELECT h.seq, h.at_ms, h.spec_version, h.case_id,
            json_extract(h.payload, '$.args.repo') AS repo,
-           json_extract(h.payload, '$.evidence.readings') AS readings
+           json_extract(h.payload, '$.evidence.readings') AS readings,
+           json_extract(h.payload, '$.ok') AS ok
     FROM facts h
     WHERE h.kind = 'check-observed' AND json_extract(h.payload, '$.check') = 'health.no-regression'
       AND json_extract(h.payload, '$.evidence.readings') IS NOT NULL
@@ -48,8 +49,13 @@ export const measuresRegressed: Query<MeasureRow> = defineMeasureQuery(
     SELECT h.* FROM health h
     WHERE h.seq = (SELECT MAX(x.seq) FROM health x WHERE x.case_id = h.case_id AND x.repo = h.repo)
   ),
+  shipped AS (
+    SELECT h.* FROM health h
+    WHERE h.ok = 1 AND h.seq = (SELECT MAX(x.seq) FROM health x
+                                WHERE x.case_id = h.case_id AND x.repo = h.repo AND x.ok = 1)
+  ),
   paired AS (
-    SELECT a.*, (SELECT b.readings FROM health b
+    SELECT a.*, (SELECT b.readings FROM shipped b
                  WHERE b.repo = a.repo AND b.case_id <> a.case_id AND b.seq < a.seq
                  ORDER BY b.seq DESC LIMIT 1) AS before
     FROM latest a

@@ -2,6 +2,7 @@ import type { Query } from "telar/spec";
 import { ackMeasures } from "./acks.ts";
 import {
   TRAIL_DIMENSION_CTES,
+  seatAsOf,
   combineMeasureQueries,
   defineMeasureQuery,
   type MeasureRow,
@@ -63,7 +64,7 @@ export const waitByRole: Query<MeasureRow> = defineMeasureQuery(
   FROM facts a
   JOIN case_own co ON co.case_id = a.case_id
   LEFT JOIN case_dims cd ON cd.case_id = a.case_id
-  LEFT JOIN seats s ON s.seat_id = json_extract(a.payload, '$.seat_id')
+  LEFT JOIN seats s ON ${seatAsOf("s", "json_extract(a.payload, '$.seat_id')", "a.seq")}
   WHERE a.kind = 'answer-recorded' AND json_extract(a.payload, '$.shape') != 'ack'
   ORDER BY at, "case", role, seat`,
 );

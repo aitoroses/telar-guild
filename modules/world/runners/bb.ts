@@ -3,8 +3,8 @@ import {
   RunnerError,
   defineRunner,
   type Runner,
-  type RunnerLabels,
-  type RunnerPowers,
+  type RunnerHolder,
+  type WorldPowers,
   type RunnerReport,
   type RunnerSeatRef,
 } from "telar/spec";
@@ -67,7 +67,7 @@ export function resolveParentThread(_seat: RunnerSeatRef, options: BbOptions): s
 
 const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
 
-function buildLabels(thread: string, options: BbOptions, providerId?: string): RunnerLabels {
+function buildHolder(thread: string, options: BbOptions, providerId?: string): RunnerHolder {
   const provider = providerId ?? options.provider;
   return {
     runner: "bb",
@@ -81,7 +81,7 @@ function buildLabels(thread: string, options: BbOptions, providerId?: string): R
 function runBb(
   options: BbOptions,
   args: readonly string[],
-  powers: RunnerPowers,
+  powers: WorldPowers,
   extra?: { stdin?: string; seat?: RunnerSeatRef },
 ): string {
   const out = powers.process({
@@ -106,7 +106,7 @@ function wakeBb(
   prompt: string,
   ref: string | undefined,
   options: BbOptions,
-  powers: RunnerPowers,
+  powers: WorldPowers,
 ): RunnerReport {
   if (ref !== undefined) {
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
@@ -116,16 +116,16 @@ function wakeBb(
   const parentThread = resolveParentThread(seat, options);
   const args = bbSpawnArgs({ ...options, title, parentThread });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
-  return { ref: id, state: "working", labels: buildLabels(id, options) };
+  return { ref: id, state: "working", holder: buildHolder(id, options) };
 }
 
-function pollBb(ref: string, options: BbOptions, powers: RunnerPowers): RunnerReport {
+function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
   const shown = parseBbShow(runBb(options, bbShowArgs(ref), powers), ref);
   if (shown.state === "ended") return { ref: shown.id, state: "ended" };
   return {
     ref: shown.id,
     state: shown.state,
-    labels: buildLabels(shown.id, options, shown.providerId),
+    holder: buildHolder(shown.id, options, shown.providerId),
   };
 }
 

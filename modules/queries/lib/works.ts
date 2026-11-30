@@ -1,6 +1,7 @@
 import type { Query } from "telar/spec";
 import {
   TRAIL_DIMENSION_CTES,
+  seatAsOf,
   combineMeasureQueries,
   defineMeasureQuery,
   type MeasureRow,
@@ -31,7 +32,7 @@ export const firstPassRate: Query<MeasureRow> = defineMeasureQuery(
   JOIN facts lc ON lc.seq = fr.close_seq
   LEFT JOIN case_dims cd ON cd.case_id = fr.outcome_id
   LEFT JOIN facts ans ON ans.id = fr.round_id AND ans.kind = 'answer-recorded'
-  LEFT JOIN seats s ON s.seat_id = json_extract(ans.payload, '$.seat_id')
+  LEFT JOIN seats s ON ${seatAsOf("s", "json_extract(ans.payload, '$.seat_id')", "ans.seq")}
   WHERE fr.rn = 1 AND (fr.reopen_n > 0 OR fr.ready_n = fr.total)
   ORDER BY at, "case"`,
 );
@@ -58,7 +59,7 @@ export const reopenRate: Query<MeasureRow> = defineMeasureQuery(
   FROM exits e
   LEFT JOIN case_dims cd ON cd.case_id = e.case_id
   LEFT JOIN facts a ON a.seq = e.ans_seq
-  LEFT JOIN seats s ON s.seat_id = json_extract(a.payload, '$.seat_id')
+  LEFT JOIN seats s ON ${seatAsOf("s", "json_extract(a.payload, '$.seat_id')", "a.seq")}
   ORDER BY at, "case"`,
 );
 
@@ -92,7 +93,7 @@ export const estimateRatio: Query<MeasureRow> = defineMeasureQuery(
   FROM paired p
   JOIN facts d ON d.seq = p.design_seq
   LEFT JOIN case_dims cd ON cd.case_id = p.case_id
-  LEFT JOIN seats s ON s.seat_id = p.seat_id
+  LEFT JOIN seats s ON ${seatAsOf("s", "p.seat_id", "p.seq")}
   ORDER BY at, "case"`,
 );
 

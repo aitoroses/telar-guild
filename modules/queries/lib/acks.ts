@@ -1,7 +1,13 @@
 import * as Schema from "effect/Schema";
 import { defineQuery, type Query } from "telar/spec";
 import { GuildRoleSchema } from "../../primitives/index.ts";
-import { VITAL_SIGN_CATALOG, type MeasureCatalogEntry, type MeasureRow } from "./catalog.ts";
+import {
+  SEATS_CTE,
+  VITAL_SIGN_CATALOG,
+  seatAsOf,
+  type MeasureCatalogEntry,
+  type MeasureRow,
+} from "./catalog.ts";
 
 const NE = Schema.NonEmptyString;
 
@@ -55,11 +61,12 @@ WITH delivered AS (
   WHERE d.kind = 'message-delivered'
 ),
 first_delivery AS (
-  SELECT message, seat_id, case_id, at_ms AS first_at_ms
+  SELECT message, seat_id, case_id, seq AS first_seq, at_ms AS first_at_ms
   FROM (
     SELECT message,
            seat_id,
            case_id,
+           seq,
            at_ms,
            ROW_NUMBER() OVER (PARTITION BY message, seat_id ORDER BY seq ASC) AS rn
     FROM delivered
@@ -98,15 +105,7 @@ first_ack AS (
   )
   WHERE rn = 1
 ),
-seats AS (
-  SELECT json_extract(s.payload, '$.seat_id') AS seat_id,
-         json_extract(s.payload, '$.role') AS role,
-         json_extract(s.payload, '$.labels.model') AS model,
-         json_extract(s.payload, '$.labels.account') AS account,
-         json_extract(s.payload, '$.labels.runtime') AS runtime
-  FROM facts s
-  WHERE s.kind = 'seat-bound'
-),
+${SEATS_CTE},
 case_dims AS (
   SELECT o.case_id,
          json_extract(o.payload, '$.data.project') AS project,
@@ -127,11 +126,8 @@ base AS (
          fd.case_id,
          cd.project,
          cd.repo,
-         s.role,
          fd.seat_id AS seat,
-         s.model,
-         s.account,
-         s.runtime,
+         fd.first_seq,
          m.spec_version AS specVersion,
          json_extract(m.payload, '$.message_kind') AS messageKind,
          fd.first_at_ms AS atMs,
@@ -141,7 +137,6 @@ base AS (
          fa.at_ms AS ack_at_ms
   FROM first_delivery fd
   JOIN facts m ON m.id = fd.message AND m.kind = 'message-recorded'
-  JOIN seats s ON s.seat_id = fd.seat_id
   LEFT JOIN case_dims cd ON cd.case_id = fd.case_id
   LEFT JOIN first_read fr ON fr.message = fd.message AND fr.seat_id = fd.seat_id
   LEFT JOIN first_ack fa ON fa.message = fd.message AND fa.seat_id = fd.seat_id
@@ -154,11 +149,11 @@ SELECT ms.measure,
        b.case_id AS "case",
        b.project,
        b.repo,
-       b.role,
+       s.role,
        b.seat,
-       b.model,
-       b.account,
-       b.runtime,
+       s.model,
+       s.account,
+       s.runtime,
        b.specVersion,
        b.messageKind,
        b.atMs,
@@ -176,6 +171,7 @@ SELECT ms.measure,
        END AS valueMs
 FROM base b
 CROSS JOIN measures ms
+JOIN seats s ON ${seatAsOf("s", "b.seat", "CASE ms.measure WHEN 'time-to-read' THEN COALESCE(b.read_seq, b.first_seq) ELSE COALESCE(b.ack_seq, b.first_seq) END")}
 ORDER BY b.atMs, b.message, b.seat, ms.measure
 `;
 

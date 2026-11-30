@@ -10,17 +10,6 @@ import {
 import type { DecisionClass } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 
-export const SEAT_LABEL_KEYS: {
-  readonly runtime: "runtime";
-  readonly model: "model";
-  readonly account: "account";
-} = Object.freeze({
-  runtime: "runtime",
-  model: "model",
-  account: "account",
-});
-export type SeatLabelKey = (typeof SEAT_LABEL_KEYS)[keyof typeof SEAT_LABEL_KEYS];
-
 export function guildRoleName(r: GuildRole): GuildRole {
   return r;
 }

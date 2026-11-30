@@ -39,6 +39,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const thisSize = { where: { childField: "subject", parentField: round }, allowEmpty: false };
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
+  const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: false });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const designReading = openChild(reading, { for: architect, data: { reader: architect.name, round } });
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
@@ -116,9 +117,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       escalateFrom("shaped"),
 
       step("result", { from: "building", to: "result-sizing",
-        needs: [answer(builder, resultAnswer), childrenEndedIn(proof, "written", { allowEmpty: false })],
+        needs: [answer(builder, resultAnswer, ["Built"]), proofWritten],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(changedLines, fromAnswer("changedLines")), set(round, cause.fact)] }),
+      step("already-met", { from: "building", to: "result-sizing",
+        needs: [answer(builder, resultAnswer, ["AlreadyMet"]), proofWritten],
+        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
+          set(changedLines, 0), set(data.metBy, fromAnswer("metBy")), set(round, cause.fact)] }),
       step("fits", { from: "result-sizing", to: "result-sized",
         needs: [compareNumber({ left: changedLines, op: "le", right: sizeLimit })] }),
       step("too-big", { from: "result-sizing", to: "size-judging",

@@ -63,12 +63,20 @@ export interface OutcomeDesign {
   readonly changesShape: boolean;
 }
 
-export interface OutcomeBuildResult {
-  readonly repo: string;
-  readonly head: Head;
-  readonly changedLines: ChangedLines;
-  readonly removedLines: ChangedLines;
-}
+export type OutcomeBuildResult =
+  | {
+      readonly _tag: "Built";
+      readonly repo: string;
+      readonly head: Head;
+      readonly changedLines: ChangedLines;
+      readonly removedLines: ChangedLines;
+    }
+  | {
+      readonly _tag: "AlreadyMet";
+      readonly repo: string;
+      readonly head: Head;
+      readonly metBy: StdTypedRef;
+    };
 
 export type LeadAnswer =
   | { readonly _tag: "Accept" }

@@ -50,7 +50,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
           subtraction: "Remove alpha stub",
         },
       },
-      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", index: -1 } } },
+      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", scope: "alpha" } } },
     )
     .answer(
       {

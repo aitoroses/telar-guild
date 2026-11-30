@@ -509,10 +509,14 @@ export function lowerEffectSchema(schema: Schema.Top, options?: LowerSchemaOptio
   return lowerAst(schema.ast, { refBySchema, refByAst }, true, schema);
 }
 
-// Existing Effect codecs still validate values at Guild's runtime boundaries.
+// Bridge a lowered wire TypeSchema into telar/spec for callers that still pass Effect codecs.
+export function wireType<T = unknown>(wire: TypeSchema): TypeDef<T> {
+  return { kind: "type", node: { tag: "primitive", wire } };
+}
+
 export function effectType<S extends Schema.Top>(
   schema: S,
   options?: LowerSchemaOptions,
 ): TypeDef<S["Type"]> {
-  return { kind: "type", node: { tag: "primitive", wire: lowerEffectSchema(schema, options) } };
+  return wireType<S["Type"]>(lowerEffectSchema(schema, options));
 }

@@ -13,5 +13,5 @@ pre-commit:
       glob: "*.toml"
       run: taplo check {staged_files}
     - name: typos
-      exclude: "{pnpm-lock.yaml,vendor/*.tgz}"
+      exclude: "pnpm-lock.yaml"
       run: typos {staged_files}

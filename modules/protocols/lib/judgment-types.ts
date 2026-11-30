@@ -27,7 +27,7 @@ export interface JudgmentGeneratorInput {
   readonly rungs: NonEmpty<{ readonly role: string; readonly label: string }>;
   readonly policy: {
     readonly evaluator: T.EvaluatorId;
-    readonly params: T.JsonValue;
+    readonly params: T.JsonObject;
     readonly paramsSchema: Schema.Top;
   };
   readonly outcomeEffects?: Partial<Rec<readonly T.EffectDecl[]>>;

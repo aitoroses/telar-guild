@@ -207,7 +207,6 @@ export interface OutcomeConfigProjection {
 
 interface OutcomeFields extends FieldTable {
   readonly project: FieldRef<"project", string>;
-  readonly scope: FieldRef<"scope", string | undefined>;
   readonly title: FieldRef<"title", string>;
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
@@ -238,7 +237,6 @@ interface OutcomeFields extends FieldTable {
 export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
   return fields({
     project: text,
-    scope: t.optional(text),
     title: text,
     doneWhen: text,
     subtraction: engineeringText(),

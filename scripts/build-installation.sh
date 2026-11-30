@@ -26,6 +26,8 @@ node scripts/build-installation.ts > installation/installation.mjs
 telar_bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
 mkdir -p "$tmp_dir/home" "$tmp_dir/install"
 cp installation/installation.mjs "$tmp_dir/install/installation.mjs"
-(cd "$tmp_dir/install" && env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" init ./installation.mjs > /dev/null)
+cp installation/installation.d.mts "$tmp_dir/install/installation.d.mts"
+cp installation/telar.config.ts "$tmp_dir/install/telar.config.ts"
+(cd "$tmp_dir/install" && env -i PATH="/usr/bin:/bin" HOME="$tmp_dir/home" "$telar_bin" check > /dev/null)
 cp "$tmp_dir/install/telar.lock" installation/telar.lock
 chmod 644 installation/telar.lock

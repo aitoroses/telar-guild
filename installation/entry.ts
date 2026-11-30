@@ -67,10 +67,87 @@ export interface DeclareFrame {
   readonly wraps: readonly string[];
 }
 
+const POINT_INSTALL_ADMIT = "install:admit";
+const POINT_INSTALL_SPEC = "install:spec";
+const POINT_INSTALL_PACK = "install:pack";
 const POINT_MAJORITY = "check:guild.majority";
 const POINT_SCORE = "check:guild.score";
 const POINT_SEND_HOOK = "hook:guild.send";
 const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
+const VALID_RUNNERS = new Set(["bb", "claude", "claude-code"]);
+const VALID_BINDINGS = new Set(["all", "scope", "case"]);
+
+interface AdmissionProblem {
+  readonly path: string;
+  readonly message: string;
+  readonly fix: string;
+}
+
+const PACK_SCENARIOS: readonly Readonly<Record<string, unknown>>[] = Object.freeze([
+  Object.freeze({
+    format: "telar.scenario/1",
+    id: "guild/pack-conversation-note",
+    title: "Conversation accepts a chief-of-staff note and replays cleanly",
+    steps: [
+      {
+        input: {
+          kind: "open",
+          protocol: "conversation",
+          data: {
+            kind: "subject",
+            area: "default",
+            title: "Pack conversation check",
+            doneWhen: "Verified",
+            notes: [],
+          },
+          as: "conv",
+        },
+      },
+      {
+        input: {
+          kind: "bind-seat",
+          binding: "all",
+          role: "chief-of-staff",
+          as: "cos",
+        },
+      },
+      {
+        input: {
+          kind: "answer",
+          case: "$conv",
+          seat: "$cos",
+          payload: { _tag: "Note", understood: "Pack conversation note verified." },
+        },
+        expect: {
+          states: { $conv: "talking" },
+        },
+      },
+    ],
+  }),
+  Object.freeze({
+    format: "telar.scenario/1",
+    id: "guild/pack-outcome-order",
+    title: "Outcome order enters designing and owes a builder design",
+    steps: [
+      {
+        input: {
+          kind: "open",
+          protocol: "outcome",
+          data: {
+            project: "demo",
+            title: "Pack outcome check",
+            doneWhen: "Tests pass",
+            subtraction: "Remove obsolete stand-in helper.",
+          },
+          as: "ord",
+        },
+        expect: {
+          states: { $ord: "designing" },
+        },
+      },
+    ],
+  }),
+]);
 
 const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
 const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
@@ -106,6 +183,108 @@ function errorReply(id: string, code: string, message: string): Readonly<Record<
   return { type: "error", id, code, message: message.trim().length > 0 ? message : code };
 }
 
+function extractConfig(args: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (!isRecord(args)) return undefined;
+  const config = args["config"];
+  return isRecord(config) ? config : undefined;
+}
+
+function admitHostConfig(args: unknown): readonly AdmissionProblem[] {
+  const config = extractConfig(args);
+  if (config === undefined) {
+    return [
+      {
+        path: "",
+        message: "configuration must be an object",
+        fix: "Export default guild.config({ name: ... }) from telar.config.ts.",
+      },
+    ];
+  }
+  const problems: AdmissionProblem[] = [];
+  const name = config["name"];
+  if (typeof name !== "string" || name.trim().length === 0) {
+    problems.push({
+      path: "name",
+      message: "name must be a non-empty string",
+      fix: "Set a non-empty string name in guild.config({ name: ... }).",
+    });
+  }
+  const pollIntervalMs = config["pollIntervalMs"];
+  if (
+    pollIntervalMs !== undefined &&
+    (typeof pollIntervalMs !== "number" || !Number.isInteger(pollIntervalMs) || pollIntervalMs <= 0)
+  ) {
+    problems.push({
+      path: "pollIntervalMs",
+      message: "pollIntervalMs must be a positive integer",
+      fix: "Set pollIntervalMs to a positive integer in milliseconds or omit it.",
+    });
+  }
+  const seating = config["seating"];
+  if (seating !== undefined) {
+    if (!isRecord(seating)) {
+      problems.push({
+        path: "seating",
+        message: "seating must be an object",
+        fix: "Pass a seating object or omit seating in guild.config(...).",
+      });
+    } else {
+      const runner = seating["runner"];
+      if (runner !== undefined && (typeof runner !== "string" || !VALID_RUNNERS.has(runner))) {
+        problems.push({
+          path: "seating.runner",
+          message: `unknown runner ${JSON.stringify(runner)}`,
+          fix: 'Use "bb", "claude", or "claude-code".',
+        });
+      }
+      const roles = seating["roles"];
+      if (roles !== undefined) {
+        if (!isRecord(roles)) {
+          problems.push({
+            path: "seating.roles",
+            message: "seating.roles must be an object",
+            fix: "Map each role name to a role seating object.",
+          });
+        } else {
+          for (const [role, entry] of Object.entries(roles)) {
+            if (!isRecord(entry)) {
+              problems.push({
+                path: `seating.roles.${role}`,
+                message: "role seating entry must be an object",
+                fix: `Provide a role seating object for ${role}.`,
+              });
+              continue;
+            }
+            const binding = entry["binding"];
+            if (
+              binding !== undefined &&
+              (typeof binding !== "string" || !VALID_BINDINGS.has(binding))
+            ) {
+              problems.push({
+                path: `seating.roles.${role}.binding`,
+                message: `unknown binding ${JSON.stringify(binding)}`,
+                fix: 'Use "all", "scope", or "case".',
+              });
+            }
+            const roleRunner = entry["runner"];
+            if (
+              roleRunner !== undefined &&
+              (typeof roleRunner !== "string" || !VALID_RUNNERS.has(roleRunner))
+            ) {
+              problems.push({
+                path: `seating.roles.${role}.runner`,
+                message: `unknown runner ${JSON.stringify(roleRunner)}`,
+                fix: 'Use "bb", "claude", or "claude-code".',
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 export function call(frame: unknown): Readonly<Record<string, unknown>> {
   const id = isRecord(frame) && typeof frame["id"] === "string" ? frame["id"] : "unknown";
   if (!isRecord(frame) || frame["type"] !== "call") {
@@ -117,6 +296,17 @@ export function call(frame: unknown): Readonly<Record<string, unknown>> {
   }
   const point = frame["point"];
   const args = frame["args"];
+  if (point === POINT_INSTALL_ADMIT) {
+    return { type: "answer", id, value: admitHostConfig(args) };
+  }
+  if (point === POINT_INSTALL_SPEC) {
+    const config = extractConfig(args);
+    const spec = config !== undefined && isRecord(config["spec"]) ? config["spec"] : guildSpec;
+    return { type: "answer", id, value: spec };
+  }
+  if (point === POINT_INSTALL_PACK) {
+    return { type: "answer", id, value: PACK_SCENARIOS };
+  }
   if (point === POINT_MAJORITY) {
     const decoded = decodeMajorityArgs(args, DECODE_OPTS);
     if (Result.isFailure(decoded)) {

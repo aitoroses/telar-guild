@@ -260,7 +260,7 @@ describe("guild installation for telar host", () => {
       type: "declare",
       v: 1,
       name: "guild",
-      capabilities: ["process"],
+      capabilities: ["process", "network"],
       fills: [
         "input:guild.config-check",
         "hook:guild.send",

@@ -714,6 +714,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       expect(badRemote.failure[0]?.fix).toContain("owner/repo");
     }
 
+    const { ciAccess: _unused, ...baseRepoNoAccess } = baseRepo;
     const localNoCi = admitGuildConfig({
       ...base,
       projects: [
@@ -722,7 +723,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           productionReady: false,
           repos: [
             {
-              ...baseRepo,
+              ...baseRepoNoAccess,
               remote: "/local/path/api",
               ci: { _tag: "NotApplicable", reason: "local repo" },
               productionCheck: { _tag: "NotProductionReady", reason: "local" },

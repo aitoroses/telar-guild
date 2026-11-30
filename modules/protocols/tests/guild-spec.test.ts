@@ -552,6 +552,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const base = testConfigInput();
     const baseRepo = base.projects[0]?.repos[0];
     if (baseRepo === undefined) throw new Error("missing fixture repo");
+    const { ciAccess: _unused, ...baseRepoNoAccess } = baseRepo;
 
     const epAndNaCfg = testConfig({
       projects: [
@@ -576,7 +577,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
               measureCommand: ["just", "measure", "--json"],
             },
             {
-              ...baseRepo,
+              ...baseRepoNoAccess,
               id: repoId("batch"),
               remote: "git@github.com:acme/batch.git",
               ci: { _tag: "NotApplicable", reason: "manual batch scripts" },

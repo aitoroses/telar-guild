@@ -18,7 +18,7 @@ An OpenTelemetry export is an optional plugin, left for later (decision 18).
 
 2026-11-30 · User approval; [telar-guild#8](https://github.com/aitoroses/telar-guild/issues/8).
 
-Added `runtime` to the fixed dimensions and fixed the 12-column vital-signs row shape `{measure, value, at, case, project, repo, role, seat, model, account, runtime, specVersion}` in `modules/queries/lib/catalog.ts`. `project` and `repo` resolve from the case or its enclosing outcome; `model`, `account` and `runtime` come from `seat-bound` labels and remain `null` until telar records them.
+Added `runtime` to the fixed dimensions and fixed the 12-column vital-signs row shape `{measure, value, at, case, project, repo, role, seat, model, account, runtime, specVersion}` in `modules/queries/lib/catalog.ts`. `project` and `repo` resolve from the case or its enclosing outcome; `model`, `account` and `runtime` come from the `seat-bound` holder in place at the act (the newest `seat-bound` for the seat with `seq` ≤ the act's `seq`, telar ADR 0048), and are `null` when the runner reports none.
 
 ## Status
 

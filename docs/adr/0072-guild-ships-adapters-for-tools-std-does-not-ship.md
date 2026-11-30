@@ -11,7 +11,7 @@
 - `telar-guild` ships world adapters for tools `telar/std` does not ship, starting with `guild/runner/bb/1` in `modules/world/runners/bb.ts` (with CLI argument builders and parsers in `modules/world/runners/bb-cli.ts`).
 - `guild` registers `bbRunner` on `defineInstallation({ capabilities: ["process"], runners: [bbRunner] })`, selects `guild/runner/bb/1` as its default seating runner, and derives the `guild` grantee's `process` grant (`{ executable: options.bin ?? "bb", argsPrefix: ["thread"] }`) from effective seating.
 - Generated `installation/installation.d.mts` exports `Seating` as a discriminated union over `guild/runner/bb/1` (`BbOptions`) and `telar.std/runner/claude-code/1` so mistakes fail in the editor and `telar check`.
-- Runner reference documentation (`docs/reference/runners.md`), generated from `BbOptionsSchema`, follows in the doc-generator PR.
+- `docs/reference/runners.md` is generated from `BbOptionsSchema` and checked in `just check`.
 
 ## Consequences
 

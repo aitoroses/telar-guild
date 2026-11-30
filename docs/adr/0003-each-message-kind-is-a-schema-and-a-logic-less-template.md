@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 5, 57 and 61; [telar-proto#28](https://github.com/aitoroses/telar-proto/issues/28).
 
-On 2026-11-27 the User (Aitor) chose that every message kind is an Effect Schema plus a logic-less template, validated when it is sent, over prose messages checked by a lint. Templates have no expression language. Data goes in the schema's fields, never in the prose. A message that does not fit its schema is refused when sent, so no message lint is needed.
+On 2026-11-27 the User chose that every message kind is an Effect Schema plus a logic-less template, validated when it is sent, over prose messages checked by a lint. Templates have no expression language. Data goes in the schema's fields, never in the prose. A message that does not fit its schema is refused when sent, so no message lint is needed.
 
 Messages travel in English. What a person reads is rendered in their language. The user interface is in English (decision 57).
 

@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 9.
 
-On 2026-11-27 the User (Aitor) chose a `conversation` protocol as the one place where the User and guild talk. Its states are open → talking ⇄ waiting-on-you → closing → closed. Its data is kind, title, doneWhen, area, notes and decisions.
+On 2026-11-27 the User chose a `conversation` protocol as the one place where the User and guild talk. Its states are open → talking ⇄ waiting-on-you → closing → closed. Its data is kind, title, doneWhen, area, notes and decisions.
 
 - The chief of staff answers each debt with typed verbs: note, decide, order, ask and reply. After each exchange it records what it understood, so a new seat continues without memory loss.
 - Children report through the trail, with no relays. A decision is an answer that pays a debt, and telar delivers it to whoever owes the next step. When the chief of staff orders an outcome, the child outcome carries the governing decisions as data its opening may set, and its lead owes its own answer ([telar ADR 0025](https://github.com/aitoroses/telar/blob/main/docs/adr/0025-a-case-opens-with-caller-data-and-engine-managed-fields-apart.md)).

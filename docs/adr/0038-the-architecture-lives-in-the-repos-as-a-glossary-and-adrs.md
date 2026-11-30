@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 82.
 
-On 2026-11-27 the User (Aitor) chose to move the architecture and its decisions out of the issue where they were taken and into the repos, in the form of mattpocock/cookout:
+On 2026-11-27 the User chose to move the architecture and its decisions out of the issue where they were taken and into the repos, in the form of mattpocock/cookout:
 
 - `GLOSSARY.md`: each term with the dated decision that approved it, plus an _Avoid_ line. A term without the User's decision is marked proposed.
 - Many small prose ADRs under `docs/adr/`, one decision each, saying what was chosen over what and why. Only decisions that are hard to reverse, would surprise a reader without context, or were a real trade-off get one.

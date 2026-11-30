@@ -2,7 +2,7 @@
 
 2026-11-27 · build log, planning decisions.
 
-On 2026-11-27 the User (Aitor) chose that no builder starts from a blank page. The architect designs each slice first, and a reviewer reads the design cold before any builder starts. [ADR 0059](0059-architect-design-review-resumes-after-p4.md) records the P4 exception. The ADRs and the glossary pass a decision-by-decision audit and a cold-reader test before they merge ([ADR 0038](0038-the-architecture-lives-in-the-repos-as-a-glossary-and-adrs.md)).
+On 2026-11-27 the User chose that no builder starts from a blank page. The architect designs each slice first, and a reviewer reads the design cold before any builder starts. [ADR 0059](0059-architect-design-review-resumes-after-p4.md) records the P4 exception. The ADRs and the glossary pass a decision-by-decision audit and a cold-reader test before they merge ([ADR 0038](0038-the-architecture-lives-in-the-repos-as-a-glossary-and-adrs.md)).
 
 The maintainer, running the build on the User's handover, then set the bar by which design rounds converge. A finding blocks only if a faithful builder would build something wrong, something that cannot be proved, or something that contradicts a decision. Every other finding becomes a note for the builder in the ticket.
 

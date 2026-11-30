@@ -20,7 +20,7 @@ import {
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
 } from "telar/spec";
-import { commandObserver, judgmentAccuracy } from "telar/std";
+import { caseStory, cases, commandObserver, judgmentAccuracy } from "telar/std";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
@@ -526,7 +526,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   test: guildTests,
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
-  queries: [judgmentAccuracy, ackMeasures, ...VITAL_SIGN_QUERIES],
+  queries: [cases, caseStory, judgmentAccuracy, ackMeasures, ...VITAL_SIGN_QUERIES],
   evaluators: [majorityEvaluator, scoreEvaluator],
   fills: {
     "input:guild.config-check": (args) => {

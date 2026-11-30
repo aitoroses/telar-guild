@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 17, 51, 54, 55 and 56.
 
-On 2026-11-27 the User (Aitor) chose this shape for everything a client shows:
+On 2026-11-27 the User chose this shape for everything a client shows:
 
 - **A view is data** (decision 17): a query plus a chart kind, kept in a file.
 - **Panels are plugins** (decision 51). A custom panel is an Effect JS plugin on the same API that guild's own panels use.

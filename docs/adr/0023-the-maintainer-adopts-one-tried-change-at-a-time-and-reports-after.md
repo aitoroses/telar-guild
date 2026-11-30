@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 37 and 38.
 
-On 2026-11-27 the User (Aitor) chose that **the maintainer's authority is a class** (decision 37). The maintainer adopts quality, cost and convergence changes alone and tells the User afterwards, in a conversation. The four reserved classes (money, credentials, messages to people, and what cannot be undone) still go up to the User. Improvement does not wait on the User.
+On 2026-11-27 the User chose that **the maintainer's authority is a class** (decision 37). The maintainer adopts quality, cost and convergence changes alone and tells the User afterwards, in a conversation. The four reserved classes (money, credentials, messages to people, and what cannot be undone) still go up to the User. Improvement does not wait on the User.
 
 **The round** (decision 38) runs fully every week, and as a small round when an alert fires. Its steps:
 

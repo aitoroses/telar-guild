@@ -6,9 +6,10 @@ const MODULE_RANK = {
   primitives: 0,
   config: 1,
   messages: 2,
-  protocols: 3,
-  queries: 4,
-  scenarios: 5,
+  world: 3,
+  protocols: 4,
+  queries: 5,
+  scenarios: 6,
 };
 
 function toPosix(filePath) {
@@ -86,7 +87,10 @@ function checkSpecifier(context, node, fromInfo, specifier, resolved) {
   }
 
   const sameModule = fromInfo.module === targetInfo.module;
-  if (sameModule && (fromInfo.zone === "surface" || fromInfo.zone === "lib")) {
+  if (
+    sameModule &&
+    (fromInfo.zone === "surface" || fromInfo.zone === "lib" || fromInfo.zone === "internal")
+  ) {
     return;
   }
 

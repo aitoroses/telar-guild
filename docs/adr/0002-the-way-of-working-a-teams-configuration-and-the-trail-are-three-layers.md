@@ -17,4 +17,8 @@ operator, the predecessor, mixed the way of working with one person's settings, 
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0072](0072-guild-ships-adapters-for-tools-std-does-not-ship.md)

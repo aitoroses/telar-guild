@@ -263,12 +263,13 @@ describe("guild installation for telar host", () => {
       capabilities: ["process"],
       fills: [
         "input:guild.config-check",
-        "check:guild.majority",
-        "check:guild.score",
         "hook:guild.send",
         "runner:wake",
         "runner:poll",
         "runner:end",
+        "evaluator:guild/evaluator/majority/1",
+        "evaluator:guild/evaluator/score/1",
+        "observer:observe",
       ],
     });
   });
@@ -298,7 +299,7 @@ describe("guild installation for telar host", () => {
     await expect(assertInstallationFresh(staleLockDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
   });
 
-  it("fills hook:guild.send, check:guild.majority, and check:guild.score", () => {
+  it("fills hook:guild.send and evaluates guild/evaluator/majority/1 and guild/evaluator/score/1", () => {
     const baseHookArgs = {
       case: { id: "c-000001", protocol: "conversation" },
       toRole: "user",
@@ -339,7 +340,7 @@ describe("guild installation for telar host", () => {
     const maj = call({
       type: "call",
       id: "m1",
-      point: "check:guild.majority",
+      point: "evaluator:guild/evaluator/majority/1",
       args: {
         answers: [
           {
@@ -374,7 +375,7 @@ describe("guild installation for telar host", () => {
     const score = call({
       type: "call",
       id: "s1",
-      point: "check:guild.score",
+      point: "evaluator:guild/evaluator/score/1",
       args: {
         answers: [
           {

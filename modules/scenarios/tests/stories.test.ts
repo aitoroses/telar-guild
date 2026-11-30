@@ -27,7 +27,7 @@ const decodeTests = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Struct({
       scenario: Schema.Unknown,
-      proofs: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
+      proofs: Schema.optionalKey(Schema.Array(Schema.Struct({ query: Schema.String }))),
     }),
   ),
 );
@@ -61,7 +61,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
       return {
         id: header.id,
         stories: header.stories ?? [],
-        queryProofs: (proofs ?? []).map((proof) => proof.name),
+        queryProofs: (proofs ?? []).map((proof) => proof.query),
       };
     });
     const coverage = checkStoryCoverage(covered, { upToMilestone: "B" });

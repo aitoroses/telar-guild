@@ -1,5 +1,13 @@
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { t, type AnyTypeDef, type NonEmpty } from "telar/spec";
+import {
+  EvaluatorError,
+  defineEvaluator,
+  t,
+  type AnyTypeDef,
+  type Evaluator,
+  type NonEmpty,
+} from "telar/spec";
 import {
   customKind,
   engineeringText,
@@ -128,6 +136,34 @@ export function scoreDecision(args: typeof ScoreCheckArgsSchema.Type): PolicyDec
 export const sameDecision = (a: PolicyDecision, b: PolicyDecision): boolean =>
   a.kind === b.kind && (a.kind === "continue" || (b.kind === "settle" && a.outcome === b.outcome));
 
+const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
+const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
+const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
+
+/** Settles a majority judgment once `quorum` confident seats agree. */
+export const majorityEvaluator: Evaluator<"guild/evaluator/majority/1"> = defineEvaluator({
+  id: "guild/evaluator/majority/1",
+  evaluate(args) {
+    const decoded = decodeMajorityArgs(args, DECODE_OPTS);
+    if (Result.isFailure(decoded)) {
+      throw new EvaluatorError("INVALID_INPUT", decoded.failure.message);
+    }
+    return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
+  },
+});
+
+/** Settles a score judgment once two answers agree within `spread`, or at the last rung. */
+export const scoreEvaluator: Evaluator<"guild/evaluator/score/1"> = defineEvaluator({
+  id: "guild/evaluator/score/1",
+  evaluate(args) {
+    const decoded = decodeScoreArgs(args, DECODE_OPTS);
+    if (Result.isFailure(decoded)) {
+      throw new EvaluatorError("INVALID_INPUT", decoded.failure.message);
+    }
+    return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
+  },
+});
+
 export interface MajorityPolicy {
   readonly rungs: NonEmpty<JudgmentRung>;
   readonly policy: JudgmentPolicyDef;
@@ -159,7 +195,7 @@ export function majorityPolicy(
   return Object.freeze({
     rungs,
     policy: Object.freeze({
-      evaluator: "guild.majority",
+      evaluator: majorityEvaluator.id,
       params: Object.freeze({ quorum, thresholds }),
       paramsSchema: majorityParamsSpec,
     }),
@@ -201,7 +237,7 @@ export function scoreJudgment<const Q extends string>(def: {
     }),
     rungs,
     policy: {
-      evaluator: "guild.score",
+      evaluator: scoreEvaluator.id,
       params: { spread: def.spread },
       paramsSchema: scoreParamsSpec,
     },

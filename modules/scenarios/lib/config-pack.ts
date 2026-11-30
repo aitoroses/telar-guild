@@ -76,7 +76,11 @@ const repoRecipes = (prefix: string) => ({
   test: cmd(`just ${prefix}-test`),
 });
 
-function story48MultiRepo(): TelarScenarioV1 {
+/**
+ * Story 48: each repo resolves to its own recipes. The mutant expects api-service to resolve to
+ * shared-lib's recipes, so telar test proves the recipe expectation bites.
+ */
+function story48MultiRepo(api: "own-recipes" | "mutant-lib-recipes"): TelarScenarioV1 {
   const apiRecipes = repoRecipes("api");
   const libRecipes = repoRecipes("lib");
   const apiCi = { _tag: "Checks", requiredChecks: ["deploy-smoke"] } as const;
@@ -118,9 +122,12 @@ function story48MultiRepo(): TelarScenarioV1 {
       ],
     ),
   );
+  const own = api === "own-recipes";
   return storyScenario({
-    id: scenarioId("config/multi-repo-project"),
-    title: "Story 48: production-ready project with api-service and shared-lib resolves both repos",
+    id: scenarioId(own ? "config/multi-repo-project" : "config/multi-repo-project-swapped-recipes"),
+    title: own
+      ? "Story 48: production-ready project with api-service and shared-lib resolves both repos"
+      : "Story 48 mutant: api-service expected to resolve to shared-lib's recipes",
     stories: [storyId("story-48")],
     origin: { kind: "plugin-config", config: admitted, spec: checkGateReleaseSpec() },
   })
@@ -137,7 +144,7 @@ function story48MultiRepo(): TelarScenarioV1 {
             "guild.resolved-repo": {
               repoId: "api-service",
               idealPath: "docs/api-ideal.md",
-              recipes: apiRecipes,
+              recipes: own ? apiRecipes : libRecipes,
               ci: apiCi,
               productionCheck: apiProd,
             },
@@ -500,7 +507,12 @@ function invalidMultiErrorScenario(): TelarScenarioV1 {
 
 export function buildConfigScenarios(): readonly NamedScenarioFile[] {
   return [
-    { fileName: "01-multi-repo-project.scenario.json", scenario: story48MultiRepo() },
+    { fileName: "01-multi-repo-project.scenario.json", scenario: story48MultiRepo("own-recipes") },
+    {
+      fileName: "01-multi-repo-project-swapped-recipes.scenario.json",
+      scenario: story48MultiRepo("mutant-lib-recipes"),
+      failsWith: "extension guild.resolved-repo value",
+    },
     { fileName: "02-composable-kinds.scenario.json", scenario: story49ComposableKinds() },
     { fileName: "03-measure-na-never-zero.scenario.json", scenario: story50MeasureNaNeverZero() },
     { fileName: "04-area-grouping.scenario.json", scenario: story51AreaGrouping() },

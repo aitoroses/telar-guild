@@ -3,7 +3,6 @@ import { claudeCodeRunner } from "telar/std";
 import type { AdmittedGuildConfig } from "../config/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
-  admitGuildGrants,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
   guildRosterGrants,
@@ -22,7 +21,6 @@ import {
 
 export {
   DEFAULT_GUILD_SEATING,
-  admitGuildGrants,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
   guildRosterGrants,

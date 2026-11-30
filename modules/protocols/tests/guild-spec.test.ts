@@ -545,9 +545,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         pathPrefixes: ["/repos/"],
       },
     ]);
-    expect(roster.grants["telar.std"]?.process).toEqual([
-      { executable: "git", argsPrefix: ["-C"] },
-    ]);
+    expect(roster.grants["telar.std"]?.process).toEqual([]);
   });
 
   it("emits std observers and derived roster grants from team config, excluding NotApplicable CI repos", () => {
@@ -673,7 +671,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     ]);
     expect(epSpec.roster.grants["telar.std"]?.process).toEqual([
-      { executable: "git", argsPrefix: ["-C"] },
       { executable: "just", args: ["measure", "--json"] },
     ]);
 
@@ -713,7 +710,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     });
     expect(logSpec.roster.grants["telar.std"]?.process).toEqual([
-      { executable: "git", argsPrefix: ["-C"] },
       { executable: "loki-check", args: ["--query", "level=error"] },
     ]);
 

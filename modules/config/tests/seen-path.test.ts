@@ -19,6 +19,7 @@ const mkRepo = (id: string, productionCheck: ProductionCheck): RepoDraft => ({
   defaultBranch: "main",
   idealPath: `docs/${id}.md`,
   ci: { _tag: "Checks", requiredChecks: ["ci"] },
+  ciAccess: { _tag: "Public" },
   productionCheck,
 });
 

@@ -55,6 +55,7 @@ function repoEntry(id: string, extra?: Readonly<Record<string, unknown>>): Recor
     remote: `git@example.invalid:org/${id}.git`,
     defaultBranch: "main",
     idealPath: "docs/ideal.md",
+    ciAccess: { _tag: "Public" },
     ...extra,
   };
 }

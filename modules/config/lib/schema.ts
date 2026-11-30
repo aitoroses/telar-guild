@@ -262,15 +262,42 @@ export function isLiveProductionCheck(check: ProductionCheck): check is LiveProd
   return check["_tag"] !== "NotProductionReady";
 }
 
-export type RepoCiConfig =
+export type CiAccess =
+  | { readonly _tag: "Token"; readonly secretRef: SecretRef }
+  | { readonly _tag: "Public" };
+export const CiAccessSchema: Schema.Decoder<CiAccess> = Schema.Union([
+  tag("Token", { secretRef: SecretRef }),
+  tag("Public", {}),
+]);
+
+/** The `ci` a repo or a project kind declares. */
+export type RepoCiDecl =
   | {
       readonly _tag: "Checks";
       readonly requiredChecks: readonly [string, ...string[]];
       readonly workflowRef?: string;
     }
   | { readonly _tag: "NotApplicable"; readonly reason: string };
-export const RepoCiConfigSchema: Schema.Decoder<RepoCiConfig> = Schema.Union([
+export const RepoCiDeclSchema: Schema.Decoder<RepoCiDecl> = Schema.Union([
   tag("Checks", { requiredChecks: Schema.NonEmptyArray(NE), workflowRef: opt(NE) }),
+  tag("NotApplicable", { reason: NE }),
+]);
+
+/** A repo's resolved `ci`: declared checks carry the repo's `ciAccess`. */
+export type RepoCiConfig =
+  | {
+      readonly _tag: "Checks";
+      readonly requiredChecks: readonly [string, ...string[]];
+      readonly access: CiAccess;
+      readonly workflowRef?: string;
+    }
+  | { readonly _tag: "NotApplicable"; readonly reason: string };
+export const RepoCiConfigSchema: Schema.Decoder<RepoCiConfig> = Schema.Union([
+  tag("Checks", {
+    requiredChecks: Schema.NonEmptyArray(NE),
+    access: CiAccessSchema,
+    workflowRef: opt(NE),
+  }),
   tag("NotApplicable", { reason: NE }),
 ]);
 
@@ -303,7 +330,8 @@ export interface RepoDraft {
   readonly defaultBranch: string;
   readonly idealPath: string;
   readonly recipes?: RepoRecipes;
-  readonly ci?: RepoCiConfig;
+  readonly ci?: RepoCiDecl;
+  readonly ciAccess?: CiAccess;
   readonly productionCheck?: ProductionCheck;
   readonly measures?: readonly MeasureDecl[];
   readonly measureCommand?: readonly [string, ...string[]];
@@ -315,7 +343,8 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   defaultBranch: NE,
   idealPath: NE,
   recipes: opt(RepoRecipesSchema),
-  ci: opt(RepoCiConfigSchema),
+  ci: opt(RepoCiDeclSchema),
+  ciAccess: opt(CiAccessSchema),
   productionCheck: opt(ProductionCheckSchema),
   measures: opt(Schema.Array(MeasureDeclSchema)),
   measureCommand: opt(Schema.NonEmptyArray(NE)),
@@ -478,7 +507,7 @@ export const ConfigValidationErrorSchema: Schema.Decoder<ConfigValidationError> 
   fix: NE,
 });
 
-export interface RepoConfigData extends RepoDraft {
+export interface RepoConfigData extends Omit<RepoDraft, "ci" | "ciAccess"> {
   readonly recipes: RepoRecipes;
   readonly ci: RepoCiConfig;
   readonly productionCheck: ProductionCheck;

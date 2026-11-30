@@ -48,6 +48,7 @@ export default installation.config({
           remote: "https://github.com/acme/storefront.git",
           defaultBranch: "main",
           idealPath: "docs/ideal.md",
+          ciAccess: { _tag: "Token", secretRef: "gh_token" },
         },
       ],
       doneWhen: "Checkout tests pass in CI",
@@ -69,6 +70,8 @@ export default installation.config({
   },
 });
 ```
+
+`ciAccess` says how `ci.green` reads GitHub checks for the repo. `Token` names a key in the installation's `secrets.json` (`~/.config/telar/<name>/secrets.json`). That key holds a fine-grained GitHub token: read-only, limited to the listed repos, with Checks: read, Commit statuses: read and Metadata: read. Do not use a classic `repo` token. For a public repo, write `ciAccess: { _tag: "Public" }`. Without a token, GitHub answers private repos with 404 and allows 60 requests an hour per IP.
 
 ## 3. Check the configuration
 

@@ -5,7 +5,7 @@ import {
 } from "telar/spec";
 // oxfmt-ignore
 import {
-  ciGreen, designAnswer, leadAnswer, noRegression, outcomeFields, productionSeen, resultAnswer,
+  designAnswer, leadAnswer, outcomeChecks, outcomeFields, resultAnswer,
   type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
@@ -27,6 +27,8 @@ const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, lea
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, resultSize, seen } = outcomeJudgments;
   const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
+  const { ciGreen, productionSeen, productionSeenLog, noRegression } = outcomeChecks(options.projection);
+  const { ciNotApplicableRepos, productionLogProjects } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
@@ -83,7 +85,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     states: [
       "ordered", "closed", "designing", "design-sizing", "design-size-judging", "design-review",
       "shaped", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging",
-      "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+      ...(ciNotApplicableRepos.length > 0 ? ["merging-no-ci"] as const : []),
+      "released", "seen-checking",
+      ...(productionSeenLog !== undefined ? ["seen-checking-log"] as const : []),
+      "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
     children: [conversation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
@@ -138,7 +143,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("open-full-readings", { from: "result-sized", to: "reading",
         needs: [compareBool({ left: changesShape, op: "eq", right: true })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
-      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady] }),
+      step("accept", { from: "reading", to: "merging", needs: [
+        leadAnswers("Accept"),
+        ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+        readingReady,
+      ] }),
+      ...ciNotApplicableRepos.map((naRepo) =>
+        step(`accept-no-ci-${naRepo}`, { from: "reading", to: "merging-no-ci",
+          needs: [leadAnswers("Accept"), compareString({ left: repo, op: "eq", right: naRepo }), readingReady] }),
+      ),
       step("reopen", { from: "reading", to: "building",
         needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading })],
         bound: bound("reopens", reopen) }),
@@ -150,11 +163,35 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("merge", { from: "merging", to: "released",
         needs: [leadAnswers("Merge"), ciGreen({ repo, head }), readingReady, authorize(merge)] }),
       escalateFrom("merging"),
+      ...(ciNotApplicableRepos.length > 0
+        ? [
+            step("merge-no-ci", { from: "merging-no-ci", to: "released",
+              needs: [leadAnswers("Merge"), readingReady, authorize(merge)] }),
+            escalateFrom("merging-no-ci"),
+          ]
+        : []),
 
       step("await-seen-check", { from: "released", to: "seen-checking",
-        needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),
+        needs: [
+          compareString({ left: seenBy, op: "eq", right: "check" }),
+          ...productionLogProjects.map((p) => compareString({ left: project, op: "ne", right: p })),
+        ] }),
       escalateFrom("seen-checking"),
       step("seen-by-check", { from: "seen-checking", to: "seen", needs: [productionSeen({ project, head })] }),
+      ...(productionSeenLog !== undefined
+        ? [
+            ...productionLogProjects.map((p) =>
+              step(`await-seen-check-log-${p}`, { from: "released", to: "seen-checking-log",
+                needs: [
+                  compareString({ left: seenBy, op: "eq", right: "check" }),
+                  compareString({ left: project, op: "eq", right: p }),
+                ] }),
+            ),
+            escalateFrom("seen-checking-log"),
+            step("seen-by-log-check", { from: "seen-checking-log", to: "seen",
+              needs: [productionSeenLog({ project, head })] }),
+          ]
+        : []),
       step("judge-seen", { from: "released", to: "seen-judging",
         needs: [compareString({ left: seenBy, op: "eq", right: "judgment" })], then: judgeSeen(round) }),
       step("end-at-released", { from: "released", to: "closing",

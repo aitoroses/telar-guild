@@ -63,7 +63,12 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               defaultBranch: "main",
               idealPath: "docs/lq.md",
               ci: { _tag: "NotApplicable", reason: "batch job" },
-              productionCheck: { _tag: "LogQuery", source: "logs", query: "level:error" },
+              productionCheck: {
+                _tag: "LogQuery",
+                source: "logs",
+                query: "level:error",
+                command: ["log-query", "--source", "logs"],
+              },
             },
             {
               id: repoId("aj"),
@@ -552,6 +557,62 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         }),
       ]);
       expect(onlyUnknown.failure[0]?.fix).toContain("outcome");
+    }
+  });
+
+  it("refuses LogQuery without command with path and fix, and admits repo measureCommand", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing fixture");
+
+    const missingCommand = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              productionCheck: { _tag: "LogQuery", source: "logs", query: "status=ok" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(missingCommand)).toBe(true);
+    if (Result.isFailure(missingCommand)) {
+      expect(missingCommand.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "schema",
+          path: ["projects", 0, "repos", 0, "productionCheck", "command"],
+          code: "MissingField",
+        }),
+      );
+      const err = missingCommand.failure.find((e) => e.path.at(-1) === "command");
+      expect(err?.fix).toContain("command");
+    }
+
+    const withMeasure = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              measureCommand: ["just", "measure"],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(withMeasure)).toBe(true);
+    if (Result.isSuccess(withMeasure)) {
+      expect(withMeasure.success.projects[0]?.repos[0]?.data.measureCommand).toEqual([
+        "just",
+        "measure",
+      ]);
     }
   });
 });

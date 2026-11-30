@@ -1,12 +1,18 @@
+import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  admitGuildConfig,
   areaId,
+  kindId,
+  projectId,
   providerId,
+  repoId,
   repoRelativePath,
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
+import * as Result from "effect/Result";
 import type { GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
@@ -439,7 +445,15 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const c = splitParts(cSpec);
     expect(a.cases).not.toEqual(b.cases);
     expect(a.cases).not.toEqual(c.cases);
-    expect(a.roster).toEqual(b.roster);
+    expect(a.roster).toEqual(c.roster);
+    expect(b.roster.grants["telar.std"]?.network).toEqual([
+      {
+        scheme: "https",
+        authority: "api.github.com",
+        methods: ["GET", "PUT"],
+        pathPrefixes: ["/repos/"],
+      },
+    ]);
 
     const outcome = cSpec.protocols["outcome"];
     expect(outcome?.bounds?.["design-reopens"]).toEqual(outcome?.bounds?.["reopens"]);
@@ -489,5 +503,202 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(() => caseHead({ id: "c-5", protocol: "result-size", data: { input: "" } })).toThrow(
       MissingCaseHeadError,
     );
+  });
+
+  it("keeps the S4 default config spec cases hash at 78f9ab50... with no observers", () => {
+    const canon = (value: unknown): string => {
+      if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;
+      if (value !== null && typeof value === "object") {
+        const entries = Object.entries(value)
+          .filter(([, v]) => v !== undefined)
+          .toSorted(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => `${JSON.stringify(k)}:${canon(v)}`);
+        return `{${entries.join(",")}}`;
+      }
+      return JSON.stringify(value);
+    };
+    const admitted = admitGuildConfig({
+      format: "telar-guild.config/1",
+      seating: {},
+      accounts: [],
+      areas: [],
+      projects: [],
+    });
+    expect(Result.isSuccess(admitted)).toBe(true);
+    if (Result.isFailure(admitted)) return;
+    const spec = guildInstallation(admitted.success);
+    const { cases, roster } = splitParts(spec);
+    const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
+    expect(casesHash).toBe("78f9ab50d7ba1c05dd5d4bc97b50d611910ced58474a29225a2019712ad4e6ac");
+    expect(spec.checks["ci.green"]?.observe).toBeUndefined();
+    expect(spec.checks["ci.green"]?.guide).toBeUndefined();
+    expect(spec.checks["production.seen"]?.observe).toBeUndefined();
+    expect(spec.checks["health.no-regression"]?.observe).toBeUndefined();
+    expect(roster.grants["telar.std"]?.network).toEqual([
+      {
+        scheme: "https",
+        authority: "api.github.com",
+        methods: ["GET", "PUT"],
+        pathPrefixes: ["/repos/"],
+      },
+    ]);
+    expect(roster.grants["telar.std"]?.process).toEqual([
+      { executable: "git", argsPrefix: ["-C"] },
+    ]);
+  });
+
+  it("emits std observers and derived roster grants from team config, excluding NotApplicable CI repos", () => {
+    const base = testConfigInput();
+    const baseRepo = base.projects[0]?.repos[0];
+    if (baseRepo === undefined) throw new Error("missing fixture repo");
+
+    const epAndNaCfg = testConfig({
+      projects: [
+        {
+          id: projectId("web"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Web checks pass",
+          productionReady: true,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("api"),
+              remote: "git@github.com:acme/api.git",
+              ci: { _tag: "Checks", requiredChecks: ["build", "test"] },
+              productionCheck: {
+                _tag: "Endpoint",
+                url: "https://api.acme.example/healthz",
+                expectStatus: 200,
+                versionField: "sha",
+              },
+              measureCommand: ["just", "measure", "--json"],
+            },
+            {
+              ...baseRepo,
+              id: repoId("batch"),
+              remote: "git@github.com:acme/batch.git",
+              ci: { _tag: "NotApplicable", reason: "manual batch scripts" },
+              productionCheck: { _tag: "NotProductionReady", reason: "batch only" },
+            },
+          ],
+        },
+      ],
+    });
+    const epSpec = guildInstallation(epAndNaCfg);
+    expect(epSpec.checks["ci.green"]?.observe).toEqual({
+      observer: "telar.std/observe/github-checks/1",
+      params: {
+        repo: { $check: "repo" },
+        head: { $check: "head" },
+        byRepo: {
+          api: { owner: "acme", name: "api", required: ["build", "test"] },
+        },
+      },
+    });
+    expect(epSpec.checks["ci.green"]?.guide).toContain("CI checks");
+    expect(epSpec.protocols["outcome"]?.states).toContain("merging-no-ci");
+    expect(epSpec.checks["production.seen"]?.observe).toEqual({
+      observer: "telar.std/observe/http-status/1",
+      params: {
+        project: { $check: "project" },
+        head: { $check: "head" },
+        byProject: {
+          web: {
+            url: "https://api.acme.example/healthz",
+            expectStatus: 200,
+            versionField: "sha",
+          },
+        },
+      },
+    });
+    expect(epSpec.checks["health.no-regression"]?.observe).toEqual({
+      observer: "telar.std/observe/command/1",
+      params: {
+        repo: { $check: "repo" },
+        byRepo: {
+          api: { executable: "just", args: ["measure", "--json"] },
+        },
+      },
+    });
+    expect(epSpec.roster.grants["telar.std"]?.network).toEqual([
+      {
+        scheme: "https",
+        authority: "api.github.com",
+        methods: ["GET", "PUT"],
+        pathPrefixes: ["/repos/"],
+      },
+      {
+        scheme: "https",
+        authority: "api.acme.example",
+        methods: ["GET"],
+        pathPrefixes: ["/healthz"],
+      },
+    ]);
+    expect(epSpec.roster.grants["telar.std"]?.process).toEqual([
+      { executable: "git", argsPrefix: ["-C"] },
+      { executable: "just", args: ["measure", "--json"] },
+    ]);
+
+    const logCfg = testConfig({
+      projects: [
+        {
+          id: projectId("worker"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Worker logs clean",
+          productionReady: true,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("worker-repo"),
+              remote: "https://github.com/acme/worker.git",
+              ci: { _tag: "Checks", requiredChecks: ["ci"] },
+              productionCheck: {
+                _tag: "LogQuery",
+                source: "loki",
+                query: "level=error",
+                command: ["loki-check", "--query", "level=error"],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const logSpec = guildInstallation(logCfg);
+    expect(logSpec.checks["production.seen"]?.observe).toEqual({
+      observer: "telar.std/observe/command/1",
+      params: {
+        project: { $check: "project" },
+        byProject: {
+          worker: { executable: "loki-check", args: ["--query", "level=error"] },
+        },
+      },
+    });
+    expect(logSpec.roster.grants["telar.std"]?.process).toEqual([
+      { executable: "git", argsPrefix: ["-C"] },
+      { executable: "loki-check", args: ["--query", "level=error"] },
+    ]);
+
+    const judgmentCfg = testConfig({
+      projects: [
+        {
+          id: projectId("judged"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Seen by judgment",
+          productionReady: true,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("judged-repo"),
+              productionCheck: { _tag: "AgentJudgment", instructions: "inspect prod" },
+            },
+          ],
+        },
+      ],
+    });
+    const judgmentSpec = guildInstallation(judgmentCfg);
+    expect(judgmentSpec.checks["production.seen"]?.observe).toBeUndefined();
   });
 });

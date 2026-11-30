@@ -140,6 +140,7 @@ const ProjectConfigDataSchema = Schema.Struct({
       ci: RepoCiConfigSchema,
       productionCheck: ProductionCheckSchema,
       measures: Schema.Array(MeasureDeclSchema),
+      measureCommand: opt(Schema.NonEmptyArray(NE)),
       overrides: opt(ScopedSettingsSchema),
     }),
   ),
@@ -180,7 +181,12 @@ function fixForSchemaIssue(
   path: readonly ConfigPathSegment[],
 ): string {
   const leaf = path.at(-1);
-  if (code === "MissingField") return `Add required field "${String(leaf ?? "value")}"`;
+  if (code === "MissingField") {
+    if (leaf === "command" && path.includes("productionCheck")) {
+      return 'Add required "command" argv array (e.g. ["log-query", "--source", "..."]) to LogQuery productionCheck';
+    }
+    return `Add required field "${String(leaf ?? "value")}"`;
+  }
   if (code === "UnexpectedField") {
     if (path[0] === "seating" && path.length === 2) {
       return `Remove unknown or retired role "${String(leaf ?? "")}"; allowed roles are ${GUILD_ROLE_NAMES.join(", ")}`;

@@ -215,7 +215,12 @@ export type LiveProductionCheck =
       readonly expectStatus: number;
       readonly versionField?: string;
     }
-  | { readonly _tag: "LogQuery"; readonly source: string; readonly query: string }
+  | {
+      readonly _tag: "LogQuery";
+      readonly source: string;
+      readonly query: string;
+      readonly command: readonly [string, ...string[]];
+    }
   | { readonly _tag: "AgentJudgment"; readonly instructions: string };
 export type ProductionCheck =
   | LiveProductionCheck
@@ -226,7 +231,11 @@ const EndpointSchema = tag("Endpoint", {
   expectStatus: Schema.Int,
   versionField: opt(NE),
 });
-const LogQuerySchema = tag("LogQuery", { source: NE, query: NE });
+const LogQuerySchema = tag("LogQuery", {
+  source: NE,
+  query: NE,
+  command: Schema.NonEmptyArray(NE),
+});
 const AgentJudgmentSchema = tag("AgentJudgment", { instructions: NE });
 const NotProdReadySchema = tag("NotProductionReady", { reason: NE });
 
@@ -289,6 +298,7 @@ export interface RepoDraft {
   readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
   readonly measures?: readonly MeasureDecl[];
+  readonly measureCommand?: readonly [string, ...string[]];
   readonly overrides?: ScopedSettings;
 }
 export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
@@ -300,6 +310,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   ci: opt(RepoCiConfigSchema),
   productionCheck: opt(ProductionCheckSchema),
   measures: opt(Schema.Array(MeasureDeclSchema)),
+  measureCommand: opt(Schema.NonEmptyArray(NE)),
   overrides: opt(ScopedSettingsSchema),
 });
 

@@ -16,7 +16,6 @@ import * as Result from "effect/Result";
 import { afterAll, describe, expect, it } from "vitest";
 import { call, declare, guild, guildSpec } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
-import { canonicalJcs } from "../modules/primitives/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import { resolvePinnedTelarBin } from "../modules/primitives/index.ts";
 import {
@@ -83,7 +82,7 @@ describe("guild installation for telar host", () => {
     if (Result.isFailure(admitted)) return;
 
     const compiled = guildInstallation(admitted.success);
-    expect(canonicalJcs(guildSpec)).toBe(canonicalJcs(compiled));
+    expect(guildSpec).toEqual(compiled);
 
     expect(declare).toMatchObject({
       type: "declare",

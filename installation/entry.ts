@@ -4,6 +4,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
   PluginCallError,
+  decodeSendHookArgs,
+  decodeSendVerdict,
   defineInstallation,
   type AdmissionProblem,
   type ConfiguredInstallation,
@@ -11,17 +13,19 @@ import {
   type DefinedInstallation,
   type InstallationCallReply,
   type InstallationTest,
+  type SendHookArgs,
+  type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
 } from "telar/spec";
 import { guildSpec as compiledGuildSpec } from "virtual:guild-spec";
 import {
   checkGuildConfig,
-  decodeSendHookArgsWire,
-  toTeam,
-  toWire,
   type AdmittedGuildConfig,
   type SendHook,
+  type SendHookInput,
+  type SendVerdict,
 } from "../modules/config/index.ts";
+import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
   MajorityCheckArgsSchema,
   ScoreCheckArgsSchema,
@@ -201,6 +205,47 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
 export function guildTests(): readonly InstallationTest[] {
   return SCENARIO_PACKS.flatMap((build) => build()).map(({ scenario, queryProofs }) =>
     queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs },
+  );
+}
+
+function guildRole(role: string, path: string): GuildRole {
+  if (isGuildRole(role)) return role;
+  throw new PluginCallError("INVALID_INPUT", `${path}: ${role} is not a guild role`);
+}
+
+function toGuildSendInput(args: SendHookArgs): SendHookInput {
+  const { subject } = args;
+  const origin = subject["_tag"] === "Message" ? subject.origin : undefined;
+  return {
+    subject:
+      subject["_tag"] === "Draft"
+        ? { _tag: "Draft", shape: subject.shape }
+        : {
+            _tag: "Message",
+            messageKind: subject.messageKind,
+            ...(origin === undefined
+              ? {}
+              : {
+                  origin:
+                    origin["_tag"] === "Step"
+                      ? origin
+                      : {
+                          _tag: "Seat",
+                          seat: origin.seat,
+                          role: guildRole(origin.role, "args.subject.origin.role"),
+                        },
+                }),
+          },
+    case: args.case,
+    toRole: guildRole(args.toRole, "args.toRole"),
+    seat: { ...args.seat, role: guildRole(args.seat.role, "args.seat.role") },
+    rendered: args.rendered,
+  };
+}
+
+function toWireVerdict(verdict: SendVerdict): SendVerdictWire {
+  return decodeSendVerdict(
+    verdict["_tag"] === "Allow" ? { allow: true } : { allow: false, reason: verdict.reason },
   );
 }
 
@@ -389,20 +434,8 @@ const guildInstallationDef: DefinedInstallation<
       return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
     },
     "hook:guild.send": (args) => {
-      const wireArgs = decodeSendHookArgsWire(args);
-      if (Result.isFailure(wireArgs)) {
-        throw new PluginCallError("INVALID_INPUT", wireArgs.failure.message);
-      }
-      const teamInput = toTeam(wireArgs.success);
-      if (Result.isFailure(teamInput)) {
-        throw new PluginCallError("INVALID_INPUT", teamInput.failure.message);
-      }
-      const verdict = Effect.runSync(composeGuildSendPolicy(teamInput.success, teamSendHook()));
-      const wireVerdict = toWire(verdict);
-      if (Result.isFailure(wireVerdict)) {
-        throw new PluginCallError("HOOK_ERROR", wireVerdict.failure.message);
-      }
-      return wireVerdict.success;
+      const input = toGuildSendInput(decodeSendHookArgs(args));
+      return toWireVerdict(Effect.runSync(composeGuildSendPolicy(input, teamSendHook())));
     },
   },
 });

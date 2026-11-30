@@ -1,7 +1,16 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import * as Schema from "effect/Schema";
+import {
+  childrenEndedIn,
+  compile,
+  engine,
+  fields,
+  installation,
+  protocol,
+  step,
+  t,
+} from "telar/spec";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import * as P from "../../protocols/index.ts";
@@ -14,66 +23,47 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
 
   it("proves byField projection, blind reading/proof views, non-empty reopen findings, and where/ended-in", () => {
     const proj = P.projectOutcomeConfig(testConfig());
-    const reading = P.compileReadingAndProof();
-    const fields = P.compileProtocolFieldTable({
-      project: { owner: "caller", schema: Schema.NonEmptyString },
-      round: { owner: "caller", schema: Schema.NonEmptyString },
-      seenBy: {
-        owner: "engine",
-        schema: Schema.Literals(["check", "judgment", "none"]),
-        byField: { field: "project", values: proj.seenBy },
+    const nonEmpty = t.string({ nonEmpty: true });
+    const data = fields({
+      project: nonEmpty,
+      round: nonEmpty,
+      seenBy: engine.byField(t.enum(["check", "judgment", "none"]), {
+        field: "project",
+        values: proj.seenBy,
         default: "none",
-        allowFromParentEffect: false,
-      },
+      }),
     });
-    const [open, done] = [P.stateName("open"), P.stateName("done")];
-    const spec = P.defineSpec({
-      name: P.specName("t8-pr1-proof"),
-      governedBy: P.guildClassName("decide-as-user"),
-      schemas: {
-        ...P.COMPARE_SCHEMAS,
-        ...reading.schemas,
-        "parent-open": fields.openData,
-        "parent-data": fields.data,
-      },
-      classes: P.GUILD_CLASSES,
-      roles: P.GUILD_ROLES,
-      checks: P.COMPARE_CHECKS,
-      root: P.protocolName("parent"),
-      protocols: {
-        parent: P.protocolDecl({
-          states: [open, done],
-          start: open,
-          final: [done],
-          data: P.schemaName("parent-data"),
-          openData: P.schemaName("parent-open"),
-          engineManagedFields: fields.engineManagedFields,
-          children: [P.protocolName("reading"), P.protocolName("proof")],
-          steps: [
-            P.stepDecl({
-              name: P.stepName("finish"),
-              from: open,
-              to: done,
-              needs: [
-                P.childrenEndedInNeed({
-                  protocol: P.protocolName("reading"),
-                  state: P.stateName("ready"),
-                  where: { childField: "round", parentField: "round" },
-                  allowEmpty: false,
-                }),
-                P.childrenEndedInNeed({
-                  protocol: P.protocolName("proof"),
-                  state: P.stateName("written"),
-                  allowEmpty: false,
-                }),
-              ],
+    const parent = protocol("parent", {
+      states: ["open", "done"],
+      start: "open",
+      final: ["done"],
+      data,
+      children: [P.readingProtocol, P.proofProtocol],
+      steps: [
+        step("finish", {
+          from: "open",
+          to: "done",
+          needs: [
+            childrenEndedIn(P.readingProtocol, "ready", {
+              where: { childField: "round", parentField: data.round },
+              allowEmpty: false,
             }),
+            childrenEndedIn(P.proofProtocol, "written", { allowEmpty: false }),
           ],
         }),
-        ...reading.protocols,
-      },
-      roster: P.rosterDecl({ seating: {}, caps: {} }),
+      ],
     });
+    const spec = compile(
+      installation({
+        name: "t8-pr1-proof",
+        governedBy: P.decideAsUser,
+        roles: P.guildRoles,
+        classes: P.guildClasses,
+        root: parent,
+        protocols: [parent, P.readingProtocol, P.proofProtocol],
+        roster: { seating: {}, caps: {} },
+      }),
+    );
 
     const ref = { kind: "case", id: "sc-1", title: "Order proof scenario" };
     const built = scenario({

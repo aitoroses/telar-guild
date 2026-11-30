@@ -1,7 +1,10 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
-import { validateSpecAgainstPublishedSchema } from "../../protocols/index.ts";
+import {
+  validateAgainstPublishedSchema,
+  validateSpecAgainstPublishedSchema,
+} from "../../protocols/index.ts";
 import * as scenarios from "../index.ts";
 import {
   STORY_INVENTORY,
@@ -19,7 +22,6 @@ import {
   stepById,
   storyId,
   storyScenario,
-  validateScenario,
   type ScenarioRunRecord,
 } from "../index.ts";
 
@@ -355,7 +357,9 @@ describe("template, generator, and configScenarioPack invariants", () => {
       ...fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 10 }),
     ];
     for (const sc of emitted) {
-      expect(() => validateScenario(sc)).not.toThrow();
+      expect(() =>
+        validateAgainstPublishedSchema("telar.scenario.v1.schema.json", sc),
+      ).not.toThrow();
     }
   });
 });

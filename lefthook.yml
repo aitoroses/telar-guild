@@ -3,15 +3,20 @@ pre-commit:
   jobs:
     - name: fmt
       glob: "*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml}"
-      exclude: "pnpm-lock.yaml"
+      exclude:
+        - "pnpm-lock.yaml"
+        - "installation/installation.mjs"
       run: pnpm exec oxfmt --write {staged_files}
       stage_fixed: true
     - name: lint
       glob: "*.{ts,tsx,js,mjs,cjs}"
+      exclude: "installation/installation.mjs"
       run: pnpm exec oxlint --type-aware --deny-warnings {staged_files}
     - name: toml
       glob: "*.toml"
       run: taplo check {staged_files}
     - name: typos
-      exclude: "pnpm-lock.yaml"
+      exclude:
+        - "pnpm-lock.yaml"
+        - "installation/installation.mjs"
       run: typos {staged_files}

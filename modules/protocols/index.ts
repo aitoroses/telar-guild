@@ -5,8 +5,6 @@ export * from "./lib/schema-validate.ts";
 export * from "./lib/lower-schema.ts";
 export * from "./lib/roles.ts";
 export * from "./lib/classes.ts";
-export * from "./lib/compare.ts";
-export * from "./lib/field-table.ts";
 export * from "./lib/conversation.ts";
 export type { DecisionRoutes } from "./lib/conversation-contracts.ts";
 export {
@@ -17,7 +15,6 @@ export {
 } from "./lib/clarity.ts";
 export * from "./lib/outcome-protocol.ts";
 export type { OutcomeConfigProjection } from "./lib/outcome-contracts.ts";
-export * from "./lib/missed-ack.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";

@@ -35,7 +35,7 @@
     "module-seams/no-deep-import": "error",
     "module-seams/no-reverse-dependency": "error"
   },
-  "ignorePatterns": ["node_modules", "dist", "coverage"],
+  "ignorePatterns": ["node_modules", "dist", "coverage", "installation/installation.mjs"],
   "overrides": [
     {
       "files": [
@@ -53,7 +53,7 @@
       }
     },
     {
-      "files": ["lint/*.mjs", "installation/*.mjs"],
+      "files": ["lint/*.mjs"],
       "rules": {
         "import/no-default-export": "off",
         "typescript/no-unsafe-argument": "off",
@@ -62,6 +62,12 @@
         "typescript/no-unsafe-member-access": "off",
         "typescript/no-unsafe-return": "off",
         "typescript/no-unsafe-type-assertion": "off"
+      }
+    },
+    {
+      "files": ["modules/protocols/lib/*.ts"],
+      "rules": {
+        "unicorn/no-thenable": "off"
       }
     }
   ]

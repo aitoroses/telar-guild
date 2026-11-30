@@ -6,7 +6,7 @@ import {
   type NonEmpty,
   type StepDecl,
 } from "telar/spec";
-import { customKind, judgmentProtocol as stdJudgmentProtocol, withRungLabels } from "telar/std";
+import { compileJudgmentFragment, customKind, withRungLabels } from "telar/std";
 import {
   JudgmentGeneratorError,
   type JudgmentGeneratorInput,
@@ -14,7 +14,6 @@ import {
 } from "./judgment-types.ts";
 import { effectType, lowerEffectSchema, wireType } from "./lower-schema.ts";
 import { guildRoles } from "./roles.ts";
-import { compileProtocolFragment } from "./telar-spec-fragment.ts";
 import type * as T from "./types.ts";
 
 export const JUDGMENT_INPUT_FIELD = "input";
@@ -67,7 +66,7 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
   }
   const inputRef = i.refs?.get(i.input);
   const [firstRung, ...restRungs] = i.rungs;
-  const bundle = stdJudgmentProtocol({
+  const compiled = compileJudgmentFragment({
     question: q,
     questionVersion: i.questionVersion,
     input: inputRef === undefined ? effectType(i.input, options) : t.ref(inputRef),
@@ -84,7 +83,6 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
       paramsSchema: effectType(i.policy.paramsSchema),
     },
   });
-  const compiled = compileProtocolFragment(bundle.protocol, rungRoles(i.rungs));
   const decl = compiled.protocols[q];
   if (decl === undefined) throw new JudgmentGeneratorError(`${q}: missing compiled protocol`);
   const recordSchema = compiled.schemas[`${q}-record`];
@@ -99,7 +97,6 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
       : {}),
   };
   const extras = new Map(i.kind.outcomes.map((o) => [`settled-${o}`, i.outcomeEffects?.[o]]));
-  // Legacy question extensions are wire effects (conversation.ts clarity onSettle).
   const extend = (s: StepDecl): StepDecl => {
     const effects = extras.get(s.to);
     return effects === undefined ? s : { ...s, then: [...s.then, ...effects] };
@@ -108,9 +105,7 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
   return {
     checks: compiled.checks,
     protocols: { [q]: { ...decl, steps: [extend(initial), ...following.map(extend)] } },
-    roles: Object.fromEntries(
-      Object.entries(bundle.rungLabels).map(([name, rung]) => [name, { seatLabels: { rung } }]),
-    ),
+    roles: compiled.roles,
     schemas,
   };
 }

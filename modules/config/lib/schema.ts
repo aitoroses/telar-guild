@@ -452,18 +452,17 @@ export interface GuildConfigData extends Omit<GuildConfigInput, "defaults" | "pr
   readonly projects: readonly AdmittedProjectData[];
 }
 
-function freezeInPlace(value: unknown): void {
-  if (Array.isArray(value)) {
-    for (const item of value) freezeInPlace(item);
-    Object.freeze(value);
-  } else if (Predicate.isObject(value)) {
-    for (const item of Object.values(value)) freezeInPlace(item);
-    Object.freeze(value);
+function cloneFrozen<T>(value: T): T {
+  if (Array.isArray(value) || Predicate.isObject(value)) {
+    const copy = Object.assign(Array.isArray(value) ? [] : {}, value);
+    for (const [key, item] of Object.entries(copy)) {
+      Reflect.set(copy, key, cloneFrozen(item));
+    }
+    return Object.freeze(copy);
   }
+  return value;
 }
 
 export function deepFreeze<T>(value: T): T {
-  const copy = structuredClone(value);
-  freezeInPlace(copy);
-  return copy;
+  return cloneFrozen(value);
 }

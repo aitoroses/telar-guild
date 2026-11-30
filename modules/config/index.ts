@@ -91,3 +91,4 @@ export * from "./lib/resolve.ts";
 export * from "./lib/measure.ts";
 export * from "./lib/seen-path.ts";
 export * from "./lib/send-hook-wire.ts";
+export { projectRoster } from "./lib/roster.ts";

@@ -4,13 +4,13 @@ import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { RepoRecipesSchema, testConfig, testConfigInput } from "../../config/index.ts";
+import { validateAgainstPublishedSchema } from "../../protocols/index.ts";
 import {
   buildConfigScenarios,
   configScenarioPack,
   invokeTelar,
   resolvePinnedTelarBin,
   stepById,
-  validateScenario,
 } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -61,7 +61,9 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
     const passingPack = configScenarioPack(testConfig());
     expect(passingPack.length).toBeGreaterThanOrEqual(1);
     for (const sc of passingPack) {
-      expect(() => validateScenario(sc)).not.toThrow();
+      expect(() =>
+        validateAgainstPublishedSchema("telar.scenario.v1.schema.json", sc),
+      ).not.toThrow();
     }
 
     const brokenRaw = {

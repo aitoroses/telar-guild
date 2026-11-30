@@ -47,8 +47,6 @@ export function guildRosterGrants(
   }
   const stdProcess: readonly ProcessGrantDecl[] = [
     { executable: "git", argsPrefix: ["-C"] },
-    { executable: "gh", argsPrefix: ["api"] },
-    { executable: "gh", argsPrefix: ["pr", "merge"] },
     ...(options?.extraProcess ?? []),
   ];
   return Object.freeze({

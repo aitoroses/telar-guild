@@ -1,4 +1,3 @@
-import type { SQLInputValue } from "node:sqlite";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { TrailQueryError, executeTrailSelect, type TrailDb } from "./trail.ts";
@@ -129,8 +128,8 @@ function toSqlParams(
   decoded: SqlParamRecord,
   slots: readonly SqlSlot[],
   queryLabel: string,
-): Record<string, SQLInputValue> {
-  const out: Record<string, SQLInputValue> = {};
+): Record<string, SqlParamValue> {
+  const out: Record<string, SqlParamValue> = {};
   for (const [key, value] of Object.entries(decoded)) {
     const scalar =
       value === null ||

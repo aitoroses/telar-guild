@@ -3,6 +3,9 @@ import * as Schema from "effect/Schema";
 export const GUILD_ROLE_NAMES = [
   "user",
   "chief-of-staff",
+  "area",
+  "area-architect",
+  "topic",
   "lead",
   "builder",
   "verifier",

@@ -1,0 +1,77 @@
+import {
+  answer,
+  bound,
+  childrenEnded,
+  contract,
+  fields,
+  fromAnswer,
+  guide,
+  openChild,
+  protocol,
+  protocolRef,
+  step,
+  t,
+  type AnyProtocol,
+} from "telar/spec";
+import { CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
+import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic, user } from "./roles.ts";
+
+const agentText = (description: string) =>
+  t.string({ nonEmpty: true, audience: "agent", description });
+
+const areaData = fields({ area: t.string({ nonEmpty: true }) });
+
+const MAX_TOPICS_PER_AREA = 500;
+
+const openAnswer = contract(
+  "area-answer",
+  t.union({
+    OpenTopic: {
+      title: agentText("Short title of the topic"),
+      doneWhen: agentText("Observable condition that closes the topic"),
+      first: agentText("The User's first message on this topic, as they said it"),
+      heard: t.optional(agentText("Trail fact id of the User's message this answer relays")),
+    },
+    CloseArea: { reason: agentText("Why the area ends") },
+  }),
+);
+
+export const areaProtocol: AnyProtocol = protocol(AREA_PROTOCOL_NAME, {
+  states: ["open", "closing", "closed"],
+  start: "open",
+  final: ["closed"],
+  data: areaData,
+  children: [protocolRef(CONVERSATION_PROTOCOL_NAME)],
+  steps: [
+    step("open-topic", {
+      from: "open",
+      to: "open",
+      needs: [answer([area, user, chiefOfStaff], openAnswer, ["OpenTopic"])],
+      then: [
+        openChild(protocolRef(CONVERSATION_PROTOCOL_NAME), {
+          for: topic,
+          data: {
+            kind: "subject",
+            area: areaData.area,
+            title: fromAnswer("title"),
+            doneWhen: fromAnswer("doneWhen"),
+            first: fromAnswer("first"),
+            notes: [],
+          },
+        }),
+      ],
+      bound: bound("topics", { max: MAX_TOPICS_PER_AREA, onLimit: user }),
+      guide: guide`Open a topic when the User asks for one or a need has no home. Write the User's words as first, and name their message in heard when you relay it.`,
+    }),
+    step("begin-close", {
+      from: "open",
+      to: "closing",
+      needs: [answer(user, openAnswer, ["CloseArea"])],
+    }),
+    step("finish", {
+      from: "closing",
+      to: "closed",
+      needs: [childrenEnded({ allowEmpty: true })],
+    }),
+  ],
+});

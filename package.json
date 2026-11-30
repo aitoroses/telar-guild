@@ -5,7 +5,7 @@
   "type": "module",
   "dependencies": {
     "effect": "^4.1.6",
-    "telar": "file:vendor/telar-spec-78f3388.tgz"
+    "telar": "file:vendor/telar-spec-1e5dc98.tgz"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

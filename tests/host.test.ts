@@ -33,9 +33,9 @@ const INSTALL_DIR = path.join(REPO_ROOT, "installation");
 const scratch = mkdtempSync(path.join(tmpdir(), "guild-telar-host-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-function assertInstallationFresh(installDir: string): void {
+async function assertInstallationFresh(installDir: string): Promise<void> {
   const actualModule = readFileSync(path.join(installDir, "installation.mjs"), "utf8");
-  const expectedModule = renderInstallationModule();
+  const expectedModule = await renderInstallationModule();
   if (actualModule !== expectedModule) {
     throw new Error(
       `installation/installation.mjs is stale; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
@@ -74,8 +74,8 @@ function runTelar(
 }
 
 describe("guild installation for telar host", () => {
-  it("matches the generator output, compiled guildInstallation spec, and telar.lock", () => {
-    assertInstallationFresh(INSTALL_DIR);
+  it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
+    await assertInstallationFresh(INSTALL_DIR);
 
     const admitted = admitGuildConfig({
       format: "telar-guild.config/1",
@@ -93,14 +93,14 @@ describe("guild installation for telar host", () => {
     validateAgainstPublishedSchema("telar.stdio.v1.schema.json", declare);
   });
 
-  it("fails the stale-bundle check and prints the rebuild command when installation.mjs or telar.lock drifts", () => {
+  it("fails the stale-bundle check and prints the rebuild command when installation.mjs or telar.lock drifts", async () => {
     const staleDir = path.join(scratch, "stale-bundle");
     cpSync(INSTALL_DIR, staleDir, { recursive: true });
     writeFileSync(
       path.join(staleDir, "installation.mjs"),
       `${readFileSync(path.join(staleDir, "installation.mjs"), "utf8")}\n`,
     );
-    expect(() => assertInstallationFresh(staleDir)).toThrow(REBUILD_INSTALLATION_CMD);
+    await expect(assertInstallationFresh(staleDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
 
     const staleLockDir = path.join(scratch, "stale-lock");
     cpSync(INSTALL_DIR, staleLockDir, { recursive: true });
@@ -115,7 +115,7 @@ describe("guild installation for telar host", () => {
         2,
       )}\n`,
     );
-    expect(() => assertInstallationFresh(staleLockDir)).toThrow(REBUILD_INSTALLATION_CMD);
+    await expect(assertInstallationFresh(staleLockDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
   });
 
   it("fills hook:guild.send, check:guild.majority, and check:guild.score", () => {

@@ -22,7 +22,6 @@ if (( $# > 0 )); then
 fi
 
 node scripts/build-installation.ts > installation/installation.mjs
-pnpm exec oxfmt installation/installation.mjs
 
 telar_bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
 mkdir -p "$tmp_dir/home"

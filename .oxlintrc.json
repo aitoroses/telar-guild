@@ -34,7 +34,7 @@
     "module-seams/no-deep-import": "error",
     "module-seams/no-reverse-dependency": "error"
   },
-  "ignorePatterns": ["node_modules", "dist", "coverage"],
+  "ignorePatterns": ["node_modules", "dist", "coverage", "installation/installation.mjs"],
   "overrides": [
     {
       "files": ["vitest.config.ts", "installation/telar.config.ts"],
@@ -43,7 +43,7 @@
       }
     },
     {
-      "files": ["lint/*.mjs", "installation/*.mjs"],
+      "files": ["lint/*.mjs"],
       "rules": {
         "import/no-default-export": "off",
         "typescript/no-unsafe-argument": "off",

@@ -1,5 +1,6 @@
 [default]
 extend-ignore-identifiers-re = ["^thr_[a-z0-9]+$"]
 
-[files]
-extend-exclude = ["vendor/telar-*.tgz"]
+[type.tgz]
+extend-glob = ["*.tgz"]
+check-file = false

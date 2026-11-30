@@ -1,2 +1,6 @@
 [default]
 extend-ignore-identifiers-re = ["^thr_[a-z0-9]+$"]
+
+[type.tgz]
+extend-glob = ["*.tgz"]
+check-file = false

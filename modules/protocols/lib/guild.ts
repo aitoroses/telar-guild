@@ -68,17 +68,13 @@ import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { CONVERSATION_PROTOCOL_NAME, conversationProtocol } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
-import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
+import type { JudgmentProtocol } from "./judgment-types.ts";
+import { installJudgments } from "./judgment-installation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
 import { compileMissedAckFields, missedAckProtocol } from "./missed-ack.ts";
 import type { OutcomeConfigProjection } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
-import {
-  READING_HEAD_FIELD,
-  compileReadingSchemas,
-  proofProtocol,
-  readingProtocol,
-} from "./reading.ts";
+import { READING_HEAD_FIELD, compileReadingAndProof } from "./reading.ts";
 import {
   GUILD_ROLES,
   acceptRegression,
@@ -134,7 +130,7 @@ function compileGuildSchemas(
     NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, B.schemaName(k)]),
   );
   const missedAckFields = compileMissedAckFields({ refs });
-  const reading = compileReadingSchemas({ refs });
+  const reading = compileReadingAndProof();
   const schemas: Record<string, TypeSchema> = {
     "missed-ack-open-data": missedAckFields.openData,
     "missed-ack-data": missedAckFields.data,
@@ -305,8 +301,7 @@ export function guildInstallation(
   const baseProtocols = {
     ...authored.protocols,
     ...orderProtocols,
-    reading: readingProtocol(reading.readingFields),
-    proof: proofProtocol(reading.proofFields),
+    ...reading.protocols,
   };
   const allAcks = [
     ...Object.values(messages).map((m) => m.ack),
@@ -322,7 +317,7 @@ export function guildInstallation(
       name: B.specName("guild"),
       governedBy: guildClassName("decide-as-user"),
       schemas,
-      checks: authored.checks,
+      checks: { ...reading.checks, ...authored.checks },
       classes: GUILD_CLASSES,
       roles: mergeRoleSeatLabels(authoredSeatLabels, options?.seatLabels),
       messages,

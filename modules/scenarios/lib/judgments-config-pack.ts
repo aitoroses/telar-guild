@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
+import type { TelarScenarioV1 } from "telar/scenario";
 import * as P from "../../protocols/index.ts";
 import { judgmentStoryScenario, RELEASE_INPUT, RELEASE_READY } from "./judgments-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import type { ScenarioV1 } from "./types.ts";
 
 const label = P.rungLabel;
 const MAJORITY = P.majority(
@@ -40,7 +40,7 @@ const choice = (option: string, probability: number) => ({
 });
 const scored = (score: number) => ({ score, cost: 0.01, rationale: "Compared with past orders" });
 
-function story34(): ScenarioV1 {
+function story34(): TelarScenarioV1 {
   return judgmentStoryScenario({
     id: "guild/story-34-majority-replaces-ladder",
     title: "Story 34: the same question under a majority policy settles once two seats agree",
@@ -110,7 +110,7 @@ const scoreBase = (id: string, title: string) =>
       },
     );
 
-function story36Decided(): ScenarioV1 {
+function story36Decided(): TelarScenarioV1 {
   return scoreBase(
     "guild/story-36-score-settles-on-disagreement",
     "Story 36: scores that disagree climb to the last rung, which decides",
@@ -153,7 +153,7 @@ function story36Decided(): ScenarioV1 {
     .build();
 }
 
-function story36Agreed(): ScenarioV1 {
+function story36Agreed(): TelarScenarioV1 {
   return scoreBase(
     "guild/story-36-score-agrees-within-spread",
     "Story 36: two scores within the spread agree at the second rung",

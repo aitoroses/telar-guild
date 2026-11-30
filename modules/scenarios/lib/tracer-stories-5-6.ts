@@ -1,8 +1,8 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import { storyScenario } from "./builder.ts";
 import { bindChildOn, driveOutcomeToClosing } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import { type NamedScenarioFile } from "./tracer-fixtures.ts";
-import { scenarioId, storyId } from "./types.ts";
 
 export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
@@ -68,18 +68,20 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
     .cancel(
       { case: "$o2", reason: "Scope dropped" },
       {
-        states: { $o2: "designing", $c2: "closed" },
-        phases: { $o2: "cancelled", $c2: "closed" },
-        trail: {
-          scope: "step",
-          contains: [
-            {
-              kind: "child-ended",
-              parent_case_id: "$c2",
-              child_case_id: "$o2",
-              outcome: "cancelled",
-            },
-          ],
+        expect: {
+          states: { $o2: "designing", $c2: "closed" },
+          phases: { $o2: "cancelled", $c2: "closed" },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "child-ended",
+                parent_case_id: "$c2",
+                child_case_id: "$o2",
+                outcome: "cancelled",
+              },
+            ],
+          },
         },
       },
     )
@@ -99,7 +101,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
     )
     .cancel(
       { case: "$c3", reason: "Conversation aborted" },
-      { phases: { $c3: "cancelled", $o3: "cancelled" } },
+      { expect: { phases: { $c3: "cancelled", $o3: "cancelled" } } },
     )
     .answer(
       {
@@ -202,21 +204,23 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       "$cos_r2",
       { binding: "case", role: "chief-of-staff", case: "$r2" },
       {
-        views: {
-          $cos_r2: {
-            visibleCases: ["$r1", "$r2"],
-            hiddenCases: ["$unrelated"],
-            caseData: {
-              $r1: {
-                notes: ["CI latency dropped to 40s"],
-                decisions: [
-                  {
-                    operation: { _tag: "SetPriority", project: "beta", level: "high" },
-                    outcome: "approve",
-                    rationale: "Prioritize beta reliability",
-                    class: "decide-as-user",
-                  },
-                ],
+        expect: {
+          views: {
+            $cos_r2: {
+              visibleCases: ["$r1", "$r2"],
+              hiddenCases: ["$unrelated"],
+              caseData: {
+                $r1: {
+                  notes: ["CI latency dropped to 40s"],
+                  decisions: [
+                    {
+                      operation: { _tag: "SetPriority", project: "beta", level: "high" },
+                      outcome: "approve",
+                      rationale: "Prioritize beta reliability",
+                      class: "decide-as-user",
+                    },
+                  ],
+                },
               },
             },
           },

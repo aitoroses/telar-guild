@@ -7,7 +7,8 @@ import {
 } from "../../config/index.ts";
 import { HOUR_MS, caseRef } from "../../messages/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../../protocols/index.ts";
-import { storyScenario } from "./builder.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import {
   CLARITY_CLEAR_ANSWER,
   TRACER_SPEND_BRIEF,
@@ -16,7 +17,6 @@ import {
   TRACER_VALID_BRIEF_MARKDOWN,
   type NamedScenarioFile,
 } from "./tracer-fixtures.ts";
-import { nonNegativeInt, scenarioId, storyId } from "./types.ts";
 
 const convData = (title: string, doneWhen: string) => ({
   protocol: "conversation",
@@ -160,64 +160,66 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", convData("Schema instructions", "Debts carry descriptions and audiences"), {
-      states: { $c1: "talking" },
-      debts: {
-        $c1: {
-          "chief-of-staff": {
-            shape: "talking-answer",
-            instructions: {
-              fields: [
-                {
-                  path: "/brief/headline",
-                  description: "What happened, in one line",
-                  kind: "string",
-                  required: true,
-                  audience: "person",
-                },
-                {
-                  path: "/brief/context",
-                  description: "Why it matters, with no id outside evidence",
-                  kind: "string",
-                  required: true,
-                  audience: "person",
-                },
-                {
-                  path: "/subtraction",
-                  description: "What this outcome removes or simplifies",
-                  kind: "string",
-                  required: true,
-                  audience: "agent",
-                },
-                {
-                  path: "/understood",
-                  description: "What the chief of staff understood from the conversation",
-                  kind: "string",
-                  required: true,
-                  audience: "agent",
-                },
-              ],
+      expect: {
+        states: { $c1: "talking" },
+        debts: {
+          $c1: {
+            "chief-of-staff": {
+              shape: "talking-answer",
+              instructions: {
+                fields: [
+                  {
+                    path: "/brief/headline",
+                    description: "What happened, in one line",
+                    kind: "string",
+                    required: true,
+                    audience: "person",
+                  },
+                  {
+                    path: "/brief/context",
+                    description: "Why it matters, with no id outside evidence",
+                    kind: "string",
+                    required: true,
+                    audience: "person",
+                  },
+                  {
+                    path: "/subtraction",
+                    description: "What this outcome removes or simplifies",
+                    kind: "string",
+                    required: true,
+                    audience: "agent",
+                  },
+                  {
+                    path: "/understood",
+                    description: "What the chief of staff understood from the conversation",
+                    kind: "string",
+                    required: true,
+                    audience: "agent",
+                  },
+                ],
+              },
             },
-          },
-          user: {
-            shape: "talking-answer",
-            variants: [
-              "CloseRequest",
-              "DecideCredential",
-              "DecideExternalMessage",
-              "DecideIrreversible",
-              "DecideNonReserved",
-              "DecideSpend",
-            ],
-            instructions: {
-              fields: [
-                {
-                  path: "/reason",
-                  description: "Why the conversation is ready to close",
-                  kind: "string",
-                  required: true,
-                  audience: "agent",
-                },
+            user: {
+              shape: "talking-answer",
+              variants: [
+                "CloseRequest",
+                "DecideCredential",
+                "DecideExternalMessage",
+                "DecideIrreversible",
+                "DecideNonReserved",
+                "DecideSpend",
               ],
+              instructions: {
+                fields: [
+                  {
+                    path: "/reason",
+                    description: "Why the conversation is ready to close",
+                    kind: "string",
+                    required: true,
+                    audience: "agent",
+                  },
+                ],
+              },
             },
           },
         },
@@ -417,18 +419,20 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         payload: { brief: TRACER_VALID_BRIEF },
       },
       {
-        trail: {
-          scope: "step",
-          contains: [
-            {
-              kind: "message-withheld",
-              case_id: "$o1",
-              seat_id: "$reviewer",
-              attempt: 1,
-              reason: "beta project text may only reach lead seats",
-            },
-          ],
-          absent: [{ kind: "message-delivered", seat_id: "$reviewer" }],
+        expect: {
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-withheld",
+                case_id: "$o1",
+                seat_id: "$reviewer",
+                attempt: 1,
+                reason: "beta project text may only reach lead seats",
+              },
+            ],
+            absent: [{ kind: "message-delivered", seat_id: "$reviewer" }],
+          },
         },
       },
     )
@@ -491,24 +495,28 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     )
     .read(
       { seat: "$user", message: "$mDirect" },
-      { result: { ok: false, code: "MESSAGE_NOT_DELIVERED" } },
-      { id: "direct-brief-read-refused" },
+      {
+        id: "direct-brief-read-refused",
+        expect: { result: { ok: false, code: "MESSAGE_NOT_DELIVERED" } },
+      },
     )
     .clock(
-      { advanceMs: nonNegativeInt(4 * HOUR_MS + 1) },
+      { advanceMs: 4 * HOUR_MS + 1 },
       {
-        seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
-        trail: {
-          scope: "step",
-          contains: [{ kind: "ack-missed", message: "$mLead", attempt: 1, action: "redeliver" }],
-          absent: [
-            { kind: "ack-missed", message: "$mDirect" },
-            { kind: "message-delivered", message: "$mDirect" },
-            { kind: "message-withheld", message: "$mDirect" },
-          ],
+        id: "direct-brief-no-miss",
+        expect: {
+          seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "ack-missed", message: "$mLead", attempt: 1, action: "redeliver" }],
+            absent: [
+              { kind: "ack-missed", message: "$mDirect" },
+              { kind: "message-delivered", message: "$mDirect" },
+              { kind: "message-withheld", message: "$mDirect" },
+            ],
+          },
         },
       },
-      { id: "direct-brief-no-miss" },
     )
     .answer(ask(TRACER_VALID_BRIEF), {
       id: "clarity-ask-brief",

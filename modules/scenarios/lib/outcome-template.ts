@@ -1,3 +1,4 @@
+import type { ScenarioBuilder } from "telar/scenario";
 import {
   areaId,
   kindId,
@@ -9,8 +10,8 @@ import {
   type ProductionCheck,
   type ScopedSettings,
 } from "../../config/index.ts";
-import { storyScenario } from "./builder.ts";
-import { scenarioId, storyId, type StoryScenarioBuilder } from "./types.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 
 type Rec = Readonly<Record<string, unknown>>;
 
@@ -198,7 +199,7 @@ export const cheapSeat = <C extends string>(
 
 export function driveToBuilding(
   o: DriveOutcomeOptions,
-): StoryScenarioBuilder<BuildingCases, OutcomeSeats> {
+): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   const design = o.design ?? SMALL_DESIGN;
   const [s0, ...sRest] = o.stories.map(storyId);
   if (s0 === undefined) throw new Error(`${o.id}: no stories`);
@@ -222,7 +223,7 @@ export function driveToBuilding(
           subtraction: "Remove superseded code path",
         },
       },
-      { states: { $o1: "designing" } },
+      { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: o.project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
@@ -233,7 +234,7 @@ export function driveToBuilding(
     expect: { states: { $o1: "design-review" } },
   } as const;
   const readyDr = (
-    x: StoryScenarioBuilder<{ readonly $o1: string; readonly $dr: "reading" }, OutcomeSeats>,
+    x: ScenarioBuilder<{ readonly $o1: string; readonly $dr: "reading" }, OutcomeSeats>,
   ) =>
     x.withScope("dr", { cases: { $o1: "$o1", $dr: "$dr" }, seats: {} }, (sub) =>
       sub
@@ -243,7 +244,7 @@ export function driveToBuilding(
           { expect: { states: { $dr: "ready", $o1: "shaped" } } },
         ),
     );
-  const shaped: StoryScenarioBuilder<{ readonly $o1: string }, OutcomeSeats> = (() => {
+  const shaped: ScenarioBuilder<{ readonly $o1: string }, OutcomeSeats> = (() => {
     if (design.estimatedLines > 1000) {
       const j = base
         .answer(designIn, {
@@ -267,7 +268,7 @@ export function driveToBuilding(
 
 export function driveToReading(
   o: DriveOutcomeOptions,
-): StoryScenarioBuilder<ReadingCases, OutcomeSeats> {
+): ScenarioBuilder<ReadingCases, OutcomeSeats> {
   const repo = o.repo ?? `${o.project}-svc`;
   const head = o.head ?? "head-a";
   const resLines = o.resultLines ?? 180;
@@ -298,7 +299,7 @@ export function driveToReading(
 
 export function driveToMerging(
   o: DriveOutcomeOptions,
-): StoryScenarioBuilder<ReadingCases, OutcomeSeats> {
+): ScenarioBuilder<ReadingCases, OutcomeSeats> {
   return driveToReading(o)
     .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
     .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
@@ -321,7 +322,7 @@ export function driveToMerging(
     );
 }
 
-type ScopedOutcomeBuilder = StoryScenarioBuilder<
+type ScopedOutcomeBuilder = ScenarioBuilder<
   { readonly $c: string },
   { readonly $lead: string; readonly $builder: string }
 >;
@@ -376,7 +377,7 @@ export function driveReadingRound<
   C extends Record<string, string>,
   S extends Record<string, string>,
 >(
-  b: StoryScenarioBuilder<C, S>,
+  b: ScenarioBuilder<C, S>,
   o: {
     readonly case: keyof C & string;
     readonly lead: keyof S & string;
@@ -388,7 +389,7 @@ export function driveReadingRound<
     readonly afterReading?: "accept" | "reopen";
     readonly expectReading?: boolean;
   },
-): StoryScenarioBuilder<C, S> {
+): ScenarioBuilder<C, S> {
   return b.withScope(
     o.prefix,
     { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder } },
@@ -397,7 +398,7 @@ export function driveReadingRound<
 }
 
 export function driveOutcome<C extends Record<string, string>, S extends Record<string, string>>(
-  b: StoryScenarioBuilder<C, S>,
+  b: ScenarioBuilder<C, S>,
   o: {
     readonly case: keyof C & string;
     readonly lead: keyof S & string;
@@ -413,11 +414,11 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     readonly checkRegressionBlock?: boolean;
     readonly prune?: string;
   },
-): StoryScenarioBuilder<C, S> {
+): ScenarioBuilder<C, S> {
   const repo = o.repo ?? `${o.project}-svc`;
   const runScoped = <NC extends Record<string, string>, NS extends Record<string, string>>(
-    fn: (withBuilder: ScopedOutcomeBuilder) => StoryScenarioBuilder<NC, NS>,
-  ): StoryScenarioBuilder<C, S> =>
+    fn: (withBuilder: ScopedOutcomeBuilder) => ScenarioBuilder<NC, NS>,
+  ): ScenarioBuilder<C, S> =>
     o.builder !== undefined
       ? b.withScope(
           o.prefix,
@@ -489,11 +490,11 @@ export const driveOutcomeToClosing = <
   C extends { readonly $o1: string } & Record<string, string>,
   S extends OutcomeSeats & Record<string, string>,
 >(
-  b: StoryScenarioBuilder<C, S>,
+  b: ScenarioBuilder<C, S>,
   project: string,
   head: string,
   from: "designing" | "shaped",
-): StoryScenarioBuilder<C, S> =>
+): ScenarioBuilder<C, S> =>
   driveOutcome(b, {
     case: "$o1",
     lead: "$lead",

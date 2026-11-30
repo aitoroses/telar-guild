@@ -1,22 +1,16 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
-import {
-  compileSpec,
-  enumSchema,
-  validateSpecAgainstPublishedSchema,
-} from "../../protocols/index.ts";
+import { validateSpecAgainstPublishedSchema } from "../../protocols/index.ts";
 import * as scenarios from "../index.ts";
 import {
   STORY_INVENTORY,
-  boundedLoop,
   buildGeneratedReleaseScenario,
   checkGateHappyPath,
   checkGateReleaseSpec,
   checkGatedReleaseScenarioArb,
   checkStoryCoverage,
   configScenarioPack,
-  nonNegativeInt,
   parseRunReport,
   parseScenarioStoryHeader,
   refusalPreservesState,
@@ -25,7 +19,7 @@ import {
   stepById,
   storyId,
   storyScenario,
-  validateScenarioAgainstPublishedSchema,
+  validateScenario,
   type ScenarioRunRecord,
 } from "../index.ts";
 
@@ -258,19 +252,6 @@ describe("template, generator, and configScenarioPack invariants", () => {
     expect(configScenarioPack(testConfig())).toHaveLength(1);
     expect("boundedLoopSpec" in scenarios).toBe(false);
 
-    expect(() =>
-      checkGateHappyPath({
-        id: scenarioId("t3/empty-checks"),
-        title: "empty",
-        spec: checkGateReleaseSpec(),
-        protocol: "release",
-        openData: { version: "1.0.0" },
-        startState: "boarded",
-        // @ts-expect-error checkGateHappyPath requires a non-empty check list
-        checks: [],
-      }),
-    ).toThrow(/at least one check/);
-
     const happy = checkGateHappyPath({
       id: scenarioId("t3/happy"),
       title: "happy",
@@ -283,7 +264,7 @@ describe("template, generator, and configScenarioPack invariants", () => {
           check: "release.ci-green",
           args: { version: "1.0.0" },
           nextState: "verified",
-          advanceMs: nonNegativeInt(5000),
+          advanceMs: 5000,
         },
         { check: "release.health-ok", args: { version: "1.0.0" }, nextState: "released" },
       ],
@@ -312,16 +293,12 @@ describe("template, generator, and configScenarioPack invariants", () => {
     expect(validGen.format).toBe("telar.scenario/1");
   });
 
-  it("routes every builder, template, and generator output through the pinned published schema validator (F4/F5/F7)", () => {
+  it("validates every builder, template, and generator output with telar/scenario", () => {
     const specs = [checkGateReleaseSpec(), checkGateReleaseSpec({ maxCycles: 5 })];
     for (const spec of specs) {
       validateSpecAgainstPublishedSchema(spec);
-      expect(compileSpec(spec).spec).toEqual(spec);
     }
     const baseSpec = checkGateReleaseSpec();
-    expect(() =>
-      compileSpec({ ...baseSpec, schemas: { ...baseSpec.schemas, dupe: enumSchema(["x", "x"]) } }),
-    ).toThrow(/schemas\.dupe\.values\[1\]/);
 
     const emitted = [
       scenario({ id: scenarioId("t3/conf-builder"), title: "builder", spec: baseSpec })
@@ -356,11 +333,17 @@ describe("template, generator, and configScenarioPack invariants", () => {
         validData: { version: "1.0.0" },
         startState: "boarded",
       }),
-      boundedLoop({
+      checkGateHappyPath({
         id: scenarioId("t3/conf-loop"),
         title: "loop",
-        maxCycles: 3,
-        version: "1.0.0",
+        spec: checkGateReleaseSpec({ maxCycles: 3 }),
+        protocol: "release",
+        openData: { version: "1.0.0" },
+        startState: "boarded",
+        checks: [
+          { check: "release.ci-green", args: { version: "1.0.0" }, nextState: "verified" },
+          { check: "release.health-ok", args: { version: "1.0.0" }, nextState: "released" },
+        ],
       }),
       buildGeneratedReleaseScenario({
         suffix: "one",
@@ -372,7 +355,7 @@ describe("template, generator, and configScenarioPack invariants", () => {
       ...fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 10 }),
     ];
     for (const sc of emitted) {
-      expect(() => validateScenarioAgainstPublishedSchema(sc)).not.toThrow();
+      expect(() => validateScenario(sc)).not.toThrow();
     }
   });
 });

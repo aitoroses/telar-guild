@@ -1,4 +1,3 @@
-import { storyScenario } from "./builder.ts";
 import {
   LARGE_DESIGN,
   PROOF_REF,
@@ -10,8 +9,9 @@ import {
   driveToReading,
   outcomeConfig,
 } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-import { nonNegativeInt, scenarioId, storyId } from "./types.ts";
 
 export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([{ id: "alpha" }, { id: "beta" }]);
@@ -27,10 +27,14 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       "$ver_proof",
       { binding: "case", role: "verifier", case: "$proof" },
       {
-        views: {
-          $ver_proof: {
-            visibleCases: ["$proof", "$o1"],
-            caseData: { $proof: { project: "beta", subtraction: "Remove superseded code path" } },
+        expect: {
+          views: {
+            $ver_proof: {
+              visibleCases: ["$proof", "$o1"],
+              caseData: {
+                $proof: { project: "beta", subtraction: "Remove superseded code path" },
+              },
+            },
           },
         },
       },
@@ -74,9 +78,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           states: { $o1: "reading", $review: "reading-reviewer" },
           trail: {
             scope: "step",
-            counts: [
-              { match: { kind: "case-opened", protocol: "reading" }, equals: nonNegativeInt(1) },
-            ],
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
           },
         },
       },
@@ -112,7 +114,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         scope: "beta",
         data: { project: "beta", title: "No sub", doneWhen: "Done" },
       },
-      { result: { ok: false, code: "INVALID_CASE_DATA" } },
+      { expect: { result: { ok: false, code: "INVALID_CASE_DATA" } } },
     )
     .openUnbound(
       {
@@ -125,7 +127,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           subtraction: "x".repeat(2001),
         },
       },
-      { result: { ok: false, code: "INVALID_CASE_DATA" } },
+      { expect: { result: { ok: false, code: "INVALID_CASE_DATA" } } },
     )
     .open(
       "$o1",
@@ -139,7 +141,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           subtraction: "Delete legacy adapter and dead shim",
         },
       },
-      { states: { $o1: "designing" } },
+      { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer(

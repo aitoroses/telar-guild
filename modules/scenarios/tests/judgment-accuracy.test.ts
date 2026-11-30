@@ -1,6 +1,6 @@
 import path from "node:path";
+import type { ProtocolDecl, TelarSpecV1 } from "telar/spec";
 import { describe, expect, it } from "vitest";
-import * as P from "../../protocols/index.ts";
 import { judgmentAccuracy } from "../../queries/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
@@ -8,12 +8,12 @@ import {
   runScenarioWithTrail,
   STORY_35_ACCURACY,
   story35OverrideAuthority,
-  type ScenarioV1,
+  type TelarScenarioV1,
 } from "../index.ts";
 
 const THEN = "then" as const;
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
-const inlineSpec = (s: ScenarioV1 | undefined): P.TelarSpecV1 => {
+const inlineSpec = (s: TelarScenarioV1 | undefined): TelarSpecV1 => {
   if (typeof s?.spec !== "object") throw new Error(`${s?.id ?? "scenario"} has no inline spec`);
   return s.spec;
 };
@@ -40,23 +40,24 @@ describe("judgmentAccuracy and unrelated cases", () => {
       (x) => x.name === "override-0-architect",
     );
     if (step === undefined) throw new Error("story 35 has no override-0-architect step");
-    const [pending, done] = [P.stateName("pending"), P.stateName("done")];
-    const followup = P.protocolDecl({
-      states: [pending, done],
-      start: pending,
-      final: [done],
-      data: P.schemaName("followup-data"),
-      steps: [{ ...step, name: P.stepName("followup-reply"), from: pending, to: done, [THEN]: [] }],
-    });
-    const scenario: ScenarioV1 = {
+    const followup: ProtocolDecl = {
+      states: ["pending", "done"],
+      start: "pending",
+      final: ["done"],
+      data: "followup-data",
+      children: [],
+      steps: [{ ...step, name: "followup-reply", from: "pending", to: "done", [THEN]: [] }],
+    };
+    const scenario: TelarScenarioV1 = {
       ...s,
       spec: {
         ...spec,
         schemas: {
           ...spec.schemas,
-          "followup-data": P.structSchema({
-            judgment: { schema: P.stringSchema({ nonEmpty: true }) },
-          }),
+          "followup-data": {
+            kind: "struct",
+            fields: { judgment: { schema: { kind: "string", nonEmpty: true } } },
+          },
         },
         protocols: { ...spec.protocols, followup },
       },

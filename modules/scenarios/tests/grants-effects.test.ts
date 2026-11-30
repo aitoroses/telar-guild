@@ -460,32 +460,29 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
 
       const harnessSpec = buildActionHarnessSpec(server.authority);
       writeFileSync(
-        path.join(installDir, "installation.js"),
-        `export const declare = { type: "declare", v: 1, name: "guild-grants", fills: [], capabilities: [] };
-export function call(req) {
-  if (req.point === "install:admit" || req.point === "install:pack") {
-    return { type: "answer", id: req.id, value: [] };
-  }
-  if (req.point === "install:spec") {
-    return { type: "answer", id: req.id, value: req.args.config.spec };
-  }
-  if (req.point === "install:queries") {
-    return { type: "answer", id: req.id, value: [{ name: ${JSON.stringify(COMPLETED_ACTIONS_QUERY)}, sql: ${JSON.stringify(COMPLETED_ACTIONS_SQL)} }] };
-  }
-  if (req.point === "install:query-rows") {
-    return { type: "answer", id: req.id, value: req.args.rows };
-  }
-  return { type: "answer", id: req.id, value: { ok: true } };
-}
-export const spec = ${JSON.stringify(harnessSpec)};
-export const installation = { config: (c) => c };
+        path.join(installDir, "installation.ts"),
+        `import { defineInstallation, defineQuery, type TelarSpecV1 } from "telar/spec";
+
+export const spec = ${JSON.stringify(harnessSpec)} as TelarSpecV1;
+const completedActions = defineQuery({
+  name: ${JSON.stringify(COMPLETED_ACTIONS_QUERY)},
+  sql: ${JSON.stringify(COMPLETED_ACTIONS_SQL)},
+  row: { "~standard": { version: 1, vendor: "guild-test", validate: (value) => ({ value }) } },
+});
+const installation = defineInstallation({
+  name: "guild-grants",
+  spec: () => spec,
+  queries: [completedActions],
+});
+export const declare = installation.declare;
+export const call = installation.call;
 export { installation as "guild-grants" };
 `,
         "utf8",
       );
       writeFileSync(
         path.join(installDir, "telar.config.ts"),
-        `import { spec } from "./installation.js";\n\nexport default { name: "guild-grants", spec };\n`,
+        `import { spec } from "./installation.ts";\n\nexport default { name: "guild-grants", spec };\n`,
         "utf8",
       );
 
@@ -528,7 +525,7 @@ export { installation as "guild-grants" };
         }
         writeFileSync(
           path.join(installDir, "telar.config.ts"),
-          `import { spec } from "./installation.js";\n\nexport default { name: "guild-grants", spec, initialCases: ${JSON.stringify(initialCases)} };\n`,
+          `import { spec } from "./installation.ts";\n\nexport default { name: "guild-grants", spec, initialCases: ${JSON.stringify(initialCases)} };\n`,
           "utf8",
         );
         const hosted = await runTelarAsync(binPath, ["host", "--once"], installDir, env);

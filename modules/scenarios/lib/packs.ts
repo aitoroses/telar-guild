@@ -10,7 +10,6 @@ import { buildMessagesScenarios } from "./messages-pack.ts";
 import { buildOutcomeCloseScenarios } from "./outcome-close-pack.ts";
 import { buildOutcomeScenarios } from "./outcome-pack.ts";
 import { buildOutcomeSplitScenarios } from "./outcome-split-pack.ts";
-import { buildPilotScenarios } from "./pilot-pack.ts";
 import type { Partition } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { buildTracerScenarios } from "./tracer-pack.ts";
@@ -86,12 +85,6 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
     build: buildConfigScenarios,
   },
   {
-    name: "pilot",
-    file: "pilot-pack.ts",
-    partition: "core",
-    build: buildPilotScenarios,
-  },
-  {
     name: "config-admission",
     file: "config-admission-pack.ts",
     partition: "config",
@@ -100,10 +93,9 @@ export const GENERATED_SCENARIO_PACKS: readonly GeneratedScenarioPack[] = Object
 ]);
 
 const NON_SUITE_SCENARIO_FILES: ReadonlySet<string> = new Set([
-  "builder.ts",
   "generators.ts",
   "packs.ts",
-  "templates.ts",
+  "story-scenario.ts",
   "trail-runner.ts",
 ]);
 

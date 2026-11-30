@@ -91,7 +91,7 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
       .open(
         "$p",
         { protocol: "parent", data: { project: "demo-app", round: "r2" } },
-        { data: { $p: { seenBy: "check" } } },
+        { expect: { data: { $p: { seenBy: "check" } } } },
       )
       .open("$pr", {
         protocol: "proof",
@@ -135,8 +135,13 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
         "$s_ver",
         { binding: "case", role: "verifier", case: "$r_ver" },
         {
-          views: {
-            $s_ver: { visibleCases: ["$r_ver", "$p"], hiddenCases: ["$r_arch", "$r_rev", "$pr"] },
+          expect: {
+            views: {
+              $s_ver: {
+                visibleCases: ["$r_ver", "$p"],
+                hiddenCases: ["$r_arch", "$r_rev", "$pr"],
+              },
+            },
           },
         },
       )

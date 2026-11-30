@@ -36,7 +36,13 @@ function runTelarAsync(
   input?: string,
 ): Promise<CliResult> {
   return new Promise((resolve, reject) => {
+    const t0 = performance.now();
     const child = spawn(binPath, [...args], { cwd, env });
+    child.on("close", () =>
+      process.stderr.write(
+        `W32T ${args.slice(0, 2).join(" ")} ${(performance.now() - t0).toFixed(0)}ms\n`,
+      ),
+    );
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => {
@@ -55,6 +61,15 @@ function runTelarAsync(
 }
 
 function runGit(cwd: string, args: readonly string[]): string {
+  const t0 = performance.now();
+  try {
+    return runGitInner(cwd, args);
+  } finally {
+    process.stderr.write(`W32T git ${args[0] ?? ""} ${(performance.now() - t0).toFixed(0)}ms\n`);
+  }
+}
+
+function runGitInner(cwd: string, args: readonly string[]): string {
   return execFileSync("git", [...args], {
     cwd,
     encoding: "utf8",
@@ -105,6 +120,15 @@ function parseCompletedFact(raw: unknown): ActionCompletedFact {
 }
 
 function readCompletedActions(trailPath: string): ActionCompletedFact[] {
+  const t0 = performance.now();
+  try {
+    return readCompletedActionsInner(trailPath);
+  } finally {
+    process.stderr.write(`W32T sqlite ${(performance.now() - t0).toFixed(0)}ms\n`);
+  }
+}
+
+function readCompletedActionsInner(trailPath: string): ActionCompletedFact[] {
   const db = new DatabaseSync(trailPath, { readOnly: true });
   try {
     const rows = db
@@ -427,7 +451,10 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
       mergeCalls: 0,
       authorizedRequests: 0,
     };
+    const m0 = performance.now();
     const server = await startMockGithub(ghState);
+    process.stderr.write(`W32T server ${(performance.now() - m0).toFixed(0)}ms\n`);
+    process.stderr.write(`W32T start\n`);
     const dir = mkdtempSync(path.join(tmpdir(), "guild-f125-grants-"));
     try {
       const bareDir = path.join(dir, "remote.git");

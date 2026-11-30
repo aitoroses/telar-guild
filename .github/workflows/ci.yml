@@ -149,7 +149,7 @@ jobs:
           restore-keys: |
             telar-v2-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
             telar-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
-      - if: steps.telar-cache.outputs.cache-hit != 'true' && steps.telar-cache.outputs.cache-matched-key != ''
+      - if: steps.telar-cache.outputs.cache-hit == 'false'
         name: Drop telar's own crates restored from another pin
         shell: bash
         working-directory: .telar/src

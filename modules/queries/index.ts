@@ -1,4 +1,13 @@
-export {
+import type { Query } from "telar/spec";
+import {
+  ackVitalSigns,
+  arrivesMeasures,
+  orderToSeen,
+  seenShare,
+  userTouches,
+  waitByRole,
+} from "./lib/arrives.ts";
+import {
   ConfigLeverSchema,
   CounterAggregationSchema,
   DurationAggregationSchema,
@@ -28,4 +37,76 @@ export {
   type MeasureRow,
   type VitalSignMeasureName,
 } from "./lib/catalog.ts";
+import { convergesMeasures, linesPruned } from "./lib/converges.ts";
+import { costsMeasures, reviewRounds } from "./lib/costs.ts";
+import { estimateRatio, firstPassRate, reopenRate, worksMeasures } from "./lib/works.ts";
+
+export {
+  ConfigLeverSchema,
+  CounterAggregationSchema,
+  DurationAggregationSchema,
+  GaugeAggregationSchema,
+  MeasureCatalogEntrySchema,
+  MeasureFamilySchema,
+  MeasureKindSchema,
+  MeasureRowSchema,
+  TRAIL_DIMENSION_CTES,
+  VITAL_SIGN_CATALOG,
+  VITAL_SIGN_MEASURE_NAMES,
+  VitalSignMeasureNameSchema,
+  ackVitalSigns,
+  arrivesMeasures,
+  combineMeasureQueries,
+  compactSql,
+  convergesMeasures,
+  costsMeasures,
+  defineMeasureCatalog,
+  defineMeasureQuery,
+  estimateRatio,
+  firstPassRate,
+  linesPruned,
+  orderToSeen,
+  renderMeasuresReference,
+  reopenRate,
+  reviewRounds,
+  seenShare,
+  userTouches,
+  waitByRole,
+  worksMeasures,
+  type ConfigLever,
+  type CounterAggregation,
+  type DurationAggregation,
+  type GaugeAggregation,
+  type MeasureAggregation,
+  type MeasureCatalogEntry,
+  type MeasureFamily,
+  type MeasureKind,
+  type MeasureReadiness,
+  type MeasureRow,
+  type VitalSignMeasureName,
+};
 export * from "./lib/acks.ts";
+
+export const vitalSigns: Query<MeasureRow> = combineMeasureQueries("vital-signs", [
+  worksMeasures,
+  convergesMeasures,
+  arrivesMeasures,
+  costsMeasures,
+]);
+
+export const VITAL_SIGN_QUERIES: readonly Query<MeasureRow>[] = [
+  vitalSigns,
+  worksMeasures,
+  convergesMeasures,
+  arrivesMeasures,
+  costsMeasures,
+  firstPassRate,
+  reopenRate,
+  estimateRatio,
+  linesPruned,
+  orderToSeen,
+  seenShare,
+  waitByRole,
+  userTouches,
+  reviewRounds,
+];

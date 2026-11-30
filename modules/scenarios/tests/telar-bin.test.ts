@@ -2,9 +2,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -49,6 +51,68 @@ function initFakeCheckout(dir: string, versionOutput: string): { commit: string;
   return { commit: git(["rev-parse", "HEAD"]), binPath };
 }
 
+function runChecked(cmd: string, args: readonly string[], cwd: string): void {
+  const r = spawnSync(cmd, [...args], { cwd, encoding: "utf8" });
+  if (r.error !== undefined) throw r.error;
+  if (r.status !== 0) {
+    throw new Error(
+      `${cmd} ${args.join(" ")} failed (${String(r.status)}):\n${r.stdout}\n${r.stderr}`,
+    );
+  }
+}
+
+function collectFiles(root: string, rel = ""): readonly string[] {
+  const dir = rel === "" ? root : path.join(root, rel);
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
+    if (entry.isDirectory()) {
+      out.push(...collectFiles(root, childRel));
+    } else {
+      out.push(childRel);
+    }
+  }
+  return out;
+}
+
+function assertUnpackedTarballsMatch(
+  expectedDir: string,
+  actualDir: string,
+  pin: TelarPin,
+  vendoredRel: string,
+): void {
+  const expectedFiles = collectFiles(expectedDir);
+  const actualFiles = collectFiles(actualDir);
+  const expectedSet = new Set(expectedFiles);
+  const actualSet = new Set(actualFiles);
+  const diffs: string[] = [];
+  for (const file of expectedFiles) {
+    if (!actualSet.has(file)) {
+      diffs.push(`missing in vendored tarball: ${file}`);
+    } else {
+      const a = readFileSync(path.join(expectedDir, file));
+      const b = readFileSync(path.join(actualDir, file));
+      if (!a.equals(b)) diffs.push(`content differs: ${file}`);
+    }
+  }
+  for (const file of actualFiles) {
+    if (!expectedSet.has(file)) diffs.push(`extra in vendored tarball: ${file}`);
+  }
+  if (diffs.length > 0) {
+    const short = pin.commit.slice(0, 7);
+    const bumpCmd =
+      `(cd .telar/pins/${pin.commit}/packages/telar && pnpm install --frozen-lockfile && pnpm build && pnpm pack --pack-destination /tmp) && ` +
+      `cp /tmp/telar-${pin.version}.tgz vendor/telar-spec-${short}.tgz && pnpm install`;
+    throw new Error(
+      `Vendored tarball ${vendoredRel} does not match packages/telar at ${pin.commit}.\n` +
+        `Differences:\n  - ${diffs.join("\n  - ")}\n` +
+        `Rebuild and bump both together:\n  ${bumpCmd}`,
+    );
+  }
+}
+
 describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/F10)", () => {
   it("builds telar via cargo build --locked in the pinned checkout and locates design dir", () => {
     const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
@@ -59,6 +123,56 @@ describe("Pinned telar build-from-checkout resolver and no-cache design dir (F1/
     const isPlainAssignable: PlainPinCopy extends PinnedTelarBin ? true : false = false;
     expect(isPlainAssignable).toBe(false);
   });
+
+  it("proves the vendored telar tarball matches packages/telar at telar-pin.json and refuses tampering", () => {
+    const { checkoutDir, pin } = resolvePinnedTelarCheckout({ repoRoot: REPO_ROOT });
+    const short = pin.commit.slice(0, 7);
+    const vendoredRel = `vendor/telar-spec-${short}.tgz`;
+    const vendoredAbs = path.join(REPO_ROOT, vendoredRel);
+    const work = mkdtempSync(path.join(tmpdir(), "telar-tarball-check-"));
+    try {
+      const pkgCopy = path.join(work, "pkg");
+      const packOut = path.join(work, "out");
+      const expectedDir = path.join(work, "expected");
+      const actualDir = path.join(work, "actual");
+      const tamperedDir = path.join(work, "tampered");
+      mkdirSync(packOut, { recursive: true });
+      mkdirSync(expectedDir, { recursive: true });
+      mkdirSync(actualDir, { recursive: true });
+      mkdirSync(tamperedDir, { recursive: true });
+
+      cpSync(path.join(checkoutDir, "packages", "telar"), pkgCopy, {
+        recursive: true,
+        filter: (src) => {
+          const base = path.basename(src);
+          return base !== "node_modules" && base !== "dist";
+        },
+      });
+      runChecked("pnpm", ["install", "--frozen-lockfile", "--ignore-scripts"], pkgCopy);
+      runChecked("pnpm", ["build"], pkgCopy);
+      runChecked("pnpm", ["pack", "--pack-destination", packOut], pkgCopy);
+
+      const packedTarball = path.join(packOut, `telar-${pin.version}.tgz`);
+      runChecked("tar", ["-xzf", packedTarball, "-C", expectedDir], work);
+      runChecked("tar", ["-xzf", vendoredAbs, "-C", actualDir], work);
+      assertUnpackedTarballsMatch(expectedDir, actualDir, pin, vendoredRel);
+
+      // Tampering with a file under the same filename must be refused with the bump command.
+      cpSync(actualDir, tamperedDir, { recursive: true });
+      const specJs = path.join(tamperedDir, "package", "dist", "spec.js");
+      writeFileSync(specJs, `${readFileSync(specJs, "utf8")}\n// tampered\n`);
+      const tamperedTarball = path.join(work, `telar-spec-${short}.tgz`);
+      runChecked("tar", ["-czf", tamperedTarball, "-C", tamperedDir, "package"], work);
+      const unpackedTampered = path.join(work, "unpacked-tampered");
+      mkdirSync(unpackedTampered, { recursive: true });
+      runChecked("tar", ["-xzf", tamperedTarball, "-C", unpackedTampered], work);
+      expect(() =>
+        assertUnpackedTarballsMatch(expectedDir, unpackedTampered, pin, vendoredRel),
+      ).toThrow(/package\/dist\/spec\.js[\s\S]*pnpm pack/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("keeps the resolved binary executable while other processes resolve it again", async () => {
     const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });

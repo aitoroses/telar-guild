@@ -179,8 +179,8 @@ importers:
         specifier: ^4.1.6
         version: 4.1.6
       telar:
-        specifier: file:vendor/telar-spec-aaa79d2.tgz
-        version: file:vendor/telar-spec-aaa79d2.tgz
+        specifier: file:vendor/telar-spec-1e5dc98.tgz
+        version: file:vendor/telar-spec-1e5dc98.tgz
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -992,8 +992,8 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
-  telar@file:vendor/telar-spec-aaa79d2.tgz:
-    resolution: {integrity: sha512-6wqttyD+TNtlId+XoWW6j2JcLbQApYcKzV/Ap9/oaUlfSVf5DtT1HvM6sdfGJry4M5iLbe8bz6dEp9blSbqA3g==, tarball: file:vendor/telar-spec-aaa79d2.tgz}
+  telar@file:vendor/telar-spec-1e5dc98.tgz:
+    resolution: {integrity: sha512-azFYweeoRmRSrcocTaHcFj5JV9JxrA9J6Y31ltX882BkzHyCL0Gs4De0zvr/n8F/7lNvFNCUw0LKpiDM0LtAvQ==, tarball: file:vendor/telar-spec-1e5dc98.tgz}
     version: 0.1.0
 
   tinybench@6.2.5:
@@ -1600,7 +1600,7 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  telar@file:vendor/telar-spec-aaa79d2.tgz: {}
+  telar@file:vendor/telar-spec-1e5dc98.tgz: {}
 
   tinybench@6.2.5: {}
 

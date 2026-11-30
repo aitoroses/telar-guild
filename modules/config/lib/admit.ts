@@ -123,7 +123,7 @@ const ROOT_KEYS = new Set([
   "projects",
   "initialCases",
 ]);
-const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
+export const STRICT_DECODE = { errors: "all", onExcessProperty: "error" } as const;
 const formatIssue = SchemaIssue.makeFormatterDefault();
 
 const NE = Schema.NonEmptyString;
@@ -249,13 +249,20 @@ function flattenIssue(
   out.push(schemaErr(path, code, formatIssue(issue), fixForSchemaIssue(code, path)));
 }
 
+/** Every leaf of a strict decode failure, as config errors with paths, messages and fixes. */
+export function schemaIssueErrors(issue: SchemaIssue.Issue): readonly ConfigValidationError[] {
+  const out: ConfigValidationError[] = [];
+  flattenIssue(issue, [], out);
+  return out;
+}
+
 function decodeSection<T>(
-  decoder: (input: unknown, opts?: typeof DECODE_OPTS) => Result.Result<T, Schema.SchemaError>,
+  decoder: (input: unknown, opts?: typeof STRICT_DECODE) => Result.Result<T, Schema.SchemaError>,
   input: unknown,
   path: readonly ConfigPathSegment[],
   errors: ConfigValidationError[],
 ): T | undefined {
-  const res = decoder(input, DECODE_OPTS);
+  const res = decoder(input, STRICT_DECODE);
   if (Result.isSuccess(res)) return res.success;
   flattenIssue(res.failure.issue, path, errors);
   return undefined;
@@ -279,7 +286,7 @@ function semErr(
 function decodeArrayItems<T>(
   root: Readonly<Record<string, unknown>>,
   key: string,
-  decoder: (input: unknown, opts?: typeof DECODE_OPTS) => Result.Result<T, Schema.SchemaError>,
+  decoder: (input: unknown, opts?: typeof STRICT_DECODE) => Result.Result<T, Schema.SchemaError>,
   errors: ConfigValidationError[],
 ): readonly (readonly [number, T])[] {
   if (!Object.hasOwn(root, key) || root[key] === undefined) {

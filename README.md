@@ -6,42 +6,9 @@ This repository defines the roles, protocols, messages, authorization classes, j
 
 The specification lives in [telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1). Earlier discovery work is tagged `v0-discovery`.
 
-## Commands a team runs
+## Getting started
 
-These are the verbs of [telar ADR 0043](https://github.com/aitoroses/telar/blob/main/docs/adr/0043-the-cli-has-one-verb-per-act-and-takes-its-context-from-the-configuration.md). Until each lands, `telar --help` lists the ones the binary has.
-
-Context comes from `telar.config.ts` in the team's repository, the installation home on the machine, and `TELAR_SEAT`.
-
-- `telar init <installation>`: write a starting `telar.config.ts`, `telar.lock`, and `tsconfig.json`.
-- `telar check`: lock imports, type-check the configuration, run guild's admission, verify the compiled spec, and replay guild's scenario pack on a fake world.
-- `telar adopt`: inspect a spec or seating version change and adopt it under the governing class (`decide-as-user`).
-- `telar host [--once]`: run the installation, create its home on first run, and advance seats and world checks.
-
-Inside a seat (`TELAR_SEAT=<name>/<seat>`):
-
-- `telar show`: list the seat's open debts, cases, and messages. Without `TELAR_SEAT`, show the host view.
-- `telar read <message>`: print a message and record that it was read.
-- `telar answer <case> [file]`: print a draft without a file, or check and submit an answer with one.
-
-### Open the first conversation
-
-1. In `telar.config.ts`, declare an area and add one conversation to `initialCases`. Keep the import `telar init` wrote:
-
-   ```ts
-   export default guild.config({
-     name: "acme",
-     areas: [{ id: "web" }],
-     initialCases: [
-       { area: "web", title: "Getting started", question: "What should we ship first?" },
-     ],
-     seating: { runner: "bb" },
-   });
-   ```
-
-   An opening is a conversation `{ area, title, question }` between the User and the chief of staff, or an outcome `{ project, title, doneWhen, subtraction }`. `telar check` refuses an opening whose area or project the configuration does not declare, with its path and a fix.
-
-2. Run `telar check`, then `telar host --once`. Each pass opens every opening that the trail does not hold yet, keyed by its content. Running the host again opens nothing, an opening added later opens on the next pass, and editing an opening's text opens a new case. The host seats roles with `seating.runner`, and the host view lists them in `seats`, for example `{"seat":"s-000001","role":"chief-of-staff"}`.
-3. Read that seat's view with the seat id from `seats`: `TELAR_SEAT=acme/s-000001 telar show`.
+Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a team configuration with `telar`, validate it with `telar check`, and run your first `telar host --once` pass. Look up every team configuration field and its measures in [Team configuration](docs/reference/config.md).
 
 To verify changes in this repository, run `just check`.
 
@@ -49,19 +16,23 @@ To verify changes in this repository, run `just check`.
 
 ### Reading order
 
-Read these files in order to see what guild does before looking at test plumbing. telar compiles guild into its wire spec, so guild holds no compiler.
+Read these pages in order to configure a team or understand how guild works before looking at test plumbing. telar compiles guild into its wire spec, so guild holds no compiler.
 
-1. [GLOSSARY.md](GLOSSARY.md): guild's domain words (User, chief of staff, outcome, Brief, reading, judgment). telar's core words live in [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md).
-2. [modules/protocols/lib/guild.ts](modules/protocols/lib/guild.ts): the spec. Start with the fiche comment at the top, then read `guildInstallation` to see how roles, classes, messages, protocols, checks, and judgments fit together.
-3. [modules/protocols/lib/roles.ts](modules/protocols/lib/roles.ts) and [modules/protocols/lib/classes.ts](modules/protocols/lib/classes.ts): the eight roles with their view policies (`all`, `lineage`, `blind`) and the nine authorization classes, including the four reserved classes only the User may authorize.
-4. The protocol files in `modules/protocols/lib/`: [conversation.ts](modules/protocols/lib/conversation.ts) with [conversation-contracts.ts](modules/protocols/lib/conversation-contracts.ts), [outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts) with [outcome-contracts.ts](modules/protocols/lib/outcome-contracts.ts), and [reading.ts](modules/protocols/lib/reading.ts) (`proof` and `reading`).
-5. The judgment ladders: [clarity.ts](modules/protocols/lib/clarity.ts) (`clarity`) and [sizing.ts](modules/protocols/lib/sizing.ts) (`design-size`, `result-size`, `seen`). Each is built with telar/std's `judgmentProtocol` and ships its override with `judgmentOverrideProtocol`. The `missed-ack` protocol is telar/std's `missedAckProtocol`, added in `guild.ts`.
-6. [modules/messages/lib/kinds.ts](modules/messages/lib/kinds.ts), [modules/messages/lib/outcome-answers.ts](modules/messages/lib/outcome-answers.ts), and [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): the typed answers seats submit, and the messages (`ask-brief`, `brief-returned`) whose Briefs people read.
-7. [modules/config/lib/schema.ts](modules/config/lib/schema.ts), [modules/config/lib/kinds.ts](modules/config/lib/kinds.ts), and [modules/config/lib/admit.ts](modules/config/lib/admit.ts): what a team configures (areas, projects built from composable kinds, repos, recipes, CI checks, production checks, health measures, seating, accounts, and defaults) and how `admitGuildConfig` validates it.
-8. [installation/entry.ts](installation/entry.ts): what a team's `telar.config.ts` imports. `guild.config` admits the team's configuration and compiles its spec, and the file answers telar's install points (`admit`, `spec`, `pack`, `test`) and guild's checks and send hook. [installation/installation.d.mts](installation/installation.d.mts) is generated from it.
-9. [modules/queries/index.ts](modules/queries/index.ts) and [docs/reference/measures.md](docs/reference/measures.md): the `vital-signs` and `ack-measures` queries, vital-sign row shape, and vital-sign catalog. The installation declares them with telar/std's `judgment-accuracy`, and `telar show <query>` runs any of them.
-10. [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts) and the `*-pack.ts` files in `modules/scenarios/lib/`: executable scenarios that prove each user story in the pinned `telar` binary.
-11. [docs/adr/](docs/adr/): architectural decisions when you want the reason behind a rule.
+1. [docs/how-to/configure-your-team.md](docs/how-to/configure-your-team.md): step-by-step walk to initialize, check, and run a team configuration.
+2. [docs/how-to/improve-with-measures.md](docs/how-to/improve-with-measures.md): read a vital sign, change one config field, adopt the change, and compare.
+3. [docs/reference/config.md](docs/reference/config.md): every team config field with its type, example, refusal, what it drives, what it records, and which measures read it.
+4. [docs/reference/measures.md](docs/reference/measures.md): the `vital-signs` and `ack-measures` queries, vital-sign row shape, and vital-sign catalog.
+5. [GLOSSARY.md](GLOSSARY.md): guild's domain words (User, chief of staff, outcome, Brief, reading, judgment). telar's core words live in [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md).
+6. [modules/protocols/lib/guild.ts](modules/protocols/lib/guild.ts): the spec. Start with the fiche comment at the top, then read `guildInstallation` to see how roles, classes, messages, protocols, checks, and judgments fit together.
+7. [modules/protocols/lib/roles.ts](modules/protocols/lib/roles.ts) and [modules/protocols/lib/classes.ts](modules/protocols/lib/classes.ts): the eight roles with their view policies (`all`, `lineage`, `blind`) and the nine authorization classes, including the four reserved classes only the User may authorize.
+8. The protocol files in `modules/protocols/lib/`: [conversation.ts](modules/protocols/lib/conversation.ts) with [conversation-contracts.ts](modules/protocols/lib/conversation-contracts.ts), [outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts) with [outcome-contracts.ts](modules/protocols/lib/outcome-contracts.ts), and [reading.ts](modules/protocols/lib/reading.ts) (`proof` and `reading`).
+9. The judgment ladders: [clarity.ts](modules/protocols/lib/clarity.ts) (`clarity`) and [sizing.ts](modules/protocols/lib/sizing.ts) (`design-size`, `result-size`, `seen`). Each is built with telar/std's `judgmentProtocol` and ships its override with `judgmentOverrideProtocol`. The `missed-ack` protocol is telar/std's `missedAckProtocol`, added in `guild.ts`.
+10. [modules/messages/lib/kinds.ts](modules/messages/lib/kinds.ts), [modules/messages/lib/outcome-answers.ts](modules/messages/lib/outcome-answers.ts), and [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): the typed answers seats submit, and the messages (`ask-brief`, `brief-returned`) whose Briefs people read.
+11. [modules/config/lib/schema.ts](modules/config/lib/schema.ts), [modules/config/lib/kinds.ts](modules/config/lib/kinds.ts), and [modules/config/lib/admit.ts](modules/config/lib/admit.ts): what a team configures and how `admitGuildConfig` validates it.
+12. [installation/entry.ts](installation/entry.ts): what a team's `telar.config.ts` imports. `guild.config` admits the team's configuration and compiles its spec, and the file answers telar's install points (`admit`, `spec`, `pack`, `test`) and guild's checks and send hook. [installation/installation.d.mts](installation/installation.d.mts) is generated from it.
+13. [modules/queries/index.ts](modules/queries/index.ts): the `vital-signs` and `ack-measures` queries, vital-sign row shape, and vital-sign catalog. The installation declares them with telar/std's `judgment-accuracy`, and `telar show <query>` runs any of them.
+14. [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts) and the `*-pack.ts` files in `modules/scenarios/lib/`: executable scenarios that prove each user story in the pinned `telar` binary.
+15. [docs/adr/](docs/adr/): architectural decisions when you want the reason behind a rule.
 
 ### Protocols (who does what)
 

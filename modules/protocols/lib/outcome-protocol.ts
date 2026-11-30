@@ -1,4 +1,3 @@
-/* oxlint-disable unicorn/no-thenable -- telar/spec step effects are arrays. */
 // oxfmt-ignore
 import {
   answer, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
@@ -9,22 +8,24 @@ import {
   ciGreen, designAnswer, leadAnswer, noRegression, outcomeFields, productionSeen, resultAnswer,
   type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
-import { openJudgment, outcomeCompare, type OutcomeJudgments } from "./sizing.ts";
-import type { OutcomeSeats } from "./outcome-spec.ts";
+// oxfmt-ignore
+import {
+  acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
+  user, verifier,
+} from "./roles.ts";
+import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
 
 interface OutcomeProtocolOptions {
   readonly defaultMaxExchanges: number;
   readonly projectMaxExchanges: Readonly<Record<string, number>>;
   readonly projection: OutcomeConfigProjection;
-  readonly seats: OutcomeSeats;
-  readonly judgments: OutcomeJudgments;
 }
+
+const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
-  const { lead, builder, verifier, architect, reviewer, chiefOfStaff, user,
-    go, merge, acceptRegression, decideAsUser } = options.seats;
-  const { designSize, resultSize, seen } = options.judgments;
+  const { designSize, resultSize, seen } = outcomeJudgments;
   const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
@@ -34,7 +35,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const proof = protocolRef("proof");
   const outcome = protocolRef("outcome");
 
-  const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
   const thisReading = { where: { childField: "round", parentField: round }, allowEmpty: false };
   const thisSize = { where: { childField: "subject", parentField: round }, allowEmpty: false };
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };

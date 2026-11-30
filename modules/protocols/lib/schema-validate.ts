@@ -7,8 +7,6 @@ import {
   type ResolveTelarOptions,
 } from "../../primitives/index.ts";
 
-import type { TelarSpecV1 } from "./types.ts";
-
 const ISO_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
 
 export type SchemaValidationIssue = { readonly path: string; readonly message: string };
@@ -276,9 +274,7 @@ export function validateAgainstPublishedSchema(
   if (issues.length > 0) throw new SchemaValidationError(issues);
 }
 
-export function validateSpecAgainstPublishedSchema(
+export const validateSpecAgainstPublishedSchema = (
   spec: unknown,
   options?: ResolveTelarOptions,
-): asserts spec is TelarSpecV1 {
-  validateAgainstPublishedSchema("telar.spec.v1.schema.json", spec, options);
-}
+): void => validateAgainstPublishedSchema("telar.spec.v1.schema.json", spec, options);

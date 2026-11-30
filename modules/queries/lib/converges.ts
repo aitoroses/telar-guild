@@ -44,10 +44,15 @@ export const measuresRegressed: Query<MeasureRow> = defineMeasureQuery(
     WHERE h.kind = 'check-observed' AND json_extract(h.payload, '$.check') = 'health.no-regression'
       AND json_extract(h.payload, '$.evidence.readings') IS NOT NULL
   ),
+  latest AS (
+    SELECT h.* FROM health h
+    WHERE h.seq = (SELECT MAX(x.seq) FROM health x WHERE x.case_id = h.case_id AND x.repo = h.repo)
+  ),
   paired AS (
-    SELECT a.*, (SELECT b.readings FROM health b WHERE b.repo = a.repo AND b.seq < a.seq
+    SELECT a.*, (SELECT b.readings FROM health b
+                 WHERE b.repo = a.repo AND b.case_id <> a.case_id AND b.seq < a.seq
                  ORDER BY b.seq DESC LIMIT 1) AS before
-    FROM health a
+    FROM latest a
   )
   SELECT 'measures-regressed' AS measure,
          (SELECT COUNT(*) FROM json_each(co.opened_data, '$.measureBetter') mb

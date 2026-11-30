@@ -107,14 +107,19 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
   const first = driveOutcome(opened, {
     case: "$o1",
     ...closeWith("head-r1", { "lint-warnings": 3, "test-duration": 1000 }),
-  }).open("$o2", { protocol: "outcome", scope: "alpha", data: outcomeData("Second outcome") });
-  const second = driveOutcome(first, {
+  }).open("$o2", { protocol: "outcome", scope: "alpha", data: outcomeData("Reworked outcome") });
+  const reworked = driveOutcome(first, {
     case: "$o2",
-    ...closeWith("head-r2", { "lint-warnings": 5, "test-duration": 900, coverage: 10 }),
+    ...closeWith("head-r2", { "lint-warnings": 3, "test-duration": 1000 }),
+    checkRegressionBlock: { readings: { "lint-warnings": 6, "test-duration": 1000 } },
+  }).open("$o3", { protocol: "outcome", scope: "alpha", data: outcomeData("Third outcome") });
+  const third = driveOutcome(reworked, {
+    case: "$o3",
+    ...closeWith("head-r3", { "lint-warnings": 5, "test-duration": 900, coverage: 10 }),
   });
   return {
     fileName: "77-w54-measures-regressed.scenario.json",
-    scenario: second.build(),
+    scenario: third.build(),
     queryProofs: [
       {
         name: "measures-regressed",
@@ -122,8 +127,15 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
         rows: [
           {
             measure: "measures-regressed",
-            value: 1,
+            value: 0,
             case: "c-000007",
+            project: "alpha",
+            repo: "alpha-svc",
+          },
+          {
+            measure: "measures-regressed",
+            value: 1,
+            case: "c-000013",
             project: "alpha",
             repo: "alpha-svc",
           },

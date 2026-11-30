@@ -412,7 +412,9 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     readonly to: "building" | "released" | "closing" | "closed";
     readonly reviewerPayload?: Rec;
     readonly afterMerge?: "released" | "seen-checking";
-    readonly checkRegressionBlock?: boolean;
+    readonly checkRegressionBlock?:
+      | boolean
+      | { readonly readings: Readonly<Record<string, number>> };
     readonly prune?: string;
     readonly healthReadings?: Readonly<Record<string, number>>;
   },
@@ -467,16 +469,24 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     const atClosing = merged.worldEvent(
       checkEv("production.seen", { project: o.project, head: o.head }),
     );
-    const checked = o.checkRegressionBlock
-      ? atClosing.worldEvent(checkEv("health.no-regression", { repo, head: o.head }, false)).answer(
-          { case: "$c", seat: "$lead", payload: { _tag: "Close", prune } },
-          {
-            expect: {
-              result: { ok: false, code: "UNSATISFIED_NEED" },
-              states: { $c: "closing" },
+    const block = o.checkRegressionBlock;
+    const failed = checkEv("health.no-regression", { repo, head: o.head }, false);
+    const checked = block
+      ? atClosing
+          .worldEvent(
+            typeof block === "object"
+              ? { ...failed, evidence: { readings: block.readings } }
+              : failed,
+          )
+          .answer(
+            { case: "$c", seat: "$lead", payload: { _tag: "Close", prune } },
+            {
+              expect: {
+                result: { ok: false, code: "UNSATISFIED_NEED" },
+                states: { $c: "closing" },
+              },
             },
-          },
-        )
+          )
       : atClosing;
     const health = checkEv("health.no-regression", { repo, head: o.head });
     const healthy = checked.worldEvent(

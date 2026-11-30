@@ -23,12 +23,6 @@ Inside a seat (`TELAR_SEAT=<name>/<seat>`):
 - `telar read <message>`: print a message and record that it was read.
 - `telar answer <case> [file]`: print a draft without a file, or check and submit an answer with one.
 
-### Stand-in host (until `telar host` lands in [telar#126](https://github.com/aitoroses/telar/issues/126))
-
-1. In a fresh guild worktree, run `pnpm install --frozen-lockfile` from the worktree root.
-2. Open an order with `node scripts/pilot-host.ts order <order.json>`.
-3. Advance the run with `node scripts/pilot-host.ts tick`.
-
 To verify changes in this repository, run `just check`.
 
 ## How to read guild

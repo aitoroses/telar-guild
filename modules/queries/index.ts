@@ -1,4 +1,5 @@
 export {
+  ConfigLeverSchema,
   CounterAggregationSchema,
   DurationAggregationSchema,
   GaugeAggregationSchema,
@@ -9,14 +10,13 @@ export {
   TRAIL_DIMENSION_CTES,
   VITAL_SIGN_CATALOG,
   VITAL_SIGN_MEASURE_NAMES,
-  VitalSignCatalogEntrySchema,
   VitalSignMeasureNameSchema,
   combineMeasureQueries,
   compactSql,
   defineMeasureCatalog,
   defineMeasureQuery,
-  defineVitalSignCatalog,
   renderMeasuresReference,
+  type ConfigLever,
   type CounterAggregation,
   type DurationAggregation,
   type GaugeAggregation,
@@ -24,9 +24,8 @@ export {
   type MeasureCatalogEntry,
   type MeasureFamily,
   type MeasureKind,
+  type MeasureReadiness,
   type MeasureRow,
-  type VitalSignCatalogEntry,
   type VitalSignMeasureName,
-  type VitalSignReadiness,
 } from "./lib/catalog.ts";
 export * from "./lib/acks.ts";

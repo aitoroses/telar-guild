@@ -32,26 +32,6 @@ export type DurationAggregation = typeof DurationAggregationSchema.Type;
 
 export type MeasureAggregation = CounterAggregation | "last";
 
-export type MeasureCatalogEntry =
-  | {
-      readonly name: string;
-      readonly unit: string;
-      readonly kind: "counter";
-      readonly aggregations: readonly [CounterAggregation, ...CounterAggregation[]];
-    }
-  | {
-      readonly name: string;
-      readonly unit: string;
-      readonly kind: "gauge";
-      readonly aggregations: readonly [GaugeAggregation, ...GaugeAggregation[]];
-    }
-  | {
-      readonly name: string;
-      readonly unit: string;
-      readonly kind: "duration";
-      readonly aggregations: readonly [DurationAggregation, ...DurationAggregation[]];
-    };
-
 export const VITAL_SIGN_MEASURE_NAMES = [
   "first-pass-rate",
   "reopen-rate",
@@ -67,8 +47,8 @@ export const VITAL_SIGN_MEASURE_NAMES = [
   "time-to-ack",
   "user-touches",
   "usd",
-  "tokens-in",
-  "tokens-out",
+  "tokens-input",
+  "tokens-output",
   "tokens-cache-read",
   "tokens-cache-write",
   "review-rounds",
@@ -80,39 +60,92 @@ export const VitalSignMeasureNameSchema: Schema.Literals<typeof VITAL_SIGN_MEASU
   Schema.Literals(VITAL_SIGN_MEASURE_NAMES);
 export type VitalSignMeasureName = typeof VitalSignMeasureNameSchema.Type;
 
-export type VitalSignReadiness =
+export type ConfigLever =
+  | { readonly kind: "field"; readonly path: string }
+  | { readonly kind: "pending"; readonly note: string };
+
+export const ConfigLeverSchema: Schema.Decoder<ConfigLever> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("field"), path: NE }),
+  Schema.Struct({ kind: Schema.Literal("pending"), note: NE }),
+]);
+
+export type MeasureReadiness =
   | { readonly ready: true; readonly query: string }
   | { readonly ready: false; readonly notReadyReason: string };
 
-export type VitalSignCatalogEntry = MeasureCatalogEntry &
-  VitalSignReadiness & {
-    readonly name: VitalSignMeasureName;
+type MeasureKindSpec =
+  | {
+      readonly kind: "counter";
+      readonly aggregations: readonly [CounterAggregation, ...CounterAggregation[]];
+    }
+  | {
+      readonly kind: "gauge";
+      readonly aggregations: readonly [GaugeAggregation, ...GaugeAggregation[]];
+    }
+  | {
+      readonly kind: "duration";
+      readonly aggregations: readonly [DurationAggregation, ...DurationAggregation[]];
+    };
+
+export type MeasureCatalogEntry = MeasureKindSpec &
+  MeasureReadiness & {
+    readonly name: string;
     readonly family: MeasureFamily;
+    readonly unit: string;
     readonly description: string;
     readonly readFrom: string;
-    readonly configLever: string;
+    readonly configLevers: readonly [ConfigLever, ...ConfigLever[]];
   };
 
 const CatalogNameSchema = Schema.String.pipe(Schema.check(Schema.isPattern(MEASURE_NAME_RE)));
 
+const catalogBase = <
+  const K extends MeasureKind,
+  A extends typeof CounterAggregationSchema | typeof GaugeAggregationSchema,
+>(
+  kind: K,
+  aggregations: A,
+) => ({
+  name: CatalogNameSchema,
+  family: MeasureFamilySchema,
+  unit: NE,
+  kind: Schema.Literal(kind),
+  aggregations: Schema.NonEmptyArray(aggregations),
+  description: NE,
+  readFrom: NE,
+  configLevers: Schema.NonEmptyArray(ConfigLeverSchema),
+});
+
 export const MeasureCatalogEntrySchema: Schema.Decoder<MeasureCatalogEntry> = Schema.Union([
   Schema.Struct({
-    name: CatalogNameSchema,
-    unit: NE,
-    kind: Schema.Literal("counter"),
-    aggregations: Schema.NonEmptyArray(CounterAggregationSchema),
+    ...catalogBase("counter", CounterAggregationSchema),
+    ready: Schema.Literal(true),
+    query: CatalogNameSchema,
   }),
   Schema.Struct({
-    name: CatalogNameSchema,
-    unit: NE,
-    kind: Schema.Literal("gauge"),
-    aggregations: Schema.NonEmptyArray(GaugeAggregationSchema),
+    ...catalogBase("counter", CounterAggregationSchema),
+    ready: Schema.Literal(false),
+    notReadyReason: NE,
   }),
   Schema.Struct({
-    name: CatalogNameSchema,
-    unit: NE,
-    kind: Schema.Literal("duration"),
-    aggregations: Schema.NonEmptyArray(DurationAggregationSchema),
+    ...catalogBase("gauge", GaugeAggregationSchema),
+    ready: Schema.Literal(true),
+    query: CatalogNameSchema,
+  }),
+  Schema.Struct({
+    ...catalogBase("gauge", GaugeAggregationSchema),
+    ready: Schema.Literal(false),
+    notReadyReason: NE,
+  }),
+  Schema.Struct({
+    ...catalogBase("duration", DurationAggregationSchema),
+    ready: Schema.Literal(true),
+    query: CatalogNameSchema,
+  }),
+  Schema.Struct({
+    ...catalogBase("duration", DurationAggregationSchema),
+    ready: Schema.Literal(false),
+    notReadyReason: NE,
   }),
 ]);
 
@@ -145,26 +178,23 @@ export const MeasureRowSchema: Schema.Struct<{
 });
 export type MeasureRow = typeof MeasureRowSchema.Type;
 
-function validateCatalogEntries<T extends MeasureCatalogEntry>(
-  entries: readonly T[],
-  decode: (
-    value: unknown,
-    opts: { readonly onExcessProperty: "error" },
-  ) => Result.Result<T, Schema.SchemaError>,
-  label: string,
-): readonly T[] {
+const decodeCatalogEntry = Schema.decodeUnknownResult(MeasureCatalogEntrySchema);
+
+export function defineMeasureCatalog<const T extends readonly MeasureCatalogEntry[]>(
+  entries: T,
+): T {
   const seen = new Set<string>();
   for (let i = 0; i < entries.length; i += 1) {
-    const decoded = decode(entries[i], { onExcessProperty: "error" });
+    const decoded = decodeCatalogEntry(entries[i], { onExcessProperty: "error" });
     if (Result.isFailure(decoded)) {
       throw new QueryError(
         "INVALID_QUERY",
-        `Invalid ${label} entry at index ${i}: ${decoded.failure.message}`,
+        `Invalid measure catalog entry at index ${i}: ${decoded.failure.message}`,
       );
     }
     const entry = decoded.success;
     if (seen.has(entry.name)) {
-      throw new QueryError("INVALID_QUERY", `Duplicate ${label} name "${entry.name}"`);
+      throw new QueryError("INVALID_QUERY", `Duplicate measure catalog name "${entry.name}"`);
     }
     seen.add(entry.name);
     if (new Set(entry.aggregations).size !== entry.aggregations.length) {
@@ -174,105 +204,26 @@ function validateCatalogEntries<T extends MeasureCatalogEntry>(
   return entries;
 }
 
-const decodeCatalogEntry = Schema.decodeUnknownResult(MeasureCatalogEntrySchema);
-
-export function defineMeasureCatalog<const T extends readonly MeasureCatalogEntry[]>(
-  entries: T,
-): T {
-  validateCatalogEntries(entries, decodeCatalogEntry, "measure catalog");
-  return entries;
-}
-
-const vitalSignBase = <
-  const K extends MeasureKind,
-  A extends typeof CounterAggregationSchema | typeof GaugeAggregationSchema,
->(
-  kind: K,
-  aggregations: A,
-) => ({
-  name: VitalSignMeasureNameSchema,
-  family: MeasureFamilySchema,
-  description: NE,
-  unit: NE,
-  kind: Schema.Literal(kind),
-  aggregations: Schema.NonEmptyArray(aggregations),
-  readFrom: NE,
-  configLever: NE,
-});
-
-export const VitalSignCatalogEntrySchema: Schema.Decoder<VitalSignCatalogEntry> = Schema.Union([
-  Schema.Struct({
-    ...vitalSignBase("counter", CounterAggregationSchema),
-    ready: Schema.Literal(true),
-    query: CatalogNameSchema,
-  }),
-  Schema.Struct({
-    ...vitalSignBase("counter", CounterAggregationSchema),
-    ready: Schema.Literal(false),
-    notReadyReason: NE,
-  }),
-  Schema.Struct({
-    ...vitalSignBase("gauge", GaugeAggregationSchema),
-    ready: Schema.Literal(true),
-    query: CatalogNameSchema,
-  }),
-  Schema.Struct({
-    ...vitalSignBase("gauge", GaugeAggregationSchema),
-    ready: Schema.Literal(false),
-    notReadyReason: NE,
-  }),
-  Schema.Struct({
-    ...vitalSignBase("duration", DurationAggregationSchema),
-    ready: Schema.Literal(true),
-    query: CatalogNameSchema,
-  }),
-  Schema.Struct({
-    ...vitalSignBase("duration", DurationAggregationSchema),
-    ready: Schema.Literal(false),
-    notReadyReason: NE,
-  }),
-]);
-
-const decodeVitalSignEntry = Schema.decodeUnknownResult(VitalSignCatalogEntrySchema);
-
-export function defineVitalSignCatalog<const T extends readonly VitalSignCatalogEntry[]>(
-  entries: T,
-): T {
-  validateCatalogEntries(entries, decodeVitalSignEntry, "vital-sign catalog");
-  return entries;
-}
-
-type KindSpec =
-  | {
-      readonly kind: "counter";
-      readonly aggregations: readonly [CounterAggregation, ...CounterAggregation[]];
-    }
-  | {
-      readonly kind: "gauge";
-      readonly aggregations: readonly [GaugeAggregation, ...GaugeAggregation[]];
-    }
-  | {
-      readonly kind: "duration";
-      readonly aggregations: readonly [DurationAggregation, ...DurationAggregation[]];
-    };
+const field = (path: string): ConfigLever => ({ kind: "field", path });
+const pending = (note: string): ConfigLever => ({ kind: "pending", note });
 
 const readyEntry = (
   family: MeasureFamily,
   name: VitalSignMeasureName,
   unit: string,
-  spec: KindSpec,
+  spec: MeasureKindSpec,
   description: string,
   readFrom: string,
-  configLever: string,
+  configLevers: readonly [ConfigLever, ...ConfigLever[]],
   query: string = name,
-): VitalSignCatalogEntry => ({
+): MeasureCatalogEntry => ({
   ...spec,
   name,
   family,
   unit,
   description,
   readFrom,
-  configLever,
+  configLevers,
   ready: true,
   query,
 });
@@ -281,35 +232,44 @@ const waitingEntry = (
   family: MeasureFamily,
   name: VitalSignMeasureName,
   unit: string,
-  spec: KindSpec,
+  spec: MeasureKindSpec,
   description: string,
   readFrom: string,
-  configLever: string,
+  configLevers: readonly [ConfigLever, ...ConfigLever[]],
   notReadyReason: string,
-): VitalSignCatalogEntry => ({
+): MeasureCatalogEntry => ({
   ...spec,
   name,
   family,
   unit,
   description,
   readFrom,
-  configLever,
+  configLevers,
   ready: false,
   notReadyReason,
 });
 
-const G_AVG: KindSpec = { kind: "gauge", aggregations: ["avg"] };
-const G_P50_P90: KindSpec = { kind: "gauge", aggregations: ["p50", "p90"] };
-const G_LAST: KindSpec = { kind: "gauge", aggregations: ["last"] };
-const C_SUM: KindSpec = { kind: "counter", aggregations: ["sum"] };
-const D_P50: KindSpec = { kind: "duration", aggregations: ["p50"] };
-const D_P50_P90: KindSpec = { kind: "duration", aggregations: ["p50", "p90"] };
-const D_P50_MAX: KindSpec = { kind: "duration", aggregations: ["p50", "max"] };
+const G_AVG: MeasureKindSpec = { kind: "gauge", aggregations: ["avg"] };
+const G_P50_P90: MeasureKindSpec = { kind: "gauge", aggregations: ["p50", "p90"] };
+const G_LAST: MeasureKindSpec = { kind: "gauge", aggregations: ["last"] };
+const C_SUM: MeasureKindSpec = { kind: "counter", aggregations: ["sum"] };
+const D_P50: MeasureKindSpec = { kind: "duration", aggregations: ["p50"] };
+const D_P50_P90: MeasureKindSpec = { kind: "duration", aggregations: ["p50", "p90"] };
+const D_P50_MAX: MeasureKindSpec = { kind: "duration", aggregations: ["p50", "max"] };
+const D_ACK: MeasureKindSpec = { kind: "duration", aggregations: ["count", "p50", "p90", "max"] };
 const COST_WAIT = "needs telar F1 seat labels and F2 work-recorded";
 const COST_FROM = "`work-recorded` readings attributed to cases";
-const COST_LEVER = "`seating.roles.<r>`, `accounts`";
+const COST_LEVERS: readonly [ConfigLever, ...ConfigLever[]] = [
+  field("seating.<role>"),
+  field("accounts[].cap"),
+  field("defaults.spendCapUsd"),
+];
+const ACK_LEVERS: readonly [ConfigLever, ...ConfigLever[]] = [
+  field("seating.<role>"),
+  pending("message ack policy (protocol config)"),
+];
 
-export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalSignCatalog([
+export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureCatalog([
   readyEntry(
     "works",
     "first-pass-rate",
@@ -317,7 +277,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     G_AVG,
     "First result reading round accepted without reopen",
     "reading child cases and their verdict",
-    "`seating.roles.<r>`, protocol limits",
+    [field("seating.<role>"), field("defaults.maxReopenRounds")],
   ),
   readyEntry(
     "works",
@@ -326,7 +286,11 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     G_AVG,
     "Share of reading exits sent back to building",
     "`step-taken` reading to building or merging",
-    "`seating.roles.<r>`, `maxReopenRounds`",
+    [
+      field("seating.<role>"),
+      field("defaults.maxReopenRounds"),
+      field("projects[].overrides.maxReopenRounds"),
+    ],
   ),
   readyEntry(
     "works",
@@ -335,7 +299,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     G_P50_P90,
     "First built changedLines over the latest design estimatedLines",
     "`outcome-design` and `outcome-build-result` answers",
-    "`seating.roles.builder`, size limits",
+    [field("seating.builder")],
   ),
   waitingEntry(
     "works",
@@ -344,7 +308,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Defect cases naming a closed outcome they escaped",
     "defect case referencing a closed outcome",
-    "`seating.roles.<r>`, review and proof settings",
+    [field("seating.<role>")],
     "needs a guild field on defect cases naming the closed outcome it escaped",
   ),
   readyEntry(
@@ -354,7 +318,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Lines removed by each outcome's latest build result",
     "`removedLines` in `outcome-build-result` answers",
-    "`seating.roles.builder`, order subtraction",
+    [field("seating.builder"), field("initialCases[].subtraction")],
   ),
   waitingEntry(
     "converges",
@@ -363,7 +327,11 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Count of health measures that regressed after an outcome",
     "`health.no-regression` readings before and after",
-    "`repos.<id>.measureCommand`",
+    [
+      field("projects[].repos[].measures"),
+      field("defaults.allowNoRegressionOverride"),
+      pending("repos.<id>.measureCommand (pending #128)"),
+    ],
     "needs telar F3 observer evidence on health.no-regression",
   ),
   waitingEntry(
@@ -373,7 +341,11 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     G_LAST,
     "Score of open violations against the repo's ideal",
     "repo ideal measures as observer readings",
-    "`repos.<id>.measureCommand`, `idealPath`",
+    [
+      field("projects[].repos[].idealPath"),
+      field("projects[].repos[].measures"),
+      pending("repos.<id>.measureCommand (pending #128)"),
+    ],
     "needs telar F3 observer evidence and guild#14 ideal measures",
   ),
   readyEntry(
@@ -383,7 +355,11 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     D_P50_P90,
     "Elapsed time from outcome case-opened to step-taken into seen",
     "`case-opened` to `step-taken` into `seen`",
-    "`projects.<id>` production check, `seating.roles.<r>`",
+    [
+      field("projects[].repos[].productionCheck"),
+      field("projects[].productionReady"),
+      field("seating.<role>"),
+    ],
   ),
   readyEntry(
     "arrives",
@@ -392,7 +368,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     G_AVG,
     "Share of closed outcomes that reached seen",
     "closed outcomes reaching `step-taken` into `seen`",
-    "`projects.<id>` production check (`Endpoint`, `LogQuery`)",
+    [field("projects[].repos[].productionCheck"), field("projects[].productionReady")],
   ),
   readyEntry(
     "arrives",
@@ -401,26 +377,26 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     D_P50_MAX,
     "Elapsed time from a case's turn to the seat's answer",
     "prior `step-taken` or `case-opened` to `answer-recorded` by role",
-    "`seating.roles.<r>`",
+    [field("seating.<role>")],
   ),
   readyEntry(
     "arrives",
     "time-to-read",
     "ms",
-    D_P50_P90,
+    D_ACK,
     "Elapsed time from first message delivery to first message-read",
     "`message-delivered` to `message-read` (`ack-measures`)",
-    "ack policy (`within`, `onMiss`), `seating.roles.<r>`",
+    ACK_LEVERS,
     "ack-measures",
   ),
   readyEntry(
     "arrives",
     "time-to-ack",
     "ms",
-    D_P50_P90,
+    D_ACK,
     "Elapsed time from first message delivery to first message-acked",
     "`message-delivered` to `message-acked` (`ack-measures`)",
-    "ack policy (`within`, `onMiss`), `seating.roles.<r>`",
+    ACK_LEVERS,
     "ack-measures",
   ),
   readyEntry(
@@ -430,7 +406,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "User answers, messages and acks in each outcome's case tree",
     "user `answer-recorded`, `message-recorded` and `message-acked` in outcome tree",
-    "protocol limits and authorization classes",
+    [field("defaults.maxExchangesPerConversation"), field("defaults.allowNoRegressionOverride")],
   ),
   waitingEntry(
     "costs",
@@ -439,27 +415,27 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Spend in USD attributed per outcome, model and account",
     COST_FROM,
-    COST_LEVER,
+    COST_LEVERS,
     COST_WAIT,
   ),
   waitingEntry(
     "costs",
-    "tokens-in",
+    "tokens-input",
     "tokens",
     C_SUM,
     "Input tokens attributed per outcome, model and account",
     COST_FROM,
-    COST_LEVER,
+    COST_LEVERS,
     COST_WAIT,
   ),
   waitingEntry(
     "costs",
-    "tokens-out",
+    "tokens-output",
     "tokens",
     C_SUM,
     "Output tokens attributed per outcome, model and account",
     COST_FROM,
-    COST_LEVER,
+    COST_LEVERS,
     COST_WAIT,
   ),
   waitingEntry(
@@ -469,7 +445,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Cache-read tokens attributed per outcome, model and account",
     COST_FROM,
-    COST_LEVER,
+    COST_LEVERS,
     COST_WAIT,
   ),
   waitingEntry(
@@ -479,7 +455,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Cache-write tokens attributed per outcome, model and account",
     COST_FROM,
-    COST_LEVER,
+    COST_LEVERS,
     COST_WAIT,
   ),
   readyEntry(
@@ -489,7 +465,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Distinct reading rounds opened per outcome",
     "reading child cases grouped by round",
-    "`seating.roles.<r>`, `maxReopenRounds`",
+    [field("seating.<role>"), field("defaults.maxReopenRounds")],
   ),
   waitingEntry(
     "costs",
@@ -498,7 +474,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     C_SUM,
     "Runner turns with no trail act recorded in their window",
     "`work-recorded` with no act in its window",
-    "`seating.roles.<r>`, `pollIntervalMs`",
+    [field("seating.<role>"), pending("host pollIntervalMs")],
     "needs telar F2 work-recorded",
   ),
   waitingEntry(
@@ -508,7 +484,7 @@ export const VITAL_SIGN_CATALOG: readonly VitalSignCatalogEntry[] = defineVitalS
     D_P50,
     "CI and feedback-loop duration reported by observers",
     "`durationMs` in `check-observed` observer evidence",
-    "`repos.<id>.ci.requiredChecks`",
+    [field("projects[].repos[].ci.requiredChecks")],
     "needs telar F3 observer evidence durationMs",
   ),
 ]);
@@ -598,6 +574,12 @@ const ROW_SHAPE_FIELDS: readonly (readonly [string, string, string])[] = [
   ["`specVersion`", "string", "SHA-256 `spec_version` of the fact that produced the row"],
 ];
 
+function formatLevers(levers: readonly ConfigLever[]): string {
+  return levers
+    .map((lever) => (lever.kind === "field" ? `\`${lever.path}\`` : `pending: ${lever.note}`))
+    .join(", ");
+}
+
 function formatMarkdownTable(
   headers: readonly string[],
   rows: readonly (readonly string[])[],
@@ -615,7 +597,7 @@ function formatMarkdownTable(
 }
 
 export function renderMeasuresReference(
-  catalog: readonly VitalSignCatalogEntry[] = VITAL_SIGN_CATALOG,
+  catalog: readonly MeasureCatalogEntry[] = VITAL_SIGN_CATALOG,
 ): string {
   const ready = catalog.filter((entry) => entry.ready);
   const notReady = catalog.filter((entry) => !entry.ready);
@@ -651,7 +633,7 @@ export function renderMeasuresReference(
         e.kind,
         e.aggregations.join(", "),
         e.readFrom,
-        e.configLever,
+        formatLevers(e.configLevers),
         `\`${e.query}\``,
       ]),
     ),
@@ -676,7 +658,7 @@ export function renderMeasuresReference(
         e.kind,
         e.aggregations.join(", "),
         e.readFrom,
-        e.configLever,
+        formatLevers(e.configLevers),
         e.ready ? "" : e.notReadyReason,
       ]),
     ),

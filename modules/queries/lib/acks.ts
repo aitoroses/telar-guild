@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { defineQuery, type Query } from "telar/spec";
 import { GuildRoleSchema } from "../../primitives/index.ts";
-import { defineMeasureCatalog, type MeasureCatalogEntry } from "./catalog.ts";
+import { VITAL_SIGN_CATALOG, type MeasureCatalogEntry, type MeasureRow } from "./catalog.ts";
 
 const NE = Schema.NonEmptyString;
 
@@ -185,17 +185,23 @@ export const ackMeasures: Query<AckMeasureRow> = defineQuery({
   sql: SQL,
 });
 
-export const ACK_MEASURE_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureCatalog([
-  {
-    name: "time-to-read",
-    unit: "ms",
-    kind: "duration",
-    aggregations: ["count", "p50", "p90", "max"],
-  },
-  {
-    name: "time-to-ack",
-    unit: "ms",
-    kind: "duration",
-    aggregations: ["count", "p50", "p90", "max"],
-  },
-] as const);
+export function ackRowToMeasureRow(row: AckMeasureRow): MeasureRow {
+  return {
+    measure: row.measure,
+    value: row.valueMs,
+    at: row.atMs,
+    case: row.case,
+    project: row.project,
+    repo: row.repo,
+    role: row.role,
+    seat: row.seat,
+    model: row.model,
+    account: row.account,
+    runtime: row.runtime,
+    specVersion: row.specVersion,
+  };
+}
+
+export const ACK_MEASURE_CATALOG: readonly MeasureCatalogEntry[] = VITAL_SIGN_CATALOG.filter(
+  (entry) => entry.name === "time-to-read" || entry.name === "time-to-ack",
+);

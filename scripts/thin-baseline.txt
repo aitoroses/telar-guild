@@ -1,9 +1,3 @@
-24 6
-modules/config/lib/admit.ts
+5 4
 modules/primitives/lib/telar-pin.ts
 modules/queries/lib/trail.ts
-modules/scenarios/lib/packs.ts
-modules/scenarios/lib/telar-bin.ts
-modules/scenarios/lib/trail-runner.ts
-scripts/guild-config-plugin.ts
-scripts/run-suite.ts

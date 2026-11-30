@@ -30,7 +30,7 @@ launch() {
   fi
   [[ -d node_modules ]] || pnpm install --frozen-lockfile
   node --input-type=module -e \
-    'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);' \
+    'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);' \
     >"$STATE/telar-bin"
   [[ -f "$STATE/run-id" ]] || echo "$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)" >"$STATE/run-id"
   mkdir -p "$(evidence)"
@@ -64,32 +64,21 @@ gen() {
 }
 
 drive_one() {
-  local file="$1" name trail out status plugin=()
+  local file name trail out status
+  file="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
   name="$(jq -r .id "$file" | tr '/' '-')"
   out="$(evidence)/$name"
   mkdir -p "$out"
   trail="$out/trail.sqlite"
   rm -f "$trail"
   cp "$file" "$out/scenario.json"
-  # Attach the stdio guild plugin for a guild.config-check step, a guild.* computed check such as
-  # guild.majority or guild.score, or hooks.send; replay never needs it.
-  if jq -e '([.steps[].input.kind] | index("guild.config-check") != null)
-      or ([(.spec | objects | .checks // {})[] | .evaluator // empty] | any(startswith("guild.")))
-      or ((.spec | type) == "object" and .spec.hooks.send != null)' \
-      "$file" >/dev/null; then
-    plugin=(--plugin guild --exec node --arg scripts/guild-config-plugin.ts)
-    if [[ "$(jq 'has("config") and .config != null' "$file")" == "true" ]]; then
-      jq '.config' "$file" >"$out/config.json"
-      if node --input-type=module -e 'import { readFileSync } from "node:fs"; import * as Result from "effect/Result"; import { admitGuildConfig } from "./modules/config/index.ts"; process.exit(Result.isSuccess(admitGuildConfig(JSON.parse(readFileSync(process.argv[1], "utf8")))) ? 0 : 1);' "$out/config.json"; then
-        plugin+=(--arg --config --arg "$out/config.json")
-      fi
-    fi
-    plugin+=(--)
-  fi
+  # Run inside installation/: telar loads the guild installation from its telar.config.ts as the
+  # guild plugin, for guild.config-check steps, guild.* checks and hooks.send. Replay never needs it.
   {
-    echo "\$ telar check scenario $file" && "$(bin)" check scenario "$file" &&
-      echo "\$ telar scenario run --trail $trail ${plugin[*]+${plugin[*]}} $file" &&
-      "$(bin)" scenario run --trail "$trail" ${plugin[@]+"${plugin[@]}"} "$file" &&
+    echo "\$ (cd installation && telar check scenario $file)" &&
+      (cd installation && "$(bin)" check scenario "$file") &&
+      echo "\$ (cd installation && telar scenario run --trail $trail $file)" &&
+      (cd installation && "$(bin)" scenario run --trail "$trail" "$file") &&
       echo "\$ telar scenario replay $trail" && "$(bin)" scenario replay "$trail"
   } >"$out/transcript.txt" 2>&1 && status=0 || status=$?
   sqlite3 -json "$trail" \
@@ -111,7 +100,10 @@ drive() {
 gate() {
   local out rc=0
   out="$(evidence)/gate.txt"
-  node scripts/run-scenarios.ts --report .telar/run-report.json --require-milestone B 2>&1 | tee "$out" || rc=1
+  {
+    just test-ci scenarios &&
+      pnpm exec vitest run --project modules modules/scenarios/tests/stories.test.ts
+  } 2>&1 | tee "$out" || rc=1
   echo "evidence: $out (exit $rc)"
   return "$rc"
 }

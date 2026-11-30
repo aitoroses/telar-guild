@@ -18,7 +18,7 @@ import { call, declare, guild, guildSpec } from "../installation/installation.mj
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { canonicalJcs } from "../modules/primitives/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
-import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
+import { resolvePinnedTelarBin } from "../modules/primitives/index.ts";
 import {
   REBUILD_INSTALLATION_CMD,
   renderInstallationModule,
@@ -89,7 +89,12 @@ describe("guild installation for telar host", () => {
       type: "declare",
       v: 1,
       name: "guild",
-      fills: ["check:guild.majority", "check:guild.score", "hook:guild.send"],
+      fills: [
+        "input:guild.config-check",
+        "check:guild.majority",
+        "check:guild.score",
+        "hook:guild.send",
+      ],
     });
   });
 
@@ -448,6 +453,20 @@ export default guild.config({
 
     const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
+    // The host seats only waiting debts; an open conversation's talking debt is not waiting.
+    const trailPath = path.join(home, ".local", "share", "telar", "guild", "trail.sqlite");
+    const bindPath = path.join(root, "bind-chief-of-staff.json");
+    writeFileSync(
+      bindPath,
+      JSON.stringify([{ kind: "bind-seat", binding: "all", role: "chief-of-staff" }]),
+    );
+    const bound = runTelar(
+      bin.binPath,
+      ["apply", "--trail", trailPath, bindPath],
+      installCopy,
+      home,
+    );
+    expect(bound.status, bound.stderr).toBe(0);
 
     const shown = runTelar(bin.binPath, ["show"], unrelated, home, {
       TELAR_SEAT: "guild/s-000001",

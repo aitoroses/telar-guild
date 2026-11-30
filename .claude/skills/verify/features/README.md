@@ -11,8 +11,8 @@ This directory is the maintained source for verifying what telar-guild does for 
 
 ## Driving conventions
 
-- Drive the generated scenarios for core journeys. They come from `GENERATED_SCENARIO_PACKS`, whose TypeScript builders admit a configuration and embed the compiled installation inline in each scenario.
-- Config journeys run the committed `scenarios/config/*.scenario.json` files, or `configScenarioPack` output from `$V gen [team-config.json]`. `drive` adds the stdio guild plugin when a step has `guild.config-check` or the spec has a `guild.*` computed check.
+- Drive the generated scenarios for core journeys. They come from `SCENARIO_PACKS` in `installation/entry.ts`, whose TypeScript builders admit a configuration and embed the compiled installation inline in each scenario.
+- Config journeys run the committed `scenarios/config/*.scenario.json` files, or `configScenarioPack` output from `$V gen [team-config.json]`. `drive` runs inside `installation/`, where telar loads the guild installation as the `guild` plugin.
 - Query the trail with `jq` on `$E/<id>/facts.jsonl`. Use `sqlite3 $E/<id>/trail.sqlite` only for reads.
 - Never edit a scenario to make it pass. A negative control is a copy with a new `id` and one changed expectation, and it must exit 1.
 
@@ -34,4 +34,4 @@ Each feature file starts with an H1 title and one paragraph. It then has four H2
 - [Configuration resolution and n/a](./config-resolution.md) covers Stories 48 to 51 and the team configuration pack through the stdio guild-config plugin.
 - [Judgments and ladders](./judgments-and-ladders.md) covers Stories 32 to 36: answer facts, the ladder, majority, overrides and the accuracy query, and the score kind through the stdio guild plugin.
 - [Messages, the Brief, draft/check/answer, and send hooks](./messages-and-brief.md) covers Stories 8, 9, 39, 40 and 41: Brief Markdown rendering, bare-id refusals, schema-derived debt instructions, draft/check/answer on a real trail, and `hook:guild.send` with `--config`.
-- [Milestone A gate](./milestone-gate.md) covers `just scenarios` and `just stories`, plus rituals (Story 6), exchange bounds and Brief parity.
+- [Milestone A gate](./milestone-gate.md) covers `telar test` and the story coverage test, plus rituals (Story 6), exchange bounds and Brief parity.

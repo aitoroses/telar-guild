@@ -1,7 +1,4 @@
-import assert from "node:assert/strict";
-import * as Schema from "effect/Schema";
 import type { ScenarioBuilder } from "telar/scenario";
-import { defineQuery, type TrailDb } from "../../queries/index.ts";
 import {
   FINDING,
   PROOF_REF,
@@ -30,123 +27,78 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const STORY_14_EXPECTED_FACT_COUNT = 63;
+const STORY_14_FACT_COLUMNS = ["seq", "kind", "case_id", "step_to"] as const;
 
-const story14FactsQuery = defineQuery({
-  name: "story-14-facts",
-  version: 1,
-  row: Schema.Struct({
-    seq: Schema.Int,
-    case_id: Schema.NullOr(Schema.NonEmptyString),
-    kind: Schema.NonEmptyString,
-    payload: Schema.NonEmptyString,
-  }),
-  sql: "SELECT seq, case_id, kind, payload FROM facts ORDER BY seq ASC",
-});
+const STORY_14_FACTS_SQL =
+  "SELECT seq, kind, case_id, json_extract(payload, '$.to') AS step_to FROM facts ORDER BY seq ASC";
 
-const SeatBoundPayload = Schema.Struct({
-  seat_id: Schema.NonEmptyString,
-  role: Schema.NonEmptyString,
-  binding: Schema.Struct({ kind: Schema.NonEmptyString }),
-});
-
-const CaseOpenedPayload = Schema.Struct({
-  case_id: Schema.NonEmptyString,
-  protocol: Schema.NonEmptyString,
-  for_role: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
-});
-
-const StepTakenPayload = Schema.Struct({
-  to: Schema.NonEmptyString,
-});
-
-const decodeSeatBound = Schema.decodeUnknownSync(SeatBoundPayload);
-const decodeCaseOpened = Schema.decodeUnknownSync(CaseOpenedPayload);
-const decodeStepTaken = Schema.decodeUnknownSync(StepTakenPayload);
-
-function assertStory14RefusalsNoFacts(trail: TrailDb): undefined {
-  const facts = story14FactsQuery.run(trail);
-  assert.equal(
-    facts.length,
-    STORY_14_EXPECTED_FACT_COUNT,
-    `expected ${STORY_14_EXPECTED_FACT_COUNT} persisted facts in Story 14 trail, got ${facts.length}`,
-  );
-  assert.equal(
-    facts.filter((f) => f.kind === "message-recorded").length,
-    0,
-    "refused sends must not persist message-recorded facts",
-  );
-  const ineligibleSeats: { readonly seatId: string; readonly label: string }[] = [];
-  let proofCaseId = "";
-  let verProofBoundSeq = -1;
-  let verReadingCaseId = "";
-  let archReadingCaseId = "";
-  let archReadingBoundSeq = -1;
-  for (const row of facts) {
-    if (row.kind === "seat-bound") {
-      const seat = decodeSeatBound(JSON.parse(row.payload));
-      if (seat.role === "architect" && seat.binding.kind === "all") {
-        ineligibleSeats.push({ seatId: seat.seat_id, label: "$arch_all" });
-      } else if (seat.role === "verifier" && seat.binding.kind === "scope") {
-        ineligibleSeats.push({ seatId: seat.seat_id, label: "$ver_scope" });
-      } else if (seat.role === "verifier" && seat.binding.kind === "case" && verProofBoundSeq < 0) {
-        verProofBoundSeq = row.seq;
-      } else if (seat.role === "architect" && seat.binding.kind === "case") {
-        archReadingBoundSeq = row.seq;
-      }
-    } else if (row.kind === "case-opened") {
-      const opened = decodeCaseOpened(JSON.parse(row.payload));
-      if (opened.protocol === "proof") proofCaseId = opened.case_id;
-      else if (opened.protocol === "reading" && opened.for_role === "verifier") {
-        verReadingCaseId = opened.case_id;
-      } else if (opened.protocol === "reading" && opened.for_role === "architect") {
-        archReadingCaseId = opened.case_id;
-      }
-    }
-  }
-  assert.equal(ineligibleSeats.length, 2, "expected both ineligible seats to bind");
-  assert.ok(proofCaseId.length > 0 && verProofBoundSeq > 0, "expected $proof and $ver_proof facts");
-  assert.ok(verReadingCaseId.length > 0 && archReadingCaseId.length > 0, "expected reading cases");
-  for (const { seatId, label } of ineligibleSeats) {
-    const refs = facts.filter((f) => f.payload.includes(seatId));
-    assert.deepEqual(
-      refs.map((f) => f.kind),
-      ["seat-bound"],
-      `ineligible seat ${label} (${seatId}) must not appear in facts beyond seat-bound`,
-    );
-  }
-  const proofSteps = facts.filter((f) => f.case_id === proofCaseId && f.kind === "step-taken");
-  assert.deepEqual(
-    proofSteps.map((f) => decodeStepTaken(JSON.parse(f.payload)).to),
-    ["written"],
-    "expected only Case verifier write on $proof",
-  );
-  assert.ok(
-    (proofSteps[0]?.seq ?? 0) > verProofBoundSeq,
-    "$proof step must occur after $ver_proof",
-  );
-  const verReadingSteps = facts.filter(
-    (f) => f.case_id === verReadingCaseId && f.kind === "step-taken",
-  );
-  assert.deepEqual(
-    verReadingSteps.map((f) => decodeStepTaken(JSON.parse(f.payload)).to),
-    ["reading-verifier"],
-    "refused verifier reading answer must not persist a step beyond initial assign-verifier",
-  );
-  const archReadingSteps = facts.filter(
-    (f) => f.case_id === archReadingCaseId && f.kind === "step-taken",
-  );
-  assert.deepEqual(
-    archReadingSteps.map((f) => decodeStepTaken(JSON.parse(f.payload)).to),
-    ["reading-architect", "ready"],
-    "expected only initial assign-architect and Case architect Ready on $r_arch",
-  );
-  assert.ok(
-    (archReadingSteps[1]?.seq ?? 0) > archReadingBoundSeq,
-    "$r_arch ready step must occur after $arch_r",
-  );
-  return undefined;
-}
+const STORY_14_FACTS = (
+  [
+    [1, "case-opened", "c-000001", null],
+    [2, "step-taken", "c-000001", "designing"],
+    [3, "seat-bound", null, null],
+    [4, "seat-bound", "c-000001", null],
+    [5, "answer-recorded", "c-000001", null],
+    [6, "step-taken", "c-000001", "design-sizing"],
+    [7, "case-data-recorded", "c-000001", null],
+    [8, "case-data-recorded", "c-000001", null],
+    [9, "case-data-recorded", "c-000001", null],
+    [10, "case-data-recorded", "c-000001", null],
+    [11, "case-data-recorded", "c-000001", null],
+    [12, "case-data-recorded", "c-000001", null],
+    [13, "check-observed", "c-000001", null],
+    [14, "step-taken", "c-000001", "design-review"],
+    [15, "case-opened", "c-000002", null],
+    [16, "check-observed", "c-000002", null],
+    [17, "step-taken", "c-000002", "reading-architect"],
+    [18, "seat-bound", "c-000002", null],
+    [19, "answer-recorded", "c-000002", null],
+    [20, "step-taken", "c-000002", "ready"],
+    [21, "case-data-recorded", "c-000002", null],
+    [22, "case-closed", "c-000002", null],
+    [23, "child-ended", "c-000001", null],
+    [24, "step-taken", "c-000001", "shaped"],
+    [25, "answer-recorded", "c-000001", null],
+    [26, "authorization-recorded", "c-000001", null],
+    [27, "step-taken", "c-000001", "building"],
+    [28, "case-opened", "c-000003", null],
+    [29, "seat-bound", null, null],
+    [30, "seat-bound", "c-000003", null],
+    [31, "answer-recorded", "c-000003", null],
+    [32, "step-taken", "c-000003", "written"],
+    [33, "case-data-recorded", "c-000003", null],
+    [34, "case-closed", "c-000003", null],
+    [35, "child-ended", "c-000001", null],
+    [36, "answer-recorded", "c-000001", null],
+    [37, "step-taken", "c-000001", "result-sizing"],
+    [38, "case-data-recorded", "c-000001", null],
+    [39, "case-data-recorded", "c-000001", null],
+    [40, "case-data-recorded", "c-000001", null],
+    [41, "case-data-recorded", "c-000001", null],
+    [42, "check-observed", "c-000001", null],
+    [43, "step-taken", "c-000001", "result-sized"],
+    [44, "check-observed", "c-000001", null],
+    [45, "step-taken", "c-000001", "reading"],
+    [46, "case-opened", "c-000004", null],
+    [47, "case-opened", "c-000005", null],
+    [48, "case-opened", "c-000006", null],
+    [49, "check-observed", "c-000004", null],
+    [50, "step-taken", "c-000004", "reading-architect"],
+    [51, "check-observed", "c-000005", null],
+    [52, "step-taken", "c-000005", "reading-verifier"],
+    [53, "check-observed", "c-000006", null],
+    [54, "step-taken", "c-000006", "reading-reviewer"],
+    [55, "seat-bound", null, null],
+    [56, "seat-bound", "c-000004", null],
+    [57, "seat-bound", "c-000005", null],
+    [58, "seat-bound", "c-000006", null],
+    [59, "answer-recorded", "c-000004", null],
+    [60, "step-taken", "c-000004", "ready"],
+    [61, "case-data-recorded", "c-000004", null],
+    [62, "case-closed", "c-000004", null],
+    [63, "child-ended", "c-000001", null],
+  ] as const
+).map((row) => Object.fromEntries(STORY_14_FACT_COLUMNS.map((key, i) => [key, row[i]])));
 
 const AGENT_CHECK = {
   _tag: "AgentJudgment" as const,
@@ -1111,7 +1063,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "34-story-14-blind-readings.scenario.json",
       scenario: story14,
-      queryProofs: [{ name: "story-14-refusals-no-facts", assert: assertStory14RefusalsNoFacts }],
+      queryProofs: [
+        { name: "story-14-refusals-no-facts", sql: STORY_14_FACTS_SQL, rows: STORY_14_FACTS },
+      ],
     },
     { fileName: "35-story-15-third-reopen-escalation.scenario.json", scenario: story15 },
     {

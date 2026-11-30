@@ -1,9 +1,7 @@
-import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { call as installationCall } from "../../../installation/installation.mjs";
 import * as B from "../../protocols/index.ts";
-import { handleStdioCallLine } from "../../../scripts/guild-config-plugin.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const record = { question: "q", questionVersion: "v", inputHash: "h", seat: "s-1", cost: 0 };
 const CONTINUE = { kind: "continue" };
 const settle = (outcome: string) => ({ kind: "settle", outcome });
@@ -18,8 +16,7 @@ const seat = (label: string) => ({ role: B.architect, label, threshold: 0.5 });
 const answer = (holds: boolean) => ({ type: "answer", id: "c-1", value: { holds } });
 
 function call(point: string, args: unknown): unknown {
-  const line = JSON.stringify({ type: "call", id: "c-1", point, args });
-  return JSON.parse(handleStdioCallLine(line, { repoRoot: REPO_ROOT }));
+  return installationCall({ type: "call", id: "c-1", point, args });
 }
 const majority = (answers: readonly unknown[], rung: number, want: unknown) =>
   call("check:guild.majority", {

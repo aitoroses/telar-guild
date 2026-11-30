@@ -8,19 +8,15 @@ import { resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { ackMeasures, defineQuery, withTrail } from "../../queries/index.ts";
 import {
-  GENERATED_SCENARIO_PACKS,
-  invokeTelar,
-  resolvePinnedTelarBin,
-  runScenarioWithTrail,
+  buildAckScenarios,
   scenario,
   scenarioId,
   storyId,
   storyScenario,
-  telarRunArgs,
   type ScenarioStepV1,
 } from "../index.ts";
+import { REPO_ROOT, telar } from "./telar.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const Entry = Schema.Struct({
   name: Schema.NonEmptyString,
   payload: Schema.Record(Schema.String, Schema.Unknown),
@@ -42,8 +38,6 @@ const DraftIdsQuery = defineQuery({
 });
 
 describe("T9 acks parity and draft --message CLI flow", () => {
-  const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
-
   it("matches telar std-ack-parity.json through guild brief-returned acks", () => {
     const file = path.join(
       resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT }),
@@ -105,10 +99,7 @@ describe("T9 acks parity and draft --message CLI flow", () => {
       const scPath = path.join(dir, "std-ack-parity.scenario.json");
       const parityDoc = { ...base, steps };
       writeFileSync(scPath, JSON.stringify(parityDoc));
-      const { runArgs } = telarRunArgs(parityDoc, dir);
-      const run = invokeTelar(bin, ["scenario", "run", ...runArgs, scPath], {
-        cwd: REPO_ROOT,
-      });
+      const run = telar(["scenario", "run", scPath]);
       expect(run.exitCode, run.stderr).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -116,9 +107,9 @@ describe("T9 acks parity and draft --message CLI flow", () => {
   });
 
   it("drafts, checks, answers, and replays an ack debt via telar draft --message and exposes explicit step ids", () => {
-    const miss = GENERATED_SCENARIO_PACKS.find((p) => p.name === "acks")
-      ?.build()
-      .find((item) => item.scenario.id === "guild/story-43-miss-fires-once");
+    const miss = buildAckScenarios().find(
+      (item) => item.scenario.id === "guild/story-43-miss-fires-once",
+    );
     expect(miss?.scenario.steps.map((s) => s.note ?? "")).toEqual(
       expect.arrayContaining(["[id:clock-miss-1]", "[id:clock-miss-2]", "[id:clock-silence-24h]"]),
     );
@@ -156,12 +147,8 @@ describe("T9 acks parity and draft --message CLI flow", () => {
       const trailPath = path.join(dir, "owed.sqlite");
       const draftPath = path.join(dir, "ack.draft.json");
       writeFileSync(scPath, JSON.stringify(owed));
-      const { runArgs, pluginArgs } = telarRunArgs(owed, dir);
-      expect(
-        invokeTelar(bin, ["scenario", "run", "--trail", trailPath, ...runArgs, scPath], {
-          cwd: REPO_ROOT,
-        }).exitCode,
-      ).toBe(0);
+      const run = telar(["scenario", "run", "--trail", trailPath, scPath]);
+      expect(run.exitCode, run.stderr).toBe(0);
 
       const { caseId, seatId, messageId } = withTrail(trailPath, (trail) => {
         let [cId, sId, mId] = ["", "", ""];
@@ -179,24 +166,19 @@ describe("T9 acks parity and draft --message CLI flow", () => {
         return { caseId: cId, seatId: sId, messageId: mId };
       });
 
-      const draft = invokeTelar(
-        bin,
-        [
-          "draft",
-          "--trail",
-          trailPath,
-          "--case",
-          caseId,
-          "--seat",
-          seatId,
-          "--message",
-          messageId,
-          "--out",
-          draftPath,
-          ...pluginArgs,
-        ],
-        { cwd: REPO_ROOT },
-      );
+      const draft = telar([
+        "draft",
+        "--trail",
+        trailPath,
+        "--case",
+        caseId,
+        "--seat",
+        seatId,
+        "--message",
+        messageId,
+        "--out",
+        draftPath,
+      ]);
       expect(draft.exitCode, draft.stderr).toBe(0);
       const rawDraft: unknown = JSON.parse(readFileSync(draftPath, "utf8"));
       expect(rawDraft).toMatchObject({
@@ -207,29 +189,15 @@ describe("T9 acks parity and draft --message CLI flow", () => {
         rawDraft,
       );
       writeFileSync(draftPath, JSON.stringify({ ...baseDraft, answer: { _tag: "Cannot" } }));
-      const badCheck = invokeTelar(bin, ["check", "--trail", trailPath, ...runArgs, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      const badCheck = telar(["check", "--trail", trailPath, draftPath]);
       expect(badCheck.exitCode).toBe(1);
       expect(badCheck.stdout).toContain("/reason");
 
       writeFileSync(draftPath, JSON.stringify({ ...baseDraft, answer: { _tag: "WillDo" } }));
-      expect(
-        invokeTelar(bin, ["check", "--trail", trailPath, ...runArgs, draftPath], {
-          cwd: REPO_ROOT,
-        }).exitCode,
-      ).toBe(0);
-      expect(
-        invokeTelar(bin, ["answer", "--trail", trailPath, ...runArgs, draftPath], {
-          cwd: REPO_ROOT,
-        }).exitCode,
-      ).toBe(0);
-      expect(invokeTelar(bin, ["scenario", "replay", trailPath], { cwd: REPO_ROOT }).exitCode).toBe(
-        0,
-      );
-      const dup = invokeTelar(bin, ["answer", "--trail", trailPath, ...runArgs, draftPath], {
-        cwd: REPO_ROOT,
-      });
+      expect(telar(["check", "--trail", trailPath, draftPath]).exitCode).toBe(0);
+      expect(telar(["answer", "--trail", trailPath, draftPath]).exitCode).toBe(0);
+      expect(telar(["scenario", "replay", trailPath]).exitCode).toBe(0);
+      const dup = telar(["answer", "--trail", trailPath, draftPath]);
       expect(dup.exitCode).toBe(1);
       expect(dup.stderr).toContain("DEBT_NOT_OPEN");
     } finally {
@@ -237,41 +205,22 @@ describe("T9 acks parity and draft --message CLI flow", () => {
     }
   });
 
-  it("excludes withheld seats and returns exact ackMeasures rows on Story 44 and withheld trails", () => {
-    const items = GENERATED_SCENARIO_PACKS.find((p) => p.name === "acks")?.build() ?? [];
-    const s44 = items.find((i) => i.scenario.id === "guild/story-44-ack-measures");
-    expect(s44?.queryProofs).toBeDefined();
-    if (s44 !== undefined) {
-      const rows = runScenarioWithTrail(
-        s44.scenario,
-        (trail) => {
-          for (const proof of s44.queryProofs ?? []) proof.assert(trail);
-          return ackMeasures.run(trail);
-        },
-        { bin },
-      );
-      expect(rows).toHaveLength(10);
-      expect(rows.filter((r) => r.project === "beta" && r.repo === "beta-svc")).toHaveLength(2);
-    }
-
-    const rewind = items.find((i) => i.scenario.id === "guild/story-44-clock-rewind-first-read");
-    expect(rewind?.queryProofs).toBeDefined();
-    if (rewind?.queryProofs !== undefined) {
-      runScenarioWithTrail(
-        rewind.scenario,
-        (trail) => {
-          for (const proof of rewind.queryProofs ?? []) proof.assert(trail);
-          return undefined;
-        },
-        { bin },
-      );
-    }
-
-    const withheld = items.find((i) => i.scenario.id === "guild/story-43-withheld-read-refused");
+  it("excludes withheld seats from ackMeasures on the Story 43 withheld trail", () => {
+    const withheld = buildAckScenarios().find(
+      (i) => i.scenario.id === "guild/story-43-withheld-read-refused",
+    );
     expect(withheld).toBeDefined();
     if (withheld === undefined) return;
-    expect(
-      runScenarioWithTrail(withheld.scenario, (trail) => ackMeasures.run(trail), { bin }),
-    ).toEqual([]);
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-t9-withheld-"));
+    try {
+      const scPath = path.join(dir, "withheld.scenario.json");
+      const trailPath = path.join(dir, "withheld.sqlite");
+      writeFileSync(scPath, JSON.stringify(withheld.scenario));
+      const run = telar(["scenario", "run", "--trail", trailPath, scPath]);
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(withTrail(trailPath, (trail) => ackMeasures.run(trail))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

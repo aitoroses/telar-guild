@@ -1,14 +1,13 @@
 import type { TelarScenarioV1 } from "telar/scenario";
-import type { JsonObject } from "telar/spec";
+import type { JsonObject, TrailProof } from "telar/spec";
 import { optionId } from "../../messages/index.ts";
 import type { Partition } from "./stories.ts";
-import type { ScenarioQueryProof } from "./trail-runner.ts";
 
 export interface NamedScenarioFile {
   readonly fileName: string;
   readonly partition?: Partition;
   readonly scenario: TelarScenarioV1;
-  readonly queryProofs?: readonly [ScenarioQueryProof, ...ScenarioQueryProof[]];
+  readonly queryProofs?: readonly [TrailProof, ...TrailProof[]];
 }
 
 export const TRACER_VALID_BRIEF: JsonObject = Object.freeze<JsonObject>({

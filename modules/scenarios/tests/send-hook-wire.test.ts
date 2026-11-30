@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
@@ -16,6 +16,7 @@ import {
   t,
 } from "telar/spec";
 import { describe, expect, it } from "vitest";
+import { call } from "../../../installation/installation.mjs";
 import {
   decodeSendHookArgsWire,
   decodeSendVerdictWire,
@@ -27,19 +28,9 @@ import {
 import { canonicalJcs, resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import * as p from "../../protocols/index.ts";
 import { defineQuery, withTrail } from "../../queries/index.ts";
-import {
-  GENERATED_SCENARIO_PACKS,
-  invokeTelar,
-  resolvePinnedTelarBin,
-  scenario,
-  scenarioId,
-} from "../index.ts";
-import {
-  handleStdioCallLineAsync,
-  type PluginRuntimeState,
-} from "../../../scripts/guild-config-plugin.ts";
+import { buildMessagesScenarios, scenario, scenarioId } from "../index.ts";
+import { REPO_ROOT, telar } from "./telar.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const NE = Schema.NonEmptyString;
 const VectorsSchema = Schema.Struct({
   vectors: Schema.NonEmptyArray(
@@ -47,54 +38,62 @@ const VectorsSchema = Schema.Struct({
   ),
   malformedVerdicts: Schema.NonEmptyArray(Schema.Unknown),
 });
-const ErrorFrame = Schema.Struct({ type: Schema.Literal("error"), id: NE, code: NE, message: NE });
 const SeatRows = defineQuery({
   name: "seats-and-cases",
   version: 1,
   sql: "SELECT kind, payload FROM facts WHERE kind IN ('case-opened', 'seat-bound') ORDER BY seq ASC",
   row: Schema.Struct({ kind: NE, payload: NE }),
 });
-const NO_HOOK = `--plugin guild --exec /bin/sh --arg -c`
-  .split(" ")
-  .concat([
-    "--arg",
-    `printf '%s\\n' '{"type":"declare","v":1,"name":"no-hook","fills":["input:guild.config-check"]}'; while IFS= read -r _; do :; done`,
-  ]);
-const pluginWith = (cfgPath: string) =>
-  `--plugin guild --exec ${process.execPath} --arg scripts/guild-config-plugin.ts --arg --config`
-    .split(" ")
-    .concat(["--arg", cfgPath]);
-const makeCall = (labels: Readonly<Record<string, string>>) =>
-  JSON.stringify({
+const sendCall = (seatRole: string) => ({
+  type: "call",
+  id: "h-1",
+  point: "hook:guild.send",
+  args: {
+    subject: { _tag: "Draft", shape: "outcome-answer" },
+    case: { id: "c-000001", protocol: "outcome", project: "beta", scope: "beta" },
+    toRole: seatRole,
+    seat: { id: "s-000001", role: seatRole, labels: {} },
+    rendered: '{"format":"telar.draft/1"}',
+  },
+});
+const directBriefCall = (protocol: string, origin?: unknown) => ({
+  type: "call",
+  id: "h-origin",
+  point: "hook:guild.send",
+  args: {
+    subject: {
+      _tag: "Message",
+      message: "f-000010",
+      messageKind: "ask-brief",
+      ...(origin !== undefined ? { origin } : {}),
+    },
+    case: { id: "c-000001", protocol },
+    toRole: "user",
+    seat: { id: "s-000001", role: "user", labels: {} },
+    rendered: "# Brief\n\nUrgency: normal",
+  },
+});
+const configCheck = (hookExport: string) =>
+  call({
     type: "call",
-    id: "h-1",
-    point: "hook:guild.send",
+    id: "cfg-1",
+    point: "input:guild.config-check",
     args: {
-      subject: { _tag: "Draft", shape: "outcome-answer" },
-      case: { id: "c-000001", protocol: "outcome", project: "beta", scope: "beta" },
-      toRole: "reviewer",
-      seat: { id: "s-000001", role: "reviewer", labels },
-      rendered: '{"format":"telar.draft/1"}',
+      stepIndex: 0,
+      input: { kind: "guild.config-check" },
+      scenarioConfig: testConfig({
+        sendHook: {
+          module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
+          export: hookExport,
+        },
+      }).raw,
     },
   });
-const directBriefCall = (protocol: string, origin?: unknown) =>
-  JSON.stringify({
-    type: "call",
-    id: "h-origin",
-    point: "hook:guild.send",
-    args: {
-      subject: {
-        _tag: "Message",
-        message: "f-000010",
-        messageKind: "ask-brief",
-        ...(origin !== undefined ? { origin } : {}),
-      },
-      case: { id: "c-000001", protocol },
-      toRole: "user",
-      seat: { id: "s-000001", role: "user", labels: {} },
-      rendered: "# Brief\n\nUrgency: normal",
-    },
-  });
+const BRIEF_DENIED = {
+  type: "answer",
+  id: "h-origin",
+  value: { allow: false, reason: p.BRIEF_ORIGIN_DENY_REASON },
+};
 const readTrailEntities = (trailPath: string) =>
   withTrail(trailPath, (trail) => {
     let caseId = "";
@@ -109,9 +108,8 @@ const readTrailEntities = (trailPath: string) =>
     return { caseId, seats };
   });
 
-describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process draft gate (Story 39)", () => {
-  const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
-  const story39 = GENERATED_SCENARIO_PACKS.flatMap((pack) => pack.build()).find(
+describe("send hook wire codecs, installation hook:guild.send, and PLUGIN_REQUIRED draft gate (Story 39)", () => {
+  const story39 = buildMessagesScenarios().find(
     (item) => item.scenario.id === "guild/story-39-send-hook-withholds",
   )?.scenario;
 
@@ -227,157 +225,57 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
     expect(Result.isFailure(toWire({ _tag: "Deny", reason: "" }))).toBe(true);
   });
 
-  it("enforces strict verdicts, non-empty error frames, seat-label routing, and stderr logging", async () => {
-    const runCall = async (
-      module: string,
-      exp: string,
-      labels: Readonly<Record<string, string>> = {},
-    ): Promise<unknown> => {
-      const state: PluginRuntimeState = {
-        admittedConfig: testConfig({ sendHook: { module: repoRelativePath(module), export: exp } }),
-      };
-      return JSON.parse(
-        await handleStdioCallLineAsync(makeCall(labels), state, { repoRoot: REPO_ROOT }),
-      );
-    };
-    const decodeErr = Schema.decodeUnknownSync(ErrorFrame);
+  it("answers hook:guild.send with the built-in brief-origin policy composed with the team hook", () => {
+    expect(call(sendCall("reviewer"))).toEqual({
+      type: "answer",
+      id: "h-1",
+      value: { allow: true },
+    });
+    expect(call(directBriefCall("conversation", { _tag: "Step", step: "brief-clear" }))).toEqual({
+      type: "answer",
+      id: "h-origin",
+      value: { allow: true },
+    });
+    for (const denied of [
+      directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" }),
+      directBriefCall("outcome", { _tag: "Step", step: "brief-clear" }),
+      directBriefCall("conversation"),
+    ])
+      expect(call(denied)).toEqual(BRIEF_DENIED);
+
+    expect(configCheck("missingHookExport")).toMatchObject({ type: "answer" });
+    expect(call(sendCall("reviewer"))).toMatchObject({
+      type: "error",
+      id: "h-1",
+      code: "MISSING_HOOK_EXPORT",
+    });
+
+    expect(configCheck("restrictBetaToLead")).toMatchObject({ type: "answer" });
+    expect(call(sendCall("reviewer"))).toEqual({
+      type: "answer",
+      id: "h-1",
+      value: { allow: false, reason: "beta project text may only reach lead seats" },
+    });
+    expect(call(sendCall("lead"))).toEqual({ type: "answer", id: "h-1", value: { allow: true } });
     expect(
-      decodeErr(await runCall("scenarios/config/lead-only-send-hook.ts", "missingHookExport")).code,
-    ).toBe("MISSING_HOOK_EXPORT");
-
-    const telarDir = path.join(REPO_ROOT, ".telar");
-    mkdirSync(telarDir, { recursive: true });
-    const hookDir = mkdtempSync(path.join(telarDir, "hook-n4-"));
-    try {
-      const modPath = path.join(hookDir, "hooks.mjs");
-      const relMod = path.relative(REPO_ROOT, modPath).split(path.sep).join("/");
-      writeFileSync(
-        modPath,
-        [
-          `import * as Effect from "effect/Effect";`,
-          `export const extraKeyAllow = () => Effect.succeed({ _tag: "Allow", extra: 1 });`,
-          `export const emptyThrow = () => Effect.sync(() => { throw new Error(); });`,
-          `export const byChannel = (i) => i.seat.labels.channel === "direct"`,
-          `  ? Effect.succeed({ _tag: "Allow" }) : Effect.succeed({ _tag: "Deny", reason: "needs direct label" });`,
-          `export const allowAll = () => Effect.succeed({ _tag: "Allow" });`,
-          `export const logAllowLead = (i) => {`,
-          `  const isBeta = i.case.project === "beta" || i.case.scope === "beta";`,
-          `  return isBeta && i.seat.role !== "lead"`,
-          `    ? Effect.succeed({ _tag: "Deny", reason: "beta project text may only reach lead seats" })`,
-          `    : Effect.log("allowing delivery").pipe(Effect.as({ _tag: "Allow" }));`,
-          `};`,
-        ].join("\n"),
-      );
-      expect(decodeErr(await runCall(relMod, "extraKeyAllow")).code).toBe("HOOK_ERROR");
-      const emptyErr = decodeErr(await runCall(relMod, "emptyThrow"));
-      expect(emptyErr.code).toBe("HOOK_ERROR");
-      expect(emptyErr.message.trim().length).toBeGreaterThan(0);
-
-      expect(await runCall(relMod, "byChannel", { channel: "direct" })).toEqual({
-        type: "answer",
-        id: "h-1",
-        value: { allow: true },
-      });
-      expect(await runCall(relMod, "byChannel", {})).toEqual({
-        type: "answer",
-        id: "h-1",
-        value: { allow: false, reason: "needs direct label" },
-      });
-
-      const defaultState: PluginRuntimeState = {};
-      expect(
-        JSON.parse(
-          await handleStdioCallLineAsync(makeCall({}), defaultState, { repoRoot: REPO_ROOT }),
-        ),
-      ).toEqual({ type: "answer", id: "h-1", value: { allow: true } });
-      expect(
-        JSON.parse(
-          await handleStdioCallLineAsync(
-            directBriefCall("conversation", { _tag: "Step", step: "brief-clear" }),
-            defaultState,
-            { repoRoot: REPO_ROOT },
-          ),
-        ),
-      ).toEqual({ type: "answer", id: "h-origin", value: { allow: true } });
-      for (const deniedCall of [
-        directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" }),
-        directBriefCall("outcome", { _tag: "Step", step: "brief-clear" }),
-        directBriefCall("conversation"),
-      ]) {
-        expect(
-          JSON.parse(
-            await handleStdioCallLineAsync(deniedCall, defaultState, { repoRoot: REPO_ROOT }),
-          ),
-        ).toEqual({
-          type: "answer",
-          id: "h-origin",
-          value: { allow: false, reason: p.BRIEF_ORIGIN_DENY_REASON },
-        });
-      }
-      const permissiveTeamState: PluginRuntimeState = {
-        admittedConfig: testConfig({
-          sendHook: { module: repoRelativePath(relMod), export: "allowAll" },
-        }),
-      };
-      expect(
-        JSON.parse(
-          await handleStdioCallLineAsync(
-            directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "lead" }),
-            permissiveTeamState,
-            { repoRoot: REPO_ROOT },
-          ),
-        ),
-      ).toEqual({
-        type: "answer",
-        id: "h-origin",
-        value: { allow: false, reason: p.BRIEF_ORIGIN_DENY_REASON },
-      });
-
-      expect(story39).toBeDefined();
-      if (story39 === undefined) return;
-      const logCfg = testConfig({
-        sendHook: { module: repoRelativePath(relMod), export: "logAllowLead" },
-      });
-      const logCfgPath = path.join(hookDir, "log-cfg.json");
-      const s39Path = path.join(hookDir, "story-39.json");
-      writeFileSync(logCfgPath, JSON.stringify(logCfg.raw));
-      writeFileSync(s39Path, JSON.stringify(story39));
-      const logRun = invokeTelar(
-        bin,
-        ["scenario", "run", ...pluginWith(logCfgPath), "--", s39Path],
-        {
-          cwd: REPO_ROOT,
-        },
-      );
-      expect(logRun.exitCode, logRun.stderr).toBe(0);
-    } finally {
-      rmSync(hookDir, { recursive: true, force: true });
-    }
+      call(directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "lead" })),
+    ).toEqual(BRIEF_DENIED);
   });
 
-  it("fails Story 39 without --plugin or hook:guild.send and gates fresh-process drafts", () => {
+  it("fails Story 39 without the guild installation and gates fresh-process drafts on it", () => {
     expect(story39).toBeDefined();
     if (story39 === undefined) return;
 
     const dir = mkdtempSync(path.join(tmpdir(), "telar-t6-send-hook-"));
     try {
       const s39Path = path.join(dir, "story-39.scenario.json");
-      const cfgPath = path.join(dir, "config.json");
       writeFileSync(s39Path, JSON.stringify(story39));
-      writeFileSync(cfgPath, JSON.stringify(story39.config));
 
-      const noPlugin = invokeTelar(bin, ["scenario", "run", s39Path], { cwd: REPO_ROOT });
+      const noPlugin = telar(["scenario", "run", s39Path], REPO_ROOT);
       expect(noPlugin.exitCode).toBe(2);
       expect(noPlugin.stderr).toContain("UNSUPPORTED");
       expect(noPlugin.stderr).toContain("spec.hooks.send [hook:guild.send]");
 
-      const omittingHook = invokeTelar(bin, ["scenario", "run", ...NO_HOOK, "--", s39Path], {
-        cwd: REPO_ROOT,
-      });
-      expect(omittingHook.exitCode).not.toBe(0);
-      expect(omittingHook.stderr).toContain("the plugin does not fill hook:guild.send");
-
-      const pluginCfg = pluginWith(cfgPath);
       const leadRole = role("lead", { view: "all" });
       const reviewerRole = role("reviewer", { view: "all" });
       const opsClass = defineClass("ops", { authorized: [leadRole] });
@@ -427,39 +325,20 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
             .build(),
         ),
       );
-      const runRes = invokeTelar(
-        bin,
-        ["scenario", "run", "--trail", trailPath, ...pluginCfg, "--", draftScPath],
-        { cwd: REPO_ROOT },
-      );
+      const runRes = telar(["scenario", "run", "--trail", trailPath, draftScPath]);
       expect(runRes.exitCode, runRes.stderr).toBe(0);
 
       const { caseId, seats } = readTrailEntities(trailPath);
-      const [deniedOut, allowedOut] = [
-        path.join(dir, "rev.draft.json"),
-        path.join(dir, "lead.draft.json"),
-      ];
-      const draft = (seat: string, out: string, extra: readonly string[] = []) =>
-        invokeTelar(
-          bin,
-          ["draft", "--trail", trailPath, "--case", caseId, "--seat", seat, "--out", out, ...extra],
-          {
-            cwd: REPO_ROOT,
-          },
-        );
+      const allowedOut = path.join(dir, "lead.draft.json");
+      const draft = (seat: string, out: string, cwd?: string) =>
+        telar(["draft", "--trail", trailPath, "--case", caseId, "--seat", seat, "--out", out], cwd);
 
-      for (const extra of [[], NO_HOOK] as const) {
-        const res = draft(seats.get("lead") ?? "", allowedOut, extra);
-        expect(res.exitCode).not.toBe(0);
-        expect(res.stderr).toContain("PLUGIN_REQUIRED");
-        expect(existsSync(allowedOut)).toBe(false);
-      }
-      const denied = draft(seats.get("reviewer") ?? "", deniedOut, pluginCfg);
-      expect(denied.exitCode).not.toBe(0);
-      expect(denied.stderr).toContain("SEND_DENIED");
-      expect(existsSync(deniedOut)).toBe(false);
+      const refused = draft(seats.get("lead") ?? "", allowedOut, REPO_ROOT);
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stderr).toContain("PLUGIN_REQUIRED");
+      expect(existsSync(allowedOut)).toBe(false);
 
-      const allowed = draft(seats.get("lead") ?? "", allowedOut, pluginCfg);
+      const allowed = draft(seats.get("lead") ?? "", allowedOut);
       expect(allowed.exitCode, allowed.stderr).toBe(0);
       expect(existsSync(allowedOut)).toBe(true);
     } finally {

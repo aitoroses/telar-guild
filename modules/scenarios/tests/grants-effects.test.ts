@@ -19,7 +19,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
-import { resolvePinnedTelarBin } from "../index.ts";
+import { resolvePinnedTelarBin } from "../../primitives/index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const EXPECTED_TOKEN = "guild-secret-token";

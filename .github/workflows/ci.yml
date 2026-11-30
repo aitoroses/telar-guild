@@ -148,6 +148,6 @@ jobs:
         name: Build pinned telar binary
         run: |
           bash scripts/sync-telar-sdk.sh
-          node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; resolvePinnedTelarBin();'
+          node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; resolvePinnedTelarBin();'
       - if: steps.affected.outputs.code == 'true'
         run: ${{ matrix.run }}

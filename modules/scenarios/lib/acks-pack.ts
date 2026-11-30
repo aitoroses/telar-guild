@@ -1,5 +1,3 @@
-import assert from "node:assert/strict";
-import * as Schema from "effect/Schema";
 import {
   areaId,
   projectId,
@@ -10,7 +8,7 @@ import {
 } from "../../config/index.ts";
 import { HOUR_MS } from "telar/std";
 import { SEAT_LABEL_KEYS, guildInstallation } from "../../protocols/index.ts";
-import { ackMeasures, defineQuery, type AckMeasureRow, type TrailDb } from "../../queries/index.ts";
+import { ackMeasures } from "../../queries/index.ts";
 import {
   PROOF_REF,
   SMALL_DESIGN,
@@ -101,245 +99,234 @@ function clearAskBrief(
     );
 }
 
-const Story44FactsQuery = defineQuery({
-  name: "story-44-trail-facts",
-  version: 1,
-  sql: `SELECT seq, id, kind, case_id, spec_version, at_ms, payload
-        FROM facts
-        WHERE kind IN ('case-opened', 'seat-bound', 'message-recorded', 'message-delivered')
-        ORDER BY seq ASC`,
-  row: Schema.Struct({
-    seq: Schema.Int,
-    id: Schema.NonEmptyString,
-    kind: Schema.NonEmptyString,
-    case_id: Schema.NullOr(Schema.NonEmptyString),
-    spec_version: Schema.NonEmptyString,
-    at_ms: Schema.Int,
-    payload: Schema.NonEmptyString,
-  }),
-});
-
-const EXPECTED_ROW_KEYS = [
-  "account",
-  "atMs",
-  "attempts",
-  "case",
+const ACK_MEASURE_COLUMNS = [
   "measure",
   "message",
-  "messageKind",
-  "model",
+  "case",
   "project",
   "repo",
   "role",
-  "runtime",
   "seat",
-  "specVersion",
+  "model",
+  "account",
+  "runtime",
+  "messageKind",
+  "atMs",
+  "attempts",
   "valueMs",
 ] as const;
 
-const parseJsonObj = (raw: string): Readonly<Record<string, unknown>> =>
-  Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown))(JSON.parse(raw));
-const strField = (obj: Readonly<Record<string, unknown>>, key: string): string => {
-  const val = obj[key];
-  return typeof val === "string" ? val : "";
-};
+const ACK_MEASURES_SQL = `SELECT measure, message, "case", project, repo, role, seat, model, account, runtime, messageKind, atMs, attempts, valueMs FROM (${ackMeasures.sql})`;
 
-const isAllBinding = Schema.is(Schema.Struct({ kind: Schema.Literal("all") }));
+type AckMeasureCells = readonly (string | number | null)[];
 
-function assertStory44AckMeasures(trail: TrailDb): undefined {
-  const facts = Story44FactsQuery.run(trail);
-  const casesByProtocol = new Map<string, string[]>();
-  const seatIdByKey = new Map<string, string>();
-  const recorded: {
-    readonly id: string;
-    readonly caseId: string;
-    readonly specVersion: string;
-    readonly messageKind: string;
-  }[] = [];
-  const firstDeliveryAt = new Map<string, number>();
-
-  for (const fact of facts) {
-    const payload = parseJsonObj(fact.payload);
-    if (fact.kind === "case-opened" && fact.case_id !== null) {
-      const protocol = strField(payload, "protocol");
-      const list = casesByProtocol.get(protocol) ?? [];
-      list.push(fact.case_id);
-      casesByProtocol.set(protocol, list);
-    } else if (fact.kind === "seat-bound") {
-      const seatId = strField(payload, "seat_id");
-      const role = strField(payload, "role");
-      const labels = payload["labels"];
-      const model =
-        typeof labels === "object" &&
-        labels !== null &&
-        typeof Reflect.get(labels, "model") === "string"
-          ? String(Reflect.get(labels, "model"))
-          : "";
-      if (role !== "architect" || isAllBinding(payload["binding"])) {
-        seatIdByKey.set(`${role}:${model}`, seatId);
-      }
-    } else if (fact.kind === "message-recorded" && fact.case_id !== null) {
-      recorded.push({
-        id: fact.id,
-        caseId: fact.case_id,
-        specVersion: fact.spec_version,
-        messageKind: strField(payload, "message_kind"),
-      });
-    } else if (fact.kind === "message-delivered") {
-      const key = `${strField(payload, "message")}:${strField(payload, "seat_id")}`;
-      if (!firstDeliveryAt.has(key)) firstDeliveryAt.set(key, fact.at_ms);
-    }
-  }
-
-  const clarityCases = casesByProtocol.get("clarity") ?? [];
-  const outcomeCases = casesByProtocol.get("outcome") ?? [];
-  assert.equal(clarityCases.length, 2, "expected 2 clarity cases");
-  assert.equal(outcomeCases.length, 1, "expected 1 outcome case");
-  assert.equal(recorded.length, 3, "expected 3 message-recorded facts");
-  const [cl1, cl2] = clarityCases;
-  const [o1] = outcomeCases;
-  const [m1, m2, m3] = recorded;
-  const cosA = seatIdByKey.get("chief-of-staff:model-a");
-  const cosB = seatIdByKey.get("chief-of-staff:model-b");
-  const arch = seatIdByKey.get("architect:");
-  assert.ok(
-    cl1 !== undefined &&
-      cl2 !== undefined &&
-      o1 !== undefined &&
-      m1 !== undefined &&
-      m2 !== undefined &&
-      m3 !== undefined &&
-      cosA !== undefined &&
-      cosB !== undefined &&
-      arch !== undefined,
-  );
-  assert.equal(m1.caseId, cl1);
-  assert.equal(m2.caseId, cl2);
-  assert.equal(m3.caseId, o1);
-
-  const deliveryAt = (message: string, seat: string): number => {
-    const at = firstDeliveryAt.get(`${message}:${seat}`);
-    assert.ok(at !== undefined, `missing message-delivered for (${message}, ${seat})`);
-    return at;
-  };
-
-  const makePair = (
-    msg: (typeof recorded)[number],
-    dims: {
-      readonly project: string | null;
-      readonly repo: string | null;
-      readonly role: AckMeasureRow["role"];
-      readonly seat: string;
-      readonly model: string | null;
-      readonly account: string | null;
-      readonly runtime: string | null;
-      readonly attempts: number;
-      readonly readMs: number | null;
-      readonly ackMs: number | null;
-    },
-  ): readonly AckMeasureRow[] => {
-    const base = {
-      message: msg.id,
-      case: msg.caseId,
-      project: dims.project,
-      repo: dims.repo,
-      role: dims.role,
-      seat: dims.seat,
-      model: dims.model,
-      account: dims.account,
-      runtime: dims.runtime,
-      specVersion: msg.specVersion,
-      messageKind: msg.messageKind,
-      atMs: deliveryAt(msg.id, dims.seat),
-      attempts: dims.attempts,
-    };
-    return [
-      { ...base, measure: "time-to-ack", valueMs: dims.ackMs },
-      { ...base, measure: "time-to-read", valueMs: dims.readMs },
-    ];
-  };
-
-  const expected: readonly AckMeasureRow[] = [
-    ...makePair(m1, {
-      project: null,
-      repo: null,
-      role: "chief-of-staff",
-      seat: cosA,
-      model: "model-a",
-      account: "acct-a",
-      runtime: "rt-a",
-      attempts: 1,
-      readMs: 90_000,
-      ackMs: 150_000,
-    }),
-    ...makePair(m1, {
-      project: null,
-      repo: null,
-      role: "chief-of-staff",
-      seat: cosB,
-      model: "model-b",
-      account: "acct-b",
-      runtime: "rt-b",
-      attempts: 1,
-      readMs: null,
-      ackMs: null,
-    }),
-    ...makePair(m2, {
-      project: null,
-      repo: null,
-      role: "chief-of-staff",
-      seat: cosA,
-      model: "model-a",
-      account: "acct-a",
-      runtime: "rt-a",
-      attempts: 2,
-      readMs: null,
-      ackMs: null,
-    }),
-    ...makePair(m2, {
-      project: null,
-      repo: null,
-      role: "chief-of-staff",
-      seat: cosB,
-      model: "model-b",
-      account: "acct-b",
-      runtime: "rt-b",
-      attempts: 2,
-      readMs: null,
-      ackMs: null,
-    }),
-    ...makePair(m3, {
-      project: "beta",
-      repo: "beta-svc",
-      role: "architect",
-      seat: arch,
-      model: null,
-      account: null,
-      runtime: null,
-      attempts: 1,
-      readMs: 2_345,
-      ackMs: null,
-    }),
-  ].toSorted(
-    (a, b) =>
-      a.atMs - b.atMs ||
-      a.message.localeCompare(b.message) ||
-      a.seat.localeCompare(b.seat) ||
-      a.measure.localeCompare(b.measure),
+const ackRows = (cells: readonly AckMeasureCells[]) =>
+  cells.map((row) =>
+    Object.fromEntries(ACK_MEASURE_COLUMNS.map((key, i) => [key, row[i] ?? null])),
   );
 
-  const rows = ackMeasures.run(trail);
-  assert.equal(
-    rows.length,
-    expected.length,
-    `expected ${expected.length} rows, got ${rows.length}`,
-  );
-  for (const row of rows) {
-    assert.deepEqual(Object.keys(row).toSorted(), [...EXPECTED_ROW_KEYS]);
-  }
-  assert.deepEqual(rows, expected);
-  return undefined;
-}
+const STORY_44_ACK_MEASURES = ackRows([
+  [
+    "time-to-ack",
+    "f-000021",
+    "c-000002",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000001",
+    "model-a",
+    "acct-a",
+    "rt-a",
+    "brief-returned",
+    1767225600000,
+    1,
+    150000,
+  ],
+  [
+    "time-to-read",
+    "f-000021",
+    "c-000002",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000001",
+    "model-a",
+    "acct-a",
+    "rt-a",
+    "brief-returned",
+    1767225600000,
+    1,
+    90000,
+  ],
+  [
+    "time-to-ack",
+    "f-000021",
+    "c-000002",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000002",
+    "model-b",
+    "acct-b",
+    "rt-b",
+    "brief-returned",
+    1767225600000,
+    1,
+    null,
+  ],
+  [
+    "time-to-read",
+    "f-000021",
+    "c-000002",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000002",
+    "model-b",
+    "acct-b",
+    "rt-b",
+    "brief-returned",
+    1767225600000,
+    1,
+    null,
+  ],
+  [
+    "time-to-ack",
+    "f-000050",
+    "c-000003",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000001",
+    "model-a",
+    "acct-a",
+    "rt-a",
+    "brief-returned",
+    1767229350000,
+    2,
+    null,
+  ],
+  [
+    "time-to-read",
+    "f-000050",
+    "c-000003",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000001",
+    "model-a",
+    "acct-a",
+    "rt-a",
+    "brief-returned",
+    1767229350000,
+    2,
+    null,
+  ],
+  [
+    "time-to-ack",
+    "f-000050",
+    "c-000003",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000002",
+    "model-b",
+    "acct-b",
+    "rt-b",
+    "brief-returned",
+    1767229350000,
+    2,
+    null,
+  ],
+  [
+    "time-to-read",
+    "f-000050",
+    "c-000003",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000002",
+    "model-b",
+    "acct-b",
+    "rt-b",
+    "brief-returned",
+    1767229350000,
+    2,
+    null,
+  ],
+  [
+    "time-to-ack",
+    "f-000118",
+    "c-000004",
+    "beta",
+    "beta-svc",
+    "architect",
+    "s-000007",
+    null,
+    null,
+    null,
+    "ask-brief",
+    1767232950001,
+    1,
+    null,
+  ],
+  [
+    "time-to-read",
+    "f-000118",
+    "c-000004",
+    "beta",
+    "beta-svc",
+    "architect",
+    "s-000007",
+    null,
+    null,
+    null,
+    "ask-brief",
+    1767232950001,
+    1,
+    2345,
+  ],
+]);
+
+const CLOCK_REWIND_ACK_MEASURES = ackRows([
+  [
+    "time-to-ack",
+    "f-000020",
+    "c-000002",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000001",
+    "model-a",
+    "acct-a",
+    "rt-a",
+    "brief-returned",
+    1767225600000,
+    1,
+    150000,
+  ],
+  [
+    "time-to-read",
+    "f-000020",
+    "c-000002",
+    null,
+    null,
+    "chief-of-staff",
+    "s-000001",
+    "model-a",
+    "acct-a",
+    "rt-a",
+    "brief-returned",
+    1767225600000,
+    1,
+    90000,
+  ],
+]);
+
+const CLOCK_REWIND_READS = [
+  { seq: 27, at_ms: 1767225690000 },
+  { seq: 29, at_ms: 1767225630000 },
+];
 
 function buildStory44AckMeasures(config: AdmittedGuildConfig) {
   const labelsA = {
@@ -539,34 +526,6 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
     .clock({ advanceMs: 2_345 }, { id: "clock-outcome-read" })
     .read({ seat: "$arch", message: "$m3" }, { id: "arch-reads-m3" })
     .build();
-}
-
-const ReadFactsQuery = defineQuery({
-  name: "ack-rewind-read-facts",
-  version: 1,
-  sql: "SELECT seq, at_ms FROM facts WHERE kind = 'message-read' ORDER BY seq ASC",
-  row: Schema.Struct({ seq: Schema.Int, at_ms: Schema.Int }),
-});
-
-function assertClockRewindAckMeasures(trail: TrailDb): undefined {
-  const reads = ReadFactsQuery.run(trail);
-  assert.equal(reads.length, 2, `expected 2 message-read facts, got ${reads.length}`);
-  const [firstRead, secondRead] = reads;
-  assert.ok(firstRead !== undefined && secondRead !== undefined);
-  assert.ok(
-    firstRead.seq < secondRead.seq && secondRead.at_ms < firstRead.at_ms,
-    "expected second read to have higher seq and earlier timestamp after clock rewind",
-  );
-
-  const rows = ackMeasures.run(trail);
-  const readRow = rows.find((r) => r.measure === "time-to-read");
-  const ackRow = rows.find((r) => r.measure === "time-to-ack");
-  assert.ok(readRow !== undefined && ackRow !== undefined);
-  assert.equal(readRow.valueMs, 90_000);
-  assert.equal(readRow.attempts, 1);
-  assert.equal(ackRow.valueMs, 150_000);
-  assert.equal(ackRow.attempts, 1);
-  return undefined;
 }
 
 function buildStory44ClockRewind(config: AdmittedGuildConfig) {
@@ -930,6 +889,10 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig) },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .extension(
+      { kind: "guild.config-check" },
+      { id: "load-team-config", expect: { extensions: { "guild.config-errors": [] } } },
+    )
     .open("$o1", {
       protocol: "outcome",
       scope: "beta",
@@ -1004,12 +967,23 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "55-story-44-ack-measures.scenario.json",
       scenario: buildStory44AckMeasures(story44Config),
-      queryProofs: [{ name: "ack-measures", assert: assertStory44AckMeasures }],
+      queryProofs: [{ name: "ack-measures", sql: ACK_MEASURES_SQL, rows: STORY_44_ACK_MEASURES }],
     },
     {
       fileName: "56-story-44-clock-rewind-first-read.scenario.json",
       scenario: buildStory44ClockRewind(cfg),
-      queryProofs: [{ name: "ack-measures-clock-rewind", assert: assertClockRewindAckMeasures }],
+      queryProofs: [
+        {
+          name: "ack-measures-clock-rewind",
+          sql: ACK_MEASURES_SQL,
+          rows: CLOCK_REWIND_ACK_MEASURES,
+        },
+        {
+          name: "message-reads-clock-rewind",
+          sql: "SELECT seq, at_ms FROM facts WHERE kind = 'message-read' ORDER BY seq ASC",
+          rows: CLOCK_REWIND_READS,
+        },
+      ],
     },
   ];
 }

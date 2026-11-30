@@ -23,7 +23,7 @@ fi
 
 node scripts/build-installation.ts > installation/installation.mjs
 
-telar_bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/scenarios/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
+telar_bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
 mkdir -p "$tmp_dir/home" "$tmp_dir/install"
 cp installation/installation.mjs "$tmp_dir/install/installation.mjs"
 cp installation/installation.d.mts "$tmp_dir/install/installation.d.mts"

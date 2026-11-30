@@ -1,30 +1,39 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import * as Schema from "effect/Schema";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
+import { call } from "../../../installation/installation.mjs";
 import * as scenarios from "../index.ts";
+import { telar } from "./telar.ts";
 import {
   STORY_INVENTORY,
   buildGeneratedReleaseScenario,
+  checkGatedReleaseScenarioArb,
   checkGateHappyPath,
   checkGateReleaseSpec,
-  checkGatedReleaseScenarioArb,
   checkStoryCoverage,
   configScenarioPack,
-  invokeTelar,
-  parseRunReport,
   parseScenarioStoryHeader,
   refusalPreservesState,
-  resolvePinnedTelarBin,
   scenario,
   scenarioId,
   stepById,
   storyId,
   storyScenario,
-  type ScenarioRunRecord,
+  type CoveredScenario,
 } from "../index.ts";
+
+const decodeTests = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      scenario: Schema.Unknown,
+      proofs: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
+    }),
+  ),
+);
 
 const MILESTONE_A_IDS = [
   "story-1",
@@ -41,6 +50,28 @@ const MILESTONE_A_IDS = [
 ].map(storyId);
 
 describe("STORY_INVENTORY and story coverage gating", () => {
+  it("covers every story up to Milestone B with the installation's tests, the scenarios telar test runs", () => {
+    const reply = call({
+      type: "call",
+      id: "t",
+      point: "install:test",
+      args: { config: { name: "guild" } },
+    });
+    expect(reply["type"]).toBe("answer");
+    const tests = decodeTests(reply["value"]);
+    const covered: readonly CoveredScenario[] = tests.map(({ scenario: doc, proofs }) => {
+      const header = parseScenarioStoryHeader(doc);
+      return {
+        id: header.id,
+        stories: header.stories ?? [],
+        queryProofs: (proofs ?? []).map((proof) => proof.name),
+      };
+    });
+    const coverage = checkStoryCoverage(covered, { upToMilestone: "B" });
+    expect(coverage.missingForMilestone).toEqual([]);
+    expect(coverage.ok).toBe(true);
+  });
+
   it("lists all 64 unique stories and pins Milestone A to Stories 1-7 and 48-51", () => {
     expect(STORY_INVENTORY).toHaveLength(64);
     expect(new Set(STORY_INVENTORY.map((s) => s.id)).size).toBe(64);
@@ -82,18 +113,14 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     }
   });
 
-  it("passes Milestone A when all 11 Milestone A stories have passed runs and fails on missing or non-passing runs", () => {
-    const passing: readonly ScenarioRunRecord[] = [
+  it("passes Milestone A when all 11 Milestone A stories are covered and fails on a missing one", () => {
+    const passing: readonly CoveredScenario[] = [
       {
-        status: "passed",
         id: scenarioId("core/a"),
-        partition: "core",
         stories: MILESTONE_A_IDS.slice(0, 7),
       },
       {
-        status: "passed",
         id: scenarioId("config/a"),
-        partition: "config",
         stories: MILESTONE_A_IDS.slice(7),
       },
     ];
@@ -105,9 +132,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     const missingOne = checkStoryCoverage(
       [
         {
-          status: "passed",
           id: scenarioId("core/partial"),
-          partition: "core",
           stories: MILESTONE_A_IDS.slice(0, 10),
         },
       ],
@@ -115,66 +140,6 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     );
     expect(missingOne.ok).toBe(false);
     expect(missingOne.missingForMilestone).toEqual([storyId("story-51")]);
-
-    const withFailure = checkStoryCoverage(
-      [
-        ...passing,
-        { status: "failed", id: scenarioId("core/broken"), partition: "core", exitCode: 1 },
-      ],
-      { upToMilestone: "A" },
-    );
-    expect(withFailure.ok).toBe(false);
-    expect(withFailure.nonPassingRuns).toEqual([scenarioId("core/broken")]);
-
-    const withUnsupported = checkStoryCoverage([
-      ...passing,
-      { status: "unsupported", id: scenarioId("core/unsup"), partition: "core", exitCode: 2 },
-    ]);
-    expect(withUnsupported.ok).toBe(false);
-    expect(withUnsupported.nonPassingRuns).toEqual([scenarioId("core/unsup")]);
-  });
-
-  it("forbids non-passing ScenarioRunRecord variants from carrying credited stories", () => {
-    const failed: ScenarioRunRecord = {
-      status: "failed",
-      id: scenarioId("core/f"),
-      partition: "core",
-      exitCode: 1,
-      // @ts-expect-error failed runs cannot carry credited stories
-      stories: [storyId("story-1")],
-    };
-    const unsupported: ScenarioRunRecord = {
-      status: "unsupported",
-      id: scenarioId("core/u"),
-      partition: "core",
-      exitCode: 2,
-      // @ts-expect-error unsupported runs cannot carry credited stories
-      stories: [storyId("story-1")],
-    };
-    expect(failed.status).toBe("failed");
-    expect(unsupported.status).toBe("unsupported");
-    expect(() =>
-      parseRunReport({
-        format: "telar-guild.run-report/1",
-        runs: [
-          { status: "failed", id: "core/f", partition: "core", exitCode: 1, stories: ["story-1"] },
-        ],
-      }),
-    ).toThrow();
-    expect(() =>
-      parseRunReport({
-        format: "telar-guild.run-report/1",
-        runs: [
-          {
-            status: "failed",
-            id: "core/f",
-            partition: "core",
-            exitCode: 1,
-            queryProofs: ["ack-measures"],
-          },
-        ],
-      }),
-    ).toThrow();
   });
 
   it("marks Story 10 as Milestone C, Story 39 as Milestone B (Q2), and gates Stories 35 and 44 on their own named queryProofs", () => {
@@ -189,15 +154,11 @@ describe("STORY_INVENTORY and story coverage gating", () => {
 
     const withoutProof = checkStoryCoverage([
       {
-        status: "passed",
         id: scenarioId("guild/story-35"),
-        partition: "core",
         stories: [storyId("story-35")],
       },
       {
-        status: "passed",
         id: scenarioId("guild/story-44"),
-        partition: "core",
         stories: [storyId("story-44")],
       },
     ]);
@@ -207,16 +168,12 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     const substitutedProof = checkStoryCoverage(
       [
         {
-          status: "passed",
           id: scenarioId("guild/story-35"),
-          partition: "core",
           stories: [storyId("story-35")],
           queryProofs: ["ack-measures"],
         },
         {
-          status: "passed",
           id: scenarioId("guild/story-44"),
-          partition: "core",
           stories: [storyId("story-44")],
           queryProofs: ["unrelated-proof"],
         },
@@ -231,16 +188,12 @@ describe("STORY_INVENTORY and story coverage gating", () => {
 
     const withProof = checkStoryCoverage([
       {
-        status: "passed",
         id: scenarioId("guild/story-35"),
-        partition: "core",
         stories: [storyId("story-35")],
         queryProofs: ["judgment-accuracy"],
       },
       {
-        status: "passed",
         id: scenarioId("guild/story-44"),
-        partition: "core",
         stories: [storyId("story-44")],
         queryProofs: ["ack-measures"],
       },
@@ -354,7 +307,6 @@ describe("template, generator, and configScenarioPack invariants", () => {
       }),
       ...fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 10 }),
     ];
-    const bin = resolvePinnedTelarBin();
     const dir = mkdtempSync(path.join(tmpdir(), "telar-stories-check-"));
     try {
       const files = emitted.map((sc, i) => {
@@ -362,7 +314,7 @@ describe("template, generator, and configScenarioPack invariants", () => {
         writeFileSync(file, JSON.stringify(sc));
         return file;
       });
-      const checked = invokeTelar(bin, ["check", "scenario", ...files]);
+      const checked = telar(["check", "scenario", ...files]);
       expect(checked.exitCode, checked.stderr).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

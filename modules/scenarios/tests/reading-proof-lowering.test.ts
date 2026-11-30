@@ -14,13 +14,10 @@ import {
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import * as P from "../../protocols/index.ts";
-import { invokeTelar, resolvePinnedTelarBin, scenario, scenarioId } from "../index.ts";
-
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+import { scenario, scenarioId } from "../index.ts";
+import { telar } from "./telar.ts";
 
 describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-in", () => {
-  const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
-
   it("proves byField projection, blind reading/proof views, non-empty reopen findings, and where/ended-in", () => {
     const proj = P.projectOutcomeConfig(testConfig());
     const nonEmpty = t.string({ nonEmpty: true });
@@ -184,7 +181,7 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
     try {
       const file = path.join(dir, "pr1.scenario.json");
       writeFileSync(file, JSON.stringify(built));
-      const run = invokeTelar(bin, ["scenario", "run", file], { cwd: REPO_ROOT });
+      const run = telar(["scenario", "run", file]);
       expect(run.exitCode, run.stderr).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

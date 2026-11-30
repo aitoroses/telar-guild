@@ -7,23 +7,10 @@ import { describe, expect, it } from "vitest";
 import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
 import { MISSED_ACK } from "../../messages/index.ts";
 import { guildInstallation, lead } from "../../protocols/index.ts";
-import {
-  invokeTelar,
-  resolvePinnedTelarBin,
-  scenario,
-  scenarioId,
-  storyId,
-  storyScenario,
-  telarRunArgs,
-} from "../index.ts";
+import { scenario, scenarioId, storyId, storyScenario } from "../index.ts";
+import { telar } from "./telar.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
-
-function checkSpecInTelar(
-  bin: ReturnType<typeof resolvePinnedTelarBin>,
-  spec: unknown,
-  id: string,
-) {
+function checkSpecInTelar(spec: unknown, id: string) {
   const dir = mkdtempSync(path.join(tmpdir(), "telar-ack-check-"));
   try {
     const file = path.join(dir, `${id}.scenario.json`);
@@ -44,15 +31,13 @@ function checkSpecInTelar(
       ],
     };
     writeFileSync(file, JSON.stringify(doc));
-    return invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
+    return telar(["check", "scenario", file]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 describe("guildInstallation pinned telar check scenario", () => {
-  const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
-
   it("admits compiled guildInstallation with two-area shared bounds in pinned telar check scenario", () => {
     const base = testConfigInput();
     const admitted = testConfig({
@@ -100,11 +85,8 @@ describe("guildInstallation pinned telar check scenario", () => {
     try {
       const file = path.join(dir, "guild-spec.scenario.json");
       writeFileSync(file, JSON.stringify(probe));
-      expect(invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT }).exitCode).toBe(0);
-      const { runArgs } = telarRunArgs(probe, dir);
-      expect(
-        invokeTelar(bin, ["scenario", "run", ...runArgs, file], { cwd: REPO_ROOT }).exitCode,
-      ).toBe(0);
+      expect(telar(["check", "scenario", file]).exitCode).toBe(0);
+      expect(telar(["scenario", "run", file]).exitCode).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -142,7 +124,7 @@ describe("guildInstallation pinned telar check scenario", () => {
         data: { kind: "subject", title: "Override", doneWhen: "Done", area: "core", notes: [] },
       })
       .build();
-    expect(checkSpecInTelar(bin, okSc.spec, "override").exitCode).toBe(0);
+    expect(checkSpecInTelar(okSc.spec, "override").exitCode).toBe(0);
 
     const askBrief = baseSpec.messages["ask-brief"];
     expect(askBrief).toBeDefined();
@@ -155,7 +137,7 @@ describe("guildInstallation pinned telar check scenario", () => {
         "ask-brief": { ...askBrief, ack: { ...askBrief.ack, within: 0 } },
       },
     };
-    const resZero = checkSpecInTelar(bin, zeroWithin, "zero-within");
+    const resZero = checkSpecInTelar(zeroWithin, "zero-within");
     expect(resZero.exitCode).not.toBe(0);
     expect(resZero.stderr).toMatch(/within|minimum/i);
 
@@ -163,7 +145,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       ...baseSpec,
       schemas: { ...baseSpec.schemas, ack: { kind: "string", nonEmpty: true } },
     };
-    const resReserved = checkSpecInTelar(bin, reservedAckSchema, "reserved-ack");
+    const resReserved = checkSpecInTelar(reservedAckSchema, "reserved-ack");
     expect(resReserved.exitCode).not.toBe(0);
     expect(resReserved.stderr).toContain("schemas.ack");
 
@@ -188,7 +170,7 @@ describe("guildInstallation pinned telar check scenario", () => {
         },
       },
     };
-    const resMissing = checkSpecInTelar(bin, missingToRole, "missing-torole");
+    const resMissing = checkSpecInTelar(missingToRole, "missing-torole");
     expect(resMissing.exitCode).not.toBe(0);
     expect(resMissing.stderr).toContain("toRole");
 
@@ -218,7 +200,7 @@ describe("guildInstallation pinned telar check scenario", () => {
         },
       },
     };
-    const resExtra = checkSpecInTelar(bin, extraDataMapKey, "extra-key");
+    const resExtra = checkSpecInTelar(extraDataMapKey, "extra-key");
     expect(resExtra.exitCode).not.toBe(0);
     expect(resExtra.stderr).toContain("bogus");
 
@@ -236,7 +218,7 @@ describe("guildInstallation pinned telar check scenario", () => {
         },
       },
     };
-    const resShort = checkSpecInTelar(bin, shortIdField, "short-id");
+    const resShort = checkSpecInTelar(shortIdField, "short-id");
     expect(resShort.exitCode).not.toBe(0);
     expect(resShort.stderr).toContain("22");
   });
@@ -319,12 +301,9 @@ describe("guildInstallation pinned telar check scenario", () => {
         ],
       };
       writeFileSync(file, JSON.stringify(doc));
-      const check = invokeTelar(bin, ["check", "scenario", file], { cwd: REPO_ROOT });
+      const check = telar(["check", "scenario", file]);
       expect(check.exitCode, check.stderr).toBe(0);
-      const { runArgs } = telarRunArgs(doc, dir);
-      const run = invokeTelar(bin, ["scenario", "run", ...runArgs, file], {
-        cwd: REPO_ROOT,
-      });
+      const run = telar(["scenario", "run", file]);
       expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

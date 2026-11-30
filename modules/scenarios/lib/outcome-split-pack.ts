@@ -56,7 +56,7 @@ function startDesignSplit(
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: project })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer(
       { case: "$o1", seat: "$builder", payload: { ...LARGE_DESIGN } },
@@ -386,7 +386,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .answer(
       {

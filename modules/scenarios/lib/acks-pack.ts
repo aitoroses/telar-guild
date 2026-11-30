@@ -474,7 +474,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       },
       { id: "open-beta-outcome", expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$arch", { binding: "all", role: "architect" })
     .answer(

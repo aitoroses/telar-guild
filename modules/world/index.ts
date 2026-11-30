@@ -1,4 +1,5 @@
 import type { GranteeGrantsDecl } from "telar/spec";
+import { claudeCodeRunner } from "telar/std";
 import type { AdmittedGuildConfig } from "../config/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
@@ -47,9 +48,9 @@ export {
 };
 export { renderRunnersReference } from "./runners-doc.ts";
 
-export type GuildRunners = readonly [typeof bbRunner];
+export type GuildRunners = readonly [typeof bbRunner, typeof claudeCodeRunner];
 
-export const GUILD_RUNNERS: GuildRunners = [bbRunner];
+export const GUILD_RUNNERS: GuildRunners = [bbRunner, claudeCodeRunner];
 
 export interface GuildWorldOptions {
   readonly grants?: GuildGrantOptions;

@@ -19,7 +19,7 @@ import {
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
 } from "telar/spec";
-import { judgmentAccuracy } from "telar/std";
+import { commandObserver, judgmentAccuracy } from "telar/std";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
@@ -42,13 +42,10 @@ import {
 } from "../modules/config/index.ts";
 import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
-  MajorityCheckArgsSchema,
-  ScoreCheckArgsSchema,
   composeGuildSendPolicy,
   guildInstallation,
-  majorityDecision,
-  sameDecision,
-  scoreDecision,
+  majorityEvaluator,
+  scoreEvaluator,
 } from "../modules/protocols/index.ts";
 import {
   buildAckScenarios,
@@ -140,11 +137,6 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   areas: opt(Schema.Array(AreaConfigSchema)),
   projects: opt(Schema.Array(ProjectDraftSchema)),
 });
-
-const DECODE_OPTS = { errors: "all", onExcessProperty: "error" } as const;
-
-const decodeMajorityArgs = Schema.decodeUnknownResult(MajorityCheckArgsSchema);
-const decodeScoreArgs = Schema.decodeUnknownResult(ScoreCheckArgsSchema);
 
 const DEFAULT_PACK_AREA = "default";
 const DEFAULT_PACK_PROJECT = "demo";
@@ -247,9 +239,10 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
 ];
 
 export function guildTests(): readonly InstallationTest[] {
-  return SCENARIO_PACKS.flatMap((build) => build()).map(({ scenario, queryProofs }) =>
-    queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs },
-  );
+  return SCENARIO_PACKS.flatMap((build) => build()).map(({ scenario, queryProofs, failsWith }) => {
+    if (failsWith !== undefined) return { scenario, failsWith };
+    return queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs };
+  });
 }
 
 function guildRole(role: string, path: string): GuildRole {
@@ -451,6 +444,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process"],
   runners: GUILD_RUNNERS,
+  observers: [commandObserver],
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,
@@ -458,6 +452,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
   queries: [judgmentAccuracy, ackMeasures, ...VITAL_SIGN_QUERIES],
+  evaluators: [majorityEvaluator, scoreEvaluator],
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);
@@ -466,20 +461,6 @@ const guildInstallationDef: GuildDef = defineInstallation({
       }
       scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
       return { extensions: checked.success.extensions };
-    },
-    "check:guild.majority": (args) => {
-      const decoded = decodeMajorityArgs(args, DECODE_OPTS);
-      if (Result.isFailure(decoded)) {
-        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
-      }
-      return { holds: sameDecision(majorityDecision(decoded.success), decoded.success.expect) };
-    },
-    "check:guild.score": (args) => {
-      const decoded = decodeScoreArgs(args, DECODE_OPTS);
-      if (Result.isFailure(decoded)) {
-        throw new PluginCallError("INVALID_INPUT", decoded.failure.message);
-      }
-      return { holds: sameDecision(scoreDecision(decoded.success), decoded.success.expect) };
     },
     "hook:guild.send": (args) => {
       const input = toGuildSendInput(decodeSendHookArgs(args));

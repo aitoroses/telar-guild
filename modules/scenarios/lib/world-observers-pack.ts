@@ -8,6 +8,7 @@ import {
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
 import { ciDuration } from "../../queries/index.ts";
+import { measureTable } from "./measure-table.ts";
 import { driveToMerging } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -304,19 +305,11 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       scenario: evidence,
       queryProofs: [
         {
-          name: "ci-duration",
-          sql: `SELECT measure, value, "case", project, repo, role, seat FROM (${ciDuration.sql})`,
-          rows: [
-            {
-              measure: "ci-duration",
-              value: 90_000,
-              case: "c-000001",
-              project: "api-proj",
-              repo: "api",
-              role: null,
-              seat: null,
-            },
-          ],
+          query: ciDuration,
+          rows: measureTable(
+            "602d78dc0eff1c7966cad457f5e2975e3893935dbac9deb38d0e69065a525c69",
+            "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
+          ),
         },
       ],
     },

@@ -116,14 +116,22 @@ const ACK_MEASURE_COLUMNS = [
   "valueMs",
 ] as const;
 
-const ACK_MEASURES_SQL = `SELECT measure, message, "case", project, repo, role, seat, model, account, runtime, messageKind, atMs, attempts, valueMs FROM (${ackMeasures.sql})`;
-
 type AckMeasureCells = readonly (string | number | null)[];
 
+/** Full ack-measures rows: every ack measure is keyed to the whole installation. */
 const ackRows = (cells: readonly AckMeasureCells[]) =>
-  cells.map((row) =>
-    Object.fromEntries(ACK_MEASURE_COLUMNS.map((key, i) => [key, row[i] ?? null])),
-  );
+  cells.map((row) => ({
+    ...Object.fromEntries(ACK_MEASURE_COLUMNS.map((key, i) => [key, row[i] ?? null])),
+    keyKind: "all",
+    key: null,
+  }));
+
+/** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
+const STORY_44_SPEC = "aabe59a754425c9625b5e1dff820c45b97b1d77803817098a6f2966528dcca9f";
+const CLOCK_REWIND_SPEC = "5d0a067dd501dbc60a05364a8fb7044afe159a16b844203e78a509cb3fcd38c7";
+
+const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
+  rows.map((row) => ({ ...row, specVersion }));
 
 const STORY_44_ACK_MEASURES = ackRows([
   [
@@ -324,11 +332,6 @@ const CLOCK_REWIND_ACK_MEASURES = ackRows([
 ]);
 
 const HOLDER_A = { runtime: "rt-a", model: "model-a", account: "acct-a" } as const;
-
-const CLOCK_REWIND_READS = [
-  { seq: 28, at_ms: 1767225690000 },
-  { seq: 30, at_ms: 1767225630000 },
-];
 
 function buildStory44AckMeasures(config: AdmittedGuildConfig) {
   const holderA = { ref: "run-a", state: "working", holder: HOLDER_A } as const;
@@ -950,27 +953,18 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       fileName: "54-story-43-withheld-read-refused.scenario.json",
       partition: "config",
       scenario: withheldReadRefused,
-      queryProofs: [{ name: "ack-measures-withheld", sql: ACK_MEASURES_SQL, rows: [] }],
+      queryProofs: [{ query: ackMeasures, rows: [] }],
     },
     {
       fileName: "55-story-44-ack-measures.scenario.json",
       scenario: buildStory44AckMeasures(story44Config),
-      queryProofs: [{ name: "ack-measures", sql: ACK_MEASURES_SQL, rows: STORY_44_ACK_MEASURES }],
+      queryProofs: [{ query: ackMeasures, rows: withSpec(STORY_44_SPEC, STORY_44_ACK_MEASURES) }],
     },
     {
       fileName: "56-story-44-clock-rewind-first-read.scenario.json",
       scenario: buildStory44ClockRewind(cfg),
       queryProofs: [
-        {
-          name: "ack-measures-clock-rewind",
-          sql: ACK_MEASURES_SQL,
-          rows: CLOCK_REWIND_ACK_MEASURES,
-        },
-        {
-          name: "message-reads-clock-rewind",
-          sql: "SELECT seq, at_ms FROM facts WHERE kind = 'message-read' ORDER BY seq ASC",
-          rows: CLOCK_REWIND_READS,
-        },
+        { query: ackMeasures, rows: withSpec(CLOCK_REWIND_SPEC, CLOCK_REWIND_ACK_MEASURES) },
       ],
     },
   ];

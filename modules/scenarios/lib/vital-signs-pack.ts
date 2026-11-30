@@ -113,7 +113,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
         subtraction: "Remove superseded code path",
       },
     })
-    .bindSeat("$lead_a", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead_a", { binding: "field", role: "lead", field: "scope", value: "alpha" })
     .bindSeat("$builder_a", {
       binding: "case",
       role: "builder",
@@ -153,7 +153,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
         subtraction: "Remove dead branch",
       },
     })
-    .bindSeat("$lead_b", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead_b", { binding: "field", role: "lead", field: "scope", value: "beta" })
     .bindSeat("$builder_b", { binding: "case", role: "builder", case: "$o2" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .clock({ advanceMs: 20_000 })

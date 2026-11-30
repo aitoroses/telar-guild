@@ -219,7 +219,7 @@ function openSecondOutcome(
         },
         { expect: { states: { $o2: "designing" } } },
       )
-      .bindSeat("$lead2", { binding: "scope", role: "lead", scope: project }),
+      .bindSeat("$lead2", { binding: "field", role: "lead", field: "scope", value: project }),
     {
       case: "$o2",
       lead: "$lead2",
@@ -295,7 +295,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   })
     .bindSeat(
       "$ver_scope",
-      { binding: "scope", role: "verifier", scope: "beta" },
+      { binding: "field", role: "verifier", field: "scope", value: "beta" },
       {
         expect: {
           seatDebts: { $ver_scope: [] },
@@ -581,7 +581,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
   const story15DesignReady = driveDesignReopen(

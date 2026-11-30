@@ -14,7 +14,6 @@ import {
 } from "telar/spec";
 import { describe, expect, it } from "vitest";
 import { testConfig, testConfigInput, type AdmittedGuildConfig } from "../../config/index.ts";
-import { canonicalJcs } from "../../primitives/index.ts";
 import * as P from "../index.ts";
 
 const leadDone = contract("lead-done", {});
@@ -71,7 +70,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
 
 function splitParts(spec: TelarSpecV1) {
   const { roster, ...casesPart } = spec;
-  return { cases: canonicalJcs(casesPart), roster: canonicalJcs(roster) };
+  return { cases: casesPart, roster };
 }
 
 describe("T8.1 reading/proof protocols, classes, and config projection", () => {
@@ -88,8 +87,8 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
     const notReady = splitParts(
       buildSpec(testConfig({ ...base, projects: [{ ...first, productionReady: false }] })),
     );
-    expect(ready.cases).not.toBe(notReady.cases);
-    expect(ready.roster).toBe(notReady.roster);
+    expect(ready.cases).not.toEqual(notReady.cases);
+    expect(ready.roster).toEqual(notReady.roster);
   });
 
   it("keeps reading and proof blind for reader roles", () => {

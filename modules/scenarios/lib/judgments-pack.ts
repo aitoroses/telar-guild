@@ -17,7 +17,7 @@ import {
   type LadderPolicy,
 } from "telar/std";
 import { testConfig } from "../../config/index.ts";
-import { canonicalJcs, sha256Hex, type GuildRole } from "../../primitives/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
 import * as P from "../../protocols/index.ts";
 import { scenarioId, storyId, type Partition } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -40,9 +40,11 @@ export const DEFAULT_LADDER: LadderPolicy = ladder(
 );
 
 export const RELEASE_INPUT = { head: "4f2a9c1" } as const;
-const INPUT = RELEASE_INPUT;
 const ANSWER_SHAPE = "release-ready-answer";
-export const RELEASE_INPUT_HASH: string = sha256Hex(canonicalJcs(INPUT));
+// telar fills `inputHash` with the SHA-256 of the input's canonical JSON, {"head":"4f2a9c1"}.
+// The judgment scenarios fail if this differs from what the engine writes.
+export const RELEASE_INPUT_HASH: string =
+  "4e717cc30cb65eed693feab04bde9c5349bd15b0c6f20fbc47056d02711d6b7c";
 
 export const RELEASE_OPEN_DATA: JsonObject = {
   question: RELEASE_READY.id,

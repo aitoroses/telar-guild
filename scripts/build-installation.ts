@@ -1,7 +1,6 @@
 import * as Result from "effect/Result";
 import { rolldown } from "rolldown";
 import { admitGuildConfig } from "../modules/config/index.ts";
-import { canonicalJcs } from "../modules/primitives/index.ts";
 import { guildInstallation } from "../modules/protocols/index.ts";
 
 export const REBUILD_INSTALLATION_CMD: string = "bash scripts/build-installation.sh";
@@ -20,7 +19,7 @@ export async function renderInstallationModule(): Promise<string> {
     throw new Error(`default guild config failed admission: ${JSON.stringify(admitted.failure)}`);
   }
   const compiled = guildInstallation(admitted.success);
-  const specSource = `export const guildSpec = JSON.parse(${JSON.stringify(canonicalJcs(compiled))});\n`;
+  const specSource = `export const guildSpec = JSON.parse(${JSON.stringify(JSON.stringify(compiled))});\n`;
 
   const bundle = await rolldown({
     input: "installation/entry.ts",

@@ -10,6 +10,7 @@ import {
   repoSlugFromRemote,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
+import { attachRunnerGrants, type GuildSeating } from "../../world/index.ts";
 
 export { repoOwnerAndName, repoSlugFromRemote };
 
@@ -98,6 +99,7 @@ export function admitGuildGrants(
 export function guildRosterGrants(
   config: AdmittedGuildConfig,
   options?: GuildGrantOptions,
+  seating?: GuildSeating,
 ): Readonly<Record<string, GranteeGrantsDecl>> {
   const repoSet = new Set<string>();
   const protectedBranches = protectedBranchesFor(config);
@@ -163,7 +165,7 @@ export function guildRosterGrants(
     options?.githubApi ?? DEFAULT_GITHUB_API,
     ...derivedNetwork,
   ];
-  return Object.freeze({
+  const baseGrants = Object.freeze({
     builder: Object.freeze({
       process: Object.freeze([{ executable: "git", argsPrefix: ["-C"] }]),
       git: Object.freeze({
@@ -181,4 +183,5 @@ export function guildRosterGrants(
       }),
     }),
   });
+  return attachRunnerGrants(baseGrants, seating);
 }

@@ -12,7 +12,6 @@ lint:
     bash scripts/sync-telar-sdk.sh
     bash scripts/build-measures-doc.sh --check
     bash scripts/build-config-doc.sh --check
-    bash scripts/build-runners-doc.sh --check
     pnpm exec oxlint --type-aware --deny-warnings
 
 typecheck:

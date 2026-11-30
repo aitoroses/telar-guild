@@ -33,7 +33,6 @@ Read these pages in order to configure a team or understand how guild works befo
 13. [modules/queries/index.ts](modules/queries/index.ts): the `vital-signs` and `ack-measures` queries, vital-sign row shape, and vital-sign catalog. The installation declares them with telar/std's `judgment-accuracy`, and `telar show <query>` runs any of them.
 14. [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts) and the `*-pack.ts` files in `modules/scenarios/lib/`: executable scenarios that prove each user story in the pinned `telar` binary.
 15. [docs/adr/](docs/adr/): architectural decisions when you want the reason behind a rule.
-16. [docs/reference/runners.md](docs/reference/runners.md): `guild/runner/bb/1`, its options, commands, and derived process grants.
 
 ### Protocols (who does what)
 

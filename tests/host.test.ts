@@ -202,7 +202,7 @@ case "\${2:-}" in
     ;;
   show)
     st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","status":"%s","archivedAt":null,"completedTurns":1}}\\n' "$3" "$st"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme s-000001","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
     ;;
   log) printf '[]\\n' ;;
   archive)

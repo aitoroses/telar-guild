@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { RunnerPowers, RunnerProcessRequest, RunnerProcessResult } from "telar/spec";
+import {
+  RunnerError,
+  type RunnerPowers,
+  type RunnerProcessRequest,
+  type RunnerProcessResult,
+} from "telar/spec";
 import {
   BB_RUNNER_ID,
   bbArchiveArgs,
@@ -14,19 +19,48 @@ import {
   resolveParentThread,
 } from "../index.ts";
 
+/** Recorded from `bb thread show --json` with redacted ids. */
+const fakeBbShowJson = (
+  o: { id?: string; status?: string; archivedAt?: number | null; deletedAt?: number | null } = {},
+): string => {
+  const status = o.status ?? "active";
+  return JSON.stringify({
+    thread: {
+      id: o.id ?? "thread-fake-1",
+      projectId: "proj_fake_1",
+      environmentId: "env_fake_1",
+      providerId: "acp-antigravity",
+      title: "telar acme s-000001 · lead",
+      status,
+      parentThreadId: null,
+      archivedAt: o.archivedAt ?? null,
+      deletedAt: o.deletedAt ?? null,
+      createdAt: 1796035096770,
+      updatedAt: 1796042070939,
+      runtime: { displayStatus: status },
+    },
+  });
+};
+
+/** Recorded from `bb thread log --json` with redacted ids (no completion/usage events yet). */
+const REAL_BB_LOG_JSON =
+  '[{"id":"evt_1","scope":{"kind":"thread"},"threadId":"thread-fake-1","seq":1,"createdAt":1796035096774,"type":"client/turn/requested","data":{"direction":"outbound","source":"spawn"}},' +
+  '{"id":"evt_2","scope":{"kind":"thread"},"threadId":"thread-fake-1","seq":2,"createdAt":1796035097000,"type":"turn/started","data":{}},' +
+  '{"id":"evt_3","scope":{"kind":"thread"},"threadId":"thread-fake-1","seq":3,"createdAt":1796035099500,"type":"item/completed","data":{}}]';
+
 describe("guild/runner/bb/1", () => {
-  it("builds bb CLI args, parses JSON, admits options, and derives grants", () => {
+  it("builds bb CLI args, admits options, and derives grants", () => {
     const args = bbSpawnArgs({
       title: "telar acme s-1 · lead",
       project: "p1",
       environment: "e1",
       parentThread: "thr_p",
-      provider: "anthropic",
+      provider: "acp-antigravity",
       model: "sonnet",
       effort: "high",
     });
     expect(args.join(" ")).toBe(
-      "thread spawn --json --title telar acme s-1 · lead --project p1 --environment e1 --parent-thread thr_p --provider anthropic --model sonnet --reasoning-level high --prompt-file -",
+      "thread spawn --json --title telar acme s-1 · lead --project p1 --environment e1 --parent-thread thr_p --provider acp-antigravity --model sonnet --reasoning-level high --prompt-file -",
     );
     expect([
       bbTellArgs("t1").join(" "),
@@ -36,33 +70,6 @@ describe("guild/runner/bb/1", () => {
       "thread tell t1 --mode queue --message-file -",
       "thread show t1 --json",
       "thread archive t1 --json",
-    ]);
-
-    expect(parseBbSpawn('{"thread":{"id":"thr_9"}}')).toEqual({ id: "thr_9" });
-    expect(
-      parseBbShow('{"thread":{"id":"thr_9","status":"active","archivedAt":null}}', "x"),
-    ).toEqual({
-      id: "thr_9",
-      state: "working",
-    });
-    expect(
-      parseBbShow(
-        '{"thread":{"id":"thr_9","status":"idle","archivedAt":"2026-11-30T10:00:00Z"}}',
-        "x",
-      ),
-    ).toEqual({
-      id: "thr_9",
-      state: "ended",
-    });
-    const log =
-      '[{"id":"ev-1","seq":2,"type":"turn/completed","createdAt":"2026-11-30T10:00:05Z","data":{"costUsd":0.15,"usage":{"inputTokens":100,"outputTokens":40}}}]';
-    expect(parseBbLogWork(log, "thr_9")).toEqual([
-      {
-        id: "ev-1",
-        startedAt: "2026-11-30T10:00:05Z",
-        endedAt: "2026-11-30T10:00:05Z",
-        readings: { usd: 0.15, "tokens.input": 100, "tokens.output": 40 },
-      },
     ]);
 
     expect(bbRunner.admitOptions({ model: "opus", effort: "xhigh" })).toEqual({
@@ -104,43 +111,94 @@ describe("guild/runner/bb/1", () => {
     });
   });
 
-  it("drives wake, poll, and end through powers.process", () => {
+  it("parses real bb show and log JSON without inventing data", () => {
+    expect(parseBbSpawn('{"thread":{"id":"thread-fake-1"}}')).toEqual({ id: "thread-fake-1" });
+    const showCases = [
+      [{ status: "active" }, "working"],
+      [{ status: "idle" }, "idle"],
+      [{ status: "error" }, "idle"],
+      [{ status: "idle", archivedAt: 1796042075000 }, "ended"],
+      [{ status: "active", deletedAt: 1796042075000 }, "ended"],
+    ] as const;
+    for (const [input, state] of showCases) {
+      expect(parseBbShow(fakeBbShowJson(input), "x")).toEqual({
+        id: "thread-fake-1",
+        state,
+        providerId: "acp-antigravity",
+      });
+    }
+    expect(() => parseBbShow(fakeBbShowJson({ status: "paused" }), "x")).toThrow(RunnerError);
+
+    expect(parseBbLogWork(REAL_BB_LOG_JSON, "thread-fake-1")).toEqual([]);
+    const completedLog =
+      '[{"id":"e1","seq":1,"type":"turn/started","createdAt":1796035097000,"data":{}},' +
+      '{"id":"e2","seq":2,"type":"turn/completed","createdAt":1796035102000,"data":{"costUsd":0.15,"usage":{"inputTokens":100,"outputTokens":40}}},' +
+      '{"id":"e3","seq":3,"type":"turn/completed","createdAt":1796035105000,"data":{}}]';
+    expect(parseBbLogWork(completedLog, "thread-fake-1")).toEqual([
+      {
+        id: "e2",
+        startedAt: new Date(1796035097000).toISOString(),
+        endedAt: new Date(1796035102000).toISOString(),
+        readings: { usd: 0.15, "tokens.input": 100, "tokens.output": 40 },
+      },
+    ]);
+  });
+
+  it("drives wake, poll, end, labels (provider not account), and throws on failed show", () => {
     const calls: RunnerProcessRequest[] = [];
-    let status: "active" | "idle" | "archived" = "active";
+    let showReply: RunnerProcessResult = {
+      exitCode: 0,
+      stdout: fakeBbShowJson({ id: "thr_42", status: "active" }),
+      stderr: "",
+    };
     const powers: RunnerPowers = {
       process(req): RunnerProcessResult {
         calls.push(req);
         const sub = req.args?.[1];
         if (sub === "spawn") return { exitCode: 0, stdout: '{"id":"thr_42"}', stderr: "" };
-        if (sub === "log") return { exitCode: 0, stdout: "[]", stderr: "" };
-        if (sub !== "show") return { exitCode: 0, stdout: "{}", stderr: "" };
-        const archivedAt = status === "archived" ? '"2026-11-30T11:00:00Z"' : "null";
-        return {
-          exitCode: 0,
-          stdout: `{"thread":{"id":"thr_42","status":"${status}","archivedAt":${archivedAt},"completedTurns":1}}`,
-          stderr: "",
-        };
+        return sub === "show" ? showReply : { exitCode: 0, stdout: "{}", stderr: "" };
       },
     };
     const seat = { installation: "acme", seat: "s-000001", role: "lead" };
-    expect(bbRunner.wake({ seat, prompt: "first", options: { model: "sonnet" } }, powers)).toEqual({
+    const woke = bbRunner.wake({ seat, prompt: "first", options: { model: "sonnet" } }, powers);
+    expect(woke).toEqual({
       ref: "thr_42",
       state: "working",
       labels: { runner: "bb", thread: "thr_42", model: "sonnet" },
     });
-    expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toMatchObject({
+    expect(woke.labels?.account).toBeUndefined();
+
+    const polled = bbRunner.poll({ ref: "thr_42", options: { model: "sonnet" } }, powers);
+    expect(polled).toEqual({
+      ref: "thr_42",
       state: "working",
+      labels: { runner: "bb", thread: "thr_42", provider: "acp-antigravity", model: "sonnet" },
     });
-    status = "idle";
-    expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toMatchObject({
+    expect(polled.labels?.account).toBeUndefined();
+
+    showReply = {
+      exitCode: 0,
+      stdout: fakeBbShowJson({ id: "thr_42", status: "idle" }),
+      stderr: "",
+    };
+    expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toEqual({
+      ref: "thr_42",
       state: "idle",
-      work: [{ id: "thr_42:turn:1", readings: {} }],
+      labels: { runner: "bb", thread: "thr_42", provider: "acp-antigravity" },
     });
     expect(bbRunner.wake({ seat, prompt: "second", ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
       state: "working",
     });
-    status = "archived";
+
+    showReply = { exitCode: 1, stdout: "", stderr: "bb daemon unavailable" };
+    expect(() => bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toThrow(RunnerError);
+
+    showReply = {
+      exitCode: 0,
+      stdout: fakeBbShowJson({ id: "thr_42", status: "idle", archivedAt: 1796042075000 }),
+      stderr: "",
+    };
     expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
       state: "ended",
@@ -150,12 +208,12 @@ describe("guild/runner/bb/1", () => {
       "spawn",
       "show",
       "show",
-      "log",
       "tell",
+      "show",
       "show",
       "archive",
     ]);
     expect(calls[0]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
-    expect(calls[4]?.stdin).toBe("second");
+    expect(calls[3]?.stdin).toBe("second");
   });
 });

@@ -7,17 +7,14 @@ import {
   type RunnerPowers,
   type RunnerReport,
   type RunnerSeatRef,
-  type RunnerWork,
 } from "telar/spec";
 import {
   BB_DEFAULT_BIN,
   bbArchiveArgs,
-  bbLogArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbTellArgs,
   bbThreadTitle,
-  parseBbLogWork,
   parseBbShow,
   parseBbSpawn,
 } from "./bb-cli.ts";
@@ -56,18 +53,13 @@ export function resolveParentThread(_seat: RunnerSeatRef, options: BbOptions): s
 
 const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
 
-function buildLabels(
-  thread: string,
-  options: BbOptions,
-  extra?: { providerId?: string | undefined; model?: string | undefined },
-): RunnerLabels {
-  const account = extra?.providerId ?? options.provider;
-  const model = extra?.model ?? options.model;
+function buildLabels(thread: string, options: BbOptions, providerId?: string): RunnerLabels {
+  const provider = providerId ?? options.provider;
   return {
     runner: "bb",
     thread,
-    ...(account !== undefined ? { account } : {}),
-    ...(model !== undefined ? { model } : {}),
+    ...(provider !== undefined ? { provider } : {}),
+    ...(options.model !== undefined ? { model: options.model } : {}),
     ...(options.effort !== undefined ? { effort: options.effort } : {}),
   };
 }
@@ -114,31 +106,12 @@ function wakeBb(
 }
 
 function pollBb(ref: string, options: BbOptions, powers: RunnerPowers): RunnerReport {
-  const out = powers.process({ executable: bbBin(options), args: bbShowArgs(ref) });
-  if (out.exitCode !== 0) return { ref, state: "ended" };
-  const shown = parseBbShow(out.stdout, ref);
+  const shown = parseBbShow(runBb(options, bbShowArgs(ref), powers), ref);
   if (shown.state === "ended") return { ref: shown.id, state: "ended" };
-  let work: readonly RunnerWork[] = [];
-  if (shown.state === "idle") {
-    const logOut = powers.process({ executable: bbBin(options), args: bbLogArgs(shown.id) });
-    if (logOut.exitCode === 0) work = parseBbLogWork(logOut.stdout, shown.id);
-    if (work.length === 0 && shown.completedTurns !== undefined && shown.completedTurns > 0) {
-      const epoch = "1970-01-01T00:00:00Z";
-      work = [
-        {
-          id: `${shown.id}:turn:${String(shown.completedTurns)}`,
-          startedAt: epoch,
-          endedAt: epoch,
-          readings: {},
-        },
-      ];
-    }
-  }
   return {
     ref: shown.id,
     state: shown.state,
-    labels: buildLabels(shown.id, options, { providerId: shown.providerId, model: shown.model }),
-    ...(work.length > 0 ? { work } : {}),
+    labels: buildLabels(shown.id, options, shown.providerId),
   };
 }
 

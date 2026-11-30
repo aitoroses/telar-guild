@@ -21,4 +21,3 @@ export {
   type BbEffort,
   type BbOptions,
 } from "./runners/bb.ts";
-export { renderRunnersReference } from "./runners-doc.ts";

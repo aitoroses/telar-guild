@@ -377,7 +377,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
     expect(stdGrants?.process?.some((p) => p.executable === "gh")).toBe(false);
   });
 
-  it("refuses ungranted seats and executes granted step actions via telar host on the pinned binary", async () => {
+  it("runs std actions only as guild's telar.std grants allow, via telar host on the pinned binary", async () => {
     const binPath = inject("telarBin");
     const ghState: MockGithubState = {
       checkStatus: "in_progress",

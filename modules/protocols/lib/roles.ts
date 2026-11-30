@@ -78,7 +78,7 @@ export const GUILD_ROLE_BINDINGS: Readonly<
   builder: { by: "case" },
   verifier: { by: "case" },
   reviewer: { by: "case" },
-  architect: { by: "all" },
+  architect: { by: "case" },
   maintainer: { by: "all" },
 });
 

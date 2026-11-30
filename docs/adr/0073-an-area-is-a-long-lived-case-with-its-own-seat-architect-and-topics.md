@@ -10,7 +10,7 @@ The User's model: areas open the topics the User talks in, each area has an arch
    - `area-architect`. It answers for quality and order across one area.
    - `topic`. It holds one conversation with the User.
 3. **Two roles because two bindings.** The area architect and the lead's architect bind by different keys: the area case, and the outcome's project. A role has one binding ([telar ADR 0049](https://github.com/aitoroses/telar/blob/main/docs/adr/0049-a-seat-binding-is-a-key-the-role-chooses.md)), so the area architect is its own role and `architect` stays the lead's architect.
-4. **Every role declares its binding** in `GUILD_ROLE_BINDINGS`, which guild compiles into `roster.bindings`. `area` and `area-architect` bind by ancestor `area`, `topic`, `builder`, `verifier` and `reviewer` by case, and `user`, `chief-of-staff`, `maintainer` and `architect` by all. The lead's row comes with the W68 guild change.
+4. **Every role declares its binding** in `GUILD_ROLE_BINDINGS`, which guild compiles into `roster.bindings`. `area` and `area-architect` bind by ancestor `area`, `topic`, `builder`, `verifier`, `reviewer` and `architect` by case, and `user`, `chief-of-staff` and `maintainer` by all. The lead's row comes with the W68 guild change.
 
 Each job of the area seat is a typed debt in a protocol, not a rule in prose. This is what ADR 0004 asked of the hub it retired.
 

@@ -43,7 +43,7 @@ function sharedBoundsProbe(): TelarScenarioV1 {
   });
   return storyScenario({
     id: scenarioId("t5/guild-spec-check"),
-    title: "Compiled guildInstallation passes pinned telar check scenario",
+    title: "Compiled guildInstallation passes pinned telar test",
     stories: [storyId("story-1")],
     origin: {
       kind: "compiled-from-config",

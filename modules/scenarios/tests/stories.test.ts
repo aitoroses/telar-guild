@@ -1,13 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import * as Schema from "effect/Schema";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { call } from "../../../installation/installation.mjs";
 import * as scenarios from "../index.ts";
-import { telar } from "./telar.ts";
+import { invalidLines, telarTest } from "./telar.ts";
 import {
   STORY_INVENTORY,
   buildGeneratedReleaseScenario,
@@ -307,17 +304,7 @@ describe("template, generator, and configScenarioPack invariants", () => {
       }),
       ...fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 10 }),
     ];
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-stories-check-"));
-    try {
-      const files = emitted.map((sc, i) => {
-        const file = path.join(dir, `emitted-${i}.scenario.json`);
-        writeFileSync(file, JSON.stringify(sc));
-        return file;
-      });
-      const checked = telar(["check", "scenario", ...files]);
-      expect(checked.exitCode, checked.stderr).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const checked = telarTest(emitted);
+    expect(invalidLines(checked), checked.stderr).toEqual([]);
   });
 });

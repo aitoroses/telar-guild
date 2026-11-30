@@ -1,42 +1,32 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import type { TelarSpecV1 } from "telar/spec";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { scenario, scenarioId } from "../index.ts";
-import { telar } from "./telar.ts";
+import { invalidLines, telarTest } from "./telar.ts";
 
 function checkSpecInTelar(spec: unknown, id: string) {
-  const dir = mkdtempSync(path.join(tmpdir(), "telar-ack-check-"));
-  try {
-    const file = path.join(dir, `${id}.scenario.json`);
-    const doc = {
-      format: "telar.scenario/1",
-      id: `t9/${id}`,
-      title: id,
-      spec,
-      steps: [
-        {
-          input: {
-            kind: "open",
-            protocol: "conversation",
-            data: { kind: "subject", title: "T", doneWhen: "D", area: "core", notes: [] },
-            as: "c1",
-          },
+  const doc = {
+    format: "telar.scenario/1",
+    id: `t9/${id}`,
+    title: id,
+    spec,
+    steps: [
+      {
+        input: {
+          kind: "open",
+          protocol: "conversation",
+          data: { kind: "subject", title: "T", doneWhen: "D", area: "core", notes: [] },
+          as: "c1",
         },
-      ],
-    };
-    writeFileSync(file, JSON.stringify(doc));
-    return telar(["check", "scenario", file]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+      },
+    ],
+  };
+  return telarTest([doc]);
 }
 
-describe("guildInstallation pinned telar check scenario", () => {
-  it("admits protocol.acks override and refuses invalid ack specs in pinned telar check scenario", () => {
+describe("guildInstallation pinned telar test", () => {
+  it("admits protocol.acks override and refuses invalid ack specs in pinned telar test", () => {
     const baseSpec = guildInstallation(testConfig());
     const conv = baseSpec.protocols["conversation"];
     expect(conv).toBeDefined();
@@ -60,7 +50,7 @@ describe("guildInstallation pinned telar check scenario", () => {
     };
     const okSc = scenario({
       id: scenarioId("t9/protocol-ack-override"),
-      title: "protocol.acks override compiles and passes pinned telar check",
+      title: "protocol.acks override compiles and passes pinned telar test",
       spec: withOverride,
     })
       .open("$c1", {
@@ -68,7 +58,7 @@ describe("guildInstallation pinned telar check scenario", () => {
         data: { kind: "subject", title: "Override", doneWhen: "Done", area: "core", notes: [] },
       })
       .build();
-    expect(checkSpecInTelar(okSc.spec, "override").exitCode).toBe(0);
+    expect(invalidLines(checkSpecInTelar(okSc.spec, "override"))).toEqual([]);
 
     const askBrief = baseSpec.messages["ask-brief"];
     expect(askBrief).toBeDefined();
@@ -82,7 +72,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       },
     };
     const resZero = checkSpecInTelar(zeroWithin, "zero-within");
-    expect(resZero.exitCode).not.toBe(0);
+    expect(invalidLines(resZero)).not.toEqual([]);
     expect(resZero.stderr).toMatch(/within|minimum/i);
 
     const reservedAckSchema = {
@@ -90,7 +80,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       schemas: { ...baseSpec.schemas, ack: { kind: "string", nonEmpty: true } },
     };
     const resReserved = checkSpecInTelar(reservedAckSchema, "reserved-ack");
-    expect(resReserved.exitCode).not.toBe(0);
+    expect(invalidLines(resReserved)).not.toEqual([]);
     expect(resReserved.stderr).toContain("schemas.ack");
 
     const missingToRole = {
@@ -115,7 +105,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       },
     };
     const resMissing = checkSpecInTelar(missingToRole, "missing-torole");
-    expect(resMissing.exitCode).not.toBe(0);
+    expect(invalidLines(resMissing)).not.toEqual([]);
     expect(resMissing.stderr).toContain("toRole");
 
     const extraDataMapKey = {
@@ -145,7 +135,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       },
     };
     const resExtra = checkSpecInTelar(extraDataMapKey, "extra-key");
-    expect(resExtra.exitCode).not.toBe(0);
+    expect(invalidLines(resExtra)).not.toEqual([]);
     expect(resExtra.stderr).toContain("bogus");
 
     const shortIdField = {
@@ -163,7 +153,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       },
     };
     const resShort = checkSpecInTelar(shortIdField, "short-id");
-    expect(resShort.exitCode).not.toBe(0);
+    expect(invalidLines(resShort)).not.toEqual([]);
     expect(resShort.stderr).toContain("22");
   });
 });

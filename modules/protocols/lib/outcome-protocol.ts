@@ -1,619 +1,191 @@
-import * as Schema from "effect/Schema";
+// oxfmt-ignore
 import {
-  ChangedLines,
-  EngineeringText,
-  Head,
-  LeadAnswerSchema,
-  OutcomeBuildResultSchema,
-  OutcomeDesignSchema,
-  RecordedDecisionSchema,
-} from "../../messages/index.ts";
-import * as B from "./builder.ts";
-import { guildClassName } from "./classes.ts";
-import { compareBoolNeed, compareStringNeed } from "./compare.ts";
+  answer, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
+  openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
+} from "telar/spec";
+// oxfmt-ignore
 import {
-  byFieldEngine,
-  compileProtocolFieldTable,
-  fieldOfSchema,
-  type CaseHeadField,
-  type CompiledProtocolFields,
-  type ProtocolFieldTable,
-} from "./field-table.ts";
-import { judgmentOpenDataMap } from "./judgment-installation.ts";
-import { lowerEffectSchema, type LowerSchemaOptions } from "./lower-schema.ts";
-import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
-import { guildRoleName } from "./roles.ts";
-import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION, sizingStates } from "./sizing.ts";
-import type {
-  ArgValue,
-  CheckDecl,
-  EffectDecl,
-  NeedDecl,
-  PositiveInt,
-  ProtocolDecl,
-  StepBoundDecl,
-  StepDecl,
-  TypeSchema,
-} from "./types.ts";
+  ciGreen, designAnswer, leadAnswer, noRegression, outcomeFields, productionSeen, resultAnswer,
+  type OutcomeConfigProjection,
+} from "./outcome-contracts.ts";
+// oxfmt-ignore
+import {
+  acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
+  user, verifier,
+} from "./roles.ts";
+import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
 
-const NE = Schema.NonEmptyString;
-const THEN = "then" as const;
-
-export const SEEN_QUESTION: Question<"yes" | "no", Head> = defineQuestion({
-  id: questionId("seen"),
-  text: questionText("Has this head been observed working in production with evidence?"),
-  input: Head,
-  options: [
-    { id: "yes", description: oneLine("Observed working in production with concrete evidence") },
-    { id: "no", description: oneLine("Not yet observed working in production") },
-  ],
-  requiresEvidence: true,
-});
-
-export const OUTCOME_WORLD_SCHEMAS: Readonly<Record<string, TypeSchema>> = Object.freeze({
-  "repo-head-check": B.structSchema({
-    repo: { schema: B.stringSchema({ nonEmpty: true }) },
-    head: { schema: B.stringSchema({ nonEmpty: true }) },
-  }),
-  "project-head-check": B.structSchema({
-    project: { schema: B.stringSchema({ nonEmpty: true }) },
-    head: { schema: B.stringSchema({ nonEmpty: true }) },
-  }),
-});
-
-export const OUTCOME_WORLD_CHECKS: Readonly<Record<string, CheckDecl>> = Object.freeze({
-  "ci.green": B.checkDecl(B.schemaName("repo-head-check")),
-  "production.seen": B.checkDecl(B.schemaName("project-head-check")),
-  "health.no-regression": B.checkDecl(B.schemaName("repo-head-check")),
-});
-
-const optEngine = (schema: Schema.Top) => ({
-  owner: "engine" as const,
-  schema,
-  optional: true as const,
-  allowFromParentEffect: false as const,
-});
-const setAns = (targetField: string, fromAnswerField = targetField): EffectDecl => ({
-  kind: "record-data",
-  mode: "set",
-  targetField,
-  fromAnswerField,
-});
-const setVal = (targetField: string, value: ArgValue): EffectDecl => ({
-  kind: "record-data",
-  mode: "set",
-  targetField,
-  value,
-});
-const openChild = (
-  protocol: string,
-  forRole: "chief-of-staff" | "lead" | "verifier" | "architect" | "reviewer",
-  dataMap: Readonly<Record<string, ArgValue>>,
-  seatScopeFromField?: string,
-): EffectDecl => ({
-  kind: "open-child",
-  protocol: B.protocolName(protocol),
-  forRole: guildRoleName(forRole),
-  ...(seatScopeFromField !== undefined ? { seatScopeFromField } : {}),
-  dataMap,
-});
-const stp = (
-  name: string,
-  from: string,
-  to: string,
-  needs: readonly NeedDecl[] = [],
-  then: readonly EffectDecl[] = [],
-  bound?: StepBoundDecl,
-): StepDecl =>
-  B.stepDecl({
-    name: B.stepName(name),
-    from: B.stateName(from),
-    to: B.stateName(to),
-    needs,
-    [THEN]: then,
-    ...(bound !== undefined ? { bound } : {}),
-  });
-
-export interface OutcomeConfigProjection {
-  readonly defaultMaxReopenRounds: PositiveInt;
-  readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
-  readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
-  readonly defaultArea: string;
-  readonly areaByProject: Readonly<Record<string, string>>;
-  readonly defaultRegressionClass: "accept-regression" | "decide-as-user";
-  readonly regressionClassByProject: Readonly<
-    Record<string, "accept-regression" | "decide-as-user">
-  >;
-}
-
-const OUTCOME_RECORDED_FIELDS: ProtocolFieldTable = Object.freeze({
-  summary: optEngine(OutcomeDesignSchema.fields.summary),
-  removes: optEngine(OutcomeDesignSchema.fields.removes),
-  plan: optEngine(OutcomeDesignSchema.fields.plan),
-  estimatedLines: optEngine(OutcomeDesignSchema.fields.estimatedLines),
-  changesShape: optEngine(OutcomeDesignSchema.fields.changesShape),
-  repo: optEngine(NE),
-  head: optEngine(Head),
-  changedLines: optEngine(ChangedLines),
-  round: optEngine(NE),
-  seenAttempt: optEngine(NE),
-  endAtReleasedReason: optEngine(EngineeringText),
-  prune: optEngine(EngineeringText),
-  regressionMeasure: optEngine(NE),
-  regressionReason: optEngine(EngineeringText),
-  abandonedReason: optEngine(EngineeringText),
-});
-
-export const OUTCOME_HEAD_FIELD: CaseHeadField | undefined = fieldOfSchema(
-  OUTCOME_RECORDED_FIELDS,
-  Head,
-);
-
-function buildOutcomeFieldTable(proj: OutcomeConfigProjection): ProtocolFieldTable {
-  return Object.freeze({
-    project: { owner: "caller", schema: NE },
-    title: { owner: "caller", schema: NE },
-    doneWhen: { owner: "caller", schema: NE },
-    subtraction: { owner: "caller", schema: EngineeringText },
-    governingDecisions: {
-      owner: "engine",
-      schema: Schema.Array(RecordedDecisionSchema),
-      default: [],
-      allowFromParentEffect: true,
-    },
-    area: byFieldEngine("project", NE, proj.areaByProject, proj.defaultArea),
-    seenBy: byFieldEngine(
-      "project",
-      Schema.Literals(["check", "judgment", "none"]),
-      proj.seenBy,
-      "none",
-    ),
-    regressionClass: byFieldEngine(
-      "project",
-      Schema.Literals(["accept-regression", "decide-as-user"]),
-      proj.regressionClassByProject,
-      proj.defaultRegressionClass,
-    ),
-    sizeLimit: {
-      owner: "engine",
-      schema: ChangedLines,
-      default: 1000,
-      allowFromParentEffect: false,
-    },
-    ...OUTCOME_RECORDED_FIELDS,
-  });
-}
-
-export interface CompiledOutcomeSchemas {
-  readonly outcomeFields: CompiledProtocolFields;
-  readonly schemas: Readonly<Record<string, TypeSchema>>;
-}
-
-export function compileOutcomeSchemas(
-  proj: OutcomeConfigProjection,
-  options?: LowerSchemaOptions,
-): CompiledOutcomeSchemas {
-  const outcomeFields = compileProtocolFieldTable(buildOutcomeFieldTable(proj), options);
-  return {
-    outcomeFields,
-    schemas: {
-      "outcome-open-data": outcomeFields.openData,
-      "outcome-data": outcomeFields.data,
-      "outcome-design": lowerEffectSchema(OutcomeDesignSchema, options),
-      "outcome-build-result": lowerEffectSchema(OutcomeBuildResultSchema, options),
-      "outcome-lead-answer": lowerEffectSchema(LeadAnswerSchema, options),
-    },
-  };
-}
-
-const openReading = (
-  reader: "architect" | "verifier" | "reviewer",
-  includeHead: boolean,
-): EffectDecl =>
-  openChild("reading", reader, {
-    reader: B.literalArg(reader),
-    round: B.fieldArg("round"),
-    ...(includeHead ? { head: B.fieldArg("head") } : {}),
-  });
-
-export interface OutcomeProtocolOptions {
-  readonly defaultMaxExchanges: PositiveInt;
-  readonly projectMaxExchanges: Readonly<Record<string, PositiveInt>>;
+interface OutcomeProtocolOptions {
+  readonly defaultMaxExchanges: number;
+  readonly projectMaxExchanges: Readonly<Record<string, number>>;
   readonly projection: OutcomeConfigProjection;
-  readonly compiledFields: CompiledProtocolFields;
 }
 
-export function outcomeProtocol(options: OutcomeProtocolOptions): ProtocolDecl {
-  const [lead, builder] = [guildRoleName("lead"), guildRoleName("builder")];
-  const s = B.stateName;
-  const leadShape = B.schemaName("outcome-lead-answer");
-  const [convProto, readingProto, proofProto, seenProto, selfProto] = [
-    B.protocolName("conversation"),
-    B.protocolName("reading"),
-    B.protocolName("proof"),
-    B.protocolName(SEEN_QUESTION.id),
-    B.protocolName("outcome"),
+const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
+
+// oxfmt-ignore
+export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
+  const { designSize, resultSize, seen } = outcomeJudgments;
+  const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
+  const data = outcomeFields(options.projection);
+  const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
+    head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
+  const conversation = protocolRef("conversation");
+  const reading = protocolRef("reading");
+  const proof = protocolRef("proof");
+  const outcome = protocolRef("outcome");
+
+  const thisReading = { where: { childField: "round", parentField: round }, allowEmpty: false };
+  const thisSize = { where: { childField: "subject", parentField: round }, allowEmpty: false };
+  const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
+  const readingReady = childrenEndedIn(reading, "ready", thisReading);
+  const allChildrenEnded = childrenEnded({ allowEmpty: true });
+  const designReading = openChild(reading, { for: architect, data: { reader: architect.name, round } });
+  const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
+    openChild(reading, { for: reader, data: { reader: reader.name, round, head } });
+  const judgeSeen = (attempt: ArgInput<string>) => [
+    set(seenAttempt, attempt),
+    openJudgment(seen, reviewer, head, attempt),
   ];
-  const roundWhere = { childField: "round", parentField: "round" } as const;
-  const seenWhere = { childField: "subject", parentField: "seenAttempt" } as const;
-  const leadNeed = (v: string) => B.answerNeed([lead], leadShape, [v]);
-  const readingReady = B.childrenEndedInNeed({
-    protocol: readingProto,
-    state: s("ready"),
-    where: roundWhere,
-    allowEmpty: false,
-  });
-  const readingEnded = B.childrenEndedNeed({
-    protocol: readingProto,
-    where: roundWhere,
-    allowEmpty: false,
-  });
-  const openProof = openChild("proof", "verifier", {
-    project: B.fieldArg("project"),
-    title: B.fieldArg("title"),
-    doneWhen: B.fieldArg("doneWhen"),
-    subtraction: B.fieldArg("subtraction"),
-  });
-  const openSeen = (attempt: ArgValue): readonly EffectDecl[] => [
-    setVal("seenAttempt", attempt),
-    openChild(
-      SEEN_QUESTION.id,
-      "reviewer",
-      judgmentOpenDataMap(SEEN_QUESTION, B.fieldArg("head"), attempt),
-    ),
-  ];
-  const escRef = B.boundRef(B.boundName("escalations"));
-  const designReopensRef = B.boundRef(B.boundName("design-reopens"));
-  const reopensRef = B.boundRef(B.boundName("reopens"));
-  const reopenBound = {
-    max: options.projection.defaultMaxReopenRounds,
-    ...(Object.keys(options.projection.maxReopenRounds).length > 0
-      ? { byField: { field: "project", values: options.projection.maxReopenRounds } }
-      : {}),
+
+  const projectBound = (max: number, values: Readonly<Record<string, number>>) => ({
+    max,
     onLimit: lead,
-  };
-  const escalateFrom = (from: string): StepDecl =>
-    stp(
-      `escalate-${from}`,
-      from,
-      from,
-      [leadNeed("LeadEscalation")],
-      [
-        openChild("conversation", "chief-of-staff", {
-          kind: B.literalArg("subject"),
-          title: B.answerArg("title"),
-          doneWhen: B.answerArg("doneWhen"),
-          area: B.answerArg("area"),
-          escalationQuestion: B.answerArg("question"),
-          notes: B.literalArg([]),
-        }),
-      ],
-      escRef,
-    );
-  const loopEscalateEffect = openChild("conversation", "chief-of-staff", {
-    kind: B.literalArg("subject"),
-    title: B.fieldArg("title"),
-    doneWhen: B.fieldArg("doneWhen"),
-    area: B.fieldArg("area"),
-    escalationQuestion: B.answerArg("question"),
-    notes: B.literalArg([]),
+    ...(Object.keys(values).length > 0 ? { byField: { field: project, values } } : {}),
   });
-  const splitPart = (name: string, from: string): StepDecl =>
-    stp(
-      name,
-      from,
-      "parts-open",
-      [leadNeed("SplitPart")],
-      [
-        openChild(
-          selfProto,
-          "lead",
-          {
-            project: B.fieldArg("project"),
-            title: B.answerArg("title"),
-            doneWhen: B.answerArg("doneWhen"),
-            subtraction: B.fieldArg("subtraction"),
-            governingDecisions: B.fieldArg("governingDecisions"),
-          },
-          "project",
-        ),
-      ],
-      B.boundRef(B.boundName("max-split-parts")),
-    );
-  const steps: readonly [StepDecl, ...StepDecl[]] = [
-    stp("start", "ordered", "designing"),
-    stp(
-      "design",
-      "designing",
-      "design-sizing",
-      [B.answerNeed([builder], B.schemaName("outcome-design"))],
-      [
-        setAns("summary"),
-        setAns("removes"),
-        setAns("plan"),
-        setAns("estimatedLines"),
-        setAns("changesShape"),
-        setVal("round", B.causeArg("fact")),
-      ],
-    ),
-    ...sizingStates({
-      sizingState: s("design-sizing"),
-      judgingState: s("design-size-judging"),
-      fitsStep: "design-fits",
-      tooBigStep: "design-too-big",
-      oneStep: "design-one",
-      splitStep: "design-split",
-      linesField: "estimatedLines",
-      inputField: "plan",
-      question: DESIGN_SIZE_QUESTION,
-      onProceedState: s("design-review"),
-      onProceedEffects: [openReading("architect", false)],
-      onSplitState: s("splitting"),
-    }),
-    stp("design-reviewed", "design-review", "shaped", [readingReady]),
-    stp(
-      "design-reopened",
-      "design-review",
-      "designing",
-      [
-        leadNeed("Reopen"),
-        B.childrenEndedInNeed({
-          protocol: readingProto,
-          state: s("reopen"),
-          where: roundWhere,
-          allowEmpty: false,
-        }),
-      ],
-      [],
-      designReopensRef,
-    ),
-    stp(
-      "design-loop-escalation",
-      "design-review",
-      "escalated",
-      [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("design-reopened"))],
-      [loopEscalateEffect],
-    ),
-    escalateFrom("design-review"),
-    stp(
-      "go",
-      "shaped",
-      "building",
-      [leadNeed("Go"), B.authNeed(guildClassName("go"))],
-      [openProof],
-    ),
-    escalateFrom("shaped"),
-    stp(
-      "result",
-      "building",
-      "result-sizing",
-      [
-        B.answerNeed([builder], B.schemaName("outcome-build-result")),
-        B.childrenEndedInNeed({ protocol: proofProto, state: s("written"), allowEmpty: false }),
-      ],
-      [setAns("repo"), setAns("head"), setAns("changedLines"), setVal("round", B.causeArg("fact"))],
-    ),
-    ...sizingStates({
-      sizingState: s("result-sizing"),
-      judgingState: s("size-judging"),
-      fitsStep: "fits",
-      tooBigStep: "too-big",
-      oneStep: "review-as-one",
-      splitStep: "split",
-      linesField: "changedLines",
-      inputField: "head",
-      question: RESULT_SIZE_QUESTION,
-      onProceedState: s("result-sized"),
-      onSplitState: s("splitting"),
-    }),
-    stp(
-      "open-reviewer-reading",
-      "result-sized",
-      "reading",
-      [compareBoolNeed(B.fieldArg("changesShape"), "eq", B.literalArg(false))],
-      [openReading("reviewer", true)],
-    ),
-    stp(
-      "open-full-readings",
-      "result-sized",
-      "reading",
-      [compareBoolNeed(B.fieldArg("changesShape"), "eq", B.literalArg(true))],
-      [
-        openReading("architect", true),
-        openReading("verifier", true),
-        openReading("reviewer", true),
-      ],
-    ),
-    stp("accept", "reading", "merging", [leadNeed("Accept"), readingReady]),
-    stp("reopen", "reading", "building", [leadNeed("Reopen"), readingEnded], [], reopensRef),
-    stp(
-      "loop-escalation",
-      "reading",
-      "escalated",
-      [leadNeed("LoopEscalation"), B.boundReachedNeed(B.stepName("reopen"))],
-      [loopEscalateEffect],
-    ),
-    escalateFrom("reading"),
-    stp("escalation-ended", "escalated", "escalation-closed", [
-      B.childrenEndedNeed({ protocol: convProto, allowEmpty: false }),
-    ]),
-    stp("merge", "merging", "released", [
-      leadNeed("Merge"),
-      B.checkNeed(B.checkId("ci.green"), { repo: B.fieldArg("repo"), head: B.fieldArg("head") }),
-      readingReady,
-      B.authNeed(guildClassName("merge")),
-    ]),
-    escalateFrom("merging"),
-    stp("await-seen-check", "released", "seen-checking", [
-      compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("check")),
-    ]),
-    escalateFrom("seen-checking"),
-    stp("seen-by-check", "seen-checking", "seen", [
-      B.checkNeed(B.checkId("production.seen"), {
-        project: B.fieldArg("project"),
-        head: B.fieldArg("head"),
-      }),
-    ]),
-    stp(
-      "judge-seen",
-      "released",
-      "seen-judging",
-      [compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("judgment"))],
-      openSeen(B.fieldArg("round")),
-    ),
-    stp(
-      "end-at-released",
-      "released",
-      "closing",
-      [
-        leadNeed("EndAtReleased"),
-        compareStringNeed(B.fieldArg("seenBy"), "eq", B.literalArg("none")),
-      ],
-      [setAns("endAtReleasedReason", "reason")],
-    ),
-    escalateFrom("released"),
-    stp("seen-by-judgment", "seen-judging", "seen", [
-      B.childrenEndedInNeed({
-        protocol: seenProto,
-        state: s("settled-yes"),
-        where: seenWhere,
-        allowEmpty: false,
-      }),
-    ]),
-    stp("seen-refused", "seen-judging", "seen-waiting", [
-      B.childrenEndedInNeed({
-        protocol: seenProto,
-        state: s("settled-no"),
-        where: seenWhere,
-        allowEmpty: false,
-      }),
-    ]),
-    stp(
-      "retry-seen",
-      "seen-waiting",
-      "seen-judging",
-      [leadNeed("RetrySeen")],
-      openSeen(B.causeArg("fact")),
-      { max: B.positiveInt(5), onLimit: lead },
-    ),
-    stp(
-      "end-at-released-waiting",
-      "seen-waiting",
-      "closing",
-      [leadNeed("EndAtReleased")],
-      [setAns("endAtReleasedReason", "reason")],
-    ),
-    escalateFrom("seen-waiting"),
-    stp("to-close", "seen", "closing"),
-    stp(
-      "close",
-      "closing",
-      "closed",
-      [
-        leadNeed("Close"),
-        B.checkNeed(B.checkId("health.no-regression"), {
-          repo: B.fieldArg("repo"),
-          head: B.fieldArg("head"),
-        }),
-        B.childrenEndedNeed({ allowEmpty: true }),
-      ],
-      [setAns("prune")],
-    ),
-    stp(
-      "close-despite-regression",
-      "closing",
-      "closed",
-      [
-        B.answerNeed([lead, guildRoleName("user"), guildRoleName("chief-of-staff")], leadShape, [
-          "CloseDespiteRegression",
-        ]),
-        B.authFromFieldNeed("regressionClass", [
-          guildClassName("accept-regression"),
-          guildClassName("decide-as-user"),
-        ]),
-        B.childrenEndedNeed({ allowEmpty: true }),
-      ],
-      [setAns("regressionMeasure", "measure"), setAns("regressionReason", "reason")],
-    ),
-    escalateFrom("closing"),
-    splitPart("split-first-part", "splitting"),
-    splitPart("split-part", "parts-open"),
-    stp("split-done", "parts-open", "waiting-parts", [leadNeed("SplitDone")]),
-    escalateFrom("splitting"),
-    escalateFrom("parts-open"),
-    stp(
-      "parts-done",
-      "waiting-parts",
-      "closed",
-      [
-        leadNeed("Close"),
-        B.childrenEndedInNeed({ protocol: selfProto, state: s("closed"), allowEmpty: false }),
-        B.childrenEndedNeed({ allowEmpty: true }),
-      ],
-      [setAns("prune")],
-    ),
-    stp(
-      "parts-abandoned",
-      "waiting-parts",
-      "abandoned",
-      [leadNeed("AbandonParts"), B.childrenEndedNeed({ allowEmpty: true })],
-      [setAns("abandonedReason", "reason")],
-    ),
-    escalateFrom("waiting-parts"),
-  ];
-  const extraStates = [
-    "designing",
-    "design-sizing",
-    "design-size-judging",
-    "design-review",
-    "shaped",
-    "building",
-    "result-sizing",
-    "size-judging",
-    "result-sized",
-    "reading",
-    "merging",
-    "released",
-    "seen-checking",
-    "seen-judging",
-    "seen-waiting",
-    "seen",
-    "closing",
-    "escalated",
-    "escalation-closed",
-    "splitting",
-    "parts-open",
-    "waiting-parts",
-    "abandoned",
-  ];
-  return B.protocolDecl({
-    states: [s("ordered"), s("closed"), ...extraStates.map(s)],
-    start: s("ordered"),
-    final: [s("closed"), s("abandoned"), s("escalation-closed")],
-    data: B.schemaName("outcome-data"),
-    openData: B.schemaName("outcome-open-data"),
-    engineManagedFields: options.compiledFields.engineManagedFields,
-    children: [
-      convProto,
-      readingProto,
-      proofProto,
-      seenProto,
-      selfProto,
-      B.protocolName(RESULT_SIZE_QUESTION.id),
-      B.protocolName(DESIGN_SIZE_QUESTION.id),
+  const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
+  const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
+  const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
+  const escalateFrom = <const S extends string>(from: S) =>
+    step(`escalate-${from}`, {
+      from, to: from, needs: [leadAnswers("LeadEscalation")], bound: escalations,
+      then: [openChild(conversation, { for: chiefOfStaff, data: {
+        kind: "subject", title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
+        area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), notes: [],
+      } })],
+    });
+  const escalateReopens = openChild(conversation, { for: chiefOfStaff, data: {
+    kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), notes: [],
+  } });
+  const splitPart = (name: string, from: "splitting" | "parts-open") =>
+    step(name, {
+      from, to: "parts-open", needs: [leadAnswers("SplitPart")], bound: splitParts,
+      then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
+        project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
+        subtraction, governingDecisions,
+      } })],
+    });
+
+  return protocol("outcome", {
+    start: "ordered",
+    final: ["closed", "abandoned", "escalation-closed"],
+    states: [
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "design-review",
+      "shaped", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging",
+      "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+      "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
-    bounds: {
-      escalations: {
-        max: options.defaultMaxExchanges,
-        ...(Object.keys(options.projectMaxExchanges).length > 0
-          ? { byField: { field: "project", values: options.projectMaxExchanges } }
-          : {}),
-        onLimit: lead,
-      },
-      "design-reopens": reopenBound,
-      reopens: reopenBound,
-      "max-split-parts": { max: B.positiveInt(10), onLimit: lead },
-    },
-    steps,
+    children: [conversation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
+    data,
+    steps: [
+      step("start", { from: "ordered", to: "designing" }),
+      step("design", {
+        from: "designing", to: "design-sizing", needs: [answer(builder, designAnswer)],
+        then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
+          set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
+          set(changesShape, fromAnswer("changesShape")), set(round, cause.fact)],
+      }),
+      step("design-fits", { from: "design-sizing", to: "design-review",
+        needs: [compareNumber({ left: estimatedLines, op: "le", right: sizeLimit })], then: [designReading] }),
+      step("design-too-big", { from: "design-sizing", to: "design-size-judging",
+        needs: [compareNumber({ left: estimatedLines, op: "gt", right: sizeLimit })],
+        then: [openJudgment(designSize, reviewer, data.plan, round)] }),
+      step("design-one", { from: "design-size-judging", to: "design-review",
+        needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)], then: [designReading] }),
+      step("design-split", { from: "design-size-judging", to: "splitting",
+        needs: [childrenEndedIn(designSize.protocol, "settled-split", thisSize)] }),
+      step("design-reviewed", { from: "design-review", to: "shaped", needs: [readingReady] }),
+      step("design-reopened", { from: "design-review", to: "designing",
+        needs: [leadAnswers("Reopen"), childrenEndedIn(reading, "reopen", thisReading)],
+        bound: bound("design-reopens", reopen) }),
+      step("design-loop-escalation", { from: "design-review", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened")], then: [escalateReopens] }),
+      escalateFrom("design-review"),
+      step("go", { from: "shaped", to: "building", needs: [leadAnswers("Go"), authorize(go)],
+        then: [openChild(proof, { for: verifier, data: { project, title, doneWhen, subtraction } })] }),
+      escalateFrom("shaped"),
+
+      step("result", { from: "building", to: "result-sizing",
+        needs: [answer(builder, resultAnswer), childrenEndedIn(proof, "written", { allowEmpty: false })],
+        then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
+          set(changedLines, fromAnswer("changedLines")), set(round, cause.fact)] }),
+      step("fits", { from: "result-sizing", to: "result-sized",
+        needs: [compareNumber({ left: changedLines, op: "le", right: sizeLimit })] }),
+      step("too-big", { from: "result-sizing", to: "size-judging",
+        needs: [compareNumber({ left: changedLines, op: "gt", right: sizeLimit })],
+        then: [openJudgment(resultSize, reviewer, head, round)] }),
+      step("review-as-one", { from: "size-judging", to: "result-sized",
+        needs: [childrenEndedIn(resultSize.protocol, "settled-one", thisSize)] }),
+      step("split", { from: "size-judging", to: "splitting",
+        needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
+      step("open-reviewer-reading", { from: "result-sized", to: "reading",
+        needs: [compareBool({ left: changesShape, op: "eq", right: false })], then: [resultReading(reviewer)] }),
+      step("open-full-readings", { from: "result-sized", to: "reading",
+        needs: [compareBool({ left: changesShape, op: "eq", right: true })],
+        then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
+      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady] }),
+      step("reopen", { from: "reading", to: "building",
+        needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading })],
+        bound: bound("reopens", reopen) }),
+      step("loop-escalation", { from: "reading", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen")], then: [escalateReopens] }),
+      escalateFrom("reading"),
+      step("escalation-ended", { from: "escalated", to: "escalation-closed",
+        needs: [childrenEnded({ protocol: conversation, allowEmpty: false })] }),
+      step("merge", { from: "merging", to: "released",
+        needs: [leadAnswers("Merge"), ciGreen({ repo, head }), readingReady, authorize(merge)] }),
+      escalateFrom("merging"),
+
+      step("await-seen-check", { from: "released", to: "seen-checking",
+        needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),
+      escalateFrom("seen-checking"),
+      step("seen-by-check", { from: "seen-checking", to: "seen", needs: [productionSeen({ project, head })] }),
+      step("judge-seen", { from: "released", to: "seen-judging",
+        needs: [compareString({ left: seenBy, op: "eq", right: "judgment" })], then: judgeSeen(round) }),
+      step("end-at-released", { from: "released", to: "closing",
+        needs: [leadAnswers("EndAtReleased"), compareString({ left: seenBy, op: "eq", right: "none" })],
+        then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
+      escalateFrom("released"),
+      step("seen-by-judgment", { from: "seen-judging", to: "seen",
+        needs: [childrenEndedIn(seen.protocol, "settled-yes", thisSeen)] }),
+      step("seen-refused", { from: "seen-judging", to: "seen-waiting",
+        needs: [childrenEndedIn(seen.protocol, "settled-no", thisSeen)] }),
+      step("retry-seen", { from: "seen-waiting", to: "seen-judging", needs: [leadAnswers("RetrySeen")],
+        then: judgeSeen(cause.fact), bound: bound({ max: 5, onLimit: lead }) }),
+      step("end-at-released-waiting", { from: "seen-waiting", to: "closing",
+        needs: [leadAnswers("EndAtReleased")], then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
+      escalateFrom("seen-waiting"),
+      step("to-close", { from: "seen", to: "closing" }),
+      step("close", { from: "closing", to: "closed",
+        needs: [leadAnswers("Close"), noRegression({ repo, head }), allChildrenEnded],
+        then: [set(data.prune, fromAnswer("prune"))] }),
+      step("close-despite-regression", { from: "closing", to: "closed",
+        needs: [answer([lead, user, chiefOfStaff], leadAnswer, ["CloseDespiteRegression"]),
+          authorize.fromField(regressionClass, [acceptRegression, decideAsUser]), allChildrenEnded],
+        then: [set(data.regressionMeasure, fromAnswer("measure")), set(data.regressionReason, fromAnswer("reason"))] }),
+      escalateFrom("closing"),
+
+      splitPart("split-first-part", "splitting"),
+      splitPart("split-part", "parts-open"),
+      step("split-done", { from: "parts-open", to: "waiting-parts", needs: [leadAnswers("SplitDone")] }),
+      escalateFrom("splitting"),
+      escalateFrom("parts-open"),
+      step("parts-done", { from: "waiting-parts", to: "closed",
+        needs: [leadAnswers("Close"), childrenEndedIn(outcome, "closed", { allowEmpty: false }), allChildrenEnded],
+        then: [set(data.prune, fromAnswer("prune"))] }),
+      step("parts-abandoned", { from: "waiting-parts", to: "abandoned",
+        needs: [leadAnswers("AbandonParts"), allChildrenEnded], then: [set(data.abandonedReason, fromAnswer("reason"))] }),
+      escalateFrom("waiting-parts"),
+    ],
   });
 }

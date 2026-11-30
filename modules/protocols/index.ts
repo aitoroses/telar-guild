@@ -16,6 +16,7 @@ export {
   clarityOverride,
 } from "./lib/clarity.ts";
 export * from "./lib/outcome-protocol.ts";
+export type { OutcomeConfigProjection } from "./lib/outcome-contracts.ts";
 export * from "./lib/missed-ack.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";
@@ -26,10 +27,8 @@ export * from "./lib/policy.ts";
 export { generateJudgment, JUDGMENT_INPUT_FIELD } from "./lib/judgment.ts";
 export * from "./lib/judgment-types.ts";
 export {
-  DEFAULT_JUDGMENT_LADDER,
   installJudgments,
   judgmentOpenData,
-  judgmentOpenDataMap,
   judgmentProtocol,
   type JudgmentOpenData,
 } from "./lib/judgment-installation.ts";

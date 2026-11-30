@@ -63,44 +63,34 @@ import {
   type GuildRole,
 } from "../../primitives/index.ts";
 import * as B from "./builder.ts";
+import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
-import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
-import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { CONVERSATION_PROTOCOL_NAME, conversationProtocol } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
-import { JUDGMENT_INPUT_FIELD } from "./judgment.ts";
 import type { JudgmentProtocol } from "./judgment-types.ts";
-import {
-  DEFAULT_JUDGMENT_LADDER,
-  installJudgments,
-  judgmentProtocol,
-} from "./judgment-installation.ts";
+import { installJudgments } from "./judgment-installation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
 import { compileMissedAckFields, missedAckProtocol } from "./missed-ack.ts";
-import {
-  OUTCOME_HEAD_FIELD,
-  OUTCOME_WORLD_CHECKS,
-  OUTCOME_WORLD_SCHEMAS,
-  SEEN_QUESTION,
-  compileOutcomeSchemas,
-  outcomeProtocol,
-  type OutcomeConfigProjection,
-} from "./outcome-protocol.ts";
-import type { Policy } from "./policy.ts";
-import type { Question } from "./question.ts";
+import type { OutcomeConfigProjection } from "./outcome-contracts.ts";
+import { outcomeProtocol } from "./outcome-protocol.ts";
 import { READING_HEAD_FIELD, compileReadingAndProof } from "./reading.ts";
 import {
   GUILD_ROLES,
+  acceptRegression,
   architect,
+  builder,
   chiefOfStaff,
   decideAsUser,
   decisionClasses,
+  go,
   lead,
+  merge,
   reviewer,
   user,
+  verifier,
 } from "./roles.ts";
-import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION } from "./sizing.ts";
+import { OUTCOME_JUDGMENT_HEAD_FIELDS, outcomeJudgments } from "./sizing.ts";
 import type {
   MessageDecl,
   PositiveInt,
@@ -133,7 +123,6 @@ const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
 ];
 
 function compileGuildSchemas(
-  projection: OutcomeConfigProjection,
   messages: Readonly<Record<string, MessageDecl>>,
   authoredSchemas: Readonly<Record<string, TypeSchema>>,
 ) {
@@ -142,14 +131,10 @@ function compileGuildSchemas(
   );
   const missedAckFields = compileMissedAckFields({ refs });
   const reading = compileReadingAndProof();
-  const outcome = compileOutcomeSchemas(projection, { refs });
   const schemas: Record<string, TypeSchema> = {
     "missed-ack-open-data": missedAckFields.openData,
     "missed-ack-data": missedAckFields.data,
-    ...COMPARE_SCHEMAS,
-    ...OUTCOME_WORLD_SCHEMAS,
     ...reading.schemas,
-    ...outcome.schemas,
     ...authoredSchemas,
   };
   for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
@@ -160,7 +145,7 @@ function compileGuildSchemas(
   for (const msg of Object.values(messages)) {
     assertMessagePayloadAudience(schemas, msg.payload);
   }
-  return { refs, schemas, missedAckFields, reading, outcome };
+  return { schemas, missedAckFields, reading };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -213,7 +198,12 @@ function mergeRoleSeatLabels(
     for (const [role, labels] of Object.entries(extra)) {
       const base = roles[role];
       if (base === undefined || labels === undefined) continue;
-      roles[role] = { ...base, seatLabels: { ...base.seatLabels, ...labels } };
+      const merged: Record<string, readonly [string, ...string[]]> = { ...base.seatLabels };
+      for (const [key, values] of Object.entries(labels)) {
+        const [first, ...rest] = [...new Set([...(merged[key] ?? []), ...values])];
+        if (first !== undefined) merged[key] = [first, ...rest];
+      }
+      roles[role] = { ...base, seatLabels: merged };
     }
   }
   return roles;
@@ -270,37 +260,43 @@ export function guildInstallation(
     areaMaxExchanges,
     projectIds: Object.keys(projection.areaByProject),
   });
-  // Merge the authored conversation and clarity protocols with the remaining wire declarations.
+  const outcome = outcomeProtocol({
+    defaultMaxExchanges,
+    projectMaxExchanges,
+    projection,
+  });
+  // Merge the authored conversation, clarity, outcome, and sizing/seen protocols with the remaining wire declarations.
   const authored = compile(
     installation({
       name: "guild",
       governedBy: decideAsUser,
       roles: [
-        user,
+        withRungLabels(user, ["user"]),
         chiefOfStaff,
         lead,
+        builder,
+        verifier,
         withRungLabels(reviewer, ["cheap"]),
         withRungLabels(architect, ["strong"]),
       ],
-      classes: decisionClasses,
+      classes: [...decisionClasses, go, merge, acceptRegression],
       root: conversation,
-      protocols: [conversation, clarityJudgment.protocol, clarityOverride],
+      protocols: [
+        conversation,
+        clarityJudgment.protocol,
+        clarityOverride,
+        outcome,
+        ...outcomeJudgments.protocols,
+      ],
       roster: { seating: {}, caps: {}, grants: {} },
     }),
   );
   const messages = { ...authored.messages, ...options?.messages };
-  const { refs, schemas, missedAckFields, reading, outcome } = compileGuildSchemas(
-    projection,
-    messages,
-    authored.schemas,
-  );
+  const { schemas, missedAckFields, reading } = compileGuildSchemas(messages, authored.schemas);
+  const compiledOutcome = authored.protocols["outcome"];
+  if (compiledOutcome === undefined) throw new Error("Missing compiled protocol outcome");
   const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
-    outcome: outcomeProtocol({
-      defaultMaxExchanges,
-      projectMaxExchanges,
-      projection,
-      compiledFields: outcome.outcomeFields,
-    }),
+    outcome: compiledOutcome,
   };
   const baseProtocols = {
     ...authored.protocols,
@@ -321,7 +317,7 @@ export function guildInstallation(
       name: B.specName("guild"),
       governedBy: guildClassName("decide-as-user"),
       schemas,
-      checks: { ...COMPARE_CHECKS, ...reading.checks, ...OUTCOME_WORLD_CHECKS, ...authored.checks },
+      checks: { ...reading.checks, ...authored.checks },
       classes: GUILD_CLASSES,
       roles: mergeRoleSeatLabels(authoredSeatLabels, options?.seatLabels),
       messages,
@@ -338,29 +334,15 @@ export function guildInstallation(
       }),
       hooks: { send: B.namespacedId("guild.send") },
     },
-    [
-      ...GUILD_JUDGMENT_SPECS.map(([q, policy]) => judgmentProtocol(q, policy, { refs })),
-      ...(options?.judgments ?? []),
-    ],
+    options?.judgments ?? [],
   );
   return compileSpec(spec);
 }
 
-const GUILD_JUDGMENT_SPECS: readonly (readonly [Question<string, unknown>, Policy])[] = [
-  [DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
-  [RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
-  [SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER],
-];
-
 export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
-  ...(OUTCOME_HEAD_FIELD !== undefined ? { outcome: OUTCOME_HEAD_FIELD } : {}),
+  outcome: { field: "head", required: false },
+  ...OUTCOME_JUDGMENT_HEAD_FIELDS,
   ...(READING_HEAD_FIELD !== undefined ? { reading: READING_HEAD_FIELD } : {}),
-  ...Object.fromEntries(
-    GUILD_JUDGMENT_SPECS.filter(([q]) => q.input === M.Head).map(([q]) => [
-      q.id,
-      { field: JUDGMENT_INPUT_FIELD, required: true },
-    ]),
-  ),
 });
 
 export class MissingCaseHeadError extends Error {

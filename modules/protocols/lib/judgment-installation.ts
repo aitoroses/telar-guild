@@ -5,7 +5,7 @@ import { defineSpec, type SpecInput } from "./builder.ts";
 import { generateJudgment, rungRoles, toRung } from "./judgment.ts";
 import { JudgmentGeneratorError, type JudgmentProtocol } from "./judgment-types.ts";
 import { lowerEffectSchema, wireType } from "./lower-schema.ts";
-import { ladder, policyEvaluation, policySeats, rungLabel, type Policy } from "./policy.ts";
+import { policyEvaluation, policySeats, type Policy } from "./policy.ts";
 import {
   judgmentAnswerSchema,
   type JudgmentSchemaOptions,
@@ -27,20 +27,6 @@ export interface JudgmentOpenData {
   readonly outcomes: readonly string[];
   readonly input: unknown;
   readonly subject?: string;
-}
-
-export function judgmentOpenDataMap<O extends string, I>(
-  q: Question<O, I>,
-  input: T.ArgValue,
-  subject?: T.ArgValue,
-): Rec<T.ArgValue> {
-  return {
-    question: { $literal: q.id },
-    questionVersion: { $literal: q.version },
-    outcomes: { $literal: q.options.map((o) => o.id) },
-    input,
-    ...(subject !== undefined ? { subject } : {}),
-  };
 }
 
 export function judgmentOpenData<O extends string, I>(
@@ -89,14 +75,6 @@ export const installJudgments = (
   spec: SpecInput,
   judgments: readonly JudgmentProtocol[],
 ): T.TelarSpecV1 => defineSpec(judgments.reduce(installJudgment, spec));
-
-export const DEFAULT_JUDGMENT_LADDER: Policy = ladder(
-  [
-    { role: "reviewer", label: rungLabel("cheap"), threshold: 0.9 },
-    { role: "architect", label: rungLabel("strong"), threshold: 0.8 },
-  ],
-  { role: "user", label: rungLabel("user") },
-);
 
 function compileOverride<O extends string, I>(
   q: Question<O, I>,

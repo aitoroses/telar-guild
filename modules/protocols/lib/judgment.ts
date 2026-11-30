@@ -3,7 +3,7 @@ import { EngineeringText } from "../../messages/index.ts";
 import * as B from "./builder.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { judgmentOverride } from "./override.ts";
-import { ladder, policyEvaluation, policySeats, rungLabel, type Policy } from "./policy.ts";
+import { policyEvaluation, policySeats, type Policy } from "./policy.ts";
 import {
   judgmentAnswerSchema,
   type JudgmentSchemaOptions,
@@ -268,14 +268,6 @@ export interface JudgmentOpenData {
   readonly input: unknown;
   readonly subject?: string;
 }
-
-export const DEFAULT_JUDGMENT_LADDER: Policy = ladder(
-  [
-    { role: "reviewer", label: rungLabel("cheap"), threshold: 0.9 },
-    { role: "architect", label: rungLabel("strong"), threshold: 0.8 },
-  ],
-  { role: "user", label: rungLabel("user") },
-);
 
 export function judgmentOpenData<O extends string, I>(
   q: Question<O, I>,

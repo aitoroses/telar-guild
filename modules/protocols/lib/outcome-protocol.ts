@@ -4,18 +4,12 @@ import {
   answer, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
   openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
 } from "telar/spec";
-import { compareBool, compareNumber, compareString } from "./compare.ts";
 // oxfmt-ignore
 import {
   ciGreen, designAnswer, leadAnswer, noRegression, outcomeFields, productionSeen, resultAnswer,
   type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
-import {
-  openJudgment,
-  DESIGN_SIZE_QUESTION,
-  RESULT_SIZE_QUESTION,
-  SEEN_QUESTION,
-} from "./sizing.ts";
+import { openJudgment, outcomeCompare, type OutcomeJudgments } from "./sizing.ts";
 import type { OutcomeSeats } from "./outcome-spec.ts";
 
 interface OutcomeProtocolOptions {
@@ -23,12 +17,15 @@ interface OutcomeProtocolOptions {
   readonly projectMaxExchanges: Readonly<Record<string, number>>;
   readonly projection: OutcomeConfigProjection;
   readonly seats: OutcomeSeats;
+  readonly judgments: OutcomeJudgments;
 }
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { lead, builder, verifier, architect, reviewer, chiefOfStaff, user,
     go, merge, acceptRegression, decideAsUser } = options.seats;
+  const { designSize, resultSize, seen } = options.judgments;
+  const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
@@ -36,9 +33,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
   const outcome = protocolRef("outcome");
-  const seen = protocolRef(SEEN_QUESTION.id);
-  const designSize = protocolRef(DESIGN_SIZE_QUESTION.id);
-  const resultSize = protocolRef(RESULT_SIZE_QUESTION.id);
 
   const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
   const thisReading = { where: { childField: "round", parentField: round }, allowEmpty: false };
@@ -51,7 +45,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     openChild(reading, { for: reader, data: { reader: reader.name, round, head } });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
-    openJudgment(SEEN_QUESTION, reviewer, head, attempt),
+    openJudgment(seen, reviewer, head, attempt),
   ];
 
   const projectBound = (max: number, values: Readonly<Record<string, number>>) => ({
@@ -91,7 +85,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
-    children: [conversation, reading, proof, seen, outcome, resultSize, designSize],
+    children: [conversation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
     data,
     steps: [
       step("start", { from: "ordered", to: "designing" }),
@@ -105,11 +99,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [compareNumber({ left: estimatedLines, op: "le", right: sizeLimit })], then: [designReading] }),
       step("design-too-big", { from: "design-sizing", to: "design-size-judging",
         needs: [compareNumber({ left: estimatedLines, op: "gt", right: sizeLimit })],
-        then: [openJudgment(DESIGN_SIZE_QUESTION, reviewer, data.plan, round)] }),
+        then: [openJudgment(designSize, reviewer, data.plan, round)] }),
       step("design-one", { from: "design-size-judging", to: "design-review",
-        needs: [childrenEndedIn(designSize, "settled-one", thisSize)], then: [designReading] }),
+        needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)], then: [designReading] }),
       step("design-split", { from: "design-size-judging", to: "splitting",
-        needs: [childrenEndedIn(designSize, "settled-split", thisSize)] }),
+        needs: [childrenEndedIn(designSize.protocol, "settled-split", thisSize)] }),
       step("design-reviewed", { from: "design-review", to: "shaped", needs: [readingReady] }),
       step("design-reopened", { from: "design-review", to: "designing",
         needs: [leadAnswers("Reopen"), childrenEndedIn(reading, "reopen", thisReading)],
@@ -129,11 +123,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [compareNumber({ left: changedLines, op: "le", right: sizeLimit })] }),
       step("too-big", { from: "result-sizing", to: "size-judging",
         needs: [compareNumber({ left: changedLines, op: "gt", right: sizeLimit })],
-        then: [openJudgment(RESULT_SIZE_QUESTION, reviewer, head, round)] }),
+        then: [openJudgment(resultSize, reviewer, head, round)] }),
       step("review-as-one", { from: "size-judging", to: "result-sized",
-        needs: [childrenEndedIn(resultSize, "settled-one", thisSize)] }),
+        needs: [childrenEndedIn(resultSize.protocol, "settled-one", thisSize)] }),
       step("split", { from: "size-judging", to: "splitting",
-        needs: [childrenEndedIn(resultSize, "settled-split", thisSize)] }),
+        needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
         needs: [compareBool({ left: changesShape, op: "eq", right: false })], then: [resultReading(reviewer)] }),
       step("open-full-readings", { from: "result-sized", to: "reading",
@@ -163,9 +157,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
       escalateFrom("released"),
       step("seen-by-judgment", { from: "seen-judging", to: "seen",
-        needs: [childrenEndedIn(seen, "settled-yes", thisSeen)] }),
+        needs: [childrenEndedIn(seen.protocol, "settled-yes", thisSeen)] }),
       step("seen-refused", { from: "seen-judging", to: "seen-waiting",
-        needs: [childrenEndedIn(seen, "settled-no", thisSeen)] }),
+        needs: [childrenEndedIn(seen.protocol, "settled-no", thisSeen)] }),
       step("retry-seen", { from: "seen-waiting", to: "seen-judging", needs: [leadAnswers("RetrySeen")],
         then: judgeSeen(cause.fact), bound: bound({ max: 5, onLimit: lead }) }),
       step("end-at-released-waiting", { from: "seen-waiting", to: "closing",

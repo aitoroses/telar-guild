@@ -8,10 +8,13 @@ import {
   type AnyRole,
   type Role,
 } from "telar/spec";
+import { withRungLabels } from "telar/std";
+import type { GuildRole } from "../../primitives/index.ts";
 import { GUILD_CLASSES, type GuildClass } from "./classes.ts";
 import { GUILD_ROLES } from "./roles.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
-import type { CheckDecl, ProtocolDecl, TypeSchema } from "./types.ts";
+import type { OutcomeJudgments } from "./sizing.ts";
+import type { CheckDecl, ProtocolDecl, SeatLabelsDecl, TypeSchema } from "./types.ts";
 
 const user: Role<"user"> = role("user", GUILD_ROLES.user);
 const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", GUILD_ROLES["chief-of-staff"]);
@@ -70,20 +73,28 @@ export const outcomeSeats: OutcomeSeats = {
   decideAsUser: outcomeClass("decide-as-user"),
 };
 
-export function compileOutcome(outcome: AnyProtocol): {
+export interface CompiledOutcome {
   readonly protocol: ProtocolDecl;
+  readonly protocols: Readonly<Record<string, ProtocolDecl>>;
   readonly schemas: Readonly<Record<string, TypeSchema>>;
   readonly checks: Readonly<Record<string, CheckDecl>>;
-} {
+  readonly roleSeatLabels: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
+}
+
+export function compileOutcome(outcome: AnyProtocol, judgments: OutcomeJudgments): CompiledOutcome {
   const { go, merge, acceptRegression, decideAsUser } = outcomeSeats;
+  const compiledRoles: AnyRole[] = roles.map((entry) => {
+    const labels = judgments.rungLabels[entry.name];
+    return labels !== undefined ? withRungLabels(entry, labels) : entry;
+  });
   const compiled = compile(
     installation({
       name: "guild",
       governedBy: decideAsUser,
-      roles,
+      roles: compiledRoles,
       classes: [go, merge, acceptRegression, decideAsUser],
       root: outcome,
-      protocols: [outcome],
+      protocols: [outcome, ...judgments.protocols],
       roster: { seating: {}, caps: {} },
     }),
   );
@@ -91,5 +102,17 @@ export function compileOutcome(outcome: AnyProtocol): {
   validateSpecAgainstPublishedSchema(compiled);
   const protocol = compiled.protocols[outcome.name];
   if (protocol === undefined) throw new Error(`Missing compiled protocol ${outcome.name}`);
-  return { protocol, schemas: compiled.schemas, checks: compiled.checks };
+  const roleSeatLabels: Partial<Record<GuildRole, SeatLabelsDecl>> = {};
+  for (const [roleName, labels] of Object.entries(judgments.rungLabels)) {
+    if (roleName === "reviewer" || roleName === "architect" || roleName === "user") {
+      roleSeatLabels[roleName] = { rung: labels };
+    }
+  }
+  return {
+    protocol,
+    protocols: compiled.protocols,
+    schemas: compiled.schemas,
+    checks: compiled.checks,
+    roleSeatLabels,
+  };
 }

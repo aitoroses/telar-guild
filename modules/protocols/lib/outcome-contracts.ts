@@ -13,22 +13,19 @@ import {
   type StructContract,
   type TypeDef,
 } from "telar/spec";
-import {
-  ENGINEERING_TEXT_MAX,
-  type DesignPlanItem,
-  type Finding,
-  type LeadAnswer,
-  type RecordedDecision,
+import { ENGINEERING_TEXT_MAX, engineeringText } from "telar/std";
+import type {
+  DesignPlanItem,
+  Finding,
+  LeadAnswer,
+  RecordedDecision,
 } from "../../messages/index.ts";
-
 import type { PositiveInt } from "./types.ts";
 
 const text = t.string({ nonEmpty: true });
 const agentText = (description: string) =>
   t.string({ nonEmpty: true, audience: "agent", description });
-const engineering = (description?: string, maxLength = ENGINEERING_TEXT_MAX) =>
-  t.string({ nonEmpty: true, maxLength, audience: "agent", description });
-const head = t.string({
+export const head: TypeDef<Brand<string, "Head">> = t.string({
   nonEmpty: true,
   brand: "Head",
   audience: "agent",
@@ -39,6 +36,21 @@ const lines = t.int({
   audience: "agent",
   description: "Non-negative count of changed lines",
 });
+const designPlanItem = t.struct(
+  {
+    title: engineeringText(200, "Short title for one planned PR or slice"),
+    estLines: lines,
+  },
+  { description: "One planned slice in an outcome design" },
+);
+export const designPlan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]> = t.array(
+  designPlanItem,
+  {
+    nonEmpty: true,
+    audience: "person",
+    description: "Ordered plan of slices and line estimates for this design",
+  },
+);
 
 type DesignFields = {
   readonly summary: TypeDef<string>;
@@ -49,9 +61,9 @@ type DesignFields = {
 };
 
 const design: DesignFields = {
-  summary: engineering("What the change builds and how it fits the codebase", 4000),
-  removes: engineering("What this design removes or simplifies"),
-  plan: t.ref<readonly [DesignPlanItem, ...DesignPlanItem[]]>("design-plan"),
+  summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
+  removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
+  plan: designPlan,
   estimatedLines: lines,
   changesShape: t.boolean({
     audience: "person",
@@ -92,24 +104,43 @@ const leadVariants = {
     }),
   },
   LoopEscalation: {
-    question: engineering("Question for the conversation after hitting the reopen limit"),
+    question: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Question for the conversation after hitting the reopen limit",
+    ),
   },
   Go: {},
   Merge: {},
-  EndAtReleased: { reason: engineering("Why this outcome ends at released without a seen proof") },
-  Close: { prune: engineering("What was pruned or simplified while closing this outcome") },
+  EndAtReleased: {
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why this outcome ends at released without a seen proof",
+    ),
+  },
+  Close: {
+    prune: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "What was pruned or simplified while closing this outcome",
+    ),
+  },
   CloseDespiteRegression: {
     measure: agentText("Name of the regressed measure"),
-    reason: engineering("Why closing despite this regression is accepted"),
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why closing despite this regression is accepted",
+    ),
   },
   RetrySeen: {},
   SplitPart: {
-    title: engineering("Short title for one split child outcome", 200),
-    doneWhen: engineering("Done criteria for this split child outcome"),
+    title: engineeringText(200, "Short title for one split child outcome"),
+    doneWhen: engineeringText(ENGINEERING_TEXT_MAX, "Done criteria for this split child outcome"),
   },
   SplitDone: {},
   AbandonParts: {
-    reason: engineering("Why the split parent is abandoned after parts ended without closing"),
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why the split parent is abandoned after parts ended without closing",
+    ),
   },
   LeadEscalation: {
     title: agentText("Title for the escalation conversation"),
@@ -168,7 +199,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     project: text,
     title: text,
     doneWhen: text,
-    subtraction: engineering(),
+    subtraction: engineeringText(),
     governingDecisions: engine(t.array(t.ref<RecordedDecision>("recorded-decision")), {
       default: [],
       allowFromParentEffect: true,
@@ -199,11 +230,11 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     changedLines: engine(t.optional(lines)),
     round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),
-    endAtReleasedReason: engine(t.optional(engineering())),
-    prune: engine(t.optional(engineering())),
+    endAtReleasedReason: engine(t.optional(engineeringText())),
+    prune: engine(t.optional(engineeringText())),
     regressionMeasure: engine(t.optional(text)),
-    regressionReason: engine(t.optional(engineering())),
-    abandonedReason: engine(t.optional(engineering())),
+    regressionReason: engine(t.optional(engineeringText())),
+    abandonedReason: engine(t.optional(engineeringText())),
   });
 }
 

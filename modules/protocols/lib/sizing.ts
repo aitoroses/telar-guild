@@ -1,57 +1,123 @@
-import { openChild, protocolRef, type AnyRole, type ArgInput, type Effect } from "telar/spec";
-import { DesignPlanSchema, Head, type DesignPlanItem } from "../../messages/index.ts";
-import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
+import {
+  openChild,
+  type AnyProtocol,
+  type AnyRole,
+  type ArgInput,
+  type Effect,
+  type Role,
+} from "telar/spec";
+import {
+  ENGINEERING_TEXT_MAX,
+  choiceKind,
+  engineeringText,
+  judgmentOverrideProtocol,
+  judgmentProtocol,
+  ladder,
+  stdCompareChecks,
+  typedRef,
+  type JudgmentProtocolBundle,
+  type StdCompareChecks,
+} from "telar/std";
+import type { CaseHeadField } from "./field-table.ts";
+import { designPlan, head } from "./outcome-contracts.ts";
 
 export type SizeOutcome = "one" | "split";
+export type SeenOutcome = "yes" | "no";
 
-export const DESIGN_SIZE_QUESTION: Question<
-  SizeOutcome,
-  readonly [DesignPlanItem, ...DesignPlanItem[]]
-> = defineQuestion({
-  id: questionId("design-size"),
-  text: questionText("Can this design be reviewed as one outcome or should it split?"),
-  input: DesignPlanSchema,
-  options: [
-    { id: "one", description: oneLine("Review and build this design as one outcome") },
-    { id: "split", description: oneLine("Split this design into smaller child outcomes") },
-  ],
-  requiresEvidence: false,
+const QUESTION_VERSION = "1" as const;
+
+export const outcomeCompare: StdCompareChecks<"guild"> = stdCompareChecks("guild");
+
+export const OUTCOME_JUDGMENT_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
+  "result-size": { field: "input", required: true },
+  seen: { field: "input", required: true },
 });
 
-export const RESULT_SIZE_QUESTION: Question<SizeOutcome, Head> = defineQuestion({
-  id: questionId("result-size"),
-  text: questionText("Can this result be reviewed as one change or should it split?"),
-  input: Head,
-  options: [
-    { id: "one", description: oneLine("Review this result as one change") },
-    { id: "split", description: oneLine("Split this change into smaller child outcomes") },
-  ],
-  requiresEvidence: false,
-});
+export interface OutcomeJudgmentSeats {
+  readonly reviewer: Role<"reviewer">;
+  readonly architect: Role<"architect">;
+  readonly user: Role<"user">;
+}
 
-export const SEEN_QUESTION: Question<"yes" | "no", Head> = defineQuestion({
-  id: questionId("seen"),
-  text: questionText("Has this head been observed working in production with evidence?"),
-  input: Head,
-  options: [
-    { id: "yes", description: oneLine("Observed working in production with concrete evidence") },
-    { id: "no", description: oneLine("Not yet observed working in production") },
-  ],
-  requiresEvidence: true,
-});
+export interface OutcomeJudgments {
+  readonly designSize: JudgmentProtocolBundle<"design-size", SizeOutcome>;
+  readonly resultSize: JudgmentProtocolBundle<"result-size", SizeOutcome>;
+  readonly seen: JudgmentProtocolBundle<"seen", SeenOutcome>;
+  readonly protocols: readonly AnyProtocol[];
+  readonly rungLabels: Readonly<Record<string, readonly [string, ...string[]]>>;
+}
 
-export function openJudgment(
-  question: Question<string, unknown>,
+export function outcomeJudgments(seats: OutcomeJudgmentSeats): OutcomeJudgments {
+  const policy = ladder(
+    [
+      { role: seats.reviewer, label: "cheap", threshold: 0.9 },
+      { role: seats.architect, label: "strong", threshold: 0.8 },
+    ],
+    { role: seats.user, label: "user" },
+  );
+  const rationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
+  const designSize = judgmentProtocol({
+    question: "design-size",
+    questionVersion: QUESTION_VERSION,
+    input: designPlan,
+    rationale,
+    kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
+    ...policy,
+  });
+  const resultSize = judgmentProtocol({
+    question: "result-size",
+    questionVersion: QUESTION_VERSION,
+    input: head,
+    rationale,
+    kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
+    ...policy,
+  });
+  const seen = judgmentProtocol({
+    question: "seen",
+    questionVersion: QUESTION_VERSION,
+    input: head,
+    rationale,
+    kind: choiceKind({
+      options: ["yes", "no"],
+      evidenceRequired: true,
+      typedRef,
+      annotated: true,
+    }),
+    ...policy,
+  });
+  const bundles = [designSize, resultSize, seen] as const;
+  const overrides = bundles
+    .map((b) =>
+      judgmentOverrideProtocol({
+        question: b.question,
+        outcomes: b.outcomes,
+        rungs: policy.rungs,
+        rationale,
+        compareNumberCheck: outcomeCompare.number,
+      }),
+    )
+    .filter((p): p is NonNullable<typeof p> => p !== undefined);
+  return {
+    designSize,
+    resultSize,
+    seen,
+    protocols: [...bundles.map((b) => b.protocol), ...overrides],
+    rungLabels: designSize.rungLabels,
+  };
+}
+
+export function openJudgment<Q extends string, O extends string>(
+  judgment: JudgmentProtocolBundle<Q, O>,
   reviewer: AnyRole,
   input: ArgInput,
   subject: ArgInput<string>,
 ): Effect {
-  return openChild(protocolRef(question.id), {
+  return openChild(judgment.protocol, {
     for: reviewer,
     data: {
-      question: question.id,
-      questionVersion: question.version,
-      outcomes: question.options.map((option) => option.id),
+      question: judgment.question,
+      questionVersion: QUESTION_VERSION,
+      outcomes: [...judgment.outcomes],
       input,
       subject,
     },

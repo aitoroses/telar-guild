@@ -72,7 +72,6 @@ import {
 } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
 import {
-  DEFAULT_JUDGMENT_LADDER,
   JUDGMENT_INPUT_FIELD,
   installJudgments,
   judgmentProtocol,
@@ -92,7 +91,7 @@ import {
   readingProtocol,
 } from "./reading.ts";
 import { GUILD_ROLES } from "./roles.ts";
-import { DESIGN_SIZE_QUESTION, RESULT_SIZE_QUESTION, SEEN_QUESTION } from "./sizing.ts";
+import { OUTCOME_JUDGMENT_HEAD_FIELDS, outcomeJudgments } from "./sizing.ts";
 import type {
   MessageDecl,
   PositiveInt,
@@ -126,7 +125,6 @@ const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
   ["ask-brief-payload", M.AskBriefPayloadSchema],
   ["brief-returned-payload", M.BriefReturnedPayloadSchema],
   ["missed-ack-answer", M.MissedAckAnswerSchema],
-  ["design-plan", M.DesignPlanSchema],
 ];
 
 const GUILD_MESSAGES = {
@@ -215,14 +213,21 @@ export interface GuildInstallationOptions {
 }
 
 function mergeRoleSeatLabels(
-  extra?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>,
+  ...extras: readonly (Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>> | undefined)[]
 ): Readonly<Record<string, RoleDecl>> {
-  if (extra === undefined) return GUILD_ROLES;
   const roles: Record<string, RoleDecl> = { ...GUILD_ROLES };
-  for (const [role, labels] of Object.entries(extra)) {
-    const base = roles[role];
-    if (base === undefined || labels === undefined) continue;
-    roles[role] = { ...base, seatLabels: { ...base.seatLabels, ...labels } };
+  for (const extra of extras) {
+    if (extra === undefined) continue;
+    for (const [role, labels] of Object.entries(extra)) {
+      const base = roles[role];
+      if (base === undefined || labels === undefined) continue;
+      const merged: Record<string, readonly [string, ...string[]]> = { ...base.seatLabels };
+      for (const [key, values] of Object.entries(labels)) {
+        const [first, ...rest] = [...new Set([...(merged[key] ?? []), ...values])];
+        if (first !== undefined) merged[key] = [first, ...rest];
+      }
+      roles[role] = { ...base, seatLabels: merged };
+    }
   }
   return roles;
 }
@@ -278,13 +283,16 @@ export function guildInstallation(
     projection,
     messages,
   );
+  const judgments = outcomeJudgments(outcomeSeats);
   const outcome = compileOutcome(
     outcomeProtocol({
       defaultMaxExchanges,
       projectMaxExchanges,
       projection,
       seats: outcomeSeats,
+      judgments,
     }),
+    judgments,
   );
   const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
     outcome: outcome.protocol,
@@ -310,11 +318,12 @@ export function guildInstallation(
       schemas: { ...schemas, ...outcome.schemas },
       checks: outcome.checks,
       classes: GUILD_CLASSES,
-      roles: mergeRoleSeatLabels(options?.seatLabels),
+      roles: mergeRoleSeatLabels(outcome.roleSeatLabels, options?.seatLabels),
       messages,
       root: B.protocolName(CONVERSATION_PROTOCOL_NAME),
       protocols: {
         ...baseProtocols,
+        ...outcome.protocols,
         "missed-ack": missedAckProtocol(missedAckFields, allAcks),
       },
       roster: B.rosterDecl({
@@ -335,13 +344,11 @@ export function guildInstallation(
 
 const GUILD_JUDGMENT_SPECS: readonly (readonly [Question<string, unknown>, Policy])[] = [
   [CLARITY_QUESTION, CLARITY_POLICY],
-  [DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
-  [RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
-  [SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER],
 ];
 
 export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
   outcome: { field: "head", required: false },
+  ...OUTCOME_JUDGMENT_HEAD_FIELDS,
   ...(READING_HEAD_FIELD !== undefined ? { reading: READING_HEAD_FIELD } : {}),
   ...Object.fromEntries(
     GUILD_JUDGMENT_SPECS.filter(([q]) => q.input === M.Head).map(([q]) => [

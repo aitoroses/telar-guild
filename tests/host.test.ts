@@ -61,8 +61,9 @@ interface TelarRun {
   readonly stderr: string;
 }
 
-// Each telar call is CPU-bound (user time equals wall time on CI), so the tests that spawn
-// telar run concurrently on the runner's cores instead of one after another.
+// Each telar call is CPU-bound (user time equals wall time on CI). The tests that spawn telar run
+// one after another: CI's runner has two cores and rules.test.ts holds one, so concurrent tests
+// would each wait on the others' calls inside their own timeout.
 function runTelar(
   binPath: string,
   args: readonly string[],
@@ -462,7 +463,7 @@ describe("guild installation for telar host", () => {
     expect(packed).toContain('"project":"storefront"');
   });
 
-  it.concurrent("passes telar check on installation/ and on a separate config dir importing it", async () => {
+  it("passes telar check on installation/ and on a separate config dir importing it", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "telar-check");
     const installCopy = path.join(root, "installation");
@@ -529,7 +530,7 @@ export default guild.config({
     expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
   });
 
-  it.concurrent("takes a checked outside config to a seat view and an answer", async () => {
+  it("takes a checked outside config to a seat view and an answer", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("opening-walk", [KICKOFF], checkedRoot);
     const unrelated = path.join(world.root, "unrelated-repo");
@@ -570,7 +571,7 @@ export default guild.config({
     expect(answered.stdout).toContain("ANSWER_RECORDED c-000001 s-000001");
   });
 
-  it.concurrent("opens each opening once, and one added later alone on the next run", async () => {
+  it("opens each opening once, and one added later alone on the next run", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("opening-once", [KICKOFF], checkedRoot);
     const userCases = async (): Promise<readonly string[]> => {

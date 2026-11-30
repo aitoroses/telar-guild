@@ -159,7 +159,6 @@ export const conversationData: FieldTable<{
   readonly area: TypeDef<string>;
   readonly escalationQuestion: ManagedOptional<string>;
   readonly project: ManagedOptional<string>;
-  readonly scope: Optional<string>;
   readonly notes: TypeDef<readonly string[]>;
   readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
   readonly pendingOperation: EngineFieldDef<OptionalType<typeof pendingOp>>;
@@ -175,7 +174,6 @@ export const conversationData: FieldTable<{
   area: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
   project: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
-  scope: t.optional(nonEmpty),
   notes: t.array(nonEmpty),
   decisions: engine(t.array(recordedDecision), {
     default: [],

@@ -522,6 +522,7 @@ export default guild.config({
         options: { provider: "acp-claude-seedtag", model: "opus" },
       },
       lead: { runner: "guild/runner/bb/1", options: { provider: "acp-claude-personal2" } },
+      reviewer: { runner: "telar.std/runner/claude-code/1", options: { model: "haiku" } },
       "chief-of-staff": { manual: true },
     },
   },

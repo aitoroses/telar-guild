@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
-const DEFAULT_ROOT = path.resolve(import.meta.dirname, "../../..");
+const defaultRoot = (): string => path.resolve(import.meta.dirname, "../../..");
 const COMMIT_RE = /^[0-9a-f]{40}$/;
 
 export const TelarPinSchema: Schema.Struct<{
@@ -124,10 +124,11 @@ export function resolvePinnedTelarCheckout(options?: ResolveTelarOptions): {
   readonly pin: TelarPin;
 } {
   const cwdPin = existsSync(path.join(process.cwd(), "telar-pin.json"));
-  const root = path.resolve(options?.repoRoot ?? (cwdPin ? process.cwd() : DEFAULT_ROOT));
+  const fallbackRoot = defaultRoot();
+  const root = path.resolve(options?.repoRoot ?? (cwdPin ? process.cwd() : fallbackRoot));
   const pin = loadTelarPin(options?.pinPath ?? path.join(root, "telar-pin.json"));
   const env =
-    options?.repoRoot === undefined || root === DEFAULT_ROOT
+    options?.repoRoot === undefined || root === fallbackRoot
       ? process.env["TELAR_CHECKOUT"]
       : undefined;
   const given = options?.checkoutDir ?? env;

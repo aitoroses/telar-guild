@@ -1,6 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
@@ -10,11 +19,36 @@ import { admitGuildConfig } from "../modules/config/index.ts";
 import { canonicalJcs } from "../modules/primitives/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
+import {
+  REBUILD_INSTALLATION_CMD,
+  renderInstallationModule,
+} from "../scripts/build-installation.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const INSTALL_DIR = path.join(REPO_ROOT, "installation");
 const scratch = mkdtempSync(path.join(tmpdir(), "guild-telar-host-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+async function assertInstallationFresh(installDir: string): Promise<void> {
+  const actualModule = readFileSync(path.join(installDir, "installation.mjs"), "utf8");
+  const expectedModule = await renderInstallationModule();
+  if (actualModule !== expectedModule) {
+    throw new Error(
+      `installation/installation.mjs is stale; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
+    );
+  }
+  const lockRaw: unknown = JSON.parse(readFileSync(path.join(installDir, "telar.lock"), "utf8"));
+  const actualSha = createHash("sha256").update(actualModule, "utf8").digest("hex");
+  const expectedLock = JSON.stringify({
+    format: "telar.lock/1",
+    imports: [{ source: "./installation.mjs", sha256: actualSha }],
+  });
+  if (JSON.stringify(lockRaw) !== expectedLock) {
+    throw new Error(
+      `installation/telar.lock does not match installation/installation.mjs; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
+    );
+  }
+}
 
 function runTelar(
   binPath: string,
@@ -35,7 +69,9 @@ function runTelar(
 }
 
 describe("guild installation for telar host", () => {
-  it("matches the compiled team-agnostic guildInstallation spec and lock sha256", () => {
+  it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
+    await assertInstallationFresh(INSTALL_DIR);
+
     const admitted = admitGuildConfig({
       format: "telar-guild.config/1",
       seating: {},
@@ -55,15 +91,31 @@ describe("guild installation for telar host", () => {
       name: "guild",
       fills: ["check:guild.majority", "check:guild.score", "hook:guild.send"],
     });
+  });
 
-    const lockRaw: unknown = JSON.parse(readFileSync(path.join(INSTALL_DIR, "telar.lock"), "utf8"));
-    const actualSha = createHash("sha256")
-      .update(readFileSync(path.join(INSTALL_DIR, "installation.mjs")))
-      .digest("hex");
-    expect(lockRaw).toEqual({
-      format: "telar.lock/1",
-      imports: [{ source: "./installation.mjs", sha256: actualSha }],
-    });
+  it("fails the stale-bundle check and prints the rebuild command when installation.mjs or telar.lock drifts", async () => {
+    const staleDir = path.join(scratch, "stale-bundle");
+    cpSync(INSTALL_DIR, staleDir, { recursive: true });
+    writeFileSync(
+      path.join(staleDir, "installation.mjs"),
+      `${readFileSync(path.join(staleDir, "installation.mjs"), "utf8")}\n`,
+    );
+    await expect(assertInstallationFresh(staleDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
+
+    const staleLockDir = path.join(scratch, "stale-lock");
+    cpSync(INSTALL_DIR, staleLockDir, { recursive: true });
+    writeFileSync(
+      path.join(staleLockDir, "telar.lock"),
+      `${JSON.stringify(
+        {
+          format: "telar.lock/1",
+          imports: [{ source: "./installation.mjs", sha256: "0".repeat(64) }],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    await expect(assertInstallationFresh(staleLockDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
   });
 
   it("fills hook:guild.send, check:guild.majority, and check:guild.score", () => {
@@ -178,44 +230,15 @@ describe("guild installation for telar host", () => {
     expect(cfg.seating.roles["chief-of-staff"]).toEqual({ binding: "all" });
   });
 
-  it("runs telar host --once on a scratch copy of installation/", () => {
+  it("runs telar host --once from an empty home on installation/ with no telar apply", () => {
     const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const root = path.join(scratch, "empty-home");
+    const installCopy = path.join(root, "guild");
+    const home = path.join(root, "home");
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, installCopy, { recursive: true });
 
-    const emptyRoot = path.join(scratch, "empty-home");
-    const emptyInstall = path.join(emptyRoot, "guild");
-    const emptyHome = path.join(emptyRoot, "home");
-    mkdirSync(emptyHome, { recursive: true });
-    cpSync(INSTALL_DIR, emptyInstall, { recursive: true });
-
-    // telar#155 gap: host::ensure_trail_initialized passes None for Engine::new's send gate
-    // even when hooks.send is declared (guild.send) and installation.mjs is locked and loaded.
-    const emptyRes = runTelar(bin.binPath, ["host", "--once"], emptyInstall, emptyHome);
-    expect(emptyRes.status).toBe(1);
-    expect(emptyRes.stderr).toContain("SEND_GATE_REQUIRED");
-
-    // Once the trail is initialized with the same locked installation (no --plugin flag),
-    // telar host --once runs execute_pass and prints a valid telar.show/1 host view.
-    const readyRoot = path.join(scratch, "ready-home");
-    const readyInstall = path.join(readyRoot, "guild");
-    const readyHome = path.join(readyRoot, "home");
-    const trailDir = path.join(readyHome, ".local", "share", "telar", "guild");
-    mkdirSync(trailDir, { recursive: true });
-    cpSync(INSTALL_DIR, readyInstall, { recursive: true });
-
-    const specPath = path.join(readyRoot, "spec.json");
-    const inputsPath = path.join(readyRoot, "empty.json");
-    writeFileSync(specPath, `${JSON.stringify(guildSpec)}\n`);
-    writeFileSync(inputsPath, "[]\n");
-
-    const applied = runTelar(
-      bin.binPath,
-      ["apply", "--trail", path.join(trailDir, "trail.sqlite"), "--spec", specPath, inputsPath],
-      readyInstall,
-      readyHome,
-    );
-    expect(applied.status, applied.stderr).toBe(0);
-
-    const hosted = runTelar(bin.binPath, ["host", "--once"], readyInstall, readyHome);
+    const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view: unknown = JSON.parse(hosted.stdout);
     expect(view).toMatchObject({
@@ -225,5 +248,82 @@ describe("guild installation for telar host", () => {
       stuckSeats: [],
       endedSeats: [],
     });
+    expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
+    expect(existsSync(path.join(home, ".config", "telar", "guild", "host.json"))).toBe(true);
+    expect(existsSync(path.join(home, ".local", "share", "telar", "guild", "trail.sqlite"))).toBe(
+      true,
+    );
+  });
+
+  it("runs seat show and answer from an unrelated cwd via host.json configDir", () => {
+    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const root = path.join(scratch, "seat-unrelated-cwd");
+    const installCopy = path.join(root, "guild");
+    const home = path.join(root, "home");
+    const unrelated = path.join(root, "unrelated-repo");
+    mkdirSync(home, { recursive: true });
+    mkdirSync(unrelated, { recursive: true });
+    cpSync(INSTALL_DIR, installCopy, { recursive: true });
+
+    const fakeBb = path.join(root, "fake-bb");
+    writeFileSync(
+      fakeBb,
+      `#!/bin/sh
+set -eu
+case "\${2:-}" in
+  list) printf '[]\\n' ;;
+  spawn) printf '{"id":"thread-1","title":"telar guild s-000001 · chief-of-staff","status":"idle","completedTurns":0}\\n' ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(fakeBb, 0o755);
+
+    writeFileSync(
+      path.join(installCopy, "telar.config.ts"),
+      `import { guild } from "./installation.mjs";
+
+export default guild.config({
+  name: "guild",
+  initialCases: [
+    {
+      kind: "open",
+      protocol: "conversation",
+      data: { kind: "subject", area: "default", title: "Host check", doneWhen: "Verified", notes: [] },
+    },
+  ],
+  seating: {
+    runner: "bb",
+    bbBin: ${JSON.stringify(fakeBb)},
+  },
+});
+`,
+    );
+    writeFileSync(
+      path.join(unrelated, "telar.config.ts"),
+      'import { broken } from "./does-not-exist.mjs";\nexport default broken;\n',
+    );
+
+    const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
+    expect(hosted.status, hosted.stderr).toBe(0);
+
+    const shown = runTelar(bin.binPath, ["show"], unrelated, home, {
+      TELAR_SEAT: "guild/s-000001",
+    });
+    expect(shown.status, shown.stderr).toBe(0);
+    const seatView: unknown = JSON.parse(shown.stdout);
+    expect(seatView).toMatchObject({
+      format: "telar.show/1",
+      view: "seat",
+      seat: { id: "s-000001", role: "chief-of-staff" },
+    });
+
+    const notePath = path.join(root, "note.json");
+    writeFileSync(notePath, '{"_tag":"Note","understood":"Verified from unrelated cwd."}\n');
+    const answered = runTelar(bin.binPath, ["answer", "c-000001", notePath], unrelated, home, {
+      TELAR_SEAT: "guild/s-000001",
+    });
+    expect(answered.status, answered.stderr).toBe(0);
+    expect(answered.stdout).toContain("ANSWER_RECORDED c-000001 s-000001");
   });
 });

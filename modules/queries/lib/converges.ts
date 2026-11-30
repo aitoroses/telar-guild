@@ -49,7 +49,7 @@ export const measuresRegressed: Query<MeasureRow> = defineMeasureQuery(
     WHERE h.seq = (SELECT MAX(x.seq) FROM health x WHERE x.case_id = h.case_id AND x.repo = h.repo)
   ),
   paired AS (
-    SELECT a.*, (SELECT b.readings FROM health b
+    SELECT a.*, (SELECT b.readings FROM latest b
                  WHERE b.repo = a.repo AND b.case_id <> a.case_id AND b.seq < a.seq
                  ORDER BY b.seq DESC LIMIT 1) AS before
     FROM latest a

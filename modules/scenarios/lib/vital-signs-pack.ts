@@ -93,6 +93,14 @@ const closeWith = (head: string, healthReadings: Readonly<Record<string, number>
     healthReadings,
   }) as const;
 
+const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string, number>>) => ({
+  kind: "check" as const,
+  check: "health.no-regression",
+  args: { repo: "alpha-svc", head },
+  ok,
+  evidence: { readings },
+});
+
 function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScenarioFile {
   const opened = storyScenario({
     id: scenarioId("guild/w54-measures-regressed"),
@@ -108,15 +116,28 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
     case: "$o1",
     ...closeWith("head-r1", { "lint-warnings": 3, "test-duration": 1000 }),
   }).open("$o2", { protocol: "outcome", scope: "alpha", data: outcomeData("Reworked outcome") });
-  const reworked = driveOutcome(first, {
+  const failing = driveOutcome(first, {
     case: "$o2",
-    ...closeWith("head-r2", { "lint-warnings": 3, "test-duration": 1000 }),
-    checkRegressionBlock: { readings: { "lint-warnings": 6, "test-duration": 1000 } },
-  }).open("$o3", { protocol: "outcome", scope: "alpha", data: outcomeData("Third outcome") });
-  const third = driveOutcome(reworked, {
+    ...closeWith("head-r2", {}),
+    to: "released",
+  })
+    .worldEvent({
+      kind: "check",
+      check: "production.seen",
+      args: { project: "alpha", head: "head-r2" },
+      ok: true,
+    })
+    .worldEvent(healthEvent("head-r2", false, { "lint-warnings": 6, "test-duration": 1000 }))
+    .open("$o3", { protocol: "outcome", scope: "alpha", data: outcomeData("Third outcome") });
+  const third = driveOutcome(failing, {
     case: "$o3",
     ...closeWith("head-r3", { "lint-warnings": 5, "test-duration": 900, coverage: 10 }),
-  });
+  })
+    .worldEvent(healthEvent("head-r2", true, { "lint-warnings": 3, "test-duration": 1000 }))
+    .answer(
+      { case: "$o2", seat: "$lead", payload: { _tag: "Close", prune: "Removed legacy path" } },
+      { expect: { states: { $o2: "closed" } } },
+    );
   return {
     fileName: "77-w54-measures-regressed.scenario.json",
     scenario: third.build(),
@@ -127,7 +148,7 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
         rows: [
           {
             measure: "measures-regressed",
-            value: 0,
+            value: 1,
             case: "c-000007",
             project: "alpha",
             repo: "alpha-svc",

@@ -124,7 +124,6 @@ describe("lowerEffectSchema", () => {
       "reopen-request": p.lowerEffectSchema(m.ReopenRequestSchema, { refs }),
       "bound-res-check": p.lowerEffectSchema(m.BoundResolutionSchema, { refs }),
       "outcome-lead-answer": p.lowerEffectSchema(m.LeadAnswerSchema, { refs }),
-      "ask-brief-payload": p.lowerEffectSchema(Schema.Struct({ brief: m.BriefSchema }), { refs }),
     };
 
     const compiled = p.compileSpec(

@@ -11,13 +11,6 @@ import * as M from "../../messages/index.ts";
 import type { GuildProjectProtocol } from "../../primitives/index.ts";
 import { positiveInt, schemaName } from "./builder.ts";
 import { COMPARE_CHECKS, COMPARE_SCHEMAS } from "./compare.ts";
-import {
-  CLARITY_POLICY,
-  CLARITY_QUESTION,
-  CONVERSATION_PROTOCOL_NAME,
-  compileConversationFields,
-  conversationProtocol,
-} from "./conversation.ts";
 import { DEFAULT_JUDGMENT_LADDER, judgmentProtocol, type JudgmentProtocol } from "./judgment.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import {
@@ -49,11 +42,6 @@ const NAMED_MESSAGE_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
   ["recorded-decision", M.RecordedDecisionSchema],
 ];
 
-const EXTRA_SCHEMAS: readonly (readonly [string, Schema.Top])[] = [
-  ["waiting-on-you-answer", M.WaitingOnYouAnswerSchema],
-  ["reopen-request", M.ReopenRequestSchema],
-];
-
 const briefSchemaNames = new Set([
   "typed-ref",
   "brief-option",
@@ -65,26 +53,18 @@ function compileGuildSchemas(projection: OutcomeConfigProjection) {
   const refs = new Map<Schema.Top, SchemaName>(
     NAMED_MESSAGE_SCHEMAS.map(([k, s]) => [s, schemaName(k)]),
   );
-  const convFields = compileConversationFields({ refs });
   const reading = compileReadingSchemas({ refs });
   const outcome = compileOutcomeSchemas(projection, { refs });
-  const [first, ...rest] = Object.keys(projection.areaByProject);
-  const talking = M.talkingAnswerSchema(
-    first === undefined ? undefined : M.orderProjectSchema([first, ...rest]),
-  );
   const schemas: Record<string, TypeSchema> = {
-    "talking-answer": lowerEffectSchema(talking, { refs }),
-    "conversation-open-data": convFields.openData,
-    "conversation-data": convFields.data,
     ...COMPARE_SCHEMAS,
     ...OUTCOME_WORLD_SCHEMAS,
     ...reading.schemas,
     ...outcome.schemas,
   };
-  for (const [k, s] of [...NAMED_MESSAGE_SCHEMAS, ...EXTRA_SCHEMAS]) {
+  for (const [k, s] of NAMED_MESSAGE_SCHEMAS) {
     if (!briefSchemaNames.has(k)) schemas[k] = lowerEffectSchema(s, { refs });
   }
-  return { refs, schemas, convFields, reading, outcome };
+  return { refs, schemas, reading, outcome };
 }
 
 export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
@@ -123,27 +103,21 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
 }
 
 export const GUILD_JUDGMENT_SPECS: readonly (readonly [Question<string, unknown>, Policy])[] = [
-  [CLARITY_QUESTION, CLARITY_POLICY],
   [DESIGN_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
   [RESULT_SIZE_QUESTION, DEFAULT_JUDGMENT_LADDER],
   [SEEN_QUESTION, DEFAULT_JUDGMENT_LADDER],
 ];
 
-// The other protocols still return wire declarations until their ports land.
+// Outcome, reading, proof, and their judgments stay on wire declarations until #106 and #107 land.
 export function legacyProtocols(config: AdmittedGuildConfig): Pick<
   WireSpec,
-  "root" | "schemas" | "checks" | "protocols"
+  "schemas" | "checks" | "protocols"
 > & {
   readonly judgments: readonly JudgmentProtocol[];
+  readonly projectIds: readonly string[];
 } {
   const projection = projectOutcomeConfig(config);
   const defaultMaxExchanges = positiveInt(config.data.defaults.maxExchangesPerConversation);
-  const areaMaxExchanges: Record<string, PositiveInt> = Object.fromEntries(
-    config.data.areas.map((a) => [
-      a.id,
-      positiveInt(resolveSettings(config, { areaId: a.id }).maxExchangesPerConversation.value),
-    ]),
-  );
   const projectMaxExchanges: Record<string, PositiveInt> = Object.fromEntries(
     config.projects.map((p) => [
       p.data.id,
@@ -153,7 +127,7 @@ export function legacyProtocols(config: AdmittedGuildConfig): Pick<
       ),
     ]),
   );
-  const { refs, schemas, convFields, reading, outcome } = compileGuildSchemas(projection);
+  const { refs, schemas, reading, outcome } = compileGuildSchemas(projection);
   const orderProtocols: { readonly [P in GuildProjectProtocol]: ProtocolDecl } = {
     outcome: outcomeProtocol({
       defaultMaxExchanges,
@@ -162,21 +136,15 @@ export function legacyProtocols(config: AdmittedGuildConfig): Pick<
       compiledFields: outcome.outcomeFields,
     }),
   };
-  const baseProtocols = {
-    [CONVERSATION_PROTOCOL_NAME]: conversationProtocol({
-      defaultMaxExchanges,
-      areaMaxExchanges,
-      compiledFields: convFields,
-    }),
-    ...orderProtocols,
-    reading: readingProtocol(reading.readingFields),
-    proof: proofProtocol(reading.proofFields),
-  };
   return {
-    root: CONVERSATION_PROTOCOL_NAME,
+    projectIds: Object.keys(projection.areaByProject),
     schemas,
     checks: { ...COMPARE_CHECKS, ...OUTCOME_WORLD_CHECKS },
-    protocols: baseProtocols,
+    protocols: {
+      ...orderProtocols,
+      reading: readingProtocol(reading.readingFields),
+      proof: proofProtocol(reading.proofFields),
+    },
     judgments: GUILD_JUDGMENT_SPECS.map(([question, policy]) =>
       judgmentProtocol(question, policy, { refs }),
     ),

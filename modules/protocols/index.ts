@@ -8,6 +8,13 @@ export * from "./lib/classes.ts";
 export * from "./lib/compare.ts";
 export * from "./lib/field-table.ts";
 export * from "./lib/conversation.ts";
+export type { DecisionRoutes } from "./lib/conversation-contracts.ts";
+export {
+  CLARITY_QUESTION_ID,
+  CLARITY_QUESTION_VERSION,
+  clarityJudgment,
+  clarityOverride,
+} from "./lib/clarity.ts";
 export * from "./lib/outcome-protocol.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";

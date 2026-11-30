@@ -45,27 +45,33 @@
  *   modules/queries/. Per-repo health measures checked by health.no-regression. Account caps
  *   and spendCapUsd.
  */
-import { compile, defineClass, installation, role, type AnyRole } from "telar/spec";
-import { missedAckProtocol } from "telar/std";
+import { compile, installation, role, type AnyRole } from "telar/spec";
+import { missedAckProtocol, withRungLabels } from "telar/std";
 import {
   isAdmittedGuildConfig,
   projectRoster,
+  resolveSettings,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
 import { AskBriefMessageKind, BriefReturnedMessageKind, MISSED_ACK } from "../../messages/index.ts";
-import { GUILD_ROLE_NAMES, type GuildRole } from "../../primitives/index.ts";
-import { GUILD_CLASSES } from "./classes.ts";
+import type { GuildRole } from "../../primitives/index.ts";
+import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
+import { conversationProtocol } from "./conversation.ts";
 import { legacyProtocols } from "./guild-legacy.ts";
 import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
 import { assertMessagePayloadAudience } from "./lower-schema.ts";
-import { GUILD_ROLES } from "./roles.ts";
+import { chiefOfStaff, decideAsUser, guildClasses, guildRoles } from "./roles.ts";
 import type { MessageDecl, SeatLabelsDecl } from "./types.ts";
 
 export { caseHead, GUILD_PROTOCOL_HEAD_FIELDS, MissingCaseHeadError } from "./case-head.ts";
 export { projectOutcomeConfig } from "./guild-legacy.ts";
 
 const messages = [AskBriefMessageKind, BriefReturnedMessageKind];
+const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
+  reviewer: ["cheap"],
+  architect: ["strong"],
+};
 
 export interface GuildInstallationOptions {
   readonly judgments?: readonly JudgmentProtocol[];
@@ -81,73 +87,65 @@ export function guildInstallation(
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
 
-  const { judgments, ...legacy } = legacyProtocols(config);
-  const roles = GUILD_ROLE_NAMES.map((name) => {
-    const current = GUILD_ROLES[name];
-    const extra = options?.seatLabels?.[name];
-    return role(
-      name,
-      extra === undefined
-        ? current
-        : {
-            ...current,
-            seatLabels: { ...current.seatLabels, ...extra },
-          },
-    );
+  const { judgments, projectIds, ...legacy } = legacyProtocols(config);
+  const extraSeatLabels: Readonly<Record<string, SeatLabelsDecl | undefined>> =
+    options?.seatLabels ?? {};
+  const roles: readonly AnyRole[] = guildRoles.map((base) => {
+    const rungs = rungLabels[base.name];
+    const withRungs = rungs === undefined ? base : withRungLabels(base, rungs);
+    const extra = extraSeatLabels[base.name];
+    if (extra === undefined) return withRungs;
+    return role(withRungs.name, {
+      view: withRungs.view,
+      seatLabels: { ...withRungs.seatLabels, ...extra },
+    });
   });
   const findRole = (name: string): AnyRole => {
     const found = roles.find((r) => r.name === name);
     if (found === undefined) throw new Error(`Unknown guild role ${name}`);
     return found;
   };
-  const classes = Object.entries(GUILD_CLASSES).map(([name, cls]) => {
-    const [first, ...rest] = cls.authorizedRoles;
-    return defineClass(name, {
-      authorized: [findRole(first), ...rest.map(findRole)],
-      ...(cls.delegatedWhenAway !== undefined && {
-        delegatedWhenAway: cls.delegatedWhenAway.map(({ role: who, forRole }) => ({
-          role: findRole(who),
-          for: findRole(forRole),
-        })),
-      }),
-      admitsImpossible: cls.admitsImpossible,
-    });
-  });
-  const governedBy = classes.find((cls) => cls.name === "decide-as-user");
-  if (governedBy === undefined) throw new Error("Guild requires the decide-as-user class");
 
+  const conversation = conversationProtocol({
+    defaultMaxExchanges: config.data.defaults.maxExchangesPerConversation,
+    areaMaxExchanges: Object.fromEntries(
+      config.data.areas.map((a) => [
+        a.id,
+        resolveSettings(config, { areaId: a.id }).maxExchangesPerConversation.value,
+      ]),
+    ),
+    projectIds,
+  });
   const extraResponsible = Object.values(options?.messages ?? {}).flatMap((m) =>
     m.ack.kind === "none"
       ? []
       : m.ack.onMiss.flatMap((a) =>
-          a.kind === "open" && a.protocol === MISSED_ACK.name && a.forRole !== "chief-of-staff"
+          a.kind === "open" && a.protocol === MISSED_ACK.name && a.forRole !== chiefOfStaff.name
             ? [findRole(a.forRole)]
             : [],
         ),
   );
   const missedAck = missedAckProtocol({
-    responsible: [findRole("chief-of-staff"), ...new Set(extraResponsible)],
+    responsible: [findRole(chiefOfStaff.name), ...new Set(extraResponsible)],
   });
+
   const authored = compile(
     installation({
       name: "guild",
-      governedBy,
+      governedBy: decideAsUser,
       roles,
-      classes,
-      root: missedAck,
-      protocols: [missedAck],
+      classes: guildClasses,
+      root: conversation,
+      protocols: [conversation, clarityJudgment.protocol, clarityOverride, missedAck],
       messages,
       roster: projectRoster(config),
       hooks: { send: "guild.send" },
     }),
   );
 
-  // Each port joins the installation as an authored protocol. The conversation
-  // remains the root of the combined spec.
   const spec = installJudgments(
     {
       ...authored,
-      root: legacy.root,
       schemas: { ...legacy.schemas, ...authored.schemas },
       checks: { ...legacy.checks, ...authored.checks },
       protocols: { ...legacy.protocols, ...authored.protocols },

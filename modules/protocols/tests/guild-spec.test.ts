@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   areaId,
   providerId,
@@ -12,19 +12,16 @@ import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
   BRIEF_ORIGIN_DENY_REASON,
-  CONVERSATION_FIELD_TABLE,
   GUILD_CLASSES,
   GUILD_PROTOCOL_HEAD_FIELDS,
   GUILD_ROLES,
   MissingCaseHeadError,
   caseHead,
-  compileConversationFields,
   composeGuildSendPolicy,
   defineReservedClass,
   evaluateGuildSendPolicy,
   guildInstallation,
-  type AskSpecMap,
-  type DecideSpecMap,
+  type DecisionRoutes,
 } from "../index.ts";
 
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
@@ -76,17 +73,19 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   });
 
   it("derives openData, data, and engineManagedFields from one table with zero drift", () => {
-    for (const [compiled, table] of [
-      [compileConversationFields(), CONVERSATION_FIELD_TABLE],
-    ] as const) {
-      expect([compiled.openData.kind, compiled.data.kind]).toEqual(["struct", "struct"]);
-      if (compiled.openData.kind === "struct" && compiled.data.kind === "struct") {
-        for (const [k, spec] of Object.entries(table)) {
-          expect(Object.hasOwn(compiled.data.fields, k)).toBe(true);
-          expect(Object.hasOwn(compiled.openData.fields, k)).toBe(spec.owner === "caller");
-          expect(Object.hasOwn(compiled.engineManagedFields, k)).toBe(spec.owner === "engine");
-        }
-      }
+    const { protocols, schemas } = guildInstallation(testConfig()).spec;
+    const conversation = protocols["conversation"];
+    const data = schemas["conversation-data"];
+    const openData = schemas["conversation-open-data"];
+    expect([data?.kind, openData?.kind]).toEqual(["struct", "struct"]);
+    if (data?.kind === "struct" && openData?.kind === "struct") {
+      const callerFields = Object.keys(openData.fields);
+      const engineFields = Object.keys(conversation?.engineManagedFields ?? {});
+      expect(engineFields).toHaveLength(6);
+      expect(callerFields.filter((field) => engineFields.includes(field))).toEqual([]);
+      expect([...callerFields, ...engineFields].toSorted()).toEqual(
+        Object.keys(data.fields).toSorted(),
+      );
     }
     for (const shadow of [
       "ConversationOpenDataSchema",
@@ -103,23 +102,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const badRole: GuildRole = "hub";
     expect(typeof badRole).toBe("string");
 
-    const badDecideMap: DecideSpecMap = {
-      DecideNonReserved: { step: "decide-non-reserved", class: "decide-as-user" },
-      // @ts-expect-error DecideSpend must pair with money, never decide-as-user
-      DecideSpend: { step: "decide-money", class: "decide-as-user" },
-      DecideCredential: { step: "decide-credentials", class: "credentials" },
-      DecideExternalMessage: { step: "decide-people", class: "people" },
-      DecideIrreversible: { step: "decide-irreversible", class: "irreversible" },
-    };
-    const badAskMap: AskSpecMap = {
-      AskNonReserved: { step: "ask-non-reserved", class: "decide-as-user" },
-      AskSpend: { step: "ask-money", class: "money" },
-      // @ts-expect-error AskCredential must pair with credentials, never money
-      AskCredential: { step: "ask-credentials", class: "money" },
-      AskExternalMessage: { step: "ask-people", class: "people" },
-      AskIrreversible: { step: "ask-irreversible", class: "irreversible" },
-    };
-    expect([badDecideMap, badAskMap]).toHaveLength(2);
+    expectTypeOf<DecisionRoutes["DecideSpend"]["cls"]["name"]>().toEqualTypeOf<"money">();
+    expectTypeOf<DecisionRoutes["DecideCredential"]["ask"]>().toEqualTypeOf<"AskCredential">();
 
     expect(() =>
       defineReservedClass({
@@ -204,7 +188,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       }
     };
     const shapes = new Set<string>();
-    const collectNeeds = (needs: readonly protocolsSurface.NeedDecl[]): void => {
+    const collectNeeds = (needs: protocolsSurface.ProtocolDecl["steps"][number]["needs"]): void => {
       for (const n of needs) {
         if (n.kind === "answer") shapes.add(n.shape);
         else if (n.kind === "any") collectNeeds(n.of);
@@ -245,6 +229,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(Object.keys(compiled.spec.checks).filter((k) => k.endsWith(".rung"))).toEqual([]);
     expect(Object.keys(schemas).filter((k) => k.endsWith("-rung-args"))).toEqual([]);
     expect(Object.hasOwn(schemas, "ack")).toBe(false);
+    expect(compiled.spec.messages["ask-brief"]?.template).toBe("{{brief}}");
     expect(compiled.spec.messages["ask-brief"]?.ack).toEqual({
       kind: "read",
       within: 14_400_000,

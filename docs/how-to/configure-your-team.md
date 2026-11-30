@@ -72,9 +72,10 @@ export default installation.config({
 
 ## 3. Check the configuration
 
-Run `telar check` to lock imports, type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world:
+Run `telar update` to pin the configuration's imports in `telar.lock`, then `telar check` to type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies the lock but never writes it, so run `telar update` again whenever the imports change:
 
 ```sh
+telar update
 telar check
 ```
 
@@ -100,52 +101,7 @@ Run one host pass to create the installation home (`~/.local/share/telar/acme/tr
 telar host --once
 ```
 
-```json
-{
-  "awaitedChecks": [],
-  "endedSeats": [],
-  "format": "telar.show/1",
-  "nextDeadline": null,
-  "openReceipts": [],
-  "seats": [],
-  "stuckSeats": [],
-  "unreadSeats": [],
-  "unseatedDebts": [
-    {
-      "case": "c-000001",
-      "role": "chief-of-staff",
-      "shape": "talking-answer",
-      "variants": [
-        "AskCredential",
-        "AskExternalMessage",
-        "AskIrreversible",
-        "AskNonReserved",
-        "AskSpend",
-        "CloseRequest",
-        "Note",
-        "Order",
-        "Reply"
-      ],
-      "waiting": true
-    },
-    {
-      "case": "c-000001",
-      "role": "user",
-      "shape": "talking-answer",
-      "variants": [
-        "CloseRequest",
-        "DecideCredential",
-        "DecideExternalMessage",
-        "DecideIrreversible",
-        "DecideNonReserved",
-        "DecideSpend"
-      ],
-      "waiting": true
-    }
-  ],
-  "view": "host"
-}
-```
+A host pass prints nothing on success. Read what it did with `telar status` (step 5).
 
 If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` refuses with `RUNNER_NOT_FOUND`:
 
@@ -164,7 +120,7 @@ Running `telar host --once` again does not duplicate cases. Each entry in `initi
 Read the host view without running a host pass:
 
 ```sh
-telar show
+telar status
 ```
 
 ```json

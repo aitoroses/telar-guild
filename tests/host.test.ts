@@ -234,6 +234,8 @@ describe("guild installation for telar host", () => {
   let checkedRoot = "";
   beforeAll(async () => {
     const world = openingWorld("checked", [KICKOFF]);
+    const updated = await runTelar(inject("telarBin"), ["update"], world.config, world.home);
+    expect(updated.status, updated.stderr).toBe(0);
     const checked = await runTelar(inject("telarBin"), ["check"], world.config, world.home);
     expect(checked.status, checked.stderr).toBe(0);
     expect(checked.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
@@ -571,12 +573,17 @@ const config = {
 export default guild.config(config);
 `,
     );
-    // The checks read separate config dirs, so they run at once.
+    // The checks read separate config dirs, so they run at once; each pins its imports first.
+    const updateThenCheck = async (dir: string) => {
+      const updated = await runTelar(binPath, ["update"], dir, home);
+      expect(updated.status, updated.stderr).toBe(0);
+      return runTelar(binPath, ["check"], dir, home);
+    };
     const [selfCheck, teamCheck, unknownKindCheck, unknownKeysCheck] = await Promise.all([
-      runTelar(binPath, ["check"], installCopy, home),
-      runTelar(binPath, ["check"], teamConfig, home),
-      runTelar(binPath, ["check"], unknownKindConfig, home),
-      runTelar(binPath, ["check"], unknownKeysConfig, home),
+      updateThenCheck(installCopy),
+      updateThenCheck(teamConfig),
+      updateThenCheck(unknownKindConfig),
+      updateThenCheck(unknownKeysConfig),
     ]);
     expect(unknownKeysCheck.status).not.toBe(0);
     for (const keyPath of ["foo", "grants.foo", "grants.builderPushBranches", "checks.bar"]) {
@@ -614,7 +621,9 @@ export default guild.config(config);
     );
     const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(hosted.status, hosted.stderr).toBe(0);
-    const view = parseView(hosted.stdout);
+    const status = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status.status, status.stderr).toBe(0);
+    const view = parseView(status.stdout);
     expect(view.seats).toEqual([
       { seat: "s-000001", role: "area" },
       { seat: "s-000002", role: "chief-of-staff" },
@@ -666,7 +675,9 @@ export default guild.config(config);
         world.env,
       );
       expect(hosted.status, hosted.stderr).toBe(0);
-      return parseView(hosted.stdout).unseatedDebts.map((debt) => debt.case);
+      const status = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(status.status, status.stderr).toBe(0);
+      return parseView(status.stdout).unseatedDebts.map((debt) => debt.case);
     };
 
     expect(await userCases()).toEqual(["c-000001", "c-000002"]);

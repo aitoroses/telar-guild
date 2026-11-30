@@ -9,10 +9,10 @@ This guide shows how to read a vital sign from the trail, change one field in `t
 
 ## 1. Read the current vital signs
 
-Run `telar show vital-signs` from your team configuration directory to query every ready vital sign over your trail:
+Run `telar query vital-signs` from your team configuration directory to query every ready vital sign over your trail:
 
 ```sh
-telar show vital-signs
+telar query vital-signs
 ```
 
 ```json
@@ -40,7 +40,7 @@ telar show vital-signs
 To read one measure on its own, pass its query name instead:
 
 ```sh
-telar show first-pass-rate
+telar query first-pass-rate
 ```
 
 ```json
@@ -95,10 +95,10 @@ Open cases finish on the spec version they started on. New cases run on the adop
 
 ## 5. Run the same query again and compare
 
-After new cases run on the adopted configuration, run `telar show vital-signs` (or the single-measure query) again:
+After new cases run on the adopted configuration, run `telar query vital-signs` (or the single-measure query) again:
 
 ```sh
-telar show vital-signs
+telar query vital-signs
 ```
 
 Compare rows from the previous `specVersion` (`8afd89c9...`) against rows from the new `specVersion` (`cccfb6f3...`), or group by `model`, `account`, or `runtime` when your runner reports who holds the seat (`seat-bound.holder`). Keep the change only when the target measure moves without regressing the other vital signs.

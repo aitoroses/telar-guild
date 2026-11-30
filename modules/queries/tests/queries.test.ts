@@ -238,7 +238,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
 
   it("renders docs/reference/measures.md sections from the catalog", () => {
     const rendered = renderMeasuresReference();
-    expect(rendered).toContain("telar show vital-signs");
+    expect(rendered).toContain("telar query vital-signs");
     expect(rendered).toContain("## Row shape");
     expect(rendered).toContain("## Ready measures");
     expect(rendered).toContain("## Not ready yet");

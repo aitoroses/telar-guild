@@ -3,7 +3,7 @@
   "imports": [
     {
       "source": "./installation.mjs",
-      "sha256": "c1fb49eaad8aa3765ee75be532d6521653e2e112db645a30db1e4486ea7dcb06"
+      "sha256": "67fc456ded7294494af92f0a6a2f33ca868ee94656e8476e1a36d1ca01d5f53a"
     }
   ]
 }

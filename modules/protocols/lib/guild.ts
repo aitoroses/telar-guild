@@ -36,7 +36,7 @@
  *
  * trail:
  *   telar's append-only trail (SQLite in the installation home at runtime, or in-memory during
- *   scenarios). The installation declares read-only queries over it; telar show <query> runs them.
+ *   scenarios). The installation declares read-only queries over it; telar query <name> runs them.
  *
  * human:
  *   The User talks to the chief of staff in conversation cases, receives clarity-checked

@@ -7,10 +7,10 @@ Every vital sign is a named read-only SQL query over `telar.trail/1` decoded wit
 Run all ready vital signs together from a team configuration directory:
 
 ```sh
-telar show vital-signs
+telar query vital-signs
 ```
 
-Run one measure query on its own with `telar show <query>` (for example `telar show wait-by-role` or `telar show ack-measures`).
+Run one measure query on its own with `telar query <name>` (for example `telar query wait-by-role` or `telar query ack-measures`).
 
 ## Row shape
 

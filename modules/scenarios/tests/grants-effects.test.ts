@@ -105,7 +105,7 @@ async function readCompletedActions(
   installDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<ActionCompletedFact[]> {
-  const shown = await runTelarAsync(binPath, ["show", COMPLETED_ACTIONS_QUERY], installDir, env);
+  const shown = await runTelarAsync(binPath, ["query", COMPLETED_ACTIONS_QUERY], installDir, env);
   expect(shown.status, shown.stderr).toBe(0);
   const parsed: unknown = JSON.parse(shown.stdout);
   if (
@@ -114,7 +114,7 @@ async function readCompletedActions(
     !("rows" in parsed) ||
     !Array.isArray(parsed.rows)
   ) {
-    throw new Error("expected telar show to print a rows array");
+    throw new Error("expected telar query to print a rows array");
   }
   return parsed.rows.map((row: unknown) => {
     if (typeof row !== "object" || row === null || !("payload" in row)) {
@@ -438,6 +438,8 @@ export { installation as "guild-grants" };
         "utf8",
       );
 
+      const updated = await runTelarAsync(binPath, ["update"], installDir, env);
+      expect(updated.status, updated.stderr).toBe(0);
       const checked = await runTelarAsync(binPath, ["check"], installDir, env);
       expect(checked.status, checked.stderr).toBe(0);
       const initHost = await runTelarAsync(binPath, ["host", "--once"], installDir, env);

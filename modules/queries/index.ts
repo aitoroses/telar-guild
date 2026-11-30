@@ -16,6 +16,7 @@ import {
   MeasureFamilySchema,
   MeasureKindSchema,
   MeasureRowSchema,
+  SeatKeyKindSchema,
   TRAIL_DIMENSION_CTES,
   VITAL_SIGN_CATALOG,
   VITAL_SIGN_MEASURE_NAMES,
@@ -38,7 +39,7 @@ import {
   type VitalSignMeasureName,
 } from "./lib/catalog.ts";
 import { convergesMeasures, linesPruned } from "./lib/converges.ts";
-import { costsMeasures, reviewRounds } from "./lib/costs.ts";
+import { ciDuration, costsMeasures, idleWakes, reviewRounds, workReadings } from "./lib/costs.ts";
 import { estimateRatio, firstPassRate, reopenRate, worksMeasures } from "./lib/works.ts";
 
 export {
@@ -50,6 +51,7 @@ export {
   MeasureFamilySchema,
   MeasureKindSchema,
   MeasureRowSchema,
+  SeatKeyKindSchema,
   TRAIL_DIMENSION_CTES,
   VITAL_SIGN_CATALOG,
   VITAL_SIGN_MEASURE_NAMES,
@@ -59,6 +61,7 @@ export {
   combineMeasureQueries,
   compactSql,
   convergesMeasures,
+  ciDuration,
   costsMeasures,
   defineMeasureCatalog,
   defineMeasureQuery,
@@ -68,10 +71,12 @@ export {
   orderToSeen,
   renderMeasuresReference,
   reopenRate,
+  idleWakes,
   reviewRounds,
   seenShare,
   userTouches,
   waitByRole,
+  workReadings,
   worksMeasures,
   type ConfigLever,
   type CounterAggregation,
@@ -108,5 +113,8 @@ export const VITAL_SIGN_QUERIES: readonly Query<MeasureRow>[] = [
   seenShare,
   waitByRole,
   userTouches,
+  workReadings,
   reviewRounds,
+  idleWakes,
+  ciDuration,
 ];

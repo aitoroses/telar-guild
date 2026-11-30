@@ -34,9 +34,43 @@ type VitalCell = string | number | null;
 const vitalRows = (cells: readonly (readonly VitalCell[])[]) =>
   cells.map((row) => Object.fromEntries(COLS.map((key, i) => [key, row[i] ?? null])));
 
-const VITAL_SIGNS_PROOF_SQL = `SELECT measure, value, at, "case", project, repo, role, seat, model, account, runtime FROM (${vitalSigns.sql}) WHERE measure != 'wait-by-role' ORDER BY measure, at, "case", role, seat, value`;
+const WORK_MEASURES = `'usd', 'tokens-input', 'tokens-output', 'tokens-cache-read', 'tokens-cache-write', 'idle-wakes'`;
 
-const WAIT_SUMMARY_SQL = `SELECT role, COUNT(*) AS answers, SUM(value) AS total_ms FROM (${vitalSigns.sql}) WHERE measure = 'wait-by-role' GROUP BY role ORDER BY role`;
+const WORK_COLS = [
+  "measure",
+  "value",
+  "at",
+  "case",
+  "project",
+  "role",
+  "seat",
+  "keyKind",
+  "key",
+  "model",
+  "account",
+] as const;
+
+const workRows = (cells: readonly (readonly VitalCell[])[]) =>
+  cells.map((row) => Object.fromEntries(WORK_COLS.map((key, i) => [key, row[i] ?? null])));
+
+const VITAL_SIGNS_PROOF_SQL = `SELECT measure, value, at, "case", project, repo, role, seat, model, account, runtime FROM (${vitalSigns.sql}) WHERE measure != 'wait-by-role' AND measure NOT IN (${WORK_MEASURES}) ORDER BY measure, at, "case", role, seat, value`;
+
+const WORK_PROOF_SQL = `SELECT measure, value, at, "case", project, role, seat, keyKind, "key", model, account FROM (${vitalSigns.sql}) WHERE measure IN (${WORK_MEASURES}) ORDER BY measure, seat`;
+
+const work = (
+  id: string,
+  from: string,
+  to: string,
+  readings: Readonly<Record<string, number>>,
+) => ({
+  ref: "run",
+  state: "idle" as const,
+  work: [
+    { id, startedAt: `2026-01-01T00:00:${from}Z`, endedAt: `2026-01-01T00:00:${to}Z`, readings },
+  ],
+});
+
+const WAIT_SUMMARY_SQL = `SELECT measure, role, COUNT(*) AS answers, SUM(value) AS total_ms FROM (${vitalSigns.sql}) WHERE measure = 'wait-by-role' GROUP BY measure, role ORDER BY role`;
 
 export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
   const config = outcomeConfig([
@@ -192,6 +226,20 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       seat: "$lead_b",
       payload: { _tag: "Close", prune: "Removed dead branch" },
     })
+    .runnerReport({
+      seat: "$builder_a",
+      report: work("w-a1", "00", "10", {
+        usd: 0.5,
+        "tokens.input": 1000,
+        "tokens.output": 200,
+        "tokens.cacheRead": 5000,
+        "tokens.cacheWrite": 300,
+      }),
+    })
+    .runnerReport({ seat: "$lead_b", report: work("w-lb1", "30", "35", { usd: 0.25 }) })
+    .clock({ advanceMs: 20_000 })
+    .runnerReport({ seat: "$user", report: work("w-u1", "40", "50", { usd: 0.1 }) })
+    .runnerReport({ seat: "$user", report: work("w-u1", "40", "50", { usd: 0.1 }) })
     .build();
 
   const t0 = 1767225600000;
@@ -326,12 +374,37 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
   ]);
 
   const expectedWaits = [
-    { role: "architect", answers: 3, total_ms: 0 },
-    { role: "builder", answers: 5, total_ms: 30_000 },
-    { role: "lead", answers: 10, total_ms: 5_000 },
-    { role: "reviewer", answers: 3, total_ms: 0 },
-    { role: "verifier", answers: 3, total_ms: 0 },
+    { measure: "wait-by-role", role: "architect", answers: 3, total_ms: 0 },
+    { measure: "wait-by-role", role: "builder", answers: 5, total_ms: 30_000 },
+    { measure: "wait-by-role", role: "lead", answers: 10, total_ms: 5_000 },
+    { measure: "wait-by-role", role: "reviewer", answers: 3, total_ms: 0 },
+    { measure: "wait-by-role", role: "verifier", answers: 3, total_ms: 0 },
   ];
+
+  const t3 = t2 + 5_000;
+  const t4 = t3 + 20_000;
+  const caseA = [
+    "c-000001",
+    "alpha",
+    "builder",
+    "s-000002",
+    "case",
+    "c-000001",
+    "model-a",
+    "acct-a",
+  ];
+  const leadB = [null, null, "lead", "s-000008", "field", "scope=beta", null, null];
+  const user = [null, null, "user", "s-000010", "all", null, null, null];
+  const expectedWork = workRows([
+    ["idle-wakes", 1, t4, ...user],
+    ["tokens-cache-read", 5000, t3, ...caseA],
+    ["tokens-cache-write", 300, t3, ...caseA],
+    ["tokens-input", 1000, t3, ...caseA],
+    ["tokens-output", 200, t3, ...caseA],
+    ["usd", 0.5, t3, ...caseA],
+    ["usd", 0.25, t3, ...leadB],
+    ["usd", 0.1, t4, ...user],
+  ]);
 
   return [
     {
@@ -340,6 +413,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       queryProofs: [
         { name: "vital-signs", sql: VITAL_SIGNS_PROOF_SQL, rows: expectedRows },
         { name: "vital-signs-wait", sql: WAIT_SUMMARY_SQL, rows: expectedWaits },
+        { name: "vital-signs-work", sql: WORK_PROOF_SQL, rows: expectedWork },
       ],
     },
   ];

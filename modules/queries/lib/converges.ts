@@ -22,7 +22,7 @@ export const linesPruned: Query<MeasureRow> = defineMeasureQuery(
     ) WHERE rn = 1 AND removed_lines IS NOT NULL
   )
   SELECT 'lines-pruned' AS measure, lr.removed_lines AS value, lr.at_ms AS at, lr.case_id AS "case",
-         cd.project, COALESCE(lr.repo, cd.repo) AS repo, s.role, lr.seat_id AS seat,
+         cd.project, COALESCE(lr.repo, cd.repo) AS repo, s.role, lr.seat_id AS seat, s.key_kind AS keyKind, s.seat_key AS "key", 
          s.model, s.account, s.runtime, lr.spec_version AS specVersion
   FROM latest_result lr
   LEFT JOIN case_dims cd ON cd.case_id = lr.case_id

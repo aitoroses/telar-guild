@@ -26,7 +26,7 @@ export const firstPassRate: Query<MeasureRow> = defineMeasureQuery(
   )
   SELECT 'first-pass-rate' AS measure, CASE WHEN fr.reopen_n > 0 THEN 0.0 ELSE 1.0 END AS value,
          fr.at_ms AS at, fr.outcome_id AS "case", cd.project, cd.repo, s.role,
-         json_extract(ans.payload, '$.seat_id') AS seat, s.model, s.account, s.runtime,
+         json_extract(ans.payload, '$.seat_id') AS seat, s.key_kind AS keyKind, s.seat_key AS "key", s.model, s.account, s.runtime,
          lc.spec_version AS specVersion
   FROM first_round fr
   JOIN facts lc ON lc.seq = fr.close_seq
@@ -54,7 +54,7 @@ export const reopenRate: Query<MeasureRow> = defineMeasureQuery(
   )
   SELECT 'reopen-rate' AS measure, CASE WHEN e.next_state = 'building' THEN 1.0 ELSE 0.0 END AS value,
          e.at_ms AS at, e.case_id AS "case", cd.project, cd.repo, s.role,
-         json_extract(a.payload, '$.seat_id') AS seat, s.model, s.account, s.runtime,
+         json_extract(a.payload, '$.seat_id') AS seat, s.key_kind AS keyKind, s.seat_key AS "key", s.model, s.account, s.runtime,
          e.spec_version AS specVersion
   FROM exits e
   LEFT JOIN case_dims cd ON cd.case_id = e.case_id
@@ -89,7 +89,7 @@ export const estimateRatio: Query<MeasureRow> = defineMeasureQuery(
          CASE WHEN json_extract(d.payload, '$.payload.estimatedLines') > 0
            THEN 1.0 * p.changed_lines / json_extract(d.payload, '$.payload.estimatedLines') ELSE NULL END AS value,
          p.at_ms AS at, p.case_id AS "case", cd.project, COALESCE(p.repo, cd.repo) AS repo,
-         s.role, p.seat_id AS seat, s.model, s.account, s.runtime, p.spec_version AS specVersion
+         s.role, p.seat_id AS seat, s.key_kind AS keyKind, s.seat_key AS "key", s.model, s.account, s.runtime, p.spec_version AS specVersion
   FROM paired p
   JOIN facts d ON d.seq = p.design_seq
   LEFT JOIN case_dims cd ON cd.case_id = p.case_id

@@ -3,6 +3,7 @@ import { defineQuery, type Query } from "telar/spec";
 import { GuildRoleSchema } from "../../primitives/index.ts";
 import {
   SEATS_CTE,
+  SeatKeyKindSchema,
   VITAL_SIGN_CATALOG,
   seatAsOf,
   type MeasureCatalogEntry,
@@ -23,6 +24,8 @@ export const AckMeasureRowSchema: Schema.Struct<{
   readonly repo: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly role: typeof GuildRoleSchema;
   readonly seat: typeof Schema.NonEmptyString;
+  readonly keyKind: Schema.NullOr<typeof SeatKeyKindSchema>;
+  readonly key: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly model: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly account: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly runtime: Schema.NullOr<typeof Schema.NonEmptyString>;
@@ -39,6 +42,8 @@ export const AckMeasureRowSchema: Schema.Struct<{
   repo: Schema.NullOr(NE),
   role: GuildRoleSchema,
   seat: NE,
+  keyKind: Schema.NullOr(SeatKeyKindSchema),
+  key: Schema.NullOr(NE),
   model: Schema.NullOr(NE),
   account: Schema.NullOr(NE),
   runtime: Schema.NullOr(NE),
@@ -151,6 +156,8 @@ SELECT ms.measure,
        b.repo,
        s.role,
        b.seat,
+       s.key_kind AS keyKind,
+       s.seat_key AS "key",
        s.model,
        s.account,
        s.runtime,
@@ -191,6 +198,8 @@ export function ackRowToMeasureRow(row: AckMeasureRow): MeasureRow {
     repo: row.repo,
     role: row.role,
     seat: row.seat,
+    keyKind: row.keyKind,
+    key: row.key,
     model: row.model,
     account: row.account,
     runtime: row.runtime,

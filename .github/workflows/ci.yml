@@ -137,6 +137,9 @@ jobs:
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - if: steps.affected.outputs.code == 'true'
+        name: Keep the cache restore in memory instead of flushing it to disk
+        run: sudo sysctl -w vm.dirty_ratio=80 vm.dirty_background_ratio=50
+      - if: steps.affected.outputs.code == 'true'
         id: telar-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -148,7 +151,6 @@ jobs:
           key: telar-v2-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-${{ steps.telar-pin.outputs.commit }}
           restore-keys: |
             telar-v2-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
-            telar-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
       - if: steps.telar-cache.outputs.cache-hit == 'false'
         name: Drop telar's own crates restored from another pin
         shell: bash

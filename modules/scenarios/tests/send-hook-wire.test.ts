@@ -3,6 +3,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import {
+  answer,
+  compile,
+  contract,
+  defineClass,
+  fields,
+  installation,
+  protocol as defineProtocol,
+  role,
+  step,
+  t,
+} from "telar/spec";
 import { describe, expect, it } from "vitest";
 import {
   decodeSendHookArgsWire,
@@ -366,40 +378,39 @@ describe("send hook wire codecs, plugin fill, PLUGIN_REQUIRED, and fresh-process
       expect(omittingHook.stderr).toContain("the plugin does not fill hook:guild.send");
 
       const pluginCfg = pluginWith(cfgPath);
-      const draftSpec = p.defineSpec({
-        name: p.specName("draft-gate-probe"),
-        governedBy: p.className("ops"),
-        schemas: {
-          d: p.structSchema({ project: { schema: p.stringSchema({ nonEmpty: true }) } }),
-          a: p.structSchema({ note: { schema: p.stringSchema({ nonEmpty: true }) } }),
-        },
-        classes: { ops: p.classDecl({ authorizedRoles: [p.roleName("lead")] }) },
-        roles: { lead: p.viewPolicy("all"), reviewer: p.viewPolicy("all") },
-        root: p.protocolName("review"),
-        protocols: {
-          review: p.protocolDecl({
-            states: [p.stateName("open"), p.stateName("done")],
-            start: p.stateName("open"),
-            final: [p.stateName("done")],
-            data: p.schemaName("d"),
-            steps: [
-              p.stepDecl({
-                name: p.stepName("finish"),
-                from: p.stateName("open"),
-                to: p.stateName("done"),
-                needs: [
-                  p.answerNeed([p.roleName("lead"), p.roleName("reviewer")], p.schemaName("a")),
-                ],
-              }),
-            ],
+      const leadRole = role("lead", { view: "all" });
+      const reviewerRole = role("reviewer", { view: "all" });
+      const opsClass = defineClass("ops", { authorized: [leadRole] });
+      const reviewAnswer = contract("a", { note: t.string({ nonEmpty: true }) });
+      const reviewProto = defineProtocol("review", {
+        states: ["open", "done"],
+        start: "open",
+        final: ["done"],
+        data: fields({ project: t.string({ nonEmpty: true }) }),
+        dataName: "d",
+        steps: [
+          step("finish", {
+            from: "open",
+            to: "done",
+            needs: [answer([leadRole, reviewerRole], reviewAnswer)],
           }),
-        },
-        roster: p.rosterDecl({
-          seating: { lead: { provider: "provider-a", model: "model-v1", effort: "medium" } },
-          caps: { "account-a": p.rosterCap(0.9) },
-        }),
-        hooks: { send: p.namespacedId("guild.send") },
+        ],
       });
+      const draftSpec = compile(
+        installation({
+          name: "draft-gate-probe",
+          governedBy: opsClass,
+          roles: [leadRole, reviewerRole],
+          classes: [opsClass],
+          root: reviewProto,
+          protocols: [reviewProto],
+          roster: {
+            seating: { lead: { provider: "provider-a", model: "model-v1", effort: "medium" } },
+            caps: { "account-a": 0.9 },
+          },
+          hooks: { send: "guild.send" },
+        }),
+      );
       const draftScPath = path.join(dir, "draft-gate.scenario.json");
       const trailPath = path.join(dir, "trail.sqlite");
       writeFileSync(

@@ -324,6 +324,6 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     ...buildTracerStories3And4(cfg),
     ...buildTracerStories5And6(cfg),
     buildTracerStory7(cfg),
-    ...buildTracerEdgeProofs(guildInstallation(cfg).spec),
+    ...buildTracerEdgeProofs(guildInstallation(cfg)),
   ];
 }

@@ -1,7 +1,5 @@
+import type { ClassDecl } from "telar/spec";
 import type { GuildRole } from "../../primitives/index.ts";
-import { classDecl, className } from "./builder.ts";
-import { guildRoleName } from "./roles.ts";
-import type { CheckId, ClassDecl, ClassName } from "./types.ts";
 
 export const RESERVED_CLASS_NAMES = ["money", "credentials", "people", "irreversible"] as const;
 export type ReservedClass = (typeof RESERVED_CLASS_NAMES)[number];
@@ -15,25 +13,24 @@ export type GuildClass =
   | "merge"
   | "accept-regression";
 
-export function guildClassName(cls: GuildClass): ClassName {
-  return className(cls);
+export function guildClassName(cls: GuildClass): GuildClass {
+  return cls;
 }
 
 export function defineReservedClass(input: {
   readonly authorizedRoles: readonly [GuildRole, ...GuildRole[]];
-  readonly requires?: readonly CheckId[];
+  readonly requires?: readonly string[];
   readonly admitsImpossible?: boolean;
   readonly delegatedWhenAway?: never;
 }): ClassDecl {
   if ("delegatedWhenAway" in input && input.delegatedWhenAway !== undefined) {
     throw new Error("Reserved classes forbid delegatedWhenAway");
   }
-  const [first, ...rest] = input.authorizedRoles;
-  return classDecl({
-    authorizedRoles: [guildRoleName(first), ...rest.map(guildRoleName)],
-    ...(input.requires !== undefined ? { requires: input.requires } : {}),
-    ...(input.admitsImpossible !== undefined ? { admitsImpossible: input.admitsImpossible } : {}),
-  });
+  return {
+    authorizedRoles: input.authorizedRoles,
+    requires: input.requires ?? [],
+    admitsImpossible: input.admitsImpossible ?? false,
+  };
 }
 
 export function defineDelegatedClass(input: {
@@ -42,19 +39,15 @@ export function defineDelegatedClass(input: {
     readonly role: GuildRole;
     readonly forRole: GuildRole;
   }[];
-  readonly requires?: readonly CheckId[];
+  readonly requires?: readonly string[];
   readonly admitsImpossible?: boolean;
 }): ClassDecl {
-  const [first, ...rest] = input.authorizedRoles;
-  return classDecl({
-    authorizedRoles: [guildRoleName(first), ...rest.map(guildRoleName)],
-    delegatedWhenAway: input.delegatedWhenAway.map((d) => ({
-      role: guildRoleName(d.role),
-      forRole: guildRoleName(d.forRole),
-    })),
-    ...(input.requires !== undefined ? { requires: input.requires } : {}),
-    ...(input.admitsImpossible !== undefined ? { admitsImpossible: input.admitsImpossible } : {}),
-  });
+  return {
+    authorizedRoles: input.authorizedRoles,
+    delegatedWhenAway: input.delegatedWhenAway,
+    requires: input.requires ?? [],
+    admitsImpossible: input.admitsImpossible ?? false,
+  };
 }
 
 export const GUILD_CLASSES: Readonly<Record<GuildClass, ClassDecl>> = Object.freeze({
@@ -66,21 +59,12 @@ export const GUILD_CLASSES: Readonly<Record<GuildClass, ClassDecl>> = Object.fre
   credentials: defineReservedClass({ authorizedRoles: ["user"] }),
   people: defineReservedClass({ authorizedRoles: ["user"] }),
   irreversible: defineReservedClass({ authorizedRoles: ["user"] }),
-  work: classDecl({
-    authorizedRoles: [
-      guildRoleName("user"),
-      guildRoleName("chief-of-staff"),
-      guildRoleName("lead"),
-      guildRoleName("maintainer"),
-    ],
-  }),
-  go: classDecl({
-    authorizedRoles: [guildRoleName("lead"), guildRoleName("user")],
-  }),
-  merge: classDecl({
-    authorizedRoles: [guildRoleName("lead"), guildRoleName("user")],
-  }),
-  "accept-regression": classDecl({
-    authorizedRoles: [guildRoleName("lead"), guildRoleName("user")],
-  }),
+  work: {
+    authorizedRoles: ["user", "chief-of-staff", "lead", "maintainer"],
+    requires: [],
+    admitsImpossible: false,
+  },
+  go: { authorizedRoles: ["lead", "user"], requires: [], admitsImpossible: false },
+  merge: { authorizedRoles: ["lead", "user"], requires: [], admitsImpossible: false },
+  "accept-regression": { authorizedRoles: ["lead", "user"], requires: [], admitsImpossible: false },
 });

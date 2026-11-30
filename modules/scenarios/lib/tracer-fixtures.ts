@@ -1,5 +1,6 @@
 import type { TelarScenarioV1 } from "telar/scenario";
-import { optionId, type StdBrief } from "../../messages/index.ts";
+import type { JsonObject } from "telar/spec";
+import { optionId } from "../../messages/index.ts";
 import type { Partition } from "./stories.ts";
 import type { ScenarioQueryProof } from "./trail-runner.ts";
 
@@ -10,7 +11,7 @@ export interface NamedScenarioFile {
   readonly queryProofs?: readonly [ScenarioQueryProof, ...ScenarioQueryProof[]];
 }
 
-export const TRACER_VALID_BRIEF: StdBrief = Object.freeze<StdBrief>({
+export const TRACER_VALID_BRIEF: JsonObject = Object.freeze<JsonObject>({
   headline: "Drop legacy v1 endpoint before launch",
   context: "Two integration suites still target v1 while v2 is green across all repos.",
   ask: "Approve dropping v1 now or keep a 30-day shim?",
@@ -44,7 +45,7 @@ export const TRACER_VALID_BRIEF_MARKDOWN: string =
   "## Evidence\n- [Migrate integration tests to v2](telar:pr/42)\n\n" +
   "Urgency: normal";
 
-export const TRACER_SPEND_BRIEF: StdBrief = Object.freeze<StdBrief>({
+export const TRACER_SPEND_BRIEF: JsonObject = Object.freeze<JsonObject>({
   headline: "Approve Q4 infrastructure spend",
   context: "Staging cluster hits memory ceiling under load tests.",
   ask: "Authorize $500 monthly increase?",

@@ -45,7 +45,16 @@
  *   modules/queries/. Per-repo health measures checked by health.no-regression. Account caps
  *   and spendCapUsd.
  */
-import { compile, installation, role, type AnyRole } from "telar/spec";
+import {
+  compile,
+  installation,
+  role,
+  type AnyMessageKind,
+  type AnyProtocol,
+  type AnyRole,
+  type SeatLabelsDecl,
+  type TelarSpecV1,
+} from "telar/spec";
 import { missedAckProtocol, withRungLabels } from "telar/std";
 import {
   isAdmittedGuildConfig,
@@ -56,17 +65,12 @@ import {
 import { AskBriefMessageKind, BriefReturnedMessageKind, MISSED_ACK } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
-import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { conversationProtocol } from "./conversation.ts";
-import { installJudgments } from "./judgment-installation.ts";
-import type { JudgmentProtocol } from "./judgment-types.ts";
-import { assertMessagePayloadAudience } from "./lower-schema.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
 import { chiefOfStaff, decideAsUser, guildClasses, guildRoles } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
-import type { MessageDecl, SeatLabelsDecl } from "./types.ts";
 
 export {
   caseHead,
@@ -76,7 +80,7 @@ export {
 } from "./case-head.ts";
 export { projectOutcomeConfig } from "./outcome-contracts.ts";
 
-const messages = [AskBriefMessageKind, BriefReturnedMessageKind];
+const defaultMessages: readonly AnyMessageKind[] = [AskBriefMessageKind, BriefReturnedMessageKind];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
   user: ["user"],
   reviewer: ["cheap"],
@@ -84,15 +88,15 @@ const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]
 };
 
 export interface GuildInstallationOptions {
-  readonly judgments?: readonly JudgmentProtocol[];
-  readonly messages?: Readonly<Record<string, MessageDecl>>;
+  readonly extraProtocols?: readonly AnyProtocol[];
+  readonly extraMessages?: readonly AnyMessageKind[];
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
 }
 
 export function guildInstallation(
   config: AdmittedGuildConfig,
   options?: GuildInstallationOptions,
-): CompiledSpec {
+): TelarSpecV1 {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
@@ -120,10 +124,14 @@ export function guildInstallation(
     const withRungs = rungs === undefined ? base : withRungLabels(base, rungs);
     const extra = extraSeatLabels[base.name];
     if (extra === undefined) return withRungs;
-    return role(withRungs.name, {
-      view: withRungs.view,
-      seatLabels: { ...withRungs.seatLabels, ...extra },
-    });
+    const merged: Record<string, readonly [string, ...string[]]> = { ...withRungs.seatLabels };
+    for (const [key, values] of Object.entries(extra)) {
+      const existing = merged[key] ?? [];
+      const combined = [...new Set([...existing, ...values])].toSorted();
+      const [first, ...rest] = combined;
+      if (first !== undefined) merged[key] = [first, ...rest];
+    }
+    return role(withRungs.name, { view: withRungs.view, seatLabels: merged });
   });
   const findRole = (name: string): AnyRole => {
     const found = roles.find((r) => r.name === name);
@@ -137,12 +145,14 @@ export function guildInstallation(
     projectIds: Object.keys(projection.areaByProject),
   });
   const outcome = outcomeProtocol({ defaultMaxExchanges, projectMaxExchanges, projection });
-  const extraResponsible = Object.values(options?.messages ?? {}).flatMap((m) =>
+  const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
     m.ack.kind === "none"
       ? []
       : m.ack.onMiss.flatMap((a) =>
-          a.kind === "open" && a.protocol === MISSED_ACK.name && a.forRole !== chiefOfStaff.name
-            ? [findRole(a.forRole)]
+          a.kind === "open-on-miss" &&
+          a.protocol.name === MISSED_ACK.name &&
+          a.forRole.name !== chiefOfStaff.name
+            ? [findRole(a.forRole.name)]
             : [],
         ),
   );
@@ -150,7 +160,10 @@ export function guildInstallation(
     responsible: [findRole(chiefOfStaff.name), ...new Set(extraResponsible)],
   });
 
-  const authored = compile(
+  const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
+  for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
+
+  return compile(
     installation({
       name: "guild",
       governedBy: decideAsUser,
@@ -166,23 +179,11 @@ export function guildInstallation(
         readingProtocol,
         proofProtocol,
         missedAck,
+        ...(options?.extraProtocols ?? []),
       ],
-      messages,
+      messages: [...mergedMessages.values()],
       roster: projectRoster(config),
       hooks: { send: "guild.send" },
     }),
   );
-
-  const spec = installJudgments(
-    {
-      ...authored,
-      messages: { ...authored.messages, ...options?.messages },
-    },
-    options?.judgments ?? [],
-  );
-
-  for (const message of Object.values(spec.messages)) {
-    assertMessagePayloadAudience(spec.schemas, message.payload);
-  }
-  return compileSpec(spec);
 }

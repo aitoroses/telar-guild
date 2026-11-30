@@ -18,7 +18,7 @@ import {
 } from "telar/spec";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
-import { guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
+import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
 import { resolvePinnedTelarBin } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -388,11 +388,18 @@ function buildActionHarnessSpec(authority: string) {
 }
 
 describe("guild scoped grants and git/GitHub/process effects (telar#125)", () => {
-  it("refuses granting push on protected default branches and excludes gh from std process grants", () => {
+  it("admits grant configs with structured problems for protected branches and excludes gh from std process grants", () => {
     const cfg = testConfig();
-    expect(() => guildRosterGrants(cfg, { builderPushBranches: ["main"] })).toThrow(
-      /protected default branch/,
-    );
+    const problems = admitGuildGrants({ builderPushBranches: ["main"] }, cfg);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.path).toBe("grants.builderPushBranches[0]");
+    expect(problems[0]?.message).toContain('"main"');
+    expect(problems[0]?.fix).toContain("grants.builderPushBranches");
+    expect(admitGuildGrants({ builderPushBranches: ["feat/guild-slice"] }, cfg)).toEqual([]);
+
+    const grants = guildRosterGrants(cfg, { builderPushBranches: ["main", "feat/guild-slice"] });
+    expect(grants["builder"]?.git?.pushBranches).toEqual(["feat/guild-slice"]);
+
     const compiled = guildInstallation(cfg, {
       grants: { builderPushBranches: ["feat/guild-slice"] },
     });

@@ -9,7 +9,7 @@ An installation of telar that encodes a way of working for building and shipping
 _Avoid_: operator (its predecessor), factory.
 
 **Configuration**:
-One team's areas, projects, seating, accounts, machines and preferences, kept in its own `telar-guild-config` repo, typed and validated by guild at start (Aitor, 2026-11-27, decision 2; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md)).
+One team's areas, projects, seating, accounts, machines and preferences, kept in a person's Home Repo as `telar.config.ts`, typed and validated by guild at start (Aitor, 2026-11-27, decision 2; [ADR 0002](docs/adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
 _Avoid_: settings file.
 
 **Opening**:
@@ -281,7 +281,7 @@ The maintainer's improvement case on the `round` protocol: measure, listen, diag
 _Avoid_: retro, iteration.
 
 **Workspace**:
-The folder of one case's working files, such as its drafts, released with its case (Aitor, 2026-11-27, decisions 77 and 78; [ADR 0035](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md)).
+One seat's worktree for temporary work, prepared by guild with telar/std `gitWorkspace` inside a root telar grants, and deleted when the seat's runner ends (Aitor, 2026-11-27, decisions 77 and 78; [ADR 0035](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).
 _Avoid_: scratch.
 
 **Blob**:

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RunnerError,
+  fakeRead,
   type WorldPowers,
   type WorldProcessRequest,
   type WorldProcessResult,
@@ -132,6 +133,10 @@ describe("guild/runner/bb/1", () => {
     const calls: WorldProcessRequest[] = [];
     let showReply = processResult(0, fakeBbShowJson({ id: "thr_42", status: "active" }));
     const powers: WorldPowers = {
+      read: fakeRead(),
+      network() {
+        throw new Error("the bb runner makes no network call");
+      },
       process(req): WorldProcessResult {
         calls.push(req);
         const sub = req.args?.[1];

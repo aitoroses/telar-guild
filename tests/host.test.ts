@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
-import { afterAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
@@ -158,13 +158,19 @@ function parseView(stdout: string): HostView {
 }
 
 // An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
-function openingWorld(tag: string, openings: readonly object[]) {
+// `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
+// whatever openings its config lists.
+function openingWorld(tag: string, openings: readonly object[], from?: string) {
   const root = path.join(scratch, tag);
   const config = path.join(root, "acme");
   const home = path.join(root, "home");
-  mkdirSync(config, { recursive: true });
-  mkdirSync(home, { recursive: true });
-  cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+  if (from === undefined) {
+    mkdirSync(config, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+  } else {
+    cpSync(from, root, { recursive: true });
+  }
   const fakeBb = path.join(root, "fake-bb");
   writeFileSync(
     fakeBb,
@@ -192,6 +198,17 @@ esac
 }
 
 describe("guild installation for telar host", () => {
+  // Every telar call evaluates guild's bundle and admits its spec, and a host pass does both
+  // once per phase, so the outside-config tests share one check instead of each running one.
+  let checkedRoot = "";
+  beforeAll(async () => {
+    const world = openingWorld("checked", [KICKOFF]);
+    const checked = await runTelar(inject("telarBin"), ["check"], world.config, world.home);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(checked.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
+    checkedRoot = world.root;
+  });
+
   it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
     await assertInstallationFresh(INSTALL_DIR);
 
@@ -512,21 +529,15 @@ export default guild.config({
     expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
   });
 
-  // Every telar call evaluates guild's bundle in QuickJS (about 0.35 s of CPU for a host pass), and
-  // the concurrent tests share the runner's cores, so each flow keeps to a few calls.
-  it.concurrent("takes an outside config from check to a seat view and an answer", async () => {
+  it.concurrent("takes a checked outside config to a seat view and an answer", async () => {
     const binPath = inject("telarBin");
-    const world = openingWorld("opening-walk", [KICKOFF]);
+    const world = openingWorld("opening-walk", [KICKOFF], checkedRoot);
     const unrelated = path.join(world.root, "unrelated-repo");
     mkdirSync(unrelated, { recursive: true });
     writeFileSync(
       path.join(unrelated, "telar.config.ts"),
       'import { broken } from "./does-not-exist.mjs";\nexport default broken;\n',
     );
-    const checked = await runTelar(binPath, ["check"], world.config, world.home);
-    expect(checked.status, checked.stderr).toBe(0);
-    expect(checked.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
-
     const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view = parseView(hosted.stdout);
@@ -561,9 +572,7 @@ export default guild.config({
 
   it.concurrent("opens each opening once, and one added later alone on the next run", async () => {
     const binPath = inject("telarBin");
-    const world = openingWorld("opening-once", [KICKOFF]);
-    const checked = await runTelar(binPath, ["check"], world.config, world.home);
-    expect(checked.status, checked.stderr).toBe(0);
+    const world = openingWorld("opening-once", [KICKOFF], checkedRoot);
     const userCases = async (): Promise<readonly string[]> => {
       const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home);
       expect(hosted.status, hosted.stderr).toBe(0);

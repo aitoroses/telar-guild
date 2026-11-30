@@ -1,10 +1,16 @@
+// Legacy Effect Schema decoders kept only until sibling protocols
+// (conversation, outcome, reading, judgment) finish porting off lowerEffectSchema.
+// Delete with guild-legacy.ts in C3.
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import {
+  BRIEF_VALIDATOR_ID,
+  ENGINEERING_TEXT_MAX,
+  PROSE_VALIDATOR_ID,
+  type StdTypedRef,
+} from "telar/std";
 import { maxScalarLength } from "../../primitives/index.ts";
-import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
-
-export const PROSE_VALIDATOR_ID = "telar.std/prose/1" as const;
-export const BRIEF_VALIDATOR_ID = "telar.std/brief/2" as const;
+import { StdTypedRefSchema } from "./refs.ts";
 
 export const PersonText: Schema.brand<typeof Schema.NonEmptyString, "PersonText"> =
   Schema.NonEmptyString.pipe(
@@ -12,8 +18,6 @@ export const PersonText: Schema.brand<typeof Schema.NonEmptyString, "PersonText"
     Schema.annotate({ telarValidator: PROSE_VALIDATOR_ID, telarAudience: "person" }),
   );
 export type PersonText = typeof PersonText.Type;
-
-export const ENGINEERING_TEXT_MAX = 2000;
 
 const cappedAgentText = (max: number): typeof Schema.NonEmptyString =>
   Schema.NonEmptyString.pipe(
@@ -35,11 +39,13 @@ export const OptionId: Schema.brand<typeof Schema.NonEmptyString, "OptionId"> =
 export type OptionId = typeof OptionId.Type;
 export const optionId: (value: string) => OptionId = Schema.decodeUnknownSync(OptionId);
 
-const briefText = (max: number, description: string): Schema.Codec<string> =>
+const briefText = (maxLength: number, description: string) =>
   Schema.NonEmptyString.pipe(
-    Schema.check(maxScalarLength(max)),
+    Schema.check(maxScalarLength(maxLength)),
     Schema.annotate({ description, telarAudience: "person" }),
   );
+
+const urgency = ["low", "normal", "blocking"] as const;
 
 export interface StdBriefOption {
   readonly id: OptionId;
@@ -82,11 +88,7 @@ export const StdBriefRecommendationSchema: Schema.Decoder<StdBriefRecommendation
   }),
 );
 
-export const StdBriefUrgencySchema: Schema.Codec<StdBriefUrgency> = Schema.Literals([
-  "low",
-  "normal",
-  "blocking",
-]).pipe(
+export const StdBriefUrgencySchema: Schema.Codec<StdBriefUrgency> = Schema.Literals(urgency).pipe(
   Schema.annotate({
     description: "How urgently the reader must respond",
     telarAudience: "person",

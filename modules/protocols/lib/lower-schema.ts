@@ -1,3 +1,4 @@
+import type { TypeSchema as WireSchema } from "telar/spec";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
@@ -461,11 +462,11 @@ function lowerAst(ast: AST.AST, ctx: LowerCtx, isRoot: boolean, node: unknown): 
 }
 
 export function assertMessagePayloadAudience(
-  schemas: Readonly<Record<string, TypeSchema>>,
+  schemas: Readonly<Record<string, WireSchema>>,
   rootSchema: string,
 ): void {
   const visited = new Set<string>([rootSchema]);
-  const walk = (node: TypeSchema, at: string): void => {
+  const walk = (node: WireSchema, at: string): void => {
     if (node.kind === "string" && node.audience === undefined)
       throw new LowerSchemaError(`Message payload string at ${at} must declare audience`);
     if (node.kind === "array") walk(node.item, `${at}[]`);

@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
-import { ENGINEERING_TEXT_MAX, engineeringText } from "./brief.ts";
+import { ENGINEERING_TEXT_MAX, type StdTypedRef } from "telar/std";
+import { engineeringText } from "./brief-legacy.ts";
 import { LeadEscalationSchema, type LeadEscalation } from "./kinds.ts";
-import { StdTypedRefSchema, type StdTypedRef } from "./refs.ts";
+import { StdTypedRefSchema } from "./refs.ts";
 
 const NE = Schema.NonEmptyString;
 const tag = Schema.TaggedStruct;

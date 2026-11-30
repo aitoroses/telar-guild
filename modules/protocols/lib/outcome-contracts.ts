@@ -14,12 +14,20 @@ import {
   type TypeDef,
 } from "telar/spec";
 import { ENGINEERING_TEXT_MAX, engineeringText } from "telar/std";
+import {
+  isAdmittedGuildConfig,
+  resolveSettings,
+  seenPath,
+  type AdmittedGuildConfig,
+  type SeenPath,
+} from "../../config/index.ts";
 import type {
   DesignPlanItem,
   Finding,
   LeadAnswer,
   RecordedDecision,
 } from "../../messages/index.ts";
+import { positiveInt } from "./builder.ts";
 import type { PositiveInt } from "./types.ts";
 
 const text = t.string({ nonEmpty: true });
@@ -255,3 +263,38 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
   "health.no-regression",
   { input: repoHead },
 );
+
+export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
+  if (!isAdmittedGuildConfig(config)) {
+    throw new TypeError(
+      "projectOutcomeConfig requires an AdmittedGuildConfig from admitGuildConfig",
+    );
+  }
+  const maxReopenRounds: Record<string, PositiveInt> = {};
+  const seenBy: Record<string, SeenPath> = {};
+  const areaByProject: Record<string, string> = {};
+  const regressionClassByProject: Record<string, RegressionClass> = {};
+  for (const project of config.projects) {
+    const settings = resolveSettings(config, {
+      areaId: project.data.area,
+      projectId: project.data.id,
+    });
+    maxReopenRounds[project.data.id] = positiveInt(settings.maxReopenRounds.value);
+    seenBy[project.data.id] = seenPath(project);
+    areaByProject[project.data.id] = project.data.area;
+    regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
+      ? "accept-regression"
+      : "decide-as-user";
+  }
+  return Object.freeze({
+    defaultMaxReopenRounds: positiveInt(config.data.defaults.maxReopenRounds),
+    maxReopenRounds: Object.freeze(maxReopenRounds),
+    seenBy: Object.freeze(seenBy),
+    defaultArea: config.data.areas[0]?.id ?? "default",
+    areaByProject: Object.freeze(areaByProject),
+    defaultRegressionClass: config.data.defaults.allowNoRegressionOverride
+      ? "accept-regression"
+      : "decide-as-user",
+    regressionClassByProject: Object.freeze(regressionClassByProject),
+  });
+}

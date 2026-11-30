@@ -39,3 +39,4 @@ hygiene:
     taplo check
     actionlint
     zizmor .github/workflows
+    scripts/ci-lint.sh

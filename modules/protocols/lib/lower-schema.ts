@@ -462,7 +462,7 @@ function lowerAst(ast: AST.AST, ctx: LowerCtx, isRoot: boolean, node: unknown): 
 
 export function assertMessagePayloadAudience(
   schemas: Readonly<Record<string, TypeSchema>>,
-  rootSchema: SchemaName,
+  rootSchema: string,
 ): void {
   const visited = new Set<string>([rootSchema]);
   const walk = (node: TypeSchema, at: string): void => {

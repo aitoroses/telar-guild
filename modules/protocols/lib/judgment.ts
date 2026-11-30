@@ -1,4 +1,11 @@
-import { role, t, type AnyFieldSchemaEntry, type AnyRole, type NonEmpty } from "telar/spec";
+import {
+  role,
+  t,
+  type AnyFieldSchemaEntry,
+  type AnyRole,
+  type NonEmpty,
+  type StepDecl,
+} from "telar/spec";
 import { customKind, judgmentProtocol as stdJudgmentProtocol, withRungLabels } from "telar/std";
 import {
   JudgmentGeneratorError,
@@ -6,13 +13,21 @@ import {
   type JudgmentProtocol,
 } from "./judgment-types.ts";
 import { effectType, lowerEffectSchema, wireType } from "./lower-schema.ts";
+import { guildRoles } from "./roles.ts";
 import { compileProtocolFragment } from "./telar-spec-fragment.ts";
 import type * as T from "./types.ts";
 
 export const JUDGMENT_INPUT_FIELD = "input";
 
-const toRung = (r: { readonly role: string; readonly label: string }) => ({
-  role: role(r.role, { view: "all" }),
+const guildRoleByName = new Map(guildRoles.map((r) => [r.name, r]));
+const resolveRole = (name: string): AnyRole =>
+  guildRoleByName.get(name) ?? role(name, { view: "all" });
+
+export const toRung = (r: {
+  readonly role: string;
+  readonly label: string;
+}): { readonly role: AnyRole; readonly label: string } => ({
+  role: resolveRole(r.role),
   label: r.label,
 });
 
@@ -25,9 +40,7 @@ export function rungRoles(
     if (existing === undefined) byRole.set(r.role, [r.label]);
     else existing.push(r.label);
   }
-  const built = [...byRole].map(([name, labels]) =>
-    withRungLabels(role(name, { view: "all" }), labels),
-  );
+  const built = [...byRole].map(([name, labels]) => withRungLabels(resolveRole(name), labels));
   const [first, ...rest] = built;
   if (first === undefined) throw new JudgmentGeneratorError("judgment requires at least one rung");
   return [first, ...rest];
@@ -87,7 +100,7 @@ export function generateJudgment(i: JudgmentGeneratorInput): JudgmentProtocol {
   };
   const extras = new Map(i.kind.outcomes.map((o) => [`settled-${o}`, i.outcomeEffects?.[o]]));
   // Legacy question extensions are wire effects (conversation.ts clarity onSettle).
-  const extend = (s: T.StepDecl): T.StepDecl => {
+  const extend = (s: StepDecl): StepDecl => {
     const effects = extras.get(s.to);
     return effects === undefined ? s : { ...s, then: [...s.then, ...effects] };
   };

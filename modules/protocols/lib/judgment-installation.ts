@@ -1,9 +1,8 @@
 import * as Schema from "effect/Schema";
-import { role } from "telar/spec";
 import { engineeringText, judgmentOverrideProtocol, stdCompareChecks } from "telar/std";
 import { EngineeringText } from "../../messages/index.ts";
 import { defineSpec, type SpecInput } from "./builder.ts";
-import { generateJudgment, rungRoles } from "./judgment.ts";
+import { generateJudgment, rungRoles, toRung } from "./judgment.ts";
 import { JudgmentGeneratorError, type JudgmentProtocol } from "./judgment-types.ts";
 import { lowerEffectSchema, wireType } from "./lower-schema.ts";
 import { ladder, policyEvaluation, policySeats, rungLabel, type Policy } from "./policy.ts";
@@ -98,11 +97,6 @@ export const DEFAULT_JUDGMENT_LADDER: Policy = ladder(
   ],
   { role: "user", label: rungLabel("user") },
 );
-
-const toRung = (r: { readonly role: string; readonly label: string }) => ({
-  role: role(r.role, { view: "all" }),
-  label: r.label,
-});
 
 function compileOverride<O extends string, I>(
   q: Question<O, I>,

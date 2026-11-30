@@ -34,7 +34,7 @@ function collectMissedAckRoles(acks: readonly SpecAckDecl[]): readonly [RoleName
     if (ack.kind === "none") continue;
     for (const action of ack.onMiss) {
       if (action.kind === "open" && action.protocol === "missed-ack") {
-        roles.add(action.forRole);
+        roles.add(B.roleName(action.forRole));
       }
     }
   }

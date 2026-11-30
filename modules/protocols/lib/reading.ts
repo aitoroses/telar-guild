@@ -5,7 +5,6 @@ import {
   fields,
   fromAnswer,
   protocol,
-  role,
   roleView,
   set,
   step,
@@ -15,6 +14,7 @@ import {
 } from "telar/spec";
 import { engineeringText, readingProtocol, stdCompareChecks, typedRef } from "telar/std";
 import type { CaseHeadField } from "./field-table.ts";
+import { architect, reviewer, verifier } from "./roles.ts";
 import { compileProtocolFragment } from "./telar-spec-fragment.ts";
 import type { TelarSpecV1 } from "./types.ts";
 
@@ -22,9 +22,6 @@ const nonEmpty = t.string({ nonEmpty: true });
 const personArray = <S extends AnyTypeDef>(item: S, description: string, required?: true) =>
   t.array(item, { ...(required ? { nonEmpty: true } : {}), description, audience: "person" });
 
-const architect = role("architect", { view: "blind" });
-const verifier = role("verifier", { view: "blind" });
-const reviewer = role("reviewer", { view: "blind" });
 const compareString = stdCompareChecks("guild").string;
 
 const head = t.string({

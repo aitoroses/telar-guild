@@ -38,6 +38,12 @@
   "ignorePatterns": ["node_modules", "dist", "coverage"],
   "overrides": [
     {
+      "files": ["modules/protocols/lib/conversation.ts"],
+      "rules": {
+        "unicorn/no-thenable": "off"
+      }
+    },
+    {
       "files": ["vitest.config.ts", "installation/telar.config.ts"],
       "rules": {
         "import/no-default-export": "off"

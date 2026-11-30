@@ -72,7 +72,6 @@ import { VITAL_SIGN_QUERIES, ackMeasures } from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
-  admitGuildGrants,
   guildWorld,
   type GuildGrantOptions,
   type GuildRunners,
@@ -130,7 +129,6 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
     Schema.Struct({
-      builderPushBranches: opt(Schema.Array(Schema.String)),
       githubApi: opt(telarType<NetworkGrantDecl>("NetworkGrantDecl")),
       extraProcess: opt(Schema.Array(telarType<ProcessGrantDecl>("ProcessGrantDecl"))),
     }),
@@ -496,7 +494,6 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
       fix: "Set pollIntervalMs to a positive integer in milliseconds or omit it.",
     });
   }
-  problems.push(...admitGuildGrants(config.grants));
   const decoded = decodeHostConfigInput(
     isNormalizedConfig(config) ? config.input : config,
     STRICT_DECODE,

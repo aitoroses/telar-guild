@@ -151,8 +151,11 @@ jobs:
             telar-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
       - if: steps.telar-cache.outputs.cache-hit != 'true' && steps.telar-cache.outputs.cache-matched-key != ''
         name: Drop telar's own crates restored from another pin
+        shell: bash
         working-directory: .telar/src
-        run: cargo clean --config "build.build-dir='target'" $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | "-p " + .name')
+        run: |
+          mapfile -t crates < <(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name')
+          cargo clean --config "build.build-dir='target'" "${crates[@]/#/--package=}"
       - if: steps.telar-cache.outputs.cache-hit == 'true'
         name: Date telar sources at their commit so the exact-pin build stays fresh
         shell: bash

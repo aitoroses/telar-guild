@@ -271,7 +271,7 @@ function fullWireMatrixSpec(): TelarSpecV1 {
       },
       caps: { "account-a": p.rosterCap(0.8) },
       spendCapUsd: p.positiveNumber(100),
-      grants: { files: { readOnly: true } },
+      grants: { owner: { files: [{ root: "." }] } },
     }),
   });
 }

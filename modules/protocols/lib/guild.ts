@@ -68,6 +68,7 @@ import { GUILD_CLASSES, guildClassName } from "./classes.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { CONVERSATION_PROTOCOL_NAME, conversationProtocol } from "./conversation.ts";
 import type { CaseHeadField } from "./field-table.ts";
+import { guildRosterGrants, type GuildGrantOptions } from "./grants.ts";
 import type { JudgmentProtocol } from "./judgment-types.ts";
 import { installJudgments } from "./judgment-installation.ts";
 import { assertMessagePayloadAudience, lowerEffectSchema } from "./lower-schema.ts";
@@ -187,6 +188,7 @@ export interface GuildInstallationOptions {
   readonly judgments?: readonly JudgmentProtocol[];
   readonly messages?: Readonly<Record<string, MessageDecl>>;
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
+  readonly grants?: GuildGrantOptions;
 }
 
 function mergeRoleSeatLabels(
@@ -330,7 +332,7 @@ export function guildInstallation(
         seating,
         caps,
         spendCapUsd: B.positiveNumber(config.data.defaults.spendCapUsd),
-        grants: {},
+        grants: guildRosterGrants(config, options?.grants),
       }),
       hooks: { send: B.namespacedId("guild.send") },
     },

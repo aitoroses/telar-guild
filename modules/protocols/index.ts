@@ -21,6 +21,7 @@ export * from "./lib/missed-ack.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";
+export { guildRosterGrants, repoSlugFromRemote, type GuildGrantOptions } from "./lib/grants.ts";
 export * from "./lib/send-policy.ts";
 export * from "./lib/question.ts";
 export * from "./lib/policy.ts";

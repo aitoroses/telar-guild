@@ -187,11 +187,17 @@ describe("guild installation for telar host", () => {
     mkdirSync(emptyHome, { recursive: true });
     cpSync(INSTALL_DIR, emptyInstall, { recursive: true });
 
-    // telar#155 gap: host::ensure_trail_initialized passes None for Engine::new's send gate
-    // even when hooks.send is declared (guild.send) and installation.mjs is locked and loaded.
     const emptyRes = runTelar(bin.binPath, ["host", "--once"], emptyInstall, emptyHome);
-    expect(emptyRes.status).toBe(1);
-    expect(emptyRes.stderr).toContain("SEND_GATE_REQUIRED");
+    expect(emptyRes.status, emptyRes.stderr).toBe(0);
+    const emptyView: unknown = JSON.parse(emptyRes.stdout);
+    validateAgainstPublishedSchema("telar.show.v1.schema.json", emptyView);
+    expect(emptyView).toMatchObject({
+      format: "telar.show/1",
+      view: "host",
+      unseatedDebts: [],
+      stuckSeats: [],
+      endedSeats: [],
+    });
 
     // Once the trail is initialized with the same locked installation (no --plugin flag),
     // telar host --once runs execute_pass and prints a valid telar.show/1 host view.

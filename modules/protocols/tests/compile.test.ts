@@ -76,9 +76,14 @@ describe("canonicalJcs & compileSpec", () => {
       expect(() => canonicalJcs(x)).toThrow(CanonicalJsonError);
     }
     const base = baseSpec();
+    const holeyRepos: string[] = [];
+    holeyRepos.length = 2;
     expect(() =>
-      p.compileSpec({ ...base, roster: { ...base.roster, grants: { x: sparse(2) } } }),
-    ).toThrow(CanonicalJsonError);
+      p.compileSpec({
+        ...base,
+        roster: { ...base.roster, grants: { x: { git: { repos: holeyRepos } } } },
+      }),
+    ).toThrow(p.SchemaValidationError);
   });
 
   it("matches exact cases/roster/spec hashes", () => {

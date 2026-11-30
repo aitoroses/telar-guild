@@ -1,5 +1,6 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import type { GranteeGrantsDecl } from "telar/spec";
 import type { AckDecl, MissAction, MissDataValue, MissPolicy } from "../../messages/index.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import * as T from "./types.ts";
@@ -216,7 +217,7 @@ export const protocolDecl = (
   i: Omit<T.ProtocolDecl, "children"> & { readonly children?: readonly T.ProtocolName[] },
 ): T.ProtocolDecl => ({ ...i, children: i.children ?? [] });
 export const rosterDecl = (
-  i: Omit<T.RosterDecl, "grants"> & { readonly grants?: Rec<T.JsonValue> },
+  i: Omit<T.RosterDecl, "grants"> & { readonly grants?: Rec<GranteeGrantsDecl> },
 ): T.RosterDecl => ({ ...i, grants: i.grants ?? {} });
 
 export type SpecInput = Omit<T.TelarSpecV1, "format" | "checks" | "actions" | "messages"> & {

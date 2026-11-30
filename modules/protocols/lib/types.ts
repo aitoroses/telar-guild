@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import type { GranteeGrantsDecl } from "telar/spec";
 import type { CheckDecl, MessageDecl, ProtocolDecl, TypeSchema } from "telar/spec";
 
 export type { CheckDecl, MessageDecl, ProtocolDecl, SpecAckDecl, TypeSchema } from "telar/spec";
@@ -235,7 +236,7 @@ export type RosterDecl = {
   readonly seating: Rec<SeatBindingDecl>;
   readonly caps: Rec<RosterCap>;
   readonly spendCapUsd?: PositiveNumber;
-  readonly grants: Rec<JsonValue>;
+  readonly grants: Rec<GranteeGrantsDecl>;
 };
 export type HooksDecl = {
   readonly send?: NamespacedId;

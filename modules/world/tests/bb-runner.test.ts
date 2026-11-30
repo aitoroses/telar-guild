@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   RunnerError,
-  type RunnerPowers,
-  type RunnerProcessRequest,
-  type RunnerProcessResult,
+  type WorldPowers,
+  type WorldProcessRequest,
+  type WorldProcessResult,
 } from "telar/spec";
 import {
   BB_RUNNER_ID,
@@ -123,15 +123,15 @@ describe("guild/runner/bb/1", () => {
     expect(() => parseBbShow(fakeBbShowJson({ status: "paused" }), "x")).toThrow(RunnerError);
   });
 
-  it("drives wake, poll, end, labels (provider not account), and throws on failed show", () => {
-    const calls: RunnerProcessRequest[] = [];
-    let showReply: RunnerProcessResult = {
+  it("drives wake, poll, end, holder (provider not account), and throws on failed show", () => {
+    const calls: WorldProcessRequest[] = [];
+    let showReply: WorldProcessResult = {
       exitCode: 0,
       stdout: fakeBbShowJson({ id: "thr_42", status: "active" }),
       stderr: "",
     };
-    const powers: RunnerPowers = {
-      process(req): RunnerProcessResult {
+    const powers: WorldPowers = {
+      process(req): WorldProcessResult {
         calls.push(req);
         const sub = req.args?.[1];
         if (sub === "spawn") return { exitCode: 0, stdout: '{"id":"thr_42"}', stderr: "" };
@@ -143,17 +143,17 @@ describe("guild/runner/bb/1", () => {
     expect(woke).toEqual({
       ref: "thr_42",
       state: "working",
-      labels: { runner: "bb", thread: "thr_42", model: "sonnet" },
+      holder: { runner: "bb", thread: "thr_42", model: "sonnet" },
     });
-    expect(woke.labels?.account).toBeUndefined();
+    expect(woke.holder?.account).toBeUndefined();
 
     const polled = bbRunner.poll({ ref: "thr_42", options: { model: "sonnet" } }, powers);
     expect(polled).toEqual({
       ref: "thr_42",
       state: "working",
-      labels: { runner: "bb", thread: "thr_42", provider: "acp-antigravity", model: "sonnet" },
+      holder: { runner: "bb", thread: "thr_42", provider: "acp-antigravity", model: "sonnet" },
     });
-    expect(polled.labels?.account).toBeUndefined();
+    expect(polled.holder?.account).toBeUndefined();
 
     showReply = {
       exitCode: 0,
@@ -163,7 +163,7 @@ describe("guild/runner/bb/1", () => {
     expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
       state: "idle",
-      labels: { runner: "bb", thread: "thr_42", provider: "acp-antigravity" },
+      holder: { runner: "bb", thread: "thr_42", provider: "acp-antigravity" },
     });
     expect(bbRunner.wake({ seat, prompt: "second", ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",

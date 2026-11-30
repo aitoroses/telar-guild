@@ -491,18 +491,24 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
 
 export const compactSql = (sql: string): string => sql.replaceAll(/\s+/g, " ").trim();
 
-export const TRAIL_DIMENSION_CTES: string = compactSql(`
+export const SEATS_CTE: string = compactSql(`
   seats AS (
-    SELECT seat_id, role, model, account, runtime FROM (
-      SELECT json_extract(s.payload, '$.seat_id') AS seat_id,
-             json_extract(s.payload, '$.role') AS role,
-             json_extract(s.payload, '$.labels.model') AS model,
-             json_extract(s.payload, '$.labels.account') AS account,
-             json_extract(s.payload, '$.labels.runtime') AS runtime,
-             ROW_NUMBER() OVER (PARTITION BY json_extract(s.payload, '$.seat_id') ORDER BY s.seq DESC) AS rn
-      FROM facts s WHERE s.kind = 'seat-bound'
-    ) WHERE rn = 1
-  ),
+    SELECT json_extract(s.payload, '$.seat_id') AS seat_id,
+           json_extract(s.payload, '$.role') AS role,
+           json_extract(s.payload, '$.holder.model') AS model,
+           json_extract(s.payload, '$.holder.account') AS account,
+           json_extract(s.payload, '$.holder.runtime') AS runtime,
+           s.seq AS from_seq,
+           LEAD(s.seq) OVER (PARTITION BY json_extract(s.payload, '$.seat_id') ORDER BY s.seq) AS until_seq
+    FROM facts s WHERE s.kind = 'seat-bound'
+  )
+`);
+
+export const seatAsOf = (alias: string, seat: string, seq: string): string =>
+  `${alias}.seat_id = ${seat} AND ${alias}.from_seq <= ${seq} AND (${alias}.until_seq IS NULL OR ${seq} < ${alias}.until_seq)`;
+
+export const TRAIL_DIMENSION_CTES: string = compactSql(`
+  ${SEATS_CTE},
   case_own AS (
     SELECT o.case_id, o.at_ms AS opened_at, o.spec_version AS opened_spec,
            json_extract(o.payload, '$.protocol') AS protocol,

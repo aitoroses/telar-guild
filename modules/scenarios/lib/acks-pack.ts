@@ -7,7 +7,7 @@ import {
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
 import { HOUR_MS } from "telar/std";
-import { SEAT_LABEL_KEYS, guildInstallation } from "../../protocols/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
 import { ackMeasures } from "../../queries/index.ts";
 import {
   PROOF_REF,
@@ -128,7 +128,7 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
 const STORY_44_ACK_MEASURES = ackRows([
   [
     "time-to-ack",
-    "f-000021",
+    "f-000023",
     "c-000002",
     null,
     null,
@@ -144,7 +144,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000021",
+    "f-000023",
     "c-000002",
     null,
     null,
@@ -160,7 +160,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000021",
+    "f-000023",
     "c-000002",
     null,
     null,
@@ -176,7 +176,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000021",
+    "f-000023",
     "c-000002",
     null,
     null,
@@ -192,13 +192,13 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000050",
+    "f-000053",
     "c-000003",
     null,
     null,
     "chief-of-staff",
     "s-000001",
-    "model-a",
+    "model-c",
     "acct-a",
     "rt-a",
     "brief-returned",
@@ -208,13 +208,13 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000050",
+    "f-000053",
     "c-000003",
     null,
     null,
     "chief-of-staff",
     "s-000001",
-    "model-a",
+    "model-c",
     "acct-a",
     "rt-a",
     "brief-returned",
@@ -224,7 +224,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000050",
+    "f-000053",
     "c-000003",
     null,
     null,
@@ -240,7 +240,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000050",
+    "f-000053",
     "c-000003",
     null,
     null,
@@ -256,7 +256,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000118",
+    "f-000121",
     "c-000004",
     "beta",
     "beta-svc",
@@ -272,7 +272,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000118",
+    "f-000121",
     "c-000004",
     "beta",
     "beta-svc",
@@ -291,7 +291,7 @@ const STORY_44_ACK_MEASURES = ackRows([
 const CLOCK_REWIND_ACK_MEASURES = ackRows([
   [
     "time-to-ack",
-    "f-000020",
+    "f-000021",
     "c-000002",
     null,
     null,
@@ -307,7 +307,7 @@ const CLOCK_REWIND_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000020",
+    "f-000021",
     "c-000002",
     null,
     null,
@@ -323,21 +323,19 @@ const CLOCK_REWIND_ACK_MEASURES = ackRows([
   ],
 ]);
 
+const HOLDER_A = { runtime: "rt-a", model: "model-a", account: "acct-a" } as const;
+
 const CLOCK_REWIND_READS = [
-  { seq: 27, at_ms: 1767225690000 },
-  { seq: 29, at_ms: 1767225630000 },
+  { seq: 28, at_ms: 1767225690000 },
+  { seq: 30, at_ms: 1767225630000 },
 ];
 
 function buildStory44AckMeasures(config: AdmittedGuildConfig) {
-  const labelsA = {
-    [SEAT_LABEL_KEYS.runtime]: "rt-a",
-    [SEAT_LABEL_KEYS.model]: "model-a",
-    [SEAT_LABEL_KEYS.account]: "acct-a",
-  } as const;
-  const labelsB = {
-    [SEAT_LABEL_KEYS.runtime]: "rt-b",
-    [SEAT_LABEL_KEYS.model]: "model-b",
-    [SEAT_LABEL_KEYS.account]: "acct-b",
+  const holderA = { ref: "run-a", state: "working", holder: HOLDER_A } as const;
+  const holderB = {
+    ref: "run-b",
+    state: "working",
+    holder: { runtime: "rt-b", model: "model-b", account: "acct-b" },
   } as const;
   const betaAskPayload = {
     _tag: "AskNonReserved",
@@ -353,19 +351,14 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
     origin: {
       kind: "compiled-from-config",
       config,
-      seatLabels: {
-        "chief-of-staff": {
-          [SEAT_LABEL_KEYS.runtime]: ["rt-a", "rt-b"],
-          [SEAT_LABEL_KEYS.model]: ["model-a", "model-b"],
-          [SEAT_LABEL_KEYS.account]: ["acct-a", "acct-b"],
-        },
-      },
     },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", { protocol: "conversation", data: { ...CONV_DATA, area: "beta" } })
-    .bindSeat("$cos_a", { binding: "all", role: "chief-of-staff", labels: labelsA })
-    .bindSeat("$cos_b", { binding: "all", role: "chief-of-staff", labels: labelsB })
+    .bindSeat("$cos_a", { binding: "all", role: "chief-of-staff" })
+    .runnerReport({ seat: "$cos_a", report: holderA })
+    .bindSeat("$cos_b", { binding: "all", role: "chief-of-staff" })
+    .runnerReport({ seat: "$cos_b", report: holderB })
     .answer(
       { case: "$c1", seat: "$cos_a", payload: betaAskPayload },
       {
@@ -415,6 +408,10 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       { case: "$cl1", seat: "$cos_a", message: "$m1", payload: { _tag: "Understood" } },
       { id: "cos-a-acks-m1", expect: { debts: { $cl1: {} } } },
     )
+    .runnerReport({
+      seat: "$cos_a",
+      report: { ref: "run-a", state: "working", holder: { model: "model-c" } },
+    })
     .clock(
       { advanceMs: HOUR_MS },
       {
@@ -529,11 +526,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
 }
 
 function buildStory44ClockRewind(config: AdmittedGuildConfig) {
-  const labelsA = {
-    [SEAT_LABEL_KEYS.runtime]: "rt-a",
-    [SEAT_LABEL_KEYS.model]: "model-a",
-    [SEAT_LABEL_KEYS.account]: "acct-a",
-  } as const;
+  const holderA = { ref: "run-a", state: "working", holder: HOLDER_A } as const;
   return storyScenario({
     id: scenarioId("guild/story-44-clock-rewind-first-read"),
     title: "Story 44: time-to-read uses the first message-read by seq even after clock rewind",
@@ -541,18 +534,12 @@ function buildStory44ClockRewind(config: AdmittedGuildConfig) {
     origin: {
       kind: "compiled-from-config",
       config,
-      seatLabels: {
-        "chief-of-staff": {
-          [SEAT_LABEL_KEYS.runtime]: ["rt-a"],
-          [SEAT_LABEL_KEYS.model]: ["model-a"],
-          [SEAT_LABEL_KEYS.account]: ["acct-a"],
-        },
-      },
     },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", { protocol: "conversation", data: CONV_DATA })
-    .bindSeat("$cos_a", { binding: "all", role: "chief-of-staff", labels: labelsA })
+    .bindSeat("$cos_a", { binding: "all", role: "chief-of-staff" })
+    .runnerReport({ seat: "$cos_a", report: holderA })
     .answer(
       { case: "$c1", seat: "$cos_a", payload: ASK_PAYLOAD },
       {

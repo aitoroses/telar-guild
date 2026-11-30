@@ -1,6 +1,7 @@
 import type { Query } from "telar/spec";
 import {
   TRAIL_DIMENSION_CTES,
+  seatAsOf,
   combineMeasureQueries,
   defineMeasureQuery,
   type MeasureRow,
@@ -10,8 +11,8 @@ export const linesPruned: Query<MeasureRow> = defineMeasureQuery(
   "lines-pruned",
   `WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
   latest_result AS (
-    SELECT case_id, at_ms, spec_version, seat_id, removed_lines, repo FROM (
-      SELECT a.case_id, a.at_ms, a.spec_version,
+    SELECT case_id, seq, at_ms, spec_version, seat_id, removed_lines, repo FROM (
+      SELECT a.case_id, a.seq, a.at_ms, a.spec_version,
              json_extract(a.payload, '$.seat_id') AS seat_id,
              json_extract(a.payload, '$.payload.removedLines') AS removed_lines,
              json_extract(a.payload, '$.payload.repo') AS repo,
@@ -25,7 +26,7 @@ export const linesPruned: Query<MeasureRow> = defineMeasureQuery(
          s.model, s.account, s.runtime, lr.spec_version AS specVersion
   FROM latest_result lr
   LEFT JOIN case_dims cd ON cd.case_id = lr.case_id
-  LEFT JOIN seats s ON s.seat_id = lr.seat_id
+  LEFT JOIN seats s ON ${seatAsOf("s", "lr.seat_id", "lr.seq")}
   ORDER BY at, "case"`,
 );
 

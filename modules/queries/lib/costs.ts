@@ -1,6 +1,7 @@
 import type { Query } from "telar/spec";
 import {
   TRAIL_DIMENSION_CTES,
+  seatAsOf,
   combineMeasureQueries,
   defineMeasureQuery,
   type MeasureRow,
@@ -20,7 +21,7 @@ export const reviewRounds: Query<MeasureRow> = defineMeasureQuery(
   by_outcome AS (
     SELECT rr.outcome_id, COUNT(*) AS rounds, MAX(rr.at_ms) AS at_ms, MAX(rr.max_seq) AS last_seq,
            COUNT(DISTINCT json_extract(ans.payload, '$.seat_id')) AS distinct_seats,
-           MAX(json_extract(ans.payload, '$.seat_id')) AS only_seat
+           MAX(json_extract(ans.payload, '$.seat_id')) AS only_seat, MAX(ans.seq) AS only_seq
     FROM rounds rr LEFT JOIN facts ans ON ans.id = rr.round_id AND ans.kind = 'answer-recorded'
     GROUP BY rr.outcome_id
   )
@@ -35,7 +36,7 @@ export const reviewRounds: Query<MeasureRow> = defineMeasureQuery(
   FROM by_outcome bo
   JOIN facts lf ON lf.seq = bo.last_seq
   LEFT JOIN case_dims cd ON cd.case_id = bo.outcome_id
-  LEFT JOIN seats s ON s.seat_id = bo.only_seat
+  LEFT JOIN seats s ON ${seatAsOf("s", "bo.only_seat", "bo.only_seq")}
   ORDER BY at, "case"`,
 );
 

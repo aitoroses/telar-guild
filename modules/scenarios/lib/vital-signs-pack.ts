@@ -1,5 +1,4 @@
 import { vitalSigns } from "../../queries/index.ts";
-import { SEAT_LABEL_KEYS } from "../../protocols/index.ts";
 import {
   FINDING,
   PROOF_REF,
@@ -67,13 +66,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     origin: {
       kind: "compiled-from-config",
       config,
-      seatLabels: {
-        builder: {
-          [SEAT_LABEL_KEYS.model]: ["model-a"],
-          [SEAT_LABEL_KEYS.account]: ["acct-a"],
-          [SEAT_LABEL_KEYS.runtime]: ["rt-a"],
-        },
-      },
     },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
@@ -92,10 +84,13 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       binding: "case",
       role: "builder",
       case: "$o1",
-      labels: {
-        [SEAT_LABEL_KEYS.model]: "model-a",
-        [SEAT_LABEL_KEYS.account]: "acct-a",
-        [SEAT_LABEL_KEYS.runtime]: "rt-a",
+    })
+    .runnerReport({
+      seat: "$builder_a",
+      report: {
+        ref: "run-a",
+        state: "working",
+        holder: { model: "model-a", account: "acct-a", runtime: "rt-a" },
       },
     })
     .clock({ advanceMs: 10_000 })

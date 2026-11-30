@@ -101,4 +101,4 @@ After new cases run on the adopted configuration, run `telar show vital-signs` (
 telar show vital-signs
 ```
 
-Compare rows from the previous `specVersion` (`8afd89c9...`) against rows from the new `specVersion` (`cccfb6f3...`), or group by `model`, `account`, or `runtime` when your runner writes seat labels. Keep the change only when the target measure moves without regressing the other vital signs.
+Compare rows from the previous `specVersion` (`8afd89c9...`) against rows from the new `specVersion` (`cccfb6f3...`), or group by `model`, `account`, or `runtime` when your runner reports who holds the seat (`seat-bound.holder`). Keep the change only when the target measure moves without regressing the other vital signs.

@@ -991,11 +991,30 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const story14NoFactsMutant = driveToBuilding({
+    id: "guild/story-14-no-facts-mutant",
+    title: "Story 14 mutant: the no-facts expectation on a step that records a fact must fail",
+    stories: ["story-14"],
+    config: cfg,
+    project: "beta",
+  })
+    .bindSeat(
+      "$ver_scope",
+      { binding: "field", role: "verifier", field: "scope", value: "beta" },
+      { expect: { trail: NO_FACTS } },
+    )
+    .build();
+
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
     {
       fileName: "34-story-14-blind-readings.scenario.json",
       scenario: story14,
+    },
+    {
+      fileName: "34-story-14-no-facts-mutant.scenario.json",
+      scenario: story14NoFactsMutant,
+      failsWith: "trail.absent[0]: unexpected trail entry matched {}",
     },
     { fileName: "35-story-15-third-reopen-escalation.scenario.json", scenario: story15 },
     {

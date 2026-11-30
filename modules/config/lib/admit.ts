@@ -178,6 +178,9 @@ function toPathSegment(seg: PropertyKey): ConfigPathSegment {
   return String(seg);
 }
 
+const BETTER_FIX =
+  'Set better to "lower" or "higher": the direction in which this measure improves, so measures-regressed can tell a regression';
+
 function fixForSchemaIssue(
   code: ConfigValidationErrorCode,
   path: readonly ConfigPathSegment[],
@@ -187,6 +190,7 @@ function fixForSchemaIssue(
     if (leaf === "command" && path.includes("productionCheck")) {
       return 'Add required "command" argv array (e.g. ["log-query", "--source", "..."]) to LogQuery productionCheck';
     }
+    if (leaf === "better") return BETTER_FIX;
     return `Add required field "${String(leaf ?? "value")}"`;
   }
   if (code === "UnexpectedField") {
@@ -195,6 +199,7 @@ function fixForSchemaIssue(
     }
     return `Remove unsupported field "${String(leaf ?? "value")}"`;
   }
+  if (leaf === "better") return BETTER_FIX;
   if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
   if (leaf === "maxReopenRounds") return "Set maxReopenRounds to an integer between 1 and 2";
   if (leaf === "secretRef") return "Set secretRef to a non-empty trimmed reference string";

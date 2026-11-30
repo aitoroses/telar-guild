@@ -132,13 +132,21 @@ export const secretRef: (v: string) => SecretRef = dec(SecretRef);
 export const repoRelativePath: (v: string) => RepoRelativePath = dec(RepoRelativePath);
 export const measureId: (v: string) => MeasureId = dec(MeasureId);
 
+export const MeasureBetterSchema: Schema.Literals<readonly ["lower", "higher"]> = Schema.Literals([
+  "lower",
+  "higher",
+]);
+export type MeasureBetter = typeof MeasureBetterSchema.Type;
+
 export interface MeasureDecl {
   readonly id: MeasureId;
   readonly unit: string;
+  readonly better: MeasureBetter;
 }
 export const MeasureDeclSchema: Schema.Decoder<MeasureDecl> = Schema.Struct({
   id: MeasureId,
   unit: NE,
+  better: MeasureBetterSchema,
 });
 
 export type MeasureReading =

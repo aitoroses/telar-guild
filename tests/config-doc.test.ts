@@ -21,7 +21,8 @@ describe("renderConfigReference", () => {
     expect(rendered).toContain("Recorded as");
     expect(rendered).toContain("Measured by");
     expect(rendered).toContain("`projects[].repos[].ci`");
-    expect(rendered).toContain("`measures-regressed` (not ready:");
+    expect(rendered).toContain("`escaped-defects` (not ready:");
+    expect(rendered).not.toContain("`measures-regressed` (not ready:");
     expect(rendered).not.toContain("`ci-duration` (not ready:");
     expect(rendered).toContain("`projects[].repos[].productionCheck`");
     expect(rendered).toContain("`order-to-seen`");

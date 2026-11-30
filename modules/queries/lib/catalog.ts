@@ -317,7 +317,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Defect cases naming a closed outcome they escaped",
     "defect case referencing a closed outcome",
     [field("seating.<role>")],
-    "needs a guild field on defect cases naming the closed outcome it escaped",
+    "waits for telar N5 (cases.closed)",
   ),
   readyEntry(
     "converges",
@@ -328,19 +328,18 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "`removedLines` in `outcome-build-result` answers (the PR's total diff at head against its base, not this round's)",
     [field("seating.builder"), field("initialCases[].subtraction")],
   ),
-  waitingEntry(
+  readyEntry(
     "converges",
     "measures-regressed",
     "count",
     C_SUM,
-    "Count of health measures that regressed after an outcome",
-    "`health.no-regression` readings before and after",
+    "Count of declared health measures that moved the wrong way at an outcome's health check",
+    "`evidence.readings` on an outcome's `health.no-regression` against the repo's previous observation, by each measure's `better` as of the outcome's opening",
     [
       field("projects[].repos[].measures"),
       field("projects[].repos[].measureCommand"),
       field("defaults.allowNoRegressionOverride"),
     ],
-    "needs a direction (`better`: lower or higher) on repo measures",
   ),
   waitingEntry(
     "converges",

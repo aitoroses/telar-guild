@@ -184,6 +184,12 @@ export const leadAnswer: Contract<"outcome-lead-answer", AnyTypeDef, unknown, Le
 
 type RegressionClass = "accept-regression" | "decide-as-user";
 
+export type MeasureBetterEntry = {
+  readonly repo: string;
+  readonly measure: string;
+  readonly better: "lower" | "higher";
+};
+
 export interface OutcomeConfigProjection {
   readonly defaultMaxReopenRounds: number;
   readonly maxReopenRounds: Readonly<Record<string, number>>;
@@ -192,6 +198,7 @@ export interface OutcomeConfigProjection {
   readonly areaByProject: Readonly<Record<string, string>>;
   readonly defaultRegressionClass: RegressionClass;
   readonly regressionClassByProject: Readonly<Record<string, RegressionClass>>;
+  readonly measureBetterByProject: Readonly<Record<string, readonly MeasureBetterEntry[]>>;
   readonly ciNotApplicableRepos: readonly string[];
   readonly ciObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
@@ -207,6 +214,7 @@ interface OutcomeFields extends FieldTable {
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
+  readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
   readonly sizeLimit: FieldRef<"sizeLimit", number>;
   readonly summary: FieldRef<"summary", string | undefined>;
   readonly removes: FieldRef<"removes", string | undefined>;
@@ -251,6 +259,10 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       values: projection.regressionClassByProject,
       default: projection.defaultRegressionClass,
     }),
+    measureBetter: engine.byField(
+      t.array(t.struct({ repo: text, measure: text, better: t.enum(["lower", "higher"]) })),
+      { field: "project", values: projection.measureBetterByProject, default: [] },
+    ),
     sizeLimit: engine(lines, { default: 1000 }),
     summary: engine(t.optional(design.summary)),
     removes: engine(t.optional(design.removes)),
@@ -332,6 +344,7 @@ export function projectOutcomeConfig(
   const seenBy: Record<string, SeenPath> = {};
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, RegressionClass> = {};
+  const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
   const ciNotApplicableRepos: string[] = [];
   for (const project of config.projects) {
     const settings = resolveSettings(config, {
@@ -341,6 +354,9 @@ export function projectOutcomeConfig(
     maxReopenRounds[project.data.id] = settings.maxReopenRounds.value;
     seenBy[project.data.id] = seenPath(project);
     areaByProject[project.data.id] = project.data.area;
+    measureBetterByProject[project.data.id] = project.repos.flatMap((repo) =>
+      repo.data.measures.map((m) => ({ repo: repo.data.id, measure: m.id, better: m.better })),
+    );
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
       ? "accept-regression"
       : "decide-as-user";
@@ -361,6 +377,7 @@ export function projectOutcomeConfig(
       ? "accept-regression"
       : "decide-as-user",
     regressionClassByProject: Object.freeze(regressionClassByProject),
+    measureBetterByProject: Object.freeze(measureBetterByProject),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
     ...(resolvedObservers.ciObserve !== undefined
       ? { ciObserve: resolvedObservers.ciObserve }

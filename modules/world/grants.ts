@@ -108,7 +108,7 @@ export function admitGuildGrants(
           problems.push({
             path: `grants.builderPushBranches[${String(i)}]`,
             message: `push grant refused for protected default branch ${JSON.stringify(branch)}`,
-            fix: `Remove ${JSON.stringify(branch)} from grants.builderPushBranches; builders push to feature branches and merges land via telar.github-merge.`,
+            fix: `Remove ${JSON.stringify(branch)} from grants.builderPushBranches; builders push to feature branches and merges land via telar.std/action/github-merge/1.`,
           });
         }
       }

@@ -200,18 +200,7 @@ function resolveCiAccess(
   errors: ConfigValidationError[],
 ): RepoCiConfig | undefined {
   if (ci === undefined) return undefined;
-  if (ci["_tag"] === "NotApplicable") {
-    if (access !== undefined) {
-      errors.push({
-        stage: "composition",
-        path: [...rp, "ciAccess"],
-        code: "InvalidValue",
-        reason: `Repo "${repoId}" sets ciAccess but its ci is NotApplicable`,
-        fix: "Remove ciAccess, or set ci to Checks",
-      });
-    }
-    return ci;
-  }
+  if (ci["_tag"] === "NotApplicable") return ci;
   if (access === undefined) {
     errors.push(
       missingErr(

@@ -18,22 +18,22 @@ import {
   repoId,
   secretRef,
   type ProjectDraft,
-  type RepoDraft,
 } from "../index.ts";
-
-const MAIN_REPO: RepoDraft = {
-  id: repoId("main-repo"),
-  remote: "git@example.invalid:org/main-repo.git",
-  defaultBranch: "main",
-  idealPath: "docs/ideal.md",
-};
 
 function makeBaseDraft(overrides?: Partial<ProjectDraft>): ProjectDraft {
   return {
     id: projectId("demo-project"),
     area: areaId("core-area"),
     kinds: [kindId("library"), kindId("cli")],
-    repos: [{ ...MAIN_REPO, ciAccess: { _tag: "Public" } }],
+    repos: [
+      {
+        id: repoId("main-repo"),
+        remote: "git@example.invalid:org/main-repo.git",
+        defaultBranch: "main",
+        idealPath: "docs/ideal.md",
+        ciAccess: { _tag: "Public" },
+      },
+    ],
     doneWhen: "All tests and checks pass",
     productionReady: false,
     ...overrides,
@@ -157,31 +157,17 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     });
   });
 
-  it("fills an inherited kind's ci with the repo's ciAccess and refuses ciAccess under NotApplicable", () => {
+  it("fills an inherited kind's ci with the repo's ciAccess", () => {
     const token = { _tag: "Token", secretRef: secretRef("gh_token") } as const;
-    const inherited = composeProjectDraft(
-      makeBaseDraft({ repos: [{ ...MAIN_REPO, ciAccess: token }] }),
-    );
+    const base = makeBaseDraft();
+    const [repo] = base.repos;
+    const inherited = composeProjectDraft({ ...base, repos: [{ ...repo, ciAccess: token }] });
     if (Result.isFailure(inherited)) throw new Error(JSON.stringify(inherited.failure));
     expect(inherited.success.repos[0].ci).toEqual({
       _tag: "Checks",
       requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
       access: token,
     });
-
-    const unused = composeProjectDraft(
-      makeBaseDraft({
-        repos: [{ ...MAIN_REPO, ci: { _tag: "NotApplicable", reason: "local" }, ciAccess: token }],
-      }),
-    );
-    if (Result.isSuccess(unused)) throw new Error("expected a refusal");
-    expect(unused.failure.map(({ path, code, fix }) => ({ path, code, fix }))).toEqual([
-      {
-        path: ["repos", 0, "ciAccess"],
-        code: "InvalidValue",
-        fix: "Remove ciAccess, or set ci to Checks",
-      },
-    ]);
   });
 
   it("defaults omitted measures to [] when no preset or repo supplies measures (N3)", () => {
@@ -198,12 +184,9 @@ describe("config schemas, opaque handle boundary, and project kind composition",
       ci: { _tag: "NotApplicable", reason: "manual" },
       productionCheck: { _tag: "NotProductionReady", reason: "sandbox" },
     });
-    const res = composeProjectDraft(
-      makeBaseDraft({ kinds: [kindId("bare")], repos: [MAIN_REPO] }),
-      {
-        presets: { bare },
-      },
-    );
+    const res = composeProjectDraft(makeBaseDraft({ kinds: [kindId("bare")] }), {
+      presets: { bare },
+    });
     expect(Result.isSuccess(res)).toBe(true);
     if (Result.isFailure(res)) return;
     expect(res.success.repos[0].measures).toEqual([]);
@@ -276,10 +259,9 @@ describe("config schemas, opaque handle boundary, and project kind composition",
       productionCheck: { _tag: "NotProductionReady", reason: "local" },
     });
     mutableProtocols.push("mutated-after-define");
-    const customRes = composeProjectDraft(
-      makeBaseDraft({ kinds: [kindId("custom")], repos: [MAIN_REPO] }),
-      { presets: { custom: customPreset } },
-    );
+    const customRes = composeProjectDraft(makeBaseDraft({ kinds: [kindId("custom")] }), {
+      presets: { custom: customPreset },
+    });
     expect(Result.isSuccess(customRes)).toBe(true);
     if (Result.isFailure(customRes)) return;
     expect(customRes.success.protocols).toEqual(["outcome"]);

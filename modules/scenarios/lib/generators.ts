@@ -105,16 +105,11 @@ export function buildGeneratedReleaseScenario(variant: ReleaseScenarioVariant): 
   if (variant.ignoredVersion === variant.version) {
     throw new Error("ReleaseScenarioVariant requires distinct version and ignoredVersion");
   }
-  if (!Number.isSafeInteger(variant.advanceMs) || variant.advanceMs < 0) {
+  if (variant.version.startsWith("$") || variant.ignoredVersion.startsWith("$")) {
+    throw new Error("ReleaseScenarioVariant forbids $-prefixed version or ignoredVersion");
+  }
+  if (!Number.isInteger(variant.advanceMs) || variant.advanceMs < 0) {
     throw new Error("ReleaseScenarioVariant requires non-negative integer advanceMs");
-  }
-  if (variant.version.startsWith("$")) {
-    throw new Error(
-      "ReleaseScenarioVariant forbids $-prefixed version (steps[0].expect.data.$r1.version)",
-    );
-  }
-  if (variant.ignoredVersion.startsWith("$")) {
-    throw new Error("ReleaseScenarioVariant forbids $-prefixed ignoredVersion");
   }
   const b = scenario({
     id: `t3/gen/${variant.suffix}`,

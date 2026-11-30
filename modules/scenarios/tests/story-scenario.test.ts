@@ -17,7 +17,7 @@ describe("storyScenario ADR 0033 admission guard", () => {
     })
       .open("$c1", { protocol: "conversation" })
       .build();
-    expect(derived.spec).toEqual(guildInstallation(admitted).spec);
+    expect(derived.spec).toEqual(guildInstallation(admitted));
 
     const rawOrigin = { kind: "plugin-config", config: { team: "d" }, spec: "./s.json" } as const;
     // @ts-expect-error storyScenario requires AdmittedGuildConfig

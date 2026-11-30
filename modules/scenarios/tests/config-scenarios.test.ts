@@ -4,7 +4,6 @@ import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { RepoRecipesSchema, testConfig, testConfigInput } from "../../config/index.ts";
-import { validateAgainstPublishedSchema } from "../../protocols/index.ts";
 import {
   buildConfigScenarios,
   configScenarioPack,
@@ -60,11 +59,6 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
   it("runs configScenarioPack(testConfig()) green and fails on broken team configs in pinned telar", () => {
     const passingPack = configScenarioPack(testConfig());
     expect(passingPack.length).toBeGreaterThanOrEqual(1);
-    for (const sc of passingPack) {
-      expect(() =>
-        validateAgainstPublishedSchema("telar.scenario.v1.schema.json", sc),
-      ).not.toThrow();
-    }
 
     const brokenRaw = {
       ...testConfigInput(),

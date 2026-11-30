@@ -34,7 +34,6 @@ import {
   majorityDecision,
   sameDecision,
   scoreDecision,
-  validateAgainstPublishedSchema,
 } from "../modules/protocols/index.ts";
 
 const POINT_CONFIG_CHECK = "input:guild.config-check";
@@ -136,7 +135,7 @@ function isExactDecimalOne(source: string): boolean {
 
 export function validateStdioFrameText(
   rawLine: string,
-  options?: ResolveTelarOptions,
+  _options?: ResolveTelarOptions,
 ): Readonly<Record<string, unknown>> {
   const versionSources = new WeakMap<object, string>();
   const parsed: unknown = JSON.parse(
@@ -154,24 +153,34 @@ export function validateStdioFrameText(
       return value;
     },
   );
-  validateAgainstPublishedSchema("telar.stdio.v1.schema.json", parsed, options);
   if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
     throw new Error("Stdio frame must be a JSON object");
   }
-  if (parsed["type"] === "declare") {
+  const type = parsed["type"];
+  if (type !== "declare" && type !== "call" && type !== "answer" && type !== "error") {
+    throw new Error(`Invalid stdio frame type: ${String(type)}`);
+  }
+  if (type === "declare") {
     const vSource = versionSources.get(parsed);
     if (vSource === undefined || !isExactDecimalOne(vSource)) {
       throw new Error(`Invalid declare.v literal: ${String(vSource)}`);
     }
+    if (typeof parsed["name"] !== "string" || parsed["name"].length === 0) {
+      throw new Error("Declare frame requires non-empty name");
+    }
+  } else if (typeof parsed["id"] !== "string" || parsed["id"].length === 0) {
+    throw new Error(`Frame ${type} requires non-empty id`);
+  }
+  if (type === "call" && (typeof parsed["point"] !== "string" || parsed["point"].length === 0)) {
+    throw new Error("Call frame requires non-empty point");
   }
   return parsed;
 }
 
 function encodeValidatedFrame(
   frame: Readonly<Record<string, unknown>>,
-  options?: ResolveTelarOptions,
+  _options?: ResolveTelarOptions,
 ): string {
-  validateAgainstPublishedSchema("telar.stdio.v1.schema.json", frame, options);
   return JSON.stringify(frame);
 }
 

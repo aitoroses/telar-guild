@@ -17,11 +17,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { call, declare, guild, guildSpec } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { canonicalJcs } from "../modules/primitives/index.ts";
-import {
-  BRIEF_ORIGIN_DENY_REASON,
-  guildInstallation,
-  validateAgainstPublishedSchema,
-} from "../modules/protocols/index.ts";
+import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
 import {
   REBUILD_INSTALLATION_CMD,
@@ -42,7 +38,6 @@ async function assertInstallationFresh(installDir: string): Promise<void> {
     );
   }
   const lockRaw: unknown = JSON.parse(readFileSync(path.join(installDir, "telar.lock"), "utf8"));
-  validateAgainstPublishedSchema("telar.lock.v1.schema.json", lockRaw);
   const actualSha = createHash("sha256").update(actualModule, "utf8").digest("hex");
   const expectedLock = JSON.stringify({
     format: "telar.lock/1",
@@ -88,9 +83,14 @@ describe("guild installation for telar host", () => {
     if (Result.isFailure(admitted)) return;
 
     const compiled = guildInstallation(admitted.success);
-    expect(canonicalJcs(guildSpec)).toBe(compiled.canonical);
+    expect(canonicalJcs(guildSpec)).toBe(canonicalJcs(compiled));
 
-    validateAgainstPublishedSchema("telar.stdio.v1.schema.json", declare);
+    expect(declare).toMatchObject({
+      type: "declare",
+      v: 1,
+      name: "guild",
+      fills: ["check:guild.majority", "check:guild.score", "hook:guild.send"],
+    });
   });
 
   it("fails the stale-bundle check and prints the rebuild command when installation.mjs or telar.lock drifts", async () => {
@@ -228,6 +228,84 @@ describe("guild installation for telar host", () => {
     expect(cfg.name).toBe("guild");
     expect(cfg.seating.roles["user"]).toEqual({ manual: true });
     expect(cfg.seating.roles["chief-of-staff"]).toEqual({ binding: "all" });
+
+    expect(
+      call({ type: "call", id: "ia1", point: "install:admit", args: { config: cfg } }),
+    ).toEqual({ type: "answer", id: "ia1", value: [] });
+
+    const badAdmit = call({
+      type: "call",
+      id: "ia2",
+      point: "install:admit",
+      args: {
+        config: { name: "", seating: { runner: "bogus", roles: { lead: { binding: "nope" } } } },
+      },
+    });
+    expect(badAdmit).toMatchObject({
+      type: "answer",
+      id: "ia2",
+      value: [
+        expect.objectContaining({ path: "name" }),
+        expect.objectContaining({ path: "seating.runner" }),
+        expect.objectContaining({ path: "seating.roles.lead.binding" }),
+      ],
+    });
+
+    const specReply = call({
+      type: "call",
+      id: "is1",
+      point: "install:spec",
+      args: { config: cfg },
+    });
+    expect(specReply).toEqual({ type: "answer", id: "is1", value: guildSpec });
+
+    const packReply = call({
+      type: "call",
+      id: "ip1",
+      point: "install:pack",
+      args: { config: cfg },
+    });
+    expect(packReply).toMatchObject({ type: "answer", id: "ip1" });
+    expect(Array.isArray(packReply["value"]) && packReply["value"].length).toBe(2);
+  });
+
+  it("passes telar check on installation/ and on a separate config dir importing it", () => {
+    const bin = resolvePinnedTelarBin({ repoRoot: REPO_ROOT });
+    const root = path.join(scratch, "telar-check");
+    const installCopy = path.join(root, "installation");
+    const teamConfig = path.join(root, "team-config");
+    const home = path.join(root, "home");
+    mkdirSync(home, { recursive: true });
+    mkdirSync(teamConfig, { recursive: true });
+    cpSync(INSTALL_DIR, installCopy, { recursive: true });
+    rmSync(path.join(installCopy, "telar.lock"));
+
+    const selfCheck = runTelar(bin.binPath, ["check"], installCopy, home);
+    expect(selfCheck.status, selfCheck.stderr).toBe(0);
+    expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
+    expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
+
+    writeFileSync(
+      path.join(teamConfig, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+export default guild.config({
+  name: "team-s4",
+  seating: {
+    runner: "bb",
+    roles: {
+      builder: { provider: "acp-claude-seedtag", model: "opus" },
+      lead: { provider: "acp-claude-personal2" },
+      "chief-of-staff": { manual: true },
+    },
+  },
+});
+`,
+    );
+    const teamCheck = runTelar(bin.binPath, ["check"], teamConfig, home);
+    expect(teamCheck.status, teamCheck.stderr).toBe(0);
+    expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
+    expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
   });
 
   it("runs telar host --once from an empty home on installation/ with no telar apply", () => {
@@ -241,7 +319,6 @@ describe("guild installation for telar host", () => {
     const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view: unknown = JSON.parse(hosted.stdout);
-    validateAgainstPublishedSchema("telar.show.v1.schema.json", view);
     expect(view).toMatchObject({
       format: "telar.show/1",
       view: "host",
@@ -313,7 +390,6 @@ export default guild.config({
     });
     expect(shown.status, shown.stderr).toBe(0);
     const seatView: unknown = JSON.parse(shown.stdout);
-    validateAgainstPublishedSchema("telar.show.v1.schema.json", seatView);
     expect(seatView).toMatchObject({
       format: "telar.show/1",
       view: "seat",

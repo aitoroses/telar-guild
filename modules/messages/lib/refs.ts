@@ -20,3 +20,14 @@ const makeRef = (kind: string, id: string, title: string): StdTypedRef =>
 export const caseRef = (id: string, title: string): StdTypedRef => makeRef("case", id, title);
 export const projectRef = (id: string, title: string): StdTypedRef => makeRef("project", id, title);
 export const repoRef = (id: string, title: string): StdTypedRef => makeRef("repo", id, title);
+
+export const OptionId: Schema.brand<typeof Schema.NonEmptyString, "OptionId"> =
+  Schema.NonEmptyString.pipe(Schema.brand("OptionId"));
+export type OptionId = typeof OptionId.Type;
+export const optionId: (value: string) => OptionId = Schema.decodeUnknownSync(OptionId);
+
+export const Head: Schema.brand<typeof Schema.NonEmptyString, "Head"> = Schema.NonEmptyString.pipe(
+  Schema.brand("Head"),
+);
+export type Head = typeof Head.Type;
+export const head: (value: string) => Head = Schema.decodeUnknownSync(Head);

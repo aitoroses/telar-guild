@@ -396,7 +396,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
     const compiled = guildInstallation(cfg, {
       grants: { builderPushBranches: ["feat/guild-slice"] },
     });
-    const stdGrants = compiled.spec.roster.grants["telar.std"];
+    const stdGrants = compiled.roster.grants["telar.std"];
     expect(stdGrants?.network).toEqual([
       {
         scheme: "https",

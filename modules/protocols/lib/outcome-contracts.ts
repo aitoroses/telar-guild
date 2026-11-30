@@ -27,8 +27,6 @@ import type {
   LeadAnswer,
   RecordedDecision,
 } from "../../messages/index.ts";
-import { positiveInt } from "./builder.ts";
-import type { PositiveInt } from "./types.ts";
 
 const text = t.string({ nonEmpty: true });
 const agentText = (description: string) =>
@@ -166,8 +164,8 @@ export const leadAnswer: Contract<"outcome-lead-answer", AnyTypeDef, unknown, Le
 type RegressionClass = "accept-regression" | "decide-as-user";
 
 export interface OutcomeConfigProjection {
-  readonly defaultMaxReopenRounds: PositiveInt;
-  readonly maxReopenRounds: Readonly<Record<string, PositiveInt>>;
+  readonly defaultMaxReopenRounds: number;
+  readonly maxReopenRounds: Readonly<Record<string, number>>;
   readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
   readonly defaultArea: string;
   readonly areaByProject: Readonly<Record<string, string>>;
@@ -270,7 +268,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
       "projectOutcomeConfig requires an AdmittedGuildConfig from admitGuildConfig",
     );
   }
-  const maxReopenRounds: Record<string, PositiveInt> = {};
+  const maxReopenRounds: Record<string, number> = {};
   const seenBy: Record<string, SeenPath> = {};
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, RegressionClass> = {};
@@ -279,7 +277,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
       areaId: project.data.area,
       projectId: project.data.id,
     });
-    maxReopenRounds[project.data.id] = positiveInt(settings.maxReopenRounds.value);
+    maxReopenRounds[project.data.id] = settings.maxReopenRounds.value;
     seenBy[project.data.id] = seenPath(project);
     areaByProject[project.data.id] = project.data.area;
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
@@ -287,7 +285,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
       : "decide-as-user";
   }
   return Object.freeze({
-    defaultMaxReopenRounds: positiveInt(config.data.defaults.maxReopenRounds),
+    defaultMaxReopenRounds: config.data.defaults.maxReopenRounds,
     maxReopenRounds: Object.freeze(maxReopenRounds),
     seenBy: Object.freeze(seenBy),
     defaultArea: config.data.areas[0]?.id ?? "default",

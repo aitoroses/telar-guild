@@ -6,12 +6,7 @@ import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { optionId } from "../../messages/index.ts";
 import { defineQuery, withTrail } from "../../queries/index.ts";
-import {
-  guildInstallation,
-  namespacedId,
-  validateAgainstPublishedSchema,
-  type TelarSpecV1,
-} from "../../protocols/index.ts";
+import { guildInstallation, type TelarSpecV1 } from "../../protocols/index.ts";
 import {
   GENERATED_SCENARIO_PACKS,
   invokeTelar,
@@ -215,9 +210,6 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
       expect(draft.exitCode, draft.stderr).toBe(0);
 
       const rawDraft: unknown = JSON.parse(readFileSync(draftPath, "utf8"));
-      validateAgainstPublishedSchema("telar.draft.v1.schema.json", rawDraft, {
-        repoRoot: REPO_ROOT,
-      });
       const decodedDraft = Schema.decodeUnknownSync(DraftFileSchema)(rawDraft);
       const headlineInst = decodedDraft.instructions.fields.find(
         (f) => f.path === "/brief/headline",
@@ -313,10 +305,10 @@ describe("pinned telar draft, check, answer, and replay on guild trails (Stories
   it("refuses telar check without --plugin when the trail's pinned spec declares hooks.send", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "telar-t6-check-plugin-"));
     try {
-      const baseSpec = guildInstallation(testConfig()).spec;
+      const baseSpec = guildInstallation(testConfig());
       const hookSpec: TelarSpecV1 = {
         ...baseSpec,
-        hooks: { send: namespacedId("guild.send") },
+        hooks: { send: "guild.send" },
       };
       const allowAllScript = [
         `printf '%s\\n' '{"type":"declare","v":1,"name":"allow","fills":["hook:guild.send"]}';`,

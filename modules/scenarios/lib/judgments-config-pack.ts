@@ -1,33 +1,34 @@
-import * as Schema from "effect/Schema";
 import type { TelarScenarioV1 } from "telar/scenario";
+import { t } from "telar/spec";
 import * as P from "../../protocols/index.ts";
-import { judgmentStoryScenario, RELEASE_INPUT, RELEASE_READY } from "./judgments-pack.ts";
+import {
+  judgmentStoryScenario,
+  RELEASE_OPEN_DATA,
+  RELEASE_READY,
+  releaseReadyJudgment,
+} from "./judgments-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const label = P.rungLabel;
-const MAJORITY = P.majority(
+const MAJORITY = P.majorityPolicy(
   [
-    { role: "reviewer", label: label("cheap"), threshold: 0.7 },
-    { role: "architect", label: label("medium"), threshold: 0.7 },
-    { role: "architect", label: label("strong"), threshold: 0.7 },
+    { role: P.reviewer, label: "cheap", threshold: 0.7 },
+    { role: P.architect, label: "medium", threshold: 0.7 },
+    { role: P.architect, label: "strong", threshold: 0.7 },
   ],
-  { role: "user", label: label("user") },
+  { role: P.user, label: "user" },
   2,
 );
 
-const EffortInput: Schema.Struct<{ readonly order: Schema.NonEmptyString }> = Schema.Struct({
-  order: Schema.NonEmptyString,
-});
-const EFFORT = P.defineScore({
-  id: P.questionId("effort"),
-  text: P.questionText("How much effort does this order take, from 0 to 10?"),
-  input: EffortInput,
+const EFFORT = P.scoreJudgment({
+  question: "effort",
+  questionVersion: "1",
+  input: t.struct({ order: t.string({ nonEmpty: true }) }),
   scale: { min: 0, max: 10 },
   rungs: [
-    { role: "reviewer", label: label("first") },
-    { role: "architect", label: label("second") },
+    { role: P.reviewer, label: "first" },
+    { role: P.architect, label: "second" },
   ],
-  last: { role: "user", label: label("user") },
+  last: { role: P.user, label: "user" },
   spread: 2,
 });
 const SHAPE = "effort-answer";
@@ -45,12 +46,13 @@ function story34(): TelarScenarioV1 {
     id: "guild/story-34-majority-replaces-ladder",
     title: "Story 34: the same question under a majority policy settles once two seats agree",
     stories: ["story-34"],
-    judgments: [P.judgmentProtocol(RELEASE_READY, MAJORITY)],
+    extraProtocols: [releaseReadyJudgment(MAJORITY).protocol],
+    seatLabels: { architect: { rung: ["medium", "strong"] } },
     partition: "config",
   })
     .open("$j", {
-      protocol: "release-ready",
-      data: { ...P.judgmentOpenData(RELEASE_READY, RELEASE_INPUT) },
+      protocol: RELEASE_READY.id,
+      data: RELEASE_OPEN_DATA,
     })
     .bindSeat("$cheap", {
       binding: "case",
@@ -82,12 +84,21 @@ const scoreBase = (id: string, title: string) =>
     id,
     title,
     stories: ["story-36"],
-    judgments: [P.scoreProtocol(EFFORT)],
+    extraProtocols: [EFFORT.protocol],
+    seatLabels: {
+      reviewer: { rung: ["first"] },
+      architect: { rung: ["second"] },
+    },
     partition: "config",
   })
     .open("$s", {
       protocol: "effort",
-      data: { ...P.scoreOpenData(EFFORT, { order: "Add retries" }) },
+      data: {
+        question: "effort",
+        questionVersion: "1",
+        outcomes: [...P.SCORE_OUTCOMES],
+        input: { order: "Add retries" },
+      },
     })
     .bindSeat("$first", {
       binding: "case",

@@ -9,14 +9,17 @@ import {
   set,
   step,
   t,
+  type AnyProtocol,
   type AnyTypeDef,
   type FieldSchemaMap,
 } from "telar/spec";
-import { engineeringText, readingProtocol, stdCompareChecks, typedRef } from "telar/std";
-import type { CaseHeadField } from "./field-table.ts";
+import {
+  engineeringText,
+  readingProtocol as stdReadingProtocol,
+  stdCompareChecks,
+  typedRef,
+} from "telar/std";
 import { architect, reviewer, verifier } from "./roles.ts";
-import { compileProtocolFragment } from "./telar-spec-fragment.ts";
-import type { TelarSpecV1 } from "./types.ts";
 
 const nonEmpty = t.string({ nonEmpty: true });
 const personArray = <S extends AnyTypeDef>(item: S, description: string, required?: true) =>
@@ -89,7 +92,7 @@ const proofData = fields({
     allowFromParentEffect: false,
   }),
 });
-const proof = protocol("proof", {
+export const proofProtocol: AnyProtocol = protocol("proof", {
   states: ["writing", "written"],
   start: "writing",
   final: ["written"],
@@ -114,7 +117,10 @@ const readingData = fields({
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),
 });
 
-export const READING_HEAD_FIELD: CaseHeadField = { field: readingData.head.name, required: false };
+export const READING_HEAD_FIELD: { readonly field: string; readonly required: boolean } = {
+  field: readingData.head.name,
+  required: false,
+};
 
 const ranProofs = personArray(
   typedRef,
@@ -127,7 +133,7 @@ const reviewerTests = personArray(
 );
 const verdictToState = { Ready: "ready", Reopen: "reopen" } as const;
 
-const reading = readingProtocol({
+export const readingProtocol: AnyProtocol = stdReadingProtocol({
   name: "reading",
   data: readingData,
   finalStates: ["ready", "reopen"],
@@ -156,7 +162,3 @@ const reading = readingProtocol({
     },
   ],
 });
-
-export function compileReadingAndProof(): Pick<TelarSpecV1, "protocols" | "schemas" | "checks"> {
-  return compileProtocolFragment(reading, [architect, verifier, reviewer], [reading, proof]);
-}

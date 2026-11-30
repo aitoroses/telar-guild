@@ -3,13 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
-import { BriefReturnedMessageKind, defaultMissPolicy, durationMs } from "../../messages/index.ts";
 import {
   guildInstallation,
-  lowerAckDecl,
-  messageDecl,
   positiveInt,
   schemaName,
+  protocolName,
+  roleName,
   stringSchema,
   type TelarSpecV1,
 } from "../../protocols/index.ts";
@@ -129,11 +128,11 @@ describe("guildInstallation pinned telar check scenario", () => {
         conversation: {
           ...conv,
           acks: {
-            "ask-brief": lowerAckDecl({
+            "ask-brief": {
               kind: "read",
-              within: durationMs(60_000),
-              onMiss: [{ _tag: "Redeliver" }],
-            }),
+              within: positiveInt(60_000),
+              onMiss: [{ kind: "redeliver" }],
+            },
           },
         },
       },
@@ -247,18 +246,30 @@ describe("guildInstallation pinned telar check scenario", () => {
     expect(resShort.stderr).toContain("22");
   });
 
-  it("derives missed-ack answer roles from miss policies so defaultMissPolicy('lead') is not stranded", () => {
+  it("lets the role named in the miss policy answer the missed-ack debt", () => {
     const leadSpec = guildInstallation(testConfig(), {
       messages: {
-        [BriefReturnedMessageKind.name]: messageDecl({
+        "brief-returned": {
           payload: schemaName("brief-returned-payload"),
-          template: BriefReturnedMessageKind.template.raw,
-          ack: lowerAckDecl({
+          template: "{{missing}}",
+          ack: {
             kind: "read",
-            within: durationMs(1_000),
-            onMiss: defaultMissPolicy("lead"),
-          }),
-        }),
+            within: positiveInt(1_000),
+            onMiss: [
+              { kind: "redeliver" },
+              {
+                kind: "open",
+                protocol: protocolName("missed-ack"),
+                forRole: roleName("lead"),
+                dataMap: {
+                  message: { $message: "id" },
+                  messageKind: { $message: "kind" },
+                  toRole: { $message: "toRole" },
+                },
+              },
+            ],
+          },
+        },
       },
     }).spec;
 
@@ -268,7 +279,7 @@ describe("guildInstallation pinned telar check scenario", () => {
       const doc = {
         format: "telar.scenario/1",
         id: "t9/missed-ack-lead-answer",
-        title: "defaultMissPolicy('lead') opens a missed-ack case that lead can answer",
+        title: "A miss policy opens a missed-ack case that lead can answer",
         spec: leadSpec,
         world: { clockStart: "2026-01-01T00:00:00Z" },
         steps: [

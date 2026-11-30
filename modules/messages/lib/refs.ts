@@ -1,30 +1,15 @@
 import * as Schema from "effect/Schema";
+import type { StdTypedRef } from "telar/std";
 
-export interface StdTypedRef {
-  readonly kind: string;
-  readonly id: string;
-  readonly title: string;
-}
+export type { StdTypedRef } from "telar/std";
+
+const refText = (telarAudience: "agent" | "person", description: string) =>
+  Schema.NonEmptyString.pipe(Schema.annotate({ telarAudience, description }));
 
 export const StdTypedRefSchema: Schema.Codec<StdTypedRef> = Schema.Struct({
-  kind: Schema.NonEmptyString.pipe(
-    Schema.annotate({
-      telarAudience: "agent",
-      description: "Kind of referenced resource (for example, case, pr, project, repo)",
-    }),
-  ),
-  id: Schema.NonEmptyString.pipe(
-    Schema.annotate({
-      telarAudience: "agent",
-      description: "Identifier of the referenced resource within its kind",
-    }),
-  ),
-  title: Schema.NonEmptyString.pipe(
-    Schema.annotate({
-      telarAudience: "person",
-      description: "One-line human-readable title shown as the link label",
-    }),
-  ),
+  kind: refText("agent", "Kind of referenced resource (for example, case, pr, project, repo)"),
+  id: refText("agent", "Identifier of the referenced resource within its kind"),
+  title: refText("person", "One-line human-readable title shown as the link label"),
 });
 
 const decodeRef = Schema.decodeUnknownSync(StdTypedRefSchema);

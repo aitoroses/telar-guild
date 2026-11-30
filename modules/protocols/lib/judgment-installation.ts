@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
+import { compile, defineClass, installation, type TelarSpecV1 as WireSpec } from "telar/spec";
 import { engineeringText, judgmentOverrideProtocol, stdCompareChecks } from "telar/std";
 import { EngineeringText } from "../../messages/index.ts";
-import { defineSpec, type SpecInput } from "./builder.ts";
 import { generateJudgment, rungRoles, toRung } from "./judgment.ts";
 import { JudgmentGeneratorError, type JudgmentProtocol } from "./judgment-types.ts";
 import { lowerEffectSchema, wireType } from "./lower-schema.ts";
@@ -13,8 +13,6 @@ import {
   type QuestionId,
   type QuestionVersion,
 } from "./question.ts";
-import { compileProtocolFragment } from "./telar-spec-fragment.ts";
-import type * as T from "./types.ts";
 
 type Rec<V> = Readonly<Record<string, V>>;
 type NonEmpty<V> = readonly [V, ...V[]];
@@ -50,8 +48,8 @@ export function mergeNew<V>(what: string, base: Rec<V>, extra: Rec<V>): Rec<V> {
   return { ...base, ...extra };
 }
 
-function installJudgment(spec: SpecInput, judgment: JudgmentProtocol): SpecInput {
-  const roles: Record<string, T.RoleDecl> = { ...spec.roles };
+function installJudgment(spec: WireSpec, judgment: JudgmentProtocol): WireSpec {
+  const roles: Record<string, WireSpec["roles"][string]> = { ...spec.roles };
   for (const [roleName, { seatLabels }] of Object.entries(judgment.roles)) {
     const decl = roles[roleName];
     if (decl === undefined) throw new JudgmentGeneratorError(`role ${roleName} is not declared`);
@@ -65,16 +63,16 @@ function installJudgment(spec: SpecInput, judgment: JudgmentProtocol): SpecInput
   return {
     ...spec,
     roles,
-    checks: mergeNew("check", spec.checks ?? {}, judgment.checks),
+    checks: mergeNew("check", spec.checks, judgment.checks),
     protocols: mergeNew("protocol", spec.protocols, judgment.protocols),
     schemas: mergeNew("schema", spec.schemas, judgment.schemas),
   };
 }
 
 export const installJudgments = (
-  spec: SpecInput,
+  spec: WireSpec,
   judgments: readonly JudgmentProtocol[],
-): T.TelarSpecV1 => defineSpec(judgments.reduce(installJudgment, spec));
+): WireSpec => judgments.reduce(installJudgment, spec);
 
 function compileOverride<O extends string, I>(
   q: Question<O, I>,
@@ -98,7 +96,19 @@ function compileOverride<O extends string, I>(
     compareNumberCheck: compareNumber,
   });
   if (override === undefined) return undefined;
-  const { protocols, schemas } = compileProtocolFragment(override, rungRoles(rungs));
+  const roles = rungRoles(rungs);
+  const governedBy = defineClass("ops", { authorized: [roles[0]] });
+  const { protocols, schemas } = compile(
+    installation({
+      name: `${q.id}-override-fragment`,
+      governedBy,
+      roles,
+      classes: [governedBy],
+      root: override,
+      protocols: [override],
+      roster: { seating: {}, caps: {} },
+    }),
+  );
   const { "compare-number-args": _compare, ...localSchemas } = schemas;
   return { protocols, schemas: localSchemas };
 }

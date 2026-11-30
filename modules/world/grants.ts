@@ -129,11 +129,11 @@ function bbExecutable(options: unknown): string {
 export function deriveRunnerProcessGrants(
   seating: GuildSeating = DEFAULT_GUILD_SEATING,
 ): RunnerProcessGrantSet {
-  const defaultRunner = seating.runner ?? CLAUDE_CODE_RUNNER_ID;
+  const defaultRunner = seating.runner;
   const defaultBin = bbExecutable(seating.options);
   const bbBins = new Set<string>();
   let usesClaude = false;
-  const record = (runner: string, options: unknown): void => {
+  const record = (runner: string | undefined, options: unknown): void => {
     if (runner === BB_RUNNER_ID) {
       bbBins.add(options !== undefined ? bbExecutable(options) : defaultBin);
     } else if (runner === CLAUDE_CODE_RUNNER_ID) {

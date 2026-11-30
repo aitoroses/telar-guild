@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import {
   action,
   compile,
@@ -21,6 +20,9 @@ import { testConfig } from "../../config/index.ts";
 import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
 
 const EXPECTED_TOKEN = "guild-secret-token";
+const COMPLETED_ACTIONS_QUERY = "completed-actions";
+const COMPLETED_ACTIONS_SQL =
+  "SELECT payload FROM facts WHERE kind = 'action-completed' ORDER BY seq ASC";
 // The trail's fsyncs on a CI disk wait behind the job's unflushed writes (cache restore, the
 // telar link) and took 1.4-1.6 s there. tmpfs has no writeback, so they return at once.
 const SCRATCH = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
@@ -107,23 +109,31 @@ function parseCompletedFact(raw: unknown): ActionCompletedFact {
   };
 }
 
-function readCompletedActions(trailPath: string): ActionCompletedFact[] {
-  const db = new DatabaseSync(trailPath, { readOnly: true });
-  try {
-    const rows = db
-      .prepare("SELECT payload FROM facts WHERE kind = 'action-completed' ORDER BY seq ASC")
-      .all();
-    return rows.map((row) => {
-      const payload = row["payload"];
-      if (typeof payload !== "string") {
-        throw new Error("expected string payload column");
-      }
-      const parsed: unknown = JSON.parse(payload);
-      return parseCompletedFact(parsed);
-    });
-  } finally {
-    db.close();
+async function readCompletedActions(
+  binPath: string,
+  installDir: string,
+  env: NodeJS.ProcessEnv,
+): Promise<ActionCompletedFact[]> {
+  const shown = await runTelarAsync(binPath, ["show", COMPLETED_ACTIONS_QUERY], installDir, env);
+  expect(shown.status, shown.stderr).toBe(0);
+  const parsed: unknown = JSON.parse(shown.stdout);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("rows" in parsed) ||
+    !Array.isArray(parsed.rows)
+  ) {
+    throw new Error("expected telar show to print a rows array");
   }
+  return parsed.rows.map((row: unknown) => {
+    if (typeof row !== "object" || row === null || !("payload" in row)) {
+      throw new Error("expected a payload column");
+    }
+    if (typeof row.payload !== "string") {
+      throw new Error("expected string payload column");
+    }
+    return parseCompletedFact(JSON.parse(row.payload));
+  });
 }
 
 interface MockGithubState {
@@ -459,6 +469,12 @@ export function call(req) {
   if (req.point === "install:spec") {
     return { type: "answer", id: req.id, value: req.args.config.spec };
   }
+  if (req.point === "install:queries") {
+    return { type: "answer", id: req.id, value: [{ name: ${JSON.stringify(COMPLETED_ACTIONS_QUERY)}, sql: ${JSON.stringify(COMPLETED_ACTIONS_SQL)} }] };
+  }
+  if (req.point === "install:query-rows") {
+    return { type: "answer", id: req.id, value: req.args.rows };
+  }
   return { type: "answer", id: req.id, value: { ok: true } };
 }
 export const spec = ${JSON.stringify(harnessSpec)};
@@ -528,7 +544,7 @@ export { installation as "guild-grants" };
         expect(caseIds).toHaveLength(opens.length);
         const hosted = await runTelarAsync(binPath, ["host", "--once"], installDir, env);
         expect(hosted.status, hosted.stderr).toBe(0);
-        const completed = readCompletedActions(trailPath);
+        const completed = await readCompletedActions(binPath, installDir, env);
         return caseIds.map((caseId) => {
           const facts = completed.filter((fact) => fact.case_id === caseId);
           expect(facts, caseId).toHaveLength(1);

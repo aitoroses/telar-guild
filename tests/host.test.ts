@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -24,12 +24,19 @@ import {
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const INSTALL_DIR = path.join(REPO_ROOT, "installation");
-const scratch = mkdtempSync(path.join(tmpdir(), "guild-telar-host-"));
+// The trail's fsyncs wait behind the CI job's writeback (one host --once took 1.15 s wall
+// against 0.45 s CPU). tmpfs has no writeback, as in grants-effects (guild#120).
+const SCRATCH = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
+const scratch = mkdtempSync(path.join(SCRATCH, "guild-telar-host-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+// One bundle for the whole file: rolldown takes hundreds of ms per render on CI.
+let rendered: Promise<string> | undefined;
+const expectedInstallationModule = (): Promise<string> => (rendered ??= renderInstallationModule());
 
 async function assertInstallationFresh(installDir: string): Promise<void> {
   const actualModule = readFileSync(path.join(installDir, "installation.mjs"), "utf8");
-  const expectedModule = await renderInstallationModule();
+  const expectedModule = await expectedInstallationModule();
   if (actualModule !== expectedModule) {
     throw new Error(
       `installation/installation.mjs is stale; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
@@ -48,21 +55,41 @@ async function assertInstallationFresh(installDir: string): Promise<void> {
   }
 }
 
+interface TelarRun {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+// Each telar call is CPU-bound (user time equals wall time on CI), so the tests that spawn
+// telar run concurrently on the runner's cores instead of one after another.
 function runTelar(
   binPath: string,
   args: readonly string[],
   cwd: string,
   home: string,
   extraEnv?: Readonly<Record<string, string>>,
-) {
-  return spawnSync(binPath, [...args], {
-    cwd,
-    encoding: "utf8",
-    env: {
-      PATH: "/usr/bin:/bin",
-      HOME: home,
-      ...extraEnv,
-    },
+): Promise<TelarRun> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binPath, [...args], {
+      cwd,
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: home,
+        ...extraEnv,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
   });
 }
 
@@ -305,7 +332,7 @@ describe("guild installation for telar host", () => {
     expect(Array.isArray(packReply["value"]) && packReply["value"].length).toBe(2);
   });
 
-  it("passes telar check on installation/ and on a separate config dir importing it", () => {
+  it.concurrent("passes telar check on installation/ and on a separate config dir importing it", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "telar-check");
     const installCopy = path.join(root, "installation");
@@ -315,11 +342,6 @@ describe("guild installation for telar host", () => {
     mkdirSync(teamConfig, { recursive: true });
     cpSync(INSTALL_DIR, installCopy, { recursive: true });
     rmSync(path.join(installCopy, "telar.lock"));
-
-    const selfCheck = runTelar(binPath, ["check"], installCopy, home);
-    expect(selfCheck.status, selfCheck.stderr).toBe(0);
-    expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
-    expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
 
     writeFileSync(
       path.join(teamConfig, "telar.config.ts"),
@@ -338,11 +360,6 @@ export default guild.config({
 });
 `,
     );
-    const teamCheck = runTelar(binPath, ["check"], teamConfig, home);
-    expect(teamCheck.status, teamCheck.stderr).toBe(0);
-    expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
-    expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
-
     const badGrantConfig = path.join(root, "bad-grant-config");
     mkdirSync(badGrantConfig, { recursive: true });
     writeFileSync(
@@ -357,7 +374,18 @@ export default guild.config({
 });
 `,
     );
-    const badGrantCheck = runTelar(binPath, ["check"], badGrantConfig, home);
+    // The three checks read separate config dirs, so they run at once.
+    const [selfCheck, teamCheck, badGrantCheck] = await Promise.all([
+      runTelar(binPath, ["check"], installCopy, home),
+      runTelar(binPath, ["check"], teamConfig, home),
+      runTelar(binPath, ["check"], badGrantConfig, home),
+    ]);
+    expect(selfCheck.status, selfCheck.stderr).toBe(0);
+    expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
+    expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
+    expect(teamCheck.status, teamCheck.stderr).toBe(0);
+    expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
+    expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
     expect(badGrantCheck.status).not.toBe(0);
     const refusal: unknown = JSON.parse(badGrantCheck.stderr);
     expect(refusal).toMatchObject({ code: "CHECK_FAILED" });
@@ -371,7 +399,7 @@ export default guild.config({
     }
   });
 
-  it("runs telar host --once from an empty home on installation/ with no telar apply", () => {
+  it.concurrent("runs telar host --once from an empty home on installation/ with no telar apply", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "empty-home");
     const installCopy = path.join(root, "guild");
@@ -379,7 +407,7 @@ export default guild.config({
     mkdirSync(home, { recursive: true });
     cpSync(INSTALL_DIR, installCopy, { recursive: true });
 
-    const hosted = runTelar(binPath, ["host", "--once"], installCopy, home);
+    const hosted = await runTelar(binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view: unknown = JSON.parse(hosted.stdout);
     expect(view).toMatchObject({
@@ -396,7 +424,7 @@ export default guild.config({
     );
   });
 
-  it("runs seat show and answer from an unrelated cwd via host.json configDir", () => {
+  it.concurrent("runs seat show and answer from an unrelated cwd via host.json configDir", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "seat-unrelated-cwd");
     const installCopy = path.join(root, "guild");
@@ -445,7 +473,7 @@ export default guild.config({
       'import { broken } from "./does-not-exist.mjs";\nexport default broken;\n',
     );
 
-    const hosted = runTelar(binPath, ["host", "--once"], installCopy, home);
+    const hosted = await runTelar(binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
     // The host seats only waiting debts; an open conversation's talking debt is not waiting.
     const trailPath = path.join(home, ".local", "share", "telar", "guild", "trail.sqlite");
@@ -454,10 +482,15 @@ export default guild.config({
       bindPath,
       JSON.stringify([{ kind: "bind-seat", binding: "all", role: "chief-of-staff" }]),
     );
-    const bound = runTelar(binPath, ["apply", "--trail", trailPath, bindPath], installCopy, home);
+    const bound = await runTelar(
+      binPath,
+      ["apply", "--trail", trailPath, bindPath],
+      installCopy,
+      home,
+    );
     expect(bound.status, bound.stderr).toBe(0);
 
-    const shown = runTelar(binPath, ["show"], unrelated, home, {
+    const shown = await runTelar(binPath, ["show"], unrelated, home, {
       TELAR_SEAT: "guild/s-000001",
     });
     expect(shown.status, shown.stderr).toBe(0);
@@ -470,7 +503,7 @@ export default guild.config({
 
     const notePath = path.join(root, "note.json");
     writeFileSync(notePath, '{"_tag":"Note","understood":"Verified from unrelated cwd."}\n');
-    const answered = runTelar(binPath, ["answer", "c-000001", notePath], unrelated, home, {
+    const answered = await runTelar(binPath, ["answer", "c-000001", notePath], unrelated, home, {
       TELAR_SEAT: "guild/s-000001",
     });
     expect(answered.status, answered.stderr).toBe(0);

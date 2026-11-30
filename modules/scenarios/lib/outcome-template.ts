@@ -106,6 +106,7 @@ export const LARGE_DESIGN: DesignFixture = Object.freeze({
 });
 
 export const buildResult = (repo: string, head: string, changedLines = 180): Rec => ({
+  _tag: "Built",
   repo,
   head,
   changedLines,

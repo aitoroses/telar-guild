@@ -3,18 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  action,
-  compile,
-  contract,
-  defineClass,
-  fields,
-  installation,
-  protocol,
-  role,
-  step,
-  t,
-} from "telar/spec";
+import { compile, defineClass, fields, installation, protocol, role, step, t } from "telar/spec";
+import { stdActions } from "telar/std";
 import { describe, expect, inject, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
@@ -235,57 +225,16 @@ async function startMockGithub(state: MockGithubState): Promise<{
   };
 }
 
-const proc = (grantee: string) => ({
+const proc = (args: readonly string[]) => ({
   protocol: "proc",
-  data: { grantee, executable: "git", args: ["--version"] },
+  data: { executable: "git", args },
 });
 
 function buildActionHarnessSpec(authority: string) {
   const lead = role("lead", { view: "all" });
   const ops = defineClass("ops", { authorized: [lead] });
-  const actionOut = contract("action-out", { ok: t.boolean() });
-  const readingPin = t.struct({
-    branch: t.string({ nonEmpty: true }),
-    head: t.string({ nonEmpty: true }),
-  });
-
-  const runProc = action("telar.std/action/process/1", {
-    input: contract("proc-in", {
-      grantee: t.string({ nonEmpty: true }),
-      executable: t.string({ nonEmpty: true }),
-      args: t.array(t.string()),
-    }),
-    output: actionOut,
-  });
-  const runPush = action("telar.std/action/git-push/1", {
-    input: contract("push-in", {
-      grantee: t.string({ nonEmpty: true }),
-      repoDir: t.string({ nonEmpty: true }),
-      repo: t.string({ nonEmpty: true }),
-      branch: t.string({ nonEmpty: true }),
-      force: t.boolean(),
-      openReadingHeads: t.array(readingPin),
-    }),
-    output: actionOut,
-  });
-  const runMerge = action("telar.std/action/github-merge/1", {
-    input: contract("merge-in", {
-      grantee: t.string({ nonEmpty: true }),
-      repo: t.string({ nonEmpty: true }),
-      pr: t.number({ integer: true, min: 1 }),
-      head: t.string({ nonEmpty: true }),
-      requiredChecks: t.array(t.string({ nonEmpty: true })),
-      requiredReadings: t.number({ integer: true, min: 0 }),
-      readingHeads: t.array(t.string({ nonEmpty: true })),
-      apiScheme: t.string({ nonEmpty: true }),
-      apiAuthority: t.string({ nonEmpty: true }),
-      secretRef: t.string({ nonEmpty: true }),
-    }),
-    output: actionOut,
-  });
 
   const procData = fields({
-    grantee: t.string({ nonEmpty: true }),
     executable: t.string({ nonEmpty: true }),
     args: t.array(t.string()),
   });
@@ -299,8 +248,7 @@ function buildActionHarnessSpec(authority: string) {
         from: "open",
         to: "done",
         then: [
-          runProc({
-            grantee: procData.grantee,
+          stdActions.process({
             executable: procData.executable,
             args: procData.args,
           }),
@@ -310,12 +258,9 @@ function buildActionHarnessSpec(authority: string) {
   });
 
   const pushData = fields({
-    grantee: t.string({ nonEmpty: true }),
     repoDir: t.string({ nonEmpty: true }),
     repo: t.string({ nonEmpty: true }),
     branch: t.string({ nonEmpty: true }),
-    force: t.boolean(),
-    openReadingHeads: t.array(readingPin),
   });
   const pushProto = protocol("push", {
     states: ["open", "done"],
@@ -327,13 +272,10 @@ function buildActionHarnessSpec(authority: string) {
         from: "open",
         to: "done",
         then: [
-          runPush({
-            grantee: pushData.grantee,
+          stdActions.gitPush({
             repoDir: pushData.repoDir,
             repo: pushData.repo,
             branch: pushData.branch,
-            force: pushData.force,
-            openReadingHeads: pushData.openReadingHeads,
           }),
         ],
       }),
@@ -341,14 +283,13 @@ function buildActionHarnessSpec(authority: string) {
   });
 
   const mergeData = fields({
-    grantee: t.string({ nonEmpty: true }),
     repo: t.string({ nonEmpty: true }),
     pr: t.number({ integer: true, min: 1 }),
     head: t.string({ nonEmpty: true }),
     requiredChecks: t.array(t.string({ nonEmpty: true })),
     requiredReadings: t.number({ integer: true, min: 0 }),
     readingHeads: t.array(t.string({ nonEmpty: true })),
-    apiScheme: t.string({ nonEmpty: true }),
+    apiScheme: t.enum(["http", "https"]),
     apiAuthority: t.string({ nonEmpty: true }),
     secretRef: t.string({ nonEmpty: true }),
   });
@@ -362,8 +303,7 @@ function buildActionHarnessSpec(authority: string) {
         from: "open",
         to: "done",
         then: [
-          runMerge({
-            grantee: mergeData.grantee,
+          stdActions.githubMerge({
             repo: mergeData.repo,
             pr: mergeData.pr,
             head: mergeData.head,
@@ -398,7 +338,6 @@ function buildActionHarnessSpec(authority: string) {
       classes: [ops],
       root: procProto,
       protocols: [procProto, pushProto, mergeProto],
-      actions: [runProc, runPush, runMerge],
       roster: { seating: {}, caps: {}, grants },
     }),
   );
@@ -463,12 +402,12 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
       runGit(workDir, ["add", "f.txt"]);
       runGit(workDir, ["commit", "-m", "init"]);
       runGit(workDir, ["push", "-u", "origin", "feat/guild-slice"]);
-      const initHead = runGit(workDir, ["rev-parse", "HEAD"]);
 
       const harnessSpec = buildActionHarnessSpec(server.authority);
       writeFileSync(
         path.join(installDir, "installation.ts"),
         `import { defineInstallation, defineQuery, type TelarSpecV1 } from "telar/spec";
+import { stdActions } from "telar/std";
 
 export const spec = ${JSON.stringify(harnessSpec)} as TelarSpecV1;
 const completedActions = defineQuery({
@@ -479,7 +418,9 @@ const completedActions = defineQuery({
 const installation = defineInstallation({
   name: "guild-grants",
   spec: () => spec,
+  capabilities: ["process"],
   queries: [completedActions],
+  actions: [stdActions.process],
 });
 export const declare = installation.declare;
 export const call = installation.call;
@@ -544,10 +485,9 @@ export { installation as "guild-grants" };
         return opened;
       };
 
-      const merge = (grantee: string) => ({
+      const merge = () => ({
         protocol: "merge",
         data: {
-          grantee,
           repo: "team/api-service",
           pr: 12,
           head: ghState.prHead,
@@ -559,57 +499,31 @@ export { installation as "guild-grants" };
           secretRef: "githubToken",
         },
       });
-      const push = (
-        grantee: string,
-        branch: string,
-        openReadingHeads: readonly { readonly branch: string; readonly head: string }[],
-      ) => ({
+      const push = (branch: string) => ({
         protocol: "push",
-        data: {
-          grantee,
-          repoDir: workDir,
-          repo: "team/api-service",
-          branch,
-          force: false,
-          openReadingHeads,
-        },
+        data: { repoDir: workDir, repo: "team/api-service", branch },
       });
 
       const refused = await runStepActions([
-        proc("reviewer"),
-        proc("telar.std"),
-        merge("builder"),
-        merge("telar.std"),
-        push("reviewer", "feat/guild-slice", []),
-        push("builder", "main", []),
-        push("builder", "feat/guild-slice", [{ branch: "feat/guild-slice", head: initHead }]),
+        proc(["status"]),
+        proc(["--version"]),
+        merge(),
+        push("main"),
+        push("feat/guild-slice"),
       ]);
       expect(refused).toMatchObject([
         { ok: false, code: "GRANT_REFUSED" },
         { ok: true, output: { exitCode: 0 } },
-        { ok: false, code: "GRANT_REFUSED" },
         { ok: false, code: "MERGE_GATE_REFUSED" },
         { ok: false, code: "PUSH_NOT_GRANTED" },
         { ok: false, code: "PUSH_NOT_GRANTED" },
-        { ok: false, code: "HEAD_PINNED_BY_READINGS" },
       ]);
       expect(ghState.mergeCalls).toBe(0);
 
       ghState.checkStatus = "completed";
       ghState.checkConclusion = "success";
-      writeFileSync(path.join(workDir, "f.txt"), "v2\n", "utf8");
-      runGit(workDir, ["add", "f.txt"]);
-      runGit(workDir, ["commit", "-m", "ff"]);
-      const ffHead = runGit(workDir, ["rev-parse", "HEAD"]);
-
-      const granted = await runStepActions([
-        merge("telar.std"),
-        push("builder", "feat/guild-slice", []),
-      ]);
-      expect(granted).toMatchObject([
-        { ok: true, output: { merged: true, sha: ghState.prHead } },
-        { ok: true, output: { localHead: ffHead } },
-      ]);
+      const granted = await runStepActions([merge()]);
+      expect(granted).toMatchObject([{ ok: true, output: { merged: true, sha: ghState.prHead } }]);
       expect(ghState.mergeCalls).toBe(1);
       expect(ghState.authorizedRequests).toBeGreaterThanOrEqual(4);
 

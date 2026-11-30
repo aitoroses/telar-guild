@@ -3,12 +3,18 @@ import type { JsonObject, TrailProof } from "telar/spec";
 import { optionId } from "../../messages/index.ts";
 import type { Partition } from "./stories.ts";
 
-export interface NamedScenarioFile {
+/** A scenario telar test runs: proved by its trail proofs, or a mutant that must fail with `failsWith`. */
+export type NamedScenarioFile = {
   readonly fileName: string;
   readonly partition?: Partition;
   readonly scenario: TelarScenarioV1;
-  readonly queryProofs?: readonly [TrailProof, ...TrailProof[]];
-}
+} & (
+  | {
+      readonly queryProofs?: readonly [TrailProof, ...TrailProof[]];
+      readonly failsWith?: undefined;
+    }
+  | { readonly failsWith: string; readonly queryProofs?: undefined }
+);
 
 export const TRACER_VALID_BRIEF: JsonObject = Object.freeze<JsonObject>({
   headline: "Drop legacy v1 endpoint before launch",

@@ -19,7 +19,7 @@ function call(point: string, args: unknown): unknown {
   return installationCall({ type: "call", id: "c-1", point, args });
 }
 const majority = (answers: readonly unknown[], rung: number, want: unknown) =>
-  call("check:guild.majority", {
+  call("evaluator:guild/evaluator/majority/1", {
     answers,
     params: { quorum: 2, thresholds: [0.5, 0.5, 0.5] },
     rung,
@@ -27,7 +27,13 @@ const majority = (answers: readonly unknown[], rung: number, want: unknown) =>
     expect: want,
   });
 const score = (answers: readonly unknown[], rung: number, want: unknown) =>
-  call("check:guild.score", { answers, params: { spread: 2 }, rung, rungCount: 3, expect: want });
+  call("evaluator:guild/evaluator/score/1", {
+    answers,
+    params: { spread: 2 },
+    rung,
+    rungCount: 3,
+    expect: want,
+  });
 
 describe("majorityPolicy()", () => {
   const user = { role: B.user, label: "user" } as const;
@@ -37,14 +43,14 @@ describe("majorityPolicy()", () => {
     expect(() => B.majorityPolicy(seats, user, 1)).toThrow("must be an integer from 2 to 3");
     expect(() => B.majorityPolicy(seats, user, 4)).toThrow("must be an integer from 2 to 3");
     expect(B.majorityPolicy(seats, user, 2).policy).toMatchObject({
-      evaluator: "guild.majority",
+      evaluator: "guild/evaluator/majority/1",
       params: { quorum: 2 },
     });
   });
 });
 
 describe("guild plugin check fills", () => {
-  it("guild.majority settles once two confident seats agree, and continues before", () => {
+  it("guild/evaluator/majority/1 settles once two confident seats agree, and continues before", () => {
     const one = [vote(0, "ready", 0.9)];
     const two = [...one, vote(1, "ready", 0.7)];
     const unsure = [...one, vote(1, "ready", 0.3)];
@@ -56,7 +62,7 @@ describe("guild plugin check fills", () => {
     expect(majority(last, 3, settle("not-ready"))).toEqual(answer(true));
   });
 
-  it("guild.score agrees within the spread, never with one answer, and decides at the last rung", () => {
+  it("guild/evaluator/score/1 agrees within the spread, never with one answer, and decides at the last rung", () => {
     expect(score([scored(0, 2)], 0, CONTINUE)).toEqual(answer(true));
     expect(score([scored(0, 2), scored(1, 9)], 1, CONTINUE)).toEqual(answer(true));
     expect(score([scored(0, 4), scored(1, 5)], 1, settle("agreed"))).toEqual(answer(true));
@@ -65,7 +71,7 @@ describe("guild plugin check fills", () => {
   });
 
   it("refuses arguments that do not decode, with an error frame", () => {
-    expect(call("check:guild.score", { answers: [], rung: 0 })).toMatchObject({
+    expect(call("evaluator:guild/evaluator/score/1", { answers: [], rung: 0 })).toMatchObject({
       type: "error",
       id: "c-1",
       code: "INVALID_INPUT",

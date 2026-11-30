@@ -1,62 +1,26 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import { vitalSigns } from "../../queries/index.ts";
+import {
+  arrivesMeasures,
+  convergesMeasures,
+  costsMeasures,
+  measuresRegressed,
+  worksMeasures,
+} from "../../queries/index.ts";
 import {
   FINDING,
   PROOF_REF,
   READY_BREAK,
   READY_SHAPE,
   REOPEN_BREAK,
-  SMALL_DESIGN,
   bindChildOn,
   buildResult,
   driveOutcome,
   outcomeConfig,
 } from "./outcome-template.ts";
+import { measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-
-const COLS = [
-  "measure",
-  "value",
-  "at",
-  "case",
-  "project",
-  "repo",
-  "role",
-  "seat",
-  "model",
-  "account",
-  "runtime",
-] as const;
-
-type VitalCell = string | number | null;
-
-const vitalRows = (cells: readonly (readonly VitalCell[])[]) =>
-  cells.map((row) => Object.fromEntries(COLS.map((key, i) => [key, row[i] ?? null])));
-
-const WORK_MEASURES = `'usd', 'tokens-input', 'tokens-output', 'tokens-cache-read', 'tokens-cache-write', 'idle-wakes'`;
-
-const WORK_COLS = [
-  "measure",
-  "value",
-  "at",
-  "case",
-  "project",
-  "role",
-  "seat",
-  "keyKind",
-  "key",
-  "model",
-  "account",
-] as const;
-
-const workRows = (cells: readonly (readonly VitalCell[])[]) =>
-  cells.map((row) => Object.fromEntries(WORK_COLS.map((key, i) => [key, row[i] ?? null])));
-
-const VITAL_SIGNS_PROOF_SQL = `SELECT measure, value, at, "case", project, repo, role, seat, model, account, runtime FROM (${vitalSigns.sql}) WHERE measure != 'wait-by-role' AND measure NOT IN (${WORK_MEASURES}) ORDER BY measure, at, "case", role, seat, value`;
-
-const WORK_PROOF_SQL = `SELECT measure, value, at, "case", project, role, seat, keyKind, "key", model, account FROM (${vitalSigns.sql}) WHERE measure IN (${WORK_MEASURES}) ORDER BY measure, seat`;
 
 const work = (
   id: string,
@@ -70,10 +34,6 @@ const work = (
     { id, startedAt: `2026-01-01T00:00:${from}Z`, endedAt: `2026-01-01T00:00:${to}Z`, readings },
   ],
 });
-
-const WAIT_SUMMARY_SQL = `SELECT measure, role, COUNT(*) AS answers, SUM(value) AS total_ms FROM (${vitalSigns.sql}) WHERE measure = 'wait-by-role' GROUP BY measure, role ORDER BY role`;
-
-const REGRESSED_SQL = `SELECT measure, value, "case", project, repo FROM (${vitalSigns.sql}) WHERE measure = 'measures-regressed'`;
 
 const outcomeData = (title: string) => ({
   project: "alpha",
@@ -101,13 +61,17 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
   evidence: { readings },
 });
 
-const regressedRow = (value: number, caseId: string) => ({
-  measure: "measures-regressed",
-  value,
-  case: caseId,
-  project: "alpha",
-  repo: "alpha-svc",
-});
+/** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
+const VITAL_SIGNS_SPEC = "ef9d30cc1e24c9c47fec95b77124bf47f98a5b7d8ed8382c082090cfc5204a09";
+
+/** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
+const REGRESSED_ROWS = measureTable(
+  VITAL_SIGNS_SPEC,
+  `
+  measures-regressed  1  1767225600000  c-000007  alpha  alpha-svc  -  -  -  -  -  -  -
+  measures-regressed  1  1767225600000  c-000013  alpha  alpha-svc  -  -  -  -  -  -  -
+  `,
+);
 
 function o3ShippedWhileO2Fails(config: AdmittedGuildConfig, id: string, title: string) {
   const opened = storyScenario({
@@ -164,24 +128,12 @@ function buildMeasuresRegressedScenarios(
     {
       fileName: "77-w54-measures-regressed-midway.scenario.json",
       scenario: midway.build(),
-      queryProofs: [
-        {
-          name: "measures-regressed-midway",
-          sql: REGRESSED_SQL,
-          rows: [regressedRow(1, "c-000007"), regressedRow(1, "c-000013")],
-        },
-      ],
+      queryProofs: [{ query: measuresRegressed, rows: REGRESSED_ROWS }],
     },
     {
       fileName: "77-w54-measures-regressed.scenario.json",
       scenario: shipped.build(),
-      queryProofs: [
-        {
-          name: "measures-regressed",
-          sql: REGRESSED_SQL,
-          rows: [regressedRow(1, "c-000007"), regressedRow(1, "c-000013")],
-        },
-      ],
+      queryProofs: [{ query: measuresRegressed, rows: REGRESSED_ROWS }],
     },
   ];
 }
@@ -356,178 +308,92 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .runnerReport({ seat: "$user", report: work("w-u1", "40", "50", { usd: 0.1 }) })
     .build();
 
-  const t0 = 1767225600000;
-  const t1 = t0 + 10_000;
-  const t2 = t1 + 20_000;
-  const expectedRows = vitalRows([
-    [
-      "estimate-ratio",
-      180 / SMALL_DESIGN.estimatedLines,
-      t1,
-      "c-000001",
-      "alpha",
-      "alpha-svc",
-      "builder",
-      "s-000002",
-      "model-a",
-      "acct-a",
-      "rt-a",
-    ],
-    [
-      "estimate-ratio",
-      2.5,
-      t2,
-      "c-000007",
-      "beta",
-      "beta-svc",
-      "builder",
-      "s-000009",
-      null,
-      null,
-      null,
-    ],
-    [
-      "first-pass-rate",
-      1,
-      t1,
-      "c-000001",
-      "alpha",
-      "alpha-svc",
-      "builder",
-      "s-000002",
-      "model-a",
-      "acct-a",
-      "rt-a",
-    ],
-    [
-      "first-pass-rate",
-      0,
-      t2,
-      "c-000007",
-      "beta",
-      "beta-svc",
-      "builder",
-      "s-000009",
-      null,
-      null,
-      null,
-    ],
-    [
-      "lines-pruned",
-      60,
-      t1,
-      "c-000001",
-      "alpha",
-      "alpha-svc",
-      "builder",
-      "s-000002",
-      "model-a",
-      "acct-a",
-      "rt-a",
-    ],
-    [
-      "lines-pruned",
-      25,
-      t2,
-      "c-000007",
-      "beta",
-      "beta-svc",
-      "builder",
-      "s-000009",
-      null,
-      null,
-      null,
-    ],
-    ["order-to-seen", 10_000, t1, "c-000001", "alpha", "alpha-svc", null, null, null, null, null],
-    ["reopen-rate", 0, t1, "c-000001", "alpha", "alpha-svc", "lead", "s-000001", null, null, null],
-    ["reopen-rate", 0, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
-    ["reopen-rate", 1, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
-    [
-      "review-rounds",
-      2,
-      t1,
-      "c-000001",
-      "alpha",
-      "alpha-svc",
-      "builder",
-      "s-000002",
-      "model-a",
-      "acct-a",
-      "rt-a",
-    ],
-    [
-      "review-rounds",
-      3,
-      t2,
-      "c-000007",
-      "beta",
-      "beta-svc",
-      "builder",
-      "s-000009",
-      null,
-      null,
-      null,
-    ],
-    ["seen-share", 1, t1, "c-000001", "alpha", "alpha-svc", null, null, null, null, null],
-    ["time-to-ack", null, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
-    [
-      "time-to-read",
-      5_000,
-      t2,
-      "c-000007",
-      "beta",
-      "beta-svc",
-      "lead",
-      "s-000008",
-      null,
-      null,
-      null,
-    ],
-    ["user-touches", 0, t1, "c-000001", "alpha", "alpha-svc", "user", null, null, null, null],
-    ["user-touches", 1, t2, "c-000007", "beta", "beta-svc", "user", null, null, null, null],
-  ]);
-
-  const expectedWaits = [
-    { measure: "wait-by-role", role: "architect", answers: 3, total_ms: 0 },
-    { measure: "wait-by-role", role: "builder", answers: 5, total_ms: 30_000 },
-    { measure: "wait-by-role", role: "lead", answers: 10, total_ms: 5_000 },
-    { measure: "wait-by-role", role: "reviewer", answers: 3, total_ms: 0 },
-    { measure: "wait-by-role", role: "verifier", answers: 3, total_ms: 0 },
-  ];
-
-  const t3 = t2 + 5_000;
-  const t4 = t3 + 20_000;
-  const caseA = [
-    "c-000001",
-    "alpha",
-    "builder",
-    "s-000002",
-    "case",
-    "c-000001",
-    "model-a",
-    "acct-a",
-  ];
-  const leadB = [null, null, "lead", "s-000008", "field", "scope=beta", null, null];
-  const user = [null, null, "user", "s-000010", "all", null, null, null];
-  const expectedWork = workRows([
-    ["idle-wakes", 1, t4, ...user],
-    ["tokens-cache-read", 5000, t3, ...caseA],
-    ["tokens-cache-write", 300, t3, ...caseA],
-    ["tokens-input", 1000, t3, ...caseA],
-    ["tokens-output", 200, t3, ...caseA],
-    ["usd", 0.5, t3, ...caseA],
-    ["usd", 0.25, t3, ...leadB],
-    ["usd", 0.1, t4, ...user],
-  ]);
-
   return [
     {
       fileName: "57-story-55-vital-signs.scenario.json",
       scenario: builtScenario,
       queryProofs: [
-        { name: "vital-signs", sql: VITAL_SIGNS_PROOF_SQL, rows: expectedRows },
-        { name: "vital-signs-wait", sql: WAIT_SUMMARY_SQL, rows: expectedWaits },
-        { name: "vital-signs-work", sql: WORK_PROOF_SQL, rows: expectedWork },
+        {
+          query: worksMeasures,
+          rows: measureTable(
+            VITAL_SIGNS_SPEC,
+            `
+            estimate-ratio   0.75  1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001     model-a  acct-a  rt-a
+            estimate-ratio   2.5   1767225630000  c-000007  beta   beta-svc   builder  s-000009  case   c-000007     -        -       -
+            first-pass-rate  1     1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001     model-a  acct-a  rt-a
+            first-pass-rate  0     1767225630000  c-000007  beta   beta-svc   builder  s-000009  case   c-000007     -        -       -
+            reopen-rate      0     1767225610000  c-000001  alpha  alpha-svc  lead     s-000001  field  scope=alpha  -        -       -
+            reopen-rate      0     1767225630000  c-000007  beta   beta-svc   lead     s-000008  field  scope=beta   -        -       -
+            reopen-rate      1     1767225630000  c-000007  beta   beta-svc   lead     s-000008  field  scope=beta   -        -       -
+            `,
+          ),
+        },
+        {
+          query: convergesMeasures,
+          rows: measureTable(
+            VITAL_SIGNS_SPEC,
+            `
+            lines-pruned  60  1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case  c-000001  model-a  acct-a  rt-a
+            lines-pruned  25  1767225630000  c-000007  beta   beta-svc   builder  s-000009  case  c-000007  -        -       -
+            `,
+          ),
+        },
+        {
+          query: arrivesMeasures,
+          rows: measureTable(
+            VITAL_SIGNS_SPEC,
+            `
+            order-to-seen  10000  1767225610000  c-000001  alpha  alpha-svc  -          -         -      -            -        -       -
+            seen-share     1      1767225610000  c-000001  alpha  alpha-svc  -          -         -      -            -        -       -
+            time-to-ack    -      1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            time-to-read   5000   1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            user-touches   0      1767225610000  c-000001  alpha  alpha-svc  user       -         -      -            -        -       -
+            user-touches   1      1767225630000  c-000007  beta   beta-svc   user       -         -      -            -        -       -
+            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001     model-a  acct-a  rt-a
+            wait-by-role   10000  1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001     model-a  acct-a  rt-a
+            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  scope=alpha  -        -       -
+            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  scope=alpha  -        -       -
+            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  scope=alpha  -        -       -
+            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  scope=alpha  -        -       -
+            wait-by-role   0      1767225610000  c-000002  alpha  alpha-svc  architect  s-000003  case   c-000002     -        -       -
+            wait-by-role   0      1767225610000  c-000003  alpha  alpha-svc  verifier   s-000004  case   c-000003     -        -       -
+            wait-by-role   0      1767225610000  c-000004  alpha  alpha-svc  architect  s-000005  case   c-000004     -        -       -
+            wait-by-role   0      1767225610000  c-000005  alpha  alpha-svc  verifier   s-000006  case   c-000005     -        -       -
+            wait-by-role   0      1767225610000  c-000006  alpha  alpha-svc  reviewer   s-000007  case   c-000006     -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   builder    s-000009  case   c-000007     -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   builder    s-000009  case   c-000007     -        -       -
+            wait-by-role   20000  1767225630000  c-000007  beta   beta-svc   builder    s-000009  case   c-000007     -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            wait-by-role   0      1767225630000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            wait-by-role   0      1767225630000  c-000008  beta   beta-svc   architect  s-000011  case   c-000008     -        -       -
+            wait-by-role   0      1767225630000  c-000009  beta   beta-svc   verifier   s-000012  case   c-000009     -        -       -
+            wait-by-role   0      1767225630000  c-000010  beta   beta-svc   reviewer   s-000013  case   c-000010     -        -       -
+            wait-by-role   0      1767225630000  c-000011  beta   beta-svc   reviewer   s-000014  case   c-000011     -        -       -
+            wait-by-role   5000   1767225635000  c-000007  beta   beta-svc   lead       s-000008  field  scope=beta   -        -       -
+            `,
+          ),
+        },
+        {
+          query: costsMeasures,
+          rows: measureTable(
+            VITAL_SIGNS_SPEC,
+            `
+            idle-wakes          1     1767225655000  -         -      -          user     s-000010  all    -           -        -       -
+            review-rounds       2     1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
+            review-rounds       3     1767225630000  c-000007  beta   beta-svc   builder  s-000009  case   c-000007    -        -       -
+            tokens-cache-read   5000  1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
+            tokens-cache-write  300   1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
+            tokens-input        1000  1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
+            tokens-output       200   1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
+            usd                 0.25  1767225635000  -         -      -          lead     s-000008  field  scope=beta  -        -       -
+            usd                 0.5   1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
+            usd                 0.1   1767225655000  -         -      -          user     s-000010  all    -           -        -       -
+            `,
+          ),
+        },
       ],
     },
     ...buildMeasuresRegressedScenarios(config),

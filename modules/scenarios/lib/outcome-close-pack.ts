@@ -27,78 +27,8 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const STORY_14_FACT_COLUMNS = ["seq", "kind", "case_id", "step_to"] as const;
-
-const STORY_14_FACTS_SQL =
-  "SELECT seq, kind, case_id, json_extract(payload, '$.to') AS step_to FROM facts ORDER BY seq ASC";
-
-const STORY_14_FACTS = (
-  [
-    [1, "case-opened", "c-000001", null],
-    [2, "step-taken", "c-000001", "designing"],
-    [3, "seat-bound", null, null],
-    [4, "seat-bound", "c-000001", null],
-    [5, "answer-recorded", "c-000001", null],
-    [6, "step-taken", "c-000001", "design-sizing"],
-    [7, "case-data-recorded", "c-000001", null],
-    [8, "case-data-recorded", "c-000001", null],
-    [9, "case-data-recorded", "c-000001", null],
-    [10, "case-data-recorded", "c-000001", null],
-    [11, "case-data-recorded", "c-000001", null],
-    [12, "case-data-recorded", "c-000001", null],
-    [13, "check-observed", "c-000001", null],
-    [14, "step-taken", "c-000001", "design-review"],
-    [15, "case-opened", "c-000002", null],
-    [16, "check-observed", "c-000002", null],
-    [17, "step-taken", "c-000002", "reading-architect"],
-    [18, "seat-bound", "c-000002", null],
-    [19, "answer-recorded", "c-000002", null],
-    [20, "step-taken", "c-000002", "ready"],
-    [21, "case-data-recorded", "c-000002", null],
-    [22, "case-closed", "c-000002", null],
-    [23, "child-ended", "c-000001", null],
-    [24, "step-taken", "c-000001", "shaped"],
-    [25, "answer-recorded", "c-000001", null],
-    [26, "authorization-recorded", "c-000001", null],
-    [27, "step-taken", "c-000001", "building"],
-    [28, "case-opened", "c-000003", null],
-    [29, "seat-bound", null, null],
-    [30, "seat-bound", "c-000003", null],
-    [31, "answer-recorded", "c-000003", null],
-    [32, "step-taken", "c-000003", "written"],
-    [33, "case-data-recorded", "c-000003", null],
-    [34, "case-closed", "c-000003", null],
-    [35, "child-ended", "c-000001", null],
-    [36, "answer-recorded", "c-000001", null],
-    [37, "step-taken", "c-000001", "result-sizing"],
-    [38, "case-data-recorded", "c-000001", null],
-    [39, "case-data-recorded", "c-000001", null],
-    [40, "case-data-recorded", "c-000001", null],
-    [41, "case-data-recorded", "c-000001", null],
-    [42, "check-observed", "c-000001", null],
-    [43, "step-taken", "c-000001", "result-sized"],
-    [44, "check-observed", "c-000001", null],
-    [45, "step-taken", "c-000001", "reading"],
-    [46, "case-opened", "c-000004", null],
-    [47, "case-opened", "c-000005", null],
-    [48, "case-opened", "c-000006", null],
-    [49, "check-observed", "c-000004", null],
-    [50, "step-taken", "c-000004", "reading-architect"],
-    [51, "check-observed", "c-000005", null],
-    [52, "step-taken", "c-000005", "reading-verifier"],
-    [53, "check-observed", "c-000006", null],
-    [54, "step-taken", "c-000006", "reading-reviewer"],
-    [55, "seat-bound", null, null],
-    [56, "seat-bound", "c-000004", null],
-    [57, "seat-bound", "c-000005", null],
-    [58, "seat-bound", "c-000006", null],
-    [59, "answer-recorded", "c-000004", null],
-    [60, "step-taken", "c-000004", "ready"],
-    [61, "case-data-recorded", "c-000004", null],
-    [62, "case-closed", "c-000004", null],
-    [63, "child-ended", "c-000001", null],
-  ] as const
-).map((row) => Object.fromEntries(STORY_14_FACT_COLUMNS.map((key, i) => [key, row[i]])));
+/** A refused act records nothing: no fact at all in that step (Story 14). */
+const NO_FACTS = { scope: "step", absent: [{}] } as const;
 
 const AGENT_CHECK = {
   _tag: "AgentJudgment" as const,
@@ -314,6 +244,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         id: "refuse-proof-answer-scope",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          trail: NO_FACTS,
           states: { $proof: "writing" },
         },
       },
@@ -330,8 +261,8 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         id: "refuse-proof-send-scope",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          trail: NO_FACTS,
           states: { $proof: "writing" },
-          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
         },
       },
     )
@@ -428,6 +359,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         id: "refuse-reading-arch-answer",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          trail: NO_FACTS,
           states: { $r_arch: "reading-architect" },
         },
       },
@@ -438,6 +370,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         id: "refuse-reading-ver-answer",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          trail: NO_FACTS,
           states: { $r_ver: "reading-verifier" },
         },
       },
@@ -454,7 +387,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         id: "refuse-reading-arch-send",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
-          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+          trail: NO_FACTS,
         },
       },
     )
@@ -470,7 +403,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         id: "refuse-reading-ver-send",
         expect: {
           result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
-          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+          trail: NO_FACTS,
         },
       },
     )
@@ -1058,14 +991,30 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const story14NoFactsMutant = driveToBuilding({
+    id: "guild/story-14-no-facts-mutant",
+    title: "Story 14 mutant: the no-facts expectation on a step that records a fact must fail",
+    stories: ["story-14"],
+    config: cfg,
+    project: "beta",
+  })
+    .bindSeat(
+      "$ver_scope",
+      { binding: "field", role: "verifier", field: "scope", value: "beta" },
+      { expect: { trail: NO_FACTS } },
+    )
+    .build();
+
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
     {
       fileName: "34-story-14-blind-readings.scenario.json",
       scenario: story14,
-      queryProofs: [
-        { name: "story-14-refusals-no-facts", sql: STORY_14_FACTS_SQL, rows: STORY_14_FACTS },
-      ],
+    },
+    {
+      fileName: "34-story-14-no-facts-mutant.scenario.json",
+      scenario: story14NoFactsMutant,
+      failsWith: "trail.absent[0]: unexpected trail entry matched {}",
     },
     { fileName: "35-story-15-third-reopen-escalation.scenario.json", scenario: story15 },
     {

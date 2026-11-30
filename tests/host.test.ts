@@ -55,15 +55,30 @@ function runTelar(
   home: string,
   extraEnv?: Readonly<Record<string, string>>,
 ) {
-  return spawnSync(binPath, [...args], {
-    cwd,
-    encoding: "utf8",
-    env: {
-      PATH: "/usr/bin:/bin",
-      HOME: home,
-      ...extraEnv,
+  // PROBE (temporary): bash's time gives the child's real, user and sys seconds on fd 3.
+  const dirty = probeDirty();
+  const r = spawnSync(
+    "/bin/bash",
+    ["-c", 'TIMEFORMAT="%R %U %S"; { time "$@" 2>&4; } 4>&2 2>&3', "_", binPath, ...args],
+    {
+      cwd,
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe", "pipe"],
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: home,
+        ...extraEnv,
+      },
     },
-  });
+  );
+  const timing = (r.output[3] ?? "").trim();
+  process.stderr.write(`PROBE ${args[0] ?? ""} real/user/sys=${timing} dirtyKb=${dirty}\n`);
+  return r;
+}
+
+function probeDirty(): string {
+  if (!existsSync("/proc/meminfo")) return "n/a";
+  return /Dirty:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? "?";
 }
 
 describe("guild installation for telar host", () => {

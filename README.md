@@ -94,6 +94,6 @@ Structured questions answered along a cost-ordered ladder (`clarity` uses `revie
 
 #### `missed-ack` ([missed-ack.ts](modules/protocols/lib/missed-ack.ts))
 
-Opened automatically when a message is not acknowledged within its declared `ack.within` window (`ask-brief`, `brief-returned`, `conversation-answered`).
+Opened automatically when a message is not acknowledged within its declared `ack.within` window (`ask-brief`, `brief-returned`).
 
 1. Role named in the message's miss policy (`chief-of-staff` for guild's built-in messages) → handles the missed acknowledgement and records a `note` → ends in `closed`.

@@ -107,10 +107,34 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         },
       },
       {
-        bind: { $o1: bindChildOn("$c1", "outcome") },
+        bind: {
+          $o1: bindChildOn("$c1", "outcome"),
+          $m_order: { kind: "message", messageKind: "conversation-answered", case: "$c1" },
+        },
         expect: {
           states: { $o1: "designing" },
           trail: { scope: "step", absent: [{ kind: "message-delivered" }] },
+        },
+      },
+    )
+    .clock(
+      { advanceMs: 8 * 60 * 60 * 1000 + 1 },
+      {
+        expect: {
+          debts: {
+            $c1: {
+              "chief-of-staff": { shape: "talking-answer" },
+              user: { shape: "talking-answer" },
+            },
+          },
+          trail: {
+            scope: "all",
+            absent: [
+              { kind: "message-delivered", message: "$m_order" },
+              { kind: "ack-missed", message: "$m_order" },
+              { kind: "case-opened", protocol: "missed-ack" },
+            ],
+          },
         },
       },
     )

@@ -43,7 +43,7 @@ export const ConversationAnsweredMessageKind: MessageKind<
     ),
   }),
   template: (payload) => guide`${payload.title}: ${payload.said}`,
-  ack: ack.read({ within: 4 * HOUR_MS, onMiss: followUp }),
+  ack: ack.none(),
 });
 
 export const BriefReturnedMessageKind: MessageKind<

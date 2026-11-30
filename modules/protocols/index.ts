@@ -24,7 +24,5 @@ export type { OutcomeConfigProjection } from "./lib/outcome-contracts.ts";
 export * from "./lib/reading.ts";
 export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";
-export { admitGuildGrants, guildRosterGrants, type GuildGrantOptions } from "../world/index.ts";
-export { repoSlugFromRemote } from "../config/index.ts";
 export * from "./lib/send-policy.ts";
 export * from "./lib/check-evaluators.ts";

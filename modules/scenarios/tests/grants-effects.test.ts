@@ -17,7 +17,8 @@ import {
 } from "telar/spec";
 import { describe, expect, inject, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
-import { admitGuildGrants, guildInstallation, guildRosterGrants } from "../../protocols/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
+import { admitGuildGrants, guildRosterGrants, guildWorld } from "../../world/index.ts";
 
 const EXPECTED_TOKEN = "guild-secret-token";
 const COMPLETED_ACTIONS_QUERY = "completed-actions";
@@ -417,7 +418,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
     expect(grants["builder"]?.git?.pushBranches).toEqual(["feat/guild-slice"]);
 
     const compiled = guildInstallation(cfg, {
-      grants: { builderPushBranches: ["feat/guild-slice"] },
+      world: guildWorld(cfg, { grants: { builderPushBranches: ["feat/guild-slice"] } }),
     });
     const stdGrants = compiled.roster.grants["telar.std"];
     expect(stdGrants?.network).toEqual([

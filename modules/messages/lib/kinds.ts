@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
-import { HOUR_MS, defaultMissPolicy, durationMs } from "./ack.ts";
-import { BriefSchema, ENGINEERING_TEXT_MAX, engineeringText, type StdBrief } from "./brief.ts";
-import { defineMessageKind, type MessageKindDef } from "./template.ts";
+import { ENGINEERING_TEXT_MAX } from "telar/std";
+import { BriefSchema, engineeringText, type StdBrief } from "./brief-legacy.ts";
 
 const NE = Schema.NonEmptyString;
 const opt = Schema.optionalKey;
@@ -265,57 +264,67 @@ export type TalkingAnswer =
 
 const ORDER_PROJECT = "Project id that owns this outcome";
 
-export const TalkingAnswerSchema: Schema.Decoder<TalkingAnswer> = Schema.Union([
-  tag("Note", {
-    understood: agentText("What the chief of staff understood from the conversation"),
-    openQuestions: opt(
-      Schema.Array(agentText("An open question still unresolved")).pipe(
-        Schema.annotate({ description: "Remaining open questions", telarAudience: "agent" }),
+export const orderProjectSchema = (ids: readonly [string, ...string[]]): Schema.Decoder<string> =>
+  Schema.Literals(ids).pipe(
+    Schema.annotate({ description: ORDER_PROJECT, telarAudience: "agent" }),
+  );
+
+export const talkingAnswerSchema = (
+  project: Schema.Decoder<string> = agentText(ORDER_PROJECT, ["demo-app"]),
+): Schema.Decoder<TalkingAnswer> =>
+  Schema.Union([
+    tag("Note", {
+      understood: agentText("What the chief of staff understood from the conversation"),
+      openQuestions: opt(
+        Schema.Array(agentText("An open question still unresolved")).pipe(
+          Schema.annotate({ description: "Remaining open questions", telarAudience: "agent" }),
+        ),
       ),
-    ),
-  }),
-  tag("Reply", {
-    summary: agentText("Concise summary of the reply"),
-    understood: agentText("What the chief of staff understood and records"),
-  }),
-  tag("Order", {
-    project: agentText(ORDER_PROJECT, ["demo-app"]),
-    title: agentText("Short outcome title"),
-    doneWhen: agentText("Observable condition that closes the outcome"),
-    subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
-  }),
-  tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
-  tag("AskSpend", { brief: BriefSchema, operation: ApproveSpendOpSchema }),
-  tag("AskCredential", { brief: BriefSchema, operation: GrantCredentialOpSchema }),
-  tag("AskExternalMessage", { brief: BriefSchema, operation: SendExternalMessageOpSchema }),
-  tag("AskIrreversible", { brief: BriefSchema, operation: RemoveContractOpSchema }),
-  tag("DecideNonReserved", {
-    operation: NonReservedOperationSchema,
-    outcome: DecisionOutcomeSchema,
-    rationale: agentText("Why this non-reserved operation is approved or rejected"),
-  }),
-  tag("DecideSpend", {
-    operation: ApproveSpendOpSchema,
-    outcome: DecisionOutcomeSchema,
-    rationale: agentText("Why this spend is approved or rejected"),
-  }),
-  tag("DecideCredential", {
-    operation: GrantCredentialOpSchema,
-    outcome: DecisionOutcomeSchema,
-    rationale: agentText("Why this credential grant is approved or rejected"),
-  }),
-  tag("DecideExternalMessage", {
-    operation: SendExternalMessageOpSchema,
-    outcome: DecisionOutcomeSchema,
-    rationale: agentText("Why this external message is approved or rejected"),
-  }),
-  tag("DecideIrreversible", {
-    operation: RemoveContractOpSchema,
-    outcome: DecisionOutcomeSchema,
-    rationale: agentText("Why this irreversible action is approved or rejected"),
-  }),
-  tag("CloseRequest", { reason: agentText("Why the conversation is ready to close") }),
-]);
+    }),
+    tag("Reply", {
+      summary: agentText("Concise summary of the reply"),
+      understood: agentText("What the chief of staff understood and records"),
+    }),
+    tag("Order", {
+      project,
+      title: agentText("Short outcome title"),
+      doneWhen: agentText("Observable condition that closes the outcome"),
+      subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
+    }),
+    tag("AskNonReserved", { brief: BriefSchema, operation: NonReservedOperationSchema }),
+    tag("AskSpend", { brief: BriefSchema, operation: ApproveSpendOpSchema }),
+    tag("AskCredential", { brief: BriefSchema, operation: GrantCredentialOpSchema }),
+    tag("AskExternalMessage", { brief: BriefSchema, operation: SendExternalMessageOpSchema }),
+    tag("AskIrreversible", { brief: BriefSchema, operation: RemoveContractOpSchema }),
+    tag("DecideNonReserved", {
+      operation: NonReservedOperationSchema,
+      outcome: DecisionOutcomeSchema,
+      rationale: agentText("Why this non-reserved operation is approved or rejected"),
+    }),
+    tag("DecideSpend", {
+      operation: ApproveSpendOpSchema,
+      outcome: DecisionOutcomeSchema,
+      rationale: agentText("Why this spend is approved or rejected"),
+    }),
+    tag("DecideCredential", {
+      operation: GrantCredentialOpSchema,
+      outcome: DecisionOutcomeSchema,
+      rationale: agentText("Why this credential grant is approved or rejected"),
+    }),
+    tag("DecideExternalMessage", {
+      operation: SendExternalMessageOpSchema,
+      outcome: DecisionOutcomeSchema,
+      rationale: agentText("Why this external message is approved or rejected"),
+    }),
+    tag("DecideIrreversible", {
+      operation: RemoveContractOpSchema,
+      outcome: DecisionOutcomeSchema,
+      rationale: agentText("Why this irreversible action is approved or rejected"),
+    }),
+    tag("CloseRequest", { reason: agentText("Why the conversation is ready to close") }),
+  ]);
+
+export const TalkingAnswerSchema: Schema.Decoder<TalkingAnswer> = talkingAnswerSchema();
 
 export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
 export type ResolveDecision = {
@@ -360,36 +369,4 @@ export const LeadEscalationSchema: Schema.Codec<LeadEscalation> = tag("LeadEscal
   doneWhen: agentText("Condition that closes the escalation conversation"),
   area: agentText("Area id owning the escalation conversation"),
   question: agentText("Question the lead escalates to the chief of staff"),
-});
-
-export interface BriefReturnedPayload {
-  readonly missing: string;
-}
-
-export const BriefReturnedPayloadSchema: Schema.Decoder<BriefReturnedPayload> = Schema.Struct({
-  missing: engineeringText(
-    ENGINEERING_TEXT_MAX,
-    "What is missing from the Brief before it can reach the User",
-  ),
-});
-
-export const BriefReturnedMessageKind: MessageKindDef<BriefReturnedPayload> = defineMessageKind({
-  name: "brief-returned",
-  payloadSchema: BriefReturnedPayloadSchema,
-  template: "{{missing}}",
-  ack: {
-    kind: "answer",
-    shape: "ack",
-    within: durationMs(HOUR_MS),
-    onMiss: defaultMissPolicy("chief-of-staff"),
-  },
-});
-
-export type MissedAckAnswer = {
-  readonly _tag: "Handled";
-  readonly note: string;
-};
-
-export const MissedAckAnswerSchema: Schema.Decoder<MissedAckAnswer> = tag("Handled", {
-  note: engineeringText(ENGINEERING_TEXT_MAX, "How the missed acknowledgement was handled"),
 });

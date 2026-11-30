@@ -1,6 +1,8 @@
+import type { TypeSchema as WireSchema } from "telar/spec";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
+import type { TypeDef } from "telar/spec";
 import { CanonicalJsonError, canonicalJcs, readMaxScalarLength } from "../../primitives/index.ts";
 import { finiteNumber, positiveInt, validatorId } from "./builder.ts";
 import type {
@@ -460,11 +462,11 @@ function lowerAst(ast: AST.AST, ctx: LowerCtx, isRoot: boolean, node: unknown): 
 }
 
 export function assertMessagePayloadAudience(
-  schemas: Readonly<Record<string, TypeSchema>>,
+  schemas: Readonly<Record<string, WireSchema>>,
   rootSchema: string,
 ): void {
   const visited = new Set<string>([rootSchema]);
-  const walk = (node: TypeSchema, at: string): void => {
+  const walk = (node: WireSchema, at: string): void => {
     if (node.kind === "string" && node.audience === undefined)
       throw new LowerSchemaError(`Message payload string at ${at} must declare audience`);
     if (node.kind === "array") walk(node.item, `${at}[]`);
@@ -506,4 +508,16 @@ export function lowerEffectSchema(schema: Schema.Top, options?: LowerSchemaOptio
     }
   }
   return lowerAst(schema.ast, { refBySchema, refByAst }, true, schema);
+}
+
+// Bridge a lowered wire TypeSchema into telar/spec for callers that still pass Effect codecs.
+export function wireType<T = unknown>(wire: TypeSchema): TypeDef<T> {
+  return { kind: "type", node: { tag: "primitive", wire } };
+}
+
+export function effectType<S extends Schema.Top>(
+  schema: S,
+  options?: LowerSchemaOptions,
+): TypeDef<S["Type"]> {
+  return wireType<S["Type"]>(lowerEffectSchema(schema, options));
 }

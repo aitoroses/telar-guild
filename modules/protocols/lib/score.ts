@@ -2,7 +2,9 @@ import * as Schema from "effect/Schema";
 import { EngineeringText, PersonText } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { checkId } from "./builder.ts";
-import { generateJudgment, type JudgmentOpenData, type JudgmentProtocol } from "./judgment.ts";
+import { generateJudgment } from "./judgment.ts";
+import type { JudgmentProtocol } from "./judgment-types.ts";
+import type { JudgmentOpenData } from "./judgment-installation.ts";
 import {
   answerRecordFields,
   PolicyDefinitionError,

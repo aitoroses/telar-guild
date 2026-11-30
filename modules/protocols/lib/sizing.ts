@@ -11,7 +11,6 @@ import {
   type JudgmentProtocolBundle,
   type StdCompareChecks,
 } from "telar/std";
-import type { CaseHeadField } from "./field-table.ts";
 import { designPlan, head } from "./outcome-contracts.ts";
 import { architect, reviewer, user } from "./roles.ts";
 
@@ -22,7 +21,9 @@ const QUESTION_VERSION = "1" as const;
 
 export const outcomeCompare: StdCompareChecks<"guild"> = stdCompareChecks("guild");
 
-export const OUTCOME_JUDGMENT_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
+export const OUTCOME_JUDGMENT_HEAD_FIELDS: Readonly<
+  Record<string, { readonly field: string; readonly required: boolean }>
+> = Object.freeze({
   "result-size": { field: "input", required: true },
   seen: { field: "input", required: true },
 });

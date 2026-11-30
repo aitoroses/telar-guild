@@ -37,7 +37,10 @@
   "ignorePatterns": ["node_modules", "dist", "coverage"],
   "overrides": [
     {
-      "files": ["modules/protocols/lib/conversation.ts"],
+      "files": [
+        "modules/protocols/lib/conversation.ts",
+        "modules/protocols/lib/outcome-protocol.ts"
+      ],
       "rules": {
         "unicorn/no-thenable": "off"
       }

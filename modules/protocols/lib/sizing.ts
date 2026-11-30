@@ -1,92 +1,111 @@
-import { DesignPlanSchema, Head, type DesignPlanItem } from "../../messages/index.ts";
-import * as B from "./builder.ts";
-import { compareNumberNeed } from "./compare.ts";
-import { judgmentOpenDataMap } from "./judgment.ts";
-import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
-import { guildRoleName } from "./roles.ts";
-import type { EffectDecl, NeedDecl, StateName, StepDecl } from "./types.ts";
-
-const THEN = "then" as const;
+import { openChild, type AnyProtocol, type AnyRole, type ArgInput, type Effect } from "telar/spec";
+import {
+  ENGINEERING_TEXT_MAX,
+  choiceKind,
+  engineeringText,
+  judgmentOverrideProtocol,
+  judgmentProtocol,
+  ladder,
+  stdCompareChecks,
+  typedRef,
+  type JudgmentProtocolBundle,
+  type StdCompareChecks,
+} from "telar/std";
+import type { CaseHeadField } from "./field-table.ts";
+import { designPlan, head } from "./outcome-contracts.ts";
+import { architect, reviewer, user } from "./roles.ts";
 
 export type SizeOutcome = "one" | "split";
+export type SeenOutcome = "yes" | "no";
 
-export const DESIGN_SIZE_QUESTION: Question<
-  SizeOutcome,
-  readonly [DesignPlanItem, ...DesignPlanItem[]]
-> = defineQuestion({
-  id: questionId("design-size"),
-  text: questionText("Can this design be reviewed as one outcome or should it split?"),
-  input: DesignPlanSchema,
-  options: [
-    { id: "one", description: oneLine("Review and build this design as one outcome") },
-    { id: "split", description: oneLine("Split this design into smaller child outcomes") },
-  ],
-  requiresEvidence: false,
+const QUESTION_VERSION = "1" as const;
+
+export const outcomeCompare: StdCompareChecks<"guild"> = stdCompareChecks("guild");
+
+export const OUTCOME_JUDGMENT_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
+  "result-size": { field: "input", required: true },
+  seen: { field: "input", required: true },
 });
 
-export const RESULT_SIZE_QUESTION: Question<SizeOutcome, Head> = defineQuestion({
-  id: questionId("result-size"),
-  text: questionText("Can this result be reviewed as one change or should it split?"),
-  input: Head,
-  options: [
-    { id: "one", description: oneLine("Review this result as one change") },
-    { id: "split", description: oneLine("Split this change into smaller child outcomes") },
-  ],
-  requiresEvidence: false,
-});
-
-export interface SizingStatesConfig<I> {
-  readonly sizingState: StateName;
-  readonly judgingState: StateName;
-  readonly fitsStep: string;
-  readonly tooBigStep: string;
-  readonly oneStep: string;
-  readonly splitStep: string;
-  readonly linesField: string;
-  readonly inputField: string;
-  readonly question: Question<SizeOutcome, I>;
-  readonly onProceedState: StateName;
-  readonly onProceedEffects?: readonly EffectDecl[];
-  readonly onSplitState: StateName;
+export interface OutcomeJudgments {
+  readonly designSize: JudgmentProtocolBundle<"design-size", SizeOutcome>;
+  readonly resultSize: JudgmentProtocolBundle<"result-size", SizeOutcome>;
+  readonly seen: JudgmentProtocolBundle<"seen", SeenOutcome>;
+  readonly protocols: readonly AnyProtocol[];
 }
 
-const mk = (
-  name: string,
-  from: StateName,
-  to: StateName,
-  needs: readonly NeedDecl[],
-  then?: readonly EffectDecl[],
-): StepDecl =>
-  B.stepDecl({ name: B.stepName(name), from, to, needs, ...(then ? { [THEN]: then } : {}) });
+export const outcomeJudgments: OutcomeJudgments = (() => {
+  const policy = ladder(
+    [
+      { role: reviewer, label: "cheap", threshold: 0.9 },
+      { role: architect, label: "strong", threshold: 0.8 },
+    ],
+    { role: user, label: "user" },
+  );
+  const rationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
+  const designSize = judgmentProtocol({
+    question: "design-size",
+    questionVersion: QUESTION_VERSION,
+    input: designPlan,
+    rationale,
+    kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
+    ...policy,
+  });
+  const resultSize = judgmentProtocol({
+    question: "result-size",
+    questionVersion: QUESTION_VERSION,
+    input: head,
+    rationale,
+    kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
+    ...policy,
+  });
+  const seen = judgmentProtocol({
+    question: "seen",
+    questionVersion: QUESTION_VERSION,
+    input: head,
+    rationale,
+    kind: choiceKind({
+      options: ["yes", "no"],
+      evidenceRequired: true,
+      typedRef,
+      annotated: true,
+    }),
+    ...policy,
+  });
+  const bundles = [designSize, resultSize, seen] as const;
+  const overrides = bundles
+    .map((b) =>
+      judgmentOverrideProtocol({
+        question: b.question,
+        outcomes: b.outcomes,
+        rungs: policy.rungs,
+        rationale,
+        compareNumberCheck: outcomeCompare.number,
+      }),
+    )
+    .filter((p): p is NonNullable<typeof p> => p !== undefined);
+  return {
+    designSize,
+    resultSize,
+    seen,
+    protocols: [...bundles.map((b) => b.protocol), ...overrides],
+  };
+})();
 
-export function sizingStates<I>(c: SizingStatesConfig<I>): readonly StepDecl[] {
-  const proto = B.protocolName(c.question.id);
-  const where = { childField: "subject", parentField: "round" } as const;
-  const settled = (st: string) =>
-    B.childrenEndedInNeed({ protocol: proto, state: B.stateName(st), where, allowEmpty: false });
-  return [
-    mk(
-      c.fitsStep,
-      c.sizingState,
-      c.onProceedState,
-      [compareNumberNeed(B.fieldArg(c.linesField), "le", B.fieldArg("sizeLimit"))],
-      c.onProceedEffects,
-    ),
-    mk(
-      c.tooBigStep,
-      c.sizingState,
-      c.judgingState,
-      [compareNumberNeed(B.fieldArg(c.linesField), "gt", B.fieldArg("sizeLimit"))],
-      [
-        {
-          kind: "open-child",
-          protocol: proto,
-          forRole: guildRoleName("reviewer"),
-          dataMap: judgmentOpenDataMap(c.question, B.fieldArg(c.inputField), B.fieldArg("round")),
-        },
-      ],
-    ),
-    mk(c.oneStep, c.judgingState, c.onProceedState, [settled("settled-one")], c.onProceedEffects),
-    mk(c.splitStep, c.judgingState, c.onSplitState, [settled("settled-split")]),
-  ];
+export function openJudgment<Q extends string, O extends string>(
+  judgment: JudgmentProtocolBundle<Q, O>,
+  forRole: AnyRole,
+  input: ArgInput,
+  subject: ArgInput<string>,
+): Effect {
+  return openChild(judgment.protocol, {
+    for: forRole,
+    data: {
+      question: judgment.question,
+      questionVersion: QUESTION_VERSION,
+      outcomes: [...judgment.outcomes],
+      input,
+      subject,
+    },
+  });
 }

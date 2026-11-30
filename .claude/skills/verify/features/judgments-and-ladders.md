@@ -14,21 +14,17 @@ guild asks a closed question and answers it with a ladder of seats, cheapest fir
 
 - A team installs a question with `judgmentProtocol(question, policy)` or `scoreProtocol(score)`, then opens a case with `judgmentOpenData(question, input)`.
 - Seats bound with a `rung` label answer in order. The case closes when it settles.
-- In verification, `$V gen` writes Stories 32, 33 and 35 under `.telar/verify/scenarios/core/` (`20-` to `25-`) and Stories 34 and 36 under `.telar/verify/scenarios/config/` (`20-` to `22-`).
+- In verification, the judgment packs (`judgments-pack.ts`, `judgments-override-pack.ts`, `judgments-config-pack.ts`) build Stories 32 to 36, and the installation's `test` returns them.
 
 ## Driving it with verify.sh
 
-Preconditions:
+Preconditions: `$V doctor` prints zero `FAIL` lines, and `$V gate` has run with `E=$($V evidence)` set.
 
-- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`).
-- `$V gen` has run, and `E=$($V evidence)` is set.
-
-- **Drive.** Run `$V drive .telar/verify/scenarios/core/2[0-5]-*.scenario.json .telar/verify/scenarios/config/2[0-2]-*.scenario.json`. Each transcript shows `PASSED … replay ok` and `REPLAY_OK`. Story 35's override authority shows `27 steps` and `7 cases, 95 entries`.
-- **Plugin.** Stories 34 and 36 need the `guild` plugin for their `guild.*` computed checks. `drive` runs inside `installation/`, where telar loads it. Replay runs without it.
-- **Answer fact.** Run `jq -c 'select(.kind=="case-data-recorded" and .payload.field=="answers") | .payload.value' $E/guild-story-35-single-rung-override-refused/facts.jsonl`. It shows one answer at `rung` 0 with `option` `ready`, `probability` 0.7 and the question's `questionVersion`.
-- **Accuracy.** `telar test` runs Story 35's `judgment-accuracy` trail proof on the same trail. Rung 0 has 1 labelled, 0 correct and 1 unlabelled. Rung 1 has 1 labelled and 1 correct.
+- **Answer facts and ladder.** `PASSED test 20 (guild/story-32-answer-fact-fields, 9 steps, replay ok)`, and for Story 33 tests 17 to 19: `guild/story-33-ladder-climbs`, `guild/story-33-ladder-stops-at-cheap-rung` and `guild/story-33-unlabelled-seat-refused`.
+- **Override and accuracy.** `PASSED test 21 (guild/story-35-override-authority, 28 steps, replay ok)` with `PROVED test 21 (guild/story-35-override-authority): judgment-accuracy`, and `PASSED test 22 (guild/story-35-unrelated-case, 30 steps, replay ok)` with `PROVED test 22 (guild/story-35-unrelated-case): judgment-accuracy-unrelated-case`. `PASSED test 23 (guild/story-35-single-rung-override-refused, 3 steps, replay ok)` covers the one-rung refusal.
+- **Majority and score.** `PASSED test 24 (guild/story-34-majority-replaces-ladder, 6 steps, replay ok)`, `PASSED test 25 (guild/story-36-score-settles-on-disagreement, 9 steps, replay ok)` and `PASSED test 26 (guild/story-36-score-agrees-within-spread, 7 steps, replay ok)`. Their `guild.majority` and `guild.score` checks are fills of the guild installation.
 
 ## Gotchas
 
-- Do not drive Stories 34 and 36 with `telar scenario run` outside `installation/`. Without the `guild` plugin it exits 2 with `UNSUPPORTED … evaluator guild.majority is not registered`.
+- Stories 34 and 36 need the guild installation's `guild.*` check fills. Without them a step is `UNSUPPORTED`, which fails the gate.
 - The override protocol exists only when the policy has two or more seats. Opening `release-ready-override` against a one-rung spec fails `telar check scenario` with `unknown identifier`.

@@ -13,23 +13,20 @@ A team's configuration is admitted only through `admitGuildConfig`. In scenarios
 
 ## How to get to it (user POV)
 
-- A team writes its `telar-guild-config` raw JSON (format `telar-guild.config/1`) and runs `$V gen path/to/config.json`. `gen` prints `admitGuildConfig: admitted` or each error with its fix. Then the team drives `.telar/verify/scenarios/config/config-team-config-pack.scenario.json`, or `config-team-config-validation.scenario.json` when admission failed.
-- The committed Story 48 to 51 scenarios are under `scenarios/config/`.
+- A team writes its `telar-guild-config` raw JSON (format `telar-guild.config/1`) and runs `$V admit path/to/config.json`. It prints `admitGuildConfig: admitted` or each error with its stage, path, code and fix.
+- The Story 48 to 51 scenarios and the admission refusals are built in `modules/scenarios/lib/config-pack.ts` and `config-admission-pack.ts`, and the installation's `test` returns them.
 
 ## Driving it with verify.sh
 
-Preconditions:
+Preconditions: `$V doctor` prints zero `FAIL` lines, and `$V gate` has run with `E=$($V evidence)` set.
 
-- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`), and `E=$($V evidence)` is set.
-
-- **n/a never zero.** Run `$V drive scenarios/config/03-measure-na-never-zero.scenario.json`. The transcript shows `(cd installation && telar scenario run …)` and `PASSED … replay ok`. Run `jq -c '.payload.extensions["guild.measure-result"]' $E/config-measure-na-never-zero/facts.jsonl`. It shows three readings in order: `{"ok":true,"reading":{"_tag":"NotApplicable",…}}`, then `{"ok":false,"error":{"code":"UndeclaredMeasureForRepo",…}}`, then `{"ok":true,"reading":{"_tag":"Value","amount":0,…}}`.
-- **Stories 48, 49 and 51, and multi-error.** Run `$V drive scenarios/config/0{1,2,4,5}-*.scenario.json`. Each prints `PASSED … replay ok`. The `extension-observed` facts carry `guild.resolved-project`, `guild.resolved-repo` or `guild.config-errors`.
-- **Team pack.** Run `$V gen` with no argument, which uses `testConfigInput()`, or with a team file. Then run `$V drive .telar/verify/scenarios/config/config-team-config-pack.scenario.json`. It shows one `extension-observed` fact for admission and one for each project and repo pair, each with `"guild.config-errors":[]`.
-- **Invalid team configuration.** Run `$V gen <file with an unknown top-level key>`. It prints `admitGuildConfig: 1 error(s)` with `UnexpectedField`, and the pack's scenario `config/team-config-validation` expects zero errors. Driving it exits 1. That failure is the report to the team, and it is not a bug in guild.
+- **n/a never zero.** `PASSED test 60 (config/measure-na-never-zero, 3 steps, replay ok)`. Its three steps expect `guild.measure-result` to be `{ ok: true, reading: { _tag: "NotApplicable" } }`, then an error with `code: "UndeclaredMeasureForRepo"`, then `{ _tag: "Value", amount: 0, unit: "warnings" }`.
+- **Stories 48, 49 and 51, and multi-error.** `PASSED test 58 (config/multi-repo-project, 2 steps, replay ok)`, `PASSED test 59 (config/composable-kinds, 2 steps, replay ok)`, `PASSED test 61 (config/area-grouping, 3 steps, replay ok)` and `PASSED test 62 (config/invalid-multi-error, 1 steps, replay ok)`. Their steps expect `guild.resolved-project`, `guild.resolved-repo` or `guild.config-errors`.
+- **Admission refusals.** `PASSED test 63 (config/unknown-protocol-refused, 3 steps, replay ok)` expects `UnknownProtocol` and `MissingOutcomeProtocol`. `PASSED test 64 (config/invalid-account-cap-refused, 1 steps, replay ok)` expects a `schema` `InvalidValue` at `accounts.0.cap` and three `MissingProviderAccount` errors.
+- **Team pack.** `PASSED test 65 (config/team-config-pack, 3 steps, replay ok)` is `configScenarioPack(testConfig())`: one admission step and one step per project and repo pair, each expecting `"guild.config-errors": []`.
+- **A team's own configuration.** `$V admit <file with an unknown top-level key>` prints `admitGuildConfig: 1 error(s)` and `schema bogus UnexpectedField: Remove "bogus"; …`, and exits 1. That failure is the report to the team, and it is not a bug in guild.
 
 ## Gotchas
 
-- Outside `installation/`, `scenario run` has no guild plugin and exits 2 (unsupported). A plugin failure shows on stderr in the transcript.
-- Replay reads the plugin's recorded output and does not start the plugin. `REPLAY_OK … 0 cases` is normal here, because config scenarios open no cases.
-- The committed `06-team-config-pack.scenario.json` has 1 step. The `gen` pack for `testConfigInput()` has 3 steps, because it comes from a different configuration.
-- Committed `scenarios/config/*.scenario.json` files reference `"spec": "./spec.json"` relative to their directory, so drive them in place. Generated `configScenarioPack` files embed their spec inline.
+- The `input:guild.config-check` fill exists only in the guild installation. `telar test` loads it from `installation/telar.config.ts`.
+- Config scenarios open no cases, so their proof is the `guild.*` extensions their steps expect.

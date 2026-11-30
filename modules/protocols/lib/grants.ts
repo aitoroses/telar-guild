@@ -4,7 +4,14 @@ import type {
   NetworkGrantDecl,
   ProcessGrantDecl,
 } from "telar/spec";
-import type { AdmittedGuildConfig } from "../../config/index.ts";
+import {
+  parseHttpEndpointUrl,
+  repoOwnerAndName,
+  repoSlugFromRemote,
+  type AdmittedGuildConfig,
+} from "../../config/index.ts";
+
+export { repoOwnerAndName, repoSlugFromRemote };
 
 export interface GuildGrantOptions {
   readonly builderPushBranches?: readonly string[];
@@ -19,43 +26,14 @@ const DEFAULT_GITHUB_API: NetworkGrantDecl = {
   pathPrefixes: ["/repos/"],
 };
 
-export function repoSlugFromRemote(remote: string, fallbackId: string): string {
-  const trimmed = remote.trim().replace(/\.git$/, "");
-  const ssh = /^[^@\s]+@[^:\s]+:([^/\s]+\/[^/\s]+)$/.exec(trimmed);
-  if (ssh?.[1] !== undefined) return ssh[1];
-  const url = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)$/.exec(trimmed);
-  if (url?.[1] !== undefined) return url[1];
-  return fallbackId;
-}
-
-export function repoOwnerAndName(
-  remote: string,
-): { readonly owner: string; readonly name: string } | undefined {
-  const slug = repoSlugFromRemote(remote, "");
-  const slash = slug.indexOf("/");
-  if (slash <= 0 || slash === slug.length - 1) return undefined;
-  const owner = slug.slice(0, slash);
-  const name = slug.slice(slash + 1);
-  if (owner.includes("/") || name.includes("/")) return undefined;
-  return { owner, name };
-}
-
 function endpointNetworkGrant(rawUrl: string): NetworkGrantDecl | undefined {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return undefined;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
-  if (parsed.host.length === 0) return undefined;
-  const scheme = parsed.protocol === "http:" ? "http" : "https";
-  const prefix = parsed.pathname.length > 0 ? parsed.pathname : "/";
+  const parsed = parseHttpEndpointUrl(rawUrl);
+  if (parsed === undefined) return undefined;
   return Object.freeze({
-    scheme,
-    authority: parsed.host,
+    scheme: parsed.scheme,
+    authority: parsed.authority,
     methods: Object.freeze(["GET"] as const),
-    pathPrefixes: Object.freeze([prefix] as const),
+    pathPrefixes: Object.freeze([parsed.pathPrefix] as const),
   });
 }
 

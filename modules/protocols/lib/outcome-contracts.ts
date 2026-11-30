@@ -185,8 +185,6 @@ export interface OutcomeConfigProjection {
   readonly ciNotApplicableRepos: readonly string[];
   readonly ciObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
-  readonly productionLogObserve?: CheckObserveDecl;
-  readonly productionLogProjects: readonly string[];
   readonly healthObserve?: CheckObserveDecl;
 }
 
@@ -284,7 +282,6 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", HeadCheck<"repo">>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
-  readonly productionSeenLog?: Check<"production.seen-log", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
 }
 
@@ -301,13 +298,6 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
     projection.productionObserve !== undefined
       ? check("production.seen", { input: projectHead, observe: projection.productionObserve })
       : productionSeen;
-  const prodLog =
-    projection.productionLogObserve !== undefined
-      ? check("production.seen-log", {
-          input: projectHead,
-          observe: projection.productionLogObserve,
-        })
-      : undefined;
   const health =
     projection.healthObserve !== undefined
       ? check("health.no-regression", { input: repoHead, observe: projection.healthObserve })
@@ -315,7 +305,6 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   return Object.freeze({
     ciGreen: ci,
     productionSeen: prod,
-    ...(prodLog !== undefined ? { productionSeenLog: prodLog } : {}),
     noRegression: health,
   });
 }
@@ -415,9 +404,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
   const hasEndpoints = Object.keys(endpointByProject).length > 0;
   const hasLogs = Object.keys(logQueryByProject).length > 0;
   let productionObserve: CheckObserveDecl | undefined;
-  let productionLogObserve: CheckObserveDecl | undefined;
-  let productionLogProjects: readonly string[] = [];
-  if (hasEndpoints && !hasLogs) {
+  if (hasEndpoints) {
     productionObserve = Object.freeze({
       observer: "telar.std/observe/http-status/1",
       params: Object.freeze({
@@ -426,7 +413,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
         byProject: Object.freeze(endpointByProject),
       }),
     });
-  } else if (!hasEndpoints && hasLogs) {
+  } else if (hasLogs) {
     productionObserve = Object.freeze({
       observer: "telar.std/observe/command/1",
       params: Object.freeze({
@@ -434,23 +421,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
         byProject: Object.freeze(logQueryByProject),
       }),
     });
-  } else if (hasEndpoints && hasLogs) {
-    productionObserve = Object.freeze({
-      observer: "telar.std/observe/http-status/1",
-      params: Object.freeze({
-        project: Object.freeze({ $check: "project" }),
-        head: Object.freeze({ $check: "head" }),
-        byProject: Object.freeze(endpointByProject),
-      }),
-    });
-    productionLogObserve = Object.freeze({
-      observer: "telar.std/observe/command/1",
-      params: Object.freeze({
-        project: Object.freeze({ $check: "project" }),
-        byProject: Object.freeze(logQueryByProject),
-      }),
-    });
-    productionLogProjects = Object.freeze(Object.keys(logQueryByProject).toSorted());
   }
   const healthObserve: CheckObserveDecl | undefined =
     Object.keys(healthByRepo).length > 0
@@ -475,8 +445,6 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
     ...(ciObserve !== undefined ? { ciObserve } : {}),
     ...(productionObserve !== undefined ? { productionObserve } : {}),
-    ...(productionLogObserve !== undefined ? { productionLogObserve } : {}),
-    productionLogProjects,
     ...(healthObserve !== undefined ? { healthObserve } : {}),
   });
 }

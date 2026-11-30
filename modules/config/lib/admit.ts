@@ -30,6 +30,8 @@ import {
   SendHookRefSchema,
   deepFreeze,
   isLiveProductionCheck,
+  parseHttpEndpointUrl,
+  repoOwnerAndName,
   type AccountConfig,
   type AdmittedProjectData,
   type AreaConfig,
@@ -451,6 +453,9 @@ export function admitGuildConfig(
 
   const definedProtocolsList = GUILD_PROJECT_PROTOCOL_NAMES.join(", ");
   const seenProjects = new Set<string>();
+  let firstProdObserverKind:
+    | { readonly kind: "Endpoint" | "LogQuery"; readonly projectId: string }
+    | undefined;
   const validatedProjects: [
     number,
     ProjectConfigData,
@@ -516,6 +521,25 @@ export function admitGuildConfig(
         `Duplicate repo id "${repo.id}" in project "${proj.id}"`,
         `Rename repo at projects[${idx}].repos[${rIdx}] to a unique RepoId`,
       );
+      if (repo.ci["_tag"] === "Checks" && repoOwnerAndName(repo.remote) === undefined) {
+        addSem(
+          ["projects", idx, "repos", rIdx, "remote"],
+          "InvalidRepoRemote",
+          `Repo "${repo.id}" declares CI checks but remote "${repo.remote}" is not an owner/name git remote`,
+          'Set remote to an owner/name SSH or HTTPS git URL (e.g. "git@github.com:owner/repo.git" or "https://github.com/owner/repo.git"), or set ci to NotApplicable',
+        );
+      }
+      if (
+        repo.productionCheck["_tag"] === "Endpoint" &&
+        parseHttpEndpointUrl(repo.productionCheck.url) === undefined
+      ) {
+        addSem(
+          ["projects", idx, "repos", rIdx, "productionCheck", "url"],
+          "InvalidEndpointUrl",
+          `Endpoint productionCheck for repo "${repo.id}" has invalid http(s) URL "${repo.productionCheck.url}"`,
+          'Set productionCheck.url to a valid http:// or https:// URL with a host (e.g. "https://api.example.com/health")',
+        );
+      }
       const seenMeasures = new Set<string>();
       repo.measures.forEach((m, mIdx) => {
         trackDup(
@@ -528,6 +552,26 @@ export function admitGuildConfig(
         );
       });
     });
+    if (proj.productionReady) {
+      const checkRepoIdx = proj.repos.findIndex(
+        (r) => r.productionCheck["_tag"] === "Endpoint" || r.productionCheck["_tag"] === "LogQuery",
+      );
+      if (checkRepoIdx >= 0) {
+        const checkKind = proj.repos[checkRepoIdx]?.productionCheck["_tag"];
+        if (checkKind === "Endpoint" || checkKind === "LogQuery") {
+          if (firstProdObserverKind === undefined) {
+            firstProdObserverKind = { kind: checkKind, projectId: proj.id };
+          } else if (firstProdObserverKind.kind !== checkKind) {
+            addSem(
+              ["projects", idx, "repos", checkRepoIdx, "productionCheck"],
+              "MixedProductionCheckObservers",
+              `Project "${proj.id}" uses ${checkKind} while project "${firstProdObserverKind.projectId}" uses ${firstProdObserverKind.kind}; production.seen cannot mix Endpoint and LogQuery observers in one installation`,
+              `Use ${firstProdObserverKind.kind} across check-based productionReady projects, or switch one project to AgentJudgment`,
+            );
+          }
+        }
+      }
+    }
   }
 
   const declaredProjectsList = [...seenProjects].toSorted().join(", ") || "(none declared)";

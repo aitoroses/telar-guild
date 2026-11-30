@@ -597,7 +597,41 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     });
     expect(epSpec.checks["ci.green"]?.guide).toContain("CI checks");
-    expect(epSpec.protocols["outcome"]?.states).toContain("merging-no-ci");
+    const defaultAdmitted = admitGuildConfig({
+      format: "telar-guild.config/1",
+      seating: {},
+      accounts: [],
+      areas: [],
+      projects: [],
+    });
+    expect(Result.isSuccess(defaultAdmitted)).toBe(true);
+    if (Result.isSuccess(defaultAdmitted)) {
+      const defaultOutcome = guildInstallation(defaultAdmitted.success).protocols["outcome"];
+      expect(epSpec.protocols["outcome"]?.states).toEqual(defaultOutcome?.states);
+      expect(epSpec.protocols["outcome"]?.steps.map((s) => s.name)).toEqual(
+        defaultOutcome?.steps.map((s) => s.name),
+      );
+    }
+    const mergeStep = epSpec.protocols["outcome"]?.steps.find((s) => s.name === "merge");
+    expect(mergeStep?.needs).toContainEqual({
+      kind: "any",
+      of: [
+        {
+          kind: "check",
+          check: "ci.green",
+          args: { repo: { $field: "repo" }, head: { $field: "head" } },
+        },
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "repo" },
+            op: { $literal: "eq" },
+            right: { $literal: "batch" },
+          },
+        },
+      ],
+    });
     expect(epSpec.checks["production.seen"]?.observe).toEqual({
       observer: "telar.std/observe/http-status/1",
       params: {

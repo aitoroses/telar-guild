@@ -42,6 +42,41 @@ function fakeGithubConfig(): AdmittedGuildConfig {
   });
 }
 
+function fakeGithubSeenConfig(): AdmittedGuildConfig {
+  const base = testConfigInput();
+  const baseRepo = base.projects[0]?.repos[0];
+  if (baseRepo === undefined) throw new Error("base config missing repo");
+  return testConfig({
+    accounts: base.accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
+    ),
+    areas: [{ id: areaId("core") }],
+    projects: [
+      {
+        id: projectId("api-proj"),
+        area: areaId("core"),
+        kinds: [kindId("service")],
+        repos: [
+          {
+            ...baseRepo,
+            id: repoId("api"),
+            remote: "git@github.com:acme/api.git",
+            ci: { _tag: "Checks", requiredChecks: ["build", "test"] },
+            productionCheck: {
+              _tag: "Endpoint",
+              url: "https://api.acme.example/health",
+              expectStatus: 200,
+              versionField: "sha",
+            },
+          },
+        ],
+        doneWhen: "api passes GitHub CI checks and is observed live on its health endpoint",
+        productionReady: true,
+      },
+    ],
+  });
+}
+
 function checkRunStubs(checkRuns: readonly Readonly<Record<string, unknown>>[]) {
   return [
     {
@@ -172,9 +207,97 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const evidence = driveToMerging({
+    id: "guild/w54-f3-observer-evidence-fake-github",
+    title: "F3 observer evidence: fake GitHub records ci-duration and seen endpoint proof on trail",
+    stories: ["story-17", "story-18"],
+    config: fakeGithubSeenConfig(),
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          {
+            id: 101,
+            name: "build",
+            status: "completed",
+            conclusion: "success",
+            html_url: "https://github.com/acme/api/runs/101",
+            started_at: "2026-11-30T10:00:00Z",
+            completed_at: "2026-11-30T10:00:40Z",
+          },
+          {
+            id: 102,
+            name: "test",
+            status: "completed",
+            conclusion: "success",
+            html_url: "https://github.com/acme/api/runs/102",
+            started_at: "2026-11-30T10:00:05Z",
+            completed_at: "2026-11-30T10:01:30Z",
+          },
+        ]),
+        {
+          scheme: "https" as const,
+          authority: "api.acme.example",
+          method: "GET" as const,
+          path: "/health",
+          status: 200,
+          body: { sha: HEAD },
+        },
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "closing" },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "ci.green",
+                args: { repo: "api", head: HEAD },
+                ok: true,
+                evidence: {
+                  durationMs: 90_000,
+                  refs: [
+                    {
+                      kind: "check-run",
+                      id: "101",
+                      url: "https://github.com/acme/api/runs/101",
+                    },
+                    {
+                      kind: "check-run",
+                      id: "102",
+                      url: "https://github.com/acme/api/runs/102",
+                    },
+                  ],
+                },
+              },
+              {
+                kind: "check-observed",
+                check: "production.seen",
+                args: { project: "api-proj", head: HEAD },
+                ok: true,
+                evidence: {
+                  status: 200,
+                  refs: [{ kind: "http", url: "https://api.acme.example/health" }],
+                },
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "65-w46-ci-green-fake-github-green.scenario.json", scenario: green },
     { fileName: "66-w46-ci-green-fake-github-failed.scenario.json", scenario: failed },
     { fileName: "67-w46-ci-green-fake-github-pending.scenario.json", scenario: pending },
+    { fileName: "68-w54-f3-observer-evidence-fake-github.scenario.json", scenario: evidence },
   ];
 }

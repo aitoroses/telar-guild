@@ -1,8 +1,14 @@
 import type { TelarScenarioV1 } from "telar/scenario";
 import type { ProtocolDecl, TelarSpecV1 } from "telar/spec";
-import { engineeringText, judgmentOverrideProtocol, ladder, type LadderPolicy } from "telar/std";
+import {
+  engineeringText,
+  judgmentAccuracy,
+  judgmentOverrideProtocol,
+  ladder,
+  type JudgmentAccuracyRow,
+  type LadderPolicy,
+} from "telar/std";
 import * as P from "../../protocols/index.ts";
-import { judgmentAccuracy, type JudgmentAccuracyRow } from "../../queries/index.ts";
 import {
   judgmentStoryScenario,
   RELEASE_INPUT_HASH,
@@ -44,7 +50,8 @@ const row = (rung: number, labelled: number, correct: number, unlabelled: number
   unlabelled,
   accuracy: labelled === 0 ? null : correct / labelled,
 });
-export const STORY_35_ACCURACY: readonly JudgmentAccuracyRow[] = [row(0, 1, 0, 1), row(1, 1, 1, 0)];
+export const STORY_35_ACCURACY: readonly (JudgmentAccuracyRow &
+  Readonly<Record<string, unknown>>)[] = [row(0, 1, 0, 1), row(1, 1, 1, 0)];
 
 export function story35OverrideAuthority(): TelarScenarioV1 {
   const bundle = releaseReadyJudgment(FOUR_RUNGS);

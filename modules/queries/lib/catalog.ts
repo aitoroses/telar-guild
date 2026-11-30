@@ -1,6 +1,6 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { TrailQueryError } from "./trail.ts";
+import { QueryError } from "telar/spec";
 
 const MEASURE_NAME_RE = /^[a-z][a-z0-9-]*$/;
 
@@ -78,25 +78,18 @@ export function defineMeasureCatalog<const T extends readonly MeasureCatalogEntr
     const raw = entries[i];
     const decoded = decodeCatalogEntry(raw, { onExcessProperty: "error" });
     if (Result.isFailure(decoded)) {
-      throw new TrailQueryError(
-        "INVALID_QUERY_DEF",
+      throw new QueryError(
+        "INVALID_QUERY",
         `Invalid measure catalog entry at index ${i}: ${decoded.failure.message}`,
-        { cause: decoded.failure },
       );
     }
     const entry = decoded.success;
     if (seenNames.has(entry.name)) {
-      throw new TrailQueryError(
-        "INVALID_QUERY_DEF",
-        `Duplicate measure catalog name "${entry.name}"`,
-      );
+      throw new QueryError("INVALID_QUERY", `Duplicate measure catalog name "${entry.name}"`);
     }
     seenNames.add(entry.name);
     if (new Set(entry.aggregations).size !== entry.aggregations.length) {
-      throw new TrailQueryError(
-        "INVALID_QUERY_DEF",
-        `Duplicate aggregation on measure "${entry.name}"`,
-      );
+      throw new QueryError("INVALID_QUERY", `Duplicate aggregation on measure "${entry.name}"`);
     }
   }
   return entries;

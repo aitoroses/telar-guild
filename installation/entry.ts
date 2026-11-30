@@ -17,6 +17,7 @@ import {
   type SendVerdict as SendVerdictWire,
   type TelarSpecV1,
 } from "telar/spec";
+import { judgmentAccuracy } from "telar/std";
 import { guildSpec as compiledGuildSpec } from "virtual:guild-spec";
 import {
   checkGuildConfig,
@@ -51,6 +52,7 @@ import {
   buildTracerScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
+import { ackMeasures } from "../modules/queries/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 export interface RoleSeatingOptions {
@@ -410,6 +412,7 @@ const guildInstallationDef: DefinedInstallation<
   pack: () => PACK_SCENARIOS,
   test: guildTests,
   admit: admitHostConfig,
+  queries: [judgmentAccuracy, ackMeasures],
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);

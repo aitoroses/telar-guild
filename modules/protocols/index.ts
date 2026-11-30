@@ -5,8 +5,6 @@ export * from "./lib/schema-validate.ts";
 export * from "./lib/lower-schema.ts";
 export * from "./lib/roles.ts";
 export * from "./lib/classes.ts";
-export * from "./lib/compare.ts";
-export * from "./lib/field-table.ts";
 export * from "./lib/conversation.ts";
 export type { DecisionRoutes } from "./lib/conversation-contracts.ts";
 export {
@@ -23,5 +21,12 @@ export * from "./lib/guild.ts";
 export * from "./lib/send-policy.ts";
 export * from "./lib/question.ts";
 export * from "./lib/policy.ts";
-export * from "./lib/judgment.ts";
+export { generateJudgment, JUDGMENT_INPUT_FIELD } from "./lib/judgment.ts";
+export * from "./lib/judgment-types.ts";
+export {
+  installJudgments,
+  judgmentOpenData,
+  judgmentProtocol,
+  type JudgmentOpenData,
+} from "./lib/judgment-installation.ts";
 export * from "./lib/score.ts";

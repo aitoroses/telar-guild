@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as Schema from "effect/Schema";
+import type { ScenarioBuilder } from "telar/scenario";
 import { defineQuery, type TrailDb } from "../../queries/index.ts";
-import { storyScenario } from "./builder.ts";
 import {
   FINDING,
   PROOF_REF,
@@ -26,8 +26,9 @@ import {
   type OutcomeSeats,
   type ReadingCases,
 } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-import { nonNegativeInt, scenarioId, storyId, type StoryScenarioBuilder } from "./types.ts";
 
 const STORY_14_EXPECTED_FACT_COUNT = 63;
 
@@ -162,7 +163,7 @@ const noRegression = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "health.no-regression", args: { repo, head }, ok }) as const;
 
 function driveDesignReopen<C extends Record<string, string>, S extends Record<string, string>>(
-  b: StoryScenarioBuilder<C, S>,
+  b: ScenarioBuilder<C, S>,
   o: {
     readonly case: keyof C & string;
     readonly lead: keyof S & string;
@@ -170,7 +171,7 @@ function driveDesignReopen<C extends Record<string, string>, S extends Record<st
     readonly prefix: string;
     readonly reopen?: boolean;
   },
-): StoryScenarioBuilder<C, S> {
+): ScenarioBuilder<C, S> {
   return b.withScope(
     o.prefix,
     { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder } },
@@ -199,7 +200,7 @@ function driveDesignReopen<C extends Record<string, string>, S extends Record<st
 }
 
 function driveTwoReopens(
-  b: StoryScenarioBuilder<ReadingCases, OutcomeSeats>,
+  b: ScenarioBuilder<ReadingCases, OutcomeSeats>,
   repo: string,
   head2: string,
   head3: string,
@@ -245,7 +246,7 @@ function driveTwoReopens(
 }
 
 function openSecondOutcome(
-  b: StoryScenarioBuilder<ReadingCases, OutcomeSeats>,
+  b: ScenarioBuilder<ReadingCases, OutcomeSeats>,
   project: string,
   head: string,
   afterMerge: "released" | "seen-checking",
@@ -264,7 +265,7 @@ function openSecondOutcome(
             subtraction: "Drop dead code",
           },
         },
-        { states: { $o2: "designing" } },
+        { expect: { states: { $o2: "designing" } } },
       )
       .bindSeat("$lead2", { binding: "scope", role: "lead", scope: project }),
     {
@@ -306,8 +307,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o1: "seen-checking" } } },
     )
     .worldEvent(prodSeen("alpha", "head-12"), {
-      states: { $o1: "closing" },
-      trail: { contains: [{ kind: "step-taken", case: "$o1", to: "seen" }] },
+      expect: {
+        states: { $o1: "closing" },
+        trail: { contains: [{ kind: "step-taken", case: "$o1", to: "seen" }] },
+      },
     })
     .worldEvent(noRegression("alpha-svc", "head-12", true))
     .answer(
@@ -342,11 +345,13 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       "$ver_scope",
       { binding: "scope", role: "verifier", scope: "beta" },
       {
-        seatDebts: { $ver_scope: [] },
-        views: {
-          $ver_scope: {
-            visibleCases: [],
-            hiddenCases: ["$o1", "$proof"],
+        expect: {
+          seatDebts: { $ver_scope: [] },
+          views: {
+            $ver_scope: {
+              visibleCases: [],
+              hiddenCases: ["$o1", "$proof"],
+            },
           },
         },
       },
@@ -370,19 +375,23 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         payload: { brief: TRACER_VALID_BRIEF },
       },
       {
-        result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
-        states: { $proof: "writing" },
-        trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        id: "refuse-proof-send-scope",
+        expect: {
+          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          states: { $proof: "writing" },
+          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        },
       },
-      { id: "refuse-proof-send-scope" },
     )
     .bindSeat(
       "$ver_proof",
       { binding: "case", role: "verifier", case: "$proof" },
       {
-        seatDebts: {
-          $ver_scope: [],
-          $ver_proof: [{ case: "$proof", shape: "proof-written" }],
+        expect: {
+          seatDebts: {
+            $ver_scope: [],
+            $ver_proof: [{ case: "$proof", shape: "proof-written" }],
+          },
         },
       },
     )
@@ -403,9 +412,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
           },
           trail: {
             scope: "step",
-            counts: [
-              { match: { kind: "case-opened", protocol: "reading" }, equals: nonNegativeInt(3) },
-            ],
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
           },
         },
       },
@@ -414,11 +421,13 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       "$arch_all",
       { binding: "all", role: "architect" },
       {
-        seatDebts: { $arch_all: [], $ver_scope: [] },
-        views: {
-          $ver_scope: {
-            visibleCases: [],
-            hiddenCases: ["$o1", "$r_arch", "$r_ver", "$r_rev", "$proof"],
+        expect: {
+          seatDebts: { $arch_all: [], $ver_scope: [] },
+          views: {
+            $ver_scope: {
+              visibleCases: [],
+              hiddenCases: ["$o1", "$r_arch", "$r_ver", "$r_rev", "$proof"],
+            },
           },
         },
       },
@@ -427,10 +436,12 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       "$arch_r",
       { binding: "case", role: "architect", case: "$r_arch" },
       {
-        views: { $arch_r: blindView("$r_arch") },
-        seatDebts: {
-          $arch_all: [],
-          $arch_r: [{ case: "$r_arch", shape: "shape-reading" }],
+        expect: {
+          views: { $arch_r: blindView("$r_arch") },
+          seatDebts: {
+            $arch_all: [],
+            $arch_r: [{ case: "$r_arch", shape: "shape-reading" }],
+          },
         },
       },
     )
@@ -438,10 +449,12 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       "$ver_r",
       { binding: "case", role: "verifier", case: "$r_ver" },
       {
-        views: { $ver_r: blindView("$r_ver") },
-        seatDebts: {
-          $ver_scope: [],
-          $ver_r: [{ case: "$r_ver", shape: "proof-reading" }],
+        expect: {
+          views: { $ver_r: blindView("$r_ver") },
+          seatDebts: {
+            $ver_scope: [],
+            $ver_r: [{ case: "$r_ver", shape: "proof-reading" }],
+          },
         },
       },
     )
@@ -449,9 +462,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       "$rev_r",
       { binding: "case", role: "reviewer", case: "$r_rev" },
       {
-        views: { $rev_r: blindView("$r_rev") },
-        seatDebts: {
-          $rev_r: [{ case: "$r_rev", shape: "break-reading" }],
+        expect: {
+          views: { $rev_r: blindView("$r_rev") },
+          seatDebts: {
+            $rev_r: [{ case: "$r_rev", shape: "break-reading" }],
+          },
         },
       },
     )
@@ -484,10 +499,12 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         payload: { brief: TRACER_VALID_BRIEF },
       },
       {
-        result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
-        trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        id: "refuse-reading-arch-send",
+        expect: {
+          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        },
       },
-      { id: "refuse-reading-arch-send" },
     )
     .message(
       {
@@ -498,10 +515,12 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         payload: { brief: TRACER_VALID_BRIEF },
       },
       {
-        result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
-        trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        id: "refuse-reading-ver-send",
+        expect: {
+          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+        },
       },
-      { id: "refuse-reading-ver-send" },
     )
     .answer(
       { case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE },
@@ -608,7 +627,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
           subtraction: "Remove superseded code path",
         },
       },
-      { states: { $o1: "designing" } },
+      { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
@@ -708,7 +727,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
                 subtraction: "Drop legacy route",
               },
             },
-            { states: { $o2: "designing" } },
+            { expect: { states: { $o2: "designing" } } },
           )
           .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" }),
         { case: "$o2", lead: "$lead", builder: "$builder2", prefix: "o2_dr1" },
@@ -852,8 +871,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       )
       .worldEvent(prodSeen("beta", "head-18c"), {
-        states: { $o1: "closing" },
-        trail: { contains: [{ kind: "step-taken", case: "$o1", to: "seen" }] },
+        expect: {
+          states: { $o1: "closing" },
+          trail: { contains: [{ kind: "step-taken", case: "$o1", to: "seen" }] },
+        },
       }),
     "unready",
     "head-u1",

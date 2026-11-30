@@ -1,12 +1,12 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import { storyScenario } from "./builder.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import {
   CLARITY_CLEAR_ANSWER,
   TRACER_SPEND_BRIEF,
   TRACER_VALID_BRIEF,
   type NamedScenarioFile,
 } from "./tracer-fixtures.ts";
-import { scenarioId, storyId } from "./types.ts";
 
 export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
@@ -38,8 +38,10 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
         },
       },
       {
-        result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
-        trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        expect: {
+          result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
       },
     )
     .openUnbound(
@@ -55,8 +57,10 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
         },
       },
       {
-        result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
-        trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        expect: {
+          result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
       },
     )
     .openUnbound(
@@ -70,8 +74,10 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
         },
       },
       {
-        result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
-        trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        expect: {
+          result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
       },
     )
     .open("$c1", {

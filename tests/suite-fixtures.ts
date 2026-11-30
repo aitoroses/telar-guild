@@ -7,8 +7,8 @@ import {
   scenarioId,
   storyId,
   storyScenario,
-  type ScenarioV1,
   type StoryId,
+  type TelarScenarioV1,
 } from "../modules/scenarios/index.ts";
 
 export const REPO_ROOT: string = path.resolve(import.meta.dirname, "..");
@@ -30,7 +30,7 @@ export function runNode(args: readonly string[]): {
 export function passingStoryFixture(
   id: string,
   stories: readonly [StoryId, ...StoryId[]],
-): ScenarioV1 {
+): TelarScenarioV1 {
   return storyScenario({
     id: scenarioId(id),
     title: `live passing proof ${id}`,
@@ -50,7 +50,7 @@ export function passingStoryFixture(
           notes: [],
         },
       },
-      { states: { $c1: "talking" }, phases: { $c1: "open" } },
+      { expect: { states: { $c1: "talking" }, phases: { $c1: "open" } } },
     )
     .build();
 }

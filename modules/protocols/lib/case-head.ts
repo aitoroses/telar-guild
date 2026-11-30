@@ -1,9 +1,13 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { Head } from "../../messages/index.ts";
-import type { CaseHeadField } from "./field-table.ts";
 import { READING_HEAD_FIELD } from "./reading.ts";
 import { OUTCOME_JUDGMENT_HEAD_FIELDS } from "./sizing.ts";
+
+export interface CaseHeadField {
+  readonly field: string;
+  readonly required: boolean;
+}
 
 export const GUILD_PROTOCOL_HEAD_FIELDS: Readonly<Record<string, CaseHeadField>> = Object.freeze({
   outcome: { field: "head", required: false },

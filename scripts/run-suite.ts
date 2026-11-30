@@ -17,6 +17,7 @@ import {
   invokeTelarAsync,
   parseScenarioStoryHeader,
   resolvePinnedTelarBin,
+  scenarioId,
   telarRunArgs,
   type Milestone,
   type Partition,
@@ -96,7 +97,7 @@ function materializeScenarios(runDir: string): {
       fileNames.add(fileKey);
       ids.set(item.scenario.id, item.fileName);
       if (item.queryProofs !== undefined) {
-        queryProofs.set(item.scenario.id, item.queryProofs);
+        queryProofs.set(scenarioId(item.scenario.id), item.queryProofs);
       }
       files[partition].push(outPath);
     }

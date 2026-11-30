@@ -1,6 +1,23 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ScenarioId, StoryId, storyId } from "./types.ts";
+
+const SCENARIO_ID_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
+const STORY_ID_RE = /^story-(?:[1-9]|[1-5][0-9]|6[0-4])$/;
+
+export const ScenarioId: Schema.brand<Schema.String, "ScenarioId"> = Schema.String.pipe(
+  Schema.check(Schema.isPattern(SCENARIO_ID_RE)),
+  Schema.brand("ScenarioId"),
+);
+export type ScenarioId = typeof ScenarioId.Type;
+
+export const StoryId: Schema.brand<Schema.String, "StoryId"> = Schema.String.pipe(
+  Schema.check(Schema.isPattern(STORY_ID_RE)),
+  Schema.brand("StoryId"),
+);
+export type StoryId = typeof StoryId.Type;
+
+export const scenarioId: (v: string) => ScenarioId = Schema.decodeUnknownSync(ScenarioId);
+export const storyId: (v: string) => StoryId = Schema.decodeUnknownSync(StoryId);
 
 export const StoryGroupSchema: Schema.Literals<
   readonly [

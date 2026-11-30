@@ -11,7 +11,6 @@ import {
 import { HOUR_MS } from "telar/std";
 import { SEAT_LABEL_KEYS, guildInstallation } from "../../protocols/index.ts";
 import { ackMeasures, defineQuery, type AckMeasureRow, type TrailDb } from "../../queries/index.ts";
-import { storyScenario } from "./builder.ts";
 import {
   PROOF_REF,
   SMALL_DESIGN,
@@ -20,8 +19,9 @@ import {
   buildResult,
   outcomeConfig,
 } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-import { nonNegativeInt, scenarioId, storyId } from "./types.ts";
 
 const ASK_PAYLOAD = {
   _tag: "AskNonReserved",
@@ -342,7 +342,6 @@ function assertStory44AckMeasures(trail: TrailDb): undefined {
 }
 
 function buildStory44AckMeasures(config: AdmittedGuildConfig) {
-  const n = nonNegativeInt;
   const labelsA = {
     [SEAT_LABEL_KEYS.runtime]: "rt-a",
     [SEAT_LABEL_KEYS.model]: "model-a",
@@ -422,17 +421,19 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
         },
       },
     )
-    .clock({ advanceMs: n(90_000) }, undefined, { id: "clock-90s" })
-    .read({ seat: "$cos_a", message: "$m1" }, undefined, { id: "cos-a-reads-m1" })
-    .clock({ advanceMs: n(60_000) }, undefined, { id: "clock-150s" })
+    .clock({ advanceMs: 90_000 }, { id: "clock-90s" })
+    .read({ seat: "$cos_a", message: "$m1" }, { id: "cos-a-reads-m1" })
+    .clock({ advanceMs: 60_000 }, { id: "clock-150s" })
     .answer(
       { case: "$cl1", seat: "$cos_a", message: "$m1", payload: { _tag: "Understood" } },
       { id: "cos-a-acks-m1", expect: { debts: { $cl1: {} } } },
     )
     .clock(
-      { advanceMs: n(HOUR_MS) },
-      { trail: { scope: "step", absent: [{ kind: "ack-missed", message: "$m1" }] } },
-      { id: "clock-past-m1-deadline" },
+      { advanceMs: HOUR_MS },
+      {
+        id: "clock-past-m1-deadline",
+        expect: { trail: { scope: "step", absent: [{ kind: "ack-missed", message: "$m1" }] } },
+      },
     )
     .answer(
       { case: "$c1", seat: "$cos_a", payload: betaAskPayload },
@@ -460,18 +461,20 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       },
     )
     .clock(
-      { advanceMs: n(HOUR_MS + 1) },
+      { advanceMs: HOUR_MS + 1 },
       {
-        trail: {
-          scope: "step",
-          contains: [
-            { kind: "ack-missed", message: "$m2", attempt: 1, action: "redeliver" },
-            { kind: "message-delivered", message: "$m2", seat_id: "$cos_a", attempt: 2 },
-            { kind: "message-delivered", message: "$m2", seat_id: "$cos_b", attempt: 2 },
-          ],
+        id: "clock-m2-miss-1",
+        expect: {
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "ack-missed", message: "$m2", attempt: 1, action: "redeliver" },
+              { kind: "message-delivered", message: "$m2", seat_id: "$cos_a", attempt: 2 },
+              { kind: "message-delivered", message: "$m2", seat_id: "$cos_b", attempt: 2 },
+            ],
+          },
         },
       },
-      { id: "clock-m2-miss-1" },
     )
     .open(
       "$o1",
@@ -485,8 +488,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
           subtraction: "Remove legacy path",
         },
       },
-      { states: { $o1: "designing" } },
-      { id: "open-beta-outcome" },
+      { id: "open-beta-outcome", expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
@@ -534,8 +536,8 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
         bind: { $m3: { kind: "message", messageKind: "ask-brief", case: "$o1" } },
       },
     )
-    .clock({ advanceMs: n(2_345) }, undefined, { id: "clock-outcome-read" })
-    .read({ seat: "$arch", message: "$m3" }, undefined, { id: "arch-reads-m3" })
+    .clock({ advanceMs: 2_345 }, { id: "clock-outcome-read" })
+    .read({ seat: "$arch", message: "$m3" }, { id: "arch-reads-m3" })
     .build();
 }
 
@@ -568,7 +570,6 @@ function assertClockRewindAckMeasures(trail: TrailDb): undefined {
 }
 
 function buildStory44ClockRewind(config: AdmittedGuildConfig) {
-  const n = nonNegativeInt;
   const labelsA = {
     [SEAT_LABEL_KEYS.runtime]: "rt-a",
     [SEAT_LABEL_KEYS.model]: "model-a",
@@ -622,12 +623,12 @@ function buildStory44ClockRewind(config: AdmittedGuildConfig) {
         bind: { $m1: { kind: "message", messageKind: "brief-returned", case: "$cl1" } },
       },
     )
-    .clock({ advanceMs: n(90_000) }, undefined, { id: "clock-90s" })
-    .read({ seat: "$cos_a", message: "$m1" }, undefined, { id: "cos-a-reads-m1-first" })
-    .clock({ at: "2026-01-01T00:00:30Z" }, undefined, { id: "clock-rewind-30s" })
-    .read({ seat: "$cos_a", message: "$m1" }, undefined, { id: "cos-a-reads-m1-rewound" })
-    .clock({ at: "2026-01-01T00:01:30Z" }, undefined, { id: "clock-restore-90s" })
-    .clock({ advanceMs: n(60_000) }, undefined, { id: "clock-150s" })
+    .clock({ advanceMs: 90_000 }, { id: "clock-90s" })
+    .read({ seat: "$cos_a", message: "$m1" }, { id: "cos-a-reads-m1-first" })
+    .clock({ at: "2026-01-01T00:00:30Z" }, { id: "clock-rewind-30s" })
+    .read({ seat: "$cos_a", message: "$m1" }, { id: "cos-a-reads-m1-rewound" })
+    .clock({ at: "2026-01-01T00:01:30Z" }, { id: "clock-restore-90s" })
+    .clock({ advanceMs: 60_000 }, { id: "clock-150s" })
     .answer(
       { case: "$cl1", seat: "$cos_a", message: "$m1", payload: { _tag: "Understood" } },
       { id: "cos-a-acks-m1" },
@@ -637,10 +638,9 @@ function buildStory44ClockRewind(config: AdmittedGuildConfig) {
 
 export function buildAckScenarios(): readonly NamedScenarioFile[] {
   const cfg = testConfig();
-  const n = nonNegativeInt;
-  const fourH = n(4 * HOUR_MS);
-  const fourH1 = n(4 * HOUR_MS + 1);
-  const twoH = n(2 * HOUR_MS);
+  const fourH = 4 * HOUR_MS;
+  const fourH1 = 4 * HOUR_MS + 1;
+  const twoH = 2 * HOUR_MS;
 
   const readPreventsMiss = clearAskBrief(
     cfg,
@@ -648,30 +648,34 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     "Story 43: reading ask-brief before the 4 h deadline records message-read and prevents misses",
     true,
   )
-    .clock({ advanceMs: twoH }, undefined, { id: "clock-before-4h" })
+    .clock({ advanceMs: twoH }, { id: "clock-before-4h" })
     .read(
       { seat: "$user", message: "$m1" },
       {
-        trail: {
-          scope: "step",
-          sequence: [{ kind: "message-read", message: "$m1", seat_id: "$user" }],
+        id: "user-reads-in-time",
+        expect: {
+          trail: {
+            scope: "step",
+            sequence: [{ kind: "message-read", message: "$m1", seat_id: "$user" }],
+          },
         },
       },
-      { id: "user-reads-in-time" },
     )
     .clock(
-      { advanceMs: n(24 * HOUR_MS) },
+      { advanceMs: 24 * HOUR_MS },
       {
-        trail: {
-          scope: "all",
-          counts: [
-            { match: { kind: "message-read", message: "$m1" }, equals: n(1) },
-            { match: { kind: "ack-missed" }, equals: n(0) },
-          ],
-          absent: [{ kind: "ack-missed" }],
+        id: "clock-after-read-24h",
+        expect: {
+          trail: {
+            scope: "all",
+            counts: [
+              { match: { kind: "message-read", message: "$m1" }, equals: 1 },
+              { match: { kind: "ack-missed" }, equals: 0 },
+            ],
+            absent: [{ kind: "ack-missed" }],
+          },
         },
       },
-      { id: "clock-after-read-24h" },
     )
     .build();
 
@@ -683,22 +687,26 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
   )
     .clock(
       { advanceMs: fourH },
-      { trail: { scope: "step", absent: [{ kind: "ack-missed" }] } },
-      { id: "clock-at-exact-4h" },
+      {
+        id: "clock-at-exact-4h",
+        expect: { trail: { scope: "step", absent: [{ kind: "ack-missed" }] } },
+      },
     )
     .clock(
-      { advanceMs: n(1) },
+      { advanceMs: 1 },
       {
-        trail: {
-          scope: "step",
-          sequence: [
-            { kind: "clock-advanced" },
-            { kind: "ack-missed", message: "$m1", attempt: 1, action: "redeliver" },
-            { kind: "message-delivered", message: "$m1", seat_id: "$user", attempt: 2 },
-          ],
+        id: "clock-miss-1",
+        expect: {
+          trail: {
+            scope: "step",
+            sequence: [
+              { kind: "clock-advanced" },
+              { kind: "ack-missed", message: "$m1", attempt: 1, action: "redeliver" },
+              { kind: "message-delivered", message: "$m1", seat_id: "$user", attempt: 2 },
+            ],
+          },
         },
       },
-      { id: "clock-miss-1" },
     )
     .clock(
       { advanceMs: fourH1 },
@@ -720,18 +728,20 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .clock(
-      { advanceMs: n(24 * HOUR_MS - (8 * HOUR_MS + 2)) },
+      { advanceMs: 24 * HOUR_MS - (8 * HOUR_MS + 2) },
       {
-        trail: {
-          scope: "all",
-          counts: [
-            { match: { kind: "ack-missed", message: "$m1" }, equals: n(2) },
-            { match: { kind: "case-opened", protocol: "missed-ack" }, equals: n(1) },
-          ],
-          absent: [{ kind: "ack-missed", attempt: 3 }],
+        id: "clock-silence-24h",
+        expect: {
+          trail: {
+            scope: "all",
+            counts: [
+              { match: { kind: "ack-missed", message: "$m1" }, equals: 2 },
+              { match: { kind: "case-opened", protocol: "missed-ack" }, equals: 1 },
+            ],
+            absent: [{ kind: "ack-missed", attempt: 3 }],
+          },
         },
       },
-      { id: "clock-silence-24h" },
     )
     .answer(
       { case: "$ma", seat: "$cos", payload: { _tag: "Handled", note: "Followed up directly" } },
@@ -819,8 +829,10 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     )
     .clock(
       { advanceMs: twoH },
-      { trail: { scope: "step", absent: [{ kind: "ack-missed" }] } },
-      { id: "clock-after-will-do" },
+      {
+        id: "clock-after-will-do",
+        expect: { trail: { scope: "step", absent: [{ kind: "ack-missed" }] } },
+      },
     )
     .answer(
       { case: "$c1", seat: "$cos", payload: ASK_PAYLOAD },
@@ -879,15 +891,17 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     .clock(
       { advanceMs: twoH },
       {
-        trail: {
-          scope: "all",
-          counts: [
-            { match: { kind: "message-acked" }, equals: n(2) },
-            { match: { kind: "ack-missed" }, equals: n(0) },
-          ],
+        id: "clock-after-cannot",
+        expect: {
+          trail: {
+            scope: "all",
+            counts: [
+              { match: { kind: "message-acked" }, equals: 2 },
+              { match: { kind: "ack-missed" }, equals: 0 },
+            ],
+          },
         },
       },
-      { id: "clock-after-cannot" },
     )
     .build();
 
@@ -951,25 +965,28 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     )
     .read(
       { seat: "$cos", message: "$m1" },
-      { result: { ok: false, code: "WRONG_ROLE" } },
-      { id: "read-wrong-role" },
+      { id: "read-wrong-role", expect: { result: { ok: false, code: "WRONG_ROLE" } } },
     )
     .read(
       { seat: "$reviewer", message: "$m1" },
-      { result: { ok: false, code: "MESSAGE_NOT_DELIVERED" } },
-      { id: "read-withheld-refused" },
+      {
+        id: "read-withheld-refused",
+        expect: { result: { ok: false, code: "MESSAGE_NOT_DELIVERED" } },
+      },
     )
     .clock(
       { advanceMs: fourH1 },
       {
-        seatDebts: { $reviewer: [] },
-        trail: {
-          scope: "all",
-          absent: [{ kind: "message-read" }, { kind: "ack-missed" }],
-          counts: [{ match: { kind: "ack-missed", message: "$m1" }, equals: n(0) }],
+        id: "no-miss-after-withheld",
+        expect: {
+          seatDebts: { $reviewer: [] },
+          trail: {
+            scope: "all",
+            absent: [{ kind: "message-read" }, { kind: "ack-missed" }],
+            counts: [{ match: { kind: "ack-missed", message: "$m1" }, equals: 0 }],
+          },
         },
       },
-      { id: "no-miss-after-withheld" },
     )
     .build();
 

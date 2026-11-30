@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Schema from "effect/Schema";
+import { compile, defineClass, fields, installation, protocol, role, step, t } from "telar/spec";
+import { stdCompareChecks } from "telar/std";
 import { describe, expect, it } from "vitest";
 import { canonicalJcs, resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import * as B from "../../protocols/index.ts";
@@ -112,6 +114,41 @@ function stdForm(
   };
 }
 
+const compareNumberCompiled = (() => {
+  const compareNumber = stdCompareChecks("guild").number;
+  const actor = role("judge", { view: "all" });
+  const gov = defineClass("ops", { authorized: [actor] });
+  const data = fields({ n: t.number() });
+  const dummy = protocol("dummy", {
+    states: ["open", "done"],
+    start: "open",
+    final: ["done"],
+    data,
+    steps: [
+      step("check", {
+        from: "open",
+        to: "done",
+        needs: [compareNumber({ left: data.n, op: "eq", right: 0 })],
+      }),
+    ],
+  });
+  const compiled = compile(
+    installation({
+      name: "compare-fragment",
+      governedBy: gov,
+      roles: [actor],
+      classes: [gov],
+      root: dummy,
+      protocols: [dummy],
+      roster: { seating: {}, caps: {} },
+    }),
+  );
+  return {
+    schemas: { "compare-number-args": compiled.schemas["compare-number-args"] },
+    checks: compiled.checks,
+  };
+})();
+
 const vectorSpec = (judgment: B.JudgmentProtocol, root: string) =>
   B.compileSpec(
     B.installJudgments(
@@ -119,8 +156,11 @@ const vectorSpec = (judgment: B.JudgmentProtocol, root: string) =>
         format: "telar.spec/1",
         name: B.specName("std-judgment-vectors"),
         governedBy: B.className("ops"),
-        schemas: B.COMPARE_SCHEMAS,
-        checks: B.COMPARE_CHECKS,
+        schemas:
+          compareNumberCompiled.schemas["compare-number-args"] !== undefined
+            ? { "compare-number-args": compareNumberCompiled.schemas["compare-number-args"] }
+            : {},
+        checks: compareNumberCompiled.checks,
         classes: { ops: B.classDecl({ authorizedRoles: [B.roleName("judge")] }) },
         roles: {
           judge: B.viewPolicy("all"),
@@ -224,7 +264,7 @@ describe("judgmentProtocol parity with telar's std-judgment-vectors.json", () =>
     const older = B.defineQuestion({ ...question, text: B.questionText("Ship this change?") });
     expect(older.version).not.toBe(question.version);
     const input = { lines: 12, title: "Ship the fix" };
-    const refused = { result: { ok: false as const, code: "INVALID_CASE_DATA" } };
+    const refused = { expect: { result: { ok: false as const, code: "INVALID_CASE_DATA" } } };
     const value = scenario({
       id: scenarioId("t7/judgment-pins-its-question"),
       title: "ship-it refuses open data of another question or version",

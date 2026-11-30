@@ -58,16 +58,23 @@ import type { GuildRole } from "../../primitives/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { compileSpec, type CompiledSpec } from "./compile.ts";
 import { conversationProtocol } from "./conversation.ts";
-import { legacyProtocols, projectOutcomeConfig } from "./guild-legacy.ts";
-import { installJudgments, type JudgmentProtocol } from "./judgment.ts";
+import { installJudgments } from "./judgment-installation.ts";
+import type { JudgmentProtocol } from "./judgment-types.ts";
 import { assertMessagePayloadAudience } from "./lower-schema.ts";
+import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
+import { proofProtocol, readingProtocol } from "./reading.ts";
 import { chiefOfStaff, decideAsUser, guildClasses, guildRoles } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 import type { MessageDecl, SeatLabelsDecl } from "./types.ts";
 
-export { caseHead, GUILD_PROTOCOL_HEAD_FIELDS, MissingCaseHeadError } from "./case-head.ts";
-export { projectOutcomeConfig } from "./guild-legacy.ts";
+export {
+  caseHead,
+  GUILD_PROTOCOL_HEAD_FIELDS,
+  MissingCaseHeadError,
+  type CaseHeadField,
+} from "./case-head.ts";
+export { projectOutcomeConfig } from "./outcome-contracts.ts";
 
 const messages = [AskBriefMessageKind, BriefReturnedMessageKind];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
@@ -156,6 +163,8 @@ export function guildInstallation(
         clarityOverride,
         outcome,
         ...outcomeJudgments.protocols,
+        readingProtocol,
+        proofProtocol,
         missedAck,
       ],
       messages,
@@ -164,12 +173,9 @@ export function guildInstallation(
     }),
   );
 
-  const legacy = legacyProtocols();
   const spec = installJudgments(
     {
       ...authored,
-      schemas: { ...legacy.schemas, ...authored.schemas },
-      protocols: { ...legacy.protocols, ...authored.protocols },
       messages: { ...authored.messages, ...options?.messages },
     },
     options?.judgments ?? [],

@@ -3,7 +3,9 @@ import {
   engine,
   fields,
   t,
+  type AnyContract,
   type AnyTaggedStruct,
+  type AnyTypeDef,
   type AnyUnionType,
   type AuthClass,
   type Contract,
@@ -14,22 +16,137 @@ import {
 } from "telar/spec";
 import { ENGINEERING_TEXT_MAX, engineeringText, stdBrief, type StdBrief } from "telar/std";
 import type {
-  ApproveSpendOp,
   DecisionClass,
-  GrantCredentialOp,
-  NonReservedOperation,
   OperationClassOf,
   PendingOperation,
   RecordedDecision,
-  RemoveContractOp,
   ReopenRequest,
-  SendExternalMessageOp,
   TalkingAnswer,
   WaitingOnYouAnswer,
 } from "../../messages/index.ts";
 import { credentials, decideAsUser, irreversible, money, people } from "./roles.ts";
 
 const nonEmpty: TypeDef<string> = t.string({ nonEmpty: true });
+const agentText = (description: string, examples?: readonly string[]) =>
+  t.string({
+    nonEmpty: true,
+    audience: "agent",
+    description,
+    ...(examples !== undefined ? { examples } : {}),
+  });
+
+const decisionOutcome = t.enum(["approve", "reject"], {
+  description: "Whether the pending operation is approved or rejected",
+  audience: "agent",
+});
+
+const decisionClassContract: Contract<"decision-class", AnyTypeDef, DecisionClass> = contract(
+  "decision-class",
+  t.enum(["decide-as-user", "money", "credentials", "people", "irreversible"], {
+    description: "Authorization class governing this decision",
+    audience: "agent",
+  }),
+);
+const nonReservedOp = contract(
+  "non-reserved-op",
+  t.union(
+    {
+      SetPriority: {
+        project: agentText("Target project id", ["beta"]),
+        level: t.enum(["low", "normal", "high"], {
+          description: "New priority level",
+          audience: "agent",
+        }),
+      },
+      ScheduleWindow: {
+        project: agentText("Target project id", ["beta"]),
+        window: t.enum(["now", "next", "later"], {
+          description: "Scheduling window",
+          audience: "agent",
+        }),
+      },
+      AcceptScope: {
+        project: agentText("Target project id", ["beta"]),
+        scopeId: agentText("Scope identifier to accept", ["v2"]),
+      },
+    },
+    {
+      description: "Non-reserved operation delegable when the User is away",
+      audience: "agent",
+    },
+  ),
+);
+const approveSpendOp = contract(
+  "approve-spend-op",
+  t.tagged(
+    "ApproveSpend",
+    {
+      budgetRef: agentText("Budget reference to charge", ["infra-q4"]),
+      maxUsd: t.number({
+        exclusiveMin: 0,
+        description: "Maximum spend authorized in USD",
+        audience: "agent",
+        examples: [500],
+      }),
+    },
+    { description: "Reserved money spend authorization", audience: "agent" },
+  ),
+);
+const grantCredentialOp = contract(
+  "grant-credential-op",
+  t.tagged(
+    "GrantCredential",
+    {
+      secretRef: agentText("Secret reference to grant", ["env:PROD_KEY"]),
+      target: agentText("Target system receiving the credential", ["ci"]),
+    },
+    { description: "Reserved credential grant", audience: "agent" },
+  ),
+);
+const sendExternalMessageOp = contract(
+  "send-external-message-op",
+  t.tagged(
+    "SendExternalMessage",
+    {
+      recipientRef: agentText("External recipient reference", ["ext:partner"]),
+      channel: agentText("Delivery channel for the external message", ["email"]),
+    },
+    { description: "Reserved external message to people", audience: "agent" },
+  ),
+);
+const removeContractOp = contract(
+  "remove-contract-op",
+  t.tagged(
+    "RemoveContract",
+    { contractRef: agentText("Irreversible contract or resource reference", ["ctr-9"]) },
+    { description: "Reserved irreversible removal", audience: "agent" },
+  ),
+);
+const pendingOp: Contract<"pending-op", AnyTypeDef, PendingOperation, PendingOperation["_tag"]> =
+  contract(
+    "pending-op",
+    t.unionOf([
+      nonReservedOp,
+      approveSpendOp,
+      grantCredentialOp,
+      sendExternalMessageOp,
+      removeContractOp,
+    ]),
+  );
+const recordedDecision: Contract<
+  "recorded-decision",
+  AnyTypeDef,
+  Readonly<RecordedDecision>
+> = contract(
+  "recorded-decision",
+  {
+    operation: pendingOp,
+    outcome: decisionOutcome,
+    rationale: agentText("Why this decision was taken"),
+    class: decisionClassContract,
+  },
+  { description: "Recorded authorization decision", audience: "agent" },
+);
 
 type Optional<T> = OptionalType<TypeDef<T>>;
 type ManagedOptional<T> = EngineFieldDef<Optional<T>>;
@@ -42,8 +159,8 @@ export const conversationData: FieldTable<{
   readonly escalationQuestion: ManagedOptional<string>;
   readonly notes: TypeDef<readonly string[]>;
   readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
-  readonly pendingOperation: ManagedOptional<PendingOperation>;
-  readonly pendingDecisionClass: ManagedOptional<DecisionClass>;
+  readonly pendingOperation: EngineFieldDef<OptionalType<typeof pendingOp>>;
+  readonly pendingDecisionClass: EngineFieldDef<OptionalType<typeof decisionClassContract>>;
   readonly pendingBrief: EngineFieldDef<OptionalType<typeof stdBrief>>;
   readonly pendingAsk: ManagedOptional<string>;
   readonly previousCase: Optional<string>;
@@ -54,14 +171,12 @@ export const conversationData: FieldTable<{
   area: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
   notes: t.array(nonEmpty),
-  decisions: engine(t.array(t.ref<Readonly<RecordedDecision>>("recorded-decision")), {
+  decisions: engine(t.array(recordedDecision), {
     default: [],
     allowFromParentEffect: false,
   }),
-  pendingOperation: engine(t.optional(t.ref<PendingOperation>("pending-op")), {
-    allowFromParentEffect: false,
-  }),
-  pendingDecisionClass: engine(t.optional(t.ref<DecisionClass>("decision-class")), {
+  pendingOperation: engine(t.optional(pendingOp), { allowFromParentEffect: false }),
+  pendingDecisionClass: engine(t.optional(decisionClassContract), {
     allowFromParentEffect: false,
   }),
   pendingBrief: engine(t.optional(stdBrief), { allowFromParentEffect: false }),
@@ -69,27 +184,8 @@ export const conversationData: FieldTable<{
   previousCase: t.optional(nonEmpty),
 });
 
-const agentText = (description: string, examples?: readonly string[]) =>
-  t.string({
-    nonEmpty: true,
-    audience: "agent",
-    description,
-    ...(examples !== undefined ? { examples } : {}),
-  });
-
-const nonReservedOp = t.ref<NonReservedOperation>("non-reserved-op");
-const approveSpendOp = t.ref<ApproveSpendOp>("approve-spend-op");
-const grantCredentialOp = t.ref<GrantCredentialOp>("grant-credential-op");
-const sendExternalMessageOp = t.ref<SendExternalMessageOp>("send-external-message-op");
-const removeContractOp = t.ref<RemoveContractOp>("remove-contract-op");
-
-const decisionOutcome = t.enum(["approve", "reject"], {
-  description: "Whether the pending operation is approved or rejected",
-  audience: "agent",
-});
-
-const ask = <Op>(operation: TypeDef<Op>) => ({ brief: stdBrief, operation });
-const decide = <Op>(operation: TypeDef<Op>, rationale: string) => ({
+const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });
+const decide = <C extends AnyContract>(operation: C, rationale: string) => ({
   operation,
   outcome: decisionOutcome,
   rationale: agentText(rationale),

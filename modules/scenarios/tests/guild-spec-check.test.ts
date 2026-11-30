@@ -97,7 +97,7 @@ describe("guildInstallation pinned telar check scenario", () => {
             notes: [],
           },
         },
-        { states: { $c1: "talking" }, phases: { $c1: "open" } },
+        { expect: { states: { $c1: "talking" }, phases: { $c1: "open" } } },
       )
       .build();
 

@@ -927,7 +927,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 43: read from a withheld seat is refused with MESSAGE_NOT_DELIVERED and a withheld message runs no miss",
     stories: [storyId("story-43")],
-    origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig).spec },
+    origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig) },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$o1", {

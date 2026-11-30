@@ -7,13 +7,14 @@ export {
   briefRecommendation,
   briefUrgency,
   defaultMissPolicy,
+  engineeringText,
   missedAckAnswer,
   personText,
   stdBrief,
   typedRef,
+  type StdBrief,
 } from "telar/std";
 export * from "./lib/refs.ts";
-export * from "./lib/brief-legacy.ts";
 export * from "./lib/kinds.ts";
 export * from "./lib/outcome-answers.ts";
 export * from "./lib/message-kinds.ts";

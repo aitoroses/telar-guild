@@ -7,7 +7,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
-import type { GuildRole } from "../../primitives/index.ts";
+import { canonicalJcs, type GuildRole } from "../../primitives/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -22,7 +22,13 @@ import {
   evaluateGuildSendPolicy,
   guildInstallation,
   type DecisionRoutes,
+  type TelarSpecV1,
 } from "../index.ts";
+
+function splitParts(spec: TelarSpecV1) {
+  const { roster, ...casesPart } = spec;
+  return { cases: canonicalJcs(casesPart), roster: canonicalJcs(roster) };
+}
 
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
 
@@ -42,38 +48,41 @@ const twoAreaInput = (alphaMax: number) =>
   });
 
 describe("guildInstallation, roles, classes, and field tables", () => {
-  it("projects area-scoped exchanges bounds into cases and keeps casesHash/rosterHash strictly separated", () => {
+  it("projects area-scoped exchanges bounds into cases and keeps cases/roster parts strictly separated", () => {
     const baseInput = twoAreaInput(2);
-    const baseCompiled = guildInstallation(testConfig(baseInput));
-    expect(baseCompiled.spec.protocols["conversation"]?.bounds?.["exchanges"]).toEqual({
+    const baseSpec = guildInstallation(testConfig(baseInput));
+    const baseParts = splitParts(baseSpec);
+    expect(baseSpec.protocols["conversation"]?.bounds?.["exchanges"]).toEqual({
       max: 50,
       byField: { field: "area", values: { alpha: 2, beta: 50 } },
       onLimit: "chief-of-staff",
     });
 
-    const modelEdited = guildInstallation(
-      testConfig({
-        ...baseInput,
-        seating: {
-          ...baseInput.seating,
-          "chief-of-staff": {
-            provider: providerId("provider-a"),
-            model: "model-v2",
-            effort: "high",
+    const modelEdited = splitParts(
+      guildInstallation(
+        testConfig({
+          ...baseInput,
+          seating: {
+            ...baseInput.seating,
+            "chief-of-staff": {
+              provider: providerId("provider-a"),
+              model: "model-v2",
+              effort: "high",
+            },
           },
-        },
-      }),
+        }),
+      ),
     );
-    expect(modelEdited.version.casesHash).toBe(baseCompiled.version.casesHash);
-    expect(modelEdited.version.rosterHash).not.toBe(baseCompiled.version.rosterHash);
+    expect(modelEdited.cases).toBe(baseParts.cases);
+    expect(modelEdited.roster).not.toBe(baseParts.roster);
 
-    const boundEdited = guildInstallation(testConfig(twoAreaInput(4)));
-    expect(boundEdited.version.casesHash).not.toBe(baseCompiled.version.casesHash);
-    expect(boundEdited.version.rosterHash).toBe(baseCompiled.version.rosterHash);
+    const boundEdited = splitParts(guildInstallation(testConfig(twoAreaInput(4))));
+    expect(boundEdited.cases).not.toBe(baseParts.cases);
+    expect(boundEdited.roster).toBe(baseParts.roster);
   });
 
   it("derives openData, data, and engineManagedFields from one table with zero drift", () => {
-    const { protocols, schemas } = guildInstallation(testConfig()).spec;
+    const { protocols, schemas } = guildInstallation(testConfig());
     const conversation = protocols["conversation"];
     const data = schemas["conversation-data"];
     const openData = schemas["conversation-open-data"];
@@ -131,19 +140,16 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       "verifier",
     ]);
 
-    const compiled = guildInstallation(testConfig());
+    const spec = guildInstallation(testConfig());
     const tokens = [
-      compiled.spec.name,
-      ...Object.keys(compiled.spec.roles),
-      ...Object.keys(compiled.spec.classes),
-      ...Object.keys(compiled.spec.schemas),
-      ...Object.keys(compiled.spec.messages),
-      ...Object.values(compiled.spec.messages).map((m) => m.template),
-      ...Object.keys(compiled.spec.protocols),
-      ...Object.values(compiled.spec.protocols).flatMap((p) => [
-        ...p.states,
-        ...p.steps.map((s) => s.name),
-      ]),
+      spec.name,
+      ...Object.keys(spec.roles),
+      ...Object.keys(spec.classes),
+      ...Object.keys(spec.schemas),
+      ...Object.keys(spec.messages),
+      ...Object.values(spec.messages).map((m) => m.template),
+      ...Object.keys(spec.protocols),
+      ...Object.values(spec.protocols).flatMap((p) => [...p.states, ...p.steps.map((s) => s.name)]),
     ];
     for (const token of tokens) {
       for (const word of RETIRED_WORDS) {
@@ -160,8 +166,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   });
 
   it("annotates every leaf field in every guild answer schema with description and audience", () => {
-    const compiled = guildInstallation(testConfig());
-    const schemas = compiled.spec.schemas;
+    const spec = guildInstallation(testConfig());
+    const schemas = spec.schemas;
     const missing: string[] = [];
     const seen = new Set<string>();
     const walk = (node: protocolsSurface.TypeSchema, at: string): void => {
@@ -194,7 +200,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         else if (n.kind === "any") collectNeeds(n.of);
       }
     };
-    for (const proto of Object.values(compiled.spec.protocols)) {
+    for (const proto of Object.values(spec.protocols)) {
       for (const step of proto.steps) collectNeeds(step.needs);
     }
     expect(shapes.has("clarity-answer")).toBe(true);
@@ -205,7 +211,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
     expect(missing).toEqual([]);
 
-    const conv = compiled.spec.protocols["conversation"];
+    const conv = spec.protocols["conversation"];
     expect(conv).toBeDefined();
     if (conv !== undefined) {
       const toWaiting = conv.steps.filter((s) => s.to === "waiting-on-you");
@@ -226,11 +232,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       kind: "struct",
       fields: { input: { schema: { kind: "ref", schema: "std-brief" } } },
     });
-    expect(Object.keys(compiled.spec.checks).filter((k) => k.endsWith(".rung"))).toEqual([]);
+    expect(Object.keys(spec.checks).filter((k) => k.endsWith(".rung"))).toEqual([]);
     expect(Object.keys(schemas).filter((k) => k.endsWith("-rung-args"))).toEqual([]);
     expect(Object.hasOwn(schemas, "ack")).toBe(false);
-    expect(compiled.spec.messages["ask-brief"]?.template).toBe("{{brief}}");
-    expect(compiled.spec.messages["ask-brief"]?.ack).toEqual({
+    expect(spec.messages["ask-brief"]?.template).toBe("{{brief}}");
+    expect(spec.messages["ask-brief"]?.ack).toEqual({
       kind: "read",
       within: 14_400_000,
       onMiss: [
@@ -247,7 +253,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         },
       ],
     });
-    expect(compiled.spec.messages["brief-returned"]?.ack).toEqual({
+    expect(spec.messages["brief-returned"]?.ack).toEqual({
       kind: "answer",
       shape: "ack",
       within: 3_600_000,
@@ -265,7 +271,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         },
       ],
     });
-    const missedAck = compiled.spec.protocols["missed-ack"];
+    const missedAck = spec.protocols["missed-ack"];
     expect(missedAck).toBeDefined();
     expect(missedAck?.states).toEqual(["open", "handling", "closed"]);
     expect(missedAck?.start).toBe("open");
@@ -281,18 +287,18 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   });
 
   it("always emits hooks.send whether or not config.sendHook is set", () => {
-    expect(guildInstallation(testConfig()).spec.hooks).toEqual({ send: "guild.send" });
+    expect(guildInstallation(testConfig()).hooks).toEqual({ send: "guild.send" });
     const withHook = testConfig({
       sendHook: {
         module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
         export: "restrictBetaToLead",
       },
     });
-    expect(guildInstallation(withHook).spec.hooks).toEqual({ send: "guild.send" });
+    expect(guildInstallation(withHook).hooks).toEqual({ send: "guild.send" });
   });
 
   it("holds back any Message to user unless originated from an approved step, matches compiled spec emits, and composes before team hooks", () => {
-    const compiled = guildInstallation(testConfig()).spec;
+    const compiled = guildInstallation(testConfig());
     const emitToUser = Object.entries(compiled.protocols)
       .flatMap(([protocol, decl]) =>
         decl.steps.flatMap((step) =>
@@ -416,25 +422,26 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     ).toEqual(teamDeny);
   });
 
-  it("changes casesHash (not rosterHash) when outcome config projections change", () => {
+  it("changes cases part (not roster part) when outcome config projections change", () => {
     const base = testConfigInput();
     const p0 = base.projects[0];
     if (p0 === undefined) throw new Error("missing project");
-    const a = guildInstallation(testConfig(base));
-    const b = guildInstallation(
-      testConfig({ ...base, projects: [{ ...p0, productionReady: false }] }),
+    const a = splitParts(guildInstallation(testConfig(base)));
+    const b = splitParts(
+      guildInstallation(testConfig({ ...base, projects: [{ ...p0, productionReady: false }] })),
     );
-    const c = guildInstallation(
+    const cSpec = guildInstallation(
       testConfig({
         ...base,
         projects: [{ ...p0, overrides: { ...p0.overrides, maxReopenRounds: 1 } }],
       }),
     );
-    expect(a.version.casesHash).not.toBe(b.version.casesHash);
-    expect(a.version.casesHash).not.toBe(c.version.casesHash);
-    expect(a.version.rosterHash).toBe(b.version.rosterHash);
+    const c = splitParts(cSpec);
+    expect(a.cases).not.toBe(b.cases);
+    expect(a.cases).not.toBe(c.cases);
+    expect(a.roster).toBe(b.roster);
 
-    const outcome = c.spec.protocols["outcome"];
+    const outcome = cSpec.protocols["outcome"];
     expect(outcome?.bounds?.["design-reopens"]).toEqual(outcome?.bounds?.["reopens"]);
     expect(outcome?.bounds?.["design-reopens"]).toMatchObject({
       max: 2,

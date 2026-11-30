@@ -1,29 +1,30 @@
 import { isDeepStrictEqual } from "node:util";
 import type { TelarScenarioV1 } from "telar/scenario";
+import { engineeringText, judgmentOverrideProtocol, ladder, type LadderPolicy } from "telar/std";
 import * as P from "../../protocols/index.ts";
 import { judgmentAccuracy, type JudgmentAccuracyRow, type TrailDb } from "../../queries/index.ts";
 import {
   judgmentStoryScenario,
-  RELEASE_INPUT,
   RELEASE_INPUT_HASH,
+  RELEASE_OPEN_DATA,
   RELEASE_READY,
+  releaseReadyJudgment,
 } from "./judgments-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const label = P.rungLabel;
-const USER = { role: "user", label: label("user") } as const;
-const FOUR_RUNGS = P.ladder(
+const USER = { role: P.user, label: "user" } as const;
+const FOUR_RUNGS: LadderPolicy = ladder(
   [
-    { role: "reviewer", label: label("cheap"), threshold: 0.9 },
-    { role: "architect", label: label("mid"), threshold: 0.8 },
-    { role: "architect", label: label("strong"), threshold: 0.8 },
+    { role: P.reviewer, label: "cheap", threshold: 0.9 },
+    { role: P.architect, label: "mid", threshold: 0.8 },
+    { role: P.architect, label: "strong", threshold: 0.8 },
   ],
   USER,
 );
 const OVERRIDE = "release-ready-override";
 const judgment = {
-  protocol: "release-ready",
-  data: { ...P.judgmentOpenData(RELEASE_READY, RELEASE_INPUT) },
+  protocol: RELEASE_READY.id,
+  data: RELEASE_OPEN_DATA,
 };
 const override = (j: string) => ({ protocol: OVERRIDE, data: { judgment: j } });
 const choice = (option: string, probability: number) => ({
@@ -54,11 +55,20 @@ function assertAccuracy(trail: TrailDb): undefined {
 }
 
 export function story35OverrideAuthority(): TelarScenarioV1 {
+  const bundle = releaseReadyJudgment(FOUR_RUNGS);
+  const overrideProto = judgmentOverrideProtocol({
+    question: RELEASE_READY.id,
+    outcomes: RELEASE_READY.outcomes,
+    rungs: FOUR_RUNGS.rungs,
+    rationale: engineeringText(),
+  });
+  if (overrideProto === undefined) throw new Error("FOUR_RUNGS must produce an override protocol");
   return judgmentStoryScenario({
     id: "guild/story-35-override-authority",
     title: "Story 35: only a higher rung overrides, and the latest override is the truth",
     stories: ["story-35"],
-    judgments: [P.judgmentProtocol(RELEASE_READY, FOUR_RUNGS)],
+    extraProtocols: [bundle.protocol, overrideProto],
+    seatLabels: { architect: { rung: ["mid", "strong"] } },
   })
     .bindSeat("$mid", { binding: "all", role: "architect", labels: { rung: "mid" } })
     .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
@@ -132,7 +142,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .build();
 }
 
-export const SINGLE_RUNG: P.Policy = P.ladder([], USER);
+export const SINGLE_RUNG: LadderPolicy = ladder([], USER);
 
 export function story35SingleRung(): TelarScenarioV1 {
   const answered = {
@@ -151,11 +161,19 @@ export function story35SingleRung(): TelarScenarioV1 {
       cost: 0.01,
     },
   };
+  const bundle = releaseReadyJudgment(SINGLE_RUNG);
+  const overrideProto = judgmentOverrideProtocol({
+    question: RELEASE_READY.id,
+    outcomes: RELEASE_READY.outcomes,
+    rungs: SINGLE_RUNG.rungs,
+    rationale: engineeringText(),
+  });
   return judgmentStoryScenario({
     id: "guild/story-35-single-rung-override-refused",
     title: "Story 35: a one-rung judgment has no higher rung, so it has no override protocol",
     stories: ["story-35"],
-    judgments: [P.judgmentProtocol(RELEASE_READY, SINGLE_RUNG)],
+    extraProtocols:
+      overrideProto === undefined ? [bundle.protocol] : [bundle.protocol, overrideProto],
   })
     .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
     .open("$j", judgment)

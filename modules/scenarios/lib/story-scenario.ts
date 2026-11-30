@@ -1,15 +1,9 @@
 import * as Schema from "effect/Schema";
 import { scenario, type ScenarioBuilder } from "telar/scenario";
-import type { JsonObject, JsonValue, TelarSpecV1 as SpecV1 } from "telar/spec";
+import type { AnyProtocol, JsonObject, JsonValue, SeatLabelsDecl, TelarSpecV1 } from "telar/spec";
 import { isAdmittedGuildConfig, type AdmittedGuildConfig } from "../../config/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
-import {
-  guildInstallation,
-  type CompiledSpec,
-  type JudgmentProtocol,
-  type SeatLabelsDecl,
-  type TelarSpecV1,
-} from "../../protocols/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
 import { StoryId, type ScenarioId } from "./stories.ts";
 
 function toJsonValue(value: unknown): JsonValue {
@@ -38,20 +32,20 @@ export type ScenarioConfigOrigin =
   | {
       readonly kind: "plugin-config";
       readonly config: AdmittedGuildConfig;
-      readonly spec: string | TelarSpecV1 | SpecV1;
+      readonly spec: string | TelarSpecV1;
     }
   | {
       readonly kind: "compiled-from-config";
       readonly config: AdmittedGuildConfig;
-      readonly judgments?: readonly JudgmentProtocol[];
+      readonly extraProtocols?: readonly AnyProtocol[];
       readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
       readonly spec?: never;
     };
 
 const decStories = Schema.decodeUnknownSync(Schema.NonEmptyArray(StoryId));
-const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, CompiledSpec>();
+const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, TelarSpecV1>();
 
-function compiledSpecForConfig(config: AdmittedGuildConfig): CompiledSpec {
+function compiledSpecForConfig(config: AdmittedGuildConfig): TelarSpecV1 {
   const cached = compiledGuildSpecs.get(config);
   if (cached !== undefined) return cached;
   const compiled = guildInstallation(config);
@@ -86,12 +80,12 @@ export function storyScenario(init: {
     );
   }
   const spec =
-    origin.judgments === undefined && origin.seatLabels === undefined
-      ? compiledSpecForConfig(config).spec
+    origin.extraProtocols === undefined && origin.seatLabels === undefined
+      ? compiledSpecForConfig(config)
       : guildInstallation(config, {
-          ...(origin.judgments !== undefined ? { judgments: origin.judgments } : {}),
+          ...(origin.extraProtocols !== undefined ? { extraProtocols: origin.extraProtocols } : {}),
           ...(origin.seatLabels !== undefined ? { seatLabels: origin.seatLabels } : {}),
-        }).spec;
+        });
   return scenario({
     id: init.id,
     title: init.title,

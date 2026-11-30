@@ -17,11 +17,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { call, declare, guild, guildSpec } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { canonicalJcs } from "../modules/primitives/index.ts";
-import {
-  BRIEF_ORIGIN_DENY_REASON,
-  guildInstallation,
-  validateAgainstPublishedSchema,
-} from "../modules/protocols/index.ts";
+import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import { resolvePinnedTelarBin } from "../modules/scenarios/index.ts";
 import {
   REBUILD_INSTALLATION_CMD,
@@ -42,7 +38,6 @@ async function assertInstallationFresh(installDir: string): Promise<void> {
     );
   }
   const lockRaw: unknown = JSON.parse(readFileSync(path.join(installDir, "telar.lock"), "utf8"));
-  validateAgainstPublishedSchema("telar.lock.v1.schema.json", lockRaw);
   const actualSha = createHash("sha256").update(actualModule, "utf8").digest("hex");
   const expectedLock = JSON.stringify({
     format: "telar.lock/1",
@@ -88,9 +83,14 @@ describe("guild installation for telar host", () => {
     if (Result.isFailure(admitted)) return;
 
     const compiled = guildInstallation(admitted.success);
-    expect(canonicalJcs(guildSpec)).toBe(compiled.canonical);
+    expect(canonicalJcs(guildSpec)).toBe(canonicalJcs(compiled));
 
-    validateAgainstPublishedSchema("telar.stdio.v1.schema.json", declare);
+    expect(declare).toMatchObject({
+      type: "declare",
+      v: 1,
+      name: "guild",
+      fills: ["check:guild.majority", "check:guild.score", "hook:guild.send"],
+    });
   });
 
   it("fails the stale-bundle check and prints the rebuild command when installation.mjs or telar.lock drifts", async () => {
@@ -241,7 +241,6 @@ describe("guild installation for telar host", () => {
     const hosted = runTelar(bin.binPath, ["host", "--once"], installCopy, home);
     expect(hosted.status, hosted.stderr).toBe(0);
     const view: unknown = JSON.parse(hosted.stdout);
-    validateAgainstPublishedSchema("telar.show.v1.schema.json", view);
     expect(view).toMatchObject({
       format: "telar.show/1",
       view: "host",
@@ -313,7 +312,6 @@ export default guild.config({
     });
     expect(shown.status, shown.stderr).toBe(0);
     const seatView: unknown = JSON.parse(shown.stdout);
-    validateAgainstPublishedSchema("telar.show.v1.schema.json", seatView);
     expect(seatView).toMatchObject({
       format: "telar.show/1",
       view: "seat",

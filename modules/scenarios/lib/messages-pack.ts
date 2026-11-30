@@ -384,7 +384,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     title:
       "Story 39: send hook enforces beta policy and withholds direct ask-brief to user while delivering clarity-approved Brief",
     stories: [storyId("story-39")],
-    origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig).spec },
+    origin: { kind: "plugin-config", config: hookConfig, spec: guildInstallation(hookConfig) },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$o1", {

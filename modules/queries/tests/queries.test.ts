@@ -8,10 +8,12 @@ import {
   MeasureCatalogEntrySchema,
   MeasureRowSchema,
   VITAL_SIGN_CATALOG,
+  VITAL_SIGN_QUERIES,
   ackMeasures,
   ackRowToMeasureRow,
   defineMeasureCatalog,
   renderMeasuresReference,
+  vitalSigns,
   type MeasureCatalogEntry,
 } from "../index.ts";
 
@@ -87,6 +89,16 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       expect(ackEntry.aggregations).toEqual(["count", "p50", "p90", "max"]);
     }
     expect(ackMeasures.name).toBe("ack-measures");
+    expect(vitalSigns.name).toBe("vital-signs");
+    const declaredQueryNames = new Set([
+      ackMeasures.name,
+      ...VITAL_SIGN_QUERIES.map((q) => q.name),
+    ]);
+    for (const entry of VITAL_SIGN_CATALOG) {
+      if (entry.ready) {
+        expect(declaredQueryNames.has(entry.query), entry.name).toBe(true);
+      }
+    }
 
     const readyNames = VITAL_SIGN_CATALOG.filter((e) => e.ready).map((e) => e.name);
     const notReadyNames = VITAL_SIGN_CATALOG.filter((e) => !e.ready).map((e) => e.name);

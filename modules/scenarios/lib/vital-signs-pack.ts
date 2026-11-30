@@ -1,0 +1,353 @@
+import { vitalSigns } from "../../queries/index.ts";
+import { SEAT_LABEL_KEYS } from "../../protocols/index.ts";
+import {
+  FINDING,
+  PROOF_REF,
+  READY_BREAK,
+  READY_SHAPE,
+  REOPEN_BREAK,
+  SMALL_DESIGN,
+  bindChildOn,
+  buildResult,
+  driveOutcome,
+  outcomeConfig,
+} from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
+import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
+
+const COLS = [
+  "measure",
+  "value",
+  "at",
+  "case",
+  "project",
+  "repo",
+  "role",
+  "seat",
+  "model",
+  "account",
+  "runtime",
+] as const;
+
+type VitalCell = string | number | null;
+
+const vitalRows = (cells: readonly (readonly VitalCell[])[]) =>
+  cells.map((row) => Object.fromEntries(COLS.map((key, i) => [key, row[i] ?? null])));
+
+const VITAL_SIGNS_PROOF_SQL = `SELECT measure, value, at, "case", project, repo, role, seat, model, account, runtime FROM (${vitalSigns.sql}) WHERE measure != 'wait-by-role' ORDER BY measure, at, "case", role, seat, value`;
+
+const WAIT_SUMMARY_SQL = `SELECT role, COUNT(*) AS answers, SUM(value) AS total_ms FROM (${vitalSigns.sql}) WHERE measure = 'wait-by-role' GROUP BY role ORDER BY role`;
+
+export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
+  const config = outcomeConfig([
+    {
+      id: "alpha",
+      productionCheck: {
+        _tag: "Endpoint",
+        url: "https://alpha.example.invalid/health",
+        expectStatus: 200,
+      },
+    },
+    { id: "beta", productionReady: false },
+  ]);
+
+  const betaDesign = {
+    summary: "Keep routing table internal",
+    removes: "Removes dead branch in beta handler",
+    plan: [{ title: "Simplify beta handler", estLines: 100 }] as const,
+    estimatedLines: 100,
+    changesShape: false,
+  } as const;
+
+  const builtScenario = storyScenario({
+    id: scenarioId("guild/story-55-vital-signs"),
+    title: "Stories 54-55: vital-signs query reads all 10 ready measures from a real trail",
+    stories: [storyId("story-54"), storyId("story-55")],
+    origin: {
+      kind: "compiled-from-config",
+      config,
+      seatLabels: {
+        builder: {
+          [SEAT_LABEL_KEYS.model]: ["model-a"],
+          [SEAT_LABEL_KEYS.account]: ["acct-a"],
+          [SEAT_LABEL_KEYS.runtime]: ["rt-a"],
+        },
+      },
+    },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$o1", {
+      protocol: "outcome",
+      scope: "alpha",
+      data: {
+        project: "alpha",
+        title: "Alpha seen outcome",
+        doneWhen: "Checks green and observed",
+        subtraction: "Remove superseded code path",
+      },
+    })
+    .bindSeat("$lead_a", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$builder_a", {
+      binding: "case",
+      role: "builder",
+      case: "$o1",
+      labels: {
+        [SEAT_LABEL_KEYS.model]: "model-a",
+        [SEAT_LABEL_KEYS.account]: "acct-a",
+        [SEAT_LABEL_KEYS.runtime]: "rt-a",
+      },
+    })
+    .clock({ advanceMs: 10_000 })
+    .withScope(
+      "a",
+      { cases: { $o1: "$o1" }, seats: { $lead_a: "$lead_a", $builder_a: "$builder_a" } },
+      (sub) =>
+        driveOutcome(sub, {
+          case: "$o1",
+          lead: "$lead_a",
+          builder: "$builder_a",
+          prefix: "alpha",
+          project: "alpha",
+          head: "head-a1",
+          from: "designing",
+          to: "closed",
+        }),
+    )
+    .open("$o2", {
+      protocol: "outcome",
+      scope: "beta",
+      data: {
+        project: "beta",
+        title: "Beta reopened outcome",
+        doneWhen: "Checks green",
+        subtraction: "Remove dead branch",
+      },
+    })
+    .bindSeat("$lead_b", { binding: "scope", role: "lead", scope: "beta" })
+    .bindSeat("$builder_b", { binding: "case", role: "builder", case: "$o2" })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .clock({ advanceMs: 20_000 })
+    .answer(
+      { case: "$o2", seat: "$builder_b", payload: { ...betaDesign } },
+      { bind: { $dr2: bindChildOn("$o2", "reading", "architect") } },
+    )
+    .bindSeat("$arch2", { binding: "case", role: "architect", case: "$dr2" })
+    .answer({ case: "$dr2", seat: "$arch2", payload: READY_SHAPE })
+    .answer(
+      { case: "$o2", seat: "$lead_b", payload: { _tag: "Go" } },
+      { bind: { $proof2: bindChildOn("$o2", "proof") } },
+    )
+    .bindSeat("$ver2", { binding: "case", role: "verifier", case: "$proof2" })
+    .answer({ case: "$proof2", seat: "$ver2", payload: { scenarios: [PROOF_REF] } })
+    .answer(
+      {
+        case: "$o2",
+        seat: "$builder_b",
+        payload: { ...buildResult("beta-svc", "head-b1", 250), removedLines: 10 },
+      },
+      { bind: { $rr1: bindChildOn("$o2", "reading", "reviewer") } },
+    )
+    .bindSeat("$rev_b1", { binding: "case", role: "reviewer", case: "$rr1" })
+    .answer({ case: "$rr1", seat: "$rev_b1", payload: REOPEN_BREAK })
+    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Reopen", findings: [FINDING] } })
+    .answer(
+      {
+        case: "$o2",
+        seat: "$builder_b",
+        payload: { ...buildResult("beta-svc", "head-b2", 260), removedLines: 25 },
+      },
+      { bind: { $rr2: bindChildOn("$o2", "reading", "reviewer") } },
+    )
+    .bindSeat("$rev_b2", { binding: "case", role: "reviewer", case: "$rr2" })
+    .answer({ case: "$rr2", seat: "$rev_b2", payload: READY_BREAK })
+    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Accept" } })
+    .worldEvent({
+      kind: "check",
+      check: "ci.green",
+      args: { repo: "beta-svc", head: "head-b2" },
+      ok: true,
+    })
+    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Merge" } })
+    .answer({
+      case: "$o2",
+      seat: "$lead_b",
+      payload: { _tag: "EndAtReleased", reason: "Project not yet in production" },
+    })
+    .message(
+      {
+        case: "$o2",
+        seat: "$user",
+        toRole: "lead",
+        messageKind: "ask-brief",
+        payload: { brief: TRACER_VALID_BRIEF },
+      },
+      { bind: { $m1: { kind: "message", messageKind: "ask-brief", case: "$o2" } } },
+    )
+    .clock({ advanceMs: 5_000 })
+    .read({ seat: "$lead_b", message: "$m1" })
+    .worldEvent({
+      kind: "check",
+      check: "health.no-regression",
+      args: { repo: "beta-svc", head: "head-b2" },
+      ok: true,
+    })
+    .answer({
+      case: "$o2",
+      seat: "$lead_b",
+      payload: { _tag: "Close", prune: "Removed dead branch" },
+    })
+    .build();
+
+  const t0 = 1767225600000;
+  const t1 = t0 + 10_000;
+  const t2 = t1 + 20_000;
+  const t3 = t2 + 5_000;
+  const expectedRows = vitalRows([
+    [
+      "estimate-ratio",
+      180 / SMALL_DESIGN.estimatedLines,
+      t1,
+      "c-000001",
+      "alpha",
+      "alpha-svc",
+      "builder",
+      "s-000002",
+      "model-a",
+      "acct-a",
+      "rt-a",
+    ],
+    [
+      "estimate-ratio",
+      2.5,
+      t2,
+      "c-000007",
+      "beta",
+      "beta-svc",
+      "builder",
+      "s-000009",
+      null,
+      null,
+      null,
+    ],
+    [
+      "first-pass-rate",
+      1,
+      t1,
+      "c-000001",
+      "alpha",
+      "alpha-svc",
+      "builder",
+      "s-000002",
+      "model-a",
+      "acct-a",
+      "rt-a",
+    ],
+    [
+      "first-pass-rate",
+      0,
+      t2,
+      "c-000007",
+      "beta",
+      "beta-svc",
+      "builder",
+      "s-000009",
+      null,
+      null,
+      null,
+    ],
+    [
+      "lines-pruned",
+      60,
+      t1,
+      "c-000001",
+      "alpha",
+      "alpha-svc",
+      "builder",
+      "s-000002",
+      "model-a",
+      "acct-a",
+      "rt-a",
+    ],
+    [
+      "lines-pruned",
+      25,
+      t2,
+      "c-000007",
+      "beta",
+      "beta-svc",
+      "builder",
+      "s-000009",
+      null,
+      null,
+      null,
+    ],
+    ["order-to-seen", 10_000, t1, "c-000001", "alpha", "alpha-svc", null, null, null, null, null],
+    ["reopen-rate", 0, t1, "c-000001", "alpha", "alpha-svc", "lead", "s-000001", null, null, null],
+    ["reopen-rate", 0, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
+    ["reopen-rate", 1, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
+    [
+      "review-rounds",
+      2,
+      t1,
+      "c-000001",
+      "alpha",
+      "alpha-svc",
+      "builder",
+      "s-000002",
+      "model-a",
+      "acct-a",
+      "rt-a",
+    ],
+    [
+      "review-rounds",
+      3,
+      t2,
+      "c-000007",
+      "beta",
+      "beta-svc",
+      "builder",
+      "s-000009",
+      null,
+      null,
+      null,
+    ],
+    ["seen-share", 1, t1, "c-000001", "alpha", "alpha-svc", null, null, null, null, null],
+    ["seen-share", 0, t3, "c-000007", "beta", "beta-svc", null, null, null, null, null],
+    ["time-to-ack", null, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
+    [
+      "time-to-read",
+      5_000,
+      t2,
+      "c-000007",
+      "beta",
+      "beta-svc",
+      "lead",
+      "s-000008",
+      null,
+      null,
+      null,
+    ],
+    ["user-touches", 0, t1, "c-000001", "alpha", "alpha-svc", "user", null, null, null, null],
+    ["user-touches", 1, t2, "c-000007", "beta", "beta-svc", "user", null, null, null, null],
+  ]);
+
+  const expectedWaits = [
+    { role: "architect", answers: 3, total_ms: 0 },
+    { role: "builder", answers: 5, total_ms: 30_000 },
+    { role: "lead", answers: 10, total_ms: 5_000 },
+    { role: "reviewer", answers: 3, total_ms: 0 },
+    { role: "verifier", answers: 3, total_ms: 0 },
+  ];
+
+  return [
+    {
+      fileName: "57-story-55-vital-signs.scenario.json",
+      scenario: builtScenario,
+      queryProofs: [
+        { name: "vital-signs", sql: VITAL_SIGNS_PROOF_SQL, rows: expectedRows },
+        { name: "vital-signs-wait", sql: WAIT_SUMMARY_SQL, rows: expectedWaits },
+      ],
+    },
+  ];
+}

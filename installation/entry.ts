@@ -65,10 +65,11 @@ import {
   buildOutcomeSplitScenarios,
   buildProbeScenarios,
   buildTracerScenarios,
+  buildVitalSignsScenarios,
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
-import { ackMeasures } from "../modules/queries/index.ts";
+import { VITAL_SIGN_QUERIES, ackMeasures } from "../modules/queries/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 export interface GuildHostConfigInput {
@@ -245,6 +246,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
   buildProbeScenarios,
+  buildVitalSignsScenarios,
   buildWorldObserverScenarios,
 ];
 
@@ -442,7 +444,7 @@ const guildInstallationDef: DefinedInstallation<"guild", GuildHostConfigInput, G
     test: guildTests,
     admit: admitHostConfig,
     seating: DEFAULT_SEATING,
-    queries: [judgmentAccuracy, ackMeasures],
+    queries: [judgmentAccuracy, ackMeasures, ...VITAL_SIGN_QUERIES],
     fills: {
       "input:guild.config-check": (args) => {
         const checked = checkGuildConfig(args);

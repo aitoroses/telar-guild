@@ -13,24 +13,19 @@ A conversation is a case that holds one of the User's subjects. It moves through
 ## How to get to it (user POV)
 
 - A team admits its configuration, and guild compiles the installation that telar runs. The User or a seat answers the case's shapes, for example `talking-answer` with `Order` or `CloseRequest`, or `waiting-on-you-answer` with `UserReply`.
-- In verification, the generated scenarios `01` to `05` under `.telar/verify/scenarios/core/` script those answers.
+- In verification, the scenarios in `modules/scenarios/lib/tracer-pack.ts` (Stories 1 and 2), `tracer-stories-3-4.ts` (Stories 3 and 4) and `tracer-stories-5-6.ts` (Story 5) script those answers.
 
 ## Driving it with verify.sh
 
-Preconditions:
+Preconditions: `$V doctor` prints zero `FAIL` lines, and `$V gate` has run with `E=$($V evidence)` set.
 
-- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`).
-- `$V gen` has run, and `E=$($V evidence)` is set.
-
-- **States.** Run `$V drive .telar/verify/scenarios/core/01-story-1-conversation-context.scenario.json`. The transcript shows `PASSED … (guild/story-1-conversation-context, 7 steps, replay ok)`. Run `jq -c 'select(.kind=="step-taken") | [.payload.from,.payload.step,.payload.to]' $E/guild-story-1-conversation-context/facts.jsonl`. It lists the path from `open` to `closed`.
-- **Handover.** Drive `02-story-2-understood-handover.scenario.json`. Run `jq -c 'select(.kind=="case-data-recorded" and .payload.field=="notes") | .payload.value' $E/guild-story-2-understood-handover/facts.jsonl`. It lists the notes. Run `jq -c 'select(.kind=="seat-bound") | .payload.seat_id' …`. It shows two `chief-of-staff` seats, `s-000001` and then `s-000002`, and the second seat answers after the notes.
-- **Order to lead.** Drive `03-story-3-order-to-lead-no-relay.scenario.json`. Run `jq -c 'select(.kind=="case-opened" and .payload.protocol=="outcome" and .payload.origin.kind=="child-effect") | {scope:.payload.scope, for:.payload.for_role, gov:.payload.data.governingDecisions}' $E/guild-story-3-order-to-lead-no-relay/facts.jsonl`. It shows scope `beta`, `for_role` `lead`, and the User's `AcceptScope` decision in `governingDecisions`.
-- **Lead question.** Drive `04-story-4-lead-question-via-conversation.scenario.json`. The facts show a `LeadEscalation` answer on the outcome, then a `case-opened` conversation for `chief-of-staff` with `escalationQuestion`, then a `message-recorded` with `message_kind` `ask-brief`, then the User's `UserReply`.
-- **Close guard.** Drive `05-story-5-refuse-close-with-open-outcome.scenario.json`. Run `jq -c 'select(.case_id=="c-000001" or .kind=="child-ended") | [.seq,.kind,.payload.step // .payload.outcome // ""]' $E/guild-story-5-refuse-close-with-open-outcome/facts.jsonl`. The `begin-close` step to `closing` comes before `child-ended closed`, and `finish` to `closed` comes after it. Case `c-000003` ends with `case-cancelled` "Conversation aborted" after its child.
-- **Negative control.** Run `jq '.id="guild/negative-control-story-5" | .steps[6].expect.states["$c1"]="closed"' .telar/verify/scenarios/core/05-story-5-refuse-close-with-open-outcome.scenario.json > .telar/verify/scenarios/core/zz-negative.scenario.json`, then drive the copy. It exits 1 with `steps[6] states.$c1: expected state closed, got closing`.
+- **States.** `$E/gate.txt` has `PASSED test 0 (guild/story-1-conversation-context, 9 steps, replay ok)`. Its steps' `expect.states` walk the conversation from `open` through `talking` and `waiting-on-you` to `closing` and `closed`.
+- **Handover.** `PASSED test 1 (guild/story-2-understood-handover, 9 steps, replay ok)` and `PASSED test 2 (guild/story-2-debt-moves-on-handover, 6 steps, replay ok)`. A second `chief-of-staff` seat answers after the understood notes are appended.
+- **Order to lead.** `PASSED test 3 (guild/story-3-order-to-lead-no-relay, 38 steps, replay ok)`. The child outcome opens in scope `beta` for `lead` with the User's decision in `governingDecisions`.
+- **Lead question.** `PASSED test 5 (guild/story-4-lead-question-via-conversation, 32 steps, replay ok)`, with `PASSED test 4 (guild/story-3-escalation-reply-wakes-lead, 20 steps, replay ok)` for the reply waking the lead.
+- **Close guard.** `PASSED test 6 (guild/story-5-refuse-close-with-open-outcome, 32 steps, replay ok)`. In `tracer-stories-5-6.ts` the close request expects `states: { $c1: "closing" }` with `phases: { $c1: "open", $o1: "open" }`, and `closed` comes only after the outcome expects `states: { $o1: "closed" }`.
 
 ## Gotchas
 
-- Generated core scenarios embed their compiled `spec` inline (`storyScenario` with `origin.kind === "compiled-from-config"`), so `.telar/verify/scenarios/core/` has no `guild.spec.jcs` file and generated core files are self-contained.
-- Case ids such as `c-000001` are assigned in opening order for each trail. Read them from that trail's facts and do not carry them across scenarios.
+- Case ids such as `c-000001` are assigned in opening order for each trail. Scenarios refer to cases by alias, never by id.
 - Story 5's refusal is not an error code. The close request is accepted into `closing`, and the guard is the missing `finish` until `child-ended`.

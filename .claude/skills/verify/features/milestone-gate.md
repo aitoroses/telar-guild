@@ -17,15 +17,13 @@ The gate is `just test-ci scenarios`, which runs `telar test` in `installation/`
 
 ## Driving it with verify.sh
 
-Preconditions:
+Preconditions: `$V doctor` prints zero `FAIL` lines, and `E=$($V evidence)` is set.
 
-- `$V doctor` prints zero `FAIL` lines (every check line starts with `OK`), and `E=$($V evidence)` is set.
-
-- **Gate.** Run `$V gate`. It prints `TESTED guild (N scenarios, M trail proofs)`, the coverage test's pass, and `evidence: $E/gate.txt (exit 0)`. Any `FAILED` line, or exit 1, fails the gate.
-- **Ritual, bounds and Brief.** Run `$V gen`, then `$V drive .telar/verify/scenarios/core/0{6,8,9}-*.scenario.json`. Each prints `PASSED … replay ok`. For bounds, `jq -c 'select(.kind=="step-taken") | [.case_id,.payload.step,.payload.to]' $E/guild-per-scope-bounds-and-closing-limit/facts.jsonl` shows where each conversation stopped.
+- **Gate.** Run `$V gate`. At pin 5b66472 it prints 69 `PASSED test <n> (…, replay ok)` lines, 7 `PROVED` lines, `TESTED guild (69 scenarios, 7 trail proofs)`, the coverage test's `Tests  7 passed (7)`, and `evidence: $E/gate.txt (exit 0)`. Any `FAILED` or `UNSUPPORTED` line, or exit 1, fails the gate.
+- **Ritual, bounds and Brief.** `PASSED test 7 (guild/story-6-ritual-series, 10 steps, replay ok)`, `PASSED test 9 (guild/per-scope-bounds-and-closing-limit, 27 steps, replay ok)` and `PASSED test 10 (guild/brief-validator-parity, 7 steps, replay ok)`. Their expectations are in `modules/scenarios/lib/tracer-stories-5-6.ts` and `tracer-bounds-brief.ts`.
 
 ## Gotchas
 
-- `telar test` keeps its trails in memory. To inspect a scenario or its trail, run `$V gen` and `$V drive`.
+- `telar test` keeps its trails in memory. A fact a journey needs is asserted in the scenario's `expect` blocks or in a named trail proof, which `telar test` checks.
 - A changed pack needs `bash scripts/build-installation.sh` first. `just test-ci scenarios` refuses a stale `installation/installation.mjs`.
-- A story whose scenario is `unsupported` (exit 2) or fails replay is not credited, even when `scenario run` printed `PASSED`.
+- A story whose scenario is `UNSUPPORTED` or fails replay is not credited, and it fails the gate.

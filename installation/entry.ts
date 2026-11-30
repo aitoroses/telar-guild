@@ -43,6 +43,7 @@ import {
   buildOutcomeCloseScenarios,
   buildOutcomeScenarios,
   buildOutcomeSplitScenarios,
+  buildProbeScenarios,
   buildTracerScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
@@ -194,6 +195,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildAckScenarios,
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
+  buildProbeScenarios,
 ];
 
 export function guildTests(): readonly InstallationTest[] {

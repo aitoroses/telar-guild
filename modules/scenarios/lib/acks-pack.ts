@@ -963,6 +963,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       fileName: "54-story-43-withheld-read-refused.scenario.json",
       partition: "config",
       scenario: withheldReadRefused,
+      queryProofs: [{ name: "ack-measures-withheld", sql: ACK_MEASURES_SQL, rows: [] }],
     },
     {
       fileName: "55-story-44-ack-measures.scenario.json",

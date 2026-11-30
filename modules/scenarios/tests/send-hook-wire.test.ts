@@ -1,20 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import {
-  answer,
-  compile,
-  contract,
-  defineClass,
-  fields,
-  installation,
-  protocol as defineProtocol,
-  role,
-  step,
-  t,
-} from "telar/spec";
 import { describe, expect, it } from "vitest";
 import { call } from "../../../installation/installation.mjs";
 import {
@@ -27,9 +14,7 @@ import {
 } from "../../config/index.ts";
 import { canonicalJcs, resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
 import * as p from "../../protocols/index.ts";
-import { defineQuery, withTrail } from "../../queries/index.ts";
-import { buildMessagesScenarios, scenario, scenarioId } from "../index.ts";
-import { REPO_ROOT, telar } from "./telar.ts";
+import { REPO_ROOT } from "./telar.ts";
 
 const NE = Schema.NonEmptyString;
 const VectorsSchema = Schema.Struct({
@@ -37,12 +22,6 @@ const VectorsSchema = Schema.Struct({
     Schema.Struct({ name: NE, args: Schema.Unknown, verdict: Schema.Unknown }),
   ),
   malformedVerdicts: Schema.NonEmptyArray(Schema.Unknown),
-});
-const SeatRows = defineQuery({
-  name: "seats-and-cases",
-  version: 1,
-  sql: "SELECT kind, payload FROM facts WHERE kind IN ('case-opened', 'seat-bound') ORDER BY seq ASC",
-  row: Schema.Struct({ kind: NE, payload: NE }),
 });
 const sendCall = (seatRole: string) => ({
   type: "call",
@@ -94,25 +73,8 @@ const BRIEF_DENIED = {
   id: "h-origin",
   value: { allow: false, reason: p.BRIEF_ORIGIN_DENY_REASON },
 };
-const readTrailEntities = (trailPath: string) =>
-  withTrail(trailPath, (trail) => {
-    let caseId = "";
-    const seats = new Map<string, string>();
-    for (const row of SeatRows.run(trail)) {
-      const obj: unknown = JSON.parse(row.payload);
-      if (typeof obj !== "object" || obj === null) continue;
-      if (row.kind === "case-opened" && caseId === "") caseId = String(Reflect.get(obj, "case_id"));
-      else if (row.kind === "seat-bound")
-        seats.set(String(Reflect.get(obj, "role")), String(Reflect.get(obj, "seat_id")));
-    }
-    return { caseId, seats };
-  });
 
-describe("send hook wire codecs, installation hook:guild.send, and PLUGIN_REQUIRED draft gate (Story 39)", () => {
-  const story39 = buildMessagesScenarios().find(
-    (item) => item.scenario.id === "guild/story-39-send-hook-withholds",
-  )?.scenario;
-
+describe("send hook wire codecs and installation hook:guild.send (Story 39)", () => {
   it("matches every vector field-for-field and rejects every malformed verdict in std-send-hook-vectors.json", () => {
     const vecFile = path.join(
       resolvePinnedTelarDesignDir({ repoRoot: REPO_ROOT }),
@@ -260,89 +222,5 @@ describe("send hook wire codecs, installation hook:guild.send, and PLUGIN_REQUIR
     expect(
       call(directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "lead" })),
     ).toEqual(BRIEF_DENIED);
-  });
-
-  it("fails Story 39 without the guild installation and gates fresh-process drafts on it", () => {
-    expect(story39).toBeDefined();
-    if (story39 === undefined) return;
-
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-t6-send-hook-"));
-    try {
-      const s39Path = path.join(dir, "story-39.scenario.json");
-      writeFileSync(s39Path, JSON.stringify(story39));
-
-      const noPlugin = telar(["scenario", "run", s39Path], REPO_ROOT);
-      expect(noPlugin.exitCode).toBe(2);
-      expect(noPlugin.stderr).toContain("UNSUPPORTED");
-      expect(noPlugin.stderr).toContain("spec.hooks.send [hook:guild.send]");
-
-      const leadRole = role("lead", { view: "all" });
-      const reviewerRole = role("reviewer", { view: "all" });
-      const opsClass = defineClass("ops", { authorized: [leadRole] });
-      const reviewAnswer = contract("a", { note: t.string({ nonEmpty: true }) });
-      const reviewProto = defineProtocol("review", {
-        states: ["open", "done"],
-        start: "open",
-        final: ["done"],
-        data: fields({ project: t.string({ nonEmpty: true }) }),
-        dataName: "d",
-        steps: [
-          step("finish", {
-            from: "open",
-            to: "done",
-            needs: [answer([leadRole, reviewerRole], reviewAnswer)],
-          }),
-        ],
-      });
-      const draftSpec = compile(
-        installation({
-          name: "draft-gate-probe",
-          governedBy: opsClass,
-          roles: [leadRole, reviewerRole],
-          classes: [opsClass],
-          root: reviewProto,
-          protocols: [reviewProto],
-          roster: {
-            seating: { lead: { provider: "provider-a", model: "model-v1", effort: "medium" } },
-            caps: { "account-a": 0.9 },
-          },
-          hooks: { send: "guild.send" },
-        }),
-      );
-      const draftScPath = path.join(dir, "draft-gate.scenario.json");
-      const trailPath = path.join(dir, "trail.sqlite");
-      writeFileSync(
-        draftScPath,
-        JSON.stringify(
-          scenario({
-            id: scenarioId("t6/fresh-draft-gate"),
-            title: "Fresh draft gate",
-            spec: draftSpec,
-          })
-            .open("$c1", { protocol: "review", scope: "beta", data: { project: "beta" } })
-            .bindSeat("$lead", { binding: "scope", role: "lead", scope: "beta" })
-            .bindSeat("$reviewer", { binding: "all", role: "reviewer" })
-            .build(),
-        ),
-      );
-      const runRes = telar(["scenario", "run", "--trail", trailPath, draftScPath]);
-      expect(runRes.exitCode, runRes.stderr).toBe(0);
-
-      const { caseId, seats } = readTrailEntities(trailPath);
-      const allowedOut = path.join(dir, "lead.draft.json");
-      const draft = (seat: string, out: string, cwd?: string) =>
-        telar(["draft", "--trail", trailPath, "--case", caseId, "--seat", seat, "--out", out], cwd);
-
-      const refused = draft(seats.get("lead") ?? "", allowedOut, REPO_ROOT);
-      expect(refused.exitCode).not.toBe(0);
-      expect(refused.stderr).toContain("PLUGIN_REQUIRED");
-      expect(existsSync(allowedOut)).toBe(false);
-
-      const allowed = draft(seats.get("lead") ?? "", allowedOut);
-      expect(allowed.exitCode, allowed.stderr).toBe(0);
-      expect(existsSync(allowedOut)).toBe(true);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });

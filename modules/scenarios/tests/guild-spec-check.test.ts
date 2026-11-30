@@ -1,13 +1,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ack, contract, guide, message, type TelarSpecV1 } from "telar/spec";
-import { ENGINEERING_TEXT_MAX, defaultMissPolicy, engineeringText } from "telar/std";
+import type { TelarSpecV1 } from "telar/spec";
 import { describe, expect, it } from "vitest";
-import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
-import { MISSED_ACK } from "../../messages/index.ts";
-import { guildInstallation, lead } from "../../protocols/index.ts";
-import { scenario, scenarioId, storyId, storyScenario } from "../index.ts";
+import { testConfig } from "../../config/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
+import { scenario, scenarioId } from "../index.ts";
 import { telar } from "./telar.ts";
 
 function checkSpecInTelar(spec: unknown, id: string) {
@@ -38,60 +36,6 @@ function checkSpecInTelar(spec: unknown, id: string) {
 }
 
 describe("guildInstallation pinned telar check scenario", () => {
-  it("admits compiled guildInstallation with two-area shared bounds in pinned telar check scenario", () => {
-    const base = testConfigInput();
-    const admitted = testConfig({
-      accounts: base.accounts.map((a) =>
-        a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
-      ),
-      areas: [
-        {
-          id: areaId("alpha"),
-          overrides: { maxExchangesPerConversation: 2 },
-        },
-        {
-          id: areaId("beta"),
-          overrides: { maxExchangesPerConversation: 50 },
-        },
-      ],
-      projects: [],
-    });
-    const probe = storyScenario({
-      id: scenarioId("t5/guild-spec-check"),
-      title: "Compiled guildInstallation passes pinned telar check scenario",
-      stories: [storyId("story-1")],
-      origin: {
-        kind: "compiled-from-config",
-        config: admitted,
-      },
-    })
-      .open(
-        "$c1",
-        {
-          protocol: "conversation",
-          data: {
-            kind: "subject",
-            title: "Check spec",
-            doneWhen: "Admitted by telar",
-            area: "beta",
-            notes: [],
-          },
-        },
-        { expect: { states: { $c1: "talking" }, phases: { $c1: "open" } } },
-      )
-      .build();
-
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-guild-spec-"));
-    try {
-      const file = path.join(dir, "guild-spec.scenario.json");
-      writeFileSync(file, JSON.stringify(probe));
-      expect(telar(["check", "scenario", file]).exitCode).toBe(0);
-      expect(telar(["scenario", "run", file]).exitCode).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it("admits protocol.acks override and refuses invalid ack specs in pinned telar check scenario", () => {
     const baseSpec = guildInstallation(testConfig());
     const conv = baseSpec.protocols["conversation"];
@@ -221,92 +165,5 @@ describe("guildInstallation pinned telar check scenario", () => {
     const resShort = checkSpecInTelar(shortIdField, "short-id");
     expect(resShort.exitCode).not.toBe(0);
     expect(resShort.stderr).toContain("22");
-  });
-
-  it("lets the role named in the miss policy answer the missed-ack debt", () => {
-    const leadNotice = message("lead-notice", {
-      payload: contract("lead-notice-payload", {
-        missing: engineeringText(
-          ENGINEERING_TEXT_MAX,
-          "What is missing from the Brief before it can reach the User",
-        ),
-      }),
-      template: (payload) => guide`${payload.missing}`,
-      ack: ack.read({
-        within: 1_000,
-        onMiss: defaultMissPolicy(MISSED_ACK, lead),
-      }),
-    });
-    const leadSpec = guildInstallation(testConfig(), {
-      extraMessages: [leadNotice],
-    });
-
-    const dir = mkdtempSync(path.join(tmpdir(), "telar-missed-ack-lead-"));
-    try {
-      const file = path.join(dir, "lead-missed-ack.scenario.json");
-      const doc = {
-        format: "telar.scenario/1",
-        id: "t9/missed-ack-lead-answer",
-        title: "A miss policy opens a missed-ack case that lead can answer",
-        spec: leadSpec,
-        world: { clockStart: "2026-01-01T00:00:00Z" },
-        steps: [
-          {
-            input: {
-              kind: "open",
-              protocol: "conversation",
-              data: {
-                kind: "subject",
-                title: "Lead miss",
-                doneWhen: "Done",
-                area: "core",
-                notes: [],
-              },
-              as: "c1",
-            },
-          },
-          { input: { kind: "bind-seat", binding: "all", role: "chief-of-staff", as: "cos" } },
-          {
-            input: {
-              kind: "message",
-              case: "$c1",
-              seat: "$cos",
-              toRole: "chief-of-staff",
-              messageKind: "lead-notice",
-              payload: { missing: "Missing rollback plan" },
-            },
-          },
-          { input: { kind: "clock", advanceMs: 1_001 } },
-          {
-            input: { kind: "clock", advanceMs: 1_001 },
-            bind: { ma: { kind: "case", protocol: "missed-ack" } },
-            expect: {
-              states: { $ma: "handling" },
-              trail: {
-                scope: "step",
-                contains: [{ kind: "case-opened", protocol: "missed-ack", for_role: "lead" }],
-              },
-            },
-          },
-          { input: { kind: "bind-seat", binding: "case", role: "lead", case: "$ma", as: "lead" } },
-          {
-            input: {
-              kind: "answer",
-              case: "$ma",
-              seat: "$lead",
-              payload: { _tag: "Handled", note: "Lead followed up on missed ack" },
-            },
-            expect: { states: { $ma: "closed" }, phases: { $ma: "closed" } },
-          },
-        ],
-      };
-      writeFileSync(file, JSON.stringify(doc));
-      const check = telar(["check", "scenario", file]);
-      expect(check.exitCode, check.stderr).toBe(0);
-      const run = telar(["scenario", "run", file]);
-      expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });

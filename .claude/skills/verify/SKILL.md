@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Drive telar-guild the way a team uses it, through the pinned telar binary. Build the pinned telar, generate the installation's scenarios from source (admitGuildConfig → guildInstallation → scenario builders, or configScenarioPack on a team configuration), run each one with a fresh SQLite trail and a replay, and keep the transcript and trail facts as evidence. Use it to prove a change to a protocol, message kind, configuration rule or the stdio guild-config plugin, to check the Milestone A gate (just scenarios, just stories), or when a scenario fails and you need its trail.
+description: Drive telar-guild the way a team uses it, through the pinned telar binary. Build the pinned telar, run `telar test` on the installation (every scenario its `test` returns, each on a fresh trail with replay and its trail proofs) plus the story coverage test, and admit a team configuration with admitGuildConfig. Use it to prove a change to a protocol, message kind, configuration rule or the guild installation's fills, or to check the Milestone A gate.
 ---
 
 # Verify telar-guild
 
-guild has no server or UI. A user of guild is a team: it writes a configuration, guild admits it and compiles an installation, and the pinned telar binary runs scenarios against that installation and writes a trail. This skill drives that path from the real start and reads the trail.
+guild has no server or UI. A user of guild is a team: it writes a configuration, guild admits it and compiles an installation, and the pinned telar binary runs the installation's scenarios with `telar test`. This skill runs that path from the real start.
 
 Every command below runs from the root of a guild checkout. The helper is [`scripts/verify.sh`](scripts/verify.sh). Call it as `.claude/skills/verify/scripts/verify.sh <command>`. The examples write `V=.claude/skills/verify/scripts/verify.sh` first.
 
@@ -40,53 +40,43 @@ This is read-only. Run it first whenever something looks wrong. Every check line
 
 A `FAIL` line names what to fix. Rerun `launch` after you advance the pin or change the checkout.
 
-## Drive
-
-Generate the scenarios from source, then drive them:
+## Run the scenarios
 
 ```sh
-$V gen                          # SCENARIO_PACKS + configScenarioPack(testConfigInput())
-$V gen path/to/team-config.json # configScenarioPack on a team's own raw configuration
-$V drive .telar/verify/scenarios/core/05-story-5-refuse-close-with-open-outcome.scenario.json
-$V drive scenarios/config/03-measure-na-never-zero.scenario.json
 $V gate                         # telar test + the story coverage gate
+$V admit                        # admitGuildConfig on testConfigInput()
+$V admit path/to/team-config.json
 ```
 
-- `gen` writes `.telar/verify/scenarios/core/` and `.telar/verify/scenarios/config/`. It materializes every pack in `SCENARIO_PACKS` (`installation/entry.ts`), the list the installation's `test` returns to `telar test`. Each generated scenario embeds its compiled spec inline. Config also gets `configScenarioPack(raw)`, and `gen` prints `admitGuildConfig: admitted` or each admission error with its fix.
-- `drive <file>...` runs, for each file, `telar check scenario`, then `telar scenario run --trail <fresh sqlite>`, both inside `installation/`, then `telar scenario replay <trail>`. Inside `installation/`, telar loads the guild installation from `telar.config.ts` as the `guild` plugin, so `guild.config-check` steps, `guild.*` checks and `hooks.send` work with no flags. A team send hook in a scenario's `config` takes effect after the scenario's first `guild.config-check` step. Replay never loads the plugin. Exit 0 means all three passed. Exit 1 means a check or expectation failed, and the transcript names the step. Exit 2 from `scenario run` means a step or hook needed a plugin that was not loaded.
-- `gate` runs `just test-ci scenarios` (`telar test` in `installation/`: every scenario the installation's `test` returns, concurrently, with its trail proofs) and then the story coverage test in `modules/scenarios/tests/stories.test.ts`, which requires every story up to Milestone B to be covered by those scenarios and their named proofs.
+- `gate` runs `just test-ci scenarios`, which is `telar test` in `installation/`. It runs every scenario that the installation's `test` returns (`SCENARIO_PACKS` in `installation/entry.ts`), each on a fresh in-memory trail with replay, with the guild installation loaded from `telar.config.ts` as the `guild` plugin, and it checks each trail proof's rows. Then it runs the story coverage test in `modules/scenarios/tests/stories.test.ts`, which requires every story up to Milestone B to be covered by those scenarios and their named proofs. At pin 5b66472 it prints `TESTED guild (69 scenarios, 7 trail proofs)` and the coverage test's `7 passed`.
+- Each scenario prints one line, numbered in `SCENARIO_PACKS` order: `PASSED test <n> (<scenario id>, <steps> steps, replay ok)`. A trail proof prints `PROVED test <n> (<scenario id>): <proof name>`. A failure prints `FAILED test <n> (<scenario id>):` with the failing step and expectation, or `UNSUPPORTED test <n>` when a step needs a fill nobody provides, and the gate exits 1.
+- `admit` runs `admitGuildConfig` on a team's raw configuration (format `telar-guild.config/1`), or on `testConfigInput()` with no argument. It prints `admitGuildConfig: admitted` (exit 0) or `admitGuildConfig: <n> error(s)` with one `<stage> <path> <code>: <fix>` line each (exit 1).
 
-The journeys, with their exact commands and the trail facts that prove them, are in the [feature map](features/README.md).
+`telar test` keeps no trail files. What a journey proves is in its scenario's `expect` blocks and its named trail proofs, which the feature files quote. The journeys are in the [feature map](features/README.md).
 
 ## Evidence
 
 Each run writes to `${GUILD_VERIFY_EVIDENCE:-$HOME/.local/state/guild-verify}/<run-id>/`. The run id is `<UTC timestamp>-<guild short sha>`. The evidence is outside the checkout, so it survives `cleanup` and the removal of the worktree.
 
-- `gen.txt` holds the admission result.
-- `<scenario-id>/scenario.json` is the exact scenario that was driven.
-- `<scenario-id>/transcript.txt` holds each command and its stdout and stderr: `VALID`, `PASSED … replay ok` or `FAILED … steps[i] …`, and `REPLAY_OK … N cases, M entries`.
-- `<scenario-id>/trail.sqlite` is the trail. It is append-only.
-- `<scenario-id>/facts.jsonl` holds one trail fact per line, with the payload decoded: `{seq, kind, case_id, source, method, payload}`.
-- `<scenario-id>/fact-kinds.txt` counts the facts of each kind.
-- `gate.txt` holds the gate output and the story coverage.
+- `gate.txt` holds every `PASSED`, `PROVED` and `TESTED` line and the coverage test's output.
+- `admit.txt` holds the last admission result.
 
 Proof standards:
 
-- A `PASSED` line alone does not prove a journey. Read the facts that show the effect, as each feature file names them. For example, check that `child-ended` comes before the conversation's `finish` step.
-- A rejected input writes no fact. Its proof is the scenario's `expect.result.code`, which shows in the transcript as a passing step, together with the absence of the fact it would have written.
-- Drive the scenarios that `gen` produced, or the committed ones. Never edit a scenario to make it pass. For a negative control, change one expectation in a copy and give it a new `id`. It must exit 1 with `FAILED … expected …`.
-- Use the real plugin: the bundled `installation/installation.mjs`. Rebuild it with `bash scripts/build-installation.sh` after changing a pack.
+- A journey is proved by its scenario's `PASSED … replay ok` line in `gate.txt` together with the expectations in its source, which `telar test` checked: states, data, `trail.contains` and `trail.absent` facts, and `expect.result.code` for a refused input.
+- A refused input writes no fact. Its proof is the step's `expect.result.code`, and where the scenario has one, a `trail.absent` expectation or a trail proof.
+- Never edit a scenario to make it pass. A change to a pack needs `bash scripts/build-installation.sh` first, because `just test-ci scenarios` refuses a stale `installation/installation.mjs`.
 
 ## Cleanup
 
 ```sh
-$V cleanup              # removes .telar/verify (generated scenarios, run state)
+$V cleanup              # removes .telar/verify (run state)
 $V cleanup --checkout   # also removes .telar/src if launch created it
 ```
 
-`cleanup` never touches the evidence directory. It kills nothing, because every telar and plugin process exits with its command. Two checkouts can drive at the same time, because each has its own `.telar/src`, run state and run id. Two runs in one checkout share `.telar/verify`, so do not drive one checkout from two agents.
+`cleanup` never touches the evidence directory. It kills nothing, because every telar and plugin process exits with its command. Two checkouts can run at the same time, because each has its own `.telar/src`, run state and run id. Two runs in one checkout share `.telar/verify`, so do not run one checkout from two agents.
 
 ## Helpers
 
-- [`scripts/verify.sh`](scripts/verify.sh) provides `launch`, `doctor`, `gen [team-config.json]`, `drive <scenario.json>...`, `gate` and `cleanup [--checkout]`.
-- [`scripts/gen.ts`](scripts/gen.ts) is called by `gen`. Run it by hand as `node .claude/skills/verify/scripts/gen.ts <outDir> [team-config.json]`.
+- [`scripts/verify.sh`](scripts/verify.sh) provides `launch`, `doctor`, `evidence`, `admit [team-config.json]`, `gate` and `cleanup [--checkout]`.
+- [`scripts/admit.ts`](scripts/admit.ts) is called by `admit`. Run it by hand as `node .claude/skills/verify/scripts/admit.ts [team-config.json]`.

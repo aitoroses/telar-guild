@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drives telar-guild through the pinned telar binary. Run from the guild checkout root.
-# Usage: verify.sh launch | doctor | evidence | gen [team-config.json] | drive <scenario.json>... | gate | cleanup [--checkout]
+# Usage: verify.sh launch | doctor | evidence | admit [team-config.json] | gate | cleanup [--checkout]
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -57,44 +57,8 @@ doctor() {
   return "$ok"
 }
 
-gen() {
-  rm -rf "$STATE/scenarios"
-  node "$HERE/gen.ts" "$STATE/scenarios" "$@" | tee "$(evidence)/gen.txt"
-  ls "$STATE/scenarios"/*/*.scenario.json
-}
-
-drive_one() {
-  local file name trail out status
-  file="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
-  name="$(jq -r .id "$file" | tr '/' '-')"
-  out="$(evidence)/$name"
-  mkdir -p "$out"
-  trail="$out/trail.sqlite"
-  rm -f "$trail"
-  cp "$file" "$out/scenario.json"
-  # Run inside installation/: telar loads the guild installation from its telar.config.ts as the
-  # guild plugin, for guild.config-check steps, guild.* checks and hooks.send. Replay never needs it.
-  {
-    echo "\$ (cd installation && telar check scenario $file)" &&
-      (cd installation && "$(bin)" check scenario "$file") &&
-      echo "\$ (cd installation && telar scenario run --trail $trail $file)" &&
-      (cd installation && "$(bin)" scenario run --trail "$trail" "$file") &&
-      echo "\$ telar scenario replay $trail" && "$(bin)" scenario replay "$trail"
-  } >"$out/transcript.txt" 2>&1 && status=0 || status=$?
-  sqlite3 -json "$trail" \
-    "select seq, kind, case_id, source, method, payload from facts order by seq" 2>/dev/null \
-    | jq -c '.[] | .payload |= fromjson' >"$out/facts.jsonl" || true
-  jq -r '.kind' "$out/facts.jsonl" 2>/dev/null | sort | uniq -c | sort -rn >"$out/fact-kinds.txt" || true
-  cat "$out/transcript.txt"
-  echo "evidence: $out (exit $status)"
-  return "$status"
-}
-
-drive() {
-  [[ $# -gt 0 ]] || die "drive needs scenario files"
-  local rc=0 f
-  for f in "$@"; do drive_one "$f" || rc=1; done
-  return "$rc"
+admit() {
+  node "$HERE/admit.ts" "$@" | tee "$(evidence)/admit.txt"
 }
 
 gate() {
@@ -109,7 +73,6 @@ gate() {
 }
 
 cleanup() {
-  rm -rf "$STATE/scenarios"
   if [[ "${1:-}" == "--checkout" && -f "$STATE/created-checkout" ]]; then
     git -C "$(cat "$STATE/created-checkout")" worktree remove --force "$CHECKOUT"
     echo "removed checkout $CHECKOUT"
@@ -121,7 +84,7 @@ cleanup() {
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
-  launch | doctor | gen | drive | gate | cleanup) "$cmd" "$@" ;;
+  launch | doctor | admit | gate | cleanup) "$cmd" "$@" ;;
   evidence) evidence ;;
-  *) die "usage: verify.sh launch | doctor | evidence | gen [team-config.json] | drive <scenario.json>... | gate | cleanup [--checkout]" ;;
+  *) die "usage: verify.sh launch | doctor | evidence | admit [team-config.json] | gate | cleanup [--checkout]" ;;
 esac

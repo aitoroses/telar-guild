@@ -63,6 +63,7 @@ jobs:
     timeout-minutes: 10
     env:
       CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
       TELAR_CHECKOUT: .telar/src
     strategy:
       fail-fast: false
@@ -148,9 +149,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: telar-v2-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-${{ steps.telar-pin.outputs.commit }}
+          key: telar-v3-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-${{ steps.telar-pin.outputs.commit }}
           restore-keys: |
-            telar-v2-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
+            telar-v3-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
       - if: steps.telar-cache.outputs.cache-hit == 'false'
         name: Drop telar's own crates restored from another pin
         shell: bash

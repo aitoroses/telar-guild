@@ -6,8 +6,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
 declare module "vitest" {
   export interface ProvidedContext {
-    // The pinned telar binary, built once here. Tests inject it instead of rebuilding it:
-    // every resolvePinnedTelarBin call relinks the binary under cargo's lock.
+    // The pinned telar binary, downloaded and verified once here; tests inject its path.
     telarBin: string;
   }
 }

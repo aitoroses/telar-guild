@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -8,35 +9,61 @@ import {
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import * as Predicate from "effect/Predicate";
-import { pathToFileURL } from "node:url";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 const defaultRoot = (): string => path.resolve(import.meta.dirname, "../../..");
 const COMMIT_RE = /^[0-9a-f]{40}$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+/** The release targets telar publishes, keyed by `${process.platform}-${process.arch}`. */
+export const TELAR_TARGETS = {
+  "darwin-arm64": "aarch64-apple-darwin",
+  "linux-x64": "x86_64-unknown-linux-musl",
+  "linux-arm64": "aarch64-unknown-linux-musl",
+} as const;
+export type TelarTarget = (typeof TELAR_TARGETS)[keyof typeof TELAR_TARGETS];
+
+const Sha256 = Schema.String.pipe(Schema.check(Schema.isPattern(SHA256_RE)));
 
 export const TelarPinSchema: Schema.Struct<{
   readonly repo: typeof Schema.NonEmptyString;
-  readonly commit: Schema.String;
   readonly version: typeof Schema.NonEmptyString;
+  readonly tag: typeof Schema.NonEmptyString;
+  readonly commit: Schema.String;
+  readonly assets: Schema.Struct<{
+    readonly "aarch64-apple-darwin": Schema.String;
+    readonly "x86_64-unknown-linux-musl": Schema.String;
+    readonly "aarch64-unknown-linux-musl": Schema.String;
+  }>;
 }> = Schema.Struct({
   repo: Schema.NonEmptyString,
-  commit: Schema.String.pipe(Schema.check(Schema.isPattern(COMMIT_RE))),
   version: Schema.NonEmptyString,
+  tag: Schema.NonEmptyString,
+  commit: Schema.String.pipe(Schema.check(Schema.isPattern(COMMIT_RE))),
+  assets: Schema.Struct({
+    "aarch64-apple-darwin": Sha256,
+    "x86_64-unknown-linux-musl": Sha256,
+    "aarch64-unknown-linux-musl": Sha256,
+  }),
 });
 export type TelarPin = typeof TelarPinSchema.Type;
 export type TelarBinErrorCode =
   | "INVALID_PIN"
   | "UNTRUSTED_BINARY"
+  | "UNSUPPORTED_TARGET"
+  | "DOWNLOAD_FAILED"
+  | "ASSET_SHA_MISMATCH"
+  | "ATTESTATION_FAILED"
+  | "BINARY_CHANGED"
   | "MISSING_CHECKOUT"
+  | "TAG_MOVED"
   | "COMMIT_MISMATCH"
-  | "BUILD_ERROR"
   | "VERSION_MISMATCH"
-  | "MISSING_DESIGN"
-  | "EXEC_ERROR";
+  | "MISSING_DESIGN";
 
 export class TelarBinError extends Error {
   override readonly name: string = "TelarBinError";
@@ -49,8 +76,14 @@ export class TelarBinError extends Error {
 
 export type ResolveTelarOptions = {
   readonly pinPath?: string;
-  readonly checkoutDir?: string;
   readonly repoRoot?: string;
+  /** The `gh` executable; tests pass a fake one. */
+  readonly gh?: string;
+  /** The git URL to fetch the pinned tag from; tests pass a local repo. */
+  readonly source?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly platform?: string;
+  readonly arch?: string;
 };
 
 const decodePin = Schema.decodeUnknownResult(TelarPinSchema);
@@ -71,72 +104,87 @@ export function loadTelarPin(pinPath: string): TelarPin {
 }
 
 const isDir = (p: string): boolean => existsSync(p) && statSync(p).isDirectory();
-const git = (cwd: string, args: readonly string[]): string | undefined => {
-  const r = spawnSync("git", [...args], {
+const sha256Of = (file: string): string =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+const run = (
+  cmd: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): { readonly ok: boolean; readonly out: string } => {
+  const r = spawnSync(cmd, [...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...env, GIT_TERMINAL_PROMPT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  return r.error === undefined && r.status === 0 ? r.stdout.trim() : undefined;
+  const ok = r.error === undefined && r.status === 0;
+  return { ok, out: ok ? r.stdout.trim() : (r.error?.message ?? r.stderr.trim()) };
+};
+const git = (cwd: string, args: readonly string[]): string | undefined => {
+  const r = run("git", args, cwd, process.env);
+  return r.ok ? r.out : undefined;
 };
 
-function fetchPinnedCheckout(dir: string, source: string, commit: string): boolean {
-  return (
-    git(dir, ["init", "-q"]) !== undefined &&
-    git(dir, ["fetch", "-q", "--depth", "1", source, commit]) !== undefined &&
-    git(dir, ["-c", "advice.detachedHead=false", "checkout", "-q", "--detach", "FETCH_HEAD"]) !==
-      undefined
-  );
+function rootOf(options?: ResolveTelarOptions): string {
+  const cwdPin = existsSync(path.join(process.cwd(), "telar-pin.json"));
+  return path.resolve(options?.repoRoot ?? (cwdPin ? process.cwd() : defaultRoot()));
 }
 
-function materializePinnedCheckout(root: string, pin: TelarPin): string {
-  const pinsDir = path.join(root, ".telar", "pins");
-  const dest = path.join(pinsDir, pin.commit);
+function loadPinFor(root: string, options?: ResolveTelarOptions): TelarPin {
+  return loadTelarPin(options?.pinPath ?? path.join(root, "telar-pin.json"));
+}
+
+// Shallow, sparse fetch of the pin's tag: only scripts/ and docs/design/ are read from source.
+function fetchTag(dir: string, source: string, pin: TelarPin): "ok" | "moved" | "failed" {
+  const steps = [
+    ["init", "-q"],
+    ["sparse-checkout", "set", "scripts", "docs/design"],
+    ["fetch", "-q", "--depth", "1", source, `refs/tags/${pin.tag}`],
+  ] as const;
+  for (const step of steps) if (git(dir, step) === undefined) return "failed";
+  if (git(dir, ["rev-parse", "FETCH_HEAD^{commit}"]) !== pin.commit) return "moved";
+  const checkout = ["-c", "advice.detachedHead=false", "checkout", "-q", "--detach", "FETCH_HEAD"];
+  return git(dir, checkout) === undefined ? "failed" : "ok";
+}
+
+function materializeTag(root: string, pin: TelarPin, source: string | undefined): string {
+  const srcDir = path.join(root, ".telar", "src");
+  const dest = path.join(srcDir, pin.commit);
   if (isDir(dest)) return dest;
-  mkdirSync(pinsDir, { recursive: true });
-  const sibling = path.resolve(root, "..", "telar");
-  const sources = [
-    ...(isDir(sibling) ? [pathToFileURL(sibling).href] : []),
-    `https://github.com/${pin.repo}.git`,
-  ];
-  for (const source of sources) {
-    const staging = mkdtempSync(path.join(pinsDir, ".fetch-"));
-    if (!fetchPinnedCheckout(staging, source, pin.commit)) {
-      rmSync(staging, { recursive: true, force: true });
-      continue;
-    }
-    try {
-      renameSync(staging, dest);
-    } catch (e: unknown) {
-      rmSync(staging, { recursive: true, force: true });
-      if (!isDir(dest)) throw e;
-    }
-    return dest;
+  mkdirSync(srcDir, { recursive: true });
+  const url = source ?? `https://github.com/${pin.repo}.git`;
+  const staging = mkdtempSync(path.join(srcDir, ".fetch-"));
+  const fetched = fetchTag(staging, url, pin);
+  if (fetched !== "ok") {
+    rmSync(staging, { recursive: true, force: true });
+    throw fetched === "moved"
+      ? new TelarBinError(
+          "TAG_MOVED",
+          `${pin.repo} tag ${pin.tag} no longer points at the pinned commit ${pin.commit} (${url})`,
+        )
+      : new TelarBinError(
+          "MISSING_CHECKOUT",
+          `Could not fetch ${pin.repo} tag ${pin.tag} from ${url}`,
+        );
   }
-  throw new TelarBinError(
-    "MISSING_CHECKOUT",
-    `Checkout missing: could not fetch ${pin.commit} from ${sources.join(", ")}`,
-  );
+  try {
+    renameSync(staging, dest);
+  } catch (e: unknown) {
+    rmSync(staging, { recursive: true, force: true });
+    if (!isDir(dest)) throw e;
+  }
+  return dest;
 }
 
+/** The pinned tag's sources (scripts/ and docs/design/ only), checked against the pinned commit. */
 export function resolvePinnedTelarCheckout(options?: ResolveTelarOptions): {
   readonly checkoutDir: string;
   readonly pin: TelarPin;
 } {
-  const cwdPin = existsSync(path.join(process.cwd(), "telar-pin.json"));
-  const fallbackRoot = defaultRoot();
-  const root = path.resolve(options?.repoRoot ?? (cwdPin ? process.cwd() : fallbackRoot));
-  const pin = loadTelarPin(options?.pinPath ?? path.join(root, "telar-pin.json"));
-  const env =
-    options?.repoRoot === undefined || root === fallbackRoot
-      ? process.env["TELAR_CHECKOUT"]
-      : undefined;
-  const given = options?.checkoutDir ?? env;
-  const found =
-    given === undefined ? materializePinnedCheckout(root, pin) : path.resolve(root, given);
-  if (!isDir(found)) throw new TelarBinError("MISSING_CHECKOUT", `Checkout missing: ${found}`);
-  const checkoutDir = realpathSync(found);
+  const root = rootOf(options);
+  const pin = loadPinFor(root, options);
+  const checkoutDir = realpathSync(materializeTag(root, pin, options?.source));
   const [top, head, dirty] = [
     git(checkoutDir, ["rev-parse", "--show-toplevel"]),
     git(checkoutDir, ["rev-parse", "HEAD"]),
@@ -154,97 +202,141 @@ export function resolvePinnedTelarCheckout(options?: ResolveTelarOptions): {
 export function resolvePinnedTelarDesignDir(options?: ResolveTelarOptions): string {
   const { checkoutDir, pin } = resolvePinnedTelarCheckout(options);
   const dir = path.join(checkoutDir, "docs", "design");
-  if (!isDir(dir)) throw new TelarBinError("MISSING_DESIGN", `Missing ${dir} for ${pin.commit}`);
+  if (!isDir(dir)) throw new TelarBinError("MISSING_DESIGN", `Missing ${dir} for ${pin.tag}`);
   return realpathSync(dir);
 }
 
-function extractBuiltTelarPath(cargoJsonLines: string): string | undefined {
-  let found: string | undefined;
-  for (const line of cargoJsonLines.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("{")) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
-      continue;
-    }
-    if (!Predicate.isObject(parsed) || Array.isArray(parsed)) continue;
-    const rec: Readonly<Record<string, unknown>> = parsed;
-    if (rec["reason"] !== "compiler-artifact" || typeof rec["executable"] !== "string") continue;
-    const target = rec["target"];
-    if (!Predicate.isObject(target) || Array.isArray(target)) continue;
-    const targetRec: Readonly<Record<string, unknown>> = target;
-    if (
-      targetRec["name"] === "telar" &&
-      Array.isArray(targetRec["kind"]) &&
-      targetRec["kind"].includes("bin")
-    ) {
-      found = rec["executable"];
-    }
-  }
-  return found;
+const isTargetKey = (key: string): key is keyof typeof TELAR_TARGETS =>
+  Object.hasOwn(TELAR_TARGETS, key);
+
+function targetFor(platform: string, arch: string): TelarTarget {
+  const key = `${platform}-${arch}`;
+  if (isTargetKey(key)) return TELAR_TARGETS[key];
+  throw new TelarBinError(
+    "UNSUPPORTED_TARGET",
+    `telar publishes no binary for ${key} (published: ${Object.keys(TELAR_TARGETS).join(", ")}); build telar yourself and set TELAR_BIN to it`,
+  );
 }
 
+const RECORD = "telar.sha256";
+
+// Download, check and verify the release tarball, extract it beside the cache entry, then
+// rename it into place: a reader sees either no entry or a complete, verified one.
+function downloadVerified(
+  cacheDir: string,
+  pin: TelarPin,
+  target: TelarTarget,
+  gh: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  const parent = path.dirname(cacheDir);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(path.join(parent, ".fetch-"));
+  try {
+    const asset = `telar-${target}.tar.gz`;
+    const download = run(
+      gh,
+      ["release", "download", pin.tag, "--repo", pin.repo, "--pattern", asset, "--dir", staging],
+      staging,
+      env,
+    );
+    const tarball = path.join(staging, asset);
+    if (!download.ok || !existsSync(tarball)) {
+      throw new TelarBinError(
+        "DOWNLOAD_FAILED",
+        `gh release download ${pin.tag} ${asset}: ${download.out}`,
+      );
+    }
+    const actual = sha256Of(tarball);
+    if (actual !== pin.assets[target]) {
+      throw new TelarBinError(
+        "ASSET_SHA_MISMATCH",
+        `${asset} sha256 ${actual} does not match the pin's ${pin.assets[target]}`,
+      );
+    }
+    const verify = run(
+      gh,
+      [
+        "attestation",
+        "verify",
+        tarball,
+        "--repo",
+        pin.repo,
+        "--source-digest",
+        pin.commit,
+        "--signer-workflow",
+        `${pin.repo}/.github/workflows/release.yml`,
+        "--deny-self-hosted-runners",
+      ],
+      staging,
+      env,
+    );
+    if (!verify.ok) {
+      throw new TelarBinError(
+        "ATTESTATION_FAILED",
+        `${asset} has no attestation from ${pin.repo}'s release.yml at ${pin.commit}: ${verify.out}`,
+      );
+    }
+    const extract = run("tar", ["-xzf", tarball, "-C", staging, "telar"], staging, env);
+    const bin = path.join(staging, "telar");
+    if (!extract.ok || !existsSync(bin)) {
+      throw new TelarBinError("DOWNLOAD_FAILED", `${asset} holds no telar binary: ${extract.out}`);
+    }
+    rmSync(tarball);
+    writeFileSync(path.join(staging, RECORD), `${sha256Of(bin)}\n`);
+    try {
+      renameSync(staging, cacheDir);
+    } catch (e: unknown) {
+      if (!isDir(cacheDir)) throw e;
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The telar binary to run. Gates run the release asset whose sha256 is pinned and whose build
+ * attestation comes from telar's release.yml at the pinned commit (ADR 0041). Outside CI,
+ * TELAR_BIN points at a developer's own telar build instead.
+ */
 export function resolvePinnedTelarBin(options?: ResolveTelarOptions): {
   readonly binPath: string;
   readonly pin: TelarPin;
 } {
-  const envBin = process.env["TELAR_BIN"];
-  if (envBin !== undefined && envBin.length > 0) {
-    throw new TelarBinError(
-      "UNTRUSTED_BINARY",
-      `Pre-existing TELAR_BIN (${envBin}) is not accepted; telar is built via cargo build --locked from the pinned checkout`,
-    );
-  }
-  if (options !== undefined && Object.hasOwn(options, "binPath")) {
-    throw new TelarBinError(
-      "UNTRUSTED_BINARY",
-      "Pre-existing binPath is not accepted; pass checkoutDir to build from the pinned checkout",
-    );
-  }
-  const { checkoutDir, pin } = resolvePinnedTelarCheckout(options);
-  const buildDir = path.join(checkoutDir, "target");
-  const guildDir = path.join(buildDir, "guild");
-  mkdirSync(guildDir, { recursive: true });
-  const artifactDir = mkdtempSync(path.join(guildDir, "build-"));
-  const resolvedBin = path.join(guildDir, "telar");
-  try {
-    const build = spawnSync(
-      "cargo",
-      ["build", "--locked", "--bin", "telar", "--target-dir", artifactDir, "--message-format=json"],
-      {
-        cwd: checkoutDir,
-        env: { ...process.env, CARGO_BUILD_BUILD_DIR: buildDir },
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
-    if (build.error !== undefined || build.status !== 0) {
+  const env = options?.env ?? process.env;
+  const root = rootOf(options);
+  const pin = loadPinFor(root, options);
+  const devBin = env["TELAR_BIN"];
+  if (devBin !== undefined && devBin.length > 0) {
+    if (env["CI"] !== undefined && env["CI"] !== "" && env["CI"] !== "false") {
       throw new TelarBinError(
-        "BUILD_ERROR",
-        `cargo build --locked failed in ${checkoutDir}: ${build.error?.message ?? build.stderr.trim()}`,
+        "UNTRUSTED_BINARY",
+        `TELAR_BIN (${devBin}) is not accepted in CI; gates run the verified release asset of ${pin.repo} ${pin.tag}`,
       );
     }
-    const builtPath = extractBuiltTelarPath(build.stdout);
-    if (builtPath === undefined) {
-      throw new TelarBinError(
-        "BUILD_ERROR",
-        `cargo build --locked in ${checkoutDir} produced no telar binary artifact`,
-      );
-    }
-    renameSync(builtPath, resolvedBin);
-  } finally {
-    rmSync(artifactDir, { recursive: true, force: true });
+    const binPath = path.resolve(root, devBin);
+    if (!existsSync(binPath))
+      throw new TelarBinError("UNTRUSTED_BINARY", `TELAR_BIN ${binPath} does not exist`);
+    return { binPath, pin };
   }
-  const probe = spawnSync(resolvedBin, ["--version"], { encoding: "utf8" });
-  const actual = probe.stdout.trim();
+  const target = targetFor(options?.platform ?? process.platform, options?.arch ?? process.arch);
+  const cacheDir = path.join(root, ".telar", "release", pin.version, target);
+  const binPath = path.join(cacheDir, "telar");
+  if (!existsSync(binPath)) downloadVerified(cacheDir, pin, target, options?.gh ?? "gh", env);
+  const recorded = readFileSync(path.join(cacheDir, RECORD), "utf8").trim();
+  if (sha256Of(binPath) !== recorded) {
+    throw new TelarBinError(
+      "BINARY_CHANGED",
+      `${binPath} changed after it was verified; delete ${cacheDir} to download and verify it again`,
+    );
+  }
+  const probe = run(binPath, ["--version"], root, env);
   const expected = `telar ${pin.version}`;
-  if (probe.status !== 0 || actual !== expected) {
+  if (!probe.ok || probe.out !== expected) {
     throw new TelarBinError(
       "VERSION_MISMATCH",
-      `telar binary at ${resolvedBin} failed version check: expected ${JSON.stringify(expected)}, got exit=${String(probe.status)} stdout=${JSON.stringify(actual)}`,
+      `telar binary at ${binPath} failed version check: expected ${JSON.stringify(expected)}, got ${JSON.stringify(probe.out)}`,
     );
   }
-  return { binPath: resolvedBin, pin };
+  return { binPath, pin };
 }

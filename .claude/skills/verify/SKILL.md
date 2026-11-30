@@ -16,14 +16,13 @@ V=.claude/skills/verify/scripts/verify.sh
 $V launch
 ```
 
-`launch` does four things:
+`launch` does three things:
 
-1. It makes `.telar/src` a private detached git worktree of the telar clone at the commit in `telar-pin.json`, when `.telar/src` is missing. The clone defaults to `../telar`. Set `TELAR_REPO=<path>` to use another clone. It records that it created the worktree, so `cleanup --checkout` removes only its own worktree.
-2. It runs `pnpm install --frozen-lockfile` when `node_modules` is missing.
-3. It builds telar with `resolvePinnedTelarBin()` (which resolves the private pinned checkout through `resolvePinnedTelarCheckout()` in `modules/primitives`), the same path CI and `just scenarios` use: `cargo build --locked` in the pinned checkout, then a `--version` check against the pin. A cold build in a fresh checkout took 23 s on this machine.
-4. It starts a run and prints `READY bin=<path> pin=<commit> evidence=<dir>`.
+1. It runs `pnpm install --frozen-lockfile` when `node_modules` is missing.
+2. It resolves telar with `resolvePinnedTelarBin()` in `modules/primitives`, the same path CI and `just test` use. On the first run for a pin, it downloads the release asset for this machine with `gh release download`, checks its sha256 against `telar-pin.json`, and runs `gh attestation verify` against telar's `release.yml` at the pinned commit. Then it extracts the binary into `.telar/release/<version>/<target>/` and checks `--version`. Later runs reuse that verified binary.
+3. It starts a run and prints `READY bin=<path> pin=<tag> evidence=<dir>`.
 
-Ready means the line `READY` printed. `TELAR_BIN` must be unset, because guild refuses a prebuilt binary. `TELAR_CHECKOUT` must also be unset, so `resolvePinnedTelarCheckout()` uses this checkout's private `.telar/src`.
+Ready means the line `READY` printed. `TELAR_BIN` must be unset, because verify runs only the verified release binary.
 
 ## Doctor
 
@@ -33,12 +32,11 @@ $V doctor
 
 This is read-only. Run it first whenever something looks wrong. Every check line must start with `OK` (followed by a final `INFO` line with the run id and evidence path):
 
-- `.telar/src` is at the pinned commit and has no tracked changes.
-- The binary reports `telar <pin.version>` and is newer than the checkout's `Cargo.lock`.
+- The binary reports `telar <pin.version>` and has not changed since it was verified.
 - `node_modules` is installed.
-- `TELAR_BIN` and `TELAR_CHECKOUT` are unset.
+- `TELAR_BIN` is unset.
 
-A `FAIL` line names what to fix. Rerun `launch` after you advance the pin or change the checkout.
+A `FAIL` line names what to fix. Rerun `launch` after you advance the pin.
 
 ## Run the scenarios
 
@@ -56,7 +54,7 @@ $V admit path/to/team-config.json
 
 ## Evidence
 
-Each run writes to `${GUILD_VERIFY_EVIDENCE:-$HOME/.local/state/guild-verify}/<run-id>/`. The run id is `<UTC timestamp>-<guild short sha>`. The evidence is outside the checkout, so it survives `cleanup` and the removal of the worktree.
+Each run writes to `${GUILD_VERIFY_EVIDENCE:-$HOME/.local/state/guild-verify}/<run-id>/`. The run id is `<UTC timestamp>-<guild short sha>`. The evidence is outside the checkout, so it survives `cleanup`.
 
 - `gate.txt` holds every `PASSED`, `PROVED` and `TESTED` line and the coverage test's output.
 - `admit.txt` holds the last admission result.
@@ -70,13 +68,12 @@ Proof standards:
 ## Cleanup
 
 ```sh
-$V cleanup              # removes .telar/verify (run state)
-$V cleanup --checkout   # also removes .telar/src if launch created it
+$V cleanup   # removes .telar/verify (run state)
 ```
 
-`cleanup` never touches the evidence directory. It kills nothing, because every telar and plugin process exits with its command. Two checkouts can run at the same time, because each has its own `.telar/src`, run state and run id. Two runs in one checkout share `.telar/verify`, so do not run one checkout from two agents.
+`cleanup` never touches the evidence directory. It kills nothing, because every telar and plugin process exits with its command. Two checkouts can run at the same time, because each has its own run state and run id. Two runs in one checkout share `.telar/verify`, so do not run one checkout from two agents.
 
 ## Helpers
 
-- [`scripts/verify.sh`](scripts/verify.sh) provides `launch`, `doctor`, `evidence`, `admit [team-config.json]`, `gate` and `cleanup [--checkout]`.
+- [`scripts/verify.sh`](scripts/verify.sh) provides `launch`, `doctor`, `evidence`, `admit [team-config.json]`, `gate` and `cleanup`.
 - [`scripts/admit.ts`](scripts/admit.ts) is called by `admit`. Run it by hand as `node .claude/skills/verify/scripts/admit.ts [team-config.json]`.

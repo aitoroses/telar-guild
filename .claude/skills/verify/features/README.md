@@ -6,7 +6,7 @@ This directory is the maintained source for verifying what telar-guild does for 
 
 - Run `$V launch`, with `V=.claude/skills/verify/scripts/verify.sh`, from the guild checkout root. Then run `$V doctor` and require every check line to start with `OK` (zero `FAIL` lines).
 - Run `$V gate` and set `E=$($V evidence)`. `$E/gate.txt` holds every scenario's result line.
-- Never pass `TELAR_BIN` or `TELAR_CHECKOUT`. Only the binary that `launch` built from the private pinned `.telar/src` checkout counts.
+- Never pass `TELAR_BIN`. Only the release binary that `launch` downloaded and verified against `telar-pin.json` counts.
 
 ## Running conventions
 

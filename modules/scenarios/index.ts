@@ -30,6 +30,7 @@ export { buildMessagesScenarios } from "./lib/messages-pack.ts";
 export { buildOutcomeCloseScenarios } from "./lib/outcome-close-pack.ts";
 export { buildOutcomeScenarios } from "./lib/outcome-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
+export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";
 export * from "./lib/stories.ts";
 export {

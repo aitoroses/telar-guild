@@ -1,6 +1,7 @@
 import type { TelarScenarioV1 } from "telar/scenario";
 import { testConfig, testConfigInput } from "../../config/index.ts";
 import { checkGateReleaseSpec } from "./check-gate-spec.ts";
+import { configScenarioPack } from "./config-pack.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -101,11 +102,59 @@ function unknownProtocolRefused(): TelarScenarioV1 {
     .build();
 }
 
+function missingAccount(role: string) {
+  return { stage: "semantic", path: ["seating", role, "provider"], code: "MissingProviderAccount" };
+}
+
+function invalidAccountCapRefused(): TelarScenarioV1 {
+  const base = testConfigInput();
+  return storyScenario({
+    id: scenarioId("config/invalid-account-cap-refused"),
+    title: "Story 46: admission refuses an account cap above 1 and the seats it leaves unserved",
+    stories: [storyId("story-46")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          accounts: base.accounts.map((account, i) =>
+            i === 0 ? { ...account, cap: 1.5 } : account,
+          ),
+        },
+      },
+      {
+        id: "refuse-cap-above-one",
+        note: "a cap outside (0, 1] fails the schema stage and its provider's seats lose their account",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              { stage: "schema", path: ["accounts", 0, "cap"], code: "InvalidValue" },
+              missingAccount("chief-of-staff"),
+              missingAccount("lead"),
+              missingAccount("builder"),
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
 export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
   return [
     {
       fileName: "07-unknown-protocol-refused.scenario.json",
       scenario: unknownProtocolRefused(),
     },
+    {
+      fileName: "08-invalid-account-cap-refused.scenario.json",
+      scenario: invalidAccountCapRefused(),
+    },
+    ...configScenarioPack(testConfig()).map((scenario, i) => ({
+      fileName: `09-team-config-pack-${i}.scenario.json`,
+      scenario,
+    })),
   ];
 }

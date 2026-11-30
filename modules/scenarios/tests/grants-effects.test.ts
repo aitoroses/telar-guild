@@ -456,6 +456,8 @@ export function call(req) {
   return { type: "answer", id: req.id, value: { ok: true } };
 }
 export const spec = ${JSON.stringify(harnessSpec)};
+export const installation = { config: (c) => c };
+export { installation as "guild-grants" };
 `,
         "utf8",
       );

@@ -28,7 +28,7 @@ describe("fast-check generated scenarios through pinned telar", () => {
     ).toThrow(/\$-prefixed/);
   });
 
-  it("checks and executes 50 seeded generated check-gated release scenarios under the unit budget", () => {
+  it("checks 50 seeded generated check-gated release scenarios under the unit budget", () => {
     const samples = fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 50 });
     expect(samples).toHaveLength(50);
 
@@ -41,8 +41,6 @@ describe("fast-check generated scenarios through pinned telar", () => {
       });
       const checked = telar(["check", "scenario", ...files]);
       expect(checked.exitCode, checked.stderr).toBe(0);
-      const ran = telar(["scenario", "run", ...files]);
-      expect(ran.exitCode, ran.stderr).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

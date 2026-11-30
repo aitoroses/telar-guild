@@ -16,29 +16,21 @@ import {
   step,
   type AnyProtocol,
 } from "telar/spec";
-import { CLARITY_QUESTION } from "./clarity.ts";
+import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import {
   askBrief,
-  chiefOfStaff,
-  decisionClasses,
-  decisionRoutes,
-  lead,
   conversationData as data,
+  decisionRoutes,
   reopenRequest,
-  reviewer,
   talkingAnswer,
-  user,
   waitingAnswer,
 } from "./conversation-contracts.ts";
+import { chiefOfStaff, decisionClasses, lead, reviewer, user } from "./roles.ts";
 
 export const CONVERSATION_PROTOCOL_NAME = "conversation";
 export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
 const outcomeRef = protocolRef("outcome");
-const clarityRef = protocolRef(CLARITY_QUESTION.id, {
-  states: ["asking", "settled-yes", "settled-missing"],
-  final: ["settled-yes", "settled-missing"],
-});
 
 export function conversationProtocol(opts: {
   readonly defaultMaxExchanges: number;
@@ -61,7 +53,7 @@ export function conversationProtocol(opts: {
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(chiefOfStaff, "lineage", { includePredecessor: true })],
-    children: [outcomeRef, clarityRef],
+    children: [outcomeRef, clarityJudgment.protocol],
     steps: [
       step("start", { from: "open", to: "talking" }),
       step("exchange", {
@@ -116,12 +108,12 @@ export function conversationProtocol(opts: {
             set(data.pendingDecisionClass, cls.name),
             set(data.pendingBrief, fromAnswer("brief")),
             set(data.pendingAsk, cause.fact),
-            openChild(clarityRef, {
+            openChild(clarityJudgment.protocol, {
               for: reviewer,
               data: {
-                question: CLARITY_QUESTION.id,
-                questionVersion: CLARITY_QUESTION.version,
-                outcomes: CLARITY_QUESTION.options.map((o) => o.id),
+                question: CLARITY_QUESTION_ID,
+                questionVersion: CLARITY_QUESTION_VERSION,
+                outcomes: [...clarityJudgment.outcomes],
                 input: fromAnswer("brief"),
                 subject: cause.fact,
               },
@@ -134,7 +126,7 @@ export function conversationProtocol(opts: {
         from: "checking-brief",
         to: "waiting-on-you",
         needs: [
-          childrenEndedIn(clarityRef, "settled-yes", {
+          childrenEndedIn(clarityJudgment.protocol, "settled-yes", {
             where: { childField: "subject", parentField: data.pendingAsk },
             allowEmpty: false,
           }),
@@ -145,7 +137,7 @@ export function conversationProtocol(opts: {
         from: "checking-brief",
         to: "talking",
         needs: [
-          childrenEndedIn(clarityRef, "settled-missing", {
+          childrenEndedIn(clarityJudgment.protocol, "settled-missing", {
             where: { childField: "subject", parentField: data.pendingAsk },
             allowEmpty: false,
           }),

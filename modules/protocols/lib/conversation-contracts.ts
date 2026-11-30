@@ -1,18 +1,12 @@
 import {
   ack,
   contract,
-  defineClass,
   engine,
   fields,
   guide,
   message,
-  msg,
-  openOnMiss,
   protocolRef,
-  redeliver,
-  role,
   t,
-  type AnyRole,
   type AnyTaggedStruct,
   type AnyUnionType,
   type AuthClass,
@@ -21,53 +15,34 @@ import {
   type FieldTable,
   type MessageKind,
   type OptionalType,
-  type Role,
   type StructContract,
   type TypeDef,
 } from "telar/spec";
 import {
   ENGINEERING_TEXT_MAX,
   HOUR_MS,
-  type ApproveSpendOp,
-  type DecisionClass,
-  type GrantCredentialOp,
-  type NonReservedOperation,
-  type OperationClassOf,
-  type PendingOperation,
-  type RecordedDecision,
-  type RemoveContractOp,
-  type ReopenRequest,
-  type SendExternalMessageOp,
+  defaultMissPolicy,
+  engineeringText,
+  stdBrief,
   type StdBrief,
-  type TalkingAnswer,
-  type WaitingOnYouAnswer,
+} from "telar/std";
+import type {
+  ApproveSpendOp,
+  DecisionClass,
+  GrantCredentialOp,
+  NonReservedOperation,
+  OperationClassOf,
+  PendingOperation,
+  RecordedDecision,
+  RemoveContractOp,
+  ReopenRequest,
+  SendExternalMessageOp,
+  TalkingAnswer,
+  WaitingOnYouAnswer,
 } from "../../messages/index.ts";
-import { GUILD_ROLES } from "./roles.ts";
-
-export const user: Role<"user"> = role("user", GUILD_ROLES.user);
-export const chiefOfStaff: Role<"chief-of-staff"> = role(
-  "chief-of-staff",
-  GUILD_ROLES["chief-of-staff"],
-);
-export const lead: Role<"lead"> = role("lead", GUILD_ROLES.lead);
-export const reviewer: Role<"reviewer"> = role("reviewer", GUILD_ROLES.reviewer);
-export const conversationRoles: readonly AnyRole[] = [user, chiefOfStaff, lead, reviewer];
-
-export const decideAsUser: AuthClass<"decide-as-user"> = defineClass("decide-as-user", {
-  authorized: [user],
-  delegatedWhenAway: [{ role: chiefOfStaff, for: user }],
-});
-const money = defineClass("money", { authorized: [user] });
-const credentials = defineClass("credentials", { authorized: [user] });
-const people = defineClass("people", { authorized: [user] });
-const irreversible = defineClass("irreversible", { authorized: [user] });
-export const decisionClasses: readonly [
-  AuthClass<"decide-as-user">,
-  ...AuthClass<DecisionClass>[],
-] = [decideAsUser, money, credentials, people, irreversible];
+import { chiefOfStaff, credentials, decideAsUser, irreversible, money, people } from "./roles.ts";
 
 const nonEmpty: TypeDef<string> = t.string({ nonEmpty: true });
-const stdBrief: TypeDef<StdBrief> = t.ref("std-brief");
 
 type Optional<T> = OptionalType<TypeDef<T>>;
 type ManagedOptional<T> = EngineFieldDef<Optional<T>>;
@@ -82,7 +57,7 @@ export const conversationData: FieldTable<{
   readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
   readonly pendingOperation: ManagedOptional<PendingOperation>;
   readonly pendingDecisionClass: ManagedOptional<DecisionClass>;
-  readonly pendingBrief: ManagedOptional<StdBrief>;
+  readonly pendingBrief: EngineFieldDef<OptionalType<typeof stdBrief>>;
   readonly pendingAsk: ManagedOptional<string>;
   readonly previousCase: Optional<string>;
 }> = fields({
@@ -138,7 +113,7 @@ const orderProject = "Project id that owns this outcome";
 export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
   "talking-answer",
   AnyUnionType,
-  TalkingAnswer,
+  unknown,
   TalkingAnswer["_tag"]
 > {
   return contract(
@@ -164,12 +139,10 @@ export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
             : t.enum([first, ...rest], { description: orderProject, audience: "agent" }),
         title: agentText("Short outcome title"),
         doneWhen: agentText("Observable condition that closes the outcome"),
-        subtraction: t.string({
-          nonEmpty: true,
-          maxLength: ENGINEERING_TEXT_MAX,
-          audience: "agent",
-          description: "What this outcome removes or simplifies",
-        }),
+        subtraction: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "What this outcome removes or simplifies",
+        ),
       },
       AskNonReserved: ask(nonReservedOp),
       AskSpend: ask(approveSpendOp),
@@ -222,28 +195,38 @@ export const reopenRequest: Contract<"reopen-request", AnyTaggedStruct, ReopenRe
     }),
   );
 
+const missedAckRef = protocolRef("missed-ack");
 const askBriefPayload = contract("ask-brief-payload", { brief: stdBrief });
 
 export const askBrief: MessageKind<
   "ask-brief",
-  StructContract<
-    string,
-    {
-      readonly brief: TypeDef<StdBrief>;
-    }
-  >
+  StructContract<string, { readonly brief: typeof stdBrief }>
 > = message("ask-brief", {
   payload: askBriefPayload,
   template: (p) => guide`${p.brief}`,
   ack: ack.read({
     within: 4 * HOUR_MS,
-    onMiss: [
-      redeliver(),
-      openOnMiss(protocolRef("missed-ack"), {
-        for: chiefOfStaff,
-        data: { message: msg.id, messageKind: msg.kind, toRole: msg.toRole },
-      }),
-    ],
+    onMiss: defaultMissPolicy(missedAckRef, chiefOfStaff),
+  }),
+});
+
+const briefReturnedPayload = contract("brief-returned-payload", {
+  missing: engineeringText(
+    ENGINEERING_TEXT_MAX,
+    "What is missing from the Brief before it can reach the User",
+  ),
+});
+
+export const briefReturned: MessageKind<
+  "brief-returned",
+  StructContract<string, { readonly missing: TypeDef<string> }>
+> = message("brief-returned", {
+  payload: briefReturnedPayload,
+  template: (p) => guide`${p.missing}`,
+  ack: ack.answer({
+    shape: "ack",
+    within: HOUR_MS,
+    onMiss: defaultMissPolicy(missedAckRef, chiefOfStaff),
   }),
 });
 
@@ -273,3 +256,5 @@ export const decisionRoutes: readonly DecisionRoutes[keyof DecisionRoutes][] = [
     cls: irreversible,
   },
 ];
+
+export type { StdBrief };

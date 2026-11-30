@@ -1,31 +1,62 @@
-import { BriefReturnedMessageKind, BriefSchema, type StdBrief } from "../../messages/index.ts";
-import { fieldArg, messageKindName } from "./builder.ts";
-import { ladder, rungLabel, type Policy } from "./policy.ts";
-import { defineQuestion, oneLine, questionId, questionText, type Question } from "./question.ts";
-import { guildRoleName } from "./roles.ts";
+import { emit, field, type Protocol } from "telar/spec";
+import {
+  ENGINEERING_TEXT_MAX,
+  choiceKind,
+  engineeringText,
+  judgmentOverrideProtocol,
+  judgmentProtocol,
+  ladder,
+  stdBrief,
+  stdCompareChecks,
+  typedRef,
+  type JudgmentProtocolBundle,
+} from "telar/std";
+import { briefReturned } from "./conversation-contracts.ts";
+import { architect, chiefOfStaff, reviewer } from "./roles.ts";
 
-export const CLARITY_QUESTION: Question<"yes" | "missing", StdBrief> = defineQuestion({
-  id: questionId("clarity"),
-  text: questionText("Is this Brief clear, complete, and ready for the User?"),
-  input: BriefSchema,
-  options: [
-    { id: "yes", description: oneLine("Brief is clear and ready for the User") },
-    { id: "missing", description: oneLine("Brief is missing context, options, or evidence") },
-  ],
-  requiresEvidence: false,
-  onSettle: {
-    missing: [
-      {
-        kind: "emit-message",
-        messageKind: messageKindName(BriefReturnedMessageKind.name),
-        toRole: guildRoleName("chief-of-staff"),
-        payloadMap: { missing: fieldArg("lastRationale") },
-      },
-    ],
-  },
+export const CLARITY_QUESTION_ID = "clarity" as const;
+export const CLARITY_QUESTION_VERSION = "clarity/1" as const;
+
+const clarityLadder = ladder([{ role: reviewer, label: "cheap", threshold: 0.9 }], {
+  role: architect,
+  label: "strong",
 });
 
-export const CLARITY_POLICY: Policy = ladder(
-  [{ role: "reviewer", label: rungLabel("cheap"), threshold: 0.9 }],
-  { role: "architect", label: rungLabel("strong") },
-);
+const clarityRationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
+
+export const clarityJudgment: JudgmentProtocolBundle<"clarity", "yes" | "missing"> =
+  judgmentProtocol({
+    question: CLARITY_QUESTION_ID,
+    questionVersion: CLARITY_QUESTION_VERSION,
+    input: stdBrief,
+    rationale: clarityRationale,
+    kind: choiceKind({
+      options: ["yes", "missing"],
+      evidenceRequired: false,
+      typedRef,
+      annotated: true,
+    }),
+    ...clarityLadder,
+    outcomeEffects: {
+      missing: [
+        emit(briefReturned, {
+          to: chiefOfStaff,
+          payload: { missing: field<string>("lastRationale") },
+        }),
+      ],
+    },
+  });
+
+export const clarityOverride: Protocol<"clarity-override", string, "overridden"> = (() => {
+  const override = judgmentOverrideProtocol({
+    question: CLARITY_QUESTION_ID,
+    outcomes: clarityJudgment.outcomes,
+    rungs: clarityLadder.rungs,
+    rationale: clarityRationale,
+    compareNumberCheck: stdCompareChecks("guild").number,
+  });
+  if (override === undefined) {
+    throw new Error("clarity ladder requires an override protocol");
+  }
+  return override;
+})();

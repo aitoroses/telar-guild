@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
-import type { MessageDecl, ProtocolDecl, TypeSchema } from "telar/spec";
+import type { CheckDecl, MessageDecl, ProtocolDecl, TypeSchema } from "telar/spec";
 
-export type { MessageDecl, ProtocolDecl, SpecAckDecl, TypeSchema } from "telar/spec";
+export type { CheckDecl, MessageDecl, ProtocolDecl, SpecAckDecl, TypeSchema } from "telar/spec";
 
 const ID_RE = /^[a-z][a-z0-9-]*$/;
 const NS_ID_RE = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
@@ -95,7 +95,6 @@ export type ViewPolicyDecl = { readonly view: ViewKind; readonly includePredeces
 export type SeatLabelsDecl = Rec<NonEmpty<string>>;
 export type RoleDecl = ViewPolicyDecl & { readonly seatLabels?: SeatLabelsDecl };
 export type EvaluatorId = ValidatorId | CheckId;
-export type CheckDecl = { readonly input: SchemaName; readonly evaluator?: EvaluatorId };
 export type ActionDecl = {
   readonly input: SchemaName;
   readonly output: SchemaName;

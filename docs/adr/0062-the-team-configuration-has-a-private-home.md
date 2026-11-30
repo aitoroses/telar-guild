@@ -8,4 +8,10 @@ G1 #3 (A3.1) moves the team's configuration from `pilot/` to `telar-guild-config
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0076](0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md).
+
+The configuration's private home is now the person's Home Repo, which holds `telar.config.ts` and `telar.lock` beside their own context.

@@ -101,11 +101,18 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
   evidence: { readings },
 });
 
-function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScenarioFile {
+const regressedRow = (value: number, caseId: string) => ({
+  measure: "measures-regressed",
+  value,
+  case: caseId,
+  project: "alpha",
+  repo: "alpha-svc",
+});
+
+function o3ShippedWhileO2Fails(config: AdmittedGuildConfig, id: string, title: string) {
   const opened = storyScenario({
-    id: scenarioId("guild/w54-measures-regressed"),
-    title:
-      "measures-regressed counts declared measures that moved the wrong way since the repo's last health check",
+    id: scenarioId(id),
+    title,
     stories: [storyId("story-55")],
     origin: { kind: "compiled-from-config", config },
   })
@@ -129,41 +136,54 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
     })
     .worldEvent(healthEvent("head-r2", false, { "lint-warnings": 6, "test-duration": 1000 }))
     .open("$o3", { protocol: "outcome", scope: "alpha", data: outcomeData("Third outcome") });
-  const third = driveOutcome(failing, {
+  return driveOutcome(failing, {
     case: "$o3",
     ...closeWith("head-r3", { "lint-warnings": 5, "test-duration": 900, coverage: 10 }),
-  })
+  });
+}
+
+function buildMeasuresRegressedScenarios(
+  config: AdmittedGuildConfig,
+): readonly NamedScenarioFile[] {
+  const midway = o3ShippedWhileO2Fails(
+    config,
+    "guild/w54-measures-regressed-midway",
+    "measures-regressed never takes a failed reading as the baseline: o3 ships while o2 still fails",
+  );
+  const shipped = o3ShippedWhileO2Fails(
+    config,
+    "guild/w54-measures-regressed",
+    "measures-regressed counts declared measures that moved the wrong way against the last reading another outcome shipped",
+  )
     .worldEvent(healthEvent("head-r2", true, { "lint-warnings": 3, "test-duration": 1000 }))
     .answer(
       { case: "$o2", seat: "$lead", payload: { _tag: "Close", prune: "Removed legacy path" } },
       { expect: { states: { $o2: "closed" } } },
     );
-  return {
-    fileName: "77-w54-measures-regressed.scenario.json",
-    scenario: third.build(),
-    queryProofs: [
-      {
-        name: "measures-regressed",
-        sql: REGRESSED_SQL,
-        rows: [
-          {
-            measure: "measures-regressed",
-            value: 1,
-            case: "c-000007",
-            project: "alpha",
-            repo: "alpha-svc",
-          },
-          {
-            measure: "measures-regressed",
-            value: 1,
-            case: "c-000013",
-            project: "alpha",
-            repo: "alpha-svc",
-          },
-        ],
-      },
-    ],
-  };
+  return [
+    {
+      fileName: "77-w54-measures-regressed-midway.scenario.json",
+      scenario: midway.build(),
+      queryProofs: [
+        {
+          name: "measures-regressed-midway",
+          sql: REGRESSED_SQL,
+          rows: [regressedRow(1, "c-000007"), regressedRow(1, "c-000013")],
+        },
+      ],
+    },
+    {
+      fileName: "77-w54-measures-regressed.scenario.json",
+      scenario: shipped.build(),
+      queryProofs: [
+        {
+          name: "measures-regressed",
+          sql: REGRESSED_SQL,
+          rows: [regressedRow(1, "c-000007"), regressedRow(1, "c-000013")],
+        },
+      ],
+    },
+  ];
 }
 
 export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
@@ -510,6 +530,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
         { name: "vital-signs-work", sql: WORK_PROOF_SQL, rows: expectedWork },
       ],
     },
-    buildMeasuresRegressedScenario(config),
+    ...buildMeasuresRegressedScenarios(config),
   ];
 }

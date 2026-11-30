@@ -95,9 +95,6 @@ jobs:
           fi
           echo "code=${code}" >> "$GITHUB_OUTPUT"
       - if: steps.affected.outputs.code == 'true'
-        name: Keep cache restores in memory instead of flushing them to disk
-        run: sudo sysctl -w vm.dirty_ratio=80 vm.dirty_background_ratio=50
-      - if: steps.affected.outputs.code == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       - if: steps.affected.outputs.code == 'true'
         id: pnpm-store

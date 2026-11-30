@@ -178,6 +178,9 @@ importers:
       effect:
         specifier: ^4.1.6
         version: 4.1.6
+      telar:
+        specifier: file:vendor/telar-spec-78f3388.tgz
+        version: file:vendor/telar-spec-78f3388.tgz
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -989,6 +992,10 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
+  telar@file:vendor/telar-spec-78f3388.tgz:
+    resolution: {integrity: sha512-DhaqN44y/kCrPgXk2F+cgi30Iv9HpDwsTSmTjWNh+IGjbAB3sdsWzAEhoj43nlDvj1kmsf/Eynnx/QevTnlzCw==, tarball: file:vendor/telar-spec-78f3388.tgz}
+    version: 0.1.0
+
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
@@ -1592,6 +1599,8 @@ snapshots:
   source-map-js@1.2.4: {}
 
   std-env@4.3.0: {}
+
+  telar@file:vendor/telar-spec-78f3388.tgz: {}
 
   tinybench@6.2.5: {}
 

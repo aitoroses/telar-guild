@@ -1,14 +1,38 @@
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
+import { scenario, type TelarScenarioV1 } from "telar/scenario";
+import type { JsonObject, JsonValue } from "telar/spec";
 import {
   admitGuildConfig,
   isAdmittedGuildConfig,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
-import { scenario, storyScenario } from "./builder.ts";
-import { checkGateReleaseSpec } from "./templates.ts";
+import { checkGateReleaseSpec } from "./generators.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
-import { scenarioId, storyId, type ScenarioV1 } from "./types.ts";
+
+function toJsonVal(value: unknown): JsonValue {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(toJsonVal);
+  if (typeof value === "object") return toJsonObj(value);
+  throw new TypeError(`unsupported JSON value of type ${typeof value}`);
+}
+
+function toJsonObj(obj: object): JsonObject {
+  const out: Record<string, JsonValue> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = toJsonVal(v);
+  }
+  return out;
+}
 
 const LEAD_SEATING = {
   lead: { provider: "provider-a", model: "model-v1", effort: "high" },
@@ -52,7 +76,7 @@ const repoRecipes = (prefix: string) => ({
   test: cmd(`just ${prefix}-test`),
 });
 
-function story48MultiRepo(): ScenarioV1 {
+function story48MultiRepo(): TelarScenarioV1 {
   const apiRecipes = repoRecipes("api");
   const libRecipes = repoRecipes("lib");
   const apiCi = { _tag: "Checks", requiredChecks: ["deploy-smoke"] } as const;
@@ -106,18 +130,20 @@ function story48MultiRepo(): ScenarioV1 {
         resolveFor: { projectId: "web-platform", repoId: "api-service" },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-repo": {
-            repoId: "api-service",
-            idealPath: "docs/api-ideal.md",
-            recipes: apiRecipes,
-            ci: apiCi,
-            productionCheck: apiProd,
+        id: "resolve-api-service",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-repo": {
+              repoId: "api-service",
+              idealPath: "docs/api-ideal.md",
+              recipes: apiRecipes,
+              ci: apiCi,
+              productionCheck: apiProd,
+            },
           },
         },
       },
-      { id: "resolve-api-service" },
     )
     .extension(
       {
@@ -125,23 +151,25 @@ function story48MultiRepo(): ScenarioV1 {
         resolveFor: { projectId: "web-platform", repoId: "shared-lib" },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-repo": {
-            repoId: "shared-lib",
-            idealPath: "docs/lib-ideal.md",
-            recipes: libRecipes,
-            ci: libCi,
-            productionCheck: libProd,
+        id: "resolve-shared-lib",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-repo": {
+              repoId: "shared-lib",
+              idealPath: "docs/lib-ideal.md",
+              recipes: libRecipes,
+              ci: libCi,
+              productionCheck: libProd,
+            },
           },
         },
       },
-      { id: "resolve-shared-lib" },
     )
     .build();
 }
 
-function story49ComposableKinds(): ScenarioV1 {
+function story49ComposableKinds(): TelarScenarioV1 {
   const admitted = admitFixture(
     baseCfg(
       [{ id: "tools" }],
@@ -180,25 +208,30 @@ function story49ComposableKinds(): ScenarioV1 {
     .extension(
       { kind: "guild.config-check", resolveFor: { projectId: "composed-kit", repoId: "kit-repo" } },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-project": {
-            id: "composed-kit",
-            kinds: ["library", "cli"],
-            protocols: ["outcome"],
-          },
-          "guild.resolved-repo": {
-            repoId: "kit-repo",
-            ci: { _tag: "Checks", requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"] },
-            measures: [
-              { id: "lint-warnings", unit: "warnings" },
-              { id: "typecheck-duration", unit: "ms" },
-              { id: "cli-binary-size", unit: "bytes" },
-            ],
+        id: "resolve-composed-kit",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-project": {
+              id: "composed-kit",
+              kinds: ["library", "cli"],
+              protocols: ["outcome"],
+            },
+            "guild.resolved-repo": {
+              repoId: "kit-repo",
+              ci: {
+                _tag: "Checks",
+                requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+              },
+              measures: [
+                { id: "lint-warnings", unit: "warnings" },
+                { id: "typecheck-duration", unit: "ms" },
+                { id: "cli-binary-size", unit: "bytes" },
+              ],
+            },
           },
         },
       },
-      { id: "resolve-composed-kit" },
     )
     .extension(
       {
@@ -206,21 +239,23 @@ function story49ComposableKinds(): ScenarioV1 {
         resolveFor: { projectId: "explicit-override", repoId: "custom-repo" },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-project": { id: "explicit-override", protocols: ["outcome"] },
-          "guild.resolved-repo": {
-            repoId: "custom-repo",
-            ci: { _tag: "Checks", requiredChecks: ["custom-only"] },
+        id: "resolve-explicit-override",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-project": { id: "explicit-override", protocols: ["outcome"] },
+            "guild.resolved-repo": {
+              repoId: "custom-repo",
+              ci: { _tag: "Checks", requiredChecks: ["custom-only"] },
+            },
           },
         },
       },
-      { id: "resolve-explicit-override" },
     )
     .build();
 }
 
-function story50MeasureNaNeverZero(): ScenarioV1 {
+function story50MeasureNaNeverZero(): TelarScenarioV1 {
   const admitted = admitFixture(
     baseCfg(
       [{ id: "core" }],
@@ -262,12 +297,14 @@ function story50MeasureNaNeverZero(): ScenarioV1 {
         },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.measure-result": { ok: true, reading: { _tag: "NotApplicable" } },
+        id: "docs-null-is-na",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.measure-result": { ok: true, reading: { _tag: "NotApplicable" } },
+          },
         },
       },
-      { id: "docs-null-is-na" },
     )
     .extension(
       {
@@ -281,15 +318,17 @@ function story50MeasureNaNeverZero(): ScenarioV1 {
         },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.measure-result": {
-            ok: false,
-            error: { code: "UndeclaredMeasureForRepo", repoId: "docs" },
+        id: "docs-zero-rejected",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.measure-result": {
+              ok: false,
+              error: { code: "UndeclaredMeasureForRepo", repoId: "docs" },
+            },
           },
         },
       },
-      { id: "docs-zero-rejected" },
     )
     .extension(
       {
@@ -303,20 +342,22 @@ function story50MeasureNaNeverZero(): ScenarioV1 {
         },
       },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.measure-result": {
-            ok: true,
-            reading: { _tag: "Value", amount: 0, unit: "warnings" },
+        id: "service-zero-accepted",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.measure-result": {
+              ok: true,
+              reading: { _tag: "Value", amount: 0, unit: "warnings" },
+            },
           },
         },
       },
-      { id: "service-zero-accepted" },
     )
     .build();
 }
 
-function story51AreaGrouping(): ScenarioV1 {
+function story51AreaGrouping(): TelarScenarioV1 {
   const admitted = admitFixture(
     baseCfg(
       [
@@ -352,22 +393,26 @@ function story51AreaGrouping(): ScenarioV1 {
     .extension(
       { kind: "guild.config-check", resolveFor: { projectId: "alpha-proj", repoId: "alpha-repo" } },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-repo": { settings: { maxReopenRounds: { value: 1, origin: "area" } } },
+        id: "resolve-alpha-area",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-repo": { settings: { maxReopenRounds: { value: 1, origin: "area" } } },
+          },
         },
       },
-      { id: "resolve-alpha-area" },
     )
     .extension(
       { kind: "guild.config-check", resolveFor: { projectId: "beta-proj", repoId: "beta-repo" } },
       {
-        extensions: {
-          "guild.config-errors": [],
-          "guild.resolved-repo": { settings: { maxReopenRounds: { value: 2, origin: "area" } } },
+        id: "resolve-beta-area",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-repo": { settings: { maxReopenRounds: { value: 2, origin: "area" } } },
+          },
         },
       },
-      { id: "resolve-beta-area" },
     )
     .extension(
       {
@@ -387,62 +432,68 @@ function story51AreaGrouping(): ScenarioV1 {
         ),
       },
       {
-        extensions: {
-          "guild.config-errors": [
-            {
-              path: ["projects", 0, "area"],
-              code: "UnknownArea",
-              fix: { $contains: "alpha, beta" },
-            },
-          ],
+        id: "unknown-area-reports-fix",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                path: ["projects", 0, "area"],
+                code: "UnknownArea",
+                fix: { $contains: "alpha, beta" },
+              },
+            ],
+          },
         },
       },
-      { id: "unknown-area-reports-fix" },
     )
     .build();
 }
 
-function invalidMultiErrorScenario(): ScenarioV1 {
+function invalidMultiErrorScenario(): TelarScenarioV1 {
   return scenario({
     id: scenarioId("config/invalid-multi-error"),
     title: "Partial admission reports Stage 1 and Stage 2 errors together in one pass",
     spec: checkGateReleaseSpec(),
   })
     .config(
-      baseCfg(
-        [{ id: "core" }],
-        [
-          {
-            id: "broken-prod",
-            area: "ghost-area",
-            kinds: ["library"],
-            doneWhen: "done",
-            productionReady: true,
-            repos: [repoEntry("only-lib")],
-          },
-        ],
-        [
-          { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
-          { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
-        ],
+      toJsonObj(
+        baseCfg(
+          [{ id: "core" }],
+          [
+            {
+              id: "broken-prod",
+              area: "ghost-area",
+              kinds: ["library"],
+              doneWhen: "done",
+              productionReady: true,
+              repos: [repoEntry("only-lib")],
+            },
+          ],
+          [
+            { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
+            { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
+          ],
+        ),
       ),
     )
     .extension(
       { kind: "guild.config-check" },
       {
-        extensions: {
-          "guild.config-errors": [
-            { stage: "schema", path: ["accounts", 0, "cap"] },
-            { stage: "semantic", path: ["projects", 0, "area"], code: "UnknownArea" },
-            {
-              stage: "semantic",
-              path: ["projects", 0, "productionReady"],
-              code: "MissingLiveProductionCheck",
-            },
-          ],
+        id: "report-stage1-and-stage2-errors",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              { stage: "schema", path: ["accounts", 0, "cap"] },
+              { stage: "semantic", path: ["projects", 0, "area"], code: "UnknownArea" },
+              {
+                stage: "semantic",
+                path: ["projects", 0, "productionReady"],
+                code: "MissingLiveProductionCheck",
+              },
+            ],
+          },
         },
       },
-      { id: "report-stage1-and-stage2-errors" },
     )
     .build();
 }
@@ -457,7 +508,7 @@ export function buildConfigScenarios(): readonly NamedScenarioFile[] {
   ];
 }
 
-export function configScenarioPack(rawTeamConfig: unknown): readonly ScenarioV1[] {
+export function configScenarioPack(rawTeamConfig: unknown): readonly TelarScenarioV1[] {
   const raw: unknown = isAdmittedGuildConfig(rawTeamConfig) ? rawTeamConfig.raw : rawTeamConfig;
   const spec = checkGateReleaseSpec();
   const admitted = admitGuildConfig(raw);
@@ -472,14 +523,14 @@ export function configScenarioPack(rawTeamConfig: unknown): readonly ScenarioV1[
     return [
       (isPlainObj
         ? base
-            .config(raw)
+            .config(toJsonObj(raw))
             .extension(
               { kind: "guild.config-check" },
-              { extensions: { "guild.config-errors": [] } },
+              { expect: { extensions: { "guild.config-errors": [] } } },
             )
         : base.extension(
             { kind: "guild.config-check", rawConfig: raw },
-            { extensions: { "guild.config-errors": [] } },
+            { expect: { extensions: { "guild.config-errors": [] } } },
           )
       ).build(),
     ];
@@ -490,11 +541,13 @@ export function configScenarioPack(rawTeamConfig: unknown): readonly ScenarioV1[
     title: "Team configuration admits and resolves every configured project and repo",
     spec,
   })
-    .config(admitted.success.raw)
+    .config(toJsonObj(admitted.success.raw))
     .extension(
       { kind: "guild.config-check" },
-      { extensions: { "guild.config-errors": [] } },
-      "admit raw team configuration",
+      {
+        note: "admit raw team configuration",
+        expect: { extensions: { "guild.config-errors": [] } },
+      },
     );
 
   for (const project of admitted.success.projects) {
@@ -505,22 +558,24 @@ export function configScenarioPack(rawTeamConfig: unknown): readonly ScenarioV1[
           resolveFor: { projectId: project.data.id, repoId: repo.data.id },
         },
         {
-          extensions: {
-            "guild.config-errors": [],
-            "guild.resolved-project": {
-              id: project.data.id,
-              area: project.data.area,
-              protocols: [...project.data.protocols],
-            },
-            "guild.resolved-repo": {
-              repoId: repo.data.id,
-              idealPath: repo.data.idealPath,
-              ci: repo.data.ci,
-              productionCheck: repo.data.productionCheck,
+          note: `resolve ${project.data.id}/${repo.data.id}`,
+          expect: {
+            extensions: {
+              "guild.config-errors": [],
+              "guild.resolved-project": {
+                id: project.data.id,
+                area: project.data.area,
+                protocols: [...project.data.protocols],
+              },
+              "guild.resolved-repo": {
+                repoId: repo.data.id,
+                idealPath: repo.data.idealPath,
+                ci: repo.data.ci,
+                productionCheck: repo.data.productionCheck,
+              },
             },
           },
         },
-        `resolve ${project.data.id}/${repo.data.id}`,
       );
     }
   }

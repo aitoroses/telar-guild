@@ -1,3 +1,4 @@
+import { stepIdOf } from "telar/scenario";
 import {
   areaId,
   kindId,
@@ -9,7 +10,8 @@ import {
   type ProjectDraft,
 } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
-import { stepIdOf, storyScenario } from "./builder.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import { buildTracerEdgeProofs } from "./tracer-bounds-brief.ts";
 import {
   CLARITY_CLEAR_ANSWER,
@@ -19,7 +21,6 @@ import {
 import { buildTracerStories3And4 } from "./tracer-stories-3-4.ts";
 import { buildTracerStories5And6 } from "./tracer-stories-5-6.ts";
 import { buildTracerStory7 } from "./tracer-story-7.ts";
-import { scenarioId, storyId } from "./types.ts";
 
 function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
   return {
@@ -97,11 +98,13 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
         },
       },
       {
-        states: { $c1: "talking" },
-        phases: { $c1: "open" },
-        trail: {
-          scope: "step",
-          contains: [{ kind: "step-taken", step: "start", from: "open", to: "talking" }],
+        expect: {
+          states: { $c1: "talking" },
+          phases: { $c1: "open" },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "step-taken", step: "start", from: "open", to: "talking" }],
+          },
         },
       },
     )
@@ -245,16 +248,18 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       "$cos2",
       { binding: "case", role: "chief-of-staff", case: "$c1" },
       {
-        seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
-        views: {
-          $cos2: {
-            visibleCases: ["$c1"],
-            caseData: {
-              $c1: {
-                notes: [
-                  "Keep SQLite trail append-only",
-                  "Route decisions via debts without relays",
-                ],
+        expect: {
+          seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
+          views: {
+            $cos2: {
+              visibleCases: ["$c1"],
+              caseData: {
+                $c1: {
+                  notes: [
+                    "Keep SQLite trail append-only",
+                    "Route decisions via debts without relays",
+                  ],
+                },
               },
             },
           },

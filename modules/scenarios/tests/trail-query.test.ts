@@ -110,7 +110,11 @@ describe("runScenarioWithTrail over pinned telar", () => {
       stories: [storyId("story-1")],
       origin: { kind: "compiled-from-config", config: testConfig() },
     })
-      .open("$c1", { protocol: "conversation", data: { title: 123 } }, { result: { ok: true } })
+      .open(
+        "$c1",
+        { protocol: "conversation", data: { title: 123 } },
+        { expect: { result: { ok: true } } },
+      )
       .build();
 
     try {

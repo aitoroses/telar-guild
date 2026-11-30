@@ -1,5 +1,4 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import { storyScenario } from "./builder.ts";
 import {
   SMALL_DESIGN,
   READY_SHAPE,
@@ -8,13 +7,14 @@ import {
   cheapSeat,
   driveOutcomeToClosing,
 } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
 import {
   CLARITY_CLEAR_ANSWER,
   TRACER_VALID_BRIEF,
   TRACER_VALID_BRIEF_MARKDOWN,
   type NamedScenarioFile,
 } from "./tracer-fixtures.ts";
-import { scenarioId, storyId } from "./types.ts";
 
 export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
@@ -216,10 +216,12 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       "$cos_esc",
       { binding: "case", role: "chief-of-staff", case: "$c_esc" },
       {
-        views: {
-          $cos_esc: {
-            visibleCases: ["$c_esc", "$o1"],
-            caseData: { $c_esc: { escalationQuestion: "Should we drop v1?", notes: [] } },
+        expect: {
+          views: {
+            $cos_esc: {
+              visibleCases: ["$c_esc", "$o1"],
+              caseData: { $c_esc: { escalationQuestion: "Should we drop v1?", notes: [] } },
+            },
           },
         },
       },

@@ -4,7 +4,6 @@ import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { canonicalJcs, resolvePinnedTelarDesignDir } from "../../primitives/index.ts";
-import { compileSpec } from "../../protocols/index.ts";
 import { checkGateReleaseSpec } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -63,6 +62,12 @@ describe("pinned telar t2-spec-vectors.json parity (F3/F10)", () => {
       ).toEqual(vec.expected);
     }
     const baseVec = vectors.hashVectors.find((v) => v.name === "base");
-    expect(compileSpec(checkGateReleaseSpec()).version).toEqual(baseVec?.expected);
+    const baseSpec = checkGateReleaseSpec();
+    const { roster: baseRoster, ...baseCasesPart } = baseSpec;
+    expect({
+      casesHash: sha256Hex(canonicalJcs(baseCasesPart)),
+      rosterHash: sha256Hex(canonicalJcs(baseRoster)),
+      specHash: sha256Hex(canonicalJcs(baseSpec)),
+    }).toEqual(baseVec?.expected);
   });
 });

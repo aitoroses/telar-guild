@@ -71,7 +71,7 @@ const RAW_META_ROWS = `
 name | top | \`"acme"\` | \`name\` empty or non-string (\`install:admit\`) | Installation home path and \`TELAR_SEAT\` prefix | Spec \`name\` | |
 seating | top | \`{ runner: "bb", roles: { reviewer: { model: "sonnet" } } }\` | \`INVALID_SEATING\` on invalid runner or option, or \`RUNNER_NOT_FOUND\` on \`telar host\` | Which runner and options wake each role | \`seat-bound\` | seating. |
 pollIntervalMs | top | \`5000\` | \`pollIntervalMs\` not a positive integer (\`install:admit\`) | Host loop poll interval in milliseconds | \`clock-advanced\` | | host pollIntervalMs
-grants.builderPushBranches | top | \`["feat/slice"]\` | Empty string or protected branch (\`main\` or any repo \`defaultBranch\`) | \`roster.grants.builder.git.pushBranches\` for \`telar.git-push\` | \`action-completed\` | |
+grants.builderPushBranches | top | \`["feat/slice"]\` | Empty string or protected branch (\`main\` or any repo \`defaultBranch\`) | \`roster.grants.builder.git.pushBranches\` for \`telar.std/action/git-push/1\` | \`action-completed\` | |
 grants.githubApi | top | \`{ scheme: "https", authority: "api.github.com", methods: ["GET", "PUT"], pathPrefixes: ["/repos/"] }\` | Invalid scheme, authority, HTTP method, or path prefix at spec admission | GitHub API \`network\` grant for \`telar.std\` | \`check-observed\`, \`action-completed\` | |
 grants.extraProcess | top | \`[{ executable: "just", args: ["check"] }]\` | Empty executable or setting both \`args\` and \`argsPrefix\` at spec admission | Extra \`process\` grants on \`roster.grants["telar.std"]\` | \`action-completed\` | |
 checks.command | top | \`["just", "check"]\` | Non-string command elements (\`InvalidType\`) | Host check command configuration | \`check-observed\` | |

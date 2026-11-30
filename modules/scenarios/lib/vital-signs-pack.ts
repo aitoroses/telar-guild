@@ -1,3 +1,4 @@
+import type { AdmittedGuildConfig } from "../../config/index.ts";
 import { vitalSigns } from "../../queries/index.ts";
 import {
   FINDING,
@@ -71,6 +72,119 @@ const work = (
 });
 
 const WAIT_SUMMARY_SQL = `SELECT measure, role, COUNT(*) AS answers, SUM(value) AS total_ms FROM (${vitalSigns.sql}) WHERE measure = 'wait-by-role' GROUP BY measure, role ORDER BY role`;
+
+const REGRESSED_SQL = `SELECT measure, value, "case", project, repo FROM (${vitalSigns.sql}) WHERE measure = 'measures-regressed'`;
+
+const outcomeData = (title: string) => ({
+  project: "alpha",
+  title,
+  doneWhen: "Checks green and observed",
+  subtraction: "Remove superseded code path",
+});
+
+const closeWith = (head: string, healthReadings: Readonly<Record<string, number>>) =>
+  ({
+    lead: "$lead",
+    prefix: head,
+    project: "alpha",
+    head,
+    from: "designing",
+    to: "closed",
+    healthReadings,
+  }) as const;
+
+const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string, number>>) => ({
+  kind: "check" as const,
+  check: "health.no-regression",
+  args: { repo: "alpha-svc", head },
+  ok,
+  evidence: { readings },
+});
+
+const regressedRow = (value: number, caseId: string) => ({
+  measure: "measures-regressed",
+  value,
+  case: caseId,
+  project: "alpha",
+  repo: "alpha-svc",
+});
+
+function o3ShippedWhileO2Fails(config: AdmittedGuildConfig, id: string, title: string) {
+  const opened = storyScenario({
+    id: scenarioId(id),
+    title,
+    stories: [storyId("story-55")],
+    origin: { kind: "compiled-from-config", config },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "alpha" })
+    .open("$o1", { protocol: "outcome", scope: "alpha", data: outcomeData("First outcome") });
+  const first = driveOutcome(opened, {
+    case: "$o1",
+    ...closeWith("head-r1", { "lint-warnings": 3, "test-duration": 1000 }),
+  }).open("$o2", { protocol: "outcome", scope: "alpha", data: outcomeData("Reworked outcome") });
+  const failing = driveOutcome(first, {
+    case: "$o2",
+    ...closeWith("head-r2", {}),
+    to: "released",
+  })
+    .worldEvent({
+      kind: "check",
+      check: "production.seen",
+      args: { project: "alpha", head: "head-r2" },
+      ok: true,
+    })
+    .worldEvent(healthEvent("head-r2", false, { "lint-warnings": 6, "test-duration": 1000 }))
+    .open("$o3", { protocol: "outcome", scope: "alpha", data: outcomeData("Third outcome") });
+  return driveOutcome(failing, {
+    case: "$o3",
+    ...closeWith("head-r3", { "lint-warnings": 5, "test-duration": 900, coverage: 10 }),
+  });
+}
+
+function buildMeasuresRegressedScenarios(
+  config: AdmittedGuildConfig,
+): readonly NamedScenarioFile[] {
+  const midway = o3ShippedWhileO2Fails(
+    config,
+    "guild/w54-measures-regressed-midway",
+    "measures-regressed never takes a failed reading as the baseline: o3 ships while o2 still fails",
+  );
+  const shipped = o3ShippedWhileO2Fails(
+    config,
+    "guild/w54-measures-regressed",
+    "measures-regressed counts declared measures that moved the wrong way against the last reading another outcome shipped",
+  )
+    .worldEvent(healthEvent("head-r2", true, { "lint-warnings": 3, "test-duration": 1000 }))
+    .answer(
+      { case: "$o2", seat: "$lead", payload: { _tag: "Close", prune: "Removed legacy path" } },
+      { expect: { states: { $o2: "closed" } } },
+    );
+  return [
+    {
+      fileName: "77-w54-measures-regressed-midway.scenario.json",
+      scenario: midway.build(),
+      queryProofs: [
+        {
+          name: "measures-regressed-midway",
+          sql: REGRESSED_SQL,
+          rows: [regressedRow(1, "c-000007"), regressedRow(1, "c-000013")],
+        },
+      ],
+    },
+    {
+      fileName: "77-w54-measures-regressed.scenario.json",
+      scenario: shipped.build(),
+      queryProofs: [
+        {
+          name: "measures-regressed",
+          sql: REGRESSED_SQL,
+          rows: [regressedRow(1, "c-000007"), regressedRow(1, "c-000013")],
+        },
+      ],
+    },
+  ];
+}
 
 export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
   const config = outcomeConfig([
@@ -416,5 +530,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
         { name: "vital-signs-work", sql: WORK_PROOF_SQL, rows: expectedWork },
       ],
     },
+    ...buildMeasuresRegressedScenarios(config),
   ];
 }

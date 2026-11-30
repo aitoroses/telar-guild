@@ -111,7 +111,9 @@ describe("config schemas, opaque handle boundary, and project kind composition",
 
   it("lets explicit project and repo fields replace composed preset lists and scalars", () => {
     const customCi = { _tag: "Checks", requiredChecks: ["custom-only"] } as const;
-    const customMeasures = [{ id: measureId("custom-check"), unit: "errors" }] as const;
+    const customMeasures = [
+      { id: measureId("custom-check"), unit: "errors", better: "lower" },
+    ] as const;
     const customProd = {
       _tag: "Endpoint",
       url: "https://svc.invalid/health",

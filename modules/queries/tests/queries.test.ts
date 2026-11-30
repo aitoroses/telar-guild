@@ -107,6 +107,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       "reopen-rate",
       "estimate-ratio",
       "lines-pruned",
+      "measures-regressed",
       "order-to-seen",
       "seen-share",
       "wait-by-role",
@@ -122,7 +123,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       "idle-wakes",
       "ci-duration",
     ]);
-    expect(notReadyNames).toEqual(["escaped-defects", "measures-regressed", "distance-to-ideal"]);
+    expect(notReadyNames).toEqual(["escaped-defects", "distance-to-ideal"]);
 
     for (const entry of VITAL_SIGN_CATALOG) {
       expect(Schema.decodeUnknownSync(MeasureCatalogEntrySchema)(entry)).toEqual(entry);

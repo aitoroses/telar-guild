@@ -152,6 +152,7 @@ export interface GuildHostConfigInput {
       readonly measures?: readonly {
         readonly id: string;
         readonly unit: string;
+        readonly better: "lower" | "higher";
       }[];
       readonly measureCommand?: NonEmpty<string>;
       readonly overrides?: {

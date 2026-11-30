@@ -446,7 +446,7 @@ describe("guild installation for telar host", () => {
       expect(first).toEqual({
         path: "grants.builderPushBranches[0]",
         message: 'push grant refused for protected default branch "main"',
-        fix: 'Remove "main" from grants.builderPushBranches; builders push to feature branches and merges land via telar.github-merge.',
+        fix: 'Remove "main" from grants.builderPushBranches; builders push to feature branches and merges land via telar.std/action/github-merge/1.',
       });
     }
     expect(mainGrantCfg.spec).toMatchObject({
@@ -559,7 +559,7 @@ export default guild.config({
     );
     expect(unknownKindMessage).toContain("grants.builderPushBranches[0]");
     expect(unknownKindMessage).toContain('"main"');
-    expect(unknownKindMessage).toContain("telar.github-merge");
+    expect(unknownKindMessage).toContain("telar.std/action/github-merge/1");
     expect(selfCheck.status, selfCheck.stderr).toBe(0);
     expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
     expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);

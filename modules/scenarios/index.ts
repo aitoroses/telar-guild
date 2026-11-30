@@ -10,7 +10,6 @@ export {
   scenario,
   stepById,
   stepIdOf,
-  validateScenario,
   type CaseBindingDescriptor,
   type EmptyBindings,
   type ScenarioBuilder,

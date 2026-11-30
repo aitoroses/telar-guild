@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
@@ -10,15 +13,16 @@ import {
   checkGatedReleaseScenarioArb,
   checkStoryCoverage,
   configScenarioPack,
+  invokeTelar,
   parseRunReport,
   parseScenarioStoryHeader,
   refusalPreservesState,
+  resolvePinnedTelarBin,
   scenario,
   scenarioId,
   stepById,
   storyId,
   storyScenario,
-  validateScenario,
   type ScenarioRunRecord,
 } from "../index.ts";
 
@@ -350,8 +354,18 @@ describe("template, generator, and configScenarioPack invariants", () => {
       }),
       ...fc.sample(checkGatedReleaseScenarioArb, { seed: 20261128, numRuns: 10 }),
     ];
-    for (const sc of emitted) {
-      expect(() => validateScenario(sc)).not.toThrow();
+    const bin = resolvePinnedTelarBin();
+    const dir = mkdtempSync(path.join(tmpdir(), "telar-stories-check-"));
+    try {
+      const files = emitted.map((sc, i) => {
+        const file = path.join(dir, `emitted-${i}.scenario.json`);
+        writeFileSync(file, JSON.stringify(sc));
+        return file;
+      });
+      const checked = invokeTelar(bin, ["check", "scenario", ...files]);
+      expect(checked.exitCode, checked.stderr).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

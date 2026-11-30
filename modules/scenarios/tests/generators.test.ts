@@ -31,7 +31,7 @@ describe("fast-check generated scenarios through pinned telar", () => {
         advanceMs: 0,
         cancelSecond: false,
       }),
-    ).toThrow(/steps\[0\]\.expect\.data\.\$r1\.version/);
+    ).toThrow(/\$-prefixed/);
   });
 
   it("checks and executes 50 seeded generated check-gated release scenarios under the unit budget", () => {

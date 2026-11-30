@@ -10,7 +10,6 @@ import {
   invokeTelar,
   resolvePinnedTelarBin,
   stepById,
-  validateScenario,
 } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -60,9 +59,6 @@ describe("T4 config scenarios through pinned telar stdio v1 hook with plugin-fre
   it("runs configScenarioPack(testConfig()) green and fails on broken team configs in pinned telar", () => {
     const passingPack = configScenarioPack(testConfig());
     expect(passingPack.length).toBeGreaterThanOrEqual(1);
-    for (const sc of passingPack) {
-      expect(() => validateScenario(sc)).not.toThrow();
-    }
 
     const brokenRaw = {
       ...testConfigInput(),

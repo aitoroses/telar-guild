@@ -16,7 +16,7 @@ telar knows no Git, bb, project, repo or kind of role. What telar gives up, guil
 
 ## Consequences
 
-- `installation/installation.mjs`, `installation/installation.d.mts`, `scripts/build-installation.{sh,ts}` and `scripts/render-declarations.ts` leave when `telar build` lands (W48 is settled: telar builds the bundle).
+- `installation/installation.mjs`, `installation/installation.d.mts` and `installation/telar.lock` stop being committed. CI builds them, and `telar build` packs them into `dist/guild.telar.json` (W48 is settled).
 - The per-case workspace of ADR 0035 never lands in telar's home, and the case's scratch folder goes with it.
 - Story 51 of [guild#1](https://github.com/aitoroses/telar-guild/issues/1) changes in G2 (item K), in the issue itself.
 

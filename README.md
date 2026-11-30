@@ -47,7 +47,7 @@ Read these files in order to see what guild does before looking at lowering or t
 
 The root protocol: a thread (`subject`, `person`, or `ritual`) between the User and the chief of staff, with exchanges bounded by `maxExchangesPerConversation` per area.
 
-1. `chief-of-staff` → records notes (`Note`, `Reply`) → stays in `talking`.
+1. `chief-of-staff` → records notes (`Note`, `Reply`) → stays in `talking`. This answer, `Order` and `CloseRequest` each emit `conversation-answered` to `lead`, which reaches the lead seated on the conversation's scope: on an escalation, the escalating outcome's project.
 2. `user` or `chief-of-staff` → records a decision (`decide-*`) → requires authorization (`decide-as-user` delegates to `chief-of-staff` when away; reserved classes `money`, `credentials`, `people`, `irreversible` require `user`).
 3. `chief-of-staff` → opens a project `outcome` (`Order`) → assigns the child outcome to `lead`.
 4. `chief-of-staff` → asks the User for a decision (`ask-*`) → opens a `clarity` judgment on the Brief.
@@ -57,7 +57,7 @@ The root protocol: a thread (`subject`, `person`, or `ritual`) between the User 
 
 #### `outcome` ([outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts))
 
-One unit of software delivery for a project, opened by `chief-of-staff` from a conversation or by `lead` splitting an outcome. From any active state, `lead` can escalate (`LeadEscalation`, bounded by `maxExchangesPerConversation`) into a `conversation` with `chief-of-staff`.
+One unit of software delivery for a project, opened by `chief-of-staff` from a conversation or by `lead` splitting an outcome. From any active state, `lead` can escalate (`LeadEscalation`, bounded by `maxExchangesPerConversation`) into a `conversation` with `chief-of-staff`, scoped to the outcome's project.
 
 1. `builder` → submits the design (`OutcomeDesign`) → checks `estimatedLines` against `sizeLimit`.
 2. Guild → opens a blind `reading` for `architect` when within `sizeLimit`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `architect` reading, `split` goes to splitting).
@@ -94,6 +94,6 @@ Structured questions answered along a cost-ordered ladder (`clarity` uses `revie
 
 #### `missed-ack` ([missed-ack.ts](modules/protocols/lib/missed-ack.ts))
 
-Opened automatically when a message is not acknowledged within its declared `ack.within` window (`ask-brief`, `brief-returned`).
+Opened automatically when a message is not acknowledged within its declared `ack.within` window (`ask-brief`, `brief-returned`, `conversation-answered`).
 
 1. Role named in the message's miss policy (`chief-of-staff` for guild's built-in messages) → handles the missed acknowledgement and records a `note` → ends in `closed`.

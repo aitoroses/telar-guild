@@ -157,6 +157,7 @@ export const conversationData: FieldTable<{
   readonly doneWhen: TypeDef<string>;
   readonly area: TypeDef<string>;
   readonly escalationQuestion: ManagedOptional<string>;
+  readonly project: ManagedOptional<string>;
   readonly notes: TypeDef<readonly string[]>;
   readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
   readonly pendingOperation: EngineFieldDef<OptionalType<typeof pendingOp>>;
@@ -170,6 +171,7 @@ export const conversationData: FieldTable<{
   doneWhen: nonEmpty,
   area: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  project: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
   notes: t.array(nonEmpty),
   decisions: engine(t.array(recordedDecision), {
     default: [],
@@ -281,6 +283,7 @@ export const reopenRequest: Contract<"reopen-request", AnyTaggedStruct, ReopenRe
 export {
   AskBriefMessageKind as askBrief,
   BriefReturnedMessageKind as briefReturned,
+  ConversationAnsweredMessageKind as conversationAnswered,
 } from "../../messages/index.ts";
 
 type Decisions = Extract<TalkingAnswer, { readonly _tag: `Decide${string}` }>;

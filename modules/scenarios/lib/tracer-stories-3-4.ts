@@ -1,11 +1,14 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
 import {
   SMALL_DESIGN,
+  READY_BREAK,
+  READY_PROOF,
   READY_SHAPE,
   bindChild,
   bindChildOn,
   cheapSeat,
   driveOutcomeToClosing,
+  driveToReading,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -107,7 +110,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         bind: { $o1: bindChildOn("$c1", "outcome") },
         expect: {
           states: { $o1: "designing" },
-          trail: { scope: "step", absent: [{ kind: "message-recorded" }] },
+          trail: { scope: "step", absent: [{ kind: "message-delivered" }] },
         },
       },
     )
@@ -291,8 +294,85 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     )
     .build();
 
+  const escalationReply = driveToReading({
+    id: "guild/story-3-escalation-reply-wakes-lead",
+    title: "Story 3: a chief-of-staff Reply on a lead's escalation reaches that lead as a message",
+    stories: ["story-3"],
+    config: cfg,
+    project: "beta",
+  })
+    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
+    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE })
+    .answer({ case: "$r_ver", seat: "$ver_r", payload: READY_PROOF })
+    .answer({ case: "$r_rev", seat: "$rev_r", payload: READY_BREAK })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Accept with the open follow-up?",
+          doneWhen: "Chief of staff answers",
+          area: "beta",
+          question: "Accept now and track the follow-up separately?",
+        },
+      },
+      {
+        bind: { $esc: bindChild("conversation") },
+        expect: {
+          states: { $o1: "reading", $esc: "talking" },
+          data: { $esc: { project: "beta" } },
+        },
+      },
+    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: {
+          _tag: "Reply",
+          summary: "Accept now",
+          understood: "Accept now and open the follow-up as its own outcome",
+        },
+      },
+      {
+        bind: {
+          $answered: { kind: "message", messageKind: "conversation-answered", case: "$esc" },
+        },
+        expect: {
+          states: { $esc: "talking", $o1: "reading" },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$esc",
+                message_kind: "conversation-answered",
+                to_role: "lead",
+                rendered:
+                  "Accept with the open follow-up?: Accept now and open the follow-up as its own outcome",
+              },
+              { kind: "message-delivered", message: "$answered", seat_id: "$lead", attempt: 1 },
+            ],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .build();
+
   return [
     { fileName: "03-story-3-order-to-lead-no-relay.scenario.json", scenario: story3 },
+    {
+      fileName: "62-story-3-escalation-reply-wakes-lead.scenario.json",
+      scenario: escalationReply,
+    },
     { fileName: "04-story-4-lead-question-via-conversation.scenario.json", scenario: story4 },
   ];
 }

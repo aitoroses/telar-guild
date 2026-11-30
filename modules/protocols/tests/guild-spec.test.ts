@@ -505,7 +505,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     );
   });
 
-  it("keeps the S4 default config spec cases hash at 78f9ab50... with no observers", () => {
+  it("keeps the default config spec cases hash stable with no observers", () => {
     const canon = (value: unknown): string => {
       if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;
       if (value !== null && typeof value === "object") {
@@ -529,7 +529,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("78f9ab50d7ba1c05dd5d4bc97b50d611910ced58474a29225a2019712ad4e6ac");
+    expect(casesHash).toBe("61f444dd82bc3715c21cc9fdb802f0527219b51fdeab4bc8250d8400c53848a3");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

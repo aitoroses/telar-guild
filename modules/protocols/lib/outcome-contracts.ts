@@ -90,8 +90,18 @@ const resultVariants = {
   Built: {
     repo: agentText("Repository id where the change was built"),
     head,
-    changedLines: lines,
-    removedLines: lines,
+    changedLines: t.int({
+      min: 0,
+      audience: "agent",
+      description:
+        "Non-negative changed lines in the PR's total diff at head against its base, not this round's",
+    }),
+    removedLines: t.int({
+      min: 0,
+      audience: "agent",
+      description:
+        "Non-negative removed lines in the PR's total diff at head against its base, not this round's",
+    }),
   },
   AlreadyMet: {
     repo: agentText("Repository id whose head already meets the order"),

@@ -43,7 +43,7 @@ export const seenShare: Query<MeasureRow> = defineMeasureQuery(
   JOIN facts c ON c.case_id = co.case_id AND c.kind = 'case-closed' AND json_extract(c.payload, '$.state') = 'closed'
   LEFT JOIN seen_outcomes so ON so.case_id = co.case_id
   LEFT JOIN case_dims cd ON cd.case_id = co.case_id
-  WHERE co.protocol = 'outcome'
+  WHERE co.protocol = 'outcome' AND COALESCE(co.seen_by, 'none') != 'none'
   ORDER BY at, "case"`,
 );
 

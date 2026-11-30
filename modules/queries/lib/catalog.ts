@@ -297,8 +297,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "estimate-ratio",
     "ratio",
     G_P50_P90,
-    "First built changedLines over the latest design estimatedLines",
-    "`outcome-design` and `outcome-build-result` answers",
+    "First built changedLines (PR total diff at head against base, not this round's) over latest design estimatedLines",
+    "`outcome-design` estimatedLines and `outcome-build-result` changedLines (the PR's total diff at head against its base, not this round's)",
     [field("seating.builder")],
   ),
   waitingEntry(
@@ -316,8 +316,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "lines-pruned",
     "lines",
     C_SUM,
-    "Lines removed by each outcome's latest build result",
-    "`removedLines` in `outcome-build-result` answers",
+    "Lines removed by each outcome's latest build result (PR total diff at head against base, not this round's)",
+    "`removedLines` in `outcome-build-result` answers (the PR's total diff at head against its base, not this round's)",
     [field("seating.builder"), field("initialCases[].subtraction")],
   ),
   waitingEntry(
@@ -366,8 +366,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "seen-share",
     "ratio",
     G_AVG,
-    "Share of closed outcomes that reached seen",
-    "closed outcomes reaching `step-taken` into `seen`",
+    "Share of closed outcomes with seenBy != none that reached seen",
+    "closed outcomes with `seenBy != 'none'` reaching `step-taken` into `seen`",
     [field("projects[].repos[].productionCheck"), field("projects[].productionReady")],
   ),
   readyEntry(
@@ -508,6 +508,7 @@ export const TRAIL_DIMENSION_CTES: string = compactSql(`
            json_extract(o.payload, '$.protocol') AS protocol,
            json_extract(o.payload, '$.parent') AS parent_id,
            json_extract(o.payload, '$.data.project') AS project,
+           json_extract(o.payload, '$.data.seenBy') AS seen_by,
            COALESCE(
              (SELECT json_extract(r.payload, '$.value') FROM facts r
               WHERE r.case_id = o.case_id AND r.kind = 'case-data-recorded'

@@ -202,7 +202,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
   const t0 = 1767225600000;
   const t1 = t0 + 10_000;
   const t2 = t1 + 20_000;
-  const t3 = t2 + 5_000;
   const expectedRows = vitalRows([
     [
       "estimate-ratio",
@@ -313,7 +312,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       null,
     ],
     ["seen-share", 1, t1, "c-000001", "alpha", "alpha-svc", null, null, null, null, null],
-    ["seen-share", 0, t3, "c-000007", "beta", "beta-svc", null, null, null, null, null],
     ["time-to-ack", null, t2, "c-000007", "beta", "beta-svc", "lead", "s-000008", null, null, null],
     [
       "time-to-read",

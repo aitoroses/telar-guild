@@ -36,7 +36,11 @@ function runTelarAsync(
   input?: string,
 ): Promise<CliResult> {
   return new Promise((resolve, reject) => {
+    const t0 = performance.now();
     const child = spawn(binPath, [...args], { cwd, env });
+    child.on("close", () =>
+      process.stderr.write(`W32T ${args[0] ?? ""} ${(performance.now() - t0).toFixed(0)}ms\n`),
+    );
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => {
@@ -105,7 +109,9 @@ function parseCompletedFact(raw: unknown): ActionCompletedFact {
 }
 
 function readCompletedActions(trailPath: string): ActionCompletedFact[] {
+  const d0 = performance.now();
   const db = new DatabaseSync(trailPath, { readOnly: true });
+  process.stderr.write(`W32T sqlite-open ${(performance.now() - d0).toFixed(0)}ms\n`);
   try {
     const rows = db
       .prepare("SELECT payload FROM facts WHERE kind = 'action-completed' ORDER BY seq ASC")
@@ -414,6 +420,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
   });
 
   it("refuses ungranted seats and executes granted step actions via telar host on the pinned binary", async () => {
+    const s0 = performance.now();
     const binPath = inject("telarBin");
     const ghState: MockGithubState = {
       checkStatus: "in_progress",
@@ -439,6 +446,7 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
       runGit(workDir, ["commit", "-m", "init"]);
       runGit(workDir, ["push", "-u", "origin", "feat/guild-slice"]);
       const initHead = runGit(workDir, ["rev-parse", "HEAD"]);
+      process.stderr.write(`W32T git-setup-done-at ${(performance.now() - s0).toFixed(0)}ms\n`);
 
       const harnessSpec = buildActionHarnessSpec(server.authority);
       writeFileSync(

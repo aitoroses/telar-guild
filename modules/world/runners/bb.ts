@@ -36,14 +36,28 @@ export interface BbOptions {
   readonly effort?: BbEffort | undefined;
 }
 
+const optStr = (description: string, def?: string) =>
+  Schema.optionalKey(
+    Schema.NonEmptyString.pipe(
+      Schema.annotate({ description, ...(def !== undefined ? { default: def } : {}) }),
+    ),
+  );
+
 export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.Struct({
-  bin: Schema.optionalKey(Schema.NonEmptyString),
-  project: Schema.optionalKey(Schema.NonEmptyString),
-  environment: Schema.optionalKey(Schema.NonEmptyString),
-  parentThread: Schema.optionalKey(Schema.NonEmptyString),
-  provider: Schema.optionalKey(Schema.NonEmptyString),
-  model: Schema.optionalKey(Schema.NonEmptyString),
-  effort: Schema.optionalKey(BbEffortSchema),
+  bin: optStr("Executable name or path on `PATH` for the `bb` CLI.", BB_DEFAULT_BIN),
+  project: optStr("Passed as `--project <id>` on `bb thread spawn`."),
+  environment: optStr("Passed as `--environment <id>` on `bb thread spawn`."),
+  parentThread: optStr("Passed as `--parent-thread <id>` on `bb thread spawn`."),
+  provider: optStr("Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`."),
+  model: optStr("Passed as `--model <id>` on `bb thread spawn` and reported as `model`."),
+  effort: Schema.optionalKey(
+    BbEffortSchema.pipe(
+      Schema.annotate({
+        description:
+          "Passed as `--reasoning-level <effort>` on `bb thread spawn` and reported as `effort`.",
+      }),
+    ),
+  ),
 });
 
 /** Single seam for choosing a bb parent thread; fed from static options until seat context settles. */

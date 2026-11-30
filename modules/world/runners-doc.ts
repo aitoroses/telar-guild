@@ -1,22 +1,6 @@
 import * as Schema from "effect/Schema";
 import { BB_RUNNER_ID, BbOptionsSchema } from "./runners/bb.ts";
 
-const DESCRIPTIONS: Readonly<Record<string, readonly [string, string]>> = {
-  bin: ['`"bb"`', "Executable name or path on `PATH` for the `bb` CLI."],
-  project: ["unset", "Passed as `--project <id>` on `bb thread spawn`."],
-  environment: ["unset", "Passed as `--environment <id>` on `bb thread spawn`."],
-  parentThread: ["unset", "Passed as `--parent-thread <id>` on `bb thread spawn`."],
-  provider: [
-    "unset",
-    "Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`.",
-  ],
-  model: ["unset", "Passed as `--model <id>` on `bb thread spawn` and reported as `model`."],
-  effort: [
-    "unset",
-    "Passed as `--reasoning-level <effort>` on `bb thread spawn` and reported as `effort`.",
-  ],
-};
-
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -39,8 +23,18 @@ export function renderRunnersReference(): string {
   const root: unknown = doc.schema;
   const props = isRec(root) && isRec(root["properties"]) ? root["properties"] : {};
   const rows = Object.entries(props).map(([name, schema]) => {
-    const [def, desc] = DESCRIPTIONS[name] ?? ["unset", ""];
-    return [`\`${name}\``, isRec(schema) ? formatSchemaType(schema) : "`unknown`", def, desc];
+    if (!isRec(schema)) {
+      throw new Error(`BbOptionsSchema property ${JSON.stringify(name)} has no JSON schema object`);
+    }
+    const desc = schema["description"];
+    if (typeof desc !== "string" || desc.trim().length === 0) {
+      throw new Error(
+        `BbOptionsSchema property ${JSON.stringify(name)} is missing a description annotation`,
+      );
+    }
+    const def =
+      schema["default"] !== undefined ? `\`${JSON.stringify(schema["default"])}\`` : "unset";
+    return [`\`${name}\``, formatSchemaType(schema), def, desc];
   });
   return [
     "<!-- Generated from modules/world/runners/bb.ts by scripts/build-runners-doc.sh. Do not edit by hand. -->",

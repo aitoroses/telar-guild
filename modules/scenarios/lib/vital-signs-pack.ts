@@ -82,16 +82,17 @@ const outcomeData = (title: string) => ({
   subtraction: "Remove superseded code path",
 });
 
+const closeWith = (head: string, healthReadings: Readonly<Record<string, number>>) =>
+  ({
+    lead: "$lead",
+    prefix: head,
+    project: "alpha",
+    head,
+    to: "closed",
+    healthReadings,
+  }) as const;
+
 function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScenarioFile {
-  const closeWith = (head: string, healthReadings: Readonly<Record<string, number>>) =>
-    ({
-      lead: "$lead",
-      prefix: head,
-      project: "alpha",
-      head,
-      to: "closed",
-      healthReadings,
-    }) as const;
   const opened = storyScenario({
     id: scenarioId("guild/w54-measures-regressed"),
     title:
@@ -100,7 +101,7 @@ function buildMeasuresRegressedScenario(config: AdmittedGuildConfig): NamedScena
     origin: { kind: "compiled-from-config", config },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .bindSeat("$lead", { binding: "scope", role: "lead", scope: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "alpha" })
     .open("$o1", { protocol: "outcome", scope: "alpha", data: outcomeData("First outcome") });
   const first = driveOutcome(opened, {
     case: "$o1",

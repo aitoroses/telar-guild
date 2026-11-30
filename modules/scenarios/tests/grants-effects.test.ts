@@ -249,7 +249,7 @@ function buildActionHarnessSpec(authority: string) {
     head: t.string({ nonEmpty: true }),
   });
 
-  const runProc = action("telar.process", {
+  const runProc = action("telar.std/action/process/1", {
     input: contract("proc-in", {
       grantee: t.string({ nonEmpty: true }),
       executable: t.string({ nonEmpty: true }),
@@ -257,7 +257,7 @@ function buildActionHarnessSpec(authority: string) {
     }),
     output: actionOut,
   });
-  const runPush = action("telar.git-push", {
+  const runPush = action("telar.std/action/git-push/1", {
     input: contract("push-in", {
       grantee: t.string({ nonEmpty: true }),
       repoDir: t.string({ nonEmpty: true }),
@@ -268,7 +268,7 @@ function buildActionHarnessSpec(authority: string) {
     }),
     output: actionOut,
   });
-  const runMerge = action("telar.github-merge", {
+  const runMerge = action("telar.std/action/github-merge/1", {
     input: contract("merge-in", {
       grantee: t.string({ nonEmpty: true }),
       repo: t.string({ nonEmpty: true }),

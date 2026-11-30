@@ -131,6 +131,12 @@ export interface GuildHostConfigInput {
         readonly _tag: "NotApplicable";
         readonly reason: string;
       };
+      readonly ciAccess?: {
+        readonly _tag: "Token";
+        readonly secretRef: string;
+      } | {
+        readonly _tag: "Public";
+      };
       readonly productionCheck?: {
         readonly _tag: "Endpoint";
         readonly url: string;

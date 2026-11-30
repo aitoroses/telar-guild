@@ -125,6 +125,7 @@ export function guildRosterGrants(
   const seenNetwork = new Set<string>();
   const derivedProcess: ProcessGrantDecl[] = [];
   const seenProcess = new Set<string>();
+  const ciSecrets = new Set<string>();
   const addProcessCommand = (command: readonly [string, ...string[]]): void => {
     const [executable, ...args] = command;
     const key = JSON.stringify([executable, args]);
@@ -134,6 +135,9 @@ export function guildRosterGrants(
   };
   for (const project of config.projects) {
     for (const repo of project.data.repos) {
+      if (repo.ci["_tag"] === "Checks" && repo.ci.access["_tag"] === "Token") {
+        ciSecrets.add(repo.ci.access.secretRef);
+      }
       if (project.data.productionReady) {
         if (repo.productionCheck["_tag"] === "Endpoint") {
           const grant = endpointNetworkGrant(repo.productionCheck.url);
@@ -167,8 +171,12 @@ export function guildRosterGrants(
     ...derivedProcess,
     ...(options?.extraProcess ?? []),
   ];
+  const githubApi = options?.githubApi ?? DEFAULT_GITHUB_API;
+  const githubSecrets = [...new Set([...(githubApi.secrets ?? []), ...[...ciSecrets].toSorted()])];
   const stdNetwork: readonly NetworkGrantDecl[] = [
-    options?.githubApi ?? DEFAULT_GITHUB_API,
+    ciSecrets.size > 0
+      ? Object.freeze({ ...githubApi, secrets: Object.freeze(githubSecrets) })
+      : githubApi,
     ...derivedNetwork,
   ];
   const baseGrants = Object.freeze({

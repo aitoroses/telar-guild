@@ -31,6 +31,7 @@ function makeBaseDraft(overrides?: Partial<ProjectDraft>): ProjectDraft {
         remote: "git@example.invalid:org/main-repo.git",
         defaultBranch: "main",
         idealPath: "docs/ideal.md",
+        ciAccess: { _tag: "Public" },
       },
     ],
     doneWhen: "All tests and checks pass",
@@ -79,6 +80,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     expect(repo.ci).toEqual({
       _tag: "Checks",
       requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+      access: { _tag: "Public" },
     });
     expect(repo.measures.map((m) => m.id)).toEqual([
       "lint-warnings",
@@ -128,6 +130,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
           defaultBranch: "main",
           idealPath: "docs/api-ideal.md",
           ci: customCi,
+          ciAccess: { _tag: "Public" },
           measures: customMeasures,
           productionCheck: customProd,
         },
@@ -136,6 +139,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
           remote: "git@example.invalid:org/helper.git",
           defaultBranch: "main",
           idealPath: "docs/helper-ideal.md",
+          ciAccess: { _tag: "Public" },
         },
       ],
     });
@@ -143,12 +147,26 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     expect(Result.isSuccess(composed)).toBe(true);
     if (Result.isFailure(composed)) return;
     expect(composed.success.protocols).toEqual(["conversation"]);
-    expect(composed.success.repos[0].ci).toEqual(customCi);
+    expect(composed.success.repos[0].ci).toEqual({ ...customCi, access: { _tag: "Public" } });
     expect(composed.success.repos[0].measures).toEqual(customMeasures);
     expect(composed.success.repos[0].productionCheck).toEqual(customProd);
     expect(composed.success.repos[1]?.ci).toEqual({
       _tag: "Checks",
       requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+      access: { _tag: "Public" },
+    });
+  });
+
+  it("fills an inherited kind's ci with the repo's ciAccess", () => {
+    const token = { _tag: "Token", secretRef: secretRef("gh_token") } as const;
+    const base = makeBaseDraft();
+    const [repo] = base.repos;
+    const inherited = composeProjectDraft({ ...base, repos: [{ ...repo, ciAccess: token }] });
+    if (Result.isFailure(inherited)) throw new Error(JSON.stringify(inherited.failure));
+    expect(inherited.success.repos[0].ci).toEqual({
+      _tag: "Checks",
+      requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+      access: token,
     });
   });
 

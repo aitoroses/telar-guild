@@ -1,4 +1,4 @@
-38 10
+30 6
 modules/config/lib/admit.ts
 modules/primitives/lib/telar-pin.ts
 modules/protocols/lib/schema-validate.ts
@@ -8,6 +8,4 @@ modules/scenarios/lib/packs.ts
 modules/scenarios/lib/telar-bin.ts
 modules/scenarios/lib/trail-runner.ts
 scripts/guild-config-plugin.ts
-scripts/pilot-host.ts
-scripts/pilot/seat.ts
 scripts/run-suite.ts

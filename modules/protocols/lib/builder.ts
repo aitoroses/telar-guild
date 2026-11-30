@@ -73,7 +73,6 @@ export const refSchema = (schema: T.SchemaName): T.TypeSchema => ({ kind: "ref",
 export const fieldArg = (name: string): T.ArgValue => ({ $field: name });
 export const answerArg = (name: string): T.ArgValue => ({ $answer: name });
 export const literalArg = (value: T.JsonValue): T.ArgValue => ({ $literal: value });
-export const seatArg = (part: "id" | "role"): T.ArgValue => ({ $seat: part });
 export const causeArg = (part: "fact"): T.ArgValue => ({ $cause: part });
 export const checkNeed = (check: T.CheckId, args: Rec<T.ArgValue>): T.NeedDecl => ({
   kind: "check",

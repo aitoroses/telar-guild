@@ -24,5 +24,12 @@ export * from "./lib/guild.ts";
 export * from "./lib/send-policy.ts";
 export * from "./lib/question.ts";
 export * from "./lib/policy.ts";
-export * from "./lib/judgment.ts";
+export { generateJudgment, JUDGMENT_INPUT_FIELD } from "./lib/judgment.ts";
+export * from "./lib/judgment-types.ts";
+export {
+  installJudgments,
+  judgmentOpenData,
+  judgmentProtocol,
+  type JudgmentOpenData,
+} from "./lib/judgment-installation.ts";
 export * from "./lib/score.ts";

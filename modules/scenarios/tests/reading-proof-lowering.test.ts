@@ -4,7 +4,6 @@ import path from "node:path";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
-import { StdTypedRefSchema } from "../../messages/index.ts";
 import * as P from "../../protocols/index.ts";
 import { invokeTelar, resolvePinnedTelarBin, scenario, scenarioId } from "../index.ts";
 
@@ -15,10 +14,7 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
 
   it("proves byField projection, blind reading/proof views, non-empty reopen findings, and where/ended-in", () => {
     const proj = P.projectOutcomeConfig(testConfig());
-    const refs = new Map<Schema.Top, P.SchemaName>([
-      [StdTypedRefSchema, P.schemaName("typed-ref")],
-    ]);
-    const reading = P.compileReadingSchemas({ refs });
+    const reading = P.compileReadingAndProof();
     const fields = P.compileProtocolFieldTable({
       project: { owner: "caller", schema: Schema.NonEmptyString },
       round: { owner: "caller", schema: Schema.NonEmptyString },
@@ -35,7 +31,6 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
       name: P.specName("t8-pr1-proof"),
       governedBy: P.guildClassName("decide-as-user"),
       schemas: {
-        "typed-ref": P.lowerEffectSchema(StdTypedRefSchema),
         ...P.COMPARE_SCHEMAS,
         ...reading.schemas,
         "parent-open": fields.openData,
@@ -75,8 +70,7 @@ describe("T8.1 pinned telar proof of byField, reading, proof, where, and ended-i
             }),
           ],
         }),
-        reading: P.readingProtocol(reading.readingFields),
-        proof: P.proofProtocol(reading.proofFields),
+        ...reading.protocols,
       },
       roster: P.rosterDecl({ seating: {}, caps: {} }),
     });

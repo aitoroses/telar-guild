@@ -63,7 +63,7 @@ One unit of software delivery for a project, opened by `chief-of-staff` from a c
 2. Guild → opens a blind `reading` for `architect` when within `sizeLimit`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `architect` reading, `split` goes to splitting).
 3. `architect` → finishes design `reading` → `ready` moves to `shaped`; `reopen` lets `lead` reopen `designing` (design reopens bounded by `maxReopenRounds`), or submit `LoopEscalation` to `chief-of-staff` once the design-reopen bound is reached.
 4. `lead` → gives `Go` (`go` class) → moves to `building` and opens a blind `proof` case for `verifier`.
-5. `verifier` writes `proof` and `builder` submits `Result` → checks `changedLines` against `sizeLimit` (above `sizeLimit` opens `result-size` judgment for `one` or `split`).
+5. `verifier` writes `proof` and `builder` submits a result: `Built`, or `AlreadyMet` with the head where the order is already met and `metBy`, a typed ref to that commit or PR (`changedLines` 0) → checks `changedLines` against `sizeLimit` (above `sizeLimit` opens `result-size` judgment for `one` or `split`).
 6. Guild → opens blind `reading` cases (`reviewer` alone when `changesShape` is false; `architect`, `verifier`, and `reviewer` when `changesShape` is true) → enters `reading`.
 7. `lead` → accepts (`Accept`, all readings `ready`) into `merging`, or reopens `building` (`Reopen`, result reopens bounded by `maxReopenRounds`), or submits `LoopEscalation` to `chief-of-staff` once the result-reopen bound is reached.
 8. `lead` → merges (`Merge`, `merge` class for `lead` or `user`, requiring `ci.green` and `ready` readings) → moves to `released`.

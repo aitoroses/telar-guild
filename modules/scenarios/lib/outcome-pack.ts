@@ -2,6 +2,10 @@ import {
   LARGE_DESIGN,
   PROOF_REF,
   READY_BREAK,
+  READY_PROOF,
+  READY_SHAPE,
+  REOPEN_BREAK,
+  FINDING,
   SMALL_DESIGN,
   bindChild,
   buildResult,
@@ -12,6 +16,9 @@ import {
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
+
+const check = (name: string, args: Readonly<Record<string, string>>) =>
+  ({ kind: "check", check: name, args, ok: true }) as const;
 
 export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([{ id: "alpha" }, { id: "beta" }]);
@@ -229,11 +236,73 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const metBy = { kind: "pull-request", id: "beta-svc#41", title: "Typed dispatch already merged" };
+  const alreadyMet = driveToReading({
+    id: "guild/story-12-already-met-result",
+    title: "Story 12: a reopened build answers already met on main and closes through readings",
+    stories: ["story-12"],
+    config: cfg,
+    project: "beta",
+  })
+    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
+    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE })
+    .answer({ case: "$r_ver", seat: "$ver_r", payload: READY_PROOF })
+    .answer({ case: "$r_rev", seat: "$rev_r", payload: REOPEN_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      { expect: { states: { $o1: "building" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: { _tag: "AlreadyMet", repo: "beta-svc", head: "head-main", metBy },
+      },
+      {
+        bind: {
+          $m_arch: bindChild("reading", "architect"),
+          $m_ver: bindChild("reading", "verifier"),
+          $m_rev: bindChild("reading", "reviewer"),
+        },
+        expect: {
+          states: { $o1: "reading" },
+          views: {
+            $lead: { caseData: { $o1: { head: "head-main", changedLines: 0, metBy } } },
+          },
+        },
+      },
+    )
+    .bindSeat("$arch_m", { binding: "case", role: "architect", case: "$m_arch" })
+    .bindSeat("$ver_m", { binding: "case", role: "verifier", case: "$m_ver" })
+    .bindSeat("$rev_m", { binding: "case", role: "reviewer", case: "$m_rev" })
+    .answer({ case: "$m_arch", seat: "$arch_m", payload: READY_SHAPE })
+    .answer({ case: "$m_ver", seat: "$ver_m", payload: READY_PROOF })
+    .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .worldEvent(check("ci.green", { repo: "beta-svc", head: "head-main" }))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { expect: { states: { $o1: "seen-checking" } } },
+    )
+    .worldEvent(check("production.seen", { project: "beta", head: "head-main" }))
+    .worldEvent(check("health.no-regression", { repo: "beta-svc", head: "head-main" }))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Nothing new to prune" } },
+      { expect: { states: { $o1: "closed" } } },
+    )
+    .build();
+
   return [
     { fileName: "30-story-13-proof-before-result.scenario.json", scenario: story13 },
     { fileName: "48-story-21-reviewer-only.scenario.json", scenario: reviewerOnly },
     { fileName: "31-story-16-large-design-one-review.scenario.json", scenario: story16 },
     { fileName: "32-story-22-subtraction-required.scenario.json", scenario: story22 },
     { fileName: "57-story-9-engineering-text-cites-code.scenario.json", scenario: engineeringText },
+    { fileName: "61-story-12-already-met-result.scenario.json", scenario: alreadyMet },
   ];
 }

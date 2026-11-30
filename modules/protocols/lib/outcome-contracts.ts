@@ -13,7 +13,7 @@ import {
   type StructContract,
   type TypeDef,
 } from "telar/spec";
-import { ENGINEERING_TEXT_MAX, engineeringText } from "telar/std";
+import { ENGINEERING_TEXT_MAX, engineeringText, typedRef, type StdTypedRef } from "telar/std";
 import {
   isAdmittedGuildConfig,
   resolveSettings,
@@ -25,6 +25,7 @@ import type {
   DesignPlanItem,
   Finding,
   LeadAnswer,
+  OutcomeBuildResult,
   RecordedDecision,
 } from "../../messages/index.ts";
 
@@ -82,22 +83,29 @@ export const designAnswer: StructContract<"outcome-design", typeof design> = con
   design,
   { description: "Builder design for an outcome" },
 );
-type ResultFields = {
-  readonly repo: TypeDef<string>;
-  readonly head: TypeDef<Brand<string, "Head">>;
-  readonly changedLines: TypeDef<number>;
-  readonly removedLines: TypeDef<number>;
+const resultVariants = {
+  Built: {
+    repo: agentText("Repository id where the change was built"),
+    head,
+    changedLines: lines,
+    removedLines: lines,
+  },
+  AlreadyMet: {
+    repo: agentText("Repository id whose head already meets the order"),
+    head,
+    metBy: typedRef,
+  },
 };
-const result: ResultFields = {
-  repo: agentText("Repository id where the change was built"),
-  head,
-  changedLines: lines,
-  removedLines: lines,
-};
-export const resultAnswer: StructContract<"outcome-build-result", typeof result> = contract(
+export const resultAnswer: Contract<
   "outcome-build-result",
-  result,
-  { description: "Builder result pointing to one commit head" },
+  AnyTypeDef,
+  unknown,
+  OutcomeBuildResult["_tag"]
+> = contract(
+  "outcome-build-result",
+  t.union(resultVariants, {
+    description: "Builder result: a built commit head, or the head where the order is already met",
+  }),
 );
 
 const leadVariants = {
@@ -191,6 +199,7 @@ interface OutcomeFields extends FieldTable {
   readonly repo: FieldRef<"repo", string | undefined>;
   readonly head: FieldRef<"head", Brand<string, "Head"> | undefined>;
   readonly changedLines: FieldRef<"changedLines", number | undefined>;
+  readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly round: FieldRef<"round", string | undefined>;
   readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
   readonly endAtReleasedReason: FieldRef<"endAtReleasedReason", string | undefined>;
@@ -234,6 +243,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     repo: engine(t.optional(text)),
     head: engine(t.optional(head)),
     changedLines: engine(t.optional(lines)),
+    metBy: engine(t.optional(typedRef)),
     round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),
     endAtReleasedReason: engine(t.optional(engineeringText())),

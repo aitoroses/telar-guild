@@ -84,7 +84,7 @@ Then answer with `seat answer --case`, as in the loop. A draft file is never sub
 
 For an `outcome-design` debt, answer with the design summary, what it removes, the plan, estimated lines and `changesShape`. Set `changesShape` to true if the design adds or changes a boundary, state or contract, and explain the scope in the design. Revise the design if the lead reopens it. Wait for `Go` before building.
 
-For a result debt, build in your environment, push the branch, and open the pull request. Answer with `repo`, the pushed `head`, and the changed and removed line counts once the pull request exists at that head. After a result `Reopen`, fix the findings and answer a new result.
+For a result debt, build in your environment, push the branch, and open the pull request. Answer with `repo`, the pushed `head`, and the changed and removed line counts once the pull request exists at that head. After a result `Reopen`, fix the findings and answer a new result. If the order is already met where you stand, push nothing: answer `AlreadyMet` with `repo`, the `head` that meets it, and `metBy`, a typed ref to the commit or pull request that met it. Readers verify that head like any result.
 
 ### verifier
 

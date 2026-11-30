@@ -1,11 +1,11 @@
 import {
-  CLAUDE_CODE_RUNNER_ID,
   type AdmissionProblem,
   type GranteeGrantsDecl,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
   type Seating,
 } from "telar/spec";
+import { CLAUDE_CODE_RUNNER_ID, type claudeCodeRunner } from "telar/std";
 import {
   parseHttpEndpointUrl,
   repoSlugFromRemote,
@@ -14,7 +14,7 @@ import {
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
 import { BB_RUNNER_ID, type bbRunner } from "./runners/bb.ts";
 
-export type GuildSeating = Seating<readonly [typeof bbRunner]>;
+export type GuildSeating = Seating<readonly [typeof bbRunner, typeof claudeCodeRunner]>;
 
 export const DEFAULT_GUILD_SEATING: GuildSeating = {
   runner: BB_RUNNER_ID,

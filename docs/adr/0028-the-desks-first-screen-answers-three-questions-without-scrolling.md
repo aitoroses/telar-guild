@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 66 and 69.
 
-On 2026-11-27 the User (Aitor) chose one screen, with no scrolling on desktop, that answers three questions at a glance: what needs me, is everything flowing, and is anything wrong or expensive (decision 66). Details such as spend, history and each repo's health live in their own views, reached by deep links. The style uses rows and sentences more than cards, like Linear. The references are Vercel, Linear and Raycast (decision 69).
+On 2026-11-27 the User chose one screen, with no scrolling on desktop, that answers three questions at a glance: what needs me, is everything flowing, and is anything wrong or expensive (decision 66). Details such as spend, history and each repo's health live in their own views, reached by deep links. The style uses rows and sentences more than cards, like Linear. The references are Vercel, Linear and Raycast (decision 69).
 
 ## Why
 

@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 15, 18, 40 and 41.
 
-On 2026-11-27 the User (Aitor) chose to store measures in long format, one row per measure, so they can be consumed and aggregated by anyone:
+On 2026-11-27 the User chose to store measures in long format, one row per measure, so they can be consumed and aggregated by anyone:
 
 - **Fixed dimensions:** `case`, `project`, `repo`, `role`, `seat`, `model`, `account`, `runtime` and `specVersion`. (`repo` joined with decision 40; `runtime` joined on 2026-11-30.)
 - **Row shape:** `{measure, value, at, case, project, repo, role, seat, model, account, runtime, specVersion}`, where `at` is engine time in Unix milliseconds and unknown dimensions or unproduced values are `null`, never guessed or coerced to zero.

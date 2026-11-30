@@ -428,41 +428,56 @@ describe("guild installation for telar host", () => {
       value: [expect.objectContaining({ path: "name" })],
     });
 
-    const mainGrantCfg = guild.config({
-      name: "guild",
-      grants: { builderPushBranches: ["main"] },
+    const unknownKeysAdmit = call({
+      type: "call",
+      id: "ia5",
+      point: "install:admit",
+      args: { config: { name: "guild", foo: 1, checks: { bar: 1 }, grants: { foo: 1 } } },
     });
-    const mainGrantAdmit = call({
+    expect(unknownKeysAdmit).toEqual({
+      type: "answer",
+      id: "ia5",
+      value: ["foo", "grants.foo", "checks.bar"].map((keyPath) => ({
+        path: keyPath,
+        message: "Expected no excess property",
+        fix: `Remove unsupported field "${keyPath.split(".").at(-1) ?? ""}"`,
+      })),
+    });
+
+    for (const forgedInput of [{}, { name: "guild" }]) {
+      const forged = call({
+        type: "call",
+        id: "ia6",
+        point: "install:admit",
+        args: { config: { name: "guild", foo: 1, input: forgedInput } },
+      });
+      expect(forged).toEqual({
+        type: "answer",
+        id: "ia6",
+        value: ["foo", "input"].map((keyPath) => ({
+          path: keyPath,
+          message: "Expected no excess property",
+          fix: `Remove unsupported field "${keyPath}"`,
+        })),
+      });
+    }
+
+    const pushGrantAdmit = call({
       type: "call",
       id: "ia3",
       point: "install:admit",
-      args: { config: mainGrantCfg },
+      args: { config: { name: "guild", grants: { builderPushBranches: ["feat/slice"] } } },
     });
-    if (mainGrantAdmit.type !== "answer") throw new Error(mainGrantAdmit.message);
-    const mainProblems = mainGrantAdmit.value;
-    expect(Array.isArray(mainProblems)).toBe(true);
-    if (Array.isArray(mainProblems)) {
-      expect(mainProblems).toHaveLength(1);
-      const first: unknown = mainProblems[0];
-      expect(first).toEqual({
-        path: "grants.builderPushBranches[0]",
-        message: 'push grant refused for protected default branch "main"',
-        fix: 'Remove "main" from grants.builderPushBranches; builders push to feature branches and merges land via telar.std/action/github-merge/1.',
-      });
-    }
-    expect(mainGrantCfg.spec).toMatchObject({
-      roster: { grants: { builder: { git: { pushBranches: [] } } } },
-    });
-
-    const featureGrantCfg = guild.config({
-      name: "guild",
-      grants: { builderPushBranches: ["feat/slice"] },
-    });
-    expect(
-      call({ type: "call", id: "ia4", point: "install:admit", args: { config: featureGrantCfg } }),
-    ).toEqual({ type: "answer", id: "ia4", value: [] });
-    expect(featureGrantCfg.spec).toMatchObject({
-      roster: { grants: { builder: { git: { pushBranches: ["feat/slice"] } } } },
+    expect(pushGrantAdmit).toEqual({
+      type: "answer",
+      id: "ia3",
+      value: [
+        {
+          path: "grants.builderPushBranches",
+          message: "Expected no excess property",
+          fix: 'Remove unsupported field "builderPushBranches"',
+        },
+      ],
     });
 
     const specReply = call({
@@ -520,9 +535,9 @@ export default guild.config({
     roles: {
       builder: {
         runner: "guild/runner/bb/1",
-        options: { provider: "acp-claude-seedtag", model: "opus" },
+        options: { provider: "acp-claude-a", model: "opus" },
       },
-      lead: { runner: "guild/runner/bb/1", options: { provider: "acp-claude-personal2" } },
+      lead: { runner: "guild/runner/bb/1", options: { provider: "acp-claude-b" } },
       reviewer: { runner: "telar.std/runner/claude-code/1", options: { model: "haiku" } },
       "chief-of-staff": { manual: true },
     },
@@ -537,15 +552,36 @@ export default guild.config({
       teamConfigSource({
         ...ACME_CONFIG,
         projects: [{ ...ACME_CONFIG.projects[0], kinds: ["spaceship"] }],
-        grants: { builderPushBranches: ["main"] },
       }),
     );
+    // Built in a variable, so the type check passes and admission is what refuses the keys.
+    const unknownKeysConfig = path.join(root, "unknown-keys-config");
+    mkdirSync(unknownKeysConfig, { recursive: true });
+    writeFileSync(
+      path.join(unknownKeysConfig, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+const config = {
+  name: "guild",
+  foo: 1,
+  grants: { extraProcess: [], foo: 1, builderPushBranches: ["feat/slice"] },
+  checks: { command: ["true"], bar: 1 },
+};
+
+export default guild.config(config);
+`,
+    );
     // The checks read separate config dirs, so they run at once.
-    const [selfCheck, teamCheck, unknownKindCheck] = await Promise.all([
+    const [selfCheck, teamCheck, unknownKindCheck, unknownKeysCheck] = await Promise.all([
       runTelar(binPath, ["check"], installCopy, home),
       runTelar(binPath, ["check"], teamConfig, home),
       runTelar(binPath, ["check"], unknownKindConfig, home),
+      runTelar(binPath, ["check"], unknownKeysConfig, home),
     ]);
+    expect(unknownKeysCheck.status).not.toBe(0);
+    for (const keyPath of ["foo", "grants.foo", "grants.builderPushBranches", "checks.bar"]) {
+      expect(unknownKeysCheck.stderr).toContain(`${keyPath}: Expected no excess property`);
+    }
     expect(unknownKindCheck.status).not.toBe(0);
     const unknownKindRefusal: unknown = JSON.parse(unknownKindCheck.stderr);
     expect(unknownKindRefusal).toMatchObject({ code: "CHECK_FAILED" });
@@ -558,9 +594,7 @@ export default guild.config({
     expect(unknownKindMessage).toContain(
       'projects[0].kinds[0]: Unknown project kind "spaceship" (Use one of the declared project kinds: cli, docs, library, monorepo, service)',
     );
-    expect(unknownKindMessage).toContain("grants.builderPushBranches[0]");
-    expect(unknownKindMessage).toContain('"main"');
-    expect(unknownKindMessage).toContain("telar.std/action/github-merge/1");
+
     expect(selfCheck.status, selfCheck.stderr).toBe(0);
     expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
     expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);

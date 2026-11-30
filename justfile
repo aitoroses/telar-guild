@@ -34,6 +34,7 @@ hygiene:
     bash scripts/check-just-recipes.sh
     bash scripts/check-adr-status.sh
     bash scripts/check-readme-links.sh
+    scripts/check-personal.sh
     typos
     taplo check
     actionlint

@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 22.
 
-On 2026-11-27 the User (Aitor) chose that "released" and "seen in production" are different states of an outcome, and that the need between them is met in one of two ways:
+On 2026-11-27 the User chose that "released" and "seen in production" are different states of an outcome, and that the need between them is met in one of two ways:
 
 - the project's **production check**: a version or health endpoint, or a log query; or
 - an agent's judgment that ran the check and brings back evidence.

@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 62.
 
-On 2026-11-27 the User (Aitor) chose that answers are files:
+On 2026-11-27 the User chose that answers are files:
 
 1. `telar draft <debt>` writes the answer's file;
 2. its author edits it;

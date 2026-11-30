@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 8, 41 and 42.
 
-On 2026-11-27 the User (Aitor) chose that a **project** is a file in the team's configuration: its repos, done-when, limits, whether it is production-ready, and its area. Its work is `outcome` cases run by its lead. An **area** is a field and a configuration folder, and a section in a client such as bb, not a layer of roles. The words card and lane are retired.
+On 2026-11-27 the User chose that a **project** is a file in the team's configuration: its repos, done-when, limits, whether it is production-ready, and its area. Its work is `outcome` cases run by its lead. An **area** is a field and a configuration folder, and a section in a client such as bb, not a layer of roles. The words card and lane are retired.
 
 **Project kinds** are composable presets, written as functions in guild. A project is its kinds plus overrides, so adding a project is choosing its kinds and overriding what differs (decision 41). Composition is allowed throughout the design. A measure a repo does not produce is n/a, never zero, so comparisons stay honest.
 

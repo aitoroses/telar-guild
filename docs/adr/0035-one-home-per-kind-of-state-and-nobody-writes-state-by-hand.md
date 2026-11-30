@@ -2,7 +2,7 @@
 
 2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 77 and 78.
 
-On 2026-11-27 the User (Aitor) chose one home for each kind of state, each with its owner and its lifetime (decision 77):
+On 2026-11-27 the User chose one home for each kind of state, each with its owner and its lifetime (decision 77):
 
 - **Repos, changed by pull request:** `telar`, `telar-guild`, `telar-guild-config`, and each product repo with its code, its `docs/ideal.md`, and the ADRs and specs its cases write.
 - **An installation's home**, following the XDG base directories:
@@ -28,4 +28,4 @@ The successor records the pilot configuration home.
 
 Successor: [ADR 0076](0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md).
 
-The successor moves workspaces out of telar's home. A workspace belongs to a seat: a worktree that guild prepares with telar/std `gitWorkspace` inside a root telar grants under `state/<inst>/`, deleted when the seat's runner ends. The case's scratch folder goes. Temporary work stays in the seat's workspace, and what must survive is named on the trail by a ref.
+The successor moves workspaces out of telar's home. A workspace belongs to a seat: a worktree that guild prepares with telar/std `gitWorkspace` inside a root telar grants under `state/<inst>/`, deleted when the seat's runner ends. The case's scratch folder goes. Temporary work stays in the seat's workspace, and what must survive is named on the trail by a ref. `blobs/` goes with ADR 0036, and a backup is `share/<inst>/` (the trail and `artifacts/`).

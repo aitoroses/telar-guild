@@ -1,16 +1,11 @@
 import {
-  type AdmissionProblem,
   type GranteeGrantsDecl,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
   type Seating,
 } from "telar/spec";
 import { CLAUDE_CODE_RUNNER_ID, type claudeCodeRunner } from "telar/std";
-import {
-  parseHttpEndpointUrl,
-  repoSlugFromRemote,
-  type AdmittedGuildConfig,
-} from "../config/index.ts";
+import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
 import { BB_RUNNER_ID, type bbRunner } from "./runners/bb.ts";
 
@@ -31,7 +26,6 @@ export const DEFAULT_GUILD_SEATING: GuildSeating = {
 };
 
 export interface GuildGrantOptions {
-  readonly builderPushBranches?: readonly string[];
   readonly githubApi?: NetworkGrantDecl;
   readonly extraProcess?: readonly ProcessGrantDecl[];
 }
@@ -57,64 +51,6 @@ function endpointNetworkGrant(rawUrl: string): NetworkGrantDecl | undefined {
     methods: Object.freeze(["GET"] as const),
     pathPrefixes: Object.freeze([parsed.pathPrefix] as const),
   });
-}
-
-function protectedBranchesFor(config?: AdmittedGuildConfig): ReadonlySet<string> {
-  const protectedBranches = new Set<string>(["main"]);
-  if (config !== undefined) {
-    for (const project of config.projects) {
-      for (const repo of project.data.repos) {
-        protectedBranches.add(repo.defaultBranch);
-      }
-    }
-  }
-  return protectedBranches;
-}
-
-export function admitGuildGrants(
-  options: GuildGrantOptions | undefined,
-  config?: AdmittedGuildConfig,
-): readonly AdmissionProblem[] {
-  if (options === undefined) return [];
-  if (typeof options !== "object" || options === null || Array.isArray(options)) {
-    return [
-      {
-        path: "grants",
-        message: "grants must be an object",
-        fix: "Set grants to an object with optional builderPushBranches, githubApi, and extraProcess fields, or omit it.",
-      },
-    ];
-  }
-  const problems: AdmissionProblem[] = [];
-  const protectedBranches = protectedBranchesFor(config);
-  const branches: unknown = options.builderPushBranches;
-  if (branches !== undefined) {
-    if (!Array.isArray(branches)) {
-      problems.push({
-        path: "grants.builderPushBranches",
-        message: "grants.builderPushBranches must be an array of branch names",
-        fix: 'Set grants.builderPushBranches to an array of non-protected feature branch names, e.g. ["feat/slice"].',
-      });
-    } else {
-      for (let i = 0; i < branches.length; i += 1) {
-        const branch: unknown = branches[i];
-        if (typeof branch !== "string" || branch.trim().length === 0) {
-          problems.push({
-            path: `grants.builderPushBranches[${String(i)}]`,
-            message: "push branch must be a non-empty string",
-            fix: "Replace with a non-empty feature branch name.",
-          });
-        } else if (protectedBranches.has(branch)) {
-          problems.push({
-            path: `grants.builderPushBranches[${String(i)}]`,
-            message: `push grant refused for protected default branch ${JSON.stringify(branch)}`,
-            fix: `Remove ${JSON.stringify(branch)} from grants.builderPushBranches; builders push to feature branches and merges land via telar.std/action/github-merge/1.`,
-          });
-        }
-      }
-    }
-  }
-  return problems;
 }
 
 function bbExecutable(options: unknown): string {
@@ -185,8 +121,6 @@ export function guildRosterGrants(
   options?: GuildGrantOptions,
   seating?: GuildSeating,
 ): Readonly<Record<string, GranteeGrantsDecl>> {
-  const repoSet = new Set<string>();
-  const protectedBranches = protectedBranchesFor(config);
   const derivedNetwork: NetworkGrantDecl[] = [];
   const seenNetwork = new Set<string>();
   const derivedProcess: ProcessGrantDecl[] = [];
@@ -200,7 +134,6 @@ export function guildRosterGrants(
   };
   for (const project of config.projects) {
     for (const repo of project.data.repos) {
-      repoSet.add(repoSlugFromRemote(repo.remote, repo.id));
       if (project.data.productionReady) {
         if (repo.productionCheck["_tag"] === "Endpoint") {
           const grant = endpointNetworkGrant(repo.productionCheck.url);
@@ -230,18 +163,7 @@ export function guildRosterGrants(
       JSON.stringify([b.executable, b.args ?? []]),
     ),
   );
-  const repos = [...repoSet].toSorted();
-  const builderPushBranches: string[] = [];
-  for (const branch of options?.builderPushBranches ?? []) {
-    if (typeof branch !== "string" || branch.trim().length === 0 || protectedBranches.has(branch)) {
-      continue;
-    }
-    if (!builderPushBranches.includes(branch)) {
-      builderPushBranches.push(branch);
-    }
-  }
   const stdProcess: readonly ProcessGrantDecl[] = [
-    { executable: "git", argsPrefix: ["-C"] },
     ...derivedProcess,
     ...(options?.extraProcess ?? []),
   ];
@@ -250,21 +172,10 @@ export function guildRosterGrants(
     ...derivedNetwork,
   ];
   const baseGrants = Object.freeze({
-    builder: Object.freeze({
-      process: Object.freeze([{ executable: "git", argsPrefix: ["-C"] }]),
-      git: Object.freeze({
-        repos: Object.freeze([...repos]),
-        pushBranches: Object.freeze(builderPushBranches),
-      }),
-    }),
     "telar.std": Object.freeze({
       process: Object.freeze(stdProcess),
       network: Object.freeze(stdNetwork),
       clock: true,
-      git: Object.freeze({
-        repos: Object.freeze([...repos]),
-        pushBranches: Object.freeze([]),
-      }),
     }),
   });
   return attachRunnerGrants(baseGrants, seating);

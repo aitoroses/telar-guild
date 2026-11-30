@@ -13,6 +13,31 @@ The feedback loop of every project is measured too: build, lint, typecheck and t
 
 Each measure can have a **target** to steer toward, and gardening follows poteto's principles (decision 34), which `telar-guild` ships as its principles catalog. Both are programmable.
 
+## 2026-11-30 catalog
+
+2026-11-30 · User approval; [telar-guild#8](https://github.com/aitoroses/telar-guild/issues/8).
+
+All 16 vital-sign measures live in `modules/queries/lib/{catalog,works,converges,arrives,costs}.ts`, are reached together via `telar show vital-signs`, and generate [docs/reference/measures.md](../reference/measures.md). Ten are read from facts telar already writes; six wait on new facts or fields and are marked not ready in the catalog.
+
+| Family       | Measure                                                                           | Unit · kind · aggregations           | Read from                                    | Ready                |
+| ------------ | --------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------- | -------------------- |
+| works        | `first-pass-rate`: first result reading accepted                                  | ratio · gauge · avg                  | reading child cases and their verdict        | now                  |
+| works        | `reopen-rate`: reading sent back to building                                      | ratio · gauge · avg                  | `step-taken` reading to building or merging  | now                  |
+| works        | `estimate-ratio`: changed lines over estimated lines                              | ratio · gauge · p50, p90             | design and result answers                    | now                  |
+| works        | `escaped-defects`                                                                 | count · counter · sum                | defect case naming the closed outcome        | needs a guild field  |
+| converges    | `lines-pruned`                                                                    | lines · counter · sum                | `removedLines` in result answers             | now                  |
+| converges    | `measures-regressed`                                                              | count · counter · sum                | `health.no-regression` readings              | needs telar F3       |
+| converges    | `distance-to-ideal`                                                               | score · gauge · last                 | repo ideal measures as readings              | needs F3 + guild#14  |
+| arrives      | `order-to-seen`                                                                   | ms · duration · p50, p90             | `case-opened` to `step-taken` into `seen`    | now                  |
+| arrives      | `seen-share`                                                                      | ratio · gauge · avg                  | closed outcomes reaching `seen`              | now                  |
+| arrives      | `wait-by-role`: from a role's turn to its answer                                  | ms · duration · p50, max             | `step-taken` or `case-opened` to answer      | now                  |
+| arrives      | `time-to-read`, `time-to-ack`                                                     | ms · duration · count, p50, p90, max | message facts (`ack-measures`)               | now (`ack-measures`) |
+| arrives      | `user-touches` per outcome                                                        | count · counter · sum                | User answers, messages and acks in case tree | now                  |
+| costs little | `usd`, `tokens-input`, `tokens-output`, `tokens-cache-read`, `tokens-cache-write` | usd, tokens · counter · sum          | `work-recorded`, attributed                  | needs telar F1 + F2  |
+| costs little | `review-rounds` per outcome                                                       | count · counter · sum                | reading child cases grouped by round         | now                  |
+| costs little | `idle-wakes`                                                                      | count · counter · sum                | `work-recorded` with no act in its window    | needs telar F2       |
+| costs little | `ci-duration`                                                                     | ms · duration · p50                  | `durationMs` in observer evidence            | needs telar F3       |
+
 ## Status
 
 Accepted

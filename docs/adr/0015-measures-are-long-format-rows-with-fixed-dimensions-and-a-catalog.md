@@ -4,14 +4,21 @@
 
 On 2026-11-27 the User (Aitor) chose to store measures in long format, one row per measure, so they can be consumed and aggregated by anyone:
 
-- **Fixed dimensions:** case, project, repo, role, seat, model, account and spec version. (`repo` joined with decision 40.)
-- **A measure catalog** declares each measure's name, unit, kind (counter, gauge or duration) and the aggregations that make sense for it, so every consumer sums and averages the same way.
+- **Fixed dimensions:** `case`, `project`, `repo`, `role`, `seat`, `model`, `account`, `runtime` and `specVersion`. (`repo` joined with decision 40; `runtime` joined on 2026-11-30.)
+- **Row shape:** `{measure, value, at, case, project, repo, role, seat, model, account, runtime, specVersion}`, where `at` is engine time in Unix milliseconds and unknown dimensions or unproduced values are `null`, never guessed or coerced to zero.
+- **A measure catalog** declares each measure's name, family, unit, kind (`counter`, `gauge` or `duration`), allowed aggregations, trail source, config lever and readiness, so every consumer sums and averages the same way.
 - **Daily rollups are views**, not stored tables.
-- A measure a repo does not produce is n/a, never zero (decision 41).
+- A measure a repo does not produce is n/a (`null`), never zero (decision 41).
 
 With fixed dimensions, a question such as "which model's changes need the fewest review rounds?" is one query.
 
 An OpenTelemetry export is an optional plugin, left for later (decision 18).
+
+## 2026-11-30 refinement
+
+2026-11-30 · User approval; [telar-guild#8](https://github.com/aitoroses/telar-guild/issues/8).
+
+Added `runtime` to the fixed dimensions and fixed the 12-column vital-signs row shape `{measure, value, at, case, project, repo, role, seat, model, account, runtime, specVersion}` in `modules/queries/lib/catalog.ts`. `project` and `repo` resolve from the case or its enclosing outcome; `model`, `account` and `runtime` come from `seat-bound` labels and remain `null` until telar records them.
 
 ## Status
 

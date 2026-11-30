@@ -444,6 +444,24 @@ describe("guild installation for telar host", () => {
       })),
     });
 
+    for (const forgedInput of [{}, { name: "guild" }]) {
+      const forged = call({
+        type: "call",
+        id: "ia6",
+        point: "install:admit",
+        args: { config: { name: "guild", foo: 1, input: forgedInput } },
+      });
+      expect(forged).toEqual({
+        type: "answer",
+        id: "ia6",
+        value: ["foo", "input"].map((keyPath) => ({
+          path: keyPath,
+          message: "Expected no excess property",
+          fix: `Remove unsupported field "${keyPath}"`,
+        })),
+      });
+    }
+
     const mainGrantCfg = guild.config({
       name: "guild",
       grants: { builderPushBranches: ["main"] },

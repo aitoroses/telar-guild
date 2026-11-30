@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
@@ -347,26 +348,86 @@ const areaInput = ({ id }: AreaConfig): OpeningInput => ({
 
 // telar hands an evaluated configuration back to `config` when it has no spec. There the team's
 // openings already sit in `openings` and `initialCases` holds telar's inputs.
-function normalizeHostConfig(options: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
-  const openings: unknown = "openings" in options ? options.openings : options.initialCases;
-  const inputs = [
-    ...(options.areas ?? []).map(areaInput),
+function telarOpenings(areas: GuildHostConfig["areas"], openings: unknown): OpeningInput[] {
+  return [
+    ...(areas ?? []).map(areaInput),
     ...(Option.getOrUndefined(decodeOpenings(openings))?.map(openingInput) ?? []),
   ];
+}
+
+function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
+  const openings: unknown = input.initialCases;
+  const inputs = telarOpenings(input.areas, openings);
   return {
-    name: options.name,
-    input: "input" in options ? options.input : options,
+    name: input.name,
+    input,
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
-    ...(options.seating !== undefined ? { seating: options.seating } : {}),
-    ...(options.grants !== undefined ? { grants: options.grants } : {}),
-    ...(options.checks !== undefined ? { checks: options.checks } : {}),
-    ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),
-    ...(options.defaults !== undefined ? { defaults: options.defaults } : {}),
-    ...(options.accounts !== undefined ? { accounts: options.accounts } : {}),
-    ...(options.areas !== undefined ? { areas: options.areas } : {}),
-    ...(options.projects !== undefined ? { projects: options.projects } : {}),
+    ...(input.seating !== undefined ? { seating: input.seating } : {}),
+    ...(input.grants !== undefined ? { grants: input.grants } : {}),
+    ...(input.checks !== undefined ? { checks: input.checks } : {}),
+    ...(input.pollIntervalMs !== undefined ? { pollIntervalMs: input.pollIntervalMs } : {}),
+    ...(input.defaults !== undefined ? { defaults: input.defaults } : {}),
+    ...(input.accounts !== undefined ? { accounts: input.accounts } : {}),
+    ...(input.areas !== undefined ? { areas: input.areas } : {}),
+    ...(input.projects !== undefined ? { projects: input.projects } : {}),
   };
+}
+
+/** Keys guild copies unchanged from the team's input. telar replaces `seating` with its merge. */
+const COPIED_KEYS = [
+  "name",
+  "grants",
+  "checks",
+  "pollIntervalMs",
+  "defaults",
+  "accounts",
+  "areas",
+  "projects",
+] as const;
+const NORMALIZED_KEYS: ReadonlySet<string> = new Set([
+  ...COPIED_KEYS,
+  "input",
+  "openings",
+  "initialCases",
+  "seating",
+  "spec",
+]);
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (Predicate.isObject(value)) {
+    return `{${Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, v]) => `${JSON.stringify(key)}:${canonicalJson(v)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Whether `config` is guild's own output for its `input`, as telar hands it back: no key guild
+ * does not write, every copied key equal to the input's, and openings derived from them. A team's
+ * own `input` key fails this, so the team's config is then decoded as written.
+ */
+function isNormalizedConfig(
+  config: GuildHostConfigInput | GuildHostConfig,
+): config is GuildHostConfig & { readonly input: Readonly<Record<string, unknown>> } {
+  if (!("input" in config) || !Predicate.isObject(config.input)) return false;
+  const input = config.input;
+  const configRecord: Readonly<Record<string, unknown>> = config;
+  return (
+    Object.keys(config).every((key) => NORMALIZED_KEYS.has(key)) &&
+    COPIED_KEYS.every((key) => canonicalJson(configRecord[key]) === canonicalJson(input[key])) &&
+    canonicalJson(configRecord["openings"]) === canonicalJson(input["initialCases"]) &&
+    canonicalJson(configRecord["initialCases"] ?? []) ===
+      canonicalJson(telarOpenings(config.areas, configRecord["openings"]))
+  );
+}
+
+function normalizeHostConfig(options: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
+  return isNormalizedConfig(options) ? options : buildHostConfig(options);
 }
 
 function admitTeam(
@@ -436,7 +497,10 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
     });
   }
   problems.push(...admitGuildGrants(config.grants));
-  const decoded = decodeHostConfigInput(config.input, STRICT_DECODE);
+  const decoded = decodeHostConfigInput(
+    isNormalizedConfig(config) ? config.input : config,
+    STRICT_DECODE,
+  );
   const errors = [
     ...(Result.isFailure(decoded) ? schemaIssueErrors(decoded.failure.issue) : []),
     ...Result.match(admitTeam(config), { onSuccess: () => [], onFailure: (failure) => failure }),

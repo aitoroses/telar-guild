@@ -69,10 +69,14 @@ import {
   MISSED_ACK,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
-import type { GuildSeating } from "../../world/index.ts";
+import {
+  guildWorld,
+  type GuildGrantOptions,
+  type GuildSeating,
+  type GuildWorld,
+} from "../../world/index.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol } from "./conversation.ts";
-import { guildRosterGrants, type GuildGrantOptions } from "./grants.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
@@ -104,6 +108,7 @@ export interface GuildInstallationOptions {
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly grants?: GuildGrantOptions;
   readonly seating?: GuildSeating;
+  readonly world?: GuildWorld;
 }
 
 export function guildInstallation(
@@ -114,7 +119,13 @@ export function guildInstallation(
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
 
-  const projection = projectOutcomeConfig(config);
+  const world =
+    options?.world ??
+    guildWorld(config, {
+      ...(options?.grants !== undefined ? { grants: options.grants } : {}),
+      ...(options?.seating !== undefined ? { seating: options.seating } : {}),
+    });
+  const projection = projectOutcomeConfig(config, world.observers);
   const defaultMaxExchanges = config.data.defaults.maxExchangesPerConversation;
   const areaMaxExchanges = Object.fromEntries(
     config.data.areas.map((a) => [
@@ -197,7 +208,7 @@ export function guildInstallation(
       messages: [...mergedMessages.values()],
       roster: {
         ...projectRoster(config),
-        grants: guildRosterGrants(config, options?.grants, options?.seating),
+        grants: world.grants,
       },
       hooks: { send: "guild.send" },
     }),

@@ -23,7 +23,7 @@ import {
   type AdmittedGuildConfig,
   type SeenPath,
 } from "../../config/index.ts";
-import { repoOwnerAndName } from "./grants.ts";
+import { guildObservers, type GuildObservers } from "../../world/index.ts";
 import type {
   DesignPlanItem,
   Finding,
@@ -319,7 +319,10 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   });
 }
 
-export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfigProjection {
+export function projectOutcomeConfig(
+  config: AdmittedGuildConfig,
+  observers?: GuildObservers,
+): OutcomeConfigProjection {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError(
       "projectOutcomeConfig requires an AdmittedGuildConfig from admitGuildConfig",
@@ -329,23 +332,7 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
   const seenBy: Record<string, SeenPath> = {};
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, RegressionClass> = {};
-  const ciByRepo: Record<
-    string,
-    { readonly owner: string; readonly name: string; readonly required: readonly string[] }
-  > = {};
   const ciNotApplicableRepos: string[] = [];
-  const endpointByProject: Record<
-    string,
-    { readonly url: string; readonly expectStatus: number; readonly versionField?: string }
-  > = {};
-  const logQueryByProject: Record<
-    string,
-    { readonly executable: string; readonly args: readonly string[] }
-  > = {};
-  const healthByRepo: Record<
-    string,
-    { readonly executable: string; readonly args: readonly string[] }
-  > = {};
   for (const project of config.projects) {
     const settings = resolveSettings(config, {
       areaId: project.data.area,
@@ -357,91 +344,13 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
       ? "accept-regression"
       : "decide-as-user";
-    if (project.data.productionReady) {
-      for (const repo of project.repos) {
-        const pc = repo.data.productionCheck;
-        if (pc["_tag"] === "Endpoint") {
-          endpointByProject[project.data.id] = Object.freeze({
-            url: pc.url,
-            expectStatus: pc.expectStatus,
-            ...(pc.versionField !== undefined ? { versionField: pc.versionField } : {}),
-          });
-          break;
-        }
-        if (pc["_tag"] === "LogQuery") {
-          const [executable, ...args] = pc.command;
-          logQueryByProject[project.data.id] = Object.freeze({
-            executable,
-            args: Object.freeze(args),
-          });
-          break;
-        }
-      }
-    }
     for (const repo of project.repos) {
-      if (repo.data.ci["_tag"] === "Checks") {
-        const parsed = repoOwnerAndName(repo.data.remote);
-        if (parsed !== undefined) {
-          ciByRepo[repo.data.id] = Object.freeze({
-            owner: parsed.owner,
-            name: parsed.name,
-            required: Object.freeze([...repo.data.ci.requiredChecks]),
-          });
-        }
-      } else if (!ciNotApplicableRepos.includes(repo.data.id)) {
+      if (repo.data.ci["_tag"] !== "Checks" && !ciNotApplicableRepos.includes(repo.data.id)) {
         ciNotApplicableRepos.push(repo.data.id);
       }
-      if (repo.data.measureCommand !== undefined) {
-        const [executable, ...args] = repo.data.measureCommand;
-        healthByRepo[repo.data.id] = Object.freeze({
-          executable,
-          args: Object.freeze(args),
-        });
-      }
     }
   }
-  const ciObserve: CheckObserveDecl | undefined =
-    Object.keys(ciByRepo).length > 0
-      ? Object.freeze({
-          observer: "telar.std/observe/github-checks/1",
-          params: Object.freeze({
-            repo: Object.freeze({ $check: "repo" }),
-            head: Object.freeze({ $check: "head" }),
-            byRepo: Object.freeze(ciByRepo),
-          }),
-        })
-      : undefined;
-  const hasEndpoints = Object.keys(endpointByProject).length > 0;
-  const hasLogs = Object.keys(logQueryByProject).length > 0;
-  let productionObserve: CheckObserveDecl | undefined;
-  if (hasEndpoints) {
-    productionObserve = Object.freeze({
-      observer: "telar.std/observe/http-status/1",
-      params: Object.freeze({
-        project: Object.freeze({ $check: "project" }),
-        head: Object.freeze({ $check: "head" }),
-        byProject: Object.freeze(endpointByProject),
-      }),
-    });
-  } else if (hasLogs) {
-    productionObserve = Object.freeze({
-      observer: "telar.std/observe/command/1",
-      params: Object.freeze({
-        project: Object.freeze({ $check: "project" }),
-        byProject: Object.freeze(logQueryByProject),
-      }),
-    });
-  }
-  const healthObserve: CheckObserveDecl | undefined =
-    Object.keys(healthByRepo).length > 0
-      ? Object.freeze({
-          observer: "telar.std/observe/command/1",
-          params: Object.freeze({
-            repo: Object.freeze({ $check: "repo" }),
-            byRepo: Object.freeze(healthByRepo),
-          }),
-        })
-      : undefined;
+  const resolvedObservers = observers ?? guildObservers(config);
   return Object.freeze({
     defaultMaxReopenRounds: config.data.defaults.maxReopenRounds,
     maxReopenRounds: Object.freeze(maxReopenRounds),
@@ -453,8 +362,14 @@ export function projectOutcomeConfig(config: AdmittedGuildConfig): OutcomeConfig
       : "decide-as-user",
     regressionClassByProject: Object.freeze(regressionClassByProject),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
-    ...(ciObserve !== undefined ? { ciObserve } : {}),
-    ...(productionObserve !== undefined ? { productionObserve } : {}),
-    ...(healthObserve !== undefined ? { healthObserve } : {}),
+    ...(resolvedObservers.ciObserve !== undefined
+      ? { ciObserve: resolvedObservers.ciObserve }
+      : {}),
+    ...(resolvedObservers.productionObserve !== undefined
+      ? { productionObserve: resolvedObservers.productionObserve }
+      : {}),
+    ...(resolvedObservers.healthObserve !== undefined
+      ? { healthObserve: resolvedObservers.healthObserve }
+      : {}),
   });
 }

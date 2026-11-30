@@ -44,13 +44,11 @@ import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
   MajorityCheckArgsSchema,
   ScoreCheckArgsSchema,
-  admitGuildGrants,
   composeGuildSendPolicy,
   guildInstallation,
   majorityDecision,
   sameDecision,
   scoreDecision,
-  type GuildGrantOptions,
 } from "../modules/protocols/index.ts";
 import {
   buildAckScenarios,
@@ -70,7 +68,15 @@ import {
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
 import { VITAL_SIGN_QUERIES, ackMeasures } from "../modules/queries/index.ts";
-import { DEFAULT_GUILD_SEATING, bbRunner, type GuildSeating } from "../modules/world/index.ts";
+import {
+  DEFAULT_GUILD_SEATING,
+  GUILD_RUNNERS,
+  admitGuildGrants,
+  guildWorld,
+  type GuildGrantOptions,
+  type GuildRunners,
+  type GuildSeating,
+} from "../modules/world/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 export interface GuildHostConfigInput {
@@ -390,10 +396,11 @@ function teamSpec(config: GuildHostConfig): TelarSpecV1 {
   }
   const grants = validHostGrants(config.grants);
   const seating = mergeSeating(DEFAULT_GUILD_SEATING, config.seating);
-  return guildInstallation(team.success, {
+  const world = guildWorld(team.success, {
     ...(grants !== undefined ? { grants } : {}),
     ...(seating !== undefined ? { seating } : {}),
   });
+  return guildInstallation(team.success, { world });
 }
 
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
@@ -427,17 +434,12 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
   return problems;
 }
 
-type GuildDef = DefinedInstallation<
-  "guild",
-  GuildHostConfigInput,
-  GuildHostConfig,
-  readonly [typeof bbRunner]
->;
+type GuildDef = DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConfig, GuildRunners>;
 
 const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process"],
-  runners: [bbRunner],
+  runners: GUILD_RUNNERS,
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,

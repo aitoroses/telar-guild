@@ -2,6 +2,14 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
+
+function dirty(): string {
+  if (!existsSync("/proc/meminfo")) return "";
+  const info = readFileSync("/proc/meminfo", "utf8");
+  const kb = (key: string) => /^(\w+):\s+(\d+)/m.exec(info.split("\n").find((l) => l.startsWith(`${key}:`)) ?? "")?.[2] ?? "?";
+  return ` dirty=${kb("Dirty")}kB wb=${kb("Writeback")}kB`;
+}
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -40,7 +48,7 @@ function runTelarAsync(
     const child = spawn(binPath, [...args], { cwd, env });
     child.on("close", () =>
       process.stderr.write(
-        `W32T ${args.slice(0, 2).join(" ")} ${(performance.now() - t0).toFixed(0)}ms\n`,
+        `W32T ${args.slice(0, 2).join(" ")} ${(performance.now() - t0).toFixed(0)}ms${dirty()}\n`,
       ),
     );
     let stdout = "";
@@ -65,7 +73,7 @@ function runGit(cwd: string, args: readonly string[]): string {
   try {
     return runGitInner(cwd, args);
   } finally {
-    process.stderr.write(`W32T git ${args[0] ?? ""} ${(performance.now() - t0).toFixed(0)}ms\n`);
+    process.stderr.write(`W32T git ${args[0] ?? ""} ${(performance.now() - t0).toFixed(0)}ms${dirty()}\n`);
   }
 }
 
@@ -124,7 +132,7 @@ function readCompletedActions(trailPath: string): ActionCompletedFact[] {
   try {
     return readCompletedActionsInner(trailPath);
   } finally {
-    process.stderr.write(`W32T sqlite ${(performance.now() - t0).toFixed(0)}ms\n`);
+    process.stderr.write(`W32T sqlite ${(performance.now() - t0).toFixed(0)}ms${dirty()}\n`);
   }
 }
 

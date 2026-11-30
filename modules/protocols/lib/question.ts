@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
 import {
   EngineeringText,
@@ -6,7 +5,7 @@ import {
   StdTypedRefSchema,
   type StdTypedRef,
 } from "../../messages/index.ts";
-import { canonicalJcs, maxScalarLength } from "../../primitives/index.ts";
+import { canonicalJcs, maxScalarLength, sha256Hex } from "../../primitives/index.ts";
 import { lowerEffectSchema } from "./lower-schema.ts";
 import { IdentifierString, Sha256Hex, type EffectDecl, type SchemaName } from "./types.ts";
 
@@ -64,7 +63,7 @@ const isIdentifier = Schema.is(IdentifierString);
 const decodeVersion = Schema.decodeUnknownSync(QuestionVersion);
 
 export const contentVersion = (value: unknown): QuestionVersion =>
-  decodeVersion(createHash("sha256").update(canonicalJcs(value), "utf8").digest("hex"));
+  decodeVersion(sha256Hex(canonicalJcs(value)));
 
 export function defineQuestion<const O extends string, I>(def: QuestionDef<O, I>): Question<O, I> {
   const seen = new Set<string>();

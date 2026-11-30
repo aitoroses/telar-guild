@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import * as Schema from "effect/Schema";
 import type { TelarSpecV1 as WireSpec } from "telar/spec";
-import { canonicalJcs, type CanonicalJson } from "../../primitives/index.ts";
+import { canonicalJcs, sha256Hex, type CanonicalJson } from "../../primitives/index.ts";
 import { validateSpecAgainstPublishedSchema } from "./schema-validate.ts";
 import {
   CompiledVersionSchema,
@@ -13,8 +12,7 @@ import {
 const decHex = Schema.decodeUnknownSync(Sha256Hex);
 const decVer = Schema.decodeUnknownSync(CompiledVersionSchema);
 
-const sha256 = (c: CanonicalJson): typeof Sha256Hex.Type =>
-  decHex(createHash("sha256").update(c, "utf8").digest("hex"));
+const sha256 = (c: CanonicalJson): typeof Sha256Hex.Type => decHex(sha256Hex(c));
 
 export class CompiledSpec {
   readonly #spec: TelarSpecV1;

@@ -1,7 +1,7 @@
 # pnpm's minimumReleaseAge gate stays for every dependency except @aitoroses/telar.
 # The gate buys detection time: a hijacked release of a popular package is noticed within a day.
 # Nobody but us watches @aitoroses/telar, so for it the gate is only latency. And:
-# - only telar's trusted publisher can publish it (OIDC from aitoroses/telar release.yml, plus 2FA on the account);
+# - only telar's trusted publisher (OIDC from aitoroses/telar release.yml) or the owner with 2FA can publish it;
 # - every version carries SLSA provenance;
 # - pnpm-lock.yaml pins its integrity.
 minimumReleaseAgeExclude:

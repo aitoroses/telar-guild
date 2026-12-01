@@ -508,6 +508,25 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     );
   });
 
+  it("opens a later round's readings with the head range and a first round's without", () => {
+    const outcome = guildInstallation(testConfig()).protocols["outcome"];
+    const opened = (name: string) =>
+      (outcome?.steps.find((s) => s.name === name)?.then ?? []).map((e) =>
+        e.kind === "open-child" ? [e.forRole, Object.keys(e.dataMap ?? {}).toSorted()] : [],
+      );
+    const first = ["head", "reader", "round"];
+    const later = ["head", "previousHead", "reader", "round"];
+    const readers = ["architect", "verifier", "reviewer"];
+    expect(opened("open-full-readings")).toEqual(readers.map((r) => [r, first]));
+    expect(opened("open-reviewer-reading")).toEqual([["reviewer", first]]);
+    expect(opened("open-full-delta-readings")).toEqual(readers.map((r) => [r, later]));
+    expect(opened("open-reviewer-delta-reading")).toEqual([["reviewer", later]]);
+    expect(outcome?.steps.find((s) => s.name === "reopen")?.then).toEqual([
+      { kind: "record-data", mode: "set", targetField: "previousHead", value: { $field: "head" } },
+      { kind: "record-data", mode: "set", targetField: "reopened", value: { $literal: true } },
+    ]);
+  });
+
   it("keeps the default config spec cases hash stable with no observers", () => {
     const canon = (value: unknown): string => {
       if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;
@@ -532,7 +551,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("92f16e66d2fe4abca97235802b7618d5ffdb466b9cad5c763c57630f2b4cf2ee");
+    expect(casesHash).toBe("1b7fa2b08ddcf1c226266765db476e485a66c40d0dda7ee85e16310de973b42a");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

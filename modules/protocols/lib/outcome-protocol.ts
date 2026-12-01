@@ -31,7 +31,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
-    head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
+    head, previousHead, reopened, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy,
+    regressionClass } = data;
   const conversation = protocolRef("conversation");
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -44,8 +45,14 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: false });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const designReading = openChild(reading, { for: architect, data: { reader: architect.name, round } });
-  const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
+  type Reader = typeof architect | typeof verifier | typeof reviewer;
+  const resultReading = (reader: Reader) =>
     openChild(reading, { for: reader, data: { reader: reader.name, round, head } });
+  const deltaReading = (reader: Reader) =>
+    openChild(reading, { for: reader, data: { reader: reader.name, round, head, previousHead } });
+  const firstRound = compareBool({ left: reopened, op: "eq", right: false });
+  const laterRound = compareBool({ left: reopened, op: "eq", right: true });
+  const shapeChange = (changes: boolean) => compareBool({ left: changesShape, op: "eq", right: changes });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
     openJudgment(seen, reviewer, head, attempt),
@@ -146,14 +153,19 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("split", { from: "size-judging", to: "splitting",
         needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
-        needs: [compareBool({ left: changesShape, op: "eq", right: false })], then: [resultReading(reviewer)] }),
+        needs: [shapeChange(false), firstRound], then: [resultReading(reviewer)] }),
       step("open-full-readings", { from: "result-sized", to: "reading",
-        needs: [compareBool({ left: changesShape, op: "eq", right: true })],
+        needs: [shapeChange(true), firstRound],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
+      step("open-reviewer-delta-reading", { from: "result-sized", to: "reading",
+        needs: [shapeChange(false), laterRound], then: [deltaReading(reviewer)] }),
+      step("open-full-delta-readings", { from: "result-sized", to: "reading",
+        needs: [shapeChange(true), laterRound],
+        then: [deltaReading(architect), deltaReading(verifier), deltaReading(reviewer)] }),
       step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady] }),
       step("reopen", { from: "reading", to: "building",
         needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading })],
-        bound: bound("reopens", reopen) }),
+        then: [set(previousHead, head), set(reopened, true)], bound: bound("reopens", reopen) }),
       step("loop-escalation", { from: "reading", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen")], then: [escalateReopens] }),
       escalateFrom("reading"),

@@ -127,8 +127,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "aabe59a754425c9625b5e1dff820c45b97b1d77803817098a6f2966528dcca9f";
-const CLOCK_REWIND_SPEC = "5d0a067dd501dbc60a05364a8fb7044afe159a16b844203e78a509cb3fcd38c7";
+const STORY_44_SPEC = "8e38c3d16bc6844bf0ca4f9becdc9a75d87a44194168bbc8afa03c975010a70e";
+const CLOCK_REWIND_SPEC = "7a4e520a3553ef736b86117699aa52efe063a0323eb15da4603f78bd05ed9005";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -264,7 +264,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000121",
+    "f-000122",
     "c-000004",
     "beta",
     "beta-svc",
@@ -280,7 +280,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000121",
+    "f-000122",
     "c-000004",
     "beta",
     "beta-svc",

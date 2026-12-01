@@ -4,6 +4,7 @@ import {
   engine,
   fields,
   fromAnswer,
+  guide,
   protocol,
   roleView,
   set,
@@ -112,6 +113,7 @@ const readingData = fields({
   reader: t.enum(["architect", "verifier", "reviewer"]),
   round: nonEmpty,
   head: t.optional(head),
+  previousHead: t.optional(head),
   findings: engine(t.array(finding), { default: [] }),
   ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),
@@ -133,7 +135,7 @@ const reviewerTests = personArray(
 );
 const verdictToState = { Ready: "ready", Reopen: "reopen" } as const;
 
-export const readingProtocol: AnyProtocol = stdReadingProtocol({
+const readingSteps: AnyProtocol = stdReadingProtocol({
   name: "reading",
   data: readingData,
   finalStates: ["ready", "reopen"],
@@ -161,4 +163,13 @@ export const readingProtocol: AnyProtocol = stdReadingProtocol({
       verdictToState,
     },
   ],
+});
+
+export const READING_GUIDE: string =
+  guide`A design reading has no head: read the design. A result reading reads the result at head. When previousHead is set, this is a later round: read the change from previousHead to head, the delta since the previous round's reading. A finding outside the delta is allowed. When previousHead is not set, read the whole result.`
+    .template;
+
+export const readingProtocol: AnyProtocol = Object.freeze({
+  ...readingSteps,
+  guide: READING_GUIDE,
 });

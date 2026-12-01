@@ -223,6 +223,8 @@ interface OutcomeFields extends FieldTable {
   readonly changesShape: FieldRef<"changesShape", boolean | undefined>;
   readonly repo: FieldRef<"repo", string | undefined>;
   readonly head: FieldRef<"head", Brand<string, "Head"> | undefined>;
+  readonly previousHead: FieldRef<"previousHead", Brand<string, "Head"> | undefined>;
+  readonly reopened: FieldRef<"reopened", boolean>;
   readonly changedLines: FieldRef<"changedLines", number | undefined>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly round: FieldRef<"round", string | undefined>;
@@ -271,6 +273,11 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     changesShape: engine(t.optional(design.changesShape)),
     repo: engine(t.optional(text)),
     head: engine(t.optional(head)),
+    previousHead: engine(t.optional(head)),
+    reopened: engine(
+      t.boolean({ description: "True once a reading has reopened the outcome", audience: "agent" }),
+      { default: false },
+    ),
     changedLines: engine(t.optional(lines)),
     metBy: engine(t.optional(typedRef)),
     round: engine(t.optional(text)),

@@ -76,7 +76,7 @@ Then answer with `seat answer --case`, as in the loop. A draft file is never sub
 
 - `Go`: you have read the architect's design and the order is ready to build.
 - `Reopen`: return the architect's design with findings. Past the reopen bound, answer `LoopEscalation`. For a result, answer `Accept` or `Reopen` after the required readings are in. Carry the findings the builder must fix.
-- `Merge`: record the merge decision once readings are accepted; telar enforces the merge gate (`verify_merge_gate`) and runs the merge.
+- `Merge`: record the merge decision once readings are accepted and CI is green.
 - `Close`: once the change is seen and has no regression, with what was pruned.
 - `LeadEscalation`: when you cannot decide. It opens a conversation for the chief of staff with your question.
 

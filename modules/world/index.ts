@@ -30,9 +30,11 @@ export {
 export { guildObservers, type GuildObservers };
 export {
   bbArchiveArgs,
+  bbProjectCreateArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbTellArgs,
+  parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
 } from "./runners/bb-cli.ts";

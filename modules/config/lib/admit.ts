@@ -375,13 +375,6 @@ export function admitGuildConfig(
     ? decodeArrayItems<GuildOpening>(raw, "initialCases", decOpening, errors)
     : undefined;
 
-  const composedProjects: [number, ProjectConfigData][] = [];
-  for (const [idx, draft] of projectDrafts) {
-    const composed = composeProjectDraft(draft, { pathPrefix: ["projects", idx] });
-    if (Result.isSuccess(composed)) composedProjects.push([idx, composed.success]);
-    else errors.push(...composed.failure);
-  }
-
   const addSem = (
     path: readonly ConfigPathSegment[],
     code: ConfigValidationErrorCode,
@@ -414,6 +407,22 @@ export function admitGuildConfig(
     );
   }
   const declaredAreasList = [...seenAreas].toSorted().join(", ") || "(none declared)";
+  const singleArea = areas.length === 1 ? areas[0]?.[1].id : undefined;
+  const missingAreaFix =
+    seenAreas.size > 0
+      ? `Use one of the declared areas: ${declaredAreasList}`
+      : 'Add required field "area"';
+
+  const composedProjects: [number, ProjectConfigData][] = [];
+  for (const [idx, draft] of projectDrafts) {
+    const composed = composeProjectDraft(draft, {
+      pathPrefix: ["projects", idx],
+      ...(singleArea !== undefined ? { defaultArea: singleArea } : {}),
+      areaFix: missingAreaFix,
+    });
+    if (Result.isSuccess(composed)) composedProjects.push([idx, composed.success]);
+    else errors.push(...composed.failure);
+  }
 
   const seenAccounts = new Set<string>();
   const accountProviders = new Set<string>();

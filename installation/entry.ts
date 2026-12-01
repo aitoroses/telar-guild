@@ -32,6 +32,7 @@ import {
 import {
   AccountConfigSchema,
   AreaConfigSchema,
+  AreaId,
   GuildOpeningSchema,
   ProjectDraftSchema,
   ScopedSettingsSchema,
@@ -227,11 +228,13 @@ function outcomeScenario(id: string, project: string): Readonly<Record<string, u
 /** The pack proves the team's own configuration: its first area and every project it declares. */
 function packScenarios(config: GuildHostConfig): readonly Readonly<Record<string, unknown>>[] {
   const projects = config.projects ?? [];
+  const areas = effectiveAreas(config.name, config.areas, config.projects);
+  const firstArea = isArray(areas) ? areas[0]?.id : undefined;
   const outcomes =
     projects.length === 0
       ? [outcomeScenario("guild/pack-outcome-order", DEFAULT_PACK_PROJECT)]
       : projects.map((p) => outcomeScenario(`guild/pack-outcome-${p.id}`, p.id));
-  return [conversationScenario(config.areas?.[0]?.id ?? DEFAULT_PACK_AREA), ...outcomes];
+  return [conversationScenario(firstArea ?? DEFAULT_PACK_AREA), ...outcomes];
 }
 
 export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
@@ -351,6 +354,22 @@ function openingInput(opening: GuildOpening): OpeningInput {
 }
 
 const decodeOpenings = Schema.decodeUnknownOption(Schema.Array(GuildOpeningSchema));
+const decodeAreaId = Schema.decodeUnknownOption(AreaId);
+const isArray = (value: unknown): boolean => Array.isArray(value);
+
+function effectiveAreas(
+  name: unknown,
+  areas: GuildHostConfig["areas"],
+  projects: GuildHostConfig["projects"],
+): readonly AreaConfig[] {
+  if (areas !== undefined) {
+    const hasAreas = !isArray(areas) || areas.length > 0;
+    const hasProjects = isArray(projects) && (projects?.length ?? 0) > 0;
+    if (hasAreas || !hasProjects) return areas;
+  }
+  const fallback = Option.getOrUndefined(decodeAreaId(name));
+  return fallback !== undefined ? [{ id: fallback }] : [];
+}
 
 const areaInput = ({ id }: AreaConfig): OpeningInput => ({
   kind: "open",
@@ -360,16 +379,17 @@ const areaInput = ({ id }: AreaConfig): OpeningInput => ({
 
 // telar hands an evaluated configuration back to `config` when it has no spec. There the team's
 // openings already sit in `openings` and `initialCases` holds telar's inputs.
-function telarOpenings(areas: GuildHostConfig["areas"], openings: unknown): OpeningInput[] {
+function telarOpenings(areas: readonly AreaConfig[], openings: unknown): OpeningInput[] {
+  const areaEntries: readonly OpeningInput[] = isArray(areas) ? areas.map(areaInput) : [];
   return [
-    ...(areas ?? []).map(areaInput),
+    ...areaEntries,
     ...(Option.getOrUndefined(decodeOpenings(openings))?.map(openingInput) ?? []),
   ];
 }
 
 function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
   const openings: unknown = input.initialCases;
-  const inputs = telarOpenings(input.areas, openings);
+  const inputs = telarOpenings(effectiveAreas(input.name, input.areas, input.projects), openings);
   return {
     name: input.name,
     input,
@@ -434,7 +454,12 @@ function isNormalizedConfig(
     COPIED_KEYS.every((key) => canonicalJson(configRecord[key]) === canonicalJson(input[key])) &&
     canonicalJson(configRecord["openings"]) === canonicalJson(input["initialCases"]) &&
     canonicalJson(configRecord["initialCases"] ?? []) ===
-      canonicalJson(telarOpenings(config.areas, configRecord["openings"]))
+      canonicalJson(
+        telarOpenings(
+          effectiveAreas(config.name, config.areas, config.projects),
+          configRecord["openings"],
+        ),
+      )
   );
 }
 
@@ -450,7 +475,7 @@ function admitTeam(
     seating: {},
     ...(config.defaults !== undefined ? { defaults: config.defaults } : {}),
     accounts: config.accounts ?? [],
-    areas: config.areas ?? [],
+    areas: effectiveAreas(config.name, config.areas, config.projects),
     projects: config.projects ?? [],
     ...(config.openings !== undefined ? { initialCases: config.openings } : {}),
   });

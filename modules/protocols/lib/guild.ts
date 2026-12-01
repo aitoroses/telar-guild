@@ -74,7 +74,7 @@ import {
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
-import { areaProtocol } from "./area.ts";
+import { buildAreaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
@@ -199,14 +199,16 @@ export function guildInstallation(
   const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
+  const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
+
   return compile(
     installation({
       name: "guild",
       roles,
       classes: guildClasses,
-      root: areaProtocol,
+      root: areaProto,
       protocols: [
-        areaProtocol,
+        areaProto,
         conversation,
         escalation,
         clarityJudgment.protocol,

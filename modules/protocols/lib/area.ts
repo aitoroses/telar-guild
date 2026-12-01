@@ -36,43 +36,50 @@ const openAnswer = contract(
   }),
 );
 
-export const areaProtocol: AnyProtocol = protocol(AREA_PROTOCOL_NAME, {
-  states: ["open", "closing", "closed"],
-  start: "open",
-  final: ["closed"],
-  standing: ["open"],
-  data: areaData,
-  children: [protocolRef(CONVERSATION_PROTOCOL_NAME)],
-  steps: [
-    step("open-topic", {
-      from: "open",
-      to: "open",
-      needs: [answer([area, user, chiefOfStaff], openAnswer, ["OpenTopic"])],
-      then: [
-        openChild(protocolRef(CONVERSATION_PROTOCOL_NAME), {
-          for: topic,
-          data: {
-            kind: "subject",
-            area: areaData.area,
-            title: fromAnswer("title"),
-            doneWhen: fromAnswer("doneWhen"),
-            first: fromAnswer("first"),
-            notes: [],
-          },
-        }),
-      ],
-      bound: bound("topics", { max: MAX_TOPICS_PER_AREA, onLimit: user }),
-      guide: guide`Open a topic when the User asks for one or a need has no home. Write the User's words as first, and name their message in heard when you relay it.`,
-    }),
-    step("begin-close", {
-      from: "open",
-      to: "closing",
-      needs: [answer(user, openAnswer, ["CloseArea"])],
-    }),
-    step("finish", {
-      from: "closing",
-      to: "closed",
-      needs: [childrenEnded({ allowEmpty: true })],
-    }),
-  ],
-});
+export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }): AnyProtocol {
+  const openers = multiArea
+    ? ([area, user, chiefOfStaff] as const)
+    : ([user, chiefOfStaff] as const);
+  return protocol(AREA_PROTOCOL_NAME, {
+    states: ["open", "closing", "closed"],
+    start: "open",
+    final: ["closed"],
+    standing: ["open"],
+    data: areaData,
+    children: [protocolRef(CONVERSATION_PROTOCOL_NAME)],
+    steps: [
+      step("open-topic", {
+        from: "open",
+        to: "open",
+        needs: [answer(openers, openAnswer, ["OpenTopic"])],
+        then: [
+          openChild(protocolRef(CONVERSATION_PROTOCOL_NAME), {
+            for: topic,
+            data: {
+              kind: "subject",
+              area: areaData.area,
+              title: fromAnswer("title"),
+              doneWhen: fromAnswer("doneWhen"),
+              first: fromAnswer("first"),
+              notes: [],
+            },
+          }),
+        ],
+        bound: bound("topics", { max: MAX_TOPICS_PER_AREA, onLimit: user }),
+        guide: guide`Open a topic when the User asks for one or a need has no home. Write the User's words as first, and name their message in heard when you relay it.`,
+      }),
+      step("begin-close", {
+        from: "open",
+        to: "closing",
+        needs: [answer(user, openAnswer, ["CloseArea"])],
+      }),
+      step("finish", {
+        from: "closing",
+        to: "closed",
+        needs: [childrenEnded({ allowEmpty: true })],
+      }),
+    ],
+  });
+}
+
+export const areaProtocol: AnyProtocol = buildAreaProtocol({ multiArea: true });

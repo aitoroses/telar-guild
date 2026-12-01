@@ -1300,4 +1300,259 @@ export default guild.config(config);
     expect(archives).toEqual(["ARCHIVE id=thread-1"]);
     expect(existsSync(reviewerWorktree)).toBe(true);
   });
+
+  it("reuses one persistent architect seat and worktree across sequential outcomes on one project, and isolates a second project", async () => {
+    const binPath = inject("telarBin");
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    const makeOrigin = (name: string): string => {
+      const dir = path.join(scratch, `persistent-arch-origin-${name}`);
+      mkdirSync(dir, { recursive: true });
+      git(dir, "init", "-q", "-b", "main");
+      git(dir, "commit", "-q", "--allow-empty", "-m", "initial");
+      return dir;
+    };
+    const storefrontOrigin = makeOrigin("storefront");
+    const billingOrigin = makeOrigin("billing");
+
+    const world = openingWorld("persistent-project-architect", [], checkedRoot);
+    const seqFile = path.join(world.root, "thread-seq.txt");
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    n=$(($(cat "$SEQ") + 1))
+    printf '%s' "$n" > "$SEQ"
+    tid="thread-$n"
+    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    printf '{"id":"%s"}\\n' "$tid"
+    ;;
+  "thread tell")
+    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
+    printf '{"ok":true}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    const writeTwoProjectConfig = (cases: readonly object[]): void => {
+      writeFileSync(
+        path.join(world.config, "telar.config.ts"),
+        teamConfigSource({
+          name: "acme",
+          areas: [{ id: "web" }],
+          projects: [
+            {
+              id: "storefront",
+              area: "web",
+              kinds: ["service"],
+              repos: [
+                {
+                  id: "storefront",
+                  remote: storefrontOrigin,
+                  defaultBranch: "main",
+                  idealPath: "storefront",
+                  ci: { _tag: "NotApplicable", reason: "local test repo" },
+                },
+              ],
+              doneWhen: "storefront tests pass",
+              productionReady: false,
+            },
+            {
+              id: "billing",
+              area: "web",
+              kinds: ["service"],
+              repos: [
+                {
+                  id: "billing",
+                  remote: billingOrigin,
+                  defaultBranch: "main",
+                  idealPath: "billing",
+                  ci: { _tag: "NotApplicable", reason: "local test repo" },
+                },
+              ],
+              doneWhen: "billing tests pass",
+              productionReady: false,
+            },
+          ],
+          initialCases: cases,
+          seating: {
+            runner: "guild/runner/bb/1",
+            roles: {
+              area: { manual: true },
+              lead: { manual: true },
+              user: { manual: true },
+            },
+          },
+        }),
+      );
+    };
+
+    const outcome1 = {
+      project: "storefront",
+      title: "First storefront outcome",
+      doneWhen: "First outcome ships",
+      subtraction: "Remove first legacy helper.",
+    };
+    const outcome2 = {
+      project: "storefront",
+      title: "Second storefront outcome",
+      doneWhen: "Second outcome ships",
+      subtraction: "Remove second legacy helper.",
+    };
+    const outcome3 = {
+      project: "billing",
+      title: "First billing outcome",
+      doneWhen: "Billing outcome ships",
+      subtraction: "Remove legacy invoice helper.",
+    };
+
+    writeTwoProjectConfig([outcome1]);
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const cosSeat = seatOf(view1, "chief-of-staff");
+    const storefrontArch = seatOf(view1, "architect");
+
+    const logAfter1 = readFileSync(world.logFile, "utf8");
+    const spawnLines1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
+    const cosSpawn = spawnLines1.find((l) => l.includes(`env=acme/${cosSeat} `));
+    const sfArchSpawn = spawnLines1.find((l) => l.includes(`env=acme/${storefrontArch} `));
+    expect(cosSpawn, logAfter1).toBeDefined();
+    expect(sfArchSpawn, logAfter1).toBeDefined();
+    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
+    const sfArchThread = /id=(thread-\d+)/.exec(sfArchSpawn ?? "")?.[1];
+    expect(cosThread).toBeDefined();
+    expect(sfArchThread).toBeDefined();
+
+    const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
+    const sfWorktree = path.join(stateRoots, "workspaces", storefrontArch, "storefront");
+    expect(sfArchSpawn).toContain("--title architect · storefront --parent-notifications");
+    expect(sfArchSpawn).toContain(`--environment ${sfWorktree}`);
+    expect(sfArchSpawn).toContain(`--parent-thread ${cosThread}`);
+    expect(existsSync(sfWorktree)).toBe(true);
+
+    const designPath = path.join(world.root, "design.json");
+    writeFileSync(
+      designPath,
+      JSON.stringify({
+        summary: "Implement requested change",
+        removes: "Legacy helper",
+        plan: [{ title: "Add handler", estLines: 15 }],
+        estimatedLines: 15,
+        changesShape: false,
+      }),
+    );
+    const answer1 = await runTelar(
+      binPath,
+      ["answer", "c-000002", designPath],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: `acme/${storefrontArch}`,
+      },
+    );
+    expect(answer1.status, answer1.stderr).toBe(0);
+
+    writeTwoProjectConfig([outcome1, outcome2, outcome3]);
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status2.status, status2.stderr).toBe(0);
+    const view2 = parseView(status2.stdout);
+    const archSeats = view2.seats.filter((s) => s.role === "architect");
+    expect(archSeats).toHaveLength(2);
+    const billingArch = archSeats.find((s) => s.seat !== storefrontArch)?.seat;
+    expect(billingArch).toBeDefined();
+
+    const logAfter2 = readFileSync(world.logFile, "utf8");
+    const pass2Log = logAfter2.slice(logAfter1.length);
+    const spawnLines2 = pass2Log.split("\n").filter((l) => l.startsWith("SPAWN "));
+    expect(spawnLines2).toHaveLength(1);
+    const billingWorktree = path.join(stateRoots, "workspaces", billingArch ?? "", "billing");
+    expect(spawnLines2[0]).toContain(`env=acme/${billingArch} `);
+    expect(spawnLines2[0]).toContain("--title architect · billing --parent-notifications");
+    expect(spawnLines2[0]).toContain(`--environment ${billingWorktree}`);
+    expect(spawnLines2[0]).toContain(`--parent-thread ${cosThread}`);
+    expect(existsSync(billingWorktree)).toBe(true);
+
+    const sfArchTells = tellCalls(pass2Log).filter(
+      (c) => c.header === `TELL env=acme/${storefrontArch} id=${sfArchThread}`,
+    );
+    expect(sfArchTells, pass2Log).toHaveLength(1);
+    expect(sfArchTells[0]?.prompt).toContain("- architect owes `outcome-design` on case c-000003");
+
+    const answer2 = await runTelar(
+      binPath,
+      ["answer", "c-000003", designPath],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: `acme/${storefrontArch}`,
+      },
+    );
+    expect(answer2.status, answer2.stderr).toBe(0);
+
+    const crossProjectRefused = await runTelar(
+      binPath,
+      ["answer", "c-000004", designPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${storefrontArch}` },
+    );
+    expect(crossProjectRefused.status).not.toBe(0);
+    expect(crossProjectRefused.stderr).toContain(
+      `DEBT_NOT_OPEN: seat ${storefrontArch} has no open debt on case c-000004`,
+    );
+
+    const answer3 = await runTelar(
+      binPath,
+      ["answer", "c-000004", designPath],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: `acme/${billingArch}`,
+      },
+    );
+    expect(answer3.status, answer3.stderr).toBe(0);
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK acme");
+  });
 });

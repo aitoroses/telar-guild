@@ -15,9 +15,9 @@
  *   order across one area), topic (holds one conversation with the User), lead (runs a project's
  *   outcomes from order through merge and close), builder (builds the change from the
  *   architect's design), verifier (opt-in: writes the proof blindly from the order and runs
- *   it), reviewer (tries to break the result and checks tests blindly, cheap judgment rung),
- *   architect (writes each outcome's design, strong judgment rung), maintainer (declared for
- *   improving guild).
+ *   it), reviewer (tries to break the result and checks tests blindly, cheap and strong judgment
+ *   rungs), architect (writes each outcome's design, persistent per project), maintainer (declared
+ *   for improving guild).
  *
  * work:
  *   Areas (root protocol, one per configured area) open topics, which are conversations.
@@ -104,8 +104,7 @@ const defaultMessages: readonly AnyMessageKind[] = [
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
   user: ["user"],
-  reviewer: ["cheap"],
-  architect: ["strong"],
+  reviewer: ["cheap", "strong"],
 };
 
 export interface GuildInstallationOptions {

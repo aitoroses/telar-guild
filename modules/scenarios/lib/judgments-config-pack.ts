@@ -12,8 +12,8 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 const MAJORITY = P.majorityPolicy(
   [
     { role: P.reviewer, label: "cheap", threshold: 0.7 },
-    { role: P.architect, label: "medium", threshold: 0.7 },
-    { role: P.architect, label: "strong", threshold: 0.7 },
+    { role: P.reviewer, label: "medium", threshold: 0.7 },
+    { role: P.reviewer, label: "strong", threshold: 0.7 },
   ],
   { role: P.user, label: "user" },
   2,
@@ -26,7 +26,7 @@ const EFFORT = P.scoreJudgment({
   scale: { min: 0, max: 10 },
   rungs: [
     { role: P.reviewer, label: "first" },
-    { role: P.architect, label: "second" },
+    { role: P.reviewer, label: "second" },
   ],
   last: { role: P.user, label: "user" },
   spread: 2,
@@ -47,7 +47,7 @@ function story34(): TelarScenarioV1 {
     title: "Story 34: the same question under a majority policy settles once two seats agree",
     stories: ["story-34"],
     extraProtocols: [releaseReadyJudgment(MAJORITY).protocol],
-    seatLabels: { architect: { rung: ["medium", "strong"] } },
+    seatLabels: { reviewer: { rung: ["medium", "strong"] } },
     partition: "config",
   })
     .open("$j", {
@@ -62,7 +62,7 @@ function story34(): TelarScenarioV1 {
     })
     .bindSeat("$medium", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$j",
       labels: { rung: "medium" },
     })
@@ -91,8 +91,7 @@ const scoreBase = (id: string, title: string) =>
     stories: ["story-36"],
     extraProtocols: [EFFORT.protocol],
     seatLabels: {
-      reviewer: { rung: ["first"] },
-      architect: { rung: ["second"] },
+      reviewer: { rung: ["first", "second"] },
     },
     partition: "config",
   })
@@ -113,7 +112,7 @@ const scoreBase = (id: string, title: string) =>
     })
     .bindSeat("$second", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$s",
       labels: { rung: "second" },
     })

@@ -87,7 +87,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 47e07f2faa67509deb281507c485cf10d679f571c651f02689353b415ea6493f)
+CHECKED acme (2 scenarios, replay ok, cases 4350e6c7ea05192f688335b81ebff02bb8a65f53a778103e1ef51fa8f892ae4a)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:

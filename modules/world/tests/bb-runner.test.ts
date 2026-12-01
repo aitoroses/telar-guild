@@ -796,6 +796,18 @@ describe("guild/runner/bb/1", () => {
       bbThreadTitle(
         {
           installation: "guild-g1",
+          seat: "s-000006",
+          role: "architect",
+          binding: { kind: "field", field: "project", value: "guild-cfg" },
+        },
+        read,
+      ),
+    ).toBe("architect · guild-cfg");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
           seat: "s-000001",
           role: "area",
           binding: { kind: "ancestor", protocol: "area", case_id: "c-000001" },
@@ -941,6 +953,18 @@ describe("guild/runner/bb/1", () => {
           installation: "acme",
           seat: "s-arch",
           role: "architect",
+          binding: { kind: "field", field: "project", value: "storefront" },
+        },
+        {},
+        withAll,
+      ),
+    ).toBe("thr_cos");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-builder",
+          role: "builder",
           binding: { kind: "case", case_id: "c-out" },
         },
         {},

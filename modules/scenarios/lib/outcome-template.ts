@@ -234,7 +234,12 @@ export function driveToShaped(
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: o.project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" });
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: o.project,
+    });
 
   const designIn = { case: "$o1", seat: "$architect", payload: { ...design } } as const;
   const shapedOpt = { expect: { states: { $o1: "shaped" } } } as const;
@@ -439,7 +444,12 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     const shaped =
       (o.from ?? "shaped") === "designing"
         ? withBuilder
-            .bindSeat("$architect", { binding: "case", role: "architect", case: "$c" })
+            .bindSeat("$architect", {
+              binding: "field",
+              role: "architect",
+              field: "project",
+              value: o.project,
+            })
             .answer({ case: "$c", seat: "$architect", payload: { ...SMALL_DESIGN } })
         : withBuilder;
     return shaped.answer(

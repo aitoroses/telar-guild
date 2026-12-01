@@ -476,7 +476,12 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" });
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "beta",
+    });
 
   const story15DesignReady = driveDesignReopen(story15Opened, {
     case: "$o1",
@@ -535,25 +540,23 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
 
   const story15IndependentBounds = driveDesignReopen(
     driveDesignReopen(
-      story15AfterResultEsc
-        .open(
-          "$o2",
-          {
-            protocol: "outcome",
-            scope: "beta",
-            data: {
-              project: "beta",
-              title: "Design reopen escalation",
-              doneWhen: "Shaped cleanly",
-              subtraction: "Drop legacy route",
-            },
+      story15AfterResultEsc.open(
+        "$o2",
+        {
+          protocol: "outcome",
+          scope: "beta",
+          data: {
+            project: "beta",
+            title: "Design reopen escalation",
+            doneWhen: "Shaped cleanly",
+            subtraction: "Drop legacy route",
           },
-          { expect: { states: { $o2: "designing" } } },
-        )
-        .bindSeat("$architect2", { binding: "case", role: "architect", case: "$o2" }),
-      { case: "$o2", lead: "$lead", architect: "$architect2", prefix: "o2_dr1" },
+        },
+        { expect: { states: { $o2: "designing" } } },
+      ),
+      { case: "$o2", lead: "$lead", architect: "$architect", prefix: "o2_dr1" },
     ),
-    { case: "$o2", lead: "$lead", architect: "$architect2", prefix: "o2_dr2", reopen: false },
+    { case: "$o2", lead: "$lead", architect: "$architect", prefix: "o2_dr2", reopen: false },
   )
     .answer(
       { case: "$o2", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },

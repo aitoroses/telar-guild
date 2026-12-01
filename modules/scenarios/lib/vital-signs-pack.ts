@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "fab25d0b51cbfda9f130cf69bd24940d5976846b906561f95294af61c36eb086";
+const VITAL_SIGNS_SPEC = "31894805fbca29f7ad19c7157bb59127a5e5c49d7da1cd57d99a1f05308ad9c0";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -226,7 +226,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$builder_b", { binding: "case", role: "builder", case: "$o2" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .clock({ advanceMs: 20_000 })
-    .bindSeat("$arch2", { binding: "case", role: "architect", case: "$o2" })
+    .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer({ case: "$o2", seat: "$arch2", payload: { ...betaDesign } })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Go" } })
     .answer(
@@ -349,14 +349,14 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
             time-to-read   5000   1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
             user-touches   0      1767225610000  c-000001  alpha  alpha-svc  user       -         -      -            -        -       -
             user-touches   1      1767225630000  c-000003  beta   beta-svc   user       -         -      -            -        -       -
-            wait-by-role   10000  1767225610000  c-000001  alpha  alpha-svc  architect  s-000003  case   c-000001     -        -       -
-            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001     model-a  acct-a  rt-a
+            wait-by-role   10000  1767225610000  c-000001  alpha  alpha-svc  architect  s-000003  field  project=alpha  -        -       -
+            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
             wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
             wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
             wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
             wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
-            wait-by-role   0      1767225610000  c-000002  alpha  alpha-svc  reviewer   s-000004  case   c-000002     -        -       -
-            wait-by-role   20000  1767225630000  c-000003  beta   beta-svc   architect  s-000008  case   c-000003     -        -       -
+            wait-by-role   0      1767225610000  c-000002  alpha  alpha-svc  reviewer   s-000004  case   c-000002       -        -       -
+            wait-by-role   20000  1767225630000  c-000003  beta   beta-svc   architect  s-000008  field  project=beta   -        -       -
             wait-by-role   0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003     -        -       -
             wait-by-role   0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003     -        -       -
             wait-by-role   0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -

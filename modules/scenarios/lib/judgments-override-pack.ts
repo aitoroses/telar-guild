@@ -22,8 +22,8 @@ const USER = { role: P.user, label: "user" } as const;
 const FOUR_RUNGS: LadderPolicy = ladder(
   [
     { role: P.reviewer, label: "cheap", threshold: 0.9 },
-    { role: P.architect, label: "mid", threshold: 0.8 },
-    { role: P.architect, label: "strong", threshold: 0.8 },
+    { role: P.reviewer, label: "mid", threshold: 0.8 },
+    { role: P.reviewer, label: "strong", threshold: 0.8 },
   ],
   USER,
 );
@@ -67,7 +67,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     title: "Story 35: only a higher rung overrides, and the latest override is the truth",
     stories: ["story-35"],
     extraProtocols: [bundle.protocol, overrideProto],
-    seatLabels: { architect: { rung: ["mid", "strong"] } },
+    seatLabels: { reviewer: { rung: ["mid", "strong"] } },
   })
     .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
     .open("$j1", judgment)
@@ -79,7 +79,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .open("$o1", override("$j1"), { expect: { states: { $o1: "overriding-0" } } })
     .bindSeat("$mid_o1", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$o1",
       labels: { rung: "mid" },
     })
@@ -107,7 +107,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .open("$o2", override("$j1"), { expect: { states: { $o2: "overriding-0" } } })
     .bindSeat("$strong_o2", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$o2",
       labels: { rung: "strong" },
     })
@@ -119,7 +119,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .bindSeat("$r2", { binding: "case", role: "reviewer", case: "$j2", labels: { rung: "cheap" } })
     .bindSeat("$mid_j2", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$j2",
       labels: { rung: "mid" },
     })
@@ -131,13 +131,13 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .open("$o3", override("$j2"), { expect: { states: { $o3: "overriding-1" } } })
     .bindSeat("$mid_o3", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$o3",
       labels: { rung: "mid" },
     })
     .bindSeat("$strong_o3", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$o3",
       labels: { rung: "strong" },
     })
@@ -158,13 +158,13 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .bindSeat("$r3", { binding: "case", role: "reviewer", case: "$j3", labels: { rung: "cheap" } })
     .bindSeat("$mid_j3", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$j3",
       labels: { rung: "mid" },
     })
     .bindSeat("$strong_j3", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$j3",
       labels: { rung: "strong" },
     })
@@ -245,9 +245,9 @@ export function story35UnrelatedCase(): TelarScenarioV1 {
   const s = story35OverrideAuthority();
   const spec = inlineSpec(s);
   const step = spec.protocols["release-ready-override"]?.steps.find(
-    (x) => x.name === "override-0-architect",
+    (x) => x.name === "override-0-reviewer",
   );
-  if (step === undefined) throw new Error("story 35 has no override-0-architect step");
+  if (step === undefined) throw new Error("story 35 has no override-0-reviewer step");
   const followup: ProtocolDecl = {
     states: ["pending", "done"],
     start: "pending",
@@ -279,7 +279,7 @@ export function story35UnrelatedCase(): TelarScenarioV1 {
         input: {
           kind: "bind-seat",
           binding: "case",
-          role: "architect",
+          role: "reviewer",
           case: "$f",
           labels: { rung: "mid" },
           as: "mid_f",

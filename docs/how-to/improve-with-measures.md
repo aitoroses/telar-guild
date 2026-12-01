@@ -57,10 +57,10 @@ For example, `defaults.maxReopenRounds` drives the design and build reopen bound
 
 ## 3. Change one configuration field and check it
 
-Edit one field in `telar.config.ts`. For example, tighten `defaults.maxReopenRounds` from `2` to `1`:
+Edit one field in `telar.config.ts`. For example, loosen `defaults.maxReopenRounds` from `1` to `2`:
 
 ```ts
-  defaults: { maxReopenRounds: 1 },
+  defaults: { maxReopenRounds: 2 },
 ```
 
 Run `telar check` to verify admission and compute the new `cases` hash:

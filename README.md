@@ -64,13 +64,13 @@ The root protocol: a thread (`subject`, `person`, or `ritual`) between the User 
 
 One unit of software delivery for a project, opened by `chief-of-staff` from a conversation or by `lead` splitting an outcome. From any active state, `lead` can escalate (`LeadEscalation`, bounded by `maxExchangesPerConversation`) into a `conversation` with `chief-of-staff`, scoped to the outcome's project.
 
-1. `builder` → submits the design (`OutcomeDesign`) → checks `estimatedLines` against `sizeLimit`.
-2. Guild → opens a blind `reading` for `architect` when within `sizeLimit`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `architect` reading, `split` goes to splitting).
-3. `architect` → finishes design `reading` → `ready` moves to `shaped`; `reopen` lets `lead` reopen `designing` (design reopens bounded by `maxReopenRounds`), or submit `LoopEscalation` to `chief-of-staff` once the design-reopen bound is reached.
-4. `lead` → gives `Go` (`go` class) → moves to `building` and opens a blind `proof` case for `verifier`.
-5. `verifier` writes `proof` and `builder` submits a result: `Built`, or `AlreadyMet` with the head where the order is already met and `metBy`, a typed ref to that commit or PR (`changedLines` 0) → checks `changedLines` against `sizeLimit` (above `sizeLimit` opens `result-size` judgment for `one` or `split`).
-6. Guild → opens blind `reading` cases (`reviewer` alone when `changesShape` is false; `architect`, `verifier`, and `reviewer` when `changesShape` is true) → enters `reading`.
-7. `lead` → accepts (`Accept`, all readings `ready`) into `merging`, or reopens `building` (`Reopen`, result reopens bounded by `maxReopenRounds`), or submits `LoopEscalation` to `chief-of-staff` once the result-reopen bound is reached.
+1. `architect` → writes the design (`OutcomeDesign`) → checks `estimatedLines` against `sizeLimit`.
+2. Guild → moves to `shaped` when within `sizeLimit`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `shaped`, `split` goes to splitting).
+3. `lead` → reads the design in `shaped`: `Reopen` returns it to `designing` (design reopens bounded by `maxReopenRounds`, default 1), and `LoopEscalation` goes to `chief-of-staff` once the bound is reached.
+4. `lead` → gives `Go` (`go` class) → moves to `building`. With `readers: "full"` it also opens a blind `proof` case for `verifier`.
+5. `builder` builds from the design and submits a result (after the `proof` is written, with `readers: "full"`): `Built`, or `AlreadyMet` with the head where the order is already met and `metBy`, a typed ref to that commit or PR (`changedLines` 0) → checks `changedLines` against `sizeLimit` (above `sizeLimit` opens `result-size` judgment for `one` or `split`).
+6. Guild → opens one blind `reading` for `reviewer` → enters `reading`. With `readers: "full"` and `changesShape` true, it opens `architect`, `verifier`, and `reviewer` readings instead.
+7. `lead` → accepts (`Accept`, all readings `ready`) into `merging`, or reopens `building` (`Reopen`, result reopens bounded by `maxReopenRounds`, default 1), or submits `LoopEscalation` to `chief-of-staff` once the result-reopen bound is reached.
 8. `lead` → merges (`Merge`, `merge` class for `lead` or `user`, requiring `ci.green` and `ready` readings) → moves to `released`.
 9. Guild → verifies production via the project's `seenBy` setting (`production.seen` check, `seen` judgment with bounded retries, or `lead` submits `EndAtReleased` when none is set) → moves to `closing`.
 10. `lead` → closes (`Close`, requiring `health.no-regression` and ended children), or `lead`, `user`, or `chief-of-staff` submits `CloseDespiteRegression` (authorized by `regressionClass`: `accept-regression` or `decide-as-user`) → moves to `closed`.
@@ -78,13 +78,13 @@ One unit of software delivery for a project, opened by `chief-of-staff` from a c
 
 #### `proof` ([reading.ts](modules/protocols/lib/reading.ts))
 
-Opened automatically when `lead` gives `Go` on an outcome.
+Opened automatically when `lead` gives `Go` on an outcome whose project resolves `readers` to `"full"`.
 
 1. `verifier` → reads only the order (`blind` view) and records verification scenario refs (`ProofWritten`) → ends in `written`, unblocking the outcome's `Result`.
 
 #### `reading` ([reading.ts](modules/protocols/lib/reading.ts))
 
-One blind evaluation of a design or build result, assigned to `architect`, `verifier`, or `reviewer`.
+One blind evaluation of a build result, assigned to `reviewer` by default, or to `architect`, `verifier`, or `reviewer` with `readers: "full"`.
 
 1. Guild → routes the reading to its assigned reader (`architect`, `verifier`, or `reviewer`) with a `blind` view.
 2. Reader → submits `Ready` or `Reopen` with typed findings (`verifier` also records ran scenarios; `reviewer` also records test findings) → ends in `ready` or `reopen`.

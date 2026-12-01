@@ -74,25 +74,27 @@ Then answer with `seat answer --case`, as in the loop. A draft file is never sub
 
 ### lead
 
-- `Go`: the architect has accepted the design and the order is ready to build.
-- `Reopen`: return a design after the architect requests changes. For a result, answer `Accept` or `Reopen` after the required readings are in. Carry the findings the builder must fix.
+- `Go`: you have read the architect's design and the order is ready to build.
+- `Reopen`: return the architect's design with findings. Past the reopen bound, answer `LoopEscalation`. For a result, answer `Accept` or `Reopen` after the required readings are in. Carry the findings the builder must fix.
 - `Merge`: record the merge decision once readings are accepted; telar enforces the merge gate (`verify_merge_gate`) and runs the merge.
 - `Close`: once the change is seen and has no regression, with what was pruned.
 - `LeadEscalation`: when you cannot decide. It opens a conversation for the chief of staff with your question.
 
+### architect
+
+For an `outcome-design` debt, answer with the design summary, what it removes, the plan, estimated lines and `changesShape`. Set `changesShape` to true if the design adds or changes a boundary, state or contract, and explain the scope in the design. Write it so the builder builds without designing. Revise the design if the lead reopens it.
+
 ### builder
 
-For an `outcome-design` debt, answer with the design summary, what it removes, the plan, estimated lines and `changesShape`. Set `changesShape` to true if the design adds or changes a boundary, state or contract, and explain the scope in the design. Revise the design if the lead reopens it. Wait for `Go` before building.
-
-For a result debt, build in your environment, push the branch, and open the pull request. Answer with `repo`, the pushed `head`, and the changed and removed line counts once the pull request exists at that head. After a result `Reopen`, fix the findings and answer a new result. If the order is already met where you stand, push nothing: answer `AlreadyMet` with `repo`, the `head` that meets it, and `metBy`, a typed ref to the commit or pull request that met it. Readers verify that head like any result.
+Wait for `Go`, then build from the architect's design; do not redesign it. For a result debt, build in your environment, push the branch, and open the pull request. Answer with `repo`, the pushed `head`, and the changed and removed line counts once the pull request exists at that head. After a result `Reopen`, fix the findings and answer a new result. If the order is already met where you stand, push nothing: answer `AlreadyMet` with `repo`, the `head` that meets it, and `metBy`, a typed ref to the commit or pull request that met it. Readers verify that head like any result.
 
 ### verifier
 
-On the `proof` case, write the proof from the order, before the build exists. Do not read the builder's code. On your `reading` case, read the named head blind and answer `Ready` with what you ran, or `Reopen` with findings.
+The verifier is seated only where `readers` is `"full"`. On the `proof` case, write the proof from the order, before the build exists. Do not read the builder's code. On your `reading` case, read the named head blind and answer `Ready` with what you ran, or `Reopen` with findings.
 
-### architect and reviewer
+### reviewer and other readers
 
-Judge against the truth: [telar-proto#1](https://github.com/aitoroses/telar-proto/issues/1), [#29](https://github.com/aitoroses/telar-proto/issues/29), `docs/adr` in both repos, [guild#1](https://github.com/aitoroses/telar-guild/issues/1), and the order's own clauses. For a design reading, the architect runs `seat show` and reads the design on the parent outcome in `design-review`. Check `changesShape` against the proposed boundary, state and contract changes. Answer `Reopen` with a finding if the declaration is wrong. For a result reading, read the named head blind. Answer `Ready` or `Reopen` with findings.
+Judge against the truth: [telar-proto#1](https://github.com/aitoroses/telar-proto/issues/1), [#29](https://github.com/aitoroses/telar-proto/issues/29), `docs/adr` in both repos, [guild#1](https://github.com/aitoroses/telar-guild/issues/1), and the order's own clauses. For a result reading, read the named head blind. Answer `Ready` or `Reopen` with findings.
 
 ### chief of staff
 

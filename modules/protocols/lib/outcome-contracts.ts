@@ -21,6 +21,7 @@ import {
   resolveSettings,
   seenPath,
   type AdmittedGuildConfig,
+  type Readers,
   type SeenPath,
 } from "../../config/index.ts";
 import { guildObservers, type GuildObservers } from "../../world/index.ts";
@@ -84,7 +85,7 @@ const design: DesignFields = {
 export const designAnswer: StructContract<"outcome-design", typeof design> = contract(
   "outcome-design",
   design,
-  { description: "Builder design for an outcome" },
+  { description: "Architect design for an outcome; the builder builds from it" },
 );
 const resultVariants = {
   Built: {
@@ -194,6 +195,8 @@ export interface OutcomeConfigProjection {
   readonly defaultMaxReopenRounds: number;
   readonly maxReopenRounds: Readonly<Record<string, number>>;
   readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
+  readonly defaultReaders: Readers;
+  readonly readersByProject: Readonly<Record<string, Readers>>;
   readonly defaultArea: string;
   readonly areaByProject: Readonly<Record<string, string>>;
   readonly defaultRegressionClass: RegressionClass;
@@ -213,6 +216,7 @@ interface OutcomeFields extends FieldTable {
   readonly governingDecisions: FieldRef<"governingDecisions", readonly RecordedDecision[]>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
+  readonly readers: FieldRef<"readers", Readers>;
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
   readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
   readonly sizeLimit: FieldRef<"sizeLimit", number>;
@@ -253,6 +257,11 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       field: "project",
       values: projection.seenBy,
       default: "none",
+    }),
+    readers: engine.byField(t.enum(["reviewer", "full"]), {
+      field: "project",
+      values: projection.readersByProject,
+      default: projection.defaultReaders,
     }),
     regressionClass: engine.byField(t.enum(["accept-regression", "decide-as-user"]), {
       field: "project",
@@ -342,6 +351,7 @@ export function projectOutcomeConfig(
   }
   const maxReopenRounds: Record<string, number> = {};
   const seenBy: Record<string, SeenPath> = {};
+  const readersByProject: Record<string, Readers> = {};
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, RegressionClass> = {};
   const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
@@ -353,6 +363,7 @@ export function projectOutcomeConfig(
     });
     maxReopenRounds[project.data.id] = settings.maxReopenRounds.value;
     seenBy[project.data.id] = seenPath(project);
+    readersByProject[project.data.id] = settings.readers.value;
     areaByProject[project.data.id] = project.data.area;
     measureBetterByProject[project.data.id] = project.repos.flatMap((repo) =>
       repo.data.measures.map((m) => ({ repo: repo.data.id, measure: m.id, better: m.better })),
@@ -371,6 +382,8 @@ export function projectOutcomeConfig(
     defaultMaxReopenRounds: config.data.defaults.maxReopenRounds,
     maxReopenRounds: Object.freeze(maxReopenRounds),
     seenBy: Object.freeze(seenBy),
+    defaultReaders: config.data.defaults.readers,
+    readersByProject: Object.freeze(readersByProject),
     defaultArea: config.data.areas[0]?.id ?? "default",
     areaByProject: Object.freeze(areaByProject),
     defaultRegressionClass: config.data.defaults.allowNoRegressionOverride

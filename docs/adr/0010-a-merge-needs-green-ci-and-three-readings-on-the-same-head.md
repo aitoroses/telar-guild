@@ -14,4 +14,10 @@ The readings a change needs are sized to its shape ([ADR 0009](0009-an-outcome-r
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0077](0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md).
+
+The successor makes the reviewer's reading the default merge requirement.

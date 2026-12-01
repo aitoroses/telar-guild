@@ -15,7 +15,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
   return {
     format: "telar-guild.config/1",
     defaults: {
-      maxReopenRounds: 2,
+      maxReopenRounds: 1,
       maxExchangesPerConversation: 50,
       allowNoRegressionOverride: false,
       spendCapUsd: 100,

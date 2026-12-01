@@ -13,19 +13,20 @@
  *   writes Briefs, decides non-reserved classes when the User is away), area (holds one area's
  *   context for its whole life and opens its topics), area-architect (answers for quality and
  *   order across one area), topic (holds one conversation with the User), lead (runs a project's
- *   outcomes from design through merge and close), builder (writes the design and builds the
- *   change), verifier (writes the proof blindly from the order and runs it), reviewer (tries
- *   to break the result and checks tests blindly, cheap judgment rung), architect (reads
- *   designs and shape changes blindly, strong judgment rung), maintainer (declared for
+ *   outcomes from order through merge and close), builder (builds the change from the
+ *   architect's design), verifier (opt-in: writes the proof blindly from the order and runs
+ *   it), reviewer (tries to break the result and checks tests blindly, cheap judgment rung),
+ *   architect (writes each outcome's design, strong judgment rung), maintainer (declared for
  *   improving guild).
  *
  * work:
  *   Areas (root protocol, one per configured area) open topics, which are conversations.
  *   Conversations hold User and chief-of-staff exchanges, record decisions,
  *   gate User asks behind a clarity judgment, and open outcomes. Each outcome moves through
- *   design, size check, architect review, go, build plus blind proof, size check, blind
- *   readings (reviewer, plus architect and verifier on shape changes), merge, production seen,
- *   and no-regression close, or splits into child outcomes. Missed message acknowledgements
+ *   the architect's design, size check, the lead's go, build, size check, one blind reviewer
+ *   reading, merge, production seen, and no-regression close, or splits into child outcomes.
+ *   A team or project that sets readers to "full" adds the verifier's proof and, on shape
+ *   changes, the architect's and verifier's readings. Missed message acknowledgements
  *   open missed-ack cases. Four judgment ladders (clarity, design-size, result-size, seen)
  *   each ship with an override protocol.
  *

@@ -181,8 +181,12 @@ export const MeasureEvaluationErrorSchema: Schema.Decoder<MeasureEvaluationError
 export type Effort = "low" | "medium" | "high";
 export const EffortSchema: Schema.Decoder<Effort> = Schema.Literals(["low", "medium", "high"]);
 
+export type Readers = "reviewer" | "full";
+export const ReadersSchema: Schema.Decoder<Readers> = Schema.Literals(["reviewer", "full"]);
+
 export interface ResolvedSettings {
   readonly maxReopenRounds: number;
+  readonly readers: Readers;
   readonly maxExchangesPerConversation: number;
   readonly allowNoRegressionOverride: boolean;
   readonly spendCapUsd: number;
@@ -190,19 +194,22 @@ export interface ResolvedSettings {
 export type ScopedSettings = { readonly [K in keyof ResolvedSettings]?: ResolvedSettings[K] };
 export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struct({
   maxReopenRounds: opt(MaxReopenRounds),
+  readers: opt(ReadersSchema),
   maxExchangesPerConversation: opt(PositiveInt),
   allowNoRegressionOverride: opt(Schema.Boolean),
   spendCapUsd: opt(PositiveFinite),
 });
 export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.Struct({
   maxReopenRounds: MaxReopenRounds,
+  readers: ReadersSchema,
   maxExchangesPerConversation: PositiveInt,
   allowNoRegressionOverride: Schema.Boolean,
   spendCapUsd: PositiveFinite,
 });
 
 export const GUILD_DEFAULT_SETTINGS: ResolvedSettings = Object.freeze({
-  maxReopenRounds: 2,
+  maxReopenRounds: 1,
+  readers: "reviewer",
   maxExchangesPerConversation: 50,
   allowNoRegressionOverride: false,
   spendCapUsd: 100,

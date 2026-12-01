@@ -6,4 +6,10 @@ P4 may run without an architect's design review. For every later outcome, the ar
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0077](0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md).
+
+The successor moves the design to the architect and drops the separate design reading.

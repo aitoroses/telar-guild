@@ -37,4 +37,10 @@ On 2026-11-28 the maintainer chose that each finding of a reading carries a runn
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0077](0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md).
+
+The successor makes one reviewer reading the default and the proof and three readings opt-in.

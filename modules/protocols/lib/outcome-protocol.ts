@@ -31,7 +31,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
-    head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
+    head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
   const conversation = protocolRef("conversation");
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -41,9 +41,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const thisSize = { where: { childField: "subject", parentField: round }, allowEmpty: false };
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
-  const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: false });
+  const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
-  const designReading = openChild(reading, { for: architect, data: { reader: architect.name, round } });
+  const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, { for: reader, data: { reader: reader.name, round, head } });
   const judgeSeen = (attempt: ArgInput<string>) => [
@@ -93,8 +93,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "design-review",
-      "shaped", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging",
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging",
       "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
@@ -103,28 +102,27 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     steps: [
       step("start", { from: "ordered", to: "designing" }),
       step("design", {
-        from: "designing", to: "design-sizing", needs: [answer(builder, designAnswer)],
+        from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
           set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
           set(changesShape, fromAnswer("changesShape")), set(round, cause.fact)],
       }),
-      step("design-fits", { from: "design-sizing", to: "design-review",
-        needs: [compareNumber({ left: estimatedLines, op: "le", right: sizeLimit })], then: [designReading] }),
+      step("design-fits", { from: "design-sizing", to: "shaped",
+        needs: [compareNumber({ left: estimatedLines, op: "le", right: sizeLimit })] }),
       step("design-too-big", { from: "design-sizing", to: "design-size-judging",
         needs: [compareNumber({ left: estimatedLines, op: "gt", right: sizeLimit })],
         then: [openJudgment(designSize, reviewer, data.plan, round)] }),
-      step("design-one", { from: "design-size-judging", to: "design-review",
-        needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)], then: [designReading] }),
+      step("design-one", { from: "design-size-judging", to: "shaped",
+        needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)] }),
       step("design-split", { from: "design-size-judging", to: "splitting",
         needs: [childrenEndedIn(designSize.protocol, "settled-split", thisSize)] }),
-      step("design-reviewed", { from: "design-review", to: "shaped", needs: [readingReady] }),
-      step("design-reopened", { from: "design-review", to: "designing",
-        needs: [leadAnswers("Reopen"), childrenEndedIn(reading, "reopen", thisReading)],
+      step("design-reopened", { from: "shaped", to: "designing", needs: [leadAnswers("Reopen")],
         bound: bound("design-reopens", reopen) }),
-      step("design-loop-escalation", { from: "design-review", to: "escalated",
+      step("design-loop-escalation", { from: "shaped", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened")], then: [escalateReopens] }),
-      escalateFrom("design-review"),
-      step("go", { from: "shaped", to: "building", needs: [leadAnswers("Go"), authorize(go)],
+      step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go)] }),
+      step("build", { from: "going", to: "building", needs: [readersAre("reviewer")] }),
+      step("build-with-proof", { from: "going", to: "building", needs: [readersAre("full")],
         then: [openChild(proof, { for: verifier, data: { project, title, doneWhen, subtraction } })] }),
       escalateFrom("shaped"),
 
@@ -146,9 +144,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("split", { from: "size-judging", to: "splitting",
         needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
-        needs: [compareBool({ left: changesShape, op: "eq", right: false })], then: [resultReading(reviewer)] }),
+        needs: [anyOf(readersAre("reviewer"), compareBool({ left: changesShape, op: "eq", right: false }))],
+        then: [resultReading(reviewer)] }),
       step("open-full-readings", { from: "result-sized", to: "reading",
-        needs: [compareBool({ left: changesShape, op: "eq", right: true })],
+        needs: [readersAre("full"), compareBool({ left: changesShape, op: "eq", right: true })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
       step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady] }),
       step("reopen", { from: "reading", to: "building",

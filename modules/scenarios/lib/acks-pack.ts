@@ -9,14 +9,7 @@ import {
 import { HOUR_MS } from "telar/std";
 import { guildInstallation } from "../../protocols/index.ts";
 import { ackMeasures } from "../../queries/index.ts";
-import {
-  PROOF_REF,
-  SMALL_DESIGN,
-  bindChild,
-  READY_SHAPE,
-  buildResult,
-  outcomeConfig,
-} from "./outcome-template.ts";
+import { SMALL_DESIGN, buildResult, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -127,8 +120,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "aabe59a754425c9625b5e1dff820c45b97b1d77803817098a6f2966528dcca9f";
-const CLOCK_REWIND_SPEC = "5d0a067dd501dbc60a05364a8fb7044afe159a16b844203e78a509cb3fcd38c7";
+const STORY_44_SPEC = "0313e21ea280f993aacaa8eb351f993ce775849fce87628d7aeacf46d5949d60";
+const CLOCK_REWIND_SPEC = "9829d9963cfcc4f82d249b5c9ec07b1211da93b06af387b1d639e8bf68f6ac3a";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -264,7 +257,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000121",
+    "f-000101",
     "c-000004",
     "beta",
     "beta-svc",
@@ -280,7 +273,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000121",
+    "f-000101",
     "c-000004",
     "beta",
     "beta-svc",
@@ -481,30 +474,12 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$arch", { binding: "all", role: "architect" })
     .answer(
-      { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
-      {
-        id: "outcome-design",
-        bind: { $design: bindChild("reading", "architect") },
-        expect: { states: { $o1: "design-review" } },
-      },
-    )
-    .bindSeat("$design_arch", { binding: "case", role: "architect", case: "$design" })
-    .answer(
-      { case: "$design", seat: "$design_arch", payload: READY_SHAPE },
-      { expect: { states: { $o1: "shaped" } } },
+      { case: "$o1", seat: "$arch", payload: { ...SMALL_DESIGN } },
+      { id: "outcome-design", expect: { states: { $o1: "shaped" } } },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
-      {
-        id: "outcome-go",
-        bind: { $proof: bindChild("proof") },
-        expect: { states: { $o1: "building", $proof: "writing" } },
-      },
-    )
-    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
-    .answer(
-      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
-      { id: "outcome-proof", expect: { states: { $proof: "written" } } },
+      { id: "outcome-go", expect: { states: { $o1: "building" } } },
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") },

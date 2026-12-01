@@ -2693,14 +2693,8 @@ describe("guild/runner/bb/1", () => {
       withBAdapter.makePowers(),
     );
     withBAdapter.mergeHolder(pass4.holder);
-    expect(pass4.work).toEqual([
-      {
-        id: "turn-evicted:cost:50",
-        startedAt: new Date(tOldAt).toISOString(),
-        endedAt: new Date(tOldAt).toISOString(),
-        evidence: { readings: { usd: 0.1 } },
-      },
-    ]);
+    expect(pass4.work).toBeUndefined();
+    expect(pass4.holder?.["pollLastUsd"]).toBe("0.35");
 
     const withoutBAdapter = runScenario("b-no-adapter-usd");
     expect(withoutBAdapter.pass3.work).toEqual([
@@ -2782,5 +2776,223 @@ describe("guild/runner/bb/1", () => {
         evidence: { readings: { usd: 0.35 } },
       },
     ]);
+  });
+
+  it("attributes trailing native USD across >32-turn batches before truncating persisted history and guards evicted turns when usageCommand is configured", () => {
+    const baseMs = 1796163000000;
+    const makeBatchEvents = (threadId: string, count: number) => {
+      const events: { seq: number; [k: string]: unknown }[] = [];
+      let seq = 1;
+      for (let i = 1; i <= count; i++) {
+        const startedAt = baseMs + i * 10_000;
+        const endedAt = startedAt + 5_000;
+        events.push(
+          {
+            id: `s-${i}`,
+            seq: seq++,
+            type: "turn/started",
+            threadId,
+            createdAt: startedAt,
+            scope: { kind: "turn", turnId: `turn-${i}` },
+            data: {},
+          },
+          {
+            id: `c-${i}`,
+            seq: seq++,
+            type: "turn/completed",
+            threadId,
+            createdAt: endedAt,
+            scope: { kind: "turn", turnId: `turn-${i}` },
+            data: { status: "completed" },
+          },
+        );
+      }
+      return { events, nextSeq: seq };
+    };
+
+    const batchThreadId = "thread-f5-batch-33";
+    const batch = makeBatchEvents(batchThreadId, 33);
+    const lateTurn1At = baseMs + 16_000;
+    const lateTurn1Seq = batch.nextSeq;
+    batch.events.push({
+      id: "late-turn-1",
+      seq: lateTurn1Seq,
+      type: "thread/contextWindowUsage/updated",
+      threadId: batchThreadId,
+      createdAt: lateTurn1At,
+      scope: { kind: "turn", turnId: "turn-1" },
+      data: {
+        contextWindowUsage: { usedTokens: 50000, cost: { amount: 0.25, currency: "USD" } },
+      },
+    });
+
+    const batchPowers: WorldPowers = {
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-f5-batch",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+            labels: {},
+            phase: "active",
+            holder: { runner: "bb", thread: batchThreadId },
+            eligibleFor: [],
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "usage-f5") {
+          return processResult(
+            0,
+            JSON.stringify({
+              turns: [{ id: "turn-1", readings: { usd: 0.5 } }],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: batchThreadId,
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: baseMs + 400_000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(0, JSON.stringify(batch.events));
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const batchPoll = bbRunner.poll(
+      { ref: batchThreadId, options: { usageCommand: ["usage-f5"] } },
+      batchPowers,
+    );
+    expect(batchPoll.work).toHaveLength(33);
+    expect(batchPoll.work?.filter((w) => w.id.startsWith("turn-1:cost:"))).toEqual([]);
+    const turn1Usd = (batchPoll.work ?? [])
+      .filter((w) => w.id === "turn-1" || w.id.startsWith("turn-1:cost:"))
+      .reduce((sum, w) => sum + (w.evidence?.readings?.["usd"] ?? 0), 0);
+    expect(turn1Usd).toBe(0.5);
+    expect(batchPoll.holder?.["pollLastUsd"]).toBe("0.25");
+    const persistedTurns: unknown = JSON.parse(batchPoll.holder?.["pollRecentTurns"] ?? "[]");
+    expect(Array.isArray(persistedTurns)).toBe(true);
+    expect(persistedTurns).toHaveLength(32);
+    expect(persistedTurns).not.toContainEqual(expect.objectContaining({ id: "turn-1" }));
+    expect(persistedTurns).toContainEqual(expect.objectContaining({ id: "turn-2" }));
+    expect(persistedTurns).toContainEqual(expect.objectContaining({ id: "turn-33" }));
+
+    for (const withUsageCommand of [true, false] as const) {
+      const threadId = withUsageCommand ? "thread-f5-evicted-cmd" : "thread-f5-evicted-nocmd";
+      const seeded = makeBatchEvents(threadId, 33);
+      let showUpdatedAt = baseMs + 500_000;
+      let seatHolder: Record<string, string> = { runner: "bb", thread: threadId };
+      const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+        if (h === undefined) return;
+        for (const [k, v] of Object.entries(h)) {
+          if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+        }
+      };
+      const makePowers = (): WorldPowers => ({
+        read: fakeRead({
+          seats: [
+            {
+              id: `s-${threadId}`,
+              role: "chief-of-staff",
+              binding: { kind: "all" },
+              labels: {},
+              phase: "active",
+              holder: seatHolder,
+              eligibleFor: [],
+            },
+          ],
+        }),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "usage-f5") {
+            return processResult(
+              0,
+              JSON.stringify({
+                turns: [{ id: "turn-1", readings: { usd: 0.5 } }],
+              }),
+            );
+          }
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: threadId,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: showUpdatedAt,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            const afterRaw = flagArgOf(req.args, "--after-seq");
+            const after = afterRaw !== undefined ? Number(afterRaw) : undefined;
+            const filtered =
+              after !== undefined ? seeded.events.filter((ev) => ev.seq > after) : seeded.events;
+            return processResult(0, JSON.stringify(filtered));
+          }
+          return processResult(0, "{}");
+        },
+      });
+
+      const options = withUsageCommand ? { usageCommand: ["usage-f5"] as const } : {};
+      const pass1 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass1.holder);
+
+      const evictedLateAt = baseMs + 600_000;
+      const evictedLateSeq = seeded.nextSeq;
+      showUpdatedAt = evictedLateAt + 1_000;
+      seeded.events.push({
+        id: "late-evicted-turn-1",
+        seq: evictedLateSeq,
+        type: "thread/contextWindowUsage/updated",
+        threadId,
+        createdAt: evictedLateAt,
+        scope: { kind: "turn", turnId: "turn-1" },
+        data: {
+          contextWindowUsage: { usedTokens: 60000, cost: { amount: 0.25, currency: "USD" } },
+        },
+      });
+      const pass2 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass2.holder);
+
+      if (withUsageCommand) {
+        expect(pass2.work).toBeUndefined();
+        expect(pass2.holder?.["pollLastUsd"]).toBe("0.25");
+      } else {
+        expect(pass2.work).toEqual([
+          {
+            id: `turn-1:cost:${evictedLateSeq}`,
+            startedAt: new Date(evictedLateAt).toISOString(),
+            endedAt: new Date(evictedLateAt).toISOString(),
+            evidence: { readings: { usd: 0.25 } },
+          },
+        ]);
+      }
+    }
   });
 });

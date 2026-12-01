@@ -396,7 +396,7 @@ function mergeRecentTurns(
     byId.delete(t.id);
     byId.set(t.id, t);
   }
-  return Array.from(byId.values()).slice(-MAX_RECENT_TURNS);
+  return Array.from(byId.values());
 }
 
 function readPollCursor(
@@ -616,9 +616,9 @@ function collectBbWork(
     endedAt: turn.endedAt,
     hasAdapterUsd: usage?.readingsByTurn.get(turn.id)?.["usd"] !== undefined,
   }));
-  const recentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
-  const recentById = new Map((recentTurns ?? []).map((t) => [t.id, t]));
-  const lastTurn = recentTurns?.at(-1);
+  const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
+  const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
+  const lastTurn = allRecentTurns?.at(-1);
 
   let hasUnconsumedTrailing = false;
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
@@ -635,7 +635,7 @@ function collectBbWork(
             evidence: { readings: { usd: ev.deltaUsd } },
           });
         }
-      } else {
+      } else if (options.usageCommand === undefined) {
         const at =
           ev.at ??
           (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
@@ -679,6 +679,7 @@ function collectBbWork(
         ? Math.max(cursor.lastUsd, candidateUsd)
         : candidateUsd
       : cursor.lastUsd;
+  const persistedRecentTurns = allRecentTurns?.slice(-MAX_RECENT_TURNS);
   const nextCursor: BbPollCursor = {
     ...(shown.updatedAt !== undefined
       ? { updatedAt: String(shown.updatedAt) }
@@ -687,7 +688,7 @@ function collectBbWork(
         : {}),
     ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
     ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
-    ...(recentTurns !== undefined ? { recentTurns } : {}),
+    ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
   };
   const overlay: BbHolderOverlay | undefined =
     usage?.holder !== undefined ? { ...existingOverlay, ...usage.holder } : existingOverlay;

@@ -22,7 +22,6 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
       readonly owner: string;
       readonly name: string;
       readonly required: readonly string[];
-      readonly secretRef?: string;
     }
   > = {};
   const endpointByProject: Record<
@@ -68,9 +67,6 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             owner: parsed.owner,
             name: parsed.name,
             required: Object.freeze([...repo.data.ci.requiredChecks]),
-            ...(repo.data.ci.access["_tag"] === "Token"
-              ? { secretRef: repo.data.ci.access.secretRef }
-              : {}),
           });
         }
       }

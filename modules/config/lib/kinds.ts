@@ -11,9 +11,7 @@ import {
   type ProjectConfigData,
   type ProjectDraft,
   type RecipeCommand,
-  type CiAccess,
   type RepoCiConfig,
-  type RepoCiDecl,
   type RepoConfigData,
   type RepoRecipes,
 } from "./schema.ts";
@@ -21,14 +19,14 @@ import {
 export interface ComposedKindDefaults {
   readonly protocols: readonly string[];
   readonly recipes?: RepoRecipes;
-  readonly ci?: RepoCiDecl;
+  readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
   readonly measures: readonly MeasureDecl[];
 }
 export interface ProjectKindContribution {
   readonly protocols?: readonly string[];
   readonly recipes?: RepoRecipes;
-  readonly ci?: RepoCiDecl;
+  readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
   readonly measures?: readonly MeasureDecl[];
 }
@@ -63,9 +61,9 @@ function unionMeasures(
 }
 
 function mergeCi(
-  base: RepoCiDecl | undefined,
-  next: RepoCiDecl | undefined,
-): RepoCiDecl | undefined {
+  base: RepoCiConfig | undefined,
+  next: RepoCiConfig | undefined,
+): RepoCiConfig | undefined {
   if (next === undefined) return base;
   if (base !== undefined && base["_tag"] === "Checks" && next["_tag"] === "Checks") {
     const [first, ...rest] = unionStrings(base.requiredChecks, next.requiredChecks);
@@ -118,7 +116,7 @@ const TYPECHECK_MS = lower("typecheck-duration", "ms");
 const CLI_BIN_SIZE = lower("cli-binary-size", "bytes");
 const BUILD_MS = lower("build-duration", "ms");
 const notProd = (reason: string): ProductionCheck => ({ _tag: "NotProductionReady", reason });
-const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiDecl => ({
+const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiConfig => ({
   _tag: "Checks",
   requiredChecks,
 });
@@ -189,31 +187,6 @@ function missingErr(
   return { stage: "composition", path, code: "MissingResolvedField", reason, fix };
 }
 
-const CI_ACCESS_FIX =
-  'Set ciAccess to { _tag: "Token", secretRef: "<secrets.json key holding a GitHub token>" }, or to { _tag: "Public" } for a public repo: without a token GitHub answers private repos with 404 and allows 60 requests an hour per IP';
-
-function resolveCiAccess(
-  ci: RepoCiDecl | undefined,
-  access: CiAccess | undefined,
-  rp: readonly ConfigPathSegment[],
-  repoId: string,
-  errors: ConfigValidationError[],
-): RepoCiConfig | undefined {
-  if (ci === undefined) return undefined;
-  if (ci["_tag"] === "NotApplicable") return ci;
-  if (access === undefined) {
-    errors.push(
-      missingErr(
-        [...rp, "ciAccess"],
-        `Repo "${repoId}" has CI checks but no ciAccess, so ci.green cannot say how it reads GitHub`,
-        CI_ACCESS_FIX,
-      ),
-    );
-    return undefined;
-  }
-  return { ...ci, access };
-}
-
 export function composeProjectDraft(
   draft: ProjectDraft,
   options?: ComposeProjectOptions,
@@ -258,7 +231,7 @@ export function composeProjectDraft(
     const repo = draft.repos[r];
     if (repo === undefined) continue;
     const recipes = repo.recipes ?? composed.recipes;
-    const declaredCi = repo.ci ?? composed.ci;
+    const ci = repo.ci ?? composed.ci;
     const productionCheck = repo.productionCheck ?? composed.productionCheck;
     const measures = repo.measures ?? composed.measures;
     const rp: readonly ConfigPathSegment[] = [...prefix, "repos", r];
@@ -274,9 +247,8 @@ export function composeProjectDraft(
       }
     };
     req("recipes", recipes);
-    req("ci", declaredCi);
+    req("ci", ci);
     req("productionCheck", productionCheck);
-    const ci = resolveCiAccess(declaredCi, repo.ciAccess, rp, repo.id, errors);
     if (recipes !== undefined && ci !== undefined && productionCheck !== undefined) {
       resolvedRepos.push({
         id: repo.id,

@@ -37,9 +37,7 @@ function toJsonObj(obj: object): JsonObject {
 const LEAD_SEATING = {
   lead: { provider: "provider-a", model: "model-v1", effort: "high" },
 } as const;
-const ONE_ACCOUNT = [
-  { id: "acct-a", provider: "provider-a", secretRef: "env:KEY_A", cap: 0.9 },
-] as const;
+const ONE_ACCOUNT = [{ id: "acct-a", provider: "provider-a", cap: 0.9 }] as const;
 
 function baseCfg(
   areas: readonly Record<string, unknown>[],
@@ -55,7 +53,6 @@ function repoEntry(id: string, extra?: Readonly<Record<string, unknown>>): Recor
     remote: `git@example.invalid:org/${id}.git`,
     defaultBranch: "main",
     idealPath: "docs/ideal.md",
-    ciAccess: { _tag: "Public" },
     ...extra,
   };
 }
@@ -478,8 +475,8 @@ function invalidMultiErrorScenario(): TelarScenarioV1 {
             },
           ],
           [
-            { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
-            { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
+            { id: "acct-bad", provider: "provider-a", cap: 1.5 },
+            { id: "acct-ok", provider: "provider-a", cap: 0.8 },
           ],
         ),
       ),

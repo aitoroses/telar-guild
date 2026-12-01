@@ -29,7 +29,6 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
             remote: "git@example.invalid:org/svc.git",
             defaultBranch: "main",
             idealPath: "docs/svc.md",
-            ciAccess: { _tag: "Public" },
             measures: [{ id: measureId("lint-warnings"), unit: "warnings", better: "lower" }],
           },
           {
@@ -37,7 +36,6 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
             remote: "git@example.invalid:org/docs.git",
             defaultBranch: "main",
             idealPath: "docs/docs.md",
-            ciAccess: { _tag: "Public" },
             recipes: {
               check: { _tag: "Command", command: "just check" },
               build: { _tag: "NotApplicable", reason: "docs has no build" },

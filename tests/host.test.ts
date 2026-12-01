@@ -140,7 +140,6 @@ const ACME_CONFIG = {
           remote: "https://example.com/acme/storefront.git",
           defaultBranch: "main",
           idealPath: "storefront",
-          ciAccess: { _tag: "Public" },
         },
       ],
       doneWhen: "the checkout flow passes its tests",

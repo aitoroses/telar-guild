@@ -34,7 +34,6 @@ function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
         defaultBranch: "main",
         idealPath: "docs/ideal.md",
         ci: { _tag: "Checks", requiredChecks: ["ci"] },
-        ciAccess: { _tag: "Public" },
         productionCheck: {
           _tag: "Endpoint",
           url: `https://${name}.example.invalid/health`,

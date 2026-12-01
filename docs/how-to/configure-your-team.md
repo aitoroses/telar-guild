@@ -48,7 +48,6 @@ export default installation.config({
           remote: "https://github.com/acme/storefront.git",
           defaultBranch: "main",
           idealPath: "docs/ideal.md",
-          ciAccess: { _tag: "Token", secretRef: "gh_token" },
         },
       ],
       doneWhen: "Checkout tests pass in CI",
@@ -72,8 +71,6 @@ export default installation.config({
 });
 ```
 
-`ciAccess` says how `ci.green` reads GitHub checks for the repo. `Token` names a key in the installation's `secrets.json` (`~/.config/telar/<name>/secrets.json`). That key holds a fine-grained GitHub token: read-only, limited to the listed repos, with Checks: read, Commit statuses: read and Metadata: read. Do not use a classic `repo` token. The api.github.com grant also allows PUT (std's githubMerge), and telar offers a granted secret to every method on that origin, so a token with write access would let std's GitHub pieces write with it: keep it read-only. For a public repo, write `ciAccess: { _tag: "Public" }`. Without a token, GitHub answers private repos with 404 and allows 60 requests an hour per IP.
-
 ## 3. Check the configuration
 
 Run `telar update` to pin the configuration's imports in `telar.lock`, then `telar check` to type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies the lock but never writes it, so run `telar update` again whenever the imports change:
@@ -84,7 +81,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 12e6dec697b4c70ba3b13ac590e5517caebfc87215372147449b13492518c49c)
+CHECKED acme (2 scenarios, replay ok, cases 55e90fb7190ee6a56cb436c96ccd99e12a3d32a4c73e11ac08b149f947e38850)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:

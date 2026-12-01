@@ -51,6 +51,42 @@ export const call = fixture.call;
   }
 }
 
+/** Runs `scenarios` with `telar test` in a scratch `guild` installation with all std observers and send hook. */
+export function guildTelarTest(scenarios: readonly unknown[]): TelarRun {
+  const dir = mkdtempSync(path.join(tmpdir(), "guild-telar-guild-test-"));
+  try {
+    const first: unknown = scenarios[0];
+    const spec =
+      typeof first === "object" && first !== null && "spec" in first ? first.spec : undefined;
+    const tests = scenarios.map((scenario) => ({ scenario }));
+    writeFileSync(
+      path.join(dir, "installation.ts"),
+      `import { defineInstallation } from "telar/spec";
+import { commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver } from "telar/std";
+
+export const guild = defineInstallation({
+  name: "guild",
+  capabilities: ["process", "network"],
+  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
+  fills: {
+    "hook:guild.send": () => ({ allow: true }),
+  },
+  spec: () => (${JSON.stringify(spec)}),
+  test: () => ${JSON.stringify(tests)},
+});
+export const declare = guild.declare;
+export const call = guild.call;
+`,
+      "utf8",
+    );
+    const init = telar(["init", "./installation.ts"], dir);
+    if (init.exitCode !== 0) return init;
+    return telar(["test"], dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** The loader issues `telar test` reported for `run`: its `INVALID` lines and any refusal. */
 export function invalidLines(run: TelarRun): readonly string[] {
   return run.stderr

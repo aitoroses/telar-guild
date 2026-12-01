@@ -35,6 +35,7 @@ export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";
 export { buildVitalSignsScenarios } from "./lib/vital-signs-pack.ts";
 export { buildWorldObserverScenarios } from "./lib/world-observers-pack.ts";
+export { bindChild, driveToMerging } from "./lib/outcome-template.ts";
 export * from "./lib/stories.ts";
 export {
   SINGLE_RUNG,

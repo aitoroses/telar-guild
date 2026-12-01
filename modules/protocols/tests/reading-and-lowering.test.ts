@@ -91,7 +91,7 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
     expect(ready.roster).toEqual(notReady.roster);
   });
 
-  it("keeps reading and proof blind for reader roles", () => {
+  it("keeps reading and proof blind for reader roles and carries project on reading", () => {
     const spec = buildSpec(testConfig());
     expect(spec.protocols["reading"]?.roleViews).toEqual({
       architect: { view: "blind" },
@@ -102,5 +102,52 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
       architect: { view: "blind" },
       verifier: { view: "blind" },
     });
+    const readingSchema = spec.schemas["reading-data"];
+    expect(readingSchema).toMatchObject({
+      kind: "struct",
+      fields: {
+        project: { schema: { kind: "string", nonEmpty: true } },
+      },
+    });
+  });
+
+  it("compiles projects into rules.projects so repo changes do not change the cases part", () => {
+    const base = testConfigInput();
+    const first = base.projects[0];
+    if (first === undefined) throw new Error("missing fixture project");
+    const repo0 = first.repos[0];
+    if (repo0 === undefined) throw new Error("missing fixture repo");
+    const original = P.guildInstallation(testConfig(base));
+    const rebased = P.guildInstallation(
+      testConfig({
+        ...base,
+        projects: [
+          {
+            ...first,
+            repos: [{ ...repo0, defaultBranch: "trunk" }, ...first.repos.slice(1)],
+          },
+          ...base.projects.slice(1),
+        ],
+      }),
+    );
+
+    expect(original.rules).toEqual({
+      projects: Object.fromEntries(
+        testConfig(base).projects.map((p) => [
+          p.data.id,
+          {
+            repos: p.data.repos.map((r) => ({
+              id: r.id,
+              remote: r.remote,
+              defaultBranch: r.defaultBranch,
+            })),
+          },
+        ]),
+      ),
+    });
+    expect(rebased.rules).not.toEqual(original.rules);
+    const { roster: _r1, rules: _u1, ...cases1 } = original;
+    const { roster: _r2, rules: _u2, ...cases2 } = rebased;
+    expect(cases2).toEqual(cases1);
   });
 });

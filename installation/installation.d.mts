@@ -12,7 +12,6 @@ import type {
 export interface BbOptions {
   readonly bin?: string;
   readonly project?: string;
-  readonly environment?: string;
   readonly parentThread?: string;
   readonly provider?: string;
   readonly model?: string;

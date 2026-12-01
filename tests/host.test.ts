@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -319,7 +319,7 @@ describe("guild installation for telar host", () => {
       type: "declare",
       v: 1,
       name: "guild",
-      capabilities: ["process", "network"],
+      capabilities: ["process", "network", "read"],
       fills: [
         "input:guild.config-check",
         "hook:guild.send",
@@ -998,10 +998,102 @@ export default guild.config(config);
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
       staleReplayGuide,
-      guideSource.replace("2 cases, 9 entries", "1 cases, 9 entries"),
+      guideSource.replace("2 cases, 10 entries", "1 cases, 10 entries"),
     );
     const replayDrift = await runGuideVerify(binPath, ["--guide", staleReplayGuide]);
     expect(replayDrift.status).not.toBe(0);
     expect(replayDrift.stderr).toContain("step 5 telar replay output drifted");
+  });
+
+  it("prepares per-seat git worktrees and roots/home via real telar host and removes worktree on seat end", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "worktree-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
+
+    const world = openingWorld("host-seat-worktrees", [], checkedRoot);
+    const outcome = {
+      project: "storefront",
+      title: "Ship worktree proof",
+      doneWhen: "Seat runs in its own worktree",
+      subtraction: "Remove shared clone usage.",
+    };
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "storefront",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+              },
+            ],
+            doneWhen: "the checkout flow passes its tests",
+            productionReady: false,
+          },
+        ],
+        initialCases: [outcome],
+        seating: {
+          runner: "guild/runner/bb/1",
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const archSeat = seatOf(view1, "architect");
+    const cosSeat = seatOf(view1, "chief-of-staff");
+
+    const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
+    const archWorktree = path.join(stateRoots, "workspaces", archSeat, "storefront");
+    const homeRoot = path.join(stateRoots, "home");
+
+    const spawnLog = readFileSync(world.logFile, "utf8");
+    expect(spawnLog).toContain(`SPAWN env=acme/${archSeat}`);
+    expect(spawnLog).toContain(`--environment ${archWorktree}`);
+    expect(spawnLog).toContain(`SPAWN env=acme/${cosSeat}`);
+    expect(spawnLog).toContain(`--environment ${homeRoot}`);
+    expect(existsSync(archWorktree)).toBe(true);
+    expect(git(archWorktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      readFileSync(path.join(world.binDir, "bb"), "utf8").replace(
+        '"archivedAt":null',
+        '"archivedAt":1796042075000',
+      ),
+    );
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    expect(existsSync(archWorktree)).toBe(false);
+    expect(existsSync(homeRoot)).toBe(true);
   });
 });

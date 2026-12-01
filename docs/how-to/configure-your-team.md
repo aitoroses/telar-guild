@@ -87,7 +87,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 10f55387aa1258b5a222bf200a1d64396330f065770895d97131eb58da67d22f)
+CHECKED acme (2 scenarios, replay ok, cases 31619b46b6e59b76f0c3003f4f19c6ab37a4f4295877b76094920d5758b049fc)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:
@@ -156,7 +156,7 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 9 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 10 entries
 ```
 
 ## 6. Inspect a seat view

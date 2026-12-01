@@ -120,8 +120,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "25e7719a243c61c3eb001321f140d1113c44989d5455ade835bf3e06aa816bd2";
-const CLOCK_REWIND_SPEC = "fe344ccd9ce1f139dc5320f557a524c224d4ebc80f06d780bdeea183faa74456";
+const STORY_44_SPEC = "a127dafbe5a6e1a5f9191a7c22ab58eece49593f97064465874417027b99e161";
+const CLOCK_REWIND_SPEC = "e50f4cc32d2c328481628a501c7caff526ac6ba7c6f2f4d8436bdcc1a40f2622";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -129,7 +129,7 @@ const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, un
 const STORY_44_ACK_MEASURES = ackRows([
   [
     "time-to-ack",
-    "f-000023",
+    "f-000024",
     "c-000002",
     null,
     null,
@@ -145,7 +145,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000023",
+    "f-000024",
     "c-000002",
     null,
     null,
@@ -161,7 +161,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000023",
+    "f-000024",
     "c-000002",
     null,
     null,
@@ -177,7 +177,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000023",
+    "f-000024",
     "c-000002",
     null,
     null,
@@ -193,7 +193,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000053",
+    "f-000054",
     "c-000003",
     null,
     null,
@@ -209,7 +209,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000053",
+    "f-000054",
     "c-000003",
     null,
     null,
@@ -225,7 +225,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000053",
+    "f-000054",
     "c-000003",
     null,
     null,
@@ -241,7 +241,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000053",
+    "f-000054",
     "c-000003",
     null,
     null,
@@ -257,7 +257,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000101",
+    "f-000102",
     "c-000004",
     "beta",
     "beta-svc",
@@ -273,7 +273,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000101",
+    "f-000102",
     "c-000004",
     "beta",
     "beta-svc",
@@ -292,7 +292,7 @@ const STORY_44_ACK_MEASURES = ackRows([
 const CLOCK_REWIND_ACK_MEASURES = ackRows([
   [
     "time-to-ack",
-    "f-000021",
+    "f-000022",
     "c-000002",
     null,
     null,
@@ -308,7 +308,7 @@ const CLOCK_REWIND_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000021",
+    "f-000022",
     "c-000002",
     null,
     null,

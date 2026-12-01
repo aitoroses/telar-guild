@@ -46,7 +46,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
-    openChild(reading, { for: reader, data: { reader: reader.name, round, head } });
+    openChild(reading, { for: reader, data: { project, reader: reader.name, round, head } });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
     openJudgment(seen, reviewer, head, attempt),

@@ -524,7 +524,7 @@ type GuildDef = DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConf
 
 const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
-  capabilities: ["process", "network"],
+  capabilities: ["process", "network", "read"],
   runners: GUILD_RUNNERS,
   observers: [commandObserver, githubChecksObserver, httpStatusObserver],
   config: normalizeHostConfig,

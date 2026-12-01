@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "ignorePatterns": [
+    "CHANGELOG.md",
     "pnpm-lock.yaml",
     "installation/installation.mjs",
     "installation/installation.d.mts"

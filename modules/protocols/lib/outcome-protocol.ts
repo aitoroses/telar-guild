@@ -1,7 +1,7 @@
 // oxfmt-ignore
 import {
   answer, anyOf, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
-  openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
+  guide, openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -29,7 +29,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, resultSize, seen } = outcomeJudgments;
   const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
   const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
-  const { ciNotApplicableRepos, mergeNotApplicableRepos } = options.projection;
+  const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
@@ -92,6 +92,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   };
   const mergeCiNeed = repoCheckNeed(ciGreen({ repo, head }), ciNotApplicableRepos);
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
+  const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
 
   return protocol("outcome", {
     start: "ordered",
@@ -153,10 +154,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("open-full-readings", { from: "result-sized", to: "reading",
         needs: [readersAre("full"), compareBool({ left: changesShape, op: "eq", right: true })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
-      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady] }),
+      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady],
+        guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "building",
         needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading })],
-        bound: bound("reopens", reopen) }),
+        bound: bound("reopens", reopen),
+        guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen")], then: [escalateReopens] }),
       escalateFrom("reading"),
@@ -189,7 +192,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       escalateFrom("seen-waiting"),
       step("to-close", { from: "seen", to: "closing" }),
       step("close", { from: "closing", to: "closed",
-        needs: [leadAnswers("Close"), noRegression({ repo, head }), allChildrenEnded],
+        needs: [leadAnswers("Close"), closeHealthNeed, allChildrenEnded],
         then: [set(data.prune, fromAnswer("prune"))] }),
       step("close-despite-regression", { from: "closing", to: "closed",
         needs: [answer([lead, user, chiefOfStaff], leadAnswer, ["CloseDespiteRegression"]),

@@ -75,7 +75,7 @@ function startDesignSplit(
 export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
     { id: "alpha" },
-    { id: "beta" },
+    { id: "beta", measureCommand: ["just", "measure"] },
     { id: "tight", overrides: { maxReopenRounds: 1 } },
   ]);
 

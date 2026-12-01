@@ -46,7 +46,7 @@ export const topic: Role<"topic"> = role("topic", {
 });
 export const lead: Role<"lead"> = role("lead", {
   view: "lineage",
-  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen.`,
+  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen. If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish. Reserve Reopen for blocking defects or a Reopen reading.`,
 });
 export const builder: Role<"builder"> = role("builder", {
   view: "lineage",

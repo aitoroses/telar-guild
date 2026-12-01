@@ -165,13 +165,14 @@ function openSecondOutcome(
 export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
     { id: "alpha" },
-    { id: "beta" },
+    { id: "beta", measureCommand: ["just", "measure"] },
     { id: "full", overrides: { readers: "full" } },
     { id: "rounds", overrides: { maxReopenRounds: 2 } },
     { id: "judged", productionCheck: AGENT_CHECK },
     { id: "unready", productionReady: false },
     {
       id: "override-ok",
+      measureCommand: ["just", "measure"],
       overrides: { allowNoRegressionOverride: true },
     },
   ]);
@@ -935,6 +936,52 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const story19HealthBypass = openSecondOutcome(
+    driveToMerging({
+      id: "guild/story-19-health-bypass-without-measure-command",
+      title:
+        "Story 19: repo without measureCommand closes without health.no-regression; repo with measureCommand still requires it",
+      stories: ["story-19"],
+      config: cfg,
+      project: "alpha",
+      head: "head-19-bypass",
+    })
+      .worldEvent(ciGreen("alpha-svc", "head-19-bypass"))
+      .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+      .worldEvent(githubMerged("alpha-svc", "head-19-bypass"))
+      .worldEvent(prodSeen("alpha", "head-19-bypass"), { expect: { states: { $o1: "closing" } } })
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "Close", prune: "No measureCommand configured on alpha-svc" },
+        },
+        { expect: { states: { $o1: "closed" } } },
+      ),
+    "beta",
+    "head-19-measured",
+    "seen-checking",
+  )
+    .worldEvent(prodSeen("beta", "head-19-measured"), { expect: { states: { $o2: "closing" } } })
+    .answer(
+      {
+        case: "$o2",
+        seat: "$lead2",
+        payload: { _tag: "Close", prune: "Attempt close before health observation" },
+      },
+      { expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o2: "closing" } } },
+    )
+    .worldEvent(noRegression("beta-svc", "head-19-measured", true))
+    .answer(
+      {
+        case: "$o2",
+        seat: "$lead2",
+        payload: { _tag: "Close", prune: "Closed after health.no-regression passed" },
+      },
+      { expect: { states: { $o2: "closed" } } },
+    )
+    .build();
+
   const story14NoFactsMutant = driveToBuilding({
     id: "guild/story-14-no-facts-mutant",
     title: "Story 14 mutant: the no-facts expectation on a step that records a fact must fail",
@@ -972,5 +1019,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     { fileName: "40-story-18-seen-retry.scenario.json", scenario: story18Retry },
     { fileName: "41-story-18-seen-abandoned.scenario.json", scenario: story18Abandoned },
     { fileName: "42-story-19-regression-blocks-close.scenario.json", scenario: story19 },
+    {
+      fileName: "61-story-19-health-bypass-without-measure-command.scenario.json",
+      scenario: story19HealthBypass,
+    },
   ];
 }

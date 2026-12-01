@@ -1,4 +1,4 @@
-import { RunnerError, type RunnerState } from "telar/spec";
+import { RunnerError, type Read, type RunnerSeatRef, type RunnerState } from "telar/spec";
 
 export const BB_DEFAULT_BIN = "bb";
 
@@ -23,8 +23,43 @@ const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !
 const optStr = (o: Rec, k: string): string | undefined =>
   typeof o[k] === "string" && o[k].length > 0 ? o[k] : undefined;
 
-export const bbThreadTitle = (installation: string, seat: string, role: string): string =>
-  `telar ${installation} ${seat} · ${role}`;
+function shortTitle(raw: string | undefined, max = 48): string | undefined {
+  if (raw === undefined) return undefined;
+  const clean = raw.replace(/\s+/g, " ").trim();
+  if (clean.length === 0) return undefined;
+  const chars = Array.from(clean);
+  return chars.length <= max
+    ? clean
+    : `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`;
+}
+
+export function bbThreadTitle(seat: RunnerSeatRef, read: Read): string {
+  const { binding, role, installation } = seat;
+  if (binding.kind === "case") {
+    const data = read.case(binding.case_id)?.data;
+    const proj = data !== undefined ? optStr(data, "project") : undefined;
+    const area = data !== undefined ? optStr(data, "area") : undefined;
+    const title = shortTitle(data !== undefined ? optStr(data, "title") : undefined, 48);
+    if (proj !== undefined && title !== undefined) {
+      return `${role} · ${proj} · ${binding.case_id}: ${title}`;
+    }
+    if (proj !== undefined) return `${role} · ${proj} · ${binding.case_id}`;
+    if (area !== undefined && title !== undefined) {
+      return `${role} · ${area} · ${binding.case_id}: ${title}`;
+    }
+    return `${role} · ${binding.case_id}`;
+  }
+  if (binding.kind === "field") return `${role} · ${binding.value}`;
+  if (binding.kind === "ancestor") {
+    const data = read.case(binding.case_id)?.data;
+    const area = data !== undefined ? optStr(data, "area") : undefined;
+    return `${role} · ${area ?? binding.case_id}`;
+  }
+  return `${installation} · ${role}`;
+}
 
 export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
   const args = [
@@ -69,6 +104,7 @@ export const bbTellArgs = (id: string): readonly string[] => [
 ];
 export const bbShowArgs = (id: string): readonly string[] => ["thread", "show", id, "--json"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
+export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
 
 function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
   let parsed: unknown;

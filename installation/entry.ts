@@ -80,6 +80,7 @@ import { VITAL_SIGN_QUERIES, ackMeasures } from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
+  admitRunnerSurfaces,
   guildWorld,
   type GuildGrantOptions,
   type GuildRunners,
@@ -516,12 +517,20 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
     ...Result.match(admitTeam(config), { onSuccess: () => [], onFailure: (failure) => failure }),
   ];
   const seen = new Set<string>();
-  for (const error of errors) {
-    const problem = { path: problemPath(error.path), message: error.reason, fix: error.fix };
+  const addProblem = (problem: AdmissionProblem): void => {
     const key = `${problem.path}\u0000${problem.message}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
     problems.push(problem);
+  };
+  for (const error of errors) {
+    addProblem({ path: problemPath(error.path), message: error.reason, fix: error.fix });
+  }
+  const effectiveSeating = mergeSeating(DEFAULT_GUILD_SEATING, config.seating);
+  if (effectiveSeating !== undefined) {
+    for (const problem of admitRunnerSurfaces(effectiveSeating)) {
+      addProblem(problem);
+    }
   }
   return problems;
 }

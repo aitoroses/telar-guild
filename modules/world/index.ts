@@ -1,13 +1,19 @@
 import type { GranteeGrantsDecl } from "telar/spec";
-import { claudeCodeRunner } from "telar/std";
 import type { AdmittedGuildConfig } from "../config/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
+  GUILD_RUNNERS,
+  GUILD_RUNNER_SURFACES,
+  INTERACTIVE_GUILD_ROLES,
+  admitRunnerSurfaces,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   type GuildGrantOptions,
+  type GuildRunnerId,
+  type GuildRunners,
   type GuildSeating,
+  type RunnerSurface,
 } from "./grants.ts";
 import { guildObservers, type GuildObservers } from "./observers.ts";
 import {
@@ -21,11 +27,18 @@ import {
 
 export {
   DEFAULT_GUILD_SEATING,
+  GUILD_RUNNERS,
+  GUILD_RUNNER_SURFACES,
+  INTERACTIVE_GUILD_ROLES,
+  admitRunnerSurfaces,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   type GuildGrantOptions,
+  type GuildRunnerId,
+  type GuildRunners,
   type GuildSeating,
+  type RunnerSurface,
 };
 export { guildObservers, type GuildObservers };
 export {
@@ -33,7 +46,9 @@ export {
   bbProjectCreateArgs,
   bbShowArgs,
   bbSpawnArgs,
+  bbStopArgs,
   bbTellArgs,
+  bbThreadTitle,
   parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
@@ -47,10 +62,6 @@ export {
   type BbOptions,
 };
 export { renderRunnersReference } from "./runners-doc.ts";
-
-export type GuildRunners = readonly [typeof bbRunner, typeof claudeCodeRunner];
-
-export const GUILD_RUNNERS: GuildRunners = [bbRunner, claudeCodeRunner];
 
 export interface GuildWorldOptions {
   readonly grants?: GuildGrantOptions;

@@ -31,8 +31,10 @@ Replace `telar.config.ts` with your team name, at least one area, a project, an 
 
 The configuration below sets `manual: true` on `area`, `user`, and `chief-of-staff` so you can run a host pass without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
 
+<!-- x-release-please-start-version -->
+
 ```ts
-import { guild as installation } from "../telar-guild/installation/installation.mjs";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.2.1";
 
 export default installation.config({
   name: "acme",
@@ -70,6 +72,8 @@ export default installation.config({
   },
 });
 ```
+
+<!-- x-release-please-end -->
 
 ## 3. Check the configuration
 

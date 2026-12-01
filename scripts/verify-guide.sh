@@ -115,17 +115,24 @@ assert_equal() {
   fi
 }
 
-if ! jq -e '.packages["."]["extra-files"][]? | (. == "README.md") or (type == "object" and .path == "README.md" and .type == "generic")' "$rp_config" >/dev/null; then
-  printf 'verify-guide: %s does not track README.md as a generic extra-file\n' "$rp_config" >&2
-  exit 1
-fi
+for rp_doc in "README.md" "docs/how-to/configure-your-team.md"; do
+  if ! jq -e --arg path "$rp_doc" 'any(.packages["."]["extra-files"][]?; (. == $path) or (type == "object" and .path == $path and .type == "generic"))' "$rp_config" >/dev/null; then
+    printf 'verify-guide: %s does not track %s as a generic extra-file\n' "$rp_config" "$rp_doc" >&2
+    exit 1
+  fi
+done
 
-readme_block="$(awk '
-  /x-release-please-start-version/ { inside = 1; found = 1; next }
-  /x-release-please-end/ { inside = 0; next }
-  inside { print }
-  END { if (!found) exit 1 }
-' "$readme")" || {
+extract_rp_block() {
+  local file="$1"
+  awk '
+    /x-release-please-start-version/ { inside = 1; found = 1; next }
+    /x-release-please-end/ { inside = 0; next }
+    inside { print }
+    END { if (!found) exit 1 }
+  ' "$file"
+}
+
+readme_block="$(extract_rp_block "$readme")" || {
   printf 'verify-guide: %s is missing x-release-please-start-version markers\n' "$readme" >&2
   exit 1
 }
@@ -137,6 +144,16 @@ if ! grep -qxF "$expected_readme_init" <<<"$readme_block"; then
 fi
 if ! grep -qxF "telar check" <<<"$readme_block"; then
   printf 'verify-guide: %s release-please block must contain "telar check"\n' "$readme" >&2
+  exit 1
+fi
+
+guide_rp_block="$(extract_rp_block "$guide")" || {
+  printf 'verify-guide: %s is missing x-release-please-start-version markers\n' "$guide" >&2
+  exit 1
+}
+expected_guide_import="import { \"guild\" as installation } from \"github:${repo}@${expected_tag}\";"
+if ! grep -qxF "$expected_guide_import" <<<"$guide_rp_block"; then
+  printf 'verify-guide: %s release-please block must contain %s\n' "$guide" "$expected_guide_import" >&2
   exit 1
 fi
 
@@ -174,8 +191,12 @@ assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
 
 init_import="$(head -n 1 "$work/acme-team/telar.config.ts")"
 guide_first="$(head -n 1 "$guide_config")"
-if [[ "$guide_first" != import\ * ]]; then
-  printf 'verify-guide: step 2 telar.config.ts block must start with an import line\n' >&2
+if [ "$guide_first" != "$expected_guide_import" ]; then
+  printf 'verify-guide: step 2 telar.config.ts block must start with %s (got %s)\n' "$expected_guide_import" "$guide_first" >&2
+  exit 1
+fi
+if [ ! -f "$installation" ] && [ "$init_import" != "$guide_first" ]; then
+  printf 'verify-guide: step 2 import (%s) does not match telar init output (%s)\n' "$guide_first" "$init_import" >&2
   exit 1
 fi
 {

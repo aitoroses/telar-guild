@@ -777,6 +777,12 @@ export default guild.config(config);
     expect(readmeDrift.status).not.toBe(0);
     expect(readmeDrift.stderr).toContain("release-please block must contain");
 
+    const staleGuideImport = path.join(driftDir, "stale-import.md");
+    writeFileSync(staleGuideImport, guideSource.replace(/@v\d+\.\d+\.\d+/, "@v0.0.0"));
+    const guideImportDrift = await runGuideVerify(binPath, ["--guide", staleGuideImport]);
+    expect(guideImportDrift.status).not.toBe(0);
+    expect(guideImportDrift.stderr).toContain("release-please block must contain");
+
     const unseatedAreaGuide = path.join(driftDir, "unseated-area.md");
     writeFileSync(unseatedAreaGuide, guideSource.replace("      area: { manual: true },\n", ""));
     const hostDrift = await runGuideVerify(binPath, ["--guide", unseatedAreaGuide]);

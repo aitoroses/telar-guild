@@ -34,7 +34,7 @@ export const RELEASE_READY_INPUT: AnyTypeDef = t.struct({ head: t.string({ nonEm
 export const DEFAULT_LADDER: LadderPolicy = ladder(
   [
     { role: P.reviewer, label: "cheap", threshold: 0.9 },
-    { role: P.architect, label: "strong", threshold: 0.8 },
+    { role: P.reviewer, label: "strong", threshold: 0.8 },
   ],
   { role: P.user, label: "user" },
 );
@@ -128,7 +128,7 @@ const ladderBase = (id: string, title: string, story: string) =>
     })
     .bindSeat("$strong", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$j",
       labels: { rung: "strong" },
     })

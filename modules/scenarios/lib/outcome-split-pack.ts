@@ -57,7 +57,12 @@ function startDesignSplit(
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: project,
+    })
     .answer(
       { case: "$o1", seat: "$architect", payload: { ...LARGE_DESIGN } },
       {
@@ -383,7 +388,12 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "alpha" })
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "alpha",
+    })
     .answer(
       {
         case: "$o1",

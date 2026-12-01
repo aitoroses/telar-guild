@@ -186,7 +186,12 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "beta",
+    })
     .answer(
       {
         case: "$o1",

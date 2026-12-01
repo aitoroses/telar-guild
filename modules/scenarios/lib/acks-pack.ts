@@ -115,13 +115,13 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   cells.map((row) => ({
     ...Object.fromEntries(ACK_MEASURE_COLUMNS.map((key, i) => [key, row[i] ?? null])),
     ...(row[5] === "architect"
-      ? { keyKind: "case", key: row[2] ?? null }
+      ? { keyKind: "field", key: `project=${String(row[3])}` }
       : { keyKind: "all", key: null }),
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "b5e19e66c4fa22eac6a7a3a8252851fc4feff89a62298be100b434dfa48037a4";
-const CLOCK_REWIND_SPEC = "95a0c46571892953fcc24c4b3b41a63a53155f7b05dfe47c8c9aa0a33ff86a9b";
+const STORY_44_SPEC = "6307247b6a0080b527e7900562d4453f9afe41c5e9c516cd7afd07e6246e8ed4";
+const CLOCK_REWIND_SPEC = "592b20768535ac18ea4127a22594e39d3e2a970e3ad866cc5f56eda745459f37";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -472,7 +472,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$arch", { binding: "case", role: "architect", case: "$o1" })
+    .bindSeat("$arch", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer(
       { case: "$o1", seat: "$arch", payload: { ...SMALL_DESIGN } },
       { id: "outcome-design", expect: { states: { $o1: "shaped" } } },

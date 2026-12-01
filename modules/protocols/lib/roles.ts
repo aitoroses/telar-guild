@@ -26,7 +26,7 @@ export const GUILD_ROLES: Readonly<Record<GuildRole, RoleDecl>> = Object.freeze(
   builder: { view: "lineage" },
   verifier: { view: "blind" },
   reviewer: { view: "blind" },
-  architect: { view: "all" },
+  architect: { view: "lineage" },
   maintainer: { view: "all" },
 });
 
@@ -55,8 +55,8 @@ export const builder: Role<"builder"> = role("builder", {
 export const verifier: Role<"verifier"> = role("verifier", { view: "blind" });
 export const reviewer: Role<"reviewer"> = role("reviewer", { view: "blind" });
 export const architect: Role<"architect"> = role("architect", {
-  view: "all",
-  guide: guide`Write the outcome's design: what it builds and removes, the plan and its size, so the builder builds from it without designing.`,
+  view: "lineage",
+  guide: guide`Write the outcome's design: what it builds and removes, the plan and its size, so the builder builds from it without designing. You are persistent for this project. Run git fetch origin and inspect origin/main before designing so every file:line citation matches current main.`,
 });
 export const maintainer: Role<"maintainer"> = role("maintainer", { view: "all" });
 
@@ -88,7 +88,7 @@ export const GUILD_ROLE_BINDINGS: Readonly<
   builder: { by: "case" },
   verifier: { by: "case" },
   reviewer: { by: "case" },
-  architect: { by: "case" },
+  architect: { by: "field", field: "project" },
   maintainer: { by: "all" },
 });
 

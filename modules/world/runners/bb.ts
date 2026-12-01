@@ -111,13 +111,13 @@ export function resolveParentThread(
     case "area":
     case "area-architect":
     case "lead":
+    case "architect":
       return seatThread("chief-of-staff");
     case "topic":
       return seatThread("area", caseId) ?? seatThread("chief-of-staff");
     case "builder":
     case "verifier":
     case "reviewer":
-    case "architect":
       return seatThread("lead", caseId) ?? seatThread("chief-of-staff");
     default:
       return undefined;

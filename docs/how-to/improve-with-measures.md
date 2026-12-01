@@ -1,6 +1,6 @@
 # Improve with measures
 
-This guide shows how to read a vital sign from the trail, change one field in `telar.config.ts`, adopt the new spec, and read the same query again to see whether the measure moved ([ADR 0013](../adr/0013-the-garden-is-a-measured-loop-of-bounded-proposals.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md)).
+This guide shows how to read a vital sign from the trail, change one field in `telar.config.ts`, check and run the host to adopt the new spec, and read the same query again to see whether the measure moved ([ADR 0013](../adr/0013-the-garden-is-a-measured-loop-of-bounded-proposals.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md)).
 
 ## Prerequisites
 
@@ -63,32 +63,24 @@ Edit one field in `telar.config.ts`. For example, loosen `defaults.maxReopenRoun
   defaults: { maxReopenRounds: 2 },
 ```
 
-Run `telar check` to verify admission and compute the new `cases` hash:
+Run `telar check` to verify admission, inspect the version delta against the trail, and compute the new `cases` hash:
 
 ```sh
 telar check
 ```
 
 ```text
+cases 8afd89c94e4bfb94a82d3568b250253742c4f7f73d3617d5e0f3caba8c956402 -> cccfb6f3ad0e70ee3475a5aef321c4a782c642ddffb5188288496e3d13d138b3
+open cases: 1
 CHECKED acme (2 scenarios, replay ok, cases cccfb6f3ad0e70ee3475a5aef321c4a782c642ddffb5188288496e3d13d138b3)
 ```
 
-## 4. Adopt the updated specification
+## 4. Let the host adopt the updated specification
 
-Adopt the new spec version onto the existing trail with an active governing-class seat (`decide-as-user`):
+Run one host pass (or let a running `telar host` complete its next pass) to auto-adopt the checked spec onto the trail:
 
 ```sh
-TELAR_SEAT=acme/<seat-id> telar adopt
-```
-
-If no governing-class seat is bound on the trail yet, `telar adopt` refuses with:
-
-```json
-{
-  "code": "ADOPTION_REFUSED",
-  "fix": "bind a governing-class seat or set TELAR_SEAT=<name>/<seat>",
-  "message": "no active governing-class seat found on the trail"
-}
+telar host --once
 ```
 
 Open cases finish on the spec version they started on. New cases run on the adopted `specVersion`.

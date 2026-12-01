@@ -58,7 +58,6 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
   return compile(
     installation({
       name: "reading-proof-check",
-      governedBy: P.decideAsUser,
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,

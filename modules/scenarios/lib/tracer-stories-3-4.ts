@@ -51,7 +51,12 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "project", value: "alpha" })
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
-    .bindSeat("$other_arch", { binding: "case", role: "architect", case: "$o_other" })
+    .bindSeat("$other_arch", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "alpha",
+    })
     .answer({ case: "$o_other", seat: "$other_arch", payload: { ...SMALL_DESIGN } })
     .answer({
       case: "$c1",
@@ -136,7 +141,12 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "beta",
+    })
     .answer(
       { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
       {

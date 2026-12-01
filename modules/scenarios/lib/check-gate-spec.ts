@@ -56,7 +56,6 @@ export function checkGateReleaseSpec(options?: { readonly maxCycles?: number }):
   return compile(
     installation({
       name: options?.maxCycles !== undefined ? "bounded-check-release" : "check-gated-release",
-      governedBy: specChange,
       roles: [owner],
       classes: [specChange],
       root: release,

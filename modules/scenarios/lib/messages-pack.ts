@@ -642,7 +642,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     })
     .bindSeat("$strong", {
       binding: "case",
-      role: "architect",
+      role: "reviewer",
       case: "$cl2",
       labels: { rung: "strong" },
     })

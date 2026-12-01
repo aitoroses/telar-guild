@@ -15,9 +15,9 @@
  *   order across one area), topic (holds one conversation with the User), lead (runs a project's
  *   outcomes from order through merge and close), builder (builds the change from the
  *   architect's design), verifier (opt-in: writes the proof blindly from the order and runs
- *   it), reviewer (tries to break the result and checks tests blindly, cheap judgment rung),
- *   architect (writes each outcome's design, strong judgment rung), maintainer (declared for
- *   improving guild).
+ *   it), reviewer (tries to break the result and checks tests blindly, cheap and strong judgment
+ *   rungs), architect (writes each outcome's design, persistent per project), maintainer (declared
+ *   for improving guild).
  *
  * work:
  *   Areas (root protocol, one per configured area) open topics, which are conversations.
@@ -42,7 +42,7 @@
  * human:
  *   The User talks to the chief of staff in conversation cases, receives clarity-checked
  *   ask-brief messages, and authorizes reserved classes. Teams run telar init, telar check,
- *   telar adopt, and telar host. Seats run telar show, telar read, and telar answer.
+ *   and telar host. Seats run telar show, telar read, and telar answer.
  *
  * measures:
  *   Acknowledgement latency (time-to-read, time-to-ack) in modules/queries/ and judgment
@@ -80,13 +80,7 @@ import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
-import {
-  GUILD_ROLE_BINDINGS,
-  chiefOfStaff,
-  decideAsUser,
-  guildClasses,
-  guildRoles,
-} from "./roles.ts";
+import { GUILD_ROLE_BINDINGS, chiefOfStaff, guildClasses, guildRoles } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 
 export {
@@ -104,8 +98,7 @@ const defaultMessages: readonly AnyMessageKind[] = [
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
   user: ["user"],
-  reviewer: ["cheap"],
-  architect: ["strong"],
+  reviewer: ["cheap", "strong"],
 };
 
 export interface GuildInstallationOptions {
@@ -205,7 +198,6 @@ export function guildInstallation(
   return compile(
     installation({
       name: "guild",
-      governedBy: decideAsUser,
       roles,
       classes: guildClasses,
       root: areaProtocol,

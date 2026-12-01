@@ -12,13 +12,13 @@ import {
   type JudgmentProtocolBundle,
 } from "telar/std";
 import { briefReturned } from "./conversation-contracts.ts";
-import { architect, chiefOfStaff, reviewer } from "./roles.ts";
+import { chiefOfStaff, reviewer } from "./roles.ts";
 
 export const CLARITY_QUESTION_ID = "clarity" as const;
 export const CLARITY_QUESTION_VERSION = "clarity/1" as const;
 
 const clarityLadder = ladder([{ role: reviewer, label: "cheap", threshold: 0.9 }], {
-  role: architect,
+  role: reviewer,
   label: "strong",
 });
 

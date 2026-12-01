@@ -12,7 +12,7 @@ const vote = (rung: number, option: string, probability: number) => ({
   probability,
 });
 const scored = (rung: number, score: number) => ({ ...record, rung, score });
-const seat = (label: string) => ({ role: B.architect, label, threshold: 0.5 });
+const seat = (label: string) => ({ role: B.reviewer, label, threshold: 0.5 });
 const answer = (holds: boolean) => ({ type: "answer", id: "c-1", value: { holds } });
 
 function call(point: string, args: unknown): unknown {

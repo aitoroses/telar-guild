@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/aitoroses/telar-guild/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* pin telar 0.7.0, standing states, bb tree/titles/stop, health bypass, runner surfaces, skill cleanup ([e6f7d0e](https://github.com/aitoroses/telar-guild/commit/e6f7d0ebb7db01698cb38221398ffd182f14c0d2))
+* pin telar 0.7.0, standing states, bb tree/titles/stop, health bypass, runner surfaces, skill cleanup ([ff2f93b](https://github.com/aitoroses/telar-guild/commit/ff2f93b7daf2fc87c726fcbf8d7b3402b22e549b))
+* pin telar 0.8.0, adopt auto-adopt flow, and test v0.4-&gt;v0.5 drain refusal ([a09c7ca](https://github.com/aitoroses/telar-guild/commit/a09c7cafb41c9661b9e8c6c46443fc16b025bbe2))
+* **protocols:** bind architect per project and move strong judgment rung to reviewer ([35f2bb1](https://github.com/aitoroses/telar-guild/commit/35f2bb1e569629c4ba6d3b1824c3baa4e0c07048))
+* **protocols:** bind architect per project and move strong judgment rung to reviewer ([2b6f156](https://github.com/aitoroses/telar-guild/commit/2b6f1569330fde18ed109392e939061d23bde741))
+
+
+### Bug Fixes
+
+* **world:** derive GuildRunnerId and GuildSeating from GUILD_RUNNERS ([cfe1dce](https://github.com/aitoroses/telar-guild/commit/cfe1dce10a71ee8549f6e7cde42db7b279059bb2))
+
 ## [0.4.0](https://github.com/aitoroses/telar-guild/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 

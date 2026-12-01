@@ -777,7 +777,7 @@ export default guild.config(config);
     expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
   });
 
-  it("verifies README, configure-your-team.md, and step 7 upgrade under env -i", async () => {
+  it("verifies README, configure-your-team.md, and adopt after a config change under env -i", async () => {
     const binPath = inject("telarBin");
     const ok = await runGuideVerify(binPath, [
       "--upgrade-from",

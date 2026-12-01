@@ -16,6 +16,10 @@ if [[ ${1:-} == "--check" ]]; then
             exit 1
         fi
     done
+    telar_bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
+    mkdir -p "$tmp_dir/dist"
+    "$telar_bin" build installation/installation.mjs installation/installation.d.mts --out "$tmp_dir/dist" > /dev/null
+    test "$(jq -r .name "$tmp_dir/dist/guild.telar.json")" = guild
     exit 0
 fi
 

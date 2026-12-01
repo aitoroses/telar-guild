@@ -48,6 +48,16 @@ export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
   return [...args, "--prompt-file", "-"];
 }
 
+export const bbProjectCreateArgs = (name: string, root: string): readonly string[] => [
+  "project",
+  "create",
+  "--name",
+  name,
+  "--root",
+  root,
+  "--json",
+];
+
 export const bbTellArgs = (id: string): readonly string[] => [
   "thread",
   "tell",
@@ -60,21 +70,29 @@ export const bbTellArgs = (id: string): readonly string[] => [
 export const bbShowArgs = (id: string): readonly string[] => ["thread", "show", id, "--json"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
 
-function parseThreadObj(stdout: string, op: string): Rec {
+function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch (err) {
-    throw new RunnerError("RUNNER_ERROR", `bb thread ${op} returned invalid JSON: ${String(err)}`);
+    throw new RunnerError("RUNNER_ERROR", `${cmd} returned invalid JSON: ${String(err)}`);
   }
   if (!isRec(parsed)) {
-    throw new RunnerError("RUNNER_ERROR", `bb thread ${op} did not return a JSON object`);
+    throw new RunnerError("RUNNER_ERROR", `${cmd} did not return a JSON object`);
   }
-  return isRec(parsed["thread"]) ? parsed["thread"] : parsed;
+  return isRec(parsed[wrapKey]) ? parsed[wrapKey] : parsed;
+}
+
+export function parseBbProjectCreate(stdout: string): { readonly id: string } {
+  const id = optStr(parseJsonObj(stdout, "bb project create", "project"), "id");
+  if (id === undefined) {
+    throw new RunnerError("RUNNER_ERROR", "bb project create reply missing project id");
+  }
+  return { id };
 }
 
 export function parseBbSpawn(stdout: string): { readonly id: string } {
-  const id = optStr(parseThreadObj(stdout, "spawn"), "id");
+  const id = optStr(parseJsonObj(stdout, "bb thread spawn", "thread"), "id");
   if (id === undefined) {
     throw new RunnerError("RUNNER_ERROR", "bb thread spawn reply missing thread id");
   }
@@ -82,7 +100,7 @@ export function parseBbSpawn(stdout: string): { readonly id: string } {
 }
 
 export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
-  const t = parseThreadObj(stdout, "show");
+  const t = parseJsonObj(stdout, "bb thread show", "thread");
   const id = optStr(t, "id") ?? fallbackId;
   const providerId = optStr(t, "providerId");
   const ended =

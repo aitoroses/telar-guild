@@ -13,10 +13,12 @@ import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 import {
   BB_DEFAULT_BIN,
   bbArchiveArgs,
+  bbProjectCreateArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbTellArgs,
   bbThreadTitle,
+  parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
 } from "./bb-cli.ts";
@@ -46,7 +48,9 @@ const optStr = (description: string, def?: string) =>
 
 export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.Struct({
   bin: optStr("Executable name or path on `PATH` for the `bb` CLI.", BB_DEFAULT_BIN),
-  project: optStr("Passed as `--project <id>` on `bb thread spawn`."),
+  project: optStr(
+    "Passed as `--project <id>` on `bb thread spawn`. When unset, `bb project create --name <installation> --root <roots/config> --json` ensures a project automatically.",
+  ),
   parentThread: optStr("Passed as `--parent-thread <id>` on `bb thread spawn`."),
   provider: optStr("Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`."),
   model: optStr("Passed as `--model <id>` on `bb thread spawn` and reported as `model`."),
@@ -80,12 +84,17 @@ export function resolveParentThread(_seat: RunnerSeatRef, options: BbOptions): s
 
 const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
 
-function requireRoot(powers: WorldPowers, name: "home" | "repos" | "workspaces"): string {
+function requireRoot(
+  powers: WorldPowers,
+  name: "config" | "home" | "repos" | "workspaces",
+): string {
   const dir = powers.roots[name];
   if (typeof dir !== "string" || dir.length === 0) {
     throw new RunnerError(
       "RUNNER_ERROR",
-      `missing granted root ${JSON.stringify(name)}; grant roots: [{ root: ${JSON.stringify(name)} }] to guild`,
+      name === "config"
+        ? 'missing root "config" on WorldPowers'
+        : `missing granted root ${JSON.stringify(name)}; grant roots: [{ root: ${JSON.stringify(name)} }] to guild`,
     );
   }
   return dir;
@@ -196,9 +205,14 @@ function wakeBb(
     return { ref, state: "working" };
   }
   const environment = prepareSeatEnvironment(seat, powers);
+  const project =
+    options.project ??
+    parseBbProjectCreate(
+      runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
+    ).id;
   const title = bbThreadTitle(seat.installation, seat.seat, seat.role);
   const parentThread = resolveParentThread(seat, options);
-  const args = bbSpawnArgs({ ...options, environment, title, parentThread });
+  const args = bbSpawnArgs({ ...options, project, environment, title, parentThread });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
   return { ref: id, state: "working", holder: buildHolder(id, options) };
 }

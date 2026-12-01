@@ -245,24 +245,28 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
 set -eu
 LOG=${JSON.stringify(logFile)}
 STATE=${JSON.stringify(stateFile)}
-case "\${2:-}" in
-  spawn)
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread spawn")
     cat >/dev/null
     printf 'SPAWN env=%s args=%s\\n' "\${TELAR_SEAT:-}" "$*" >> "$LOG"
     printf '{"id":"thread-1"}\\n'
     ;;
-  tell)
+  "thread tell")
     printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
     while IFS= read -r line || [ -n "$line" ]; do
       printf '  %s\\n' "$line" >> "$LOG"
     done
     printf '{"ok":true}\\n'
     ;;
-  show)
+  "thread show")
     st="$(cat "$STATE")"
     printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme s-000001","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
     ;;
-  archive)
+  "thread archive")
     printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
     printf '{"ok":true}\\n'
     ;;
@@ -779,12 +783,16 @@ export default guild.config(config);
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    expect(readFileSync(world.logFile, "utf8")).toContain("SPAWN env=acme/s-000001");
+    const logAfter1 = readFileSync(world.logFile, "utf8");
+    expect(logAfter1).toContain("PROJECT_CREATE args=project create --name acme --root ");
+    expect(logAfter1).toContain("SPAWN env=acme/s-000001");
+    expect(logAfter1).toContain("--project proj_fake_1");
 
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const logAfter2 = readFileSync(world.logFile, "utf8");
+    expect(logAfter2.split("\n").filter((l) => l.startsWith("PROJECT_CREATE"))).toHaveLength(1);
     expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(1);
     expect(logAfter2).toContain("TELL env=acme/s-000001 id=thread-1");
 

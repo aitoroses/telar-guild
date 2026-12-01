@@ -16,12 +16,14 @@ import { testConfig } from "../../config/index.ts";
 import {
   BB_RUNNER_ID,
   bbArchiveArgs,
+  bbProjectCreateArgs,
   bbRunner,
   bbShowArgs,
   bbSpawnArgs,
   bbTellArgs,
   deriveRunnerProcessGrants,
   guildRosterGrants,
+  parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
   resolveParentThread,
@@ -80,14 +82,21 @@ function makeCase(id: string, protocol: string, data: Readonly<Record<string, un
   };
 }
 
-function envArgOf(args: readonly string[] | undefined): string | undefined {
+function flagArgOf(args: readonly string[] | undefined, flag: string): string | undefined {
   if (args === undefined) return undefined;
-  const idx = args.indexOf("--environment");
+  const idx = args.indexOf(flag);
   return idx >= 0 ? args[idx + 1] : undefined;
 }
 
+const envArgOf = (args: readonly string[] | undefined): string | undefined =>
+  flagArgOf(args, "--environment");
+
+const projectArgOf = (args: readonly string[] | undefined): string | undefined =>
+  flagArgOf(args, "--project");
+
 interface WorkspaceBox {
   readonly roots: {
+    readonly config: string;
     readonly home: string;
     readonly repos: string;
     readonly workspaces: string;
@@ -106,10 +115,12 @@ function createWorkspaceBox(): WorkspaceBox {
   const rawDir = mkdtempSync(join(tmpdir(), "guild-bb-ws-"));
   const root = realpathSync(rawDir);
   const roots = {
+    config: join(root, "config"),
     home: join(root, "home"),
     repos: join(root, "repos"),
     workspaces: join(root, "workspaces"),
   };
+  mkdirSync(roots.config);
   mkdirSync(roots.home);
   mkdirSync(roots.repos);
   mkdirSync(roots.workspaces);
@@ -160,8 +171,11 @@ function createWorkspaceBox(): WorkspaceBox {
         };
       }
       bbCalls.push(req);
-      const sub = req.args?.[1];
-      if (sub === "spawn") {
+      const [group, sub] = req.args ?? [];
+      if (group === "project" && sub === "create") {
+        return processResult(0, JSON.stringify({ id: "proj-auto-1" }));
+      }
+      if (group === "thread" && sub === "spawn") {
         threadSeq += 1;
         return processResult(0, JSON.stringify({ id: `thread-${threadSeq}` }));
       }
@@ -194,10 +208,12 @@ describe("guild/runner/bb/1", () => {
       "thread spawn --json --title telar acme s-1 · lead --parent-notifications off --project p1 --environment /state/roots/workspaces/s-1/app --parent-thread thr_p --provider acp-antigravity --model sonnet --reasoning-level high --prompt-file -",
     );
     expect([
+      bbProjectCreateArgs("acme", "/state/roots/config").join(" "),
       bbTellArgs("t1").join(" "),
       bbShowArgs("t1").join(" "),
       bbArchiveArgs("t1").join(" "),
     ]).toEqual([
+      "project create --name acme --root /state/roots/config --json",
       "thread tell t1 --mode queue --message-file -",
       "thread show t1 --json",
       "thread archive t1 --json",
@@ -227,7 +243,11 @@ describe("guild/runner/bb/1", () => {
     ).toBe("thr_r");
 
     expect(deriveRunnerProcessGrants()).toEqual({
-      guild: [{ executable: "bb", argsPrefix: ["thread"] }, ...GIT_WORKSPACE_GRANT],
+      guild: [
+        { executable: "bb", argsPrefix: ["thread"] },
+        { executable: "bb", argsPrefix: ["project", "create"] },
+        ...GIT_WORKSPACE_GRANT,
+      ],
       std: [],
     });
     expect(
@@ -241,7 +261,11 @@ describe("guild/runner/bb/1", () => {
         },
       }),
     ).toEqual({
-      guild: [{ executable: "custom-bb", argsPrefix: ["thread"] }, ...GIT_WORKSPACE_GRANT],
+      guild: [
+        { executable: "custom-bb", argsPrefix: ["thread"] },
+        { executable: "custom-bb", argsPrefix: ["project", "create"] },
+        ...GIT_WORKSPACE_GRANT,
+      ],
       std: [{ executable: "claude", argsPrefix: [] }],
     });
 
@@ -249,7 +273,11 @@ describe("guild/runner/bb/1", () => {
     expect(rosterGrants["guild"]).toMatchObject({
       read: true,
       roots: [{ root: "home" }, { root: "repos" }, { root: "workspaces" }],
-      process: [{ executable: "bb", argsPrefix: ["thread"] }, ...GIT_WORKSPACE_GRANT],
+      process: [
+        { executable: "bb", argsPrefix: ["thread"] },
+        { executable: "bb", argsPrefix: ["project", "create"] },
+        ...GIT_WORKSPACE_GRANT,
+      ],
     });
   });
 
@@ -278,6 +306,7 @@ describe("guild/runner/bb/1", () => {
     const powers: WorldPowers = {
       read: fakeRead(),
       roots: {
+        config: "/state/roots/config",
         home: "/state/roots/home",
         repos: "/state/roots/repos",
         workspaces: "/state/roots/workspaces",
@@ -287,9 +316,10 @@ describe("guild/runner/bb/1", () => {
       },
       process(req): WorldProcessResult {
         calls.push(req);
-        const sub = req.args?.[1];
-        if (sub === "spawn") return processResult(0, '{"id":"thr_42"}');
-        return sub === "show" ? showReply : processResult(0, "{}");
+        const [group, sub] = req.args ?? [];
+        if (group === "project" && sub === "create") return processResult(0, '{"id":"proj_auto"}');
+        if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_42"}');
+        return group === "thread" && sub === "show" ? showReply : processResult(0, "{}");
       },
     };
     const seat = {
@@ -305,7 +335,17 @@ describe("guild/runner/bb/1", () => {
       holder: { runner: "bb", thread: "thr_42", model: "sonnet" },
     });
     expect(woke.holder?.account).toBeUndefined();
-    expect(envArgOf(calls[0]?.args)).toBe("/state/roots/home");
+    expect(calls[0]?.args).toEqual([
+      "project",
+      "create",
+      "--name",
+      "acme",
+      "--root",
+      "/state/roots/config",
+      "--json",
+    ]);
+    expect(projectArgOf(calls[1]?.args)).toBe("proj_auto");
+    expect(envArgOf(calls[1]?.args)).toBe("/state/roots/home");
 
     const polled = bbRunner.poll({ ref: "thr_42", options: { model: "sonnet" } }, powers);
     expect(polled).toEqual({
@@ -338,17 +378,18 @@ describe("guild/runner/bb/1", () => {
       state: "ended",
     });
     bbRunner.end({ seat, ref: "thr_42", options: {} }, powers);
-    expect(calls.map((c) => c.args?.[1])).toEqual([
-      "spawn",
-      "show",
-      "show",
-      "tell",
-      "show",
-      "show",
-      "archive",
+    expect(calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "project create",
+      "thread spawn",
+      "thread show",
+      "thread show",
+      "thread tell",
+      "thread show",
+      "thread show",
+      "thread archive",
     ]);
-    expect(calls[0]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
-    expect(calls[3]?.stdin).toBe("second");
+    expect(calls[1]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
+    expect(calls[4]?.stdin).toBe("second");
   });
 
   it("gives a builder on a one-repo project its own worktree and branch, and removes it on end", () => {
@@ -418,7 +459,11 @@ describe("guild/runner/bb/1", () => {
 
       const woke = bbRunner.wake({ seat, prompt: "build", options: {} }, powers);
       const expectedWorkspace = join(box.roots.workspaces, "s-000001");
-      expect(envArgOf(box.bbCalls[0]?.args)).toBe(expectedWorkspace);
+      const spawnCall = box.bbCalls.find(
+        (c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn",
+      );
+      expect(envArgOf(spawnCall?.args)).toBe(expectedWorkspace);
+      expect(projectArgOf(spawnCall?.args)).toBe("proj-auto-1");
       expect(existsSync(join(expectedWorkspace, "api"))).toBe(true);
       expect(existsSync(join(expectedWorkspace, "web"))).toBe(true);
 
@@ -468,8 +513,11 @@ describe("guild/runner/bb/1", () => {
 
       const expectedReviewerDir = join(box.roots.workspaces, "s-000002", "app");
       const expectedLeadDir = join(box.roots.workspaces, "s-000003", "app");
-      const reviewerDir = envArgOf(box.bbCalls[0]?.args);
-      const leadDir = envArgOf(box.bbCalls[1]?.args);
+      const spawnCalls = box.bbCalls.filter(
+        (c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn",
+      );
+      const reviewerDir = envArgOf(spawnCalls[0]?.args);
+      const leadDir = envArgOf(spawnCalls[1]?.args);
       expect(reviewerDir).toBe(expectedReviewerDir);
       expect(leadDir).toBe(expectedLeadDir);
       expect(reviewerDir).not.toBe(leadDir);
@@ -504,8 +552,11 @@ describe("guild/runner/bb/1", () => {
       const wokeCos = bbRunner.wake({ seat: cos, prompt: "talk", options: {} }, powers);
       bbRunner.wake({ seat: area, prompt: "area", options: {} }, powers);
 
-      expect(envArgOf(box.bbCalls[0]?.args)).toBe(box.roots.home);
-      expect(envArgOf(box.bbCalls[1]?.args)).toBe(box.roots.home);
+      const spawnCalls = box.bbCalls.filter(
+        (c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn",
+      );
+      expect(envArgOf(spawnCalls[0]?.args)).toBe(box.roots.home);
+      expect(envArgOf(spawnCalls[1]?.args)).toBe(box.roots.home);
       expect(box.gitCalls).toEqual([]);
 
       bbRunner.end({ seat: cos, ref: wokeCos.ref, options: {} }, powers);
@@ -567,6 +618,87 @@ describe("guild/runner/bb/1", () => {
       );
     } finally {
       box.cleanup();
+    }
+  });
+
+  it("ensures a bb project from powers.roots.config when options.project is unset, skips when set, and rejects bad replies or missing config root", () => {
+    expect(parseBbProjectCreate('{"id":"proj_top"}')).toEqual({ id: "proj_top" });
+    expect(parseBbProjectCreate('{"project":{"id":"proj_nested"}}')).toEqual({ id: "proj_nested" });
+    for (const bad of ["not-json", "null", "[]", "{}", '{"id":""}', '{"project":{}}']) {
+      expect(() => parseBbProjectCreate(bad)).toThrow(RunnerError);
+    }
+
+    const seat = {
+      installation: "acme",
+      seat: "s-000010",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+
+    const runWith = (
+      roots: Readonly<Record<string, string>>,
+      projectReply: WorldProcessResult,
+      options: { readonly project?: string } = {},
+    ) => {
+      const calls: WorldProcessRequest[] = [];
+      const powers: WorldPowers = {
+        read: fakeRead(),
+        roots,
+        network() {
+          throw new Error("the bb runner makes no network call");
+        },
+        process(req): WorldProcessResult {
+          calls.push(req);
+          const [group, sub] = req.args ?? [];
+          if (group === "project" && sub === "create") return projectReply;
+          if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_99"}');
+          return processResult(0, "{}");
+        },
+      };
+      return { calls, wake: () => bbRunner.wake({ seat, prompt: "hi", options }, powers) };
+    };
+
+    const baseRoots = {
+      config: "/team/acme",
+      home: "/state/roots/home",
+      repos: "/state/roots/repos",
+      workspaces: "/state/roots/workspaces",
+    };
+
+    const autoNested = runWith(baseRoots, processResult(0, '{"project":{"id":"proj_nested_1"}}'));
+    expect(autoNested.wake()).toMatchObject({ ref: "thr_99", state: "working" });
+    expect(autoNested.calls.map((c) => c.args)).toEqual([
+      ["project", "create", "--name", "acme", "--root", "/team/acme", "--json"],
+      expect.arrayContaining(["thread", "spawn", "--project", "proj_nested_1"]),
+    ]);
+
+    const explicit = runWith(
+      { home: "/state/roots/home" },
+      processResult(1, "", "should not run"),
+      { project: "proj_explicit" },
+    );
+    expect(explicit.wake()).toMatchObject({ ref: "thr_99", state: "working" });
+    expect(explicit.calls).toHaveLength(1);
+    expect(explicit.calls[0]?.args?.slice(0, 2)).toEqual(["thread", "spawn"]);
+    expect(projectArgOf(explicit.calls[0]?.args)).toBe("proj_explicit");
+
+    for (const badReply of [
+      processResult(1, "", "bb project create failed"),
+      processResult(0, "not-json"),
+      processResult(0, "{}"),
+    ]) {
+      const failed = runWith(baseRoots, badReply);
+      expect(() => failed.wake()).toThrow(RunnerError);
+      expect(failed.calls).toHaveLength(1);
+    }
+
+    for (const badRoots of [
+      { home: "/state/roots/home" },
+      { config: "", home: "/state/roots/home" },
+    ]) {
+      const missingConfig = runWith(badRoots, processResult(0, '{"id":"proj_unused"}'));
+      expect(() => missingConfig.wake()).toThrow(RunnerError);
+      expect(missingConfig.calls).toHaveLength(0);
     }
   });
 });

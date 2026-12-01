@@ -86,9 +86,10 @@ export function deriveRunnerProcessGrants(
   }
   const bbProcess = [...bbBins]
     .toSorted()
-    .map((executable) =>
+    .flatMap((executable) => [
       Object.freeze({ executable, argsPrefix: Object.freeze(["thread"] as const) }),
-    );
+      Object.freeze({ executable, argsPrefix: Object.freeze(["project", "create"] as const) }),
+    ]);
   const guild =
     bbProcess.length > 0
       ? Object.freeze([...bbProcess, ...GIT_WORKSPACE_GRANT])

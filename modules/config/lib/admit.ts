@@ -31,7 +31,7 @@ import {
   deepFreeze,
   isLiveProductionCheck,
   parseHttpEndpointUrl,
-  githubRepo,
+  classifyRepoRemote,
   type AccountConfig,
   type AdmittedProjectData,
   type AreaConfig,
@@ -551,7 +551,15 @@ export function admitGuildConfig(
           );
         }
       }
-      if (repo.ci["_tag"] === "Checks" && githubRepo(repo.remote) === undefined) {
+      const remoteKind = classifyRepoRemote(repo.remote);
+      if (remoteKind["_tag"] === "InvalidGitHub") {
+        addSem(
+          ["projects", idx, "repos", rIdx, "remote"],
+          "InvalidRepoRemote",
+          `remote ${repo.remote} is on github.com but not <owner>/<name>`,
+          "write it as git@github.com:<owner>/<name>.git",
+        );
+      } else if (repo.ci["_tag"] === "Checks" && remoteKind["_tag"] !== "GitHub") {
         addSem(
           ["projects", idx, "repos", rIdx, "remote"],
           "InvalidRepoRemote",

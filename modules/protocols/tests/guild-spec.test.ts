@@ -53,6 +53,38 @@ const twoAreaInput = (alphaMax: number) =>
     projects: [],
   });
 
+function configWithRemote(
+  remote: string,
+  ci:
+    | { readonly _tag: "Checks"; readonly requiredChecks: readonly [string, ...string[]] }
+    | { readonly _tag: "NotApplicable"; readonly reason: string },
+) {
+  const base = testConfigInput();
+  const baseRepo = base.projects[0]?.repos[0];
+  if (baseRepo === undefined) throw new Error("missing fixture repo");
+  return {
+    ...base,
+    projects: [
+      {
+        id: projectId("remote-check"),
+        area: areaId("core"),
+        kinds: [kindId("service")],
+        doneWhen: "Remote classification verified",
+        productionReady: false,
+        repos: [
+          {
+            ...baseRepo,
+            id: repoId("app"),
+            remote,
+            ci,
+            productionCheck: { _tag: "NotProductionReady" as const, reason: "test" },
+          },
+        ],
+      },
+    ],
+  };
+}
+
 describe("guildInstallation, roles, classes, and field tables", () => {
   it("projects area-scoped exchanges bounds into cases and keeps cases/roster parts strictly separated", () => {
     const baseInput = twoAreaInput(2);
@@ -974,5 +1006,125 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         ],
       },
     ]);
+  });
+
+  describe("GitHub remote classification and admission table", () => {
+    type RemoteExpectation =
+      | { readonly kind: "github"; readonly owner: string; readonly name: string }
+      | { readonly kind: "refused" }
+      | { readonly kind: "non-github" };
+
+    const REMOTE_TABLE: readonly (readonly [string, RemoteExpectation])[] = [
+      ["https://github.com/acme/app/", { kind: "github", owner: "acme", name: "app" }],
+      ["https://github.com/acme/app.git/", { kind: "github", owner: "acme", name: "app" }],
+      ["http://github.com/acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["git://github.com/acme/app.git", { kind: "github", owner: "acme", name: "app" }],
+      ["https://www.github.com/acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["git@www.github.com:acme/app.git", { kind: "github", owner: "acme", name: "app" }],
+      ["https://github.com/acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["https://github.com/acme/app.git", { kind: "github", owner: "acme", name: "app" }],
+      ["git@github.com:acme/app.git", { kind: "github", owner: "acme", name: "app" }],
+      ["ssh://git@github.com/acme/app.git", { kind: "github", owner: "acme", name: "app" }],
+      ["ssh://git@github.com:22/acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["git@GitHub.com:acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["https://user:tok@github.com/acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["https://github.com/acme", { kind: "refused" }],
+      ["git@github.com:acme/.git", { kind: "refused" }],
+      ["https://gitlab.com/acme/app.git", { kind: "non-github" }],
+      ["git@gitlab.com:acme/app.git", { kind: "non-github" }],
+      ["https://git.example.com/acme/app.git", { kind: "non-github" }],
+      ["https://github.com.example.com/acme/app.git", { kind: "non-github" }],
+      ["https://github.com@example.com/acme/app.git", { kind: "non-github" }],
+      ["/local/path/app", { kind: "non-github" }],
+    ];
+
+    it.each(REMOTE_TABLE)("%s", (remote, expected) => {
+      const noCi = admitGuildConfig(
+        configWithRemote(remote, { _tag: "NotApplicable", reason: "none" }),
+      );
+      const withCi = admitGuildConfig(
+        configWithRemote(remote, { _tag: "Checks", requiredChecks: ["build"] }),
+      );
+
+      if (expected.kind === "github") {
+        expect(Result.isSuccess(withCi)).toBe(true);
+        expect(Result.isSuccess(noCi)).toBe(true);
+        if (Result.isFailure(noCi)) return;
+        const spec = guildInstallation(noCi.success);
+        expect(spec.checks["github.merged"]?.observe).toEqual({
+          observer: "telar.std/observe/github-pull/1",
+          params: {
+            repo: { $check: "repo" },
+            head: { $check: "head" },
+            byRepo: { app: { owner: expected.owner, name: expected.name } },
+          },
+        });
+        const mergedStep = spec.protocols["outcome"]?.steps.find((s) => s.name === "merged");
+        expect(mergedStep?.needs).toEqual([
+          {
+            kind: "check",
+            check: "github.merged",
+            args: { repo: { $field: "repo" }, head: { $field: "head" } },
+          },
+        ]);
+        return;
+      }
+
+      if (expected.kind === "refused") {
+        const expectedError = {
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "remote"],
+          code: "InvalidRepoRemote",
+          reason: `remote ${remote} is on github.com but not <owner>/<name>`,
+          fix: "write it as git@github.com:<owner>/<name>.git",
+        };
+        expect(Result.isFailure(noCi)).toBe(true);
+        if (Result.isFailure(noCi)) {
+          expect(noCi.failure).toContainEqual(expectedError);
+        }
+        expect(Result.isFailure(withCi)).toBe(true);
+        if (Result.isFailure(withCi)) {
+          expect(withCi.failure).toContainEqual(expectedError);
+        }
+        return;
+      }
+
+      expect(Result.isFailure(withCi)).toBe(true);
+      if (Result.isFailure(withCi)) {
+        expect(withCi.failure).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 0, "remote"],
+            code: "InvalidRepoRemote",
+          }),
+        );
+      }
+      expect(Result.isSuccess(noCi)).toBe(true);
+      if (Result.isFailure(noCi)) return;
+      const spec = guildInstallation(noCi.success);
+      expect(spec.checks["github.merged"]?.observe).toBeUndefined();
+      const mergedStep = spec.protocols["outcome"]?.steps.find((s) => s.name === "merged");
+      expect(mergedStep?.needs).toEqual([
+        {
+          kind: "any",
+          of: [
+            {
+              kind: "check",
+              check: "github.merged",
+              args: { repo: { $field: "repo" }, head: { $field: "head" } },
+            },
+            {
+              kind: "check",
+              check: "guild.compare-string",
+              args: {
+                left: { $field: "repo" },
+                op: { $literal: "eq" },
+                right: { $literal: "app" },
+              },
+            },
+          ],
+        },
+      ]);
+    });
   });
 });

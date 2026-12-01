@@ -1,5 +1,9 @@
 import type { CheckObserveDecl } from "telar/spec";
-import { githubRepo, isAdmittedGuildConfig, type AdmittedGuildConfig } from "../config/index.ts";
+import {
+  classifyRepoRemote,
+  isAdmittedGuildConfig,
+  type AdmittedGuildConfig,
+} from "../config/index.ts";
 
 export interface GuildObservers {
   readonly ciObserve?: CheckObserveDecl;
@@ -58,8 +62,8 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
       }
     }
     for (const repo of project.repos) {
-      const parsed = githubRepo(repo.data.remote);
-      if (parsed !== undefined) {
+      const parsed = classifyRepoRemote(repo.data.remote);
+      if (parsed["_tag"] === "GitHub") {
         mergedByRepo[repo.data.id] = Object.freeze({
           owner: parsed.owner,
           name: parsed.name,

@@ -10,7 +10,6 @@ import {
   composeProjectDraft,
   getAdmittedProject,
   getAdmittedRepo,
-  githubRepo,
   isAdmittedGuildConfig,
   isAdmittedRepo,
   kindId,
@@ -758,25 +757,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       ],
     });
     expect(Result.isSuccess(sshGithubWithCi)).toBe(true);
-
-    expect(githubRepo("git@github.com:acme/api.git")).toEqual({ owner: "acme", name: "api" });
-    expect(githubRepo("git@GITHUB.COM:acme/api")).toEqual({ owner: "acme", name: "api" });
-    expect(githubRepo("https://github.com/acme/api.git")).toEqual({ owner: "acme", name: "api" });
-    expect(githubRepo("https://github.com/acme/api")).toEqual({ owner: "acme", name: "api" });
-    expect(githubRepo("ssh://git@github.com/acme/api.git")).toEqual({
-      owner: "acme",
-      name: "api",
-    });
-    expect(githubRepo("ssh://git@github.com:22/acme/api")).toEqual({ owner: "acme", name: "api" });
-    expect(githubRepo("git@gitlab.com:acme/app.git")).toBeUndefined();
-    expect(githubRepo("https://gitlab.com/acme/app.git")).toBeUndefined();
-    expect(githubRepo("https://git.example.com/acme/app.git")).toBeUndefined();
-    expect(githubRepo("ssh://git@gitlab.com/acme/app.git")).toBeUndefined();
-    expect(githubRepo("http://github.com/acme/api.git")).toBeUndefined();
-    expect(githubRepo("https://github.com.example.com/acme/api.git")).toBeUndefined();
-    expect(githubRepo("https://github.com@example.com/acme/api.git")).toBeUndefined();
-    expect(githubRepo("git@github.com:acme/.git")).toBeUndefined();
-    expect(githubRepo("/local/path/api")).toBeUndefined();
 
     const badUrl = admitGuildConfig({
       ...base,

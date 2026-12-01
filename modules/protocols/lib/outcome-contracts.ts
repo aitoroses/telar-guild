@@ -18,7 +18,7 @@ import {
 import { ENGINEERING_TEXT_MAX, engineeringText, typedRef, type StdTypedRef } from "telar/std";
 import {
   isAdmittedGuildConfig,
-  githubRepo,
+  classifyRepoRemote,
   resolveSettings,
   seenPath,
   type AdmittedGuildConfig,
@@ -398,7 +398,7 @@ export function projectOutcomeConfig(
         ciNotApplicableRepos.push(repo.data.id);
       }
       if (
-        githubRepo(repo.data.remote) === undefined &&
+        classifyRepoRemote(repo.data.remote)["_tag"] === "NonGitHub" &&
         !mergeNotApplicableRepos.includes(repo.data.id)
       ) {
         mergeNotApplicableRepos.push(repo.data.id);

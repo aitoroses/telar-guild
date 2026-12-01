@@ -509,36 +509,31 @@ export function deepFreeze<T>(value: T): T {
   return cloneFrozen(value);
 }
 
-const GITHUB_SCP_RE = /^[^@\s/:]+@([^:@/\s]+):([^:/\s?#]+)\/([^/\s?#]+)$/;
-const GITHUB_URL_RE =
-  /^(?:https|ssh):\/\/(?:[^@\s/?#]+@)?([^:@/\s?#]+)(?::(\d+))?\/([^/\s?#]+)\/([^/\s?#]+)$/;
+export type ClassifiedRepoRemote =
+  | { readonly _tag: "GitHub"; readonly owner: string; readonly name: string }
+  | { readonly _tag: "InvalidGitHub" }
+  | { readonly _tag: "NonGitHub" };
 
-export function githubRepo(
-  remote: string,
+const URL_REMOTE_RE = /^(?:https?|ssh|git):\/\/([^/?#\s]+)(.*)$/i;
+const SCP_REMOTE_RE = /^(?:([^@\s/:]*)@)?([^:@/\s]+):(.*)$/;
+const PORT_RE = /^\d+$/;
+const OWNER_NAME_RE = /^([^:/\s?#]+)\/([^/\s?#]+)$/;
+
+function isGitHubHost(host: string): boolean {
+  const lower = host.toLowerCase();
+  return lower === "github.com" || lower === "www.github.com";
+}
+
+function parseGitHubPath(
+  rawPath: string,
 ): { readonly owner: string; readonly name: string } | undefined {
-  const trimmed = remote.trim();
-  let host: string | undefined;
-  let owner: string | undefined;
-  let rawName: string | undefined;
-  const scp = GITHUB_SCP_RE.exec(trimmed);
-  if (scp !== null) {
-    [, host, owner, rawName] = scp;
-  } else {
-    const url = GITHUB_URL_RE.exec(trimmed);
-    if (url === null) return undefined;
-    let portStr: string | undefined;
-    [, host, portStr, owner, rawName] = url;
-    if (portStr !== undefined) {
-      const port = Number(portStr);
-      if (port < 1 || port > 65535) return undefined;
-    }
-  }
-  if (host === undefined || host.toLowerCase() !== "github.com") return undefined;
-  if (owner === undefined || rawName === undefined) return undefined;
-  const name = rawName.replace(/\.git$/, "");
+  const normalized = rawPath.replace(/\/$/, "").replace(/\.git$/, "");
+  const match = OWNER_NAME_RE.exec(normalized);
+  if (match === null) return undefined;
+  const [, owner, name] = match;
   if (
-    owner.length === 0 ||
-    name.length === 0 ||
+    owner === undefined ||
+    name === undefined ||
     owner === "." ||
     owner === ".." ||
     name === "." ||
@@ -547,6 +542,47 @@ export function githubRepo(
     return undefined;
   }
   return { owner, name };
+}
+
+export function classifyRepoRemote(remote: string): ClassifiedRepoRemote {
+  const trimmed = remote.trim();
+  const url = URL_REMOTE_RE.exec(trimmed);
+  if (url !== null) {
+    const [, authority, rest] = url;
+    if (authority === undefined || rest === undefined) return { _tag: "NonGitHub" };
+    const at = authority.lastIndexOf("@");
+    const hostPort = at >= 0 ? authority.slice(at + 1) : authority;
+    const colon = hostPort.indexOf(":");
+    const host = colon >= 0 ? hostPort.slice(0, colon) : hostPort;
+    if (!isGitHubHost(host)) return { _tag: "NonGitHub" };
+    if (at === 0) return { _tag: "InvalidGitHub" };
+    if (colon >= 0) {
+      const portStr = hostPort.slice(colon + 1);
+      const port = Number(portStr);
+      if (!PORT_RE.test(portStr) || port < 1 || port > 65535) {
+        return { _tag: "InvalidGitHub" };
+      }
+    }
+    if (!rest.startsWith("/")) return { _tag: "InvalidGitHub" };
+    const parsed = parseGitHubPath(rest.slice(1));
+    return parsed === undefined
+      ? { _tag: "InvalidGitHub" }
+      : { _tag: "GitHub", owner: parsed.owner, name: parsed.name };
+  }
+  if (!trimmed.includes("://")) {
+    const scp = SCP_REMOTE_RE.exec(trimmed);
+    if (scp !== null) {
+      const [, user, host, rawPath] = scp;
+      if (host !== undefined && isGitHubHost(host)) {
+        if (user === "") return { _tag: "InvalidGitHub" };
+        const parsed = rawPath !== undefined ? parseGitHubPath(rawPath) : undefined;
+        return parsed === undefined
+          ? { _tag: "InvalidGitHub" }
+          : { _tag: "GitHub", owner: parsed.owner, name: parsed.name };
+      }
+    }
+  }
+  return { _tag: "NonGitHub" };
 }
 
 export interface ParsedHttpEndpointUrl {

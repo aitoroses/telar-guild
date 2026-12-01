@@ -8,6 +8,9 @@ on:
       - .github/workflows/release.yml
       - release-please-config.json
       - .release-please-manifest.json
+      - README.md
+      - docs/how-to/configure-your-team.md
+      - scripts/verify-guide.sh
   workflow_dispatch:
     inputs:
       tag:
@@ -64,18 +67,15 @@ jobs:
         with:
           install_args: node pnpm gh
       - run: pnpm install --frozen-lockfile
-      - name: Pack the bundle with the pinned telar and load it as a team
+      - name: Pack the bundle with the pinned telar and verify the guide
         run: |
           bash scripts/build-installation.sh --check
           bin="$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')"
-          mkdir -p dist "$RUNNER_TEMP/team" "$RUNNER_TEMP/home"
+          mkdir -p dist
           "$bin" build installation/installation.mjs installation/installation.d.mts --out dist
           test "$(jq -r .name dist/guild.telar.json)" = guild
           cp installation/installation.mjs installation/installation.d.mts dist/
-          cp dist/installation.mjs dist/installation.d.mts "$RUNNER_TEMP/team/"
-          cd "$RUNNER_TEMP/team"
-          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/home" "$bin" init ./installation.mjs
-          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/home" "$bin" check
+          bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guild-release
@@ -138,20 +138,27 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
           persist-credentials: false
-          sparse-checkout: telar-pin.json
+          sparse-checkout: |
+            telar-pin.json
+            README.md
+            release-please-config.json
+            .release-please-manifest.json
+            docs/how-to/configure-your-team.md
+            scripts/verify-guide.sh
           sparse-checkout-cone-mode: false
       - name: Install the pinned telar from its release
         run: |
           telar_tag="$(jq -r .tag telar-pin.json)"
           curl -fsSL "https://github.com/aitoroses/telar/releases/download/$telar_tag/install.sh" \
             | TELAR_VERSION="$telar_tag" TELAR_INSTALL_DIR="$RUNNER_TEMP/bin" sh
-      - name: A team inits guild from the release with no credential
+      - name: A team walks the README and guide from the release with no credential
         run: |
-          mkdir -p "$RUNNER_TEMP/team" "$RUNNER_TEMP/home"
-          cd "$RUNNER_TEMP/team"
-          env -i PATH="$RUNNER_TEMP/bin:/usr/bin:/bin" HOME="$RUNNER_TEMP/home" telar init "github:$GITHUB_REPOSITORY@$TAG"
-          env -i PATH="$RUNNER_TEMP/bin:/usr/bin:/bin" HOME="$RUNNER_TEMP/home" telar check
-          echo "guild $TAG: telar init and check pass from the release, with no credential" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/verify-guide.sh \
+            --telar "$RUNNER_TEMP/bin/telar" \
+            --installation "github:$GITHUB_REPOSITORY@$TAG" \
+            --tag "$TAG" \
+            --repo "$GITHUB_REPOSITORY"
+          echo "guild $TAG: README and configure-your-team.md verified from the release under env -i, with no credential" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify the asset set and each attestation against the tag commit
         env:
           GH_TOKEN: ${{ github.token }}

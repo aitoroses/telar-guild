@@ -94,6 +94,37 @@ function runTelar(
   });
 }
 
+function runGuideVerify(binPath: string, extraArgs: readonly string[]): Promise<TelarRun> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      "bash",
+      [
+        path.join(REPO_ROOT, "scripts", "verify-guide.sh"),
+        "--telar",
+        binPath,
+        "--installation",
+        path.join(INSTALL_DIR, "installation.mjs"),
+        ...extraArgs,
+      ],
+      {
+        cwd: REPO_ROOT,
+        env: { ...process.env, TMPDIR: SCRATCH },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
 // A team's own configuration: one area and one project, written as plain JSON values.
 const ACME_CONFIG = {
   name: "acme",
@@ -722,5 +753,60 @@ export default guild.config(config);
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
+  });
+
+  it("verifies README and configure-your-team.md under env -i", async () => {
+    const binPath = inject("telarBin");
+    const ok = await runGuideVerify(binPath, []);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain("verified under env -i");
+  });
+
+  it("fails verify-guide.sh when README or configure-your-team.md drifts", async () => {
+    const binPath = inject("telarBin");
+    const driftDir = path.join(scratch, "guide-drift");
+    mkdirSync(driftDir, { recursive: true });
+    const guideSource = readFileSync(
+      path.join(REPO_ROOT, "docs", "how-to", "configure-your-team.md"),
+      "utf8",
+    );
+    const readmeSource = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+
+    const staleReadme = path.join(driftDir, "README.md");
+    writeFileSync(staleReadme, readmeSource.replace(/@v\d+\.\d+\.\d+/, "@v0.0.0"));
+    const readmeDrift = await runGuideVerify(binPath, ["--readme", staleReadme]);
+    expect(readmeDrift.status).not.toBe(0);
+    expect(readmeDrift.stderr).toContain("release-please block must contain");
+
+    const unseatedAreaGuide = path.join(driftDir, "unseated-area.md");
+    writeFileSync(unseatedAreaGuide, guideSource.replace("      area: { manual: true },\n", ""));
+    const hostDrift = await runGuideVerify(binPath, ["--guide", unseatedAreaGuide]);
+    expect(hostDrift.status).not.toBe(0);
+    expect(hostDrift.stderr).toContain("RUNNER_NOT_FOUND");
+  });
+
+  it("fails verify-guide.sh when status or replay outputs drift from configure-your-team.md", async () => {
+    const binPath = inject("telarBin");
+    const driftDir = path.join(scratch, "guide-output-drift");
+    mkdirSync(driftDir, { recursive: true });
+    const guideSource = readFileSync(
+      path.join(REPO_ROOT, "docs", "how-to", "configure-your-team.md"),
+      "utf8",
+    );
+
+    const staleStatusGuide = path.join(driftDir, "stale-status.md");
+    writeFileSync(staleStatusGuide, guideSource.replace('"role": "area"', '"role": "topic"'));
+    const statusDrift = await runGuideVerify(binPath, ["--guide", staleStatusGuide]);
+    expect(statusDrift.status).not.toBe(0);
+    expect(statusDrift.stderr).toContain("step 5 telar status output drifted");
+
+    const staleReplayGuide = path.join(driftDir, "stale-replay.md");
+    writeFileSync(
+      staleReplayGuide,
+      guideSource.replace("2 cases, 3 entries", "1 cases, 3 entries"),
+    );
+    const replayDrift = await runGuideVerify(binPath, ["--guide", staleReplayGuide]);
+    expect(replayDrift.status).not.toBe(0);
+    expect(replayDrift.stderr).toContain("step 5 telar replay output drifted");
   });
 });

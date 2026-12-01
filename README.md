@@ -10,10 +10,14 @@ The specification lives in [telar-guild#1](https://github.com/aitoroses/telar-gu
 
 A team installs a released guild with `telar` alone and no credential:
 
+<!-- x-release-please-start-version -->
+
 ```sh
-telar init github:aitoroses/telar-guild@v0.1.0
+telar init github:aitoroses/telar-guild@v0.2.0
 telar check
 ```
+
+<!-- x-release-please-end -->
 
 Each release carries `guild.telar.json` (the bundle `telar build` packs), `installation.mjs` and `installation.d.mts`, each with a build attestation: `gh attestation verify <file> --repo aitoroses/telar-guild`. guild is licensed under MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).
 

@@ -48,6 +48,7 @@ const isoMs = (path: string): string =>
 const WORK_CTES = `
   work AS (
     SELECT w.seq, w.at_ms, w.spec_version, json_extract(w.payload, '$.seat_id') AS seat_id,
+           json_extract(w.payload, '$.work_id') AS work_id,
            COALESCE(
              json_extract(w.payload, '$.evidence.readings'),
              json_extract(w.payload, '$.readings')
@@ -88,12 +89,13 @@ export const idleWakes: Query<MeasureRow> = defineMeasureQuery(
   SELECT 'idle-wakes' AS measure, 1 AS value, ${WORK_DIMENSIONS}
   FROM work_rows wr
   LEFT JOIN case_dims cd ON cd.case_id = wr.case_id
-  WHERE NOT EXISTS (
-    SELECT 1 FROM facts a
-    WHERE a.kind IN ('answer-recorded', 'message-read', 'message-acked')
-      AND json_extract(a.payload, '$.seat_id') = wr.seat_id
-      AND a.at_ms BETWEEN wr.started_ms AND wr.ended_ms
-  )
+  WHERE COALESCE(wr.work_id, '') NOT LIKE '%:cost:%'
+    AND NOT EXISTS (
+      SELECT 1 FROM facts a
+      WHERE a.kind IN ('answer-recorded', 'message-read', 'message-acked')
+        AND json_extract(a.payload, '$.seat_id') = wr.seat_id
+        AND a.at_ms BETWEEN wr.started_ms AND wr.ended_ms
+    )
   ORDER BY at, "case", seat`,
 );
 

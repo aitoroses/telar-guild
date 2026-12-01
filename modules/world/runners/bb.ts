@@ -3,16 +3,19 @@ import * as Schema from "effect/Schema";
 import {
   RunnerError,
   defineRunner,
+  formatIsoUtc,
   type Runner,
   type RunnerHolder,
   type RunnerReport,
   type RunnerSeatRef,
+  type RunnerWork,
   type WorldPowers,
 } from "telar/spec";
 import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 import {
   BB_DEFAULT_BIN,
   bbArchiveArgs,
+  bbLogArgs,
   bbProjectCreateArgs,
   bbSectionCreateArgs,
   bbSectionListArgs,
@@ -21,11 +24,14 @@ import {
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
+  parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
+  type BbCompletedTurnsResult,
+  type BbShowResult,
 } from "./bb-cli.ts";
 
 export const BB_RUNNER_ID = "guild/runner/bb/1" as const;
@@ -43,6 +49,7 @@ export interface BbOptions {
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
+  readonly usageCommand?: readonly [string, ...string[]] | undefined;
 }
 
 const optStr = (description: string, def?: string) =>
@@ -70,6 +77,14 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
       Schema.annotate({
         description:
           "Passed as `--reasoning-level <effort>` on `bb thread spawn` and reported as `effort`.",
+      }),
+    ),
+  ),
+  usageCommand: Schema.optionalKey(
+    Schema.NonEmptyArray(Schema.NonEmptyString).pipe(
+      Schema.annotate({
+        description:
+          "Optional command `[executable, ...args]` invoked on idle/ended polls with `{ thread, turns }` JSON on stdin to enrich per-turn `usd` and `tokens.*` readings and `holder.{model,account,runtime}`.",
       }),
     ),
   ),
@@ -269,14 +284,242 @@ function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): strin
     : workspace.dir;
 }
 
-function buildHolder(thread: string, options: BbOptions, providerId?: string): RunnerHolder {
-  const provider = providerId ?? options.provider;
+interface BbHolderOverlay {
+  readonly model?: string | undefined;
+  readonly account?: string | undefined;
+  readonly runtime?: string | undefined;
+}
+
+const MAX_RECENT_TURNS = 32;
+
+interface BbRecentTurn {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly hasAdapterUsd: boolean;
+}
+
+interface BbPollCursor {
+  readonly updatedAt?: string | undefined;
+  readonly lastSeq?: number | undefined;
+  readonly lastUsd?: number | undefined;
+  readonly recentTurns?: readonly BbRecentTurn[] | undefined;
+}
+
+const USAGE_READING_KEYS = [
+  "usd",
+  "tokens.input",
+  "tokens.output",
+  "tokens.cacheRead",
+  "tokens.cacheWrite",
+] as const;
+
+const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const nonEmptyStr = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim().length > 0 ? v : undefined;
+
+function parseNonNegInt(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+function parseNonNegNum(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function readSeatHolder(
+  ref: string,
+  powers: Pick<WorldPowers, "read">,
+): Readonly<Record<string, string>> | undefined {
+  for (const seat of powers.read.seats()) {
+    if (seat.phase === "active" && seat.holder?.["thread"] === ref) {
+      return seat.holder;
+    }
+  }
+  return undefined;
+}
+
+function holderOverlayFrom(
+  holder: Readonly<Record<string, string>> | undefined,
+): BbHolderOverlay | undefined {
+  if (holder === undefined) return undefined;
+  const model = nonEmptyStr(holder["model"]);
+  const account = nonEmptyStr(holder["account"]);
+  const runtime = nonEmptyStr(holder["runtime"]);
+  if (model === undefined && account === undefined && runtime === undefined) return undefined;
   return {
+    ...(model !== undefined ? { model } : {}),
+    ...(account !== undefined ? { account } : {}),
+    ...(runtime !== undefined ? { runtime } : {}),
+  };
+}
+
+function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed)) return undefined;
+  const turns: BbRecentTurn[] = [];
+  for (const item of parsed) {
+    if (!isRec(item)) continue;
+    const id = nonEmptyStr(item["id"]);
+    const startedAt = nonEmptyStr(item["startedAt"]);
+    const endedAt = nonEmptyStr(item["endedAt"]);
+    if (id === undefined || startedAt === undefined || endedAt === undefined) continue;
+    turns.push({
+      id,
+      startedAt,
+      endedAt,
+      hasAdapterUsd: item["hasAdapterUsd"] === true,
+    });
+  }
+  return turns.length > 0 ? turns.slice(-MAX_RECENT_TURNS) : undefined;
+}
+
+function mergeRecentTurns(
+  existing: readonly BbRecentTurn[] | undefined,
+  added: readonly BbRecentTurn[],
+): readonly BbRecentTurn[] | undefined {
+  if (added.length === 0) return existing;
+  const byId = new Map<string, BbRecentTurn>();
+  for (const t of existing ?? []) byId.set(t.id, t);
+  for (const t of added) {
+    byId.delete(t.id);
+    byId.set(t.id, t);
+  }
+  return Array.from(byId.values());
+}
+
+function readPollCursor(
+  ref: string,
+  holder: Readonly<Record<string, string>> | undefined,
+): BbPollCursor {
+  if (holder === undefined) return {};
+  const pollThread = nonEmptyStr(holder["pollThread"]);
+  if (pollThread !== undefined && pollThread !== ref) return {};
+  const updatedAt = nonEmptyStr(holder["pollUpdatedAt"]);
+  const lastSeq = parseNonNegInt(holder["pollLastSeq"]);
+  const lastUsd = parseNonNegNum(holder["pollLastUsd"]);
+  const recentTurns = parseRecentTurns(holder["pollRecentTurns"]);
+  return {
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+    ...(lastSeq !== undefined ? { lastSeq } : {}),
+    ...(lastUsd !== undefined ? { lastUsd } : {}),
+    ...(recentTurns !== undefined ? { recentTurns } : {}),
+  };
+}
+
+function cursorHolderFields(
+  thread: string,
+  cursor: BbPollCursor,
+  resetFromOldThread: boolean,
+): Readonly<Record<string, string>> {
+  const hasRecentTurns = cursor.recentTurns !== undefined && cursor.recentTurns.length > 0;
+  const hasAny =
+    resetFromOldThread ||
+    cursor.updatedAt !== undefined ||
+    cursor.lastSeq !== undefined ||
+    cursor.lastUsd !== undefined ||
+    hasRecentTurns;
+  if (!hasAny) return {};
+  return {
+    pollThread: thread,
+    ...(cursor.updatedAt !== undefined ? { pollUpdatedAt: cursor.updatedAt } : {}),
+    ...(cursor.lastSeq !== undefined
+      ? { pollLastSeq: String(cursor.lastSeq) }
+      : resetFromOldThread
+        ? { pollLastSeq: "0" }
+        : {}),
+    ...(cursor.lastUsd !== undefined
+      ? { pollLastUsd: String(cursor.lastUsd) }
+      : resetFromOldThread
+        ? { pollLastUsd: "0" }
+        : {}),
+    ...(hasRecentTurns
+      ? { pollRecentTurns: JSON.stringify(cursor.recentTurns) }
+      : resetFromOldThread
+        ? { pollRecentTurns: "[]" }
+        : {}),
+  };
+}
+
+function parseUsageReply(stdout: string):
+  | {
+      readonly holder?: BbHolderOverlay | undefined;
+      readonly readingsByTurn: ReadonlyMap<string, Readonly<Record<string, number>>>;
+    }
+  | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  if (!isRec(parsed)) return undefined;
+
+  let holder: BbHolderOverlay | undefined;
+  if (isRec(parsed["holder"])) {
+    const h = parsed["holder"];
+    const model = nonEmptyStr(h["model"]);
+    const account = nonEmptyStr(h["account"]);
+    const runtime = nonEmptyStr(h["runtime"]);
+    if (model !== undefined || account !== undefined || runtime !== undefined) {
+      holder = {
+        ...(model !== undefined ? { model } : {}),
+        ...(account !== undefined ? { account } : {}),
+        ...(runtime !== undefined ? { runtime } : {}),
+      };
+    }
+  }
+
+  const readingsByTurn = new Map<string, Readonly<Record<string, number>>>();
+  if (Array.isArray(parsed["turns"])) {
+    for (const item of parsed["turns"]) {
+      if (!isRec(item)) continue;
+      const id = nonEmptyStr(item["id"]);
+      const raw = item["readings"];
+      if (id === undefined || !isRec(raw)) continue;
+      const clean: Record<string, number> = {};
+      for (const key of USAGE_READING_KEYS) {
+        const val = raw[key];
+        if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+          clean[key] = val;
+        }
+      }
+      if (Object.keys(clean).length > 0) readingsByTurn.set(id, clean);
+    }
+  }
+
+  return { ...(holder !== undefined ? { holder } : {}), readingsByTurn };
+}
+
+function buildHolder(
+  thread: string,
+  options: BbOptions,
+  providerId?: string,
+  overlay?: BbHolderOverlay,
+  extra?: Readonly<Record<string, string>>,
+): RunnerHolder {
+  const provider = providerId ?? options.provider;
+  const model = overlay?.model ?? options.model;
+  return {
+    ...extra,
     runner: "bb",
     thread,
     ...(provider !== undefined ? { provider } : {}),
-    ...(options.model !== undefined ? { model: options.model } : {}),
+    ...(model !== undefined ? { model } : {}),
     ...(options.effort !== undefined ? { effort: options.effort } : {}),
+    ...(overlay?.account !== undefined ? { account: overlay.account } : {}),
+    ...(overlay?.runtime !== undefined ? { runtime: overlay.runtime } : {}),
   };
 }
 
@@ -309,6 +552,151 @@ function ensureBbSection(name: string, options: BbOptions, powers: WorldPowers):
   );
   if (existing !== undefined) return existing.id;
   return parseBbSectionCreate(runBb(options, bbSectionCreateArgs(name), powers)).id;
+}
+
+function collectBbWork(
+  shown: BbShowResult,
+  options: BbOptions,
+  powers: WorldPowers,
+  cursor: BbPollCursor,
+  existingOverlay: BbHolderOverlay | undefined,
+): {
+  readonly work?: readonly RunnerWork[] | undefined;
+  readonly overlay?: BbHolderOverlay | undefined;
+  readonly cursor?: BbPollCursor | undefined;
+} {
+  const logOut = powers.process({
+    executable: bbBin(options),
+    args: bbLogArgs(shown.id, cursor.lastSeq),
+  });
+  if (logOut.exitCode !== 0 || logOut.stdout.trim().length === 0) {
+    return { overlay: existingOverlay };
+  }
+  let parsed: BbCompletedTurnsResult;
+  try {
+    parsed = parseBbCompletedTurns(logOut.stdout, cursor.lastUsd ?? 0, cursor.lastSeq);
+  } catch (err) {
+    if (err instanceof RunnerError) return { overlay: existingOverlay };
+    throw err;
+  }
+
+  let usage: ReturnType<typeof parseUsageReply>;
+  if (options.usageCommand !== undefined && parsed.turns.length > 0) {
+    const [executable, ...args] = options.usageCommand;
+    const usageOut = powers.process({
+      executable,
+      args,
+      stdin: JSON.stringify({
+        thread: shown.id,
+        turns: parsed.turns.map(({ id, startedAt, endedAt }) => ({ id, startedAt, endedAt })),
+      }),
+    });
+    if (usageOut.exitCode === 0 && usageOut.stdout.trim().length > 0) {
+      usage = parseUsageReply(usageOut.stdout);
+    }
+  }
+
+  const work: RunnerWork[] = parsed.turns.map((turn) => {
+    const fromCmd = usage?.readingsByTurn.get(turn.id);
+    const readings: Record<string, number> = {
+      ...(turn.nativeUsd !== undefined ? { usd: turn.nativeUsd } : {}),
+      ...fromCmd,
+    };
+    return {
+      id: turn.id,
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      ...(Object.keys(readings).length > 0 ? { evidence: { readings } } : {}),
+    };
+  });
+
+  const addedTurns: BbRecentTurn[] = parsed.turns.map((turn) => ({
+    id: turn.id,
+    startedAt: turn.startedAt,
+    endedAt: turn.endedAt,
+    hasAdapterUsd: usage?.readingsByTurn.get(turn.id)?.["usd"] !== undefined,
+  }));
+  const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
+  const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
+  const lastTurn = allRecentTurns?.at(-1);
+
+  let hasUnconsumedTrailing = false;
+  for (const ev of parsed.trailingNativeUsdEvents ?? []) {
+    if (ev.deltaUsd <= 0) continue;
+    const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
+    if (ev.turnId !== undefined) {
+      const matched = recentById.get(ev.turnId);
+      if (matched !== undefined) {
+        if (!matched.hasAdapterUsd) {
+          work.push({
+            id: `${matched.id}:cost:${costSeq}`,
+            startedAt: matched.startedAt,
+            endedAt: matched.endedAt,
+            evidence: { readings: { usd: ev.deltaUsd } },
+          });
+        }
+      } else if (options.usageCommand === undefined) {
+        const at =
+          ev.at ??
+          (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
+        if (at !== undefined) {
+          work.push({
+            id: `${ev.turnId}:cost:${costSeq}`,
+            startedAt: at,
+            endedAt: at,
+            evidence: { readings: { usd: ev.deltaUsd } },
+          });
+        } else {
+          hasUnconsumedTrailing = true;
+        }
+      }
+    } else if (lastTurn !== undefined) {
+      if (!lastTurn.hasAdapterUsd) {
+        work.push({
+          id: `${lastTurn.id}:cost:${costSeq}`,
+          startedAt: lastTurn.startedAt,
+          endedAt: lastTurn.endedAt,
+          evidence: { readings: { usd: ev.deltaUsd } },
+        });
+      }
+    } else {
+      hasUnconsumedTrailing = true;
+    }
+  }
+
+  const nextSeq =
+    parsed.lastSeq !== undefined
+      ? cursor.lastSeq !== undefined
+        ? Math.max(cursor.lastSeq, parsed.lastSeq)
+        : parsed.lastSeq
+      : cursor.lastSeq;
+  const candidateUsd = !hasUnconsumedTrailing
+    ? (parsed.streamCumulativeUsd ?? parsed.lastCumulativeUsd)
+    : parsed.lastCumulativeUsd;
+  const nextUsd =
+    candidateUsd !== undefined
+      ? cursor.lastUsd !== undefined
+        ? Math.max(cursor.lastUsd, candidateUsd)
+        : candidateUsd
+      : cursor.lastUsd;
+  const persistedRecentTurns = allRecentTurns?.slice(-MAX_RECENT_TURNS);
+  const nextCursor: BbPollCursor = {
+    ...(shown.updatedAt !== undefined
+      ? { updatedAt: String(shown.updatedAt) }
+      : cursor.updatedAt !== undefined
+        ? { updatedAt: cursor.updatedAt }
+        : {}),
+    ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
+    ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
+    ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
+  };
+  const overlay: BbHolderOverlay | undefined =
+    usage?.holder !== undefined ? { ...existingOverlay, ...usage.holder } : existingOverlay;
+  return {
+    ...(work.length > 0 ? { work } : {}),
+    ...(overlay !== undefined ? { overlay } : {}),
+    cursor: nextCursor,
+  };
 }
 
 function wakeBb(
@@ -350,11 +738,45 @@ function wakeBb(
 
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
   const shown = parseBbShow(runBb(options, bbShowArgs(ref), powers), ref);
-  if (shown.state === "ended") return { ref: shown.id, state: "ended" };
+  const existingHolder = readSeatHolder(ref, powers);
+  const existingOverlay = holderOverlayFrom(existingHolder);
+  if (shown.state === "working") {
+    return {
+      ref: shown.id,
+      state: shown.state,
+      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay),
+    };
+  }
+  const cursor = readPollCursor(ref, existingHolder);
+  if (shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt) {
+    return { ref: shown.id, state: shown.state };
+  }
+  const resetFromOldThread =
+    existingHolder !== undefined &&
+    nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
+    existingHolder["pollThread"] !== shown.id;
+  const collected = collectBbWork(shown, options, powers, cursor, existingOverlay);
+  const cursorFields =
+    collected.cursor !== undefined
+      ? cursorHolderFields(shown.id, collected.cursor, resetFromOldThread)
+      : undefined;
+  if (shown.state === "ended") {
+    return {
+      ref: shown.id,
+      state: "ended",
+      ...(collected.overlay !== undefined
+        ? { holder: buildHolder(shown.id, options, shown.providerId, collected.overlay) }
+        : {}),
+      ...(collected.work !== undefined && collected.work.length > 0
+        ? { work: collected.work }
+        : {}),
+    };
+  }
   return {
     ref: shown.id,
     state: shown.state,
-    holder: buildHolder(shown.id, options, shown.providerId),
+    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, cursorFields),
+    ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
   };
 }
 

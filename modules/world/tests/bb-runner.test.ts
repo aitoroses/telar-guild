@@ -28,6 +28,7 @@ import {
   bbThreadTitle,
   deriveRunnerProcessGrants,
   guildRosterGrants,
+  parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbSectionCreate,
   parseBbSectionList,
@@ -317,6 +318,7 @@ describe("guild/runner/bb/1", () => {
         id: "thread-fake-1",
         state,
         providerId: "acp-antigravity",
+        updatedAt: 1796042070939,
       });
     }
     expect(() => parseBbShow(fakeBbShowJson({ status: "paused" }), "x")).toThrow(RunnerError);
@@ -344,6 +346,7 @@ describe("guild/runner/bb/1", () => {
           return processResult(0, '[{"id":"sec_acme","name":"acme"}]');
         }
         if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_42"}');
+        if (group === "thread" && sub === "log") return processResult(0, "[]");
         return group === "thread" && sub === "show" ? showReply : processResult(0, "{}");
       },
     };
@@ -386,7 +389,13 @@ describe("guild/runner/bb/1", () => {
     expect(bbRunner.poll({ ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
       state: "idle",
-      holder: { runner: "bb", thread: "thr_42", provider: "acp-antigravity" },
+      holder: {
+        pollThread: "thr_42",
+        pollUpdatedAt: "1796042070939",
+        runner: "bb",
+        thread: "thr_42",
+        provider: "acp-antigravity",
+      },
     });
     expect(bbRunner.wake({ seat, prompt: "second", ref: "thr_42", options: {} }, powers)).toEqual({
       ref: "thr_42",
@@ -411,14 +420,16 @@ describe("guild/runner/bb/1", () => {
       "thread spawn",
       "thread show",
       "thread show",
+      "thread log",
       "thread tell",
       "thread show",
       "thread show",
+      "thread log",
       "thread archive",
       "thread stop",
     ]);
     expect(calls[2]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
-    expect(calls[5]?.stdin).toBe("second");
+    expect(calls[6]?.stdin).toBe("second");
   });
 
   it("gives a builder on a one-repo project its own worktree and branch, and removes it on end", () => {
@@ -1304,6 +1315,1684 @@ describe("guild/runner/bb/1", () => {
       }
     } finally {
       box.cleanup();
+    }
+  });
+
+  it("extracts completed turns and monotonic USD deltas across two turns via durable seat.holder cursor without mapping usedTokens to tokens.input", () => {
+    let showUpdatedAt = 1796155209000;
+    let seatHolder: Record<string, string> = { runner: "bb", thread: "thread-cost-1" };
+    const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+      if (h === undefined) return;
+      for (const [k, v] of Object.entries(h)) {
+        if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+      }
+    };
+    let logEvents: unknown[] = [
+      {
+        id: "e1",
+        seq: 10,
+        type: "turn/started",
+        threadId: "thread-cost-1",
+        createdAt: 1796155180000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 15,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-cost-1",
+        createdAt: 1796155195000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {
+          contextWindowUsage: {
+            usedTokens: 42000,
+            cost: { amount: 0.25, currency: "USD" },
+          },
+        },
+      },
+      {
+        id: "e3",
+        seq: 20,
+        type: "turn/completed",
+        threadId: "thread-cost-1",
+        createdAt: 1796155208000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: { status: "completed" },
+      },
+    ];
+    const logCalls: WorldProcessRequest[] = [];
+    const makeRead = () =>
+      fakeRead({
+        seats: [
+          {
+            id: "s-cost",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+            labels: {},
+            phase: "active",
+            holder: seatHolder,
+            eligibleFor: [],
+          },
+        ],
+      });
+    const makePowers = (): WorldPowers => ({
+      read: makeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-cost-1",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: showUpdatedAt,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          logCalls.push(req);
+          return processResult(0, JSON.stringify(logEvents));
+        }
+        return processResult(0, "{}");
+      },
+    });
+
+    const poll1 = bbRunner.poll({ ref: "thread-cost-1", options: {} }, makePowers());
+    mergeHolder(poll1.holder);
+    expect(poll1.work).toEqual([
+      {
+        id: "t1",
+        startedAt: new Date(1796155180000).toISOString(),
+        endedAt: new Date(1796155208000).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+    expect(poll1.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
+
+    showUpdatedAt = 1796155309000;
+    logEvents = [
+      {
+        id: "e4",
+        seq: 25,
+        type: "turn/started",
+        threadId: "thread-cost-1",
+        createdAt: 1796155250000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        id: "e5",
+        seq: 30,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-cost-1",
+        createdAt: 1796155290000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {
+          contextWindowUsage: {
+            usedTokens: 88000,
+            cost: { amount: 0.6, currency: "USD" },
+          },
+        },
+      },
+      {
+        id: "e6",
+        seq: 35,
+        type: "turn/completed",
+        threadId: "thread-cost-1",
+        createdAt: 1796155308000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: { status: "completed" },
+      },
+    ];
+
+    const poll2 = bbRunner.poll({ ref: "thread-cost-1", options: {} }, makePowers());
+    mergeHolder(poll2.holder);
+    expect(logCalls[1]?.args).toEqual([
+      "thread",
+      "log",
+      "thread-cost-1",
+      "--json",
+      "--after-seq",
+      "20",
+      "--all",
+    ]);
+    expect(poll2.work).toEqual([
+      {
+        id: "t2",
+        startedAt: new Date(1796155250000).toISOString(),
+        endedAt: new Date(1796155308000).toISOString(),
+        evidence: { readings: { usd: 0.35 } },
+      },
+    ]);
+    expect(poll2.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
+
+    const endedPowers: WorldPowers = {
+      ...makePowers(),
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-cost-1",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: 1796155409000,
+                deletedAt: null,
+                updatedAt: 1796155409000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify([
+              {
+                id: "e7",
+                seq: 40,
+                type: "turn/started",
+                threadId: "thread-cost-1",
+                createdAt: 1796155350000,
+                scope: { kind: "turn", turnId: "t3" },
+                data: {},
+              },
+              {
+                id: "e8",
+                seq: 45,
+                type: "thread/contextWindowUsage/updated",
+                threadId: "thread-cost-1",
+                createdAt: 1796155390000,
+                scope: { kind: "turn", turnId: "t3" },
+                data: {
+                  contextWindowUsage: {
+                    usedTokens: 90000,
+                    cost: { amount: 0.75, currency: "USD" },
+                  },
+                },
+              },
+              {
+                id: "e9",
+                seq: 50,
+                type: "turn/completed",
+                threadId: "thread-cost-1",
+                createdAt: 1796155408000,
+                scope: { kind: "turn", turnId: "t3" },
+                data: { status: "completed" },
+              },
+            ]),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    };
+    const pollEnded = bbRunner.poll({ ref: "thread-cost-1", options: {} }, endedPowers);
+    expect(pollEnded).toEqual({
+      ref: "thread-cost-1",
+      state: "ended",
+      work: [
+        {
+          id: "t3",
+          startedAt: new Date(1796155350000).toISOString(),
+          endedAt: new Date(1796155408000).toISOString(),
+          evidence: { readings: { usd: 0.15 } },
+        },
+      ],
+    });
+  });
+
+  it("skips bb thread log and usageCommand on unchanged idle updatedAt read from seat.holder", () => {
+    const calls: WorldProcessRequest[] = [];
+    let seatHolder: Record<string, string> = { runner: "bb", thread: "thread-idle-cache" };
+    const makePowers = (): WorldPowers => ({
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-idle",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+            labels: {},
+            phase: "active",
+            holder: seatHolder,
+            eligibleFor: [],
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        calls.push(req);
+        if (req.executable === "usage-probe") {
+          return processResult(
+            0,
+            JSON.stringify({
+              holder: { model: "probe-model", account: "probe-acct" },
+              turns: [{ id: "t1", readings: { usd: 0.12, "tokens.input": 1000 } }],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-idle-cache",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: 1796156000000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify([
+              {
+                id: "e1",
+                seq: 1,
+                type: "turn/started",
+                threadId: "thread-idle-cache",
+                createdAt: 1796155900000,
+                scope: { kind: "turn", turnId: "t1" },
+                data: {},
+              },
+              {
+                id: "e2",
+                seq: 2,
+                type: "turn/completed",
+                threadId: "thread-idle-cache",
+                createdAt: 1796155990000,
+                scope: { kind: "turn", turnId: "t1" },
+                data: { status: "completed" },
+              },
+            ]),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    });
+    const options = { usageCommand: ["usage-probe", "--json"] as const };
+
+    const first = bbRunner.poll({ ref: "thread-idle-cache", options }, makePowers());
+    expect(first.work).toHaveLength(1);
+    for (const [k, v] of Object.entries(first.holder ?? {})) {
+      if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+    }
+    const countAfterFirst = calls.length;
+
+    const second = bbRunner.poll({ ref: "thread-idle-cache", options }, makePowers());
+    expect(second).toEqual({ ref: "thread-idle-cache", state: "idle" });
+    const secondCalls = calls.slice(countAfterFirst);
+    expect(secondCalls).toHaveLength(1);
+    expect(secondCalls[0]?.args?.slice(0, 2)).toEqual(["thread", "show"]);
+  });
+
+  it("emits durable cost-adjustment work for late native USD and avoids double-counting on subsequent turns", () => {
+    let showUpdatedAt = 1796159000000;
+    let seatHolder: Record<string, string> = { runner: "bb", thread: "thread-late-usd" };
+    const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+      if (h === undefined) return;
+      for (const [k, v] of Object.entries(h)) {
+        if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+      }
+    };
+    let logEvents: unknown[] = [
+      {
+        id: "e1",
+        seq: 10,
+        type: "turn/started",
+        threadId: "thread-late-usd",
+        createdAt: 1796158900000,
+        scope: { kind: "turn", turnId: "t-late" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 20,
+        type: "turn/completed",
+        threadId: "thread-late-usd",
+        createdAt: 1796158990000,
+        scope: { kind: "turn", turnId: "t-late" },
+        data: { status: "completed" },
+      },
+    ];
+    const logCalls: WorldProcessRequest[] = [];
+    const makePowers = (): WorldPowers => ({
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-late",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+            labels: {},
+            phase: "active",
+            holder: seatHolder,
+            eligibleFor: [],
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-late-usd",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: showUpdatedAt,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          logCalls.push(req);
+          return processResult(0, JSON.stringify(logEvents));
+        }
+        return processResult(0, "{}");
+      },
+    });
+
+    const pass1 = bbRunner.poll({ ref: "thread-late-usd", options: {} }, makePowers());
+    mergeHolder(pass1.holder);
+    expect(pass1.work).toEqual([
+      {
+        id: "t-late",
+        startedAt: new Date(1796158900000).toISOString(),
+        endedAt: new Date(1796158990000).toISOString(),
+      },
+    ]);
+
+    showUpdatedAt = 1796159005000;
+    logEvents = [
+      {
+        id: "e3",
+        seq: 25,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-late-usd",
+        createdAt: 1796159004000,
+        scope: { kind: "turn", turnId: "t-late" },
+        data: {
+          contextWindowUsage: { usedTokens: 50000, cost: { amount: 0.25, currency: "USD" } },
+        },
+      },
+    ];
+    const pass2 = bbRunner.poll({ ref: "thread-late-usd", options: {} }, makePowers());
+    mergeHolder(pass2.holder);
+    expect(logCalls[1]?.args).toEqual([
+      "thread",
+      "log",
+      "thread-late-usd",
+      "--json",
+      "--after-seq",
+      "20",
+      "--all",
+    ]);
+    expect(pass2.work).toEqual([
+      {
+        id: "t-late:cost:25",
+        startedAt: new Date(1796158900000).toISOString(),
+        endedAt: new Date(1796158990000).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+
+    showUpdatedAt = 1796159100000;
+    logEvents = [
+      {
+        id: "e4",
+        seq: 30,
+        type: "turn/started",
+        threadId: "thread-late-usd",
+        createdAt: 1796159050000,
+        scope: { kind: "turn", turnId: "t-next" },
+        data: {},
+      },
+      {
+        id: "e5",
+        seq: 35,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-late-usd",
+        createdAt: 1796159080000,
+        scope: { kind: "turn", turnId: "t-next" },
+        data: {
+          contextWindowUsage: { usedTokens: 70000, cost: { amount: 0.6, currency: "USD" } },
+        },
+      },
+      {
+        id: "e6",
+        seq: 40,
+        type: "turn/completed",
+        threadId: "thread-late-usd",
+        createdAt: 1796159095000,
+        scope: { kind: "turn", turnId: "t-next" },
+        data: { status: "completed" },
+      },
+    ];
+    const pass3 = bbRunner.poll({ ref: "thread-late-usd", options: {} }, makePowers());
+    expect(logCalls[2]?.args).toEqual([
+      "thread",
+      "log",
+      "thread-late-usd",
+      "--json",
+      "--after-seq",
+      "25",
+      "--all",
+    ]);
+    expect(pass3.work).toEqual([
+      {
+        id: "t-next",
+        startedAt: new Date(1796159050000).toISOString(),
+        endedAt: new Date(1796159095000).toISOString(),
+        evidence: { readings: { usd: 0.35 } },
+      },
+    ]);
+  });
+
+  it("merges usageCommand readings and holder metadata, and derives its exact process grant", () => {
+    const usageRequests: WorldProcessRequest[] = [];
+    const powers: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "python3") {
+          usageRequests.push(req);
+          return processResult(
+            0,
+            JSON.stringify({
+              holder: { model: "model-x", account: "acct-y", runtime: "rt-z" },
+              turns: [
+                {
+                  id: "t-merge",
+                  readings: {
+                    usd: 0.4316,
+                    "tokens.input": 63112,
+                    "tokens.output": 11985,
+                    "tokens.cacheRead": 416586,
+                    "tokens.cacheWrite": null,
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-usage-merge",
+                status: "idle",
+                providerId: "acp-antigravity",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: 1796157000000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify({
+              events: [
+                {
+                  id: "e1",
+                  seq: 5,
+                  type: "turn/started",
+                  threadId: "thread-usage-merge",
+                  createdAt: 1796156900000,
+                  scope: { kind: "turn", turnId: "t-merge" },
+                  data: {},
+                },
+                {
+                  id: "e2",
+                  seq: 8,
+                  type: "thread/contextWindowUsage/updated",
+                  threadId: "thread-usage-merge",
+                  createdAt: 1796156950000,
+                  scope: { kind: "turn", turnId: "t-merge" },
+                  data: {
+                    contextWindowUsage: {
+                      usedTokens: 99999,
+                      cost: { amount: 0.1, currency: "USD" },
+                    },
+                  },
+                },
+                {
+                  id: "e3",
+                  seq: 10,
+                  type: "turn/completed",
+                  threadId: "thread-usage-merge",
+                  createdAt: 1796156990000,
+                  scope: { kind: "turn", turnId: "t-merge" },
+                  data: { status: "completed" },
+                },
+              ],
+            }),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const usageCommand = ["python3", "/opt/tools/thread-usage.py"] as const;
+    expect(bbRunner.admitOptions({ usageCommand })).toEqual({
+      ok: true,
+      value: { usageCommand },
+    });
+    expect(bbRunner.admitOptions({ usageCommand: [] })).toMatchObject({
+      ok: false,
+      issues: [{ path: ["usageCommand", "0"] }],
+    });
+
+    const report = bbRunner.poll({ ref: "thread-usage-merge", options: { usageCommand } }, powers);
+    expect(usageRequests).toHaveLength(1);
+    expect(usageRequests[0]?.args).toEqual(["/opt/tools/thread-usage.py"]);
+    expect(JSON.parse(usageRequests[0]?.stdin ?? "")).toEqual({
+      thread: "thread-usage-merge",
+      turns: [
+        {
+          id: "t-merge",
+          startedAt: new Date(1796156900000).toISOString(),
+          endedAt: new Date(1796156990000).toISOString(),
+        },
+      ],
+    });
+    expect(report).toEqual({
+      ref: "thread-usage-merge",
+      state: "idle",
+      holder: {
+        pollThread: "thread-usage-merge",
+        pollUpdatedAt: "1796157000000",
+        pollLastSeq: "10",
+        pollLastUsd: "0.1",
+        pollRecentTurns: JSON.stringify([
+          {
+            id: "t-merge",
+            startedAt: new Date(1796156900000).toISOString(),
+            endedAt: new Date(1796156990000).toISOString(),
+            hasAdapterUsd: true,
+          },
+        ]),
+        runner: "bb",
+        thread: "thread-usage-merge",
+        provider: "acp-antigravity",
+        model: "model-x",
+        account: "acct-y",
+        runtime: "rt-z",
+      },
+      work: [
+        {
+          id: "t-merge",
+          startedAt: new Date(1796156900000).toISOString(),
+          endedAt: new Date(1796156990000).toISOString(),
+          evidence: {
+            readings: {
+              usd: 0.4316,
+              "tokens.input": 63112,
+              "tokens.output": 11985,
+              "tokens.cacheRead": 416586,
+            },
+          },
+        },
+      ],
+    });
+
+    expect(
+      deriveRunnerProcessGrants({
+        runner: BB_RUNNER_ID,
+        options: { usageCommand },
+        roles: {
+          lead: { options: { model: "opus" } },
+          user: { manual: true },
+        },
+      }),
+    ).toEqual({
+      guild: [
+        { executable: "bb", argsPrefix: ["thread"] },
+        { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "python3", argsPrefix: ["/opt/tools/thread-usage.py"] },
+        ...GIT_WORKSPACE_GRANT,
+      ],
+      std: [],
+    });
+  });
+
+  it("fails soft to Layer 1 work when usageCommand exits non-zero or prints invalid JSON", () => {
+    for (const [ref, usageReply] of [
+      ["thread-fail-exit", processResult(1, "", "boom")],
+      ["thread-fail-json", processResult(0, "not-valid-json")],
+    ] as const) {
+      const powers: WorldPowers = {
+        read: fakeRead(),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "bad-usage") return usageReply;
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: ref,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: 1796158000000,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            return processResult(
+              0,
+              JSON.stringify([
+                {
+                  id: "e1",
+                  seq: 1,
+                  type: "turn/started",
+                  threadId: ref,
+                  createdAt: 1796157900000,
+                  scope: { kind: "turn", turnId: "t-soft" },
+                  data: {},
+                },
+                {
+                  id: "e2",
+                  seq: 2,
+                  type: "thread/contextWindowUsage/updated",
+                  threadId: ref,
+                  createdAt: 1796157950000,
+                  scope: { kind: "turn", turnId: "t-soft" },
+                  data: {
+                    contextWindowUsage: {
+                      usedTokens: 12000,
+                      cost: { amount: 0.18, currency: "USD" },
+                    },
+                  },
+                },
+                {
+                  id: "e3",
+                  seq: 3,
+                  type: "turn/completed",
+                  threadId: ref,
+                  createdAt: 1796157990000,
+                  scope: { kind: "turn", turnId: "t-soft" },
+                  data: { status: "completed" },
+                },
+              ]),
+            );
+          }
+          return processResult(0, "{}");
+        },
+      };
+      expect(bbRunner.poll({ ref, options: { usageCommand: ["bad-usage"] } }, powers)).toEqual({
+        ref,
+        state: "idle",
+        holder: {
+          pollThread: ref,
+          pollUpdatedAt: "1796158000000",
+          pollLastSeq: "3",
+          pollLastUsd: "0.18",
+          pollRecentTurns: JSON.stringify([
+            {
+              id: "t-soft",
+              startedAt: new Date(1796157900000).toISOString(),
+              endedAt: new Date(1796157990000).toISOString(),
+              hasAdapterUsd: false,
+            },
+          ]),
+          runner: "bb",
+          thread: ref,
+          provider: "acp-claude",
+        },
+        work: [
+          {
+            id: "t-soft",
+            startedAt: new Date(1796157900000).toISOString(),
+            endedAt: new Date(1796157990000).toISOString(),
+            evidence: { readings: { usd: 0.18 } },
+          },
+        ],
+      });
+    }
+  });
+
+  it("falls back to late native USD when usageCommand omits usd or fails, and suppresses it when usageCommand supplied usd", () => {
+    for (const mode of ["omit-usd", "fail", "has-usd"] as const) {
+      let showUpdatedAt = 1796160000000;
+      let seatHolder: Record<string, string> = { runner: "bb", thread: `thread-f2-${mode}` };
+      const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+        if (h === undefined) return;
+        for (const [k, v] of Object.entries(h)) {
+          if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+        }
+      };
+      let logEvents: unknown[] = [
+        {
+          id: "e1",
+          seq: 10,
+          type: "turn/started",
+          threadId: `thread-f2-${mode}`,
+          createdAt: 1796159900000,
+          scope: { kind: "turn", turnId: "t1" },
+          data: {},
+        },
+        {
+          id: "e2",
+          seq: 20,
+          type: "turn/completed",
+          threadId: `thread-f2-${mode}`,
+          createdAt: 1796159990000,
+          scope: { kind: "turn", turnId: "t1" },
+          data: { status: "completed" },
+        },
+      ];
+      let usageCall = 0;
+      const makePowers = (): WorldPowers => ({
+        read: fakeRead({
+          seats: [
+            {
+              id: `s-f2-${mode}`,
+              role: "chief-of-staff",
+              binding: { kind: "all" },
+              labels: {},
+              phase: "active",
+              holder: seatHolder,
+              eligibleFor: [],
+            },
+          ],
+        }),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "usage-adapter") {
+            usageCall += 1;
+            if (usageCall === 1) {
+              if (mode === "fail") return processResult(1, "", "adapter unavailable");
+              if (mode === "omit-usd") {
+                return processResult(
+                  0,
+                  JSON.stringify({
+                    turns: [{ id: "t1", readings: { "tokens.input": 500 } }],
+                  }),
+                );
+              }
+              return processResult(
+                0,
+                JSON.stringify({
+                  turns: [{ id: "t1", readings: { usd: 0.4316, "tokens.input": 500 } }],
+                }),
+              );
+            }
+            return processResult(1, "", "adapter unavailable");
+          }
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: `thread-f2-${mode}`,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: showUpdatedAt,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            return processResult(0, JSON.stringify(logEvents));
+          }
+          return processResult(0, "{}");
+        },
+      });
+
+      const options = { usageCommand: ["usage-adapter"] as const };
+      const pass1 = bbRunner.poll({ ref: `thread-f2-${mode}`, options }, makePowers());
+      mergeHolder(pass1.holder);
+
+      showUpdatedAt = 1796160005000;
+      logEvents = [
+        {
+          id: "e3",
+          seq: 25,
+          type: "thread/contextWindowUsage/updated",
+          threadId: `thread-f2-${mode}`,
+          createdAt: 1796160004000,
+          scope: { kind: "turn", turnId: "t1" },
+          data: {
+            contextWindowUsage: { usedTokens: 50000, cost: { amount: 0.25, currency: "USD" } },
+          },
+        },
+      ];
+      const pass2 = bbRunner.poll({ ref: `thread-f2-${mode}`, options }, makePowers());
+      mergeHolder(pass2.holder);
+
+      showUpdatedAt = 1796160100000;
+      logEvents = [
+        {
+          id: "e4",
+          seq: 30,
+          type: "turn/started",
+          threadId: `thread-f2-${mode}`,
+          createdAt: 1796160050000,
+          scope: { kind: "turn", turnId: "t2" },
+          data: {},
+        },
+        {
+          id: "e5",
+          seq: 35,
+          type: "thread/contextWindowUsage/updated",
+          threadId: `thread-f2-${mode}`,
+          createdAt: 1796160080000,
+          scope: { kind: "turn", turnId: "t2" },
+          data: {
+            contextWindowUsage: { usedTokens: 70000, cost: { amount: 0.6, currency: "USD" } },
+          },
+        },
+        {
+          id: "e6",
+          seq: 40,
+          type: "turn/completed",
+          threadId: `thread-f2-${mode}`,
+          createdAt: 1796160095000,
+          scope: { kind: "turn", turnId: "t2" },
+          data: { status: "completed" },
+        },
+      ];
+      const pass3 = bbRunner.poll({ ref: `thread-f2-${mode}`, options }, makePowers());
+
+      if (mode === "has-usd") {
+        expect(JSON.parse(pass1.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
+          expect.objectContaining({ id: "t1", hasAdapterUsd: true }),
+        ]);
+        expect(pass2.work).toBeUndefined();
+      } else {
+        expect(JSON.parse(pass1.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
+          expect.objectContaining({ id: "t1", hasAdapterUsd: false }),
+        ]);
+        expect(pass2.work).toEqual([
+          {
+            id: "t1:cost:25",
+            startedAt: new Date(1796159900000).toISOString(),
+            endedAt: new Date(1796159990000).toISOString(),
+            evidence: { readings: { usd: 0.25 } },
+          },
+        ]);
+      }
+      expect(pass3.work).toEqual([
+        {
+          id: "t2",
+          startedAt: new Date(1796160050000).toISOString(),
+          endedAt: new Date(1796160095000).toISOString(),
+          evidence: { readings: { usd: 0.35 } },
+        },
+      ]);
+    }
+  });
+
+  it("bounds parseBbCompletedTurns cursor and usage before an unfinished turn/started so the next poll preserves startedAt", () => {
+    const t1Start = 1796161000000;
+    const t1End = 1796161010000;
+    const t2Start = 1796161020000;
+    const t2End = 1796161050000;
+
+    const splitResult = parseBbCompletedTurns(
+      JSON.stringify([
+        {
+          id: "e1",
+          seq: 10,
+          type: "turn/started",
+          threadId: "thread-f3",
+          createdAt: t1Start,
+          scope: { kind: "turn", turnId: "t1" },
+          data: {},
+        },
+        {
+          id: "e2",
+          seq: 20,
+          type: "turn/completed",
+          threadId: "thread-f3",
+          createdAt: t1End,
+          scope: { kind: "turn", turnId: "t1" },
+          data: { status: "completed" },
+        },
+        {
+          id: "e3",
+          seq: 25,
+          type: "turn/started",
+          threadId: "thread-f3",
+          createdAt: t2Start,
+          scope: { kind: "turn", turnId: "t2" },
+          data: {},
+        },
+        {
+          id: "e4",
+          seq: 26,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-f3",
+          createdAt: 1796161025000,
+          scope: { kind: "turn", turnId: "t2" },
+          data: {
+            contextWindowUsage: { usedTokens: 40000, cost: { amount: 0.4, currency: "USD" } },
+          },
+        },
+      ]),
+    );
+    expect(splitResult.turns).toEqual([
+      {
+        id: "t1",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+      },
+    ]);
+    expect(splitResult.lastSeq).toBe(20);
+    expect(splitResult.trailingNativeUsdEvents).toBeUndefined();
+    expect(splitResult.streamCumulativeUsd).toBeUndefined();
+
+    const onlyPending = parseBbCompletedTurns(
+      JSON.stringify([
+        {
+          id: "e3",
+          seq: 21,
+          type: "turn/started",
+          threadId: "thread-f3",
+          createdAt: t2Start,
+          scope: { kind: "turn", turnId: "t2" },
+          data: {},
+        },
+      ]),
+      0,
+      20,
+    );
+    expect(onlyPending.turns).toEqual([]);
+    expect(onlyPending.lastSeq).toBeUndefined();
+
+    let showUpdatedAt = 1796161011000;
+    let seatHolder: Record<string, string> = { runner: "bb", thread: "thread-f3-poll" };
+    const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+      if (h === undefined) return;
+      for (const [k, v] of Object.entries(h)) {
+        if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+      }
+    };
+    const allEvents: { seq: number; [k: string]: unknown }[] = [
+      {
+        id: "e1",
+        seq: 10,
+        type: "turn/started",
+        threadId: "thread-f3-poll",
+        createdAt: t1Start,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 20,
+        type: "turn/completed",
+        threadId: "thread-f3-poll",
+        createdAt: t1End,
+        scope: { kind: "turn", turnId: "t1" },
+        data: { status: "completed" },
+      },
+      {
+        id: "e3",
+        seq: 25,
+        type: "turn/started",
+        threadId: "thread-f3-poll",
+        createdAt: t2Start,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        id: "e4",
+        seq: 26,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-f3-poll",
+        createdAt: 1796161025000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {
+          contextWindowUsage: { usedTokens: 40000, cost: { amount: 0.4, currency: "USD" } },
+        },
+      },
+    ];
+    const logCalls: WorldProcessRequest[] = [];
+    const usageStdins: string[] = [];
+    const makePowers = (): WorldPowers => ({
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-f3",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+            labels: {},
+            phase: "active",
+            holder: seatHolder,
+            eligibleFor: [],
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "usage-f3") {
+          usageStdins.push(req.stdin ?? "");
+          return processResult(0, JSON.stringify({ turns: [] }));
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-f3-poll",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: showUpdatedAt,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          logCalls.push(req);
+          const afterRaw = flagArgOf(req.args, "--after-seq");
+          const after = afterRaw !== undefined ? Number(afterRaw) : undefined;
+          const filtered =
+            after !== undefined ? allEvents.filter((ev) => ev.seq > after) : allEvents;
+          return processResult(0, JSON.stringify(filtered));
+        }
+        return processResult(0, "{}");
+      },
+    });
+
+    const options = { usageCommand: ["usage-f3"] as const };
+    const poll1 = bbRunner.poll({ ref: "thread-f3-poll", options }, makePowers());
+    mergeHolder(poll1.holder);
+    expect(poll1.work).toEqual([
+      {
+        id: "t1",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+      },
+    ]);
+
+    showUpdatedAt = 1796161051000;
+    allEvents.push({
+      id: "e5",
+      seq: 30,
+      type: "turn/completed",
+      threadId: "thread-f3-poll",
+      createdAt: t2End,
+      scope: { kind: "turn", turnId: "t2" },
+      data: { status: "completed" },
+    });
+    const poll2 = bbRunner.poll({ ref: "thread-f3-poll", options }, makePowers());
+    expect(flagArgOf(logCalls[1]?.args, "--after-seq")).toBe("20");
+    expect(poll2.work).toEqual([
+      {
+        id: "t2",
+        startedAt: new Date(t2Start).toISOString(),
+        endedAt: new Date(t2End).toISOString(),
+        evidence: { readings: { usd: 0.4 } },
+      },
+    ]);
+    expect(JSON.parse(usageStdins[1] ?? "")).toEqual({
+      thread: "thread-f3-poll",
+      turns: [
+        {
+          id: "t2",
+          startedAt: new Date(t2Start).toISOString(),
+          endedAt: new Date(t2End).toISOString(),
+        },
+      ],
+    });
+  });
+
+  it("matches late scoped native USD events to their originating turn across split polls and preserves unscoped fallback", () => {
+    const tAStart = 1796162000000;
+    const tAEnd = 1796162010000;
+    const tBStart = 1796162020000;
+    const tBEnd = 1796162030000;
+    const tLateAt = 1796162040000;
+    const tOldAt = 1796162050000;
+    const tUnscopedAt = 1796162060000;
+    const tCStart = 1796162070000;
+    const tCEnd = 1796162080000;
+
+    const runScenario = (mode: "b-has-adapter-usd" | "b-no-adapter-usd" | "a-has-adapter-usd") => {
+      const threadId = `thread-f4-${mode}`;
+      let showUpdatedAt = 1796162011000;
+      let seatHolder: Record<string, string> = { runner: "bb", thread: threadId };
+      const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+        if (h === undefined) return;
+        for (const [k, v] of Object.entries(h)) {
+          if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+        }
+      };
+      const allEvents: { seq: number; [k: string]: unknown }[] = [
+        {
+          id: "e1",
+          seq: 10,
+          type: "turn/started",
+          threadId,
+          createdAt: tAStart,
+          scope: { kind: "turn", turnId: "A" },
+          data: {},
+        },
+        {
+          id: "e2",
+          seq: 20,
+          type: "turn/completed",
+          threadId,
+          createdAt: tAEnd,
+          scope: { kind: "turn", turnId: "A" },
+          data: { status: "completed" },
+        },
+      ];
+      const makePowers = (): WorldPowers => ({
+        read: fakeRead({
+          seats: [
+            {
+              id: `s-f4-${mode}`,
+              role: "chief-of-staff",
+              binding: { kind: "all" },
+              labels: {},
+              phase: "active",
+              holder: seatHolder,
+              eligibleFor: [],
+            },
+          ],
+        }),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "usage-f4") {
+            const parsed: unknown = JSON.parse(req.stdin ?? "{}");
+            const rawTurns =
+              typeof parsed === "object" &&
+              parsed !== null &&
+              "turns" in parsed &&
+              Array.isArray(parsed.turns)
+                ? parsed.turns
+                : [];
+            const ids = new Set(
+              rawTurns.flatMap((t: unknown) =>
+                typeof t === "object" && t !== null && "id" in t && typeof t.id === "string"
+                  ? [t.id]
+                  : [],
+              ),
+            );
+            if (ids.has("A")) {
+              return mode === "a-has-adapter-usd"
+                ? processResult(0, JSON.stringify({ turns: [{ id: "A", readings: { usd: 0.3 } }] }))
+                : processResult(
+                    0,
+                    JSON.stringify({ turns: [{ id: "A", readings: { "tokens.input": 100 } }] }),
+                  );
+            }
+            if (ids.has("B")) {
+              return mode === "b-has-adapter-usd"
+                ? processResult(0, JSON.stringify({ turns: [{ id: "B", readings: { usd: 0.5 } }] }))
+                : processResult(1, "", "adapter failed for B");
+            }
+            return processResult(0, JSON.stringify({ turns: [] }));
+          }
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: threadId,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: showUpdatedAt,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            const afterRaw = flagArgOf(req.args, "--after-seq");
+            const after = afterRaw !== undefined ? Number(afterRaw) : undefined;
+            const filtered =
+              after !== undefined ? allEvents.filter((ev) => ev.seq > after) : allEvents;
+            return processResult(0, JSON.stringify(filtered));
+          }
+          return processResult(0, "{}");
+        },
+      });
+
+      const options = { usageCommand: ["usage-f4"] as const };
+
+      const pass1 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass1.holder);
+
+      showUpdatedAt = 1796162031000;
+      allEvents.push(
+        {
+          id: "e3",
+          seq: 30,
+          type: "turn/started",
+          threadId,
+          createdAt: tBStart,
+          scope: { kind: "turn", turnId: "B" },
+          data: {},
+        },
+        {
+          id: "e4",
+          seq: 40,
+          type: "turn/completed",
+          threadId,
+          createdAt: tBEnd,
+          scope: { kind: "turn", turnId: "B" },
+          data: { status: "completed" },
+        },
+      );
+      const pass2 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass2.holder);
+
+      showUpdatedAt = 1796162041000;
+      allEvents.push({
+        id: "e5",
+        seq: 45,
+        type: "thread/contextWindowUsage/updated",
+        threadId,
+        createdAt: tLateAt,
+        scope: { kind: "turn", turnId: "A" },
+        data: {
+          contextWindowUsage: { usedTokens: 50000, cost: { amount: 0.25, currency: "USD" } },
+        },
+      });
+      const pass3 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass3.holder);
+
+      return {
+        pass1,
+        pass2,
+        pass3,
+        allEvents,
+        makePowers,
+        options,
+        threadId,
+        mergeHolder,
+        setUpdatedAt: (n: number) => {
+          showUpdatedAt = n;
+        },
+      };
+    };
+
+    const withBAdapter = runScenario("b-has-adapter-usd");
+    expect(withBAdapter.pass3.work).toEqual([
+      {
+        id: "A:cost:45",
+        startedAt: new Date(tAStart).toISOString(),
+        endedAt: new Date(tAEnd).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+
+    withBAdapter.setUpdatedAt(1796162051000);
+    withBAdapter.allEvents.push({
+      id: "e6",
+      seq: 50,
+      type: "thread/contextWindowUsage/updated",
+      threadId: withBAdapter.threadId,
+      createdAt: tOldAt,
+      scope: { kind: "turn", turnId: "turn-evicted" },
+      data: {
+        contextWindowUsage: { usedTokens: 60000, cost: { amount: 0.35, currency: "USD" } },
+      },
+    });
+    const pass4 = bbRunner.poll(
+      { ref: withBAdapter.threadId, options: withBAdapter.options },
+      withBAdapter.makePowers(),
+    );
+    withBAdapter.mergeHolder(pass4.holder);
+    expect(pass4.work).toBeUndefined();
+    expect(pass4.holder?.["pollLastUsd"]).toBe("0.35");
+
+    const withoutBAdapter = runScenario("b-no-adapter-usd");
+    expect(withoutBAdapter.pass3.work).toEqual([
+      {
+        id: "A:cost:45",
+        startedAt: new Date(tAStart).toISOString(),
+        endedAt: new Date(tAEnd).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+    withoutBAdapter.setUpdatedAt(1796162061000);
+    withoutBAdapter.allEvents.push({
+      id: "e7",
+      seq: 55,
+      type: "thread/contextWindowUsage/updated",
+      threadId: withoutBAdapter.threadId,
+      createdAt: tUnscopedAt,
+      scope: { kind: "thread" },
+      data: {
+        contextWindowUsage: { usedTokens: 65000, cost: { amount: 0.4, currency: "USD" } },
+      },
+    });
+    const passUnscoped = bbRunner.poll(
+      { ref: withoutBAdapter.threadId, options: withoutBAdapter.options },
+      withoutBAdapter.makePowers(),
+    );
+    expect(passUnscoped.work).toEqual([
+      {
+        id: "B:cost:55",
+        startedAt: new Date(tBStart).toISOString(),
+        endedAt: new Date(tBEnd).toISOString(),
+        evidence: { readings: { usd: 0.15 } },
+      },
+    ]);
+
+    const withAAdapter = runScenario("a-has-adapter-usd");
+    expect(withAAdapter.pass3.work).toBeUndefined();
+    withAAdapter.setUpdatedAt(1796162081000);
+    withAAdapter.allEvents.push(
+      {
+        id: "e8",
+        seq: 60,
+        type: "turn/started",
+        threadId: withAAdapter.threadId,
+        createdAt: tCStart,
+        scope: { kind: "turn", turnId: "C" },
+        data: {},
+      },
+      {
+        id: "e9",
+        seq: 65,
+        type: "thread/contextWindowUsage/updated",
+        threadId: withAAdapter.threadId,
+        createdAt: 1796162075000,
+        scope: { kind: "turn", turnId: "C" },
+        data: {
+          contextWindowUsage: { usedTokens: 70000, cost: { amount: 0.6, currency: "USD" } },
+        },
+      },
+      {
+        id: "e10",
+        seq: 70,
+        type: "turn/completed",
+        threadId: withAAdapter.threadId,
+        createdAt: tCEnd,
+        scope: { kind: "turn", turnId: "C" },
+        data: { status: "completed" },
+      },
+    );
+    const passAfterSkipped = bbRunner.poll(
+      { ref: withAAdapter.threadId, options: withAAdapter.options },
+      withAAdapter.makePowers(),
+    );
+    expect(passAfterSkipped.work).toEqual([
+      {
+        id: "C",
+        startedAt: new Date(tCStart).toISOString(),
+        endedAt: new Date(tCEnd).toISOString(),
+        evidence: { readings: { usd: 0.35 } },
+      },
+    ]);
+  });
+
+  it("attributes trailing native USD across >32-turn batches before truncating persisted history and guards evicted turns when usageCommand is configured", () => {
+    const baseMs = 1796163000000;
+    const makeBatchEvents = (threadId: string, count: number) => {
+      const events: { seq: number; [k: string]: unknown }[] = [];
+      let seq = 1;
+      for (let i = 1; i <= count; i++) {
+        const startedAt = baseMs + i * 10_000;
+        const endedAt = startedAt + 5_000;
+        events.push(
+          {
+            id: `s-${i}`,
+            seq: seq++,
+            type: "turn/started",
+            threadId,
+            createdAt: startedAt,
+            scope: { kind: "turn", turnId: `turn-${i}` },
+            data: {},
+          },
+          {
+            id: `c-${i}`,
+            seq: seq++,
+            type: "turn/completed",
+            threadId,
+            createdAt: endedAt,
+            scope: { kind: "turn", turnId: `turn-${i}` },
+            data: { status: "completed" },
+          },
+        );
+      }
+      return { events, nextSeq: seq };
+    };
+
+    const batchThreadId = "thread-f5-batch-33";
+    const batch = makeBatchEvents(batchThreadId, 33);
+    const lateTurn1At = baseMs + 16_000;
+    const lateTurn1Seq = batch.nextSeq;
+    batch.events.push({
+      id: "late-turn-1",
+      seq: lateTurn1Seq,
+      type: "thread/contextWindowUsage/updated",
+      threadId: batchThreadId,
+      createdAt: lateTurn1At,
+      scope: { kind: "turn", turnId: "turn-1" },
+      data: {
+        contextWindowUsage: { usedTokens: 50000, cost: { amount: 0.25, currency: "USD" } },
+      },
+    });
+
+    const batchPowers: WorldPowers = {
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-f5-batch",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+            labels: {},
+            phase: "active",
+            holder: { runner: "bb", thread: batchThreadId },
+            eligibleFor: [],
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "usage-f5") {
+          return processResult(
+            0,
+            JSON.stringify({
+              turns: [{ id: "turn-1", readings: { usd: 0.5 } }],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: batchThreadId,
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: baseMs + 400_000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(0, JSON.stringify(batch.events));
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const batchPoll = bbRunner.poll(
+      { ref: batchThreadId, options: { usageCommand: ["usage-f5"] } },
+      batchPowers,
+    );
+    expect(batchPoll.work).toHaveLength(33);
+    expect(batchPoll.work?.filter((w) => w.id.startsWith("turn-1:cost:"))).toEqual([]);
+    const turn1Usd = (batchPoll.work ?? [])
+      .filter((w) => w.id === "turn-1" || w.id.startsWith("turn-1:cost:"))
+      .reduce((sum, w) => sum + (w.evidence?.readings?.["usd"] ?? 0), 0);
+    expect(turn1Usd).toBe(0.5);
+    expect(batchPoll.holder?.["pollLastUsd"]).toBe("0.25");
+    const persistedTurns: unknown = JSON.parse(batchPoll.holder?.["pollRecentTurns"] ?? "[]");
+    expect(Array.isArray(persistedTurns)).toBe(true);
+    expect(persistedTurns).toHaveLength(32);
+    expect(persistedTurns).not.toContainEqual(expect.objectContaining({ id: "turn-1" }));
+    expect(persistedTurns).toContainEqual(expect.objectContaining({ id: "turn-2" }));
+    expect(persistedTurns).toContainEqual(expect.objectContaining({ id: "turn-33" }));
+
+    for (const withUsageCommand of [true, false] as const) {
+      const threadId = withUsageCommand ? "thread-f5-evicted-cmd" : "thread-f5-evicted-nocmd";
+      const seeded = makeBatchEvents(threadId, 33);
+      let showUpdatedAt = baseMs + 500_000;
+      let seatHolder: Record<string, string> = { runner: "bb", thread: threadId };
+      const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+        if (h === undefined) return;
+        for (const [k, v] of Object.entries(h)) {
+          if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+        }
+      };
+      const makePowers = (): WorldPowers => ({
+        read: fakeRead({
+          seats: [
+            {
+              id: `s-${threadId}`,
+              role: "chief-of-staff",
+              binding: { kind: "all" },
+              labels: {},
+              phase: "active",
+              holder: seatHolder,
+              eligibleFor: [],
+            },
+          ],
+        }),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "usage-f5") {
+            return processResult(
+              0,
+              JSON.stringify({
+                turns: [{ id: "turn-1", readings: { usd: 0.5 } }],
+              }),
+            );
+          }
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: threadId,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: showUpdatedAt,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            const afterRaw = flagArgOf(req.args, "--after-seq");
+            const after = afterRaw !== undefined ? Number(afterRaw) : undefined;
+            const filtered =
+              after !== undefined ? seeded.events.filter((ev) => ev.seq > after) : seeded.events;
+            return processResult(0, JSON.stringify(filtered));
+          }
+          return processResult(0, "{}");
+        },
+      });
+
+      const options = withUsageCommand ? { usageCommand: ["usage-f5"] as const } : {};
+      const pass1 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass1.holder);
+
+      const evictedLateAt = baseMs + 600_000;
+      const evictedLateSeq = seeded.nextSeq;
+      showUpdatedAt = evictedLateAt + 1_000;
+      seeded.events.push({
+        id: "late-evicted-turn-1",
+        seq: evictedLateSeq,
+        type: "thread/contextWindowUsage/updated",
+        threadId,
+        createdAt: evictedLateAt,
+        scope: { kind: "turn", turnId: "turn-1" },
+        data: {
+          contextWindowUsage: { usedTokens: 60000, cost: { amount: 0.25, currency: "USD" } },
+        },
+      });
+      const pass2 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass2.holder);
+
+      if (withUsageCommand) {
+        expect(pass2.work).toBeUndefined();
+        expect(pass2.holder?.["pollLastUsd"]).toBe("0.25");
+      } else {
+        expect(pass2.work).toEqual([
+          {
+            id: `turn-1:cost:${evictedLateSeq}`,
+            startedAt: new Date(evictedLateAt).toISOString(),
+            endedAt: new Date(evictedLateAt).toISOString(),
+            evidence: { readings: { usd: 0.25 } },
+          },
+        ]);
+      }
     }
   });
 });

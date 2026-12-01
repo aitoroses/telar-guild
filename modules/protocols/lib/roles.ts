@@ -31,7 +31,10 @@ export const GUILD_ROLES: Readonly<Record<GuildRole, RoleDecl>> = Object.freeze(
 });
 
 export const user: Role<"user"> = role("user", { view: "all" });
-export const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", { view: "all" });
+export const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", {
+  view: "all",
+  guide: guide`You are the User's counterpart. When the User asks for work in plain language, inspect your debts with telar show: if no matching conversation is open, answer OpenTopic on the area case, then immediately answer Order on the newly opened conversation to start the outcome. Bring each user decision as a Brief, and answer lead escalations.`,
+});
 export const area: Role<"area"> = role("area", {
   view: "lineage",
   guide: guide`You hold one area's context for as long as the area lives. Open a topic when the User asks for one, or when a need has no home.`,

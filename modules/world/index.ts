@@ -21,6 +21,7 @@ import {
   BbOptionsSchema,
   bbRunner,
   resolveParentThread,
+  resolveSectionName,
   type BbEffort,
   type BbOptions,
 } from "./runners/bb.ts";
@@ -44,20 +45,26 @@ export { guildObservers, type GuildObservers };
 export {
   bbArchiveArgs,
   bbProjectCreateArgs,
+  bbSectionCreateArgs,
+  bbSectionListArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
   parseBbProjectCreate,
+  parseBbSectionCreate,
+  parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
+  type BbSection,
 } from "./runners/bb-cli.ts";
 export {
   BB_RUNNER_ID,
   BbOptionsSchema,
   bbRunner,
   resolveParentThread,
+  resolveSectionName,
   type BbEffort,
   type BbOptions,
 };

@@ -21,7 +21,7 @@ telar check
 
 Each release carries `guild.telar.json` (the bundle `telar build` packs), `installation.mjs` and `installation.d.mts`, each with a build attestation: `gh attestation verify <file> --repo aitoroses/telar-guild`. guild is licensed under MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).
 
-Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a team configuration with `telar`, validate it with `telar check`, and run your first `telar host --once` pass. Look up every team configuration field and its measures in [Team configuration](docs/reference/config.md).
+Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a team configuration with `telar`, validate it with `telar check`, and run your first `telar host --once` pass. Daily teams omit `initialCases` and talk directly to `chief-of-staff` in `bb`; `initialCases` is optional for scripted demos or automated benchmarks. Look up every team configuration field and its measures in [Team configuration](docs/reference/config.md).
 
 To verify changes in this repository, run `just check`.
 

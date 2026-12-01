@@ -14,12 +14,16 @@ import {
   BB_DEFAULT_BIN,
   bbArchiveArgs,
   bbProjectCreateArgs,
+  bbSectionCreateArgs,
+  bbSectionListArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
   parseBbProjectCreate,
+  parseBbSectionCreate,
+  parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
 } from "./bb-cli.ts";
@@ -35,6 +39,7 @@ export interface BbOptions {
   readonly bin?: string | undefined;
   readonly project?: string | undefined;
   readonly parentThread?: string | undefined;
+  readonly section?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
@@ -55,6 +60,9 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
   parentThread: optStr(
     "Passed as `--parent-thread <id>` on `bb thread spawn`. When unset, derived from active parent seat holders (`lead`, `area`, or `chief-of-staff`).",
   ),
+  section: optStr(
+    "Human section name override for top-level threads (`bb thread section list` and `create`, passed as `--section <id>` on `bb thread spawn`). Ignored for child threads with a parent thread.",
+  ),
   provider: optStr("Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`."),
   model: optStr("Passed as `--model <id>` on `bb thread spawn` and reported as `model`."),
   effort: Schema.optionalKey(
@@ -74,12 +82,26 @@ const ProjectRepoRuleSchema = Schema.Struct({
 });
 
 const GuildRulesSchema = Schema.Struct({
+  areas: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
   projects: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Struct({ repos: Schema.Array(ProjectRepoRuleSchema) })),
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        area: Schema.optionalKey(Schema.NonEmptyString),
+        repos: Schema.Array(ProjectRepoRuleSchema),
+      }),
+    ),
   ),
 });
 
+type GuildRules = Schema.Schema.Type<typeof GuildRulesSchema>;
+
 const decodeGuildRules = Schema.decodeUnknownResult(GuildRulesSchema);
+
+function readGuildRules(read: WorldPowers["read"]): GuildRules {
+  const decoded = decodeGuildRules(read.rules());
+  return Result.isSuccess(decoded) ? decoded.success : {};
+}
 
 export function resolveParentThread(
   seat: RunnerSeatRef,
@@ -99,6 +121,18 @@ export function resolveParentThread(
     }
     return undefined;
   };
+  const areaSeatThread = (areaId: string | undefined): string | undefined => {
+    if (areaId === undefined) return undefined;
+    for (const s of powers.read.seats({ role: "area" })) {
+      if (s.id === seat.seat || s.binding.kind !== "ancestor") continue;
+      if (powers.read.case(s.binding.case)?.data["area"] !== areaId) continue;
+      const thread = s.holder?.["thread"];
+      if (typeof thread === "string" && thread.length > 0) return thread;
+    }
+    return undefined;
+  };
+  const rules = readGuildRules(powers.read);
+  const multiArea = (rules.areas?.length ?? 0) > 1;
   const caseId =
     seat.binding.kind === "case" || seat.binding.kind === "ancestor"
       ? seat.binding.case_id
@@ -110,9 +144,15 @@ export function resolveParentThread(
       return undefined;
     case "area":
     case "area-architect":
+      return multiArea ? undefined : seatThread("chief-of-staff");
     case "lead":
-    case "architect":
+    case "architect": {
+      if (multiArea && seat.binding.kind === "field" && seat.binding.field === "project") {
+        const areaThread = areaSeatThread(rules.projects?.[seat.binding.value]?.area);
+        if (areaThread !== undefined) return areaThread;
+      }
       return seatThread("chief-of-staff");
+    }
     case "topic":
       return seatThread("area", caseId) ?? seatThread("chief-of-staff");
     case "builder":
@@ -122,6 +162,26 @@ export function resolveParentThread(
     default:
       return undefined;
   }
+}
+
+export function resolveSectionName(
+  seat: RunnerSeatRef,
+  options: BbOptions,
+  powers: Pick<WorldPowers, "read">,
+): string | undefined {
+  if (options.section !== undefined) return options.section;
+  if (seat.role === "area" || seat.role === "area-architect") {
+    if (seat.binding.kind !== "ancestor") return undefined;
+    const value = powers.read.case(seat.binding.case_id)?.data["area"];
+    return typeof value === "string" && value.length > 0 ? value : undefined;
+  }
+  if (seat.role === "chief-of-staff" || seat.role === "maintainer") {
+    const areas = readGuildRules(powers.read).areas;
+    return areas !== undefined && areas.length === 1 && areas[0] !== undefined
+      ? areas[0]
+      : seat.installation;
+  }
+  return undefined;
 }
 
 const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
@@ -235,6 +295,14 @@ function runBb(
   return out.stdout;
 }
 
+function ensureBbSection(name: string, options: BbOptions, powers: WorldPowers): string {
+  const existing = parseBbSectionList(runBb(options, bbSectionListArgs(), powers)).find(
+    (s) => s.name === name,
+  );
+  if (existing !== undefined) return existing.id;
+  return parseBbSectionCreate(runBb(options, bbSectionCreateArgs(name), powers)).id;
+}
+
 function wakeBb(
   seat: RunnerSeatRef,
   prompt: string,
@@ -254,7 +322,20 @@ function wakeBb(
     ).id;
   const title = bbThreadTitle(seat, powers.read);
   const parentThread = resolveParentThread(seat, options, powers);
-  const args = bbSpawnArgs({ ...options, project, environment, title, parentThread });
+  const sectionName =
+    parentThread === undefined ? resolveSectionName(seat, options, powers) : undefined;
+  const section =
+    sectionName !== undefined ? ensureBbSection(sectionName, options, powers) : undefined;
+  const args = bbSpawnArgs({
+    title,
+    project,
+    environment,
+    parentThread,
+    section,
+    provider: options.provider,
+    model: options.model,
+    effort: options.effort,
+  });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
   return { ref: id, state: "working", holder: buildHolder(id, options) };
 }

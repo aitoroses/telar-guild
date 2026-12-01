@@ -258,6 +258,7 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
   const binDir = path.join(root, "bin");
   const logFile = path.join(root, "bb.log");
   const stateFile = path.join(root, "bb-state.txt");
+  const sectionsFile = path.join(root, "sections.tsv");
   if (from === undefined) {
     mkdirSync(config, { recursive: true });
     mkdirSync(home, { recursive: true });
@@ -267,6 +268,7 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
   }
   mkdirSync(binDir, { recursive: true });
   writeFileSync(stateFile, "active", "utf8");
+  writeFileSync(sectionsFile, "", "utf8");
   const fakeBb = path.join(binDir, "bb");
   writeFileSync(
     fakeBb,
@@ -274,10 +276,36 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
 set -eu
 LOG=${JSON.stringify(logFile)}
 STATE=${JSON.stringify(stateFile)}
+SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list)
+        printf 'SECTION_LIST\\n' >> "$LOG"
+        first=1
+        printf '['
+        while IFS='\t' read -r sid sname; do
+          [ -n "$sid" ] || continue
+          if [ "$first" -eq 0 ]; then printf ','; fi
+          first=0
+          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
+        done < "$SECTIONS"
+        printf ']\\n'
+        ;;
+      create)
+        name="\${5:-}"
+        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
+        n=$(($(wc -l < "$SECTIONS") + 1))
+        sid="sec-$n"
+        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
+        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
+        ;;
+      *) exit 1 ;;
+    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -1356,7 +1384,9 @@ export default guild.config(config);
 
     const world = openingWorld("persistent-project-architect", [], checkedRoot);
     const seqFile = path.join(world.root, "thread-seq.txt");
+    const sectionsFile = path.join(world.root, "sections.tsv");
     writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(sectionsFile, "", "utf8");
     writeFileSync(
       path.join(world.binDir, "bb"),
       `#!/bin/sh
@@ -1364,10 +1394,34 @@ set -eu
 LOG=${JSON.stringify(world.logFile)}
 STATE=${JSON.stringify(world.stateFile)}
 SEQ=${JSON.stringify(seqFile)}
+SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list)
+        first=1
+        printf '['
+        while IFS='\t' read -r sid sname; do
+          [ -n "$sid" ] || continue
+          if [ "$first" -eq 0 ]; then printf ','; fi
+          first=0
+          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
+        done < "$SECTIONS"
+        printf ']\\n'
+        ;;
+      create)
+        name="\${5:-}"
+        n=$(($(wc -l < "$SECTIONS") + 1))
+        sid="sec-$n"
+        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
+        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
+        ;;
+      *) exit 1 ;;
+    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -2126,5 +2180,255 @@ export default {
     const freshReplay = await runTelar(binPath, ["replay"], configDir, home);
     expect(freshReplay.status, freshReplay.stderr).toBe(0);
     expect(freshReplay.stdout).toContain("REPLAY_OK acme");
+  });
+
+  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and projects --section on top-level bb spawns", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "zero-init-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
+
+    const world = openingWorld("zero-initial-cases", [], checkedRoot);
+    const seqFile = path.join(world.root, "thread-seq.txt");
+    const sectionsFile = path.join(world.root, "sections.tsv");
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(sectionsFile, "", "utf8");
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+SECTIONS=${JSON.stringify(sectionsFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list)
+        printf 'SECTION_LIST\\n' >> "$LOG"
+        first=1
+        printf '['
+        while IFS='\t' read -r sid sname; do
+          [ -n "$sid" ] || continue
+          if [ "$first" -eq 0 ]; then printf ','; fi
+          first=0
+          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
+        done < "$SECTIONS"
+        printf ']\\n'
+        ;;
+      create)
+        name="\${5:-}"
+        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
+        n=$(($(wc -l < "$SECTIONS") + 1))
+        sid="sec-$n"
+        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
+        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    n=$(($(cat "$SEQ") + 1))
+    printf '%s' "$n" > "$SEQ"
+    tid="thread-$n"
+    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    printf '{"id":"%s"}\\n' "$tid"
+    ;;
+  "thread tell")
+    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
+    printf '{"ok":true}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "storefront",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+              },
+            ],
+            doneWhen: "the checkout flow passes its tests",
+            productionReady: false,
+          },
+        ],
+        seating: {
+          runner: "guild/runner/bb/1",
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const cosSeat = seatOf(view1, "chief-of-staff");
+    expect(view1.unseatedDebts).toEqual([]);
+
+    const cosShow1 = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${cosSeat}`,
+    });
+    expect(cosShow1.status, cosShow1.stderr).toBe(0);
+    expect(cosShow1.stdout).toContain("OpenTopic");
+    expect(cosShow1.stdout).toContain("Order");
+    expect(JSON.parse(cosShow1.stdout)).toMatchObject({
+      brief: {
+        guide: {
+          cases: [{ case: "c-000001", protocol: "area" }],
+        },
+      },
+    });
+
+    const logAfter1 = readFileSync(world.logFile, "utf8");
+    expect(logAfter1).toContain("SECTION_CREATE name=web");
+    const spawnLines1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
+    const cosSpawn = spawnLines1.find((l) => l.includes(`env=acme/${cosSeat} `));
+    expect(cosSpawn, logAfter1).toBeDefined();
+    expect(cosSpawn).toContain("--section sec-1");
+    expect(cosSpawn).not.toContain("--parent-thread");
+    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
+    expect(cosThread).toBeDefined();
+
+    const openTopicPath = path.join(world.root, "open-topic.json");
+    writeFileSync(
+      openTopicPath,
+      JSON.stringify({
+        _tag: "OpenTopic",
+        title: "Add health endpoint",
+        doneWhen: "Health endpoint returns 200",
+        first: "Please add a /healthz endpoint to storefront.",
+      }),
+    );
+    const opened = await runTelar(
+      binPath,
+      ["answer", "c-000001", openTopicPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
+    );
+    expect(opened.status, opened.stderr).toBe(0);
+    expect(opened.stdout).toContain("ANSWER_RECORDED c-000001");
+
+    const orderPath = path.join(world.root, "order.json");
+    writeFileSync(
+      orderPath,
+      JSON.stringify({
+        _tag: "Order",
+        project: "storefront",
+        title: "Add health endpoint",
+        doneWhen: "Health endpoint returns 200",
+        subtraction: "Remove ad-hoc ping script.",
+      }),
+    );
+    const ordered = await runTelar(
+      binPath,
+      ["answer", "c-000002", orderPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
+    );
+    expect(ordered.status, ordered.stderr).toBe(0);
+    expect(ordered.stdout).toContain("ANSWER_RECORDED c-000002");
+
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status2.status, status2.stderr).toBe(0);
+    const view2 = parseView(status2.stdout);
+    const archSeat = seatOf(view2, "architect");
+    expect(view2.unseatedDebts).toEqual([]);
+
+    const logAfter2 = readFileSync(world.logFile, "utf8");
+    const pass2Log = logAfter2.slice(logAfter1.length);
+    const spawnLines2 = pass2Log.split("\n").filter((l) => l.startsWith("SPAWN "));
+    const archSpawn = spawnLines2.find((l) => l.includes(`env=acme/${archSeat} `));
+    expect(archSpawn, pass2Log).toBeDefined();
+    expect(archSpawn).toContain(`--parent-thread ${cosThread}`);
+    expect(archSpawn).not.toContain("--section");
+
+    const designPath = path.join(world.root, "design.json");
+    writeFileSync(
+      designPath,
+      JSON.stringify({
+        summary: "Add /healthz route returning 200 OK",
+        removes: "Legacy ping script",
+        plan: [{ title: "Add healthz handler", estLines: 15 }],
+        estimatedLines: 15,
+        changesShape: false,
+      }),
+    );
+    const designed = await runTelar(
+      binPath,
+      ["answer", "c-000003", designPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
+    );
+    expect(designed.status, designed.stderr).toBe(0);
+
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status3.status, status3.stderr).toBe(0);
+    const view3 = parseView(status3.stdout);
+    const leadSeat = seatOf(view3, "lead");
+    expect(view3.unseatedDebts).toEqual([]);
+
+    const logAfter3 = readFileSync(world.logFile, "utf8");
+    const pass3Log = logAfter3.slice(logAfter2.length);
+    const spawnLines3 = pass3Log.split("\n").filter((l) => l.startsWith("SPAWN "));
+    const leadSpawn = spawnLines3.find((l) => l.includes(`env=acme/${leadSeat} `));
+    expect(leadSpawn, pass3Log).toBeDefined();
+    expect(leadSpawn).toContain(`--parent-thread ${cosThread}`);
+    expect(leadSpawn).not.toContain("--section");
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 });

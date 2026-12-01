@@ -19,6 +19,8 @@ import {
   bbArchiveArgs,
   bbProjectCreateArgs,
   bbRunner,
+  bbSectionCreateArgs,
+  bbSectionListArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
@@ -27,9 +29,12 @@ import {
   deriveRunnerProcessGrants,
   guildRosterGrants,
   parseBbProjectCreate,
+  parseBbSectionCreate,
+  parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
   resolveParentThread,
+  resolveSectionName,
 } from "../index.ts";
 
 const GIT_ENV = {
@@ -179,9 +184,15 @@ function createWorkspaceBox(): WorkspaceBox {
         };
       }
       bbCalls.push(req);
-      const [group, sub] = req.args ?? [];
+      const [group, sub, sub2] = req.args ?? [];
       if (group === "project" && sub === "create") {
         return processResult(0, JSON.stringify({ id: "proj-auto-1" }));
+      }
+      if (group === "thread" && sub === "section" && sub2 === "list") {
+        return processResult(0, "[]");
+      }
+      if (group === "thread" && sub === "section" && sub2 === "create") {
+        return processResult(0, JSON.stringify({ id: "sec-auto-1" }));
       }
       if (group === "thread" && sub === "spawn") {
         threadSeq += 1;
@@ -327,8 +338,11 @@ describe("guild/runner/bb/1", () => {
       },
       process(req): WorldProcessResult {
         calls.push(req);
-        const [group, sub] = req.args ?? [];
+        const [group, sub, sub2] = req.args ?? [];
         if (group === "project" && sub === "create") return processResult(0, '{"id":"proj_auto"}');
+        if (group === "thread" && sub === "section" && sub2 === "list") {
+          return processResult(0, '[{"id":"sec_acme","name":"acme"}]');
+        }
         if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_42"}');
         return group === "thread" && sub === "show" ? showReply : processResult(0, "{}");
       },
@@ -355,8 +369,10 @@ describe("guild/runner/bb/1", () => {
       "/state/roots/config",
       "--json",
     ]);
-    expect(projectArgOf(calls[1]?.args)).toBe("proj_auto");
-    expect(envArgOf(calls[1]?.args)).toBe("/state/roots/home");
+    expect(calls[1]?.args).toEqual(["thread", "section", "list", "--json"]);
+    expect(projectArgOf(calls[2]?.args)).toBe("proj_auto");
+    expect(envArgOf(calls[2]?.args)).toBe("/state/roots/home");
+    expect(flagArgOf(calls[2]?.args, "--section")).toBe("sec_acme");
 
     const polled = bbRunner.poll({ ref: "thr_42", options: { model: "sonnet" } }, powers);
     expect(polled).toEqual({
@@ -391,6 +407,7 @@ describe("guild/runner/bb/1", () => {
     bbRunner.end({ seat, ref: "thr_42", options: {} }, powers);
     expect(calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
       "project create",
+      "thread section",
       "thread spawn",
       "thread show",
       "thread show",
@@ -400,8 +417,8 @@ describe("guild/runner/bb/1", () => {
       "thread archive",
       "thread stop",
     ]);
-    expect(calls[1]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
-    expect(calls[4]?.stdin).toBe("second");
+    expect(calls[2]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
+    expect(calls[5]?.stdin).toBe("second");
   });
 
   it("gives a builder on a one-repo project its own worktree and branch, and removes it on end", () => {
@@ -663,8 +680,11 @@ describe("guild/runner/bb/1", () => {
         },
         process(req): WorldProcessResult {
           calls.push(req);
-          const [group, sub] = req.args ?? [];
+          const [group, sub, sub2] = req.args ?? [];
           if (group === "project" && sub === "create") return projectReply;
+          if (group === "thread" && sub === "section" && sub2 === "list") {
+            return processResult(0, '[{"id":"sec_acme","name":"acme"}]');
+          }
           if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_99"}');
           return processResult(0, "{}");
         },
@@ -683,6 +703,7 @@ describe("guild/runner/bb/1", () => {
     expect(autoNested.wake()).toMatchObject({ ref: "thr_99", state: "working" });
     expect(autoNested.calls.map((c) => c.args)).toEqual([
       ["project", "create", "--name", "acme", "--root", "/team/acme", "--json"],
+      ["thread", "section", "list", "--json"],
       expect.arrayContaining(["thread", "spawn", "--project", "proj_nested_1"]),
     ]);
 
@@ -692,9 +713,10 @@ describe("guild/runner/bb/1", () => {
       { project: "proj_explicit" },
     );
     expect(explicit.wake()).toMatchObject({ ref: "thr_99", state: "working" });
-    expect(explicit.calls).toHaveLength(1);
-    expect(explicit.calls[0]?.args?.slice(0, 2)).toEqual(["thread", "spawn"]);
-    expect(projectArgOf(explicit.calls[0]?.args)).toBe("proj_explicit");
+    expect(explicit.calls).toHaveLength(2);
+    expect(explicit.calls[0]?.args).toEqual(["thread", "section", "list", "--json"]);
+    expect(explicit.calls[1]?.args?.slice(0, 2)).toEqual(["thread", "spawn"]);
+    expect(projectArgOf(explicit.calls[1]?.args)).toBe("proj_explicit");
 
     for (const badReply of [
       processResult(1, "", "bb project create failed"),
@@ -983,5 +1005,256 @@ describe("guild/runner/bb/1", () => {
         withAll,
       ),
     ).toBe("thr_override");
+  });
+
+  it("projects bb sections idempotently for top-level seats, omits --section on child threads, and nests multi-area projects under their area seat", () => {
+    expect(bbSectionListArgs()).toEqual(["thread", "section", "list", "--json"]);
+    expect(bbSectionCreateArgs("web")).toEqual(["thread", "section", "create", "--json", "web"]);
+    expect(
+      parseBbSectionList(
+        JSON.stringify([
+          { id: "sec_1", name: "web", createdAt: 1, updatedAt: 1 },
+          { id: "sec_2", name: "infra", createdAt: 2, updatedAt: 2 },
+        ]),
+      ),
+    ).toEqual([
+      { id: "sec_1", name: "web" },
+      { id: "sec_2", name: "infra" },
+    ]);
+    expect(parseBbSectionCreate('{"id":"sec_new","name":"web"}')).toEqual({ id: "sec_new" });
+    expect(parseBbSectionCreate('{"section":{"id":"sec_wrapped"}}')).toEqual({
+      id: "sec_wrapped",
+    });
+    for (const bad of ["not-json", "{}", '[{"id":""}]', '[{"id":"sec_1"}]']) {
+      expect(() => parseBbSectionList(bad)).toThrow(RunnerError);
+    }
+    for (const bad of ["not-json", "[]", "{}", '{"id":""}', '{"section":{}}']) {
+      expect(() => parseBbSectionCreate(bad)).toThrow(RunnerError);
+    }
+
+    expect(
+      bbSpawnArgs({
+        title: "acme · chief-of-staff",
+        project: "p1",
+        environment: "/state/roots/home",
+        section: "sec_web",
+      }),
+    ).toContain("--section");
+    expect(
+      flagArgOf(
+        bbSpawnArgs({
+          title: "acme · chief-of-staff",
+          project: "p1",
+          environment: "/state/roots/home",
+          section: "sec_web",
+        }),
+        "--section",
+      ),
+    ).toBe("sec_web");
+    expect(bbRunner.admitOptions({ section: "web" })).toEqual({
+      ok: true,
+      value: { section: "web" },
+    });
+
+    const box = createWorkspaceBox();
+    try {
+      const sfOrigin = box.origin("storefront");
+      const opsOrigin = box.origin("ops");
+      const multiRules = {
+        areas: ["web", "infra"],
+        projects: {
+          storefront: {
+            area: "web",
+            repos: [{ id: "storefront", remote: sfOrigin, defaultBranch: "main" }],
+          },
+          ops: {
+            area: "infra",
+            repos: [{ id: "ops", remote: opsOrigin, defaultBranch: "main" }],
+          },
+        },
+      };
+      const singleRules = {
+        areas: ["web"],
+        projects: {
+          storefront: {
+            area: "web",
+            repos: [{ id: "storefront", remote: sfOrigin, defaultBranch: "main" }],
+          },
+        },
+      };
+      const areaWebCase = makeCase("c-area-web", "area", { area: "web" });
+      const areaInfraCase = makeCase("c-area-infra", "area", { area: "infra" });
+
+      const cosSeatRef = {
+        installation: "acme",
+        seat: "s-cos",
+        role: "chief-of-staff",
+        binding: { kind: "all" } as const,
+      };
+      const areaWebSeatRef = {
+        installation: "acme",
+        seat: "s-area-web",
+        role: "area",
+        binding: { kind: "ancestor", protocol: "area", case_id: "c-area-web" } as const,
+      };
+      const areaArchWebSeatRef = {
+        installation: "acme",
+        seat: "s-area-arch-web",
+        role: "area-architect",
+        binding: { kind: "ancestor", protocol: "area", case_id: "c-area-web" } as const,
+      };
+      const leadSfSeatRef = {
+        installation: "acme",
+        seat: "s-lead-sf",
+        role: "lead",
+        binding: { kind: "field", field: "project", value: "storefront" } as const,
+      };
+      const archSfSeatRef = {
+        installation: "acme",
+        seat: "s-arch-sf",
+        role: "architect",
+        binding: { kind: "field", field: "project", value: "storefront" } as const,
+      };
+      const leadOpsSeatRef = {
+        installation: "acme",
+        seat: "s-lead-ops",
+        role: "lead",
+        binding: { kind: "field", field: "project", value: "ops" } as const,
+      };
+
+      const activeCos: FakeReadSeat = {
+        id: "s-cos",
+        role: "chief-of-staff",
+        binding: { kind: "all" },
+        labels: {},
+        phase: "active",
+        holder: { runner: "bb", thread: "thr_cos" },
+        eligibleFor: ["c-area-web", "c-area-infra"],
+      };
+      const activeAreaWeb: FakeReadSeat = {
+        id: "s-area-web",
+        role: "area",
+        binding: { kind: "ancestor", protocol: "area", case: "c-area-web" },
+        labels: {},
+        phase: "active",
+        holder: { runner: "bb", thread: "thread_area_web" },
+        eligibleFor: ["c-area-web"],
+      };
+
+      const multiRead = {
+        read: fakeRead({
+          rules: multiRules,
+          cases: [areaWebCase, areaInfraCase],
+          seats: [activeCos, activeAreaWeb],
+        }),
+      };
+      expect(resolveParentThread(cosSeatRef, {}, multiRead)).toBeUndefined();
+      expect(resolveParentThread(areaWebSeatRef, {}, multiRead)).toBeUndefined();
+      expect(resolveParentThread(areaArchWebSeatRef, {}, multiRead)).toBeUndefined();
+      expect(resolveParentThread(leadSfSeatRef, {}, multiRead)).toBe("thread_area_web");
+      expect(resolveParentThread(archSfSeatRef, {}, multiRead)).toBe("thread_area_web");
+      expect(resolveParentThread(leadOpsSeatRef, {}, multiRead)).toBe("thr_cos");
+
+      expect(resolveSectionName(cosSeatRef, {}, multiRead)).toBe("acme");
+      expect(resolveSectionName(areaWebSeatRef, {}, multiRead)).toBe("web");
+      expect(resolveSectionName(areaArchWebSeatRef, {}, multiRead)).toBe("web");
+      expect(resolveSectionName(cosSeatRef, { section: "custom" }, multiRead)).toBe("custom");
+
+      const singleRead = {
+        read: fakeRead({
+          rules: singleRules,
+          cases: [areaWebCase],
+          seats: [activeCos, activeAreaWeb],
+        }),
+      };
+      expect(resolveParentThread(cosSeatRef, {}, singleRead)).toBeUndefined();
+      expect(resolveParentThread(leadSfSeatRef, {}, singleRead)).toBe("thr_cos");
+      expect(resolveParentThread(archSfSeatRef, {}, singleRead)).toBe("thr_cos");
+      expect(resolveSectionName(cosSeatRef, {}, singleRead)).toBe("web");
+
+      const sections: { id: string; name: string }[] = [{ id: "sec_existing_web", name: "web" }];
+      let nextSectionSeq = 1;
+      const runWithSections = (
+        input: {
+          readonly cases?: readonly ShowCase[];
+          readonly seats?: readonly FakeReadSeat[];
+          readonly rules?: unknown;
+        },
+        seat: typeof cosSeatRef | typeof areaWebSeatRef | typeof leadSfSeatRef,
+        options: { readonly project?: string; readonly section?: string } = { project: "proj_1" },
+      ) => {
+        const calls: WorldProcessRequest[] = [];
+        const base = box.powers(input);
+        const powers: WorldPowers = {
+          ...base,
+          process(req): WorldProcessResult {
+            if (req.executable === "bb") {
+              calls.push(req);
+              const [g, sub, sub2, , arg4] = req.args ?? [];
+              if (g === "thread" && sub === "section" && sub2 === "list") {
+                return processResult(0, JSON.stringify(sections));
+              }
+              if (g === "thread" && sub === "section" && sub2 === "create") {
+                const created = { id: `sec_created_${nextSectionSeq++}`, name: arg4 ?? "" };
+                sections.push(created);
+                return processResult(0, JSON.stringify(created));
+              }
+              if (g === "thread" && sub === "spawn") {
+                return processResult(0, '{"id":"thr_spawned"}');
+              }
+            }
+            return base.process(req);
+          },
+        };
+        bbRunner.wake({ seat, prompt: "go", options }, powers);
+        return calls;
+      };
+
+      const reuseCalls = runWithSections({ rules: singleRules, cases: [areaWebCase] }, cosSeatRef);
+      expect(reuseCalls.map((c) => c.args?.slice(0, 3))).toEqual([
+        ["thread", "section", "list"],
+        ["thread", "spawn", "--json"],
+      ]);
+      expect(flagArgOf(reuseCalls[1]?.args, "--section")).toBe("sec_existing_web");
+      expect(flagArgOf(reuseCalls[1]?.args, "--parent-thread")).toBeUndefined();
+
+      const createCalls = runWithSections(
+        { rules: multiRules, cases: [areaWebCase, areaInfraCase] },
+        cosSeatRef,
+      );
+      expect(createCalls.map((c) => c.args?.slice(0, 3))).toEqual([
+        ["thread", "section", "list"],
+        ["thread", "section", "create"],
+        ["thread", "spawn", "--json"],
+      ]);
+      expect(createCalls[1]?.args).toEqual(["thread", "section", "create", "--json", "acme"]);
+      expect(flagArgOf(createCalls[2]?.args, "--section")).toBe("sec_created_1");
+
+      const areaCalls = runWithSections(
+        { rules: multiRules, cases: [areaWebCase, areaInfraCase], seats: [activeCos] },
+        areaWebSeatRef,
+      );
+      expect(areaCalls.map((c) => c.args?.slice(0, 3))).toEqual([
+        ["thread", "section", "list"],
+        ["thread", "spawn", "--json"],
+      ]);
+      expect(flagArgOf(areaCalls[1]?.args, "--section")).toBe("sec_existing_web");
+      expect(flagArgOf(areaCalls[1]?.args, "--parent-thread")).toBeUndefined();
+
+      const childCalls = runWithSections(
+        {
+          rules: multiRules,
+          cases: [areaWebCase, areaInfraCase],
+          seats: [activeCos, activeAreaWeb],
+        },
+        leadSfSeatRef,
+        { project: "proj_1", section: "ignored-on-child" },
+      );
+      expect(childCalls.map((c) => c.args?.slice(0, 3))).toEqual([["thread", "spawn", "--json"]]);
+      expect(flagArgOf(childCalls[0]?.args, "--parent-thread")).toBe("thread_area_web");
+      expect(flagArgOf(childCalls[0]?.args, "--section")).toBeUndefined();
+    } finally {
+      box.cleanup();
+    }
   });
 });

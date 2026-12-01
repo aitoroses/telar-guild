@@ -112,6 +112,7 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
   const projects: Record<string, JsonObject> = {};
   for (const project of config.projects) {
     projects[project.data.id] = {
+      area: project.data.area,
       repos: project.data.repos.map((repo) => ({
         id: repo.id,
         remote: repo.remote,
@@ -119,7 +120,10 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
       })),
     };
   }
-  return { projects };
+  return {
+    areas: config.data.areas.map((a) => a.id),
+    projects,
+  };
 }
 
 export function guildInstallation(

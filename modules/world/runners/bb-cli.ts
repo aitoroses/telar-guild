@@ -7,9 +7,15 @@ export interface BbSpawnSpec {
   readonly project?: string | undefined;
   readonly environment: string;
   readonly parentThread?: string | undefined;
+  readonly section?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: string | undefined;
+}
+
+export interface BbSection {
+  readonly id: string;
+  readonly name: string;
 }
 
 export interface BbShowResult {
@@ -75,6 +81,7 @@ export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
     ["--project", spec.project],
     ["--environment", spec.environment],
     ["--parent-thread", spec.parentThread],
+    ["--section", spec.section],
     ["--provider", spec.provider],
     ["--model", spec.model],
     ["--reasoning-level", spec.effort],
@@ -105,6 +112,14 @@ export const bbTellArgs = (id: string): readonly string[] => [
 export const bbShowArgs = (id: string): readonly string[] => ["thread", "show", id, "--json"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
 export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
+export const bbSectionListArgs = (): readonly string[] => ["thread", "section", "list", "--json"];
+export const bbSectionCreateArgs = (name: string): readonly string[] => [
+  "thread",
+  "section",
+  "create",
+  "--json",
+  name,
+];
 
 function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
   let parsed: unknown;
@@ -117,6 +132,42 @@ function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
     throw new RunnerError("RUNNER_ERROR", `${cmd} did not return a JSON object`);
   }
   return isRec(parsed[wrapKey]) ? parsed[wrapKey] : parsed;
+}
+
+export function parseBbSectionList(stdout: string): readonly BbSection[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch (err) {
+    throw new RunnerError(
+      "RUNNER_ERROR",
+      `bb thread section list returned invalid JSON: ${String(err)}`,
+    );
+  }
+  if (!Array.isArray(parsed)) {
+    throw new RunnerError("RUNNER_ERROR", "bb thread section list did not return a JSON array");
+  }
+  const sections: BbSection[] = [];
+  for (const item of parsed) {
+    if (!isRec(item)) {
+      throw new RunnerError("RUNNER_ERROR", "bb thread section list item is not a JSON object");
+    }
+    const id = optStr(item, "id");
+    const name = optStr(item, "name");
+    if (id === undefined || name === undefined) {
+      throw new RunnerError("RUNNER_ERROR", "bb thread section list item missing id or name");
+    }
+    sections.push({ id, name });
+  }
+  return sections;
+}
+
+export function parseBbSectionCreate(stdout: string): { readonly id: string } {
+  const id = optStr(parseJsonObj(stdout, "bb thread section create", "section"), "id");
+  if (id === undefined) {
+    throw new RunnerError("RUNNER_ERROR", "bb thread section create reply missing section id");
+  }
+  return { id };
 }
 
 export function parseBbProjectCreate(stdout: string): { readonly id: string } {

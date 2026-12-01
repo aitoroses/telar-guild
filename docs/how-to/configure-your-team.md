@@ -27,9 +27,9 @@ For a published release, run `telar init github:aitoroses/telar-guild@<tag>` ins
 
 ## 2. Write `telar.config.ts`
 
-Replace `telar.config.ts` with your team name, at least one area, a project, an opening conversation in `initialCases`, and your role seating. Keep the import path that `telar init` wrote.
+Replace `telar.config.ts` with your team name, at least one area, a project, and your role seating. Keep the import path that `telar init` wrote. Daily teams omit `initialCases` and talk directly to `chief-of-staff` in `bb`; `initialCases` is optional for scripted demos or automated benchmarks.
 
-The configuration below sets `manual: true` on `area`, `user`, and `chief-of-staff` so you can run a host pass without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
+The walkthrough below includes one opening conversation in `initialCases` and sets `manual: true` on `area`, `user`, and `chief-of-staff` so you can run a host pass and inspect a conversation case without an external runner installed. To run seats automatically with `bb` or Claude Code, omit `initialCases` and configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
 
 <!-- x-release-please-start-version -->
 
@@ -87,7 +87,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases cd772449914031d27b2ffa0356b98165da696affc382b0a88706a6187ed15915)
+CHECKED acme (2 scenarios, replay ok, cases a24e81057268ba4b7a59dc4c4e0492eef483fe557e79171737cdb972df62705f)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:

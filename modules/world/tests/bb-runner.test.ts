@@ -1121,6 +1121,18 @@ describe("guild/runner/bb/1", () => {
         role: "lead",
         binding: { kind: "field", field: "project", value: "ops" } as const,
       };
+      const archOpsSeatRef = {
+        installation: "acme",
+        seat: "s-arch-ops",
+        role: "architect",
+        binding: { kind: "field", field: "project", value: "ops" } as const,
+      };
+      const leadUnmappedSeatRef = {
+        installation: "acme",
+        seat: "s-lead-unmapped",
+        role: "lead",
+        binding: { kind: "field", field: "project", value: "unmapped" } as const,
+      };
 
       const activeCos: FakeReadSeat = {
         id: "s-cos",
@@ -1148,16 +1160,32 @@ describe("guild/runner/bb/1", () => {
           seats: [activeCos, activeAreaWeb],
         }),
       };
+      const multiWithoutAreaRead = {
+        read: fakeRead({
+          rules: multiRules,
+          cases: [areaWebCase, areaInfraCase],
+          seats: [activeCos],
+        }),
+      };
       expect(resolveParentThread(cosSeatRef, {}, multiRead)).toBeUndefined();
       expect(resolveParentThread(areaWebSeatRef, {}, multiRead)).toBeUndefined();
       expect(resolveParentThread(areaArchWebSeatRef, {}, multiRead)).toBeUndefined();
       expect(resolveParentThread(leadSfSeatRef, {}, multiRead)).toBe("thread_area_web");
       expect(resolveParentThread(archSfSeatRef, {}, multiRead)).toBe("thread_area_web");
-      expect(resolveParentThread(leadOpsSeatRef, {}, multiRead)).toBe("thr_cos");
+      expect(resolveParentThread(leadOpsSeatRef, {}, multiRead)).toBeUndefined();
+      expect(resolveParentThread(archOpsSeatRef, {}, multiRead)).toBeUndefined();
+      expect(resolveParentThread(leadSfSeatRef, {}, multiWithoutAreaRead)).toBeUndefined();
+      expect(resolveParentThread(archSfSeatRef, {}, multiWithoutAreaRead)).toBeUndefined();
+      expect(resolveParentThread(leadUnmappedSeatRef, {}, multiRead)).toBe("thr_cos");
 
       expect(resolveSectionName(cosSeatRef, {}, multiRead)).toBe("acme");
       expect(resolveSectionName(areaWebSeatRef, {}, multiRead)).toBe("web");
       expect(resolveSectionName(areaArchWebSeatRef, {}, multiRead)).toBe("web");
+      expect(resolveSectionName(leadOpsSeatRef, {}, multiRead)).toBe("infra");
+      expect(resolveSectionName(archOpsSeatRef, {}, multiRead)).toBe("infra");
+      expect(resolveSectionName(leadSfSeatRef, {}, multiWithoutAreaRead)).toBe("web");
+      expect(resolveSectionName(archSfSeatRef, {}, multiWithoutAreaRead)).toBe("web");
+      expect(resolveSectionName(leadUnmappedSeatRef, {}, multiRead)).toBeUndefined();
       expect(resolveSectionName(cosSeatRef, { section: "custom" }, multiRead)).toBe("custom");
 
       const singleRead = {
@@ -1180,7 +1208,11 @@ describe("guild/runner/bb/1", () => {
           readonly seats?: readonly FakeReadSeat[];
           readonly rules?: unknown;
         },
-        seat: typeof cosSeatRef | typeof areaWebSeatRef | typeof leadSfSeatRef,
+        seat:
+          | typeof cosSeatRef
+          | typeof areaWebSeatRef
+          | typeof leadSfSeatRef
+          | typeof archSfSeatRef,
         options: { readonly project?: string; readonly section?: string } = { project: "proj_1" },
       ) => {
         const calls: WorldProcessRequest[] = [];
@@ -1253,6 +1285,23 @@ describe("guild/runner/bb/1", () => {
       expect(childCalls.map((c) => c.args?.slice(0, 3))).toEqual([["thread", "spawn", "--json"]]);
       expect(flagArgOf(childCalls[0]?.args, "--parent-thread")).toBe("thread_area_web");
       expect(flagArgOf(childCalls[0]?.args, "--section")).toBeUndefined();
+
+      for (const standaloneSeat of [leadSfSeatRef, archSfSeatRef] as const) {
+        const standaloneCalls = runWithSections(
+          {
+            rules: multiRules,
+            cases: [areaWebCase, areaInfraCase],
+            seats: [activeCos],
+          },
+          standaloneSeat,
+        );
+        expect(standaloneCalls.map((c) => c.args?.slice(0, 3))).toEqual([
+          ["thread", "section", "list"],
+          ["thread", "spawn", "--json"],
+        ]);
+        expect(flagArgOf(standaloneCalls[1]?.args, "--section")).toBe("sec_existing_web");
+        expect(flagArgOf(standaloneCalls[1]?.args, "--parent-thread")).toBeUndefined();
+      }
     } finally {
       box.cleanup();
     }

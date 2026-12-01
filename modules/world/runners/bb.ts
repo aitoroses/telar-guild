@@ -103,6 +103,12 @@ function readGuildRules(read: WorldPowers["read"]): GuildRules {
   return Result.isSuccess(decoded) ? decoded.success : {};
 }
 
+function multiAreaProjectArea(seat: RunnerSeatRef, rules: GuildRules): string | undefined {
+  if ((rules.areas?.length ?? 0) <= 1) return undefined;
+  if (seat.binding.kind !== "field" || seat.binding.field !== "project") return undefined;
+  return rules.projects?.[seat.binding.value]?.area;
+}
+
 export function resolveParentThread(
   seat: RunnerSeatRef,
   options: BbOptions,
@@ -147,10 +153,8 @@ export function resolveParentThread(
       return multiArea ? undefined : seatThread("chief-of-staff");
     case "lead":
     case "architect": {
-      if (multiArea && seat.binding.kind === "field" && seat.binding.field === "project") {
-        const areaThread = areaSeatThread(rules.projects?.[seat.binding.value]?.area);
-        if (areaThread !== undefined) return areaThread;
-      }
+      const projectArea = multiAreaProjectArea(seat, rules);
+      if (projectArea !== undefined) return areaSeatThread(projectArea);
       return seatThread("chief-of-staff");
     }
     case "topic":
@@ -175,8 +179,12 @@ export function resolveSectionName(
     const value = powers.read.case(seat.binding.case_id)?.data["area"];
     return typeof value === "string" && value.length > 0 ? value : undefined;
   }
+  const rules = readGuildRules(powers.read);
+  if (seat.role === "lead" || seat.role === "architect") {
+    return multiAreaProjectArea(seat, rules);
+  }
   if (seat.role === "chief-of-staff" || seat.role === "maintainer") {
-    const areas = readGuildRules(powers.read).areas;
+    const areas = rules.areas;
     return areas !== undefined && areas.length === 1 && areas[0] !== undefined
       ? areas[0]
       : seat.installation;

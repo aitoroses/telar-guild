@@ -293,6 +293,7 @@ interface BbLastTurn {
   readonly id: string;
   readonly startedAt: string;
   readonly endedAt: string;
+  readonly hasAdapterUsd: boolean;
 }
 
 interface BbPollCursor {
@@ -370,9 +371,15 @@ function readPollCursor(
   const lastTurnId = turnMatches ? nonEmptyStr(holder["pollLastTurnId"]) : undefined;
   const lastTurnStartedAt = turnMatches ? nonEmptyStr(holder["pollLastTurnStartedAt"]) : undefined;
   const lastTurnEndedAt = turnMatches ? nonEmptyStr(holder["pollLastTurnEndedAt"]) : undefined;
+  const lastTurnHasAdapterUsd = turnMatches && holder["pollLastTurnHasAdapterUsd"] === "1";
   const lastTurn =
     lastTurnId !== undefined && lastTurnStartedAt !== undefined && lastTurnEndedAt !== undefined
-      ? { id: lastTurnId, startedAt: lastTurnStartedAt, endedAt: lastTurnEndedAt }
+      ? {
+          id: lastTurnId,
+          startedAt: lastTurnStartedAt,
+          endedAt: lastTurnEndedAt,
+          hasAdapterUsd: lastTurnHasAdapterUsd,
+        }
       : undefined;
   return {
     ...(updatedAt !== undefined ? { updatedAt } : {}),
@@ -413,6 +420,7 @@ function cursorHolderFields(
           pollLastTurnId: cursor.lastTurn.id,
           pollLastTurnStartedAt: cursor.lastTurn.startedAt,
           pollLastTurnEndedAt: cursor.lastTurn.endedAt,
+          pollLastTurnHasAdapterUsd: cursor.lastTurn.hasAdapterUsd ? "1" : "0",
         }
       : {}),
   };
@@ -579,15 +587,20 @@ function collectBbWork(
   const newestTurn = parsed.turns.at(-1);
   const lastTurn: BbLastTurn | undefined =
     newestTurn !== undefined
-      ? { id: newestTurn.id, startedAt: newestTurn.startedAt, endedAt: newestTurn.endedAt }
+      ? {
+          id: newestTurn.id,
+          startedAt: newestTurn.startedAt,
+          endedAt: newestTurn.endedAt,
+          hasAdapterUsd: usage?.readingsByTurn.get(newestTurn.id)?.["usd"] !== undefined,
+        }
       : cursor.lastTurn;
 
   let emittedTrailingUsd = false;
   if (
-    options.usageCommand === undefined &&
     parsed.trailingNativeUsd !== undefined &&
     parsed.trailingNativeUsd > 0 &&
-    lastTurn !== undefined
+    lastTurn !== undefined &&
+    !lastTurn.hasAdapterUsd
   ) {
     const costSeq = parsed.trailingUsdSeq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
     work.push({
@@ -606,7 +619,7 @@ function collectBbWork(
         : parsed.lastSeq
       : cursor.lastSeq;
   const candidateUsd =
-    emittedTrailingUsd || options.usageCommand !== undefined
+    emittedTrailingUsd || lastTurn?.hasAdapterUsd === true
       ? parsed.streamCumulativeUsd
       : parsed.lastCumulativeUsd;
   const nextUsd =

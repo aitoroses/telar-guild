@@ -301,6 +301,25 @@ export function parseBbCompletedTurns(
     throw new RunnerError("RUNNER_ERROR", "bb thread log did not return a JSON event array");
   }
 
+  const completedIds = new Set<string>();
+  for (const item of rawEvents) {
+    if (!isRec(item) || optStr(item, "type") !== "turn/completed") continue;
+    const turnId = scopeTurnId(item);
+    if (turnId !== undefined) completedIds.add(turnId);
+  }
+  let pendingStartMinSeq: number | undefined;
+  for (const item of rawEvents) {
+    if (!isRec(item) || optStr(item, "type") !== "turn/started") continue;
+    const seq = optNum(item, "seq");
+    const turnId = scopeTurnId(item);
+    if (seq === undefined || turnId === undefined) continue;
+    if (afterSeq !== undefined && seq <= afterSeq) continue;
+    if (!completedIds.has(turnId)) {
+      pendingStartMinSeq =
+        pendingStartMinSeq === undefined ? seq : Math.min(pendingStartMinSeq, seq);
+    }
+  }
+
   const starts = new Map<string, string>();
   const turnUsd = new Map<string, number>();
   const completed: {
@@ -316,8 +335,11 @@ export function parseBbCompletedTurns(
 
   for (const item of rawEvents) {
     if (!isRec(item)) continue;
-    const type = optStr(item, "type");
     const seq = optNum(item, "seq");
+    if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq) {
+      continue;
+    }
+    const type = optStr(item, "type");
     if (seq !== undefined) {
       lastSeq = lastSeq === undefined ? seq : Math.max(lastSeq, seq);
     }

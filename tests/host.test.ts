@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import * as Result from "effect/Result";
 import {
   answer,
@@ -3604,5 +3605,361 @@ esac
     expect(unchangedPass.status, unchangedPass.stderr).toBe(0);
     const logLines = readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean);
     expect(logLines.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(2);
+  });
+
+  it("records late native bb USD when usageCommand fails on turn completion without double-counting idle-wakes", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-f2-adapter-fallback", [], checkedRoot);
+    const usageBin = path.join(world.binDir, "failing-usage.sh");
+    writeFileSync(
+      usageBin,
+      `#!/bin/sh
+set -eu
+cat >/dev/null
+exit 1
+`,
+    );
+    chmodSync(usageBin, 0o755);
+
+    const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
+    const logPassFile = path.join(world.root, "bb-thread-log.json");
+    writeFileSync(updatedAtFile, "1796155209000", "utf8");
+    writeFileSync(
+      logPassFile,
+      JSON.stringify([
+        {
+          id: "evt_1",
+          seq: 10,
+          type: "turn/started",
+          threadId: "thread-1",
+          createdAt: 1796155183598,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {},
+        },
+        {
+          id: "evt_2",
+          seq: 20,
+          type: "turn/completed",
+          threadId: "thread-1",
+          createdAt: 1796155208840,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: { status: "completed" },
+        },
+      ]),
+      "utf8",
+    );
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+STATE=${JSON.stringify(world.stateFile)}
+UPDATED_AT=${JSON.stringify(updatedAtFile)}
+LOG_JSON=${JSON.stringify(logPassFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    upd="$(cat "$UPDATED_AT")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$upd" "$st"
+    ;;
+  "thread log")
+    cat "$LOG_JSON"
+    printf '\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: [KICKOFF],
+        seating: {
+          runner: "guild/runner/bb/1",
+          options: { usageCommand: [usageBin] },
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const spawnPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(spawnPass.status, spawnPass.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const turnPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(turnPass.status, turnPass.stderr).toBe(0);
+
+    writeFileSync(updatedAtFile, "1796155215000", "utf8");
+    writeFileSync(
+      logPassFile,
+      JSON.stringify([
+        {
+          id: "evt_3",
+          seq: 25,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-1",
+          createdAt: 1796155214000,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {
+            contextWindowUsage: {
+              usedTokens: 50000,
+              cost: { amount: 0.25, currency: "USD" },
+            },
+          },
+        },
+      ]),
+      "utf8",
+    );
+    const lateCostPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(lateCostPass.status, lateCostPass.stderr).toBe(0);
+
+    const queried = await runTelar(
+      binPath,
+      ["query", "vital-signs-costs"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(queried.status, queried.stderr).toBe(0);
+    const parsed: unknown = JSON.parse(queried.stdout);
+    const rows: readonly Record<string, unknown>[] = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === "object" &&
+          parsed !== null &&
+          "rows" in parsed &&
+          Array.isArray(parsed.rows)
+        ? parsed.rows
+        : [];
+    const usdRows = rows.filter((r) => r["measure"] === "usd");
+    const idleWakeRows = rows.filter((r) => r["measure"] === "idle-wakes");
+    expect(usdRows).toEqual([expect.objectContaining({ measure: "usd", value: 0.25 })]);
+    expect(idleWakeRows).toHaveLength(1);
+  });
+
+  it("preserves pending turn/started across split idle bb host passes for both trail work-recorded and usageCommand window", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-f3-pending-turn-start", [], checkedRoot);
+    const usageBin = path.join(world.binDir, "record-usage.sh");
+    const usageStdinLog = path.join(world.root, "usage-stdin.jsonl");
+    writeFileSync(usageStdinLog, "", "utf8");
+    writeFileSync(
+      usageBin,
+      `#!/bin/sh
+set -eu
+cat >> ${JSON.stringify(usageStdinLog)}
+printf '\\n' >> ${JSON.stringify(usageStdinLog)}
+printf '{"turns":[]}\\n'
+`,
+    );
+    chmodSync(usageBin, 0o755);
+
+    const t1Start = 1796155183000;
+    const t1End = 1796155208000;
+    const t2Start = 1796155220000;
+    const t2End = 1796155245000;
+
+    const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
+    const logPassFile = path.join(world.root, "bb-thread-log.json");
+    writeFileSync(updatedAtFile, "1796155209000", "utf8");
+    const events: Record<string, unknown>[] = [
+      {
+        id: "evt_1",
+        seq: 10,
+        type: "turn/started",
+        threadId: "thread-1",
+        createdAt: t1Start,
+        scope: { kind: "turn", turnId: "turn-1" },
+        data: {},
+      },
+      {
+        id: "evt_2",
+        seq: 20,
+        type: "turn/completed",
+        threadId: "thread-1",
+        createdAt: t1End,
+        scope: { kind: "turn", turnId: "turn-1" },
+        data: { status: "completed" },
+      },
+      {
+        id: "evt_3",
+        seq: 25,
+        type: "turn/started",
+        threadId: "thread-1",
+        createdAt: t2Start,
+        scope: { kind: "turn", turnId: "turn-2" },
+        data: {},
+      },
+    ];
+    writeFileSync(logPassFile, JSON.stringify(events), "utf8");
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+STATE=${JSON.stringify(world.stateFile)}
+UPDATED_AT=${JSON.stringify(updatedAtFile)}
+LOG_JSON=${JSON.stringify(logPassFile)}
+NODE_BIN=${JSON.stringify(process.execPath)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    upd="$(cat "$UPDATED_AT")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$upd" "$st"
+    ;;
+  "thread log")
+    after=""
+    shift 3
+    while [ "$#" -gt 0 ]; do
+      if [ "$1" = "--after-seq" ] && [ "$#" -ge 2 ]; then
+        after="$2"
+        shift 2
+      else
+        shift
+      fi
+    done
+    "$NODE_BIN" -e '
+      const fs = require("node:fs");
+      const all = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const after = process.argv[2] === "" ? undefined : Number(process.argv[2]);
+      const out = after === undefined ? all : all.filter((e) => e.seq > after);
+      process.stdout.write(JSON.stringify(out) + "\\n");
+    ' "$LOG_JSON" "$after"
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: [KICKOFF],
+        seating: {
+          runner: "guild/runner/bb/1",
+          options: { usageCommand: [usageBin] },
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const spawnPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(spawnPass.status, spawnPass.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+
+    writeFileSync(updatedAtFile, "1796155246000", "utf8");
+    events.push({
+      id: "evt_4",
+      seq: 30,
+      type: "turn/completed",
+      threadId: "thread-1",
+      createdAt: t2End,
+      scope: { kind: "turn", turnId: "turn-2" },
+      data: { status: "completed" },
+    });
+    writeFileSync(logPassFile, JSON.stringify(events), "utf8");
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+
+    const trailPath = path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite");
+    const db = new DatabaseSync(trailPath, { readOnly: true });
+    let workPayloads: readonly Record<string, unknown>[];
+    try {
+      const sqlRows = db
+        .prepare("SELECT payload FROM facts WHERE kind = 'work-recorded' ORDER BY seq")
+        .all();
+      workPayloads = sqlRows.map((row) => {
+        const raw = typeof row["payload"] === "string" ? row["payload"] : "{}";
+        const obj: unknown = JSON.parse(raw);
+        if (typeof obj !== "object" || obj === null || Array.isArray(obj)) return {};
+        return Object.fromEntries(Object.entries(obj));
+      });
+    } finally {
+      db.close();
+    }
+
+    const expectedT2Start = new Date(t2Start).toISOString();
+    const expectedT2End = new Date(t2End).toISOString();
+    const turn2Fact = workPayloads.find((p) => p["work_id"] === "turn-2");
+    expect(turn2Fact).toMatchObject({
+      work_id: "turn-2",
+      started_at: expectedT2Start,
+      ended_at: expectedT2End,
+    });
+
+    const usageLines = readFileSync(usageStdinLog, "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line): unknown => JSON.parse(line));
+    expect(usageLines).toContainEqual({
+      thread: "thread-1",
+      turns: [{ id: "turn-2", startedAt: expectedT2Start, endedAt: expectedT2End }],
+    });
   });
 });

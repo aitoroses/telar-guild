@@ -9,10 +9,40 @@ import {
 } from "../../config/index.ts";
 import { ciDuration } from "../../queries/index.ts";
 import { measureTable } from "./measure-table.ts";
-import { driveToMerging } from "./outcome-template.ts";
+import { bindChild, driveToMerging } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const HEAD = "abc1234";
+
+function nonGithubConfig(): AdmittedGuildConfig {
+  const base = testConfigInput();
+  const baseRepo = base.projects[0]?.repos[0];
+  if (baseRepo === undefined) throw new Error("base config missing repo");
+  return testConfig({
+    accounts: base.accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
+    ),
+    areas: [{ id: areaId("core") }],
+    projects: [
+      {
+        id: projectId("local-proj"),
+        area: areaId("core"),
+        kinds: [kindId("service")],
+        repos: [
+          {
+            ...baseRepo,
+            id: repoId("local-svc"),
+            remote: "/local/path/local-svc",
+            ci: { _tag: "NotApplicable", reason: "local repo" },
+            productionCheck: { _tag: "NotProductionReady", reason: "local repo scenario" },
+          },
+        ],
+        doneWhen: "local repo ships on lead merge",
+        productionReady: false,
+      },
+    ],
+  });
+}
 
 function fakeGithubConfig(): AdmittedGuildConfig {
   const base = testConfigInput();
@@ -100,6 +130,17 @@ function checkRunStubs(checkRuns: readonly Readonly<Record<string, unknown>>[]) 
   ];
 }
 
+function pullStub(pulls: readonly Readonly<Record<string, unknown>>[]) {
+  return {
+    scheme: "https" as const,
+    authority: "api.github.com",
+    method: "GET" as const,
+    path: `/repos/acme/api/commits/${HEAD}/pulls`,
+    status: 200,
+    body: pulls,
+  };
+}
+
 export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
   const cfg = fakeGithubConfig();
 
@@ -113,16 +154,28 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     head: HEAD,
   })
     .world({
-      network: checkRunStubs([
-        { name: "build", status: "completed", conclusion: "success" },
-        { name: "test", status: "completed", conclusion: "success" },
-      ]),
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub([
+          {
+            number: 1,
+            state: "open",
+            head: { sha: HEAD },
+            html_url: "https://github.com/acme/api/pull/1",
+            merged_at: null,
+            merge_commit_sha: null,
+          },
+        ]),
+      ],
     })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "merge-requested" },
           trail: {
             scope: "all",
             contains: [
@@ -240,6 +293,16 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             completed_at: "2026-11-30T10:01:30Z",
           },
         ]),
+        pullStub([
+          {
+            number: 2,
+            state: "closed",
+            head: { sha: HEAD },
+            html_url: "https://github.com/acme/api/pull/2",
+            merged_at: "2026-11-30T10:02:00Z",
+            merge_commit_sha: "merge222",
+          },
+        ]),
         {
           scheme: "https" as const,
           authority: "api.acme.example",
@@ -296,6 +359,195 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const waitsForMerged = driveToMerging({
+    id: "guild/item3-released-waits-for-github-merged",
+    title: "Item 3: released is not reached until github.merged is observed",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .worldEvent({ kind: "check", check: "ci.green", args: { repo: "api", head: HEAD }, ok: true })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "merge-requested" },
+          world: {
+            awaitedChecks: [{ check: "github.merged", args: { repo: "api", head: HEAD } }],
+          },
+          trail: {
+            scope: "all",
+            absent: [{ kind: "check-observed", check: "github.merged" }],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
+      {
+        expect: {
+          states: { $o1: "released" },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const mergedObserved = driveToMerging({
+    id: "guild/item3-github-pull-fake-github-merged",
+    title: "Item 3: fake GitHub merged PR records github.merged and advances to released",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub([
+          {
+            number: 7,
+            state: "closed",
+            head: { sha: HEAD },
+            html_url: "https://github.com/acme/api/pull/7",
+            merged_at: "2026-12-01T10:00:00Z",
+            merge_commit_sha: "merge999",
+          },
+        ]),
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "released" },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "github.merged",
+                args: { repo: "api", head: HEAD },
+                ok: true,
+                evidence: {
+                  at: "2026-12-01T10:00:00.000Z",
+                  refs: [
+                    { kind: "pull-request", id: "7", url: "https://github.com/acme/api/pull/7" },
+                    { kind: "commit", id: "merge999" },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const mergeRefused = driveToMerging({
+    id: "guild/item3-refused-merge-keeps-merge-requested-with-escalation",
+    title: "Item 3: closed unmerged PR leaves case in merge-requested with escalation open",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub([
+          {
+            number: 8,
+            state: "closed",
+            head: { sha: HEAD },
+            html_url: "https://github.com/acme/api/pull/8",
+            merged_at: null,
+            merge_commit_sha: null,
+          },
+        ]),
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "merge-requested" },
+          debts: {
+            $o1: { lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation"] } },
+          },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "github.merged",
+                args: { repo: "api", head: HEAD },
+                ok: false,
+              },
+            ],
+          },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "GitHub closed PR without merging",
+          doneWhen: "Chief of staff decides how to proceed",
+          area: "core",
+          question: "PR #8 was closed unmerged; reopen or abandon?",
+        },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "merge-requested", $esc: "talking" },
+        },
+      },
+    )
+    .build();
+
+  const nonGithub = driveToMerging({
+    id: "guild/item3-non-github-repo-releases-on-lead-merge",
+    title: "Item 3: repo with no GitHub remote reaches released on lead Merge",
+    stories: ["story-17"],
+    config: nonGithubConfig(),
+    project: "local-proj",
+    repo: "local-svc",
+    head: HEAD,
+  })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "released" },
+          trail: {
+            scope: "all",
+            absent: [{ kind: "check-observed", check: "github.merged" }],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "65-w46-ci-green-fake-github-green.scenario.json", scenario: green },
     { fileName: "66-w46-ci-green-fake-github-failed.scenario.json", scenario: failed },
@@ -307,11 +559,24 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "3baf41c09fd4dfc4df43b2e485d7f904cb5a14d410259bc1f553159b358706bb",
+            "60c15886c7c9d904e5d88d2773dce4f497839864bd9d5b0cfa3e913a1e43ce88",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },
       ],
+    },
+    {
+      fileName: "69-item3-released-waits-for-github-merged.scenario.json",
+      scenario: waitsForMerged,
+    },
+    { fileName: "70-item3-github-pull-fake-github-merged.scenario.json", scenario: mergedObserved },
+    {
+      fileName: "71-item3-refused-merge-keeps-merge-requested-with-escalation.scenario.json",
+      scenario: mergeRefused,
+    },
+    {
+      fileName: "72-item3-non-github-repo-releases-on-lead-merge.scenario.json",
+      scenario: nonGithub,
     },
   ];
 }

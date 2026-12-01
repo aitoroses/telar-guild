@@ -465,7 +465,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       {
         scheme: "https",
         authority: "api.github.com",
-        methods: ["GET", "PUT"],
+        methods: ["GET"],
         pathPrefixes: ["/repos/"],
       },
     ]);
@@ -546,7 +546,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("a1d5821866812948b4e9a391a09a50a803b5dcb69b764d87858a9be61f7cf390");
+    expect(casesHash).toBe("d96ac00521008d347bd8acb5844018268f96582fe9a835ae43846ea31f7b92a9");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -555,7 +555,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       {
         scheme: "https",
         authority: "api.github.com",
-        methods: ["GET", "PUT"],
+        methods: ["GET"],
         pathPrefixes: ["/repos/"],
       },
     ]);
@@ -674,7 +674,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       {
         scheme: "https",
         authority: "api.github.com",
-        methods: ["GET", "PUT"],
+        methods: ["GET"],
         pathPrefixes: ["/repos/"],
       },
       {
@@ -747,5 +747,105 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     const judgmentSpec = guildInstallation(judgmentCfg);
     expect(judgmentSpec.checks["production.seen"]?.observe).toBeUndefined();
+  });
+
+  it("wires github.merged via github-pull/1, guides Merge, gates released on merge-requested, and drops PUT from the GitHub API grant", () => {
+    const base = testConfigInput();
+    const baseRepo = base.projects[0]?.repos[0];
+    if (baseRepo === undefined) throw new Error("missing fixture repo");
+
+    const cfg = testConfig({
+      projects: [
+        {
+          id: projectId("mix"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Mix checks pass",
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("api"),
+              remote: "git@github.com:acme/api.git",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("batch"),
+              remote: "git@github.com:acme/batch.git",
+              ci: { _tag: "NotApplicable", reason: "no ci" },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("local-tool"),
+              remote: "/local/path/local-tool",
+              ci: { _tag: "NotApplicable", reason: "local repo" },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+      ],
+    });
+    const spec = guildInstallation(cfg);
+    expect(spec.checks["github.merged"]?.observe).toEqual({
+      observer: "telar.std/observe/github-pull/1",
+      params: {
+        repo: { $check: "repo" },
+        head: { $check: "head" },
+        byRepo: {
+          api: { owner: "acme", name: "api" },
+          batch: { owner: "acme", name: "batch" },
+        },
+      },
+    });
+    const outcome = spec.protocols["outcome"];
+    expect(outcome?.states).toContain("merge-requested");
+    const mergeStep = outcome?.steps.find((s) => s.name === "merge");
+    expect(mergeStep?.from).toBe("merging");
+    expect(mergeStep?.to).toBe("merge-requested");
+    const mergedStep = outcome?.steps.find((s) => s.name === "merged");
+    expect(mergedStep?.from).toBe("merge-requested");
+    expect(mergedStep?.to).toBe("released");
+    expect(mergedStep?.needs).toEqual([
+      {
+        kind: "any",
+        of: [
+          {
+            kind: "check",
+            check: "github.merged",
+            args: { repo: { $field: "repo" }, head: { $field: "head" } },
+          },
+          {
+            kind: "check",
+            check: "guild.compare-string",
+            args: {
+              left: { $field: "repo" },
+              op: { $literal: "eq" },
+              right: { $literal: "local-tool" },
+            },
+          },
+        ],
+      },
+    ]);
+    const escStep = outcome?.steps.find((s) => s.name === "escalate-merge-requested");
+    expect(escStep?.from).toBe("merge-requested");
+    expect(escStep?.to).toBe("merge-requested");
+    const leadSchema = spec.schemas["outcome-lead-answer"];
+    expect(leadSchema?.kind).toBe("union");
+    if (leadSchema?.kind === "union") {
+      expect(leadSchema.variants["Merge"]?.guide).toContain(
+        "gh pr merge --repo <repo> --match-head-commit <head>",
+      );
+    }
+    expect(spec.roster.grants["telar.std"]?.network).toEqual([
+      {
+        scheme: "https",
+        authority: "api.github.com",
+        methods: ["GET"],
+        pathPrefixes: ["/repos/"],
+      },
+    ]);
   });
 });

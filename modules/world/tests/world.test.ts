@@ -46,6 +46,7 @@ describe("guildWorld", () => {
     const world = guildWorld(admitted.success);
     expect(world.observers).toEqual(guildObservers(admitted.success));
     expect(world.observers.ciObserve?.observer).toBe("telar.std/observe/github-checks/1");
+    expect(world.observers.mergedObserve?.observer).toBe("telar.std/observe/github-pull/1");
     expect(world.observers.productionObserve?.observer).toBe("telar.std/observe/http-status/1");
     expect(world.observers.healthObserve?.observer).toBe("telar.std/observe/command/1");
     expect(world.grants).toEqual(guildRosterGrants(admitted.success));

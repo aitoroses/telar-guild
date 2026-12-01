@@ -18,6 +18,7 @@ import {
 import { ENGINEERING_TEXT_MAX, engineeringText, typedRef, type StdTypedRef } from "telar/std";
 import {
   isAdmittedGuildConfig,
+  repoOwnerAndName,
   resolveSettings,
   seenPath,
   type AdmittedGuildConfig,
@@ -138,7 +139,12 @@ const leadVariants = {
     ),
   },
   Go: {},
-  Merge: {},
+  Merge: t.struct(
+    {},
+    {
+      guide: guide`merge it yourself: \`gh pr merge --repo <repo> --match-head-commit <head>\`; telar sees the merge`,
+    },
+  ),
   EndAtReleased: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
@@ -203,7 +209,9 @@ export interface OutcomeConfigProjection {
   readonly regressionClassByProject: Readonly<Record<string, RegressionClass>>;
   readonly measureBetterByProject: Readonly<Record<string, readonly MeasureBetterEntry[]>>;
   readonly ciNotApplicableRepos: readonly string[];
+  readonly mergeNotApplicableRepos: readonly string[];
   readonly ciObserve?: CheckObserveDecl;
+  readonly mergedObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
 }
@@ -301,6 +309,9 @@ const projectHead = contract("project-head-check", { project: text, head: text }
 export const ciGreen: Check<"ci.green", HeadCheck<"repo">> = check("ci.green", {
   input: repoHead,
 });
+export const githubMerged: Check<"github.merged", HeadCheck<"repo">> = check("github.merged", {
+  input: repoHead,
+});
 export const productionSeen: Check<"production.seen", HeadCheck<"project">> = check(
   "production.seen",
   { input: projectHead },
@@ -312,6 +323,7 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
 
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", HeadCheck<"repo">>;
+  readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
 }
@@ -325,6 +337,14 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           guide: guide`Wait for all required CI checks to pass on ${repoHead.fields.repo} at ${repoHead.fields.head} before merging.`,
         })
       : ciGreen;
+  const merged =
+    projection.mergedObserve !== undefined
+      ? check("github.merged", {
+          input: repoHead,
+          observe: projection.mergedObserve,
+          guide: guide`Wait for GitHub to report the pull request for ${repoHead.fields.repo} at ${repoHead.fields.head} as merged.`,
+        })
+      : githubMerged;
   const prod =
     projection.productionObserve !== undefined
       ? check("production.seen", { input: projectHead, observe: projection.productionObserve })
@@ -335,6 +355,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
       : noRegression;
   return Object.freeze({
     ciGreen: ci,
+    githubMerged: merged,
     productionSeen: prod,
     noRegression: health,
   });
@@ -356,6 +377,7 @@ export function projectOutcomeConfig(
   const regressionClassByProject: Record<string, RegressionClass> = {};
   const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
   const ciNotApplicableRepos: string[] = [];
+  const mergeNotApplicableRepos: string[] = [];
   for (const project of config.projects) {
     const settings = resolveSettings(config, {
       areaId: project.data.area,
@@ -375,6 +397,12 @@ export function projectOutcomeConfig(
       if (repo.data.ci["_tag"] !== "Checks" && !ciNotApplicableRepos.includes(repo.data.id)) {
         ciNotApplicableRepos.push(repo.data.id);
       }
+      if (
+        repoOwnerAndName(repo.data.remote) === undefined &&
+        !mergeNotApplicableRepos.includes(repo.data.id)
+      ) {
+        mergeNotApplicableRepos.push(repo.data.id);
+      }
     }
   }
   const resolvedObservers = observers ?? guildObservers(config);
@@ -392,8 +420,12 @@ export function projectOutcomeConfig(
     regressionClassByProject: Object.freeze(regressionClassByProject),
     measureBetterByProject: Object.freeze(measureBetterByProject),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
+    mergeNotApplicableRepos: Object.freeze([...mergeNotApplicableRepos].toSorted()),
     ...(resolvedObservers.ciObserve !== undefined
       ? { ciObserve: resolvedObservers.ciObserve }
+      : {}),
+    ...(resolvedObservers.mergedObserve !== undefined
+      ? { mergedObserve: resolvedObservers.mergedObserve }
       : {}),
     ...(resolvedObservers.productionObserve !== undefined
       ? { productionObserve: resolvedObservers.productionObserve }

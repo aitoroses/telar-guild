@@ -38,6 +38,8 @@ const AGENT_CHECK = {
 };
 const ciGreen = (repo: string, head: string) =>
   ({ kind: "check", check: "ci.green", args: { repo, head }, ok: true }) as const;
+const githubMerged = (repo: string, head: string) =>
+  ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
 const refusedAt = (path: string, code: string) =>
@@ -185,8 +187,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .worldEvent(ciGreen("alpha-svc", "head-12"))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { expect: { states: { $o1: "seen-checking" } } },
+      { expect: { states: { $o1: "merge-requested" } } },
     )
+    .worldEvent(githubMerged("alpha-svc", "head-12"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
     .worldEvent(prodSeen("alpha", "head-12"), {
       expect: {
         states: { $o1: "closing" },
@@ -613,7 +618,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "seen-checking" },
+          states: { $o1: "merge-requested" },
           trail: {
             contains: [
               { kind: "authorization-recorded", case: "$o1", class: "merge", by_role: "lead" },
@@ -622,6 +627,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       },
     )
+    .worldEvent(githubMerged("beta-svc", "head-a"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
     .build();
 
   const story17GrantRefused = driveToMerging({
@@ -641,7 +649,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "seen-checking" },
+          states: { $o1: "merge-requested" },
           trail: {
             contains: [
               { kind: "authorization-recorded", case: "$o1", class: "merge", by_role: "lead" },
@@ -650,6 +658,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       },
     )
+    .worldEvent(githubMerged("beta-svc", "head-granted"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
     .build();
 
   const story17Aba = driveTwoReopens(
@@ -674,8 +685,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .worldEvent(ciGreen("rounds-svc", "head-a"))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { expect: { states: { $o1: "seen-checking" } } },
+      { expect: { states: { $o1: "merge-requested" } } },
     )
+    .worldEvent(githubMerged("rounds-svc", "head-a"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
     .build();
 
   const story18Check = openSecondOutcome(
@@ -689,15 +703,13 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       head: "head-18c",
     })
       .worldEvent(ciGreen("beta-svc", "head-18c"))
-      .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-        {
-          expect: {
-            states: { $o1: "seen-checking" },
-            debts: { $o1: { lead: leadOwes("LeadEscalation") } },
-          },
+      .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+      .worldEvent(githubMerged("beta-svc", "head-18c"), {
+        expect: {
+          states: { $o1: "seen-checking" },
+          debts: { $o1: { lead: leadOwes("LeadEscalation") } },
         },
-      )
+      })
       .answer(
         {
           case: "$o1",
@@ -740,10 +752,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     head: "head-18j",
   })
     .worldEvent(ciGreen("judged-svc", "head-18j"))
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { bind: { $s1: bindChild("seen") }, expect: { states: { $o1: "seen-judging" } } },
-    )
+    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+    .worldEvent(githubMerged("judged-svc", "head-18j"), {
+      bind: { $s1: bindChild("seen") },
+      expect: { states: { $o1: "seen-judging" } },
+    })
     .bindSeat("$s1_cheap", cheapSeat("$s1"))
     .answer(
       { case: "$s1", seat: "$s1_cheap", payload: judgeAnswer("yes") },
@@ -778,10 +791,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     head: "head-18r",
   })
     .worldEvent(ciGreen("judged-svc", "head-18r"))
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { bind: { $s1: bindChild("seen") }, expect: { states: { $o1: "seen-judging" } } },
-    )
+    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+    .worldEvent(githubMerged("judged-svc", "head-18r"), {
+      bind: { $s1: bindChild("seen") },
+      expect: { states: { $o1: "seen-judging" } },
+    })
     .bindSeat("$s1_cheap", cheapSeat("$s1"))
     .answer(
       { case: "$s1", seat: "$s1_cheap", payload: judgeAnswer("no", [SEEN_EVIDENCE]) },
@@ -812,10 +826,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     head: "head-18a",
   })
     .worldEvent(ciGreen("judged-svc", "head-18a"))
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { bind: { $s1: bindChild("seen") }, expect: { states: { $o1: "seen-judging" } } },
-    )
+    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+    .worldEvent(githubMerged("judged-svc", "head-18a"), {
+      bind: { $s1: bindChild("seen") },
+      expect: { states: { $o1: "seen-judging" } },
+    })
     .bindSeat("$s1_cheap", cheapSeat("$s1"))
     .answer(
       { case: "$s1", seat: "$s1_cheap", payload: judgeAnswer("no", [SEEN_EVIDENCE]) },
@@ -849,6 +864,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     })
       .worldEvent(ciGreen("beta-svc", "head-19a"))
       .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+      .worldEvent(githubMerged("beta-svc", "head-19a"))
       .worldEvent(prodSeen("beta", "head-19a"))
       .worldEvent(noRegression("beta-svc", "head-19a", false))
       .answer(

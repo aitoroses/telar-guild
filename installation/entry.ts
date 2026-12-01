@@ -25,6 +25,7 @@ import {
   cases,
   commandObserver,
   githubChecksObserver,
+  githubPullObserver,
   httpStatusObserver,
   judgmentAccuracy,
 } from "telar/std";
@@ -526,7 +527,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process", "network", "read"],
   runners: GUILD_RUNNERS,
-  observers: [commandObserver, githubChecksObserver, httpStatusObserver],
+  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,

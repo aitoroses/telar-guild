@@ -1,4 +1,11 @@
-import { RunnerError, type Read, type RunnerSeatRef, type RunnerState } from "telar/spec";
+import {
+  RunnerError,
+  formatIsoUtc,
+  parseIsoUtc,
+  type Read,
+  type RunnerSeatRef,
+  type RunnerState,
+} from "telar/spec";
 
 export const BB_DEFAULT_BIN = "bb";
 
@@ -22,12 +29,30 @@ export interface BbShowResult {
   readonly id: string;
   readonly state: RunnerState;
   readonly providerId?: string | undefined;
+  readonly updatedAt?: number | undefined;
+}
+
+export interface BbCompletedTurn {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly nativeUsd?: number | undefined;
+}
+
+export interface BbCompletedTurnsResult {
+  readonly turns: readonly BbCompletedTurn[];
+  readonly lastCompletedSeq?: number | undefined;
+  readonly lastCumulativeUsd?: number | undefined;
 }
 
 type Rec = Readonly<Record<string, unknown>>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const optStr = (o: Rec, k: string): string | undefined =>
   typeof o[k] === "string" && o[k].length > 0 ? o[k] : undefined;
+const optNum = (o: Rec, k: string): number | undefined => {
+  const v = o[k];
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+};
 
 function shortTitle(raw: string | undefined, max = 48): string | undefined {
   if (raw === undefined) return undefined;
@@ -110,6 +135,10 @@ export const bbTellArgs = (id: string): readonly string[] => [
   "-",
 ];
 export const bbShowArgs = (id: string): readonly string[] => ["thread", "show", id, "--json"];
+export const bbLogArgs = (id: string, afterSeq?: number): readonly string[] =>
+  afterSeq !== undefined
+    ? ["thread", "log", id, "--json", "--after-seq", String(afterSeq), "--all"]
+    : ["thread", "log", id, "--json", "--all"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
 export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
 export const bbSectionListArgs = (): readonly string[] => ["thread", "section", "list", "--json"];
@@ -190,11 +219,17 @@ export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
   const t = parseJsonObj(stdout, "bb thread show", "thread");
   const id = optStr(t, "id") ?? fallbackId;
   const providerId = optStr(t, "providerId");
+  const updatedAt = optNum(t, "updatedAt");
   const ended =
     (t["archivedAt"] !== undefined && t["archivedAt"] !== null) ||
     (t["deletedAt"] !== undefined && t["deletedAt"] !== null);
   if (ended) {
-    return { id, state: "ended", ...(providerId !== undefined ? { providerId } : {}) };
+    return {
+      id,
+      state: "ended",
+      ...(providerId !== undefined ? { providerId } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    };
   }
   const status = optStr(t, "status");
   let state: RunnerState;
@@ -208,5 +243,135 @@ export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
       `bb thread show returned unexpected status: ${String(status)}`,
     );
   }
-  return { id, state, ...(providerId !== undefined ? { providerId } : {}) };
+  return {
+    id,
+    state,
+    ...(providerId !== undefined ? { providerId } : {}),
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+  };
+}
+
+function toIsoUtc(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return formatIsoUtc(Math.trunc(value));
+  }
+  if (typeof value === "string" && value.length > 0) {
+    const ms = parseIsoUtc(value);
+    if (ms !== undefined) return formatIsoUtc(ms);
+  }
+  return undefined;
+}
+
+function scopeTurnId(event: Rec): string | undefined {
+  const scope = event["scope"];
+  return isRec(scope) ? optStr(scope, "turnId") : undefined;
+}
+
+function contextWindowUsd(event: Rec): number | undefined {
+  const data = event["data"];
+  if (!isRec(data)) return undefined;
+  const usage = data["contextWindowUsage"];
+  if (!isRec(usage)) return undefined;
+  const cost = usage["cost"];
+  if (!isRec(cost) || cost["currency"] !== "USD") return undefined;
+  const amount = optNum(cost, "amount");
+  return amount !== undefined && amount >= 0 ? amount : undefined;
+}
+
+export function parseBbCompletedTurns(
+  stdout: string,
+  initialCumulativeUsd = 0,
+): BbCompletedTurnsResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch (err) {
+    throw new RunnerError("RUNNER_ERROR", `bb thread log returned invalid JSON: ${String(err)}`);
+  }
+  const rawEvents = Array.isArray(parsed)
+    ? parsed
+    : isRec(parsed) && Array.isArray(parsed["events"])
+      ? parsed["events"]
+      : undefined;
+  if (rawEvents === undefined) {
+    throw new RunnerError("RUNNER_ERROR", "bb thread log did not return a JSON event array");
+  }
+
+  const starts = new Map<string, string>();
+  const turnUsd = new Map<string, number>();
+  const turnUsageSeq = new Map<string, number>();
+  const completed: {
+    readonly id: string;
+    readonly startedAt: string;
+    readonly endedAt: string;
+    readonly seq?: number | undefined;
+    readonly streamUsd: number;
+  }[] = [];
+  const seenCompleted = new Set<string>();
+  let streamUsd = initialCumulativeUsd;
+
+  for (const item of rawEvents) {
+    if (!isRec(item)) continue;
+    const type = optStr(item, "type");
+    const seq = optNum(item, "seq");
+    const turnId = scopeTurnId(item);
+    if (type === "turn/started") {
+      const at = toIsoUtc(item["createdAt"]);
+      if (turnId !== undefined && at !== undefined && !starts.has(turnId)) {
+        starts.set(turnId, at);
+      }
+    } else if (type === "thread/contextWindowUsage/updated") {
+      const usd = contextWindowUsd(item);
+      if (usd !== undefined) {
+        if (usd > streamUsd) streamUsd = usd;
+        if (turnId !== undefined) {
+          turnUsd.set(turnId, Math.max(turnUsd.get(turnId) ?? 0, usd));
+          if (seq !== undefined) {
+            turnUsageSeq.set(turnId, Math.max(turnUsageSeq.get(turnId) ?? seq, seq));
+          }
+        }
+      }
+    } else if (type === "turn/completed") {
+      const endedAt = toIsoUtc(item["createdAt"]);
+      if (turnId !== undefined && endedAt !== undefined && !seenCompleted.has(turnId)) {
+        seenCompleted.add(turnId);
+        completed.push({
+          id: turnId,
+          startedAt: starts.get(turnId) ?? endedAt,
+          endedAt,
+          ...(seq !== undefined ? { seq } : {}),
+          streamUsd,
+        });
+      }
+    }
+  }
+
+  let prevUsd = initialCumulativeUsd;
+  let lastCompletedSeq: number | undefined;
+  const turns: BbCompletedTurn[] = [];
+  for (const c of completed) {
+    const curUsd = Math.max(c.streamUsd, turnUsd.get(c.id) ?? 0);
+    let nativeUsd: number | undefined;
+    if (curUsd > prevUsd) {
+      nativeUsd = Number((curUsd - prevUsd).toFixed(10));
+      prevUsd = curUsd;
+    }
+    turns.push({
+      id: c.id,
+      startedAt: c.startedAt,
+      endedAt: c.endedAt,
+      ...(nativeUsd !== undefined ? { nativeUsd } : {}),
+    });
+    const endSeq = Math.max(c.seq ?? -1, turnUsageSeq.get(c.id) ?? -1);
+    if (endSeq >= 0) {
+      lastCompletedSeq =
+        lastCompletedSeq === undefined ? endSeq : Math.max(lastCompletedSeq, endSeq);
+    }
+  }
+
+  return {
+    turns,
+    ...(lastCompletedSeq !== undefined ? { lastCompletedSeq } : {}),
+    ...(prevUsd > 0 ? { lastCumulativeUsd: prevUsd } : {}),
+  };
 }

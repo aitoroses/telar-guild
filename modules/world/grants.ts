@@ -97,6 +97,19 @@ function bbExecutable(options: unknown): string {
   return BB_DEFAULT_BIN;
 }
 
+function bbUsageCommand(options: unknown): readonly [string, ...string[]] | undefined {
+  if (typeof options !== "object" || options === null || Array.isArray(options)) return undefined;
+  const raw: unknown = Reflect.get(options, "usageCommand");
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const parts: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || item.length === 0) return undefined;
+    parts.push(item);
+  }
+  const [executable, ...rest] = parts;
+  return executable !== undefined ? [executable, ...rest] : undefined;
+}
+
 const GUILD_RUNNER_ROOTS: readonly RootGrantDecl[] = Object.freeze([
   Object.freeze({ root: "home" }),
   Object.freeze({ root: "repos" }),
@@ -109,11 +122,19 @@ export function deriveRunnerProcessGrants(
 ): RunnerProcessGrantSet {
   const defaultRunner = seating.runner;
   const defaultBin = bbExecutable(seating.options);
+  const defaultUsageCommand = bbUsageCommand(seating.options);
   const bbBins = new Set<string>();
+  const usageCommands = new Map<string, readonly [string, ...string[]]>();
   let usesClaude = false;
+  const recordUsage = (cmd: readonly [string, ...string[]] | undefined): void => {
+    if (cmd === undefined) return;
+    const key = JSON.stringify(cmd);
+    if (!usageCommands.has(key)) usageCommands.set(key, cmd);
+  };
   const record = (runner: string | undefined, options: unknown): void => {
     if (runner === BB_RUNNER_ID) {
       bbBins.add(options !== undefined ? bbExecutable(options) : defaultBin);
+      recordUsage(bbUsageCommand(options) ?? defaultUsageCommand);
     } else if (runner === CLAUDE_CODE_RUNNER_ID) {
       usesClaude = true;
     }
@@ -131,9 +152,14 @@ export function deriveRunnerProcessGrants(
       Object.freeze({ executable, argsPrefix: Object.freeze(["thread"] as const) }),
       Object.freeze({ executable, argsPrefix: Object.freeze(["project", "create"] as const) }),
     ]);
+  const usageProcess = [...usageCommands.entries()]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([, [executable, ...argsPrefix]]) =>
+      Object.freeze({ executable, argsPrefix: Object.freeze(argsPrefix) }),
+    );
   const guild =
     bbProcess.length > 0
-      ? Object.freeze([...bbProcess, ...GIT_WORKSPACE_GRANT])
+      ? Object.freeze([...bbProcess, ...usageProcess, ...GIT_WORKSPACE_GRANT])
       : Object.freeze([]);
   const std = usesClaude
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]

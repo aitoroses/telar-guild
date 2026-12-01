@@ -44,6 +44,7 @@ export {
 export { guildObservers, type GuildObservers };
 export {
   bbArchiveArgs,
+  bbLogArgs,
   bbProjectCreateArgs,
   bbSectionCreateArgs,
   bbSectionListArgs,
@@ -52,11 +53,14 @@ export {
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
+  parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
+  type BbCompletedTurn,
+  type BbCompletedTurnsResult,
   type BbSection,
 } from "./runners/bb-cli.ts";
 export {

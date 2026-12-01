@@ -317,6 +317,7 @@ describe("guild/runner/bb/1", () => {
         id: "thread-fake-1",
         state,
         providerId: "acp-antigravity",
+        updatedAt: 1796042070939,
       });
     }
     expect(() => parseBbShow(fakeBbShowJson({ status: "paused" }), "x")).toThrow(RunnerError);
@@ -344,6 +345,7 @@ describe("guild/runner/bb/1", () => {
           return processResult(0, '[{"id":"sec_acme","name":"acme"}]');
         }
         if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_42"}');
+        if (group === "thread" && sub === "log") return processResult(0, "[]");
         return group === "thread" && sub === "show" ? showReply : processResult(0, "{}");
       },
     };
@@ -411,14 +413,16 @@ describe("guild/runner/bb/1", () => {
       "thread spawn",
       "thread show",
       "thread show",
+      "thread log",
       "thread tell",
       "thread show",
       "thread show",
+      "thread log",
       "thread archive",
       "thread stop",
     ]);
     expect(calls[2]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
-    expect(calls[5]?.stdin).toBe("second");
+    expect(calls[6]?.stdin).toBe("second");
   });
 
   it("gives a builder on a one-repo project its own worktree and branch, and removes it on end", () => {
@@ -1304,6 +1308,549 @@ describe("guild/runner/bb/1", () => {
       }
     } finally {
       box.cleanup();
+    }
+  });
+
+  it("extracts completed turns and monotonic USD deltas across two turns without mapping usedTokens to tokens.input", () => {
+    let showUpdatedAt = 1796155209000;
+    let logEvents: unknown[] = [
+      {
+        id: "e1",
+        seq: 10,
+        type: "turn/started",
+        threadId: "thread-cost-1",
+        createdAt: 1796155180000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 15,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-cost-1",
+        createdAt: 1796155195000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {
+          contextWindowUsage: {
+            usedTokens: 42000,
+            cost: { amount: 0.25, currency: "USD" },
+          },
+        },
+      },
+      {
+        id: "e3",
+        seq: 20,
+        type: "turn/completed",
+        threadId: "thread-cost-1",
+        createdAt: 1796155208000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: { status: "completed" },
+      },
+    ];
+    const logCalls: WorldProcessRequest[] = [];
+    const powers: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-cost-1",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: showUpdatedAt,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          logCalls.push(req);
+          return processResult(0, JSON.stringify(logEvents));
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const poll1 = bbRunner.poll({ ref: "thread-cost-1", options: {} }, powers);
+    expect(poll1.work).toEqual([
+      {
+        id: "t1",
+        startedAt: new Date(1796155180000).toISOString(),
+        endedAt: new Date(1796155208000).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+    expect(poll1.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
+
+    showUpdatedAt = 1796155309000;
+    logEvents = [
+      {
+        id: "e4",
+        seq: 25,
+        type: "turn/started",
+        threadId: "thread-cost-1",
+        createdAt: 1796155250000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        id: "e5",
+        seq: 30,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-cost-1",
+        createdAt: 1796155290000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {
+          contextWindowUsage: {
+            usedTokens: 88000,
+            cost: { amount: 0.6, currency: "USD" },
+          },
+        },
+      },
+      {
+        id: "e6",
+        seq: 35,
+        type: "turn/completed",
+        threadId: "thread-cost-1",
+        createdAt: 1796155308000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: { status: "completed" },
+      },
+    ];
+
+    const poll2 = bbRunner.poll({ ref: "thread-cost-1", options: {} }, powers);
+    expect(logCalls[1]?.args).toEqual([
+      "thread",
+      "log",
+      "thread-cost-1",
+      "--json",
+      "--after-seq",
+      "20",
+      "--all",
+    ]);
+    expect(poll2.work).toEqual([
+      {
+        id: "t2",
+        startedAt: new Date(1796155250000).toISOString(),
+        endedAt: new Date(1796155308000).toISOString(),
+        evidence: { readings: { usd: 0.35 } },
+      },
+    ]);
+    expect(poll2.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
+
+    const endedPowers: WorldPowers = {
+      ...powers,
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-cost-1",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: 1796155409000,
+                deletedAt: null,
+                updatedAt: 1796155409000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify([
+              {
+                id: "e7",
+                seq: 40,
+                type: "turn/started",
+                threadId: "thread-cost-1",
+                createdAt: 1796155350000,
+                scope: { kind: "turn", turnId: "t3" },
+                data: {},
+              },
+              {
+                id: "e8",
+                seq: 45,
+                type: "thread/contextWindowUsage/updated",
+                threadId: "thread-cost-1",
+                createdAt: 1796155390000,
+                scope: { kind: "turn", turnId: "t3" },
+                data: {
+                  contextWindowUsage: {
+                    usedTokens: 90000,
+                    cost: { amount: 0.75, currency: "USD" },
+                  },
+                },
+              },
+              {
+                id: "e9",
+                seq: 50,
+                type: "turn/completed",
+                threadId: "thread-cost-1",
+                createdAt: 1796155408000,
+                scope: { kind: "turn", turnId: "t3" },
+                data: { status: "completed" },
+              },
+            ]),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    };
+    const pollEnded = bbRunner.poll({ ref: "thread-cost-1", options: {} }, endedPowers);
+    expect(pollEnded).toEqual({
+      ref: "thread-cost-1",
+      state: "ended",
+      work: [
+        {
+          id: "t3",
+          startedAt: new Date(1796155350000).toISOString(),
+          endedAt: new Date(1796155408000).toISOString(),
+          evidence: { readings: { usd: 0.15 } },
+        },
+      ],
+    });
+  });
+
+  it("skips bb thread log and usageCommand on unchanged idle updatedAt", () => {
+    const calls: WorldProcessRequest[] = [];
+    const powers: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        calls.push(req);
+        if (req.executable === "usage-probe") {
+          return processResult(
+            0,
+            JSON.stringify({
+              holder: { model: "probe-model", account: "probe-acct" },
+              turns: [{ id: "t1", readings: { usd: 0.12, "tokens.input": 1000 } }],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-idle-cache",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: 1796156000000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify([
+              {
+                id: "e1",
+                seq: 1,
+                type: "turn/started",
+                threadId: "thread-idle-cache",
+                createdAt: 1796155900000,
+                scope: { kind: "turn", turnId: "t1" },
+                data: {},
+              },
+              {
+                id: "e2",
+                seq: 2,
+                type: "turn/completed",
+                threadId: "thread-idle-cache",
+                createdAt: 1796155990000,
+                scope: { kind: "turn", turnId: "t1" },
+                data: { status: "completed" },
+              },
+            ]),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    };
+    const options = { usageCommand: ["usage-probe", "--json"] as const };
+
+    const first = bbRunner.poll({ ref: "thread-idle-cache", options }, powers);
+    expect(first.work).toHaveLength(1);
+    const countAfterFirst = calls.length;
+
+    const second = bbRunner.poll({ ref: "thread-idle-cache", options }, powers);
+    expect(second.work).toBeUndefined();
+    expect(second.holder).toEqual({
+      runner: "bb",
+      thread: "thread-idle-cache",
+      provider: "acp-claude",
+      model: "probe-model",
+      account: "probe-acct",
+    });
+    const secondCalls = calls.slice(countAfterFirst);
+    expect(secondCalls).toHaveLength(1);
+    expect(secondCalls[0]?.args?.slice(0, 2)).toEqual(["thread", "show"]);
+  });
+
+  it("merges usageCommand readings and holder metadata, and derives its exact process grant", () => {
+    const usageRequests: WorldProcessRequest[] = [];
+    const powers: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "python3") {
+          usageRequests.push(req);
+          return processResult(
+            0,
+            JSON.stringify({
+              holder: { model: "model-x", account: "acct-y", runtime: "rt-z" },
+              turns: [
+                {
+                  id: "t-merge",
+                  readings: {
+                    usd: 0.4316,
+                    "tokens.input": 63112,
+                    "tokens.output": 11985,
+                    "tokens.cacheRead": 416586,
+                    "tokens.cacheWrite": null,
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-usage-merge",
+                status: "idle",
+                providerId: "acp-antigravity",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: 1796157000000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify({
+              events: [
+                {
+                  id: "e1",
+                  seq: 5,
+                  type: "turn/started",
+                  threadId: "thread-usage-merge",
+                  createdAt: 1796156900000,
+                  scope: { kind: "turn", turnId: "t-merge" },
+                  data: {},
+                },
+                {
+                  id: "e2",
+                  seq: 8,
+                  type: "thread/contextWindowUsage/updated",
+                  threadId: "thread-usage-merge",
+                  createdAt: 1796156950000,
+                  scope: { kind: "turn", turnId: "t-merge" },
+                  data: {
+                    contextWindowUsage: {
+                      usedTokens: 99999,
+                      cost: { amount: 0.1, currency: "USD" },
+                    },
+                  },
+                },
+                {
+                  id: "e3",
+                  seq: 10,
+                  type: "turn/completed",
+                  threadId: "thread-usage-merge",
+                  createdAt: 1796156990000,
+                  scope: { kind: "turn", turnId: "t-merge" },
+                  data: { status: "completed" },
+                },
+              ],
+            }),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const usageCommand = ["python3", "/opt/tools/thread-usage.py"] as const;
+    expect(bbRunner.admitOptions({ usageCommand })).toEqual({
+      ok: true,
+      value: { usageCommand },
+    });
+    expect(bbRunner.admitOptions({ usageCommand: [] })).toMatchObject({
+      ok: false,
+      issues: [{ path: ["usageCommand", "0"] }],
+    });
+
+    const report = bbRunner.poll({ ref: "thread-usage-merge", options: { usageCommand } }, powers);
+    expect(usageRequests).toHaveLength(1);
+    expect(usageRequests[0]?.args).toEqual(["/opt/tools/thread-usage.py"]);
+    expect(JSON.parse(usageRequests[0]?.stdin ?? "")).toEqual({
+      thread: "thread-usage-merge",
+      turns: [
+        {
+          id: "t-merge",
+          startedAt: new Date(1796156900000).toISOString(),
+          endedAt: new Date(1796156990000).toISOString(),
+        },
+      ],
+    });
+    expect(report).toEqual({
+      ref: "thread-usage-merge",
+      state: "idle",
+      holder: {
+        runner: "bb",
+        thread: "thread-usage-merge",
+        provider: "acp-antigravity",
+        model: "model-x",
+        account: "acct-y",
+        runtime: "rt-z",
+      },
+      work: [
+        {
+          id: "t-merge",
+          startedAt: new Date(1796156900000).toISOString(),
+          endedAt: new Date(1796156990000).toISOString(),
+          evidence: {
+            readings: {
+              usd: 0.4316,
+              "tokens.input": 63112,
+              "tokens.output": 11985,
+              "tokens.cacheRead": 416586,
+            },
+          },
+        },
+      ],
+    });
+
+    expect(
+      deriveRunnerProcessGrants({
+        runner: BB_RUNNER_ID,
+        options: { usageCommand },
+        roles: {
+          lead: { options: { model: "opus" } },
+          user: { manual: true },
+        },
+      }),
+    ).toEqual({
+      guild: [
+        { executable: "bb", argsPrefix: ["thread"] },
+        { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "python3", argsPrefix: ["/opt/tools/thread-usage.py"] },
+        ...GIT_WORKSPACE_GRANT,
+      ],
+      std: [],
+    });
+  });
+
+  it("fails soft to Layer 1 work when usageCommand exits non-zero or prints invalid JSON", () => {
+    for (const [ref, usageReply] of [
+      ["thread-fail-exit", processResult(1, "", "boom")],
+      ["thread-fail-json", processResult(0, "not-valid-json")],
+    ] as const) {
+      const powers: WorldPowers = {
+        read: fakeRead(),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "bad-usage") return usageReply;
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: ref,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: 1796158000000,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            return processResult(
+              0,
+              JSON.stringify([
+                {
+                  id: "e1",
+                  seq: 1,
+                  type: "turn/started",
+                  threadId: ref,
+                  createdAt: 1796157900000,
+                  scope: { kind: "turn", turnId: "t-soft" },
+                  data: {},
+                },
+                {
+                  id: "e2",
+                  seq: 2,
+                  type: "thread/contextWindowUsage/updated",
+                  threadId: ref,
+                  createdAt: 1796157950000,
+                  scope: { kind: "turn", turnId: "t-soft" },
+                  data: {
+                    contextWindowUsage: {
+                      usedTokens: 12000,
+                      cost: { amount: 0.18, currency: "USD" },
+                    },
+                  },
+                },
+                {
+                  id: "e3",
+                  seq: 3,
+                  type: "turn/completed",
+                  threadId: ref,
+                  createdAt: 1796157990000,
+                  scope: { kind: "turn", turnId: "t-soft" },
+                  data: { status: "completed" },
+                },
+              ]),
+            );
+          }
+          return processResult(0, "{}");
+        },
+      };
+      expect(bbRunner.poll({ ref, options: { usageCommand: ["bad-usage"] } }, powers)).toEqual({
+        ref,
+        state: "idle",
+        holder: { runner: "bb", thread: ref, provider: "acp-claude" },
+        work: [
+          {
+            id: "t-soft",
+            startedAt: new Date(1796157900000).toISOString(),
+            endedAt: new Date(1796157990000).toISOString(),
+            evidence: { readings: { usd: 0.18 } },
+          },
+        ],
+      });
     }
   });
 });

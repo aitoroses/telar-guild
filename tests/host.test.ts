@@ -1460,6 +1460,14 @@ case "\${1:-} \${2:-}" in
     st="$(cat "$STATE")"
     printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
     ;;
+  "thread archive")
+    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread stop")
+    printf 'STOP id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
   *) exit 0 ;;
 esac
 `,
@@ -1511,12 +1519,23 @@ esac
             runner: "guild/runner/bb/1",
             roles: {
               area: { manual: true },
-              lead: { manual: true },
+              builder: { manual: true },
+              reviewer: { manual: true },
               user: { manual: true },
             },
           },
         }),
       );
+    };
+
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload));
+      const res = await runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+      expect(res.status, `${name}: ${res.stderr}`).toBe(0);
     };
 
     const outcome1 = {
@@ -1565,31 +1584,113 @@ esac
     expect(sfArchSpawn).toContain(`--parent-thread ${cosThread}`);
     expect(existsSync(sfWorktree)).toBe(true);
 
+    const designPayload = {
+      summary: "Implement requested change",
+      removes: "Legacy helper",
+      plan: [{ title: "Add handler", estLines: 15 }],
+      estimatedLines: 15,
+      changesShape: false,
+    };
     const designPath = path.join(world.root, "design.json");
-    writeFileSync(
-      designPath,
-      JSON.stringify({
-        summary: "Implement requested change",
-        removes: "Legacy helper",
-        plan: [{ title: "Add handler", estLines: 15 }],
-        estimatedLines: 15,
-        changesShape: false,
-      }),
-    );
-    const answer1 = await runTelar(
+    writeFileSync(designPath, JSON.stringify(designPayload));
+    await answerJson("c-000002", storefrontArch, "design-o1", designPayload);
+
+    const passLead = await runTelar(
       binPath,
-      ["answer", "c-000002", designPath],
+      ["host", "--once"],
       world.config,
       world.home,
-      {
-        ...world.env,
-        TELAR_SEAT: `acme/${storefrontArch}`,
-      },
+      world.env,
     );
-    expect(answer1.status, answer1.stderr).toBe(0);
+    expect(passLead.status, passLead.stderr).toBe(0);
+    const statusLead = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusLead.status, statusLead.stderr).toBe(0);
+    const storefrontLead = seatOf(parseView(statusLead.stdout), "lead");
+    const logAfterLead = readFileSync(world.logFile, "utf8");
+    const sfLeadSpawn = logAfterLead
+      .split("\n")
+      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${storefrontLead} `));
+    expect(sfLeadSpawn, logAfterLead).toBeDefined();
+    const sfLeadThread = /id=(thread-\d+)/.exec(sfLeadSpawn ?? "")?.[1];
+    expect(sfLeadThread).toBeDefined();
+    const sfLeadWorktree = path.join(stateRoots, "workspaces", storefrontLead, "storefront");
+    expect(existsSync(sfLeadWorktree)).toBe(true);
+
+    await answerJson("c-000002", storefrontLead, "go-o1", { _tag: "Go" });
+
+    const passBuilder = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(passBuilder.status, passBuilder.stderr).toBe(0);
+    const statusBuilder = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusBuilder.status, statusBuilder.stderr).toBe(0);
+    const builderSeat = seatOf(parseView(statusBuilder.stdout), "builder");
+    await answerJson("c-000002", builderSeat, "built-o1", {
+      _tag: "Built",
+      repo: "storefront",
+      head: "abc1234",
+      changedLines: 15,
+      removedLines: 2,
+    });
+
+    const passReviewer = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(passReviewer.status, passReviewer.stderr).toBe(0);
+    const statusReviewer = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusReviewer.status, statusReviewer.stderr).toBe(0);
+    const reviewerSeat = seatOf(parseView(statusReviewer.stdout), "reviewer");
+    await answerJson("c-000003", reviewerSeat, "ready-o1", {
+      _tag: "Ready",
+      findings: [],
+      testFindings: [],
+    });
+
+    await answerJson("c-000002", storefrontLead, "accept-o1", { _tag: "Accept" });
+    await answerJson("c-000002", storefrontLead, "merge-o1", { _tag: "Merge" });
+    await answerJson("c-000002", storefrontLead, "end-released-o1", {
+      _tag: "EndAtReleased",
+      reason: "Project not production ready yet",
+    });
+    await answerJson("c-000002", storefrontLead, "close-o1", {
+      _tag: "Close",
+      prune: "Removed first legacy helper",
+    });
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const passGap = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(passGap.status, passGap.stderr).toBe(0);
+    const statusGap = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusGap.status, statusGap.stderr).toBe(0);
+    const gapJson: unknown = JSON.parse(statusGap.stdout);
+    expect(gapJson).toMatchObject({ endedSeats: [] });
+    const viewGap = parseView(statusGap.stdout);
+    expect(viewGap.seats.some((s) => s.seat === storefrontArch && s.role === "architect")).toBe(
+      true,
+    );
+    expect(viewGap.seats.some((s) => s.seat === storefrontLead && s.role === "lead")).toBe(true);
+    expect(existsSync(sfWorktree)).toBe(true);
+    expect(existsSync(sfLeadWorktree)).toBe(true);
+    const logAfterGap = readFileSync(world.logFile, "utf8");
+    expect(
+      logAfterGap.split("\n").filter((l) => l.startsWith("ARCHIVE ") || l.startsWith("STOP ")),
+    ).toEqual([]);
 
     writeTwoProjectConfig([outcome1, outcome2, outcome3]);
-    writeFileSync(world.stateFile, "idle", "utf8");
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -1601,7 +1702,7 @@ esac
     expect(billingArch).toBeDefined();
 
     const logAfter2 = readFileSync(world.logFile, "utf8");
-    const pass2Log = logAfter2.slice(logAfter1.length);
+    const pass2Log = logAfter2.slice(logAfterGap.length);
     const spawnLines2 = pass2Log.split("\n").filter((l) => l.startsWith("SPAWN "));
     expect(spawnLines2).toHaveLength(1);
     const billingWorktree = path.join(stateRoots, "workspaces", billingArch ?? "", "billing");
@@ -1615,43 +1716,46 @@ esac
       (c) => c.header === `TELL env=acme/${storefrontArch} id=${sfArchThread}`,
     );
     expect(sfArchTells, pass2Log).toHaveLength(1);
-    expect(sfArchTells[0]?.prompt).toContain("- architect owes `outcome-design` on case c-000003");
+    expect(sfArchTells[0]?.prompt).toContain("- architect owes `outcome-design` on case c-000004");
 
-    const answer2 = await runTelar(
+    await answerJson("c-000004", storefrontArch, "design-o2", designPayload);
+
+    const passLead2 = await runTelar(
       binPath,
-      ["answer", "c-000003", designPath],
+      ["host", "--once"],
       world.config,
       world.home,
-      {
-        ...world.env,
-        TELAR_SEAT: `acme/${storefrontArch}`,
-      },
+      world.env,
     );
-    expect(answer2.status, answer2.stderr).toBe(0);
+    expect(passLead2.status, passLead2.stderr).toBe(0);
+    const statusLead2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusLead2.status, statusLead2.stderr).toBe(0);
+    expect(parseView(statusLead2.stdout).seats.filter((s) => s.role === "lead")).toEqual([
+      { seat: storefrontLead, role: "lead" },
+    ]);
+    const logAfterLead2 = readFileSync(world.logFile, "utf8");
+    const lead2Slice = logAfterLead2.slice(logAfter2.length);
+    expect(lead2Slice.split("\n").filter((l) => l.startsWith("SPAWN "))).toEqual([]);
+    const sfLeadTells = tellCalls(lead2Slice).filter(
+      (c) => c.header === `TELL env=acme/${storefrontLead} id=${sfLeadThread}`,
+    );
+    expect(sfLeadTells, lead2Slice).toHaveLength(1);
+    expect(sfLeadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000004");
+    await answerJson("c-000004", storefrontLead, "go-o2", { _tag: "Go" });
 
     const crossProjectRefused = await runTelar(
       binPath,
-      ["answer", "c-000004", designPath],
+      ["answer", "c-000005", designPath],
       world.config,
       world.home,
       { ...world.env, TELAR_SEAT: `acme/${storefrontArch}` },
     );
     expect(crossProjectRefused.status).not.toBe(0);
     expect(crossProjectRefused.stderr).toContain(
-      `DEBT_NOT_OPEN: seat ${storefrontArch} has no open debt on case c-000004`,
+      `DEBT_NOT_OPEN: seat ${storefrontArch} has no open debt on case c-000005`,
     );
 
-    const answer3 = await runTelar(
-      binPath,
-      ["answer", "c-000004", designPath],
-      world.config,
-      world.home,
-      {
-        ...world.env,
-        TELAR_SEAT: `acme/${billingArch}`,
-      },
-    );
-    expect(answer3.status, answer3.stderr).toBe(0);
+    await answerJson("c-000005", billingArch ?? "", "design-o3", designPayload);
 
     const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
     expect(replayed.status, replayed.stderr).toBe(0);
@@ -3009,5 +3113,166 @@ esac
         }),
       ],
     });
+  });
+
+  it("records bb turn readings via usageCommand into trail.sqlite and serves them from telar query vital-signs-costs", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-vital-signs-costs", [], checkedRoot);
+    const usageBin = path.join(world.binDir, "fake-usage.sh");
+    writeFileSync(
+      usageBin,
+      `#!/bin/sh
+set -eu
+cat >/dev/null
+printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"turn-1","readings":{"usd":0.4316,"tokens.input":63112,"tokens.output":11985,"tokens.cacheRead":416586}}]}\\n'
+`,
+    );
+    chmodSync(usageBin, 0o755);
+
+    const logJsonPath = path.join(world.root, "bb-thread-log.json");
+    writeFileSync(
+      logJsonPath,
+      JSON.stringify([
+        {
+          id: "evt_1",
+          seq: 10,
+          type: "turn/started",
+          threadId: "thread-1",
+          createdAt: 1796155183598,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {},
+        },
+        {
+          id: "evt_2",
+          seq: 20,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-1",
+          createdAt: 1796155195000,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {
+            contextWindowUsage: {
+              usedTokens: 50000,
+              cost: { amount: 0.25, currency: "USD" },
+            },
+          },
+        },
+        {
+          id: "evt_3",
+          seq: 30,
+          type: "turn/completed",
+          threadId: "thread-1",
+          createdAt: 1796155208840,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: { status: "completed" },
+        },
+      ]),
+      "utf8",
+    );
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+STATE=${JSON.stringify(world.stateFile)}
+LOG_JSON=${JSON.stringify(logJsonPath)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":1796155209000,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  "thread log")
+    cat "$LOG_JSON"
+    printf '\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: [KICKOFF],
+        seating: {
+          runner: "guild/runner/bb/1",
+          options: {
+            usageCommand: [usageBin],
+          },
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+
+    const queried = await runTelar(
+      binPath,
+      ["query", "vital-signs-costs"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(queried.status, queried.stderr).toBe(0);
+    const parsed: unknown = JSON.parse(queried.stdout);
+    const rows = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === "object" &&
+          parsed !== null &&
+          "rows" in parsed &&
+          Array.isArray(parsed.rows)
+        ? parsed.rows
+        : [];
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          measure: "usd",
+          value: 0.4316,
+          model: "test-model",
+          account: "test-acct",
+        }),
+        expect.objectContaining({
+          measure: "tokens-input",
+          value: 63112,
+          model: "test-model",
+          account: "test-acct",
+        }),
+        expect.objectContaining({
+          measure: "tokens-output",
+          value: 11985,
+          model: "test-model",
+          account: "test-acct",
+        }),
+        expect.objectContaining({
+          measure: "tokens-cache-read",
+          value: 416586,
+          model: "test-model",
+          account: "test-acct",
+        }),
+      ]),
+    );
   });
 });

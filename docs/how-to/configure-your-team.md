@@ -29,7 +29,7 @@ For a published release, run `telar init github:aitoroses/telar-guild@<tag>` ins
 
 Replace `telar.config.ts` with your team name, at least one area, a project, an opening conversation in `initialCases`, and your role seating. Keep the import path that `telar init` wrote.
 
-The configuration below sets `manual: true` on `user` and `chief-of-staff` so you can run a host pass without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
+The configuration below sets `manual: true` on `area`, `user`, and `chief-of-staff` so you can run a host pass without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
 
 ```ts
 import { guild as installation } from "../telar-guild/installation/installation.mjs";
@@ -64,6 +64,7 @@ export default installation.config({
   ],
   seating: {
     roles: {
+      area: { manual: true },
       user: { manual: true },
       "chief-of-staff": { manual: true },
     },
@@ -83,7 +84,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 0a3b317fc6e4dbaa646ee1f31dd17a391e4091a14be4532ece0b75e3bf809279)
+CHECKED acme (2 scenarios, replay ok, cases 12e6dec697b4c70ba3b13ac590e5517caebfc87215372147449b13492518c49c)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:
@@ -111,8 +112,8 @@ If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` r
 ```json
 {
   "code": "RUNNER_NOT_FOUND",
-  "fix": "Install bb on PATH, set seating.bbBin in telar.config.ts, or configure seating.runner: \"claude\" (or manual: true on each role).",
-  "message": "bb runner \"bb\" was not found"
+  "fix": "Install bb on PATH or configure a different seating.runner (or manual: true on each role).",
+  "message": "runner executable \"bb\" was not found"
 }
 ```
 
@@ -139,6 +140,27 @@ telar status
   "unseatedDebts": [
     {
       "case": "c-000001",
+      "role": "area",
+      "shape": "area-answer",
+      "variants": ["OpenTopic"],
+      "waiting": true
+    },
+    {
+      "case": "c-000001",
+      "role": "chief-of-staff",
+      "shape": "area-answer",
+      "variants": ["OpenTopic"],
+      "waiting": true
+    },
+    {
+      "case": "c-000001",
+      "role": "user",
+      "shape": "area-answer",
+      "variants": ["CloseArea", "OpenTopic"],
+      "waiting": true
+    },
+    {
+      "case": "c-000002",
       "role": "chief-of-staff",
       "shape": "talking-answer",
       "variants": [
@@ -155,7 +177,7 @@ telar status
       "waiting": true
     },
     {
-      "case": "c-000001",
+      "case": "c-000002",
       "role": "user",
       "shape": "talking-answer",
       "variants": [
@@ -180,8 +202,35 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 3 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 3 entries
 ```
+
+## 6. Inspect a seat view
+
+When every initial role has `manual: true`, `telar status` leaves `seats` empty. Once a runner seats a role, `telar status` lists it under `seats` (for example `{"role": "area", "seat": "s-000001"}`).
+
+Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's debts, cases, messages, and brief:
+
+```sh
+TELAR_SEAT=acme/s-000001 telar show
+```
+
+Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) fails with `INVALID_SEAT` because `telar show` expects `<installation>/<seat>`.
+
+## 7. Upgrade guild on an existing home
+
+When you change the guild version in `telar.config.ts` on a team that already has a trail, update the lock, check the configuration, and adopt the new spec before running `telar host --once`:
+
+```sh
+telar update
+telar check
+telar adopt
+telar host --once
+```
+
+Without `telar adopt`, the trail stays on its previously adopted spec version. New entries in `initialCases` then open under the old version (and fail with `INITIAL_CASE_REFUSED` if the new release introduces a protocol the old version lacks), or `telar host` refuses with `ADOPT_NEEDED`.
+
+`telar adopt` requires an active governing-class seat (`decide-as-user`, bound with `binding: "all"`) on the trail. When more than one eligible seat is active, set `TELAR_SEAT=<installation>/<seat> telar adopt`. Open cases finish on the spec version they started on. New cases run on the adopted version.
 
 ## Next steps
 

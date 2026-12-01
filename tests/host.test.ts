@@ -197,6 +197,27 @@ function seatOf(view: HostView, role: string): string {
   return found.seat;
 }
 
+interface TellCall {
+  readonly header: string;
+  readonly prompt: string;
+}
+
+function tellCalls(logSlice: string): readonly TellCall[] {
+  const calls: { readonly header: string; readonly lines: string[] }[] = [];
+  let current: { readonly header: string; readonly lines: string[] } | undefined;
+  for (const line of logSlice.split("\n")) {
+    if (line.startsWith("TELL ")) {
+      current = { header: line, lines: [] };
+      calls.push(current);
+    } else if (current !== undefined && line.startsWith("  ")) {
+      current.lines.push(line.slice(2));
+    } else {
+      current = undefined;
+    }
+  }
+  return calls.map(({ header, lines }) => ({ header, prompt: lines.join("\n") }));
+}
+
 // An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
 // `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
 // whatever openings its config lists.
@@ -230,8 +251,10 @@ case "\${2:-}" in
     printf '{"id":"thread-1"}\\n'
     ;;
   tell)
-    cat >/dev/null
     printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
     printf '{"ok":true}\\n'
     ;;
   show)
@@ -852,6 +875,7 @@ export default guild.config(config);
     );
     expect(escalated.status, escalated.stderr).toBe(0);
 
+    const logBefore3 = readFileSync(world.logFile, "utf8");
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
@@ -864,7 +888,14 @@ export default guild.config(config);
     ]);
 
     const logAfter3 = readFileSync(world.logFile, "utf8");
-    expect(logAfter3).toContain(`TELL env=acme/${cosSeat} id=thread-1`);
+    const pass3Log = logAfter3.slice(logBefore3.length);
+    const cosTells = tellCalls(pass3Log).filter(
+      (c) => c.header === `TELL env=acme/${cosSeat} id=thread-1`,
+    );
+    expect(cosTells, pass3Log).toHaveLength(1);
+    expect(cosTells[0]?.prompt).toContain(
+      "- chief-of-staff owes `talking-answer` on case c-000003",
+    );
     expect(logAfter3).not.toContain(`env=acme/${userSeat}`);
 
     const shown = await runTelar(binPath, ["show"], world.config, world.home, {

@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "release-type": "simple",
   "include-component-in-tag": false,
-  "bootstrap-sha": "9fe5681a2aa791392f0f43d1d462ba11824cf633",
   "packages": {
     ".": {
       "package-name": "telar-guild",

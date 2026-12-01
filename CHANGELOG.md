@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/aitoroses/telar-guild/compare/v0.2.1...v0.3.0) (2026-12-01)
+
+
+### Features
+
+* **config:** drop ciAccess and secretRef, pin telar 0.2.0, and split escalation ([e6cddb0](https://github.com/aitoroses/telar-guild/commit/e6cddb0560e9969faedaa94885a45679264537c4))
+* **config:** drop ciAccess, accounts[].secretRef, and guide token section ([c11ff85](https://github.com/aitoroses/telar-guild/commit/c11ff85a5d952a5e1be51e58a19496a61c4225dd))
+* **protocols:** pin telar 0.2.0, split escalation protocol, and verify step 7 upgrade ([773c855](https://github.com/aitoroses/telar-guild/commit/773c855220ffc7409e734fd4912338b36c2d1823))
+
+
+### Bug Fixes
+
+* **build:** bundle via telar/build, check telar build, and resolve previous tag in release verify ([5a6cffd](https://github.com/aitoroses/telar-guild/commit/5a6cffd76ce10f7d9b4f4bfbd283d29a913b5479))
+* **docs:** pin guide Step 2 import with release-please and verify it ([8c8108b](https://github.com/aitoroses/telar-guild/commit/8c8108b2547d8487a664fdae21da5b1b1b5d801b))
+
 ## [0.2.1](https://github.com/aitoroses/telar-guild/compare/v0.2.0...v0.2.1) (2026-12-01)
 
 

@@ -35,11 +35,11 @@ failures=$(git ls-files -z | perl -0 -ne '
     while ($line =~ m{/(?:Users|home)/([A-Za-z0-9._-]+)/}g) {
       print "$file:$n: a home path ($1): use a neutral name\n" unless $1 =~ /^\.+$/;
     }
-    while ($line =~ /([A-Za-z0-9._%+-]+@([A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}))(?![A-Za-z0-9:-])/g) {
+    while ($line =~ /([A-Za-z0-9._%+-]+@([A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}))(?![A-Za-z0-9-])/g) {
       my ($address, $domain) = ($1, $2);
       next if $address =~ /noreply/i || $domain =~ $reserved;
       next if substr($line, 0, $-[0]) =~ m{\b(?:https?|ssh|git)://[^/\s]*$}i;
-      next if substr($line, $+[0]) =~ /^(?:\.[A-Za-z0-9-]+)*:/;
+      next if substr($line, $+[0]) =~ m{^(?:\.[A-Za-z0-9-]+)*:[^\s:]*/};
       print "$file:$n: an email address ($address): use a neutral name\n";
     }
   }

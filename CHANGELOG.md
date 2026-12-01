@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/aitoroses/telar-guild/compare/v0.5.0...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* **ux:** simplify single-area configs and omit redundant area seat ([eacd394](https://github.com/aitoroses/telar-guild/commit/eacd394e3943871435e11c7eac4d431a9879532d))
+* **ux:** single-area clarity with optional areas and no redundant area seat ([1ba5de2](https://github.com/aitoroses/telar-guild/commit/1ba5de2eda232417ecff7845e0c1f57581587b50))
+* **ux:** support zero-initialCases workflow and bb section projection ([3bc842e](https://github.com/aitoroses/telar-guild/commit/3bc842e29af9b0d7cf85fd810abe31deb3cbb57e))
+* **ux:** support zero-initialCases workflow and bb section projection ([008ba75](https://github.com/aitoroses/telar-guild/commit/008ba7526e9a4d3bd4ddec805e545d2a0975d095))
+* **world:** add 2-layer bbRunner cost metrics, pin telar v0.8.1, and prove L6 gap ([5697fe7](https://github.com/aitoroses/telar-guild/commit/5697fe7107b03b246236dcb2c40dd1f07b79b938))
+* **world:** add 2-layer bbRunner cost metrics, pin telar v0.8.1, and prove L6 gap ([4fe42ad](https://github.com/aitoroses/telar-guild/commit/4fe42ad7f772d9dfdf65f1e82a24c696438ebee6))
+
+
+### Bug Fixes
+
+* **bb-runner:** place standalone multi-area project seats in their area section ([156d61d](https://github.com/aitoroses/telar-guild/commit/156d61dec53ba6772bc869c7aa7fed4e8227b68d))
+* **world:** attribute trailing USD before truncating history and guard evicted turns ([ed5abd8](https://github.com/aitoroses/telar-guild/commit/ed5abd81cb97aaca7981bcc12cf517909a17f475))
+* **world:** fall back to late native USD on missing adapter cost and bound pending turn starts ([d00cd9f](https://github.com/aitoroses/telar-guild/commit/d00cd9fbc1db8e844072fd3752330fe793e6129e))
+* **world:** match late scoped native USD events to originating turn ([39a0fa6](https://github.com/aitoroses/telar-guild/commit/39a0fa669d8b7a7711d70e4d5f8bad1a33a62f4e))
+* **world:** persist bb poll cursor in seat.holder and capture late native USD ([2f6cc41](https://github.com/aitoroses/telar-guild/commit/2f6cc41e33f6fa9ef2808d44846bfc5b8e9d0dd1))
+
 ## [0.5.0](https://github.com/aitoroses/telar-guild/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 

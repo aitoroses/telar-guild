@@ -83,17 +83,6 @@ run_telar() {
   )
 }
 
-run_telar_with_bin() {
-  local bin_dir="$1"
-  local dir="$2"
-  local home="$3"
-  shift 3
-  (
-    cd "$dir"
-    env -i PATH="$bin_dir:/usr/bin:/bin" HOME="$home" telar "$@"
-  )
-}
-
 extract_section_block() {
   local file="$1"
   local heading="$2"
@@ -156,8 +145,6 @@ guide_config="$work/guide-config.ts"
 expected_check="$work/expected-check.txt"
 expected_status="$work/expected-status.json"
 expected_replay="$work/expected-replay.txt"
-upgrade_seating="$work/upgrade-seating.ts"
-upgrade_seat_cmd="$work/upgrade-seat-cmd.sh"
 upgrade_cmds="$work/upgrade-cmds.sh"
 
 extract_section_block "$guide" "## 1. " "text" 1 > "$expected_init"
@@ -172,18 +159,7 @@ if ! grep -qE 'TELAR_SEAT=acme/[^[:space:]]+[[:space:]]+telar show' <<<"$show_bl
   exit 1
 fi
 
-extract_section_block "$guide" "## 7. " "ts" 1 > "$upgrade_seating"
-extract_section_block "$guide" "## 7. " "sh" 1 > "$upgrade_seat_cmd"
-extract_section_block "$guide" "## 7. " "sh" 2 > "$upgrade_cmds"
-
-if ! grep -q 'binding: "all"' "$upgrade_seating"; then
-  printf 'verify-guide: %s section 7 seating block must bind user with binding: "all"\n' "$guide" >&2
-  exit 1
-fi
-if ! grep -qxF "telar host --once" "$upgrade_seat_cmd"; then
-  printf 'verify-guide: %s section 7 must run telar host --once to bind the user seat\n' "$guide" >&2
-  exit 1
-fi
+extract_section_block "$guide" "## 7. " "sh" 1 > "$upgrade_cmds"
 if ! awk '/^telar adopt$/ { adopted = NR } /^telar host --once$/ { hosted = NR } END { exit !(adopted > 0 && hosted > adopted) }' "$upgrade_cmds"; then
   printf 'verify-guide: %s section 7 must run telar adopt before telar host --once\n' "$guide" >&2
   exit 1
@@ -262,69 +238,22 @@ fi
 
 if [ -n "$upgrade_from" ]; then
   prev_spec="$(stage_installation "$upgrade_from" "prev-installation")"
-  mkdir -p "$work/upgrade-bin" "$work/upgrade-home" "$work/upgrade-team"
-  ln -s "$telar_bin" "$work/upgrade-bin/telar"
-  cat > "$work/upgrade-bin/bb" <<'EOF'
-#!/bin/sh
-set -eu
-case "${2:-}" in
-  spawn) cat >/dev/null; printf '{"id":"thread-1"}\n' ;;
-  tell) cat >/dev/null; printf '{"ok":true}\n' ;;
-  show) printf '{"thread":{"id":"%s","projectId":"proj_1","environmentId":"env_1","providerId":"acp","title":"telar","status":"active","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1,"updatedAt":1,"runtime":{"displayStatus":"active"}}}\n' "$3" ;;
-  archive) printf '{"ok":true}\n' ;;
-esac
-EOF
-  chmod +x "$work/upgrade-bin/bb"
+  mkdir -p "$work/upgrade-home" "$work/upgrade-team"
 
-  run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
+  run_telar "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
   prev_import="$(head -n 1 "$work/upgrade-team/telar.config.ts")"
   {
     printf '%s\n' "$prev_import"
     tail -n +2 "$guide_config"
   } > "$work/upgrade-team/telar.config.ts"
 
-  run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
-  run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" check > /dev/null
-  run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
-  prev_seats="$(run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" status | jq '.seats | length')"
-  if [ "$prev_seats" != "0" ]; then
-    printf 'verify-guide: expected 0 seats before step 7 seating change, got %s\n' "$prev_seats" >&2
-    exit 1
-  fi
+  run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
+  run_telar "$work/upgrade-team" "$work/upgrade-home" check > /dev/null
+  run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-  awk -v seating_file="$upgrade_seating" '
-    /^  seating: \{$/ {
-      while ((getline line < seating_file) > 0) print line
-      close(seating_file)
-      skip = 1
-      replaced = 1
-      next
-    }
-    skip && /^  \},$/ { skip = 0; next }
-    !skip { print }
-    END { if (!replaced) exit 1 }
-  ' "$work/upgrade-team/telar.config.ts" > "$work/upgrade-team/telar.config.ts.next"
-  mv "$work/upgrade-team/telar.config.ts.next" "$work/upgrade-team/telar.config.ts"
-
-  while IFS= read -r cmd; do
-    [ -z "$cmd" ] && continue
-    read -r -a parts <<<"$cmd"
-    if [ "${parts[0]}" != "telar" ]; then
-      printf 'verify-guide: unexpected command in step 7 seating block: %s\n' "$cmd" >&2
-      exit 1
-    fi
-    run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}" > /dev/null
-  done < "$upgrade_seat_cmd"
-
-  user_seat="$(run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" status | jq -r '.seats[] | select(.role == "user") | .seat')"
+  user_seat="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status | jq -r '.seats[] | select(.role == "user") | .seat')"
   if [ -z "$user_seat" ]; then
-    printf 'verify-guide: step 7 did not bind a user seat\n' >&2
-    exit 1
-  fi
-
-  seat_view="$(cd "$work/upgrade-team" && env -i PATH="$work/upgrade-bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
-  if [ "$(jq -r '.view + ":" + .seat.role' <<<"$seat_view")" != "seat:user" ]; then
-    printf 'verify-guide: step 6 telar show failed for bound seat acme/%s\n' "$user_seat" >&2
+    printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
     exit 1
   fi
 
@@ -356,7 +285,7 @@ EOF
       printf 'verify-guide: unexpected command in step 7 upgrade block: %s\n' "$cmd" >&2
       exit 1
     fi
-    out="$(run_telar_with_bin "$work/upgrade-bin" "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}")"
+    out="$(run_telar "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}")"
     case "${parts[1]:-}" in
       check)
         checked_hash="$(sed -nE 's/.*cases ([0-9a-f]+)\)$/\1/p' <<<"$out")"
@@ -376,7 +305,7 @@ EOF
     exit 1
   fi
 
-  after_view="$(cd "$work/upgrade-team" && env -i PATH="$work/upgrade-bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
+  after_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
   new_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000003") | .specVersion' <<<"$after_view")"
   if [ "$new_case_spec" != "$adopted_hash" ]; then
     printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$adopted_hash" >&2

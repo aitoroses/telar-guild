@@ -219,25 +219,7 @@ Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) f
 
 ## 7. Upgrade guild on an existing home
 
-`telar adopt` requires an active governing-class seat (`decide-as-user`, bound with `binding: "all"`) on the trail. If `telar status` does not list a `user` seat under `seats` (which is the case after the all-manual walk above), seat `user` with a runner and `binding: "all"` while still on the old guild version, then run one host pass so `telar` binds the seat:
-
-```ts
-  seating: {
-    roles: {
-      area: { manual: true },
-      user: { manual: false, binding: "all", runner: "guild/runner/bb/1" },
-      "chief-of-staff": { manual: true },
-    },
-  },
-```
-
-```sh
-telar host --once
-```
-
-Confirm `telar status` now lists the `user` seat under `seats`.
-
-Then change the guild version in `telar.config.ts` (for example from `@v0.1.0` to `@v0.2.0`), update the lock, check the configuration, adopt the new spec, and run the host pass:
+When you change the guild version in `telar.config.ts` (for example from `@v0.1.0` to `@v0.2.0`) on a team that already has a trail, update the lock, check the configuration, and adopt the new spec before running `telar host --once`:
 
 ```sh
 telar update
@@ -248,7 +230,9 @@ telar host --once
 
 Without `telar adopt`, the trail stays on its previously adopted spec version, and new entries in `initialCases` open under that old version instead of the new one. If the new guild release introduces a protocol the old version did not define (such as `area`), `telar host --once` refuses with `INITIAL_CASE_REFUSED`.
 
-When more than one eligible `decide-as-user` seat is active on the trail, select one with `TELAR_SEAT=<installation>/<seat> telar adopt`. Open cases finish on the spec version they started on. New cases run on the adopted version.
+`telar adopt` requires an active `user` seat bound with `binding: "all"` (`decide-as-user`). On `telar 0.1.0`, a manual-only team (`user: { manual: true }`) has no bound seat, so `telar adopt` refuses with `ADOPTION_REFUSED`; the `telar` release carrying `telar#306` binds manual seats during `telar host --once` so a manual-only team can adopt without changing `seating`.
+
+When more than one eligible seat is active on the trail, select one with `TELAR_SEAT=<installation>/<seat> telar adopt`. Open cases finish on the spec version they started on. New cases run on the adopted version.
 
 ## Next steps
 

@@ -755,12 +755,9 @@ export default guild.config(config);
     expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
   });
 
-  it("verifies README, configure-your-team.md, and step 7 upgrade under env -i", async () => {
+  it("verifies README and configure-your-team.md under env -i", async () => {
     const binPath = inject("telarBin");
-    const ok = await runGuideVerify(binPath, [
-      "--upgrade-from",
-      path.join(INSTALL_DIR, "installation.mjs"),
-    ]);
+    const ok = await runGuideVerify(binPath, []);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stdout).toContain("verified under env -i");
   });

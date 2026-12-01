@@ -514,7 +514,7 @@ export type ClassifiedRepoRemote =
   | { readonly _tag: "InvalidGitHub" }
   | { readonly _tag: "NonGitHub" };
 
-const URL_REMOTE_RE = /^(?:https?|ssh|git):\/\/([^/?#\s]+)(.*)$/i;
+const URL_REMOTE_RE = /^(?:https?|ssh|git|git\+ssh|ssh\+git):\/\/([^/?#\s]+)(.*)$/i;
 const SCP_REMOTE_RE = /^(?:([^@\s/:]*)@)?([^:@/\s]+):(.*)$/;
 const PORT_RE = /^\d+$/;
 const OWNER_NAME_RE = /^([^:/\s?#]+)\/([^/\s?#]+)$/;

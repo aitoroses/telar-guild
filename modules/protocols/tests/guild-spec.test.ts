@@ -1026,6 +1026,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["git@github.com:acme/app.git", { kind: "github", owner: "acme", name: "app" }],
       ["ssh://git@github.com/acme/app.git", { kind: "github", owner: "acme", name: "app" }],
       ["ssh://git@github.com:22/acme/app", { kind: "github", owner: "acme", name: "app" }],
+      ["git+ssh://git@github.com/acme/app.git", { kind: "github", owner: "acme", name: "app" }],
+      ["ssh+git://git@github.com/acme/app.git", { kind: "github", owner: "acme", name: "app" }],
       ["git@GitHub.com:acme/app", { kind: "github", owner: "acme", name: "app" }],
       ["https://user:tok@github.com/acme/app", { kind: "github", owner: "acme", name: "app" }],
       ["https://github.com/acme", { kind: "refused" }],

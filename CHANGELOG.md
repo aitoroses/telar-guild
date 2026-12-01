@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.0](https://github.com/aitoroses/telar-guild/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* **bb-runner:** auto-create bb project when options.project is unset ([e62bb93](https://github.com/aitoroses/telar-guild/commit/e62bb930275cf7789aea080b86bfd883ee893e9c))
+* **bb-runner:** auto-create bb project when options.project is unset ([690309b](https://github.com/aitoroses/telar-guild/commit/690309b0a054d3402be0eb203afa0d3423726f3b))
+* **outcome:** released waits for the merge GitHub reports ([56cd165](https://github.com/aitoroses/telar-guild/commit/56cd16550bded4b32b19b566d6b447331e650500))
+* **outcome:** released waits for the merge GitHub reports ([7be9d5b](https://github.com/aitoroses/telar-guild/commit/7be9d5ba3aacdd3f6bf053a08a34eebdd14d1376))
+* **runner:** each seat works in its own workspace ([332decc](https://github.com/aitoroses/telar-guild/commit/332deccc9052bf8a66828ad84c140c8d0f13733f))
+* **runner:** each seat works in its own workspace ([b2abdb8](https://github.com/aitoroses/telar-guild/commit/b2abdb81838e02def2ae8861becb9c2d94d9b1f4))
+* **scenarios:** stream full 88-scenario pack on telar 0.5.0 and drop guildTelarTest ([196670e](https://github.com/aitoroses/telar-guild/commit/196670ec2b4549a248cff699b87d4df86ba67f74))
+
+
+### Bug Fixes
+
+* **config:** classify git+ssh and ssh+git GitHub remotes ([d7fb93d](https://github.com/aitoroses/telar-guild/commit/d7fb93d5338b1fc898a990bc7815d438175cff85))
+* **config:** classify GitHub repos by github.com host ([db3062e](https://github.com/aitoroses/telar-guild/commit/db3062eef1ca4184f3bda9163eed831e486e5b92))
+* **config:** separate GitHub host detection from owner/name parsing ([a61a7ed](https://github.com/aitoroses/telar-guild/commit/a61a7ed3c8b1cdb8ccf9f8f5c7d2fa4d94ffb95f))
+* **runner:** close seats after project drop and guard cross-project repo ids ([016ab22](https://github.com/aitoroses/telar-guild/commit/016ab228762167b3093f3b83c92247e722aa3413))
+* **runner:** seat threads never wake their parent ([651c133](https://github.com/aitoroses/telar-guild/commit/651c13319c4741ed46b1bfd5af31a5d19c51c1ec))
+* **runner:** seat threads never wake their parent ([2118525](https://github.com/aitoroses/telar-guild/commit/2118525554343fce38a6a3e2ac550dc8cb04e612))
+* **scripts:** require slash path in check-personal scp skip and add tests ([52e1dda](https://github.com/aitoroses/telar-guild/commit/52e1dda8ed55e964b20c3696176451575a03fc24))
+
 ## [0.3.0](https://github.com/aitoroses/telar-guild/compare/v0.2.1...v0.3.0) (2026-12-01)
 
 

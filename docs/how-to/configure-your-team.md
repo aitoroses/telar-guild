@@ -34,7 +34,7 @@ The configuration below sets `manual: true` on `area`, `user`, and `chief-of-sta
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.3.0";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.4.0";
 
 export default installation.config({
   name: "acme",

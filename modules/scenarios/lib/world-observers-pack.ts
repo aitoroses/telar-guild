@@ -3,11 +3,9 @@ import {
   kindId,
   projectId,
   repoId,
-  secretRef,
   testConfig,
   testConfigInput,
   type AdmittedGuildConfig,
-  type CiAccess,
 } from "../../config/index.ts";
 import { ciDuration } from "../../queries/index.ts";
 import { measureTable } from "./measure-table.ts";
@@ -16,7 +14,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const HEAD = "abc1234";
 
-function fakeGithubConfig(ciAccess: CiAccess = { _tag: "Public" }): AdmittedGuildConfig {
+function fakeGithubConfig(): AdmittedGuildConfig {
   const base = testConfigInput();
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
@@ -36,7 +34,6 @@ function fakeGithubConfig(ciAccess: CiAccess = { _tag: "Public" }): AdmittedGuil
             id: repoId("api"),
             remote: "git@github.com:acme/api.git",
             ci: { _tag: "Checks", requiredChecks: ["build", "test"] },
-            ciAccess,
             productionCheck: { _tag: "NotProductionReady", reason: "fake github ci scenario" },
           },
         ],
@@ -136,36 +133,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
                 ok: true,
               },
             ],
-          },
-        },
-      },
-    )
-    .build();
-
-  const privateRepo = driveToMerging({
-    id: "guild/ci-green-fake-github-token",
-    title:
-      "ci.green on a private repo: the repo's ciAccess token is granted on the GitHub origin and Merge is admitted",
-    stories: ["story-17"],
-    config: fakeGithubConfig({ _tag: "Token", secretRef: secretRef("gh_token") }),
-    project: "api-proj",
-    repo: "api",
-    head: HEAD,
-  })
-    .world({
-      network: checkRunStubs([
-        { name: "build", status: "completed", conclusion: "success" },
-        { name: "test", status: "completed", conclusion: "success" },
-      ]),
-    })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      {
-        expect: {
-          states: { $o1: "released" },
-          trail: {
-            scope: "all",
-            contains: [{ kind: "check-observed", check: "ci.green", ok: true }],
           },
         },
       },
@@ -331,7 +298,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
 
   return [
     { fileName: "65-w46-ci-green-fake-github-green.scenario.json", scenario: green },
-    { fileName: "78-ci-green-fake-github-token.scenario.json", scenario: privateRepo },
     { fileName: "66-w46-ci-green-fake-github-failed.scenario.json", scenario: failed },
     { fileName: "67-w46-ci-green-fake-github-pending.scenario.json", scenario: pending },
     {
@@ -341,7 +307,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "5bb35793077efc181b848c22a7ae38ee721a17eb7f9b4a608818b8ac0e759dea",
+            "1870cd7abb740b073618c90f17a4d47c29fc0248b7e8585b98c24c116d32d7cb",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

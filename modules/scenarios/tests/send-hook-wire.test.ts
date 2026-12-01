@@ -112,6 +112,11 @@ describe("send hook wire codecs and installation hook:guild.send (Story 39)", ()
       id: "h-origin",
       value: { allow: true },
     });
+    expect(call(directBriefCall("escalation", { _tag: "Step", step: "brief-clear" }))).toEqual({
+      type: "answer",
+      id: "h-origin",
+      value: { allow: true },
+    });
     for (const denied of [
       directBriefCall("conversation", { _tag: "Seat", seat: "s-000002", role: "chief-of-staff" }),
       directBriefCall("outcome", { _tag: "Step", step: "brief-clear" }),

@@ -46,7 +46,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       },
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .answer(
       {
         case: "$c2",
@@ -165,10 +165,10 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       },
     })
     .bindSeat("$user", { binding: "all", role: "user" })
-    .bindSeat("$cos_r1", { binding: "case", role: "chief-of-staff", case: "$r1" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer({
       case: "$r1",
-      seat: "$cos_r1",
+      seat: "$cos",
       payload: { _tag: "Note", understood: "CI latency dropped to 40s" },
     })
     .answer({
@@ -184,7 +184,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
     .answer(
       {
         case: "$r1",
-        seat: "$cos_r1",
+        seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Week 1 complete" },
       },
       { expect: { states: { $r1: "closed" }, phases: { $r1: "closed" } } },
@@ -201,12 +201,15 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
       },
     })
     .bindSeat(
-      "$cos_r2",
-      { binding: "case", role: "chief-of-staff", case: "$r2" },
+      "$topic_r2",
+      { binding: "case", role: "topic", case: "$r2" },
       {
         expect: {
           views: {
-            $cos_r2: {
+            $cos: {
+              visibleCases: ["$unrelated", "$r1", "$r2"],
+            },
+            $topic_r2: {
               visibleCases: ["$r1", "$r2"],
               hiddenCases: ["$unrelated"],
               caseData: {
@@ -230,7 +233,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
     .answer(
       {
         case: "$r2",
-        seat: "$cos_r2",
+        seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Week 2 complete" },
       },
       { expect: { states: { $r2: "closed" }, phases: { $r2: "closed" } } },

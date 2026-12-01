@@ -77,13 +77,14 @@ export const guildRoles: readonly AnyRole[] = [
 export const AREA_PROTOCOL_NAME = "area";
 
 export const GUILD_ROLE_BINDINGS: Readonly<
-  Record<Exclude<GuildRole, "lead">, RoleBindingDecl<string, typeof AREA_PROTOCOL_NAME>>
+  Record<GuildRole, RoleBindingDecl<string, typeof AREA_PROTOCOL_NAME>>
 > = Object.freeze({
   user: { by: "all" },
   "chief-of-staff": { by: "all" },
   area: { by: "ancestor", protocol: AREA_PROTOCOL_NAME },
   "area-architect": { by: "ancestor", protocol: AREA_PROTOCOL_NAME },
   topic: { by: "case" },
+  lead: { by: "field", field: "project" },
   builder: { by: "case" },
   verifier: { by: "case" },
   reviewer: { by: "case" },

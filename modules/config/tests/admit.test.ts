@@ -16,7 +16,6 @@ import {
   measureId,
   projectId,
   repoId,
-  secretRef,
   testConfig,
   testConfigInput,
   type MeasureDecl,
@@ -56,7 +55,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               defaultBranch: "main",
               idealPath: "docs/ep.md",
               ci: { _tag: "Checks", requiredChecks: ["ci/ep"], workflowRef: "ci.yml" },
-              ciAccess: { _tag: "Token", secretRef: secretRef("gh_token") },
               productionCheck: { _tag: "Endpoint", url: "https://ep.invalid", expectStatus: 200 },
             },
             {
@@ -77,7 +75,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               remote: "git@example.invalid:org/aj.git",
               defaultBranch: "main",
               idealPath: "docs/aj.md",
-              ciAccess: { _tag: "Public" },
               productionCheck: { _tag: "AgentJudgment", instructions: "inspect staging" },
             },
             {
@@ -85,7 +82,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               remote: "git@example.invalid:org/lib.git",
               defaultBranch: "main",
               idealPath: "docs/lib.md",
-              ciAccess: { _tag: "Public" },
               recipes: {
                 check: cmdRecipe,
                 build: naRecipe,
@@ -134,7 +130,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               remote: "git@example.invalid:org/tool.git",
               defaultBranch: "main",
               idealPath: "docs/tool.md",
-              ciAccess: { _tag: "Public" },
             },
           ],
         },
@@ -155,7 +150,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     expect(toolRepo?.data.ci).toEqual({
       _tag: "Checks",
       requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
-      access: { _tag: "Public" },
     });
     expect(
       getAdmittedRepo(admitted.success, projectId("explicit-zero-kind"), repoId("standalone"))?.data
@@ -312,8 +306,8 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         lead: { provider: "provider-a", model: "m1", effort: "high" },
       },
       accounts: [
-        { id: "acct-bad", provider: "provider-a", secretRef: "env:A1", cap: 1.5 },
-        { id: "acct-ok", provider: "provider-a", secretRef: "env:A2", cap: 0.8 },
+        { id: "acct-bad", provider: "provider-a", cap: 1.5 },
+        { id: "acct-ok", provider: "provider-a", cap: 0.8 },
       ],
       areas: [{ id: "core" }],
       projects: [
@@ -329,7 +323,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               remote: "git@example.invalid:org/lib.git",
               defaultBranch: "main",
               idealPath: "docs/ideal.md",
-              ciAccess: { _tag: "Public" },
             },
           ],
         },
@@ -369,7 +362,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         {
           id: "account-primary",
           provider: "provider-a",
-          secretRef: "env:DUP",
           cap: 0.5,
           allowedAreas: ["ghost-area"],
         },
@@ -669,33 +661,6 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         "measure",
       ]);
     }
-  });
-
-  it("refuses CI checks without ciAccess, naming the unauthenticated GitHub limit, and an unknown access", () => {
-    const base = testConfigInput();
-    const baseProj = base.projects[0];
-    const baseRepo = baseProj?.repos[0];
-    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing fixture");
-    const withRepo = (repo: Readonly<Record<string, unknown>>) =>
-      admitGuildConfig({ ...base, projects: [{ ...baseProj, repos: [repo] }] });
-    const { ciAccess: _ignored, ...noAccess } = baseRepo;
-
-    const missing = withRepo(noAccess);
-    if (Result.isSuccess(missing)) throw new Error("expected a refusal");
-    expect(missing.failure.map(({ path, code }) => ({ path, code }))).toEqual([
-      { path: ["projects", 0, "repos", 0, "ciAccess"], code: "MissingResolvedField" },
-    ]);
-    expect(missing.failure[0]?.fix).toMatch(/Token.*Public.*404.*60 requests an hour/);
-
-    const unknown = withRepo({ ...baseRepo, ciAccess: { _tag: "Basic", user: "u" } });
-    if (Result.isSuccess(unknown)) throw new Error("expected a refusal");
-    expect(unknown.failure.map((e) => e.path.slice(0, 5))).toContainEqual([
-      "projects",
-      0,
-      "repos",
-      0,
-      "ciAccess",
-    ]);
   });
 
   it("refuses non-owner/name remote with CI checks, invalid Endpoint URL, and mixed Endpoint+LogQuery projects", () => {

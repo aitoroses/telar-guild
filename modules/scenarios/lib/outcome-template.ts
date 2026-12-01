@@ -230,7 +230,7 @@ export function driveToShaped(
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: o.project })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: o.project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" });
 

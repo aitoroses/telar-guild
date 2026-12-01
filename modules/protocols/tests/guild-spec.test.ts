@@ -89,18 +89,24 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
   it("derives openData, data, and engineManagedFields from one table with zero drift", () => {
     const { protocols, schemas } = guildInstallation(testConfig());
-    const conversation = protocols["conversation"];
-    const data = schemas["conversation-data"];
-    const openData = schemas["conversation-open-data"];
-    expect([data?.kind, openData?.kind]).toEqual(["struct", "struct"]);
-    if (data?.kind === "struct" && openData?.kind === "struct") {
-      const callerFields = Object.keys(openData.fields);
-      const engineFields = Object.keys(conversation?.engineManagedFields ?? {});
-      expect(engineFields).toHaveLength(7);
-      expect(callerFields.filter((field) => engineFields.includes(field))).toEqual([]);
-      expect([...callerFields, ...engineFields].toSorted()).toEqual(
-        Object.keys(data.fields).toSorted(),
-      );
+    for (const [name, expectedEngineCount] of [
+      ["conversation", 5],
+      ["escalation", 6],
+    ] as const) {
+      const proto = protocols[name];
+      const data = schemas[`${name}-data`];
+      const openData = schemas[`${name}-open-data`];
+      expect([data?.kind, openData?.kind]).toEqual(["struct", "struct"]);
+      if (data?.kind === "struct" && openData?.kind === "struct") {
+        const callerFields = Object.keys(openData.fields);
+        const engineFields = Object.keys(proto?.engineManagedFields ?? {});
+        expect(engineFields).toHaveLength(expectedEngineCount);
+        expect(callerFields.filter((field) => engineFields.includes(field))).toEqual([]);
+        expect([...callerFields, ...engineFields].toSorted()).toEqual(
+          Object.keys(data.fields).toSorted(),
+        );
+        expect(callerFields.includes("project")).toBe(name === "escalation");
+      }
     }
     for (const shadow of [
       "ConversationOpenDataSchema",
@@ -345,6 +351,12 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     };
 
     expect(evaluateGuildSendPolicy(approvedInput)).toEqual(allowed);
+    expect(
+      evaluateGuildSendPolicy({
+        ...approvedInput,
+        case: { id: "c-000001", protocol: "escalation" },
+      }),
+    ).toEqual(allowed);
 
     expect(
       evaluateGuildSendPolicy({
@@ -534,7 +546,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("10a2cf9cadfe2f1792b31754a39f9bf742a6d7a7e1cde5bafd08a9a2ba9f7747");
+    expect(casesHash).toBe("f5c8ef8fac4f7c2a6b7ff412ac20639426d28b6a273bd75e89d20b6560218601");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

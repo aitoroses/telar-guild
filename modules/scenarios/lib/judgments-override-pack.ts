@@ -69,8 +69,6 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     extraProtocols: [bundle.protocol, overrideProto],
     seatLabels: { architect: { rung: ["mid", "strong"] } },
   })
-    .bindSeat("$mid", { binding: "all", role: "architect", labels: { rung: "mid" } })
-    .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
     .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
     .open("$j1", judgment)
     .bindSeat("$r1", { binding: "case", role: "reviewer", case: "$j1", labels: { rung: "cheap" } })
@@ -79,8 +77,18 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
       { expect: { states: { $j1: "settled-ready" }, phases: { $j1: "closed" } } },
     )
     .open("$o1", override("$j1"), { expect: { states: { $o1: "overriding-0" } } })
+    .bindSeat("$mid_o1", {
+      binding: "case",
+      role: "architect",
+      case: "$o1",
+      labels: { rung: "mid" },
+    })
     .answer(
-      { case: "$o1", seat: "$mid", payload: { ...verdict("ready"), rationale: "x".repeat(2001) } },
+      {
+        case: "$o1",
+        seat: "$mid_o1",
+        payload: { ...verdict("ready"), rationale: "x".repeat(2001) },
+      },
       {
         expect: {
           result: {
@@ -93,24 +101,48 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
       },
     )
     .answer(
-      { case: "$o1", seat: "$mid", payload: verdict("ready") },
+      { case: "$o1", seat: "$mid_o1", payload: verdict("ready") },
       { expect: { states: { $o1: "overridden" }, phases: { $o1: "closed" } } },
     )
     .open("$o2", override("$j1"), { expect: { states: { $o2: "overriding-0" } } })
+    .bindSeat("$strong_o2", {
+      binding: "case",
+      role: "architect",
+      case: "$o2",
+      labels: { rung: "strong" },
+    })
     .answer(
-      { case: "$o2", seat: "$strong", payload: verdict("not-ready") },
+      { case: "$o2", seat: "$strong_o2", payload: verdict("not-ready") },
       { expect: { states: { $o2: "overridden" }, data: { $o2: { option: "not-ready" } } } },
     )
     .open("$j2", judgment)
     .bindSeat("$r2", { binding: "case", role: "reviewer", case: "$j2", labels: { rung: "cheap" } })
+    .bindSeat("$mid_j2", {
+      binding: "case",
+      role: "architect",
+      case: "$j2",
+      labels: { rung: "mid" },
+    })
     .answer({ case: "$j2", seat: "$r2", payload: choice("ready", 0.6) })
     .answer(
-      { case: "$j2", seat: "$mid", payload: choice("ready", 0.85) },
+      { case: "$j2", seat: "$mid_j2", payload: choice("ready", 0.85) },
       { expect: { states: { $j2: "settled-ready" }, data: { $j2: { settledRungIndex: 1 } } } },
     )
     .open("$o3", override("$j2"), { expect: { states: { $o3: "overriding-1" } } })
+    .bindSeat("$mid_o3", {
+      binding: "case",
+      role: "architect",
+      case: "$o3",
+      labels: { rung: "mid" },
+    })
+    .bindSeat("$strong_o3", {
+      binding: "case",
+      role: "architect",
+      case: "$o3",
+      labels: { rung: "strong" },
+    })
     .answer(
-      { case: "$o3", seat: "$mid", payload: verdict("not-ready") },
+      { case: "$o3", seat: "$mid_o3", payload: verdict("not-ready") },
       {
         expect: {
           result: { ok: false, code: "WRONG_SEAT_LABEL" },
@@ -119,14 +151,26 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
       },
     )
     .answer(
-      { case: "$o3", seat: "$strong", payload: verdict("ready") },
+      { case: "$o3", seat: "$strong_o3", payload: verdict("ready") },
       { expect: { states: { $o3: "overridden" } } },
     )
     .open("$j3", judgment)
     .bindSeat("$r3", { binding: "case", role: "reviewer", case: "$j3", labels: { rung: "cheap" } })
+    .bindSeat("$mid_j3", {
+      binding: "case",
+      role: "architect",
+      case: "$j3",
+      labels: { rung: "mid" },
+    })
+    .bindSeat("$strong_j3", {
+      binding: "case",
+      role: "architect",
+      case: "$j3",
+      labels: { rung: "strong" },
+    })
     .answer({ case: "$j3", seat: "$r3", payload: choice("ready", 0.5) })
-    .answer({ case: "$j3", seat: "$mid", payload: choice("ready", 0.5) })
-    .answer({ case: "$j3", seat: "$strong", payload: choice("ready", 0.5) })
+    .answer({ case: "$j3", seat: "$mid_j3", payload: choice("ready", 0.5) })
+    .answer({ case: "$j3", seat: "$strong_j3", payload: choice("ready", 0.5) })
     .answer(
       { case: "$j3", seat: "$user", payload: choice("not-ready", 0.5) },
       { expect: { states: { $j3: "settled-not-ready" }, data: { $j3: { settledRungIndex: 3 } } } },
@@ -233,9 +277,19 @@ export function story35UnrelatedCase(): TelarScenarioV1 {
       { input: { kind: "open", protocol: "followup", data: { judgment: "$j1" }, as: "f" } },
       {
         input: {
+          kind: "bind-seat",
+          binding: "case",
+          role: "architect",
+          case: "$f",
+          labels: { rung: "mid" },
+          as: "mid_f",
+        },
+      },
+      {
+        input: {
           kind: "answer",
           case: "$f",
-          seat: "$mid",
+          seat: "$mid_f",
           payload: { option: "ready", rationale: "Read the followup" },
         },
         expect: { phases: { $f: "closed" } },

@@ -7,7 +7,6 @@ import {
   projectId,
   providerId,
   repoId,
-  secretRef,
   type GuildConfigInput,
 } from "./schema.ts";
 
@@ -34,14 +33,12 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
       {
         id: accountId("account-primary"),
         provider: providerId("provider-a"),
-        secretRef: secretRef("env:PROVIDER_A_KEY"),
         cap: 0.9,
         allowedAreas: [areaId("core"), areaId("platform")],
       },
       {
         id: accountId("account-backup"),
         provider: providerId("provider-b"),
-        secretRef: secretRef("env:PROVIDER_B_KEY"),
         cap: 0.5,
       },
     ],
@@ -58,7 +55,6 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
             defaultBranch: "main",
             idealPath: "docs/api-ideal.md",
             ci: { _tag: "Checks", requiredChecks: ["deploy-smoke"] },
-            ciAccess: { _tag: "Public" },
             productionCheck: {
               _tag: "Endpoint",
               url: "https://api.example.invalid/health",
@@ -72,7 +68,6 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
             defaultBranch: "main",
             idealPath: "docs/lib-ideal.md",
             ci: { _tag: "Checks", requiredChecks: ["library-tests"] },
-            ciAccess: { _tag: "Public" },
             productionCheck: {
               _tag: "NotProductionReady",
               reason: "shared library has no production endpoint",

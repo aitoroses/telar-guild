@@ -49,9 +49,8 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     })
     .bindSeat("$user", { binding: "all", role: "user" })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "scope", value: "alpha" })
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
-    .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
+    .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "project", value: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .bindSeat("$other_arch", { binding: "case", role: "architect", case: "$o_other" })
     .answer({ case: "$o_other", seat: "$other_arch", payload: { ...SMALL_DESIGN } })
     .answer({
@@ -102,11 +101,16 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       {
         bind: {
           $o1: bindChildOn("$c1", "outcome"),
-          $m_order: { kind: "message", messageKind: "conversation-answered", case: "$c1" },
         },
         expect: {
           states: { $o1: "designing" },
-          trail: { scope: "step", absent: [{ kind: "message-delivered" }] },
+          trail: {
+            scope: "step",
+            absent: [
+              { kind: "message-recorded", message_kind: "conversation-answered" },
+              { kind: "message-delivered" },
+            ],
+          },
         },
       },
     )
@@ -123,8 +127,8 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           trail: {
             scope: "all",
             absent: [
-              { kind: "message-delivered", message: "$m_order" },
-              { kind: "ack-missed", message: "$m_order" },
+              { kind: "message-delivered" },
+              { kind: "ack-missed" },
               { kind: "case-opened", protocol: "missed-ack" },
             ],
           },
@@ -168,10 +172,6 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead_other", payload: { _tag: "Go" } },
-      { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
-    )
-    .answer(
       { case: "$c1", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Waiting on beta" } },
       { expect: { states: { $c1: "closing" }, phases: { $c1: "open" } } },
     );
@@ -209,7 +209,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         subtraction: "Remove v1 endpoint handler",
       },
     })
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "alpha" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
 
   const story4 = driveOutcomeToClosing(story4Pre, "alpha", "head-s4", "designing")
@@ -226,11 +226,11 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           question: "Should we drop v1?",
         },
       },
-      { bind: { $c_esc: bindChild("conversation") } },
+      { bind: { $c_esc: bindChild("escalation") } },
     )
     .bindSeat(
       "$cos_esc",
-      { binding: "case", role: "chief-of-staff", case: "$c_esc" },
+      { binding: "all", role: "chief-of-staff" },
       {
         expect: {
           views: {
@@ -329,7 +329,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         },
       },
       {
-        bind: { $esc: bindChild("conversation") },
+        bind: { $esc: bindChild("escalation") },
         expect: {
           states: { $o1: "reading", $esc: "talking" },
           data: { $esc: { project: "beta" } },

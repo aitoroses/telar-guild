@@ -75,7 +75,7 @@ import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
 import { areaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
-import { conversationProtocol } from "./conversation.ts";
+import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
@@ -161,11 +161,13 @@ export function guildInstallation(
     return found;
   };
 
-  const conversation = conversationProtocol({
+  const dialogOptions = {
     defaultMaxExchanges,
     areaMaxExchanges,
     projectIds: Object.keys(projection.areaByProject),
-  });
+  };
+  const conversation = conversationProtocol(dialogOptions);
+  const escalation = escalationProtocol(dialogOptions);
   const outcome = outcomeProtocol({ defaultMaxExchanges, projectMaxExchanges, projection });
   const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
     m.ack.kind === "none"
@@ -195,6 +197,7 @@ export function guildInstallation(
       protocols: [
         areaProtocol,
         conversation,
+        escalation,
         clarityJudgment.protocol,
         clarityOverride,
         outcome,

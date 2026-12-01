@@ -1,6 +1,10 @@
 import * as Effect from "effect/Effect";
 import type { SendHookInput, SendVerdict } from "../../config/index.ts";
-import { BRIEF_CLEAR_STEP_NAME, CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
+import {
+  BRIEF_CLEAR_STEP_NAME,
+  CONVERSATION_PROTOCOL_NAME,
+  ESCALATION_PROTOCOL_NAME,
+} from "./conversation.ts";
 
 export const BRIEF_ORIGIN_DENY_REASON = "a Brief to the user must come from its clarity step";
 
@@ -11,6 +15,7 @@ export interface ApprovedUserMessageStep {
 
 export const APPROVED_USER_MESSAGE_STEPS: readonly ApprovedUserMessageStep[] = [
   { protocol: CONVERSATION_PROTOCOL_NAME, step: BRIEF_CLEAR_STEP_NAME },
+  { protocol: ESCALATION_PROTOCOL_NAME, step: BRIEF_CLEAR_STEP_NAME },
 ];
 
 export function evaluateGuildSendPolicy(input: SendHookInput): SendVerdict {

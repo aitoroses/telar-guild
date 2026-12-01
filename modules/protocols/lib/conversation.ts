@@ -20,28 +20,32 @@ import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "
 import {
   askBrief,
   conversationAnswered,
-  conversationData as data,
+  conversationData,
   decisionRoutes,
+  escalationData,
   reopenRequest,
   talkingAnswer,
   waitingAnswer,
 } from "./conversation-contracts.ts";
-import { chiefOfStaff, decisionClasses, lead, reviewer, user } from "./roles.ts";
+import { chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
 
 export const CONVERSATION_PROTOCOL_NAME = "conversation";
+export const ESCALATION_PROTOCOL_NAME = "escalation";
 export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
 const outcomeRef = protocolRef("outcome");
-// Reaches only lead seats on the conversation's scope. An escalation conversation takes the
-// escalating outcome's project as its scope, so its lead sees each answer as unread work.
-const answered = (said: string) =>
-  emit(conversationAnswered, { to: lead, payload: { title: data.title, said: fromAnswer(said) } });
 
-export function conversationProtocol(opts: {
+export interface ConversationProtocolOptions {
   readonly defaultMaxExchanges: number;
   readonly areaMaxExchanges: Readonly<Record<string, number>>;
   readonly projectIds: readonly string[];
-}): AnyProtocol {
+}
+
+function buildDialogProtocol(
+  name: typeof CONVERSATION_PROTOCOL_NAME | typeof ESCALATION_PROTOCOL_NAME,
+  data: typeof conversationData | typeof escalationData,
+  opts: ConversationProtocolOptions & { readonly notifyLead: boolean },
+): AnyProtocol {
   const talking = talkingAnswer(opts.projectIds);
   const exchanges = bound("exchanges", {
     max: opts.defaultMaxExchanges,
@@ -50,14 +54,23 @@ export function conversationProtocol(opts: {
       : {}),
     onLimit: chiefOfStaff,
   });
+  const answered = (said: string) =>
+    opts.notifyLead
+      ? [
+          emit(conversationAnswered, {
+            to: lead,
+            payload: { title: data.title, said: fromAnswer(said) },
+          }),
+        ]
+      : [];
 
-  return protocol(CONVERSATION_PROTOCOL_NAME, {
+  return protocol(name, {
     states: ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
     start: "open",
     final: ["closed"],
     data,
     predecessor: { field: data.previousCase },
-    roleViews: [roleView(chiefOfStaff, "lineage", { includePredecessor: true })],
+    roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
     children: [outcomeRef, clarityJudgment.protocol],
     steps: [
       step("start", { from: "open", to: "talking" }),
@@ -65,7 +78,7 @@ export function conversationProtocol(opts: {
         from: "talking",
         to: "talking",
         needs: [answer(chiefOfStaff, talking, ["Note", "Reply"])],
-        then: [append(data.notes, fromAnswer("understood")), answered("understood")],
+        then: [append(data.notes, fromAnswer("understood")), ...answered("understood")],
         bound: exchanges,
       }),
       ...decisionRoutes.map(({ decide, suffix, cls }) =>
@@ -100,7 +113,7 @@ export function conversationProtocol(opts: {
               governingDecisions: data.decisions,
             },
           }),
-          answered("title"),
+          ...answered("title"),
         ],
         bound: exchanges,
       }),
@@ -175,7 +188,7 @@ export function conversationProtocol(opts: {
         from: "talking",
         to: "closing",
         needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
-        then: [answered("reason")],
+        ...(opts.notifyLead ? { then: answered("reason") } : {}),
       }),
       step("reopen-close", {
         from: "closing",
@@ -189,5 +202,19 @@ export function conversationProtocol(opts: {
         needs: [childrenEnded({ allowEmpty: true })],
       }),
     ],
+  });
+}
+
+export function conversationProtocol(opts: ConversationProtocolOptions): AnyProtocol {
+  return buildDialogProtocol(CONVERSATION_PROTOCOL_NAME, conversationData, {
+    ...opts,
+    notifyLead: false,
+  });
+}
+
+export function escalationProtocol(opts: ConversationProtocolOptions): AnyProtocol {
+  return buildDialogProtocol(ESCALATION_PROTOCOL_NAME, escalationData, {
+    ...opts,
+    notifyLead: true,
   });
 }

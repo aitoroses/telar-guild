@@ -57,19 +57,14 @@ const msg = (rendered: unknown, extra: readonly Readonly<Record<string, unknown>
 
 export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: testConfig() };
-  const start = (id: string, title: string, story: string, writer: "case" | "all" = "case") =>
+  const start = (id: string, title: string, story: string) =>
     storyScenario({ id: scenarioId(id), title, stories: [storyId(story)], origin })
       .world({ clockStart: "2026-01-01T00:00:00Z" })
       .open("$c1", {
         protocol: "conversation",
         data: { kind: "subject", title, doneWhen: "Done", area: "core", notes: [] },
       })
-      .bindSeat(
-        "$cos",
-        writer === "all"
-          ? { binding: "all", role: "chief-of-staff" }
-          : { binding: "case", role: "chief-of-staff", case: "$c1" },
-      )
+      .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
       .bindSeat("$user", { binding: "all", role: "user" });
 
   const delivered = [{ kind: "message-delivered", case_id: "$c1", seat_id: "$user", attempt: 1 }];
@@ -226,7 +221,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         },
       },
     })
-    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(ask(TRACER_VALID_BRIEF), {
       bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
@@ -283,7 +278,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", convData("Field fixes", "Failing fields are reported precisely"))
-    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(ask({ ...TRACER_VALID_BRIEF, headline: "x".repeat(81) }), {
       expect: {
         result: {
@@ -412,7 +407,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       },
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$o1" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .message(
@@ -569,9 +564,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     "guild/story-42-unclear-brief-returns",
     "Story 42: unclear Brief returns with missing rationale; resubmitted Brief clears and enforces pendingDecisionClass",
     "story-42",
-    "all",
   )
-    .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
     .answer(spendAsk, {
       bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
       expect: {
@@ -646,6 +639,12 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       role: "reviewer",
       case: "$cl2",
       labels: { rung: "cheap" },
+    })
+    .bindSeat("$strong", {
+      binding: "case",
+      role: "architect",
+      case: "$cl2",
+      labels: { rung: "strong" },
     })
     .answer(
       {

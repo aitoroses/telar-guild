@@ -31,8 +31,10 @@ Replace `telar.config.ts` with your team name, at least one area, a project, an 
 
 The configuration below sets `manual: true` on `area`, `user`, and `chief-of-staff` so you can run a host pass without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
 
+<!-- x-release-please-start-version -->
+
 ```ts
-import { guild as installation } from "../telar-guild/installation/installation.mjs";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.2.1";
 
 export default installation.config({
   name: "acme",
@@ -48,7 +50,6 @@ export default installation.config({
           remote: "https://github.com/acme/storefront.git",
           defaultBranch: "main",
           idealPath: "docs/ideal.md",
-          ciAccess: { _tag: "Token", secretRef: "gh_token" },
         },
       ],
       doneWhen: "Checkout tests pass in CI",
@@ -72,7 +73,9 @@ export default installation.config({
 });
 ```
 
-`ciAccess` says how `ci.green` reads GitHub checks for the repo. `Token` names a key in the installation's `secrets.json` (`~/.config/telar/<name>/secrets.json`). That key holds a fine-grained GitHub token: read-only, limited to the listed repos, with Checks: read, Commit statuses: read and Metadata: read. Do not use a classic `repo` token. The api.github.com grant also allows PUT (std's githubMerge), and telar offers a granted secret to every method on that origin, so a token with write access would let std's GitHub pieces write with it: keep it read-only. For a public repo, write `ciAccess: { _tag: "Public" }`. Without a token, GitHub answers private repos with 404 and allows 60 requests an hour per IP.
+<!-- x-release-please-end -->
+
+Private GitHub repositories need no token configuration. `ci.green` uses `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth login` automatically.
 
 ## 3. Check the configuration
 
@@ -84,7 +87,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 12e6dec697b4c70ba3b13ac590e5517caebfc87215372147449b13492518c49c)
+CHECKED acme (2 scenarios, replay ok, cases 10f55387aa1258b5a222bf200a1d64396330f065770895d97131eb58da67d22f)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:
@@ -134,63 +137,14 @@ telar status
   "format": "telar.show/1",
   "nextDeadline": null,
   "openReceipts": [],
-  "seats": [],
+  "seats": [
+    { "role": "area", "seat": "s-000001" },
+    { "role": "chief-of-staff", "seat": "s-000002" },
+    { "role": "user", "seat": "s-000003" }
+  ],
   "stuckSeats": [],
   "unreadSeats": [],
-  "unseatedDebts": [
-    {
-      "case": "c-000001",
-      "role": "area",
-      "shape": "area-answer",
-      "variants": ["OpenTopic"],
-      "waiting": true
-    },
-    {
-      "case": "c-000001",
-      "role": "chief-of-staff",
-      "shape": "area-answer",
-      "variants": ["OpenTopic"],
-      "waiting": true
-    },
-    {
-      "case": "c-000001",
-      "role": "user",
-      "shape": "area-answer",
-      "variants": ["CloseArea", "OpenTopic"],
-      "waiting": true
-    },
-    {
-      "case": "c-000002",
-      "role": "chief-of-staff",
-      "shape": "talking-answer",
-      "variants": [
-        "AskCredential",
-        "AskExternalMessage",
-        "AskIrreversible",
-        "AskNonReserved",
-        "AskSpend",
-        "CloseRequest",
-        "Note",
-        "Order",
-        "Reply"
-      ],
-      "waiting": true
-    },
-    {
-      "case": "c-000002",
-      "role": "user",
-      "shape": "talking-answer",
-      "variants": [
-        "CloseRequest",
-        "DecideCredential",
-        "DecideExternalMessage",
-        "DecideIrreversible",
-        "DecideNonReserved",
-        "DecideSpend"
-      ],
-      "waiting": true
-    }
-  ],
+  "unseatedDebts": [],
   "view": "host"
 }
 ```
@@ -202,12 +156,12 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 3 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 9 entries
 ```
 
 ## 6. Inspect a seat view
 
-When every initial role has `manual: true`, `telar status` leaves `seats` empty. Once a runner seats a role, `telar status` lists it under `seats` (for example `{"role": "area", "seat": "s-000001"}`).
+`telar host --once` binds a seat for each owing manual role, so `telar status` lists `area` (`s-000001`), `chief-of-staff` (`s-000002`), and `user` (`s-000003`) under `seats`.
 
 Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's debts, cases, messages, and brief:
 
@@ -217,9 +171,11 @@ TELAR_SEAT=acme/s-000001 telar show
 
 Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) fails with `INVALID_SEAT` because `telar show` expects `<installation>/<seat>`.
 
+When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000002`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar status`) or set `TELAR_SEAT=acme/<seat>`.
+
 ## 7. Upgrade guild on an existing home
 
-When you change the guild version in `telar.config.ts` (for example from `@v0.1.0` to `@v0.2.0`) on a team that already has a trail, update the lock, check the configuration, and adopt the new spec before running `telar host --once`:
+When you change the guild version in `telar.config.ts` (for example from `@v0.3.0` to `@v0.3.1`) on a team that already has a trail, update the lock, check the configuration, and adopt the new spec before running `telar host --once`:
 
 ```sh
 telar update
@@ -228,11 +184,11 @@ telar adopt
 telar host --once
 ```
 
-Without `telar adopt`, the trail stays on its previously adopted spec version, and new entries in `initialCases` open under that old version instead of the new one. If the new guild release introduces a protocol the old version did not define (such as `area`), `telar host --once` refuses with `INITIAL_CASE_REFUSED`.
+Without `telar adopt`, `telar host --once` refuses with `ADOPT_NEEDED` instead of opening new entries in `initialCases` under the old spec version.
 
-`telar adopt` requires an active `user` seat bound with `binding: "all"` (`decide-as-user`). On `telar 0.1.0`, a manual-only team (`user: { manual: true }`) has no bound seat, so `telar adopt` refuses with `ADOPTION_REFUSED`; the `telar` release carrying `telar#306` binds manual seats during `telar host --once` so a manual-only team can adopt without changing `seating`.
+`telar adopt` uses the active `user` seat (`decide-as-user`). When more than one eligible seat is active on the trail, pass `--seat <seat>` (see `telar status`) or set `TELAR_SEAT=<installation>/<seat>`. Open cases finish on the spec version they started on. New cases run on the adopted version.
 
-When more than one eligible seat is active on the trail, select one with `TELAR_SEAT=<installation>/<seat> telar adopt`. Open cases finish on the spec version they started on. New cases run on the adopted version.
+Upgrading from a `telar 0.1.0` guild release (`v0.2.1` or earlier) to `telar 0.2.0`: upgrade `telar` to `0.2.0` and bump `telar.config.ts` together (dropping any removed `ciAccess` or `accounts[].secretRef` fields), because `telar 0.2.0` refuses `v0.2.1`'s declarations (`CONFIG_TYPES`: `SeatBindingChoice` was removed in `0.2.0`). If the trail was created under `telar 0.1.0` with `user: { manual: true }`, `telar 0.1.0` did not bind manual seats, so `telar adopt` refuses with `ADOPTION_REFUSED` (`no active governing-class seat`). Back up `~/.local/share/telar/<name>` and `~/.config/telar/<name>`, move them aside, and run `telar host --once` to start a `telar 0.2.0` home (which binds the manual seats so subsequent guild upgrades adopt in place).
 
 ## Next steps
 

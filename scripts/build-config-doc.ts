@@ -57,7 +57,6 @@ const OPAQUE = new Set([
   "projects[].overrides",
   "projects[].repos[].recipes",
   "projects[].repos[].ci",
-  "projects[].repos[].ciAccess",
   "projects[].repos[].productionCheck",
   "projects[].repos[].measures",
   "projects[].repos[].overrides",
@@ -77,12 +76,11 @@ grants.extraProcess | top | \`[{ executable: "just", args: ["check"] }]\` | Empt
 checks.command | top | \`["just", "check"]\` | Non-string command elements (\`InvalidType\`) | Host check command configuration | \`check-observed\` | |
 defaults.maxReopenRounds | defaults | \`1\` | \`InvalidValue\` when not an integer in 1 to 2 | Design and build reopen bounds in \`outcome\`; past the bound the lead escalates | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
 defaults.readers | defaults | \`"reviewer"\` | \`InvalidValue\` when not \`"reviewer"\` or \`"full"\` | Who reads an \`outcome\` result. \`reviewer\`: one blind reviewer reading. \`full\`: the verifier writes a proof at Go, and a design that changes shape gets the architect's, the verifier's and the reviewer's blind readings | \`case-opened\` (\`proof\`, \`reading\`) | |
-defaults.maxExchangesPerConversation | defaults | \`50\` | \`InvalidValue\` when not an integer \`>= 1\` | Exchange bound in \`conversation\` and escalation bound in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
+defaults.maxExchangesPerConversation | defaults | \`50\` | \`InvalidValue\` when not an integer \`>= 1\` | Exchange bound in \`conversation\` and \`escalation\`, and escalation bound in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
 defaults.allowNoRegressionOverride | defaults | \`false\` | \`InvalidType\` when not a boolean | Class for \`CloseDespiteRegression\` (\`accept-regression\` vs \`decide-as-user\`) | \`authorization-recorded\`, \`step-taken\` | |
 defaults.spendCapUsd | defaults | \`100\` | \`InvalidValue\` when not a finite number \`> 0\` | \`roster.spendCapUsd\` | Spec roster hash | |
 accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\` | None | |
 accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | None | |
-accounts[].secretRef | accounts | \`"anthropic-primary"\` | \`InvalidValue\` when empty or untrimmed | Secret key read from installation home \`secrets.json\` | None | |
 accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
 accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
 areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
@@ -100,7 +98,6 @@ projects[].repos[].defaultBranch | repos | \`"main"\` | \`InvalidValue\` when em
 projects[].repos[].idealPath | repos | \`"docs/ideal.md"\` | \`InvalidValue\` when empty | Path to the repository ideal document | None | |
 projects[].repos[].recipes | repos | \`{ check: { _tag: "Command", command: "just check" }, ... }\` | \`MissingResolvedField\` when neither kind nor repo supplies recipes | Local \`check\`, \`build\`, \`lint\`, \`typecheck\`, and \`test\` commands | None | |
 projects[].repos[].ci | repos | \`{ _tag: "Checks", requiredChecks: ["ci/check"] }\` | \`MissingResolvedField\`, \`InvalidValue\`, or \`InvalidRepoRemote\` | \`github-checks\` observer for \`ci.green\` and its GitHub API grant | \`check-observed\` (\`ci.green\`) | projects[].repos[].ci. |
-projects[].repos[].ciAccess | repos | \`{ _tag: "Token", secretRef: "gh_token" }\` or \`{ _tag: "Public" }\` | \`MissingResolvedField\` when the resolved \`ci\` is \`Checks\` and \`ciAccess\` is absent; without a token GitHub answers private repos with 404 and allows 60 requests an hour per IP | How \`ci.green\` reads GitHub. \`Token\` names a \`secrets.json\` key holding a fine-grained, read-only token limited to the listed repos, with Checks: read, Commit statuses: read and Metadata: read; it becomes the repo's observer \`secretRef\` and a \`secrets\` entry on the \`api.github.com\` grant only. \`Public\` reads unauthenticated. ciAccess is read only when ci is Checks. The api.github.com grant also allows PUT (std's githubMerge), and telar offers a granted secret to every method on that origin, so a token with write access would let std's GitHub pieces write with it: keep it read-only. | \`check-observed\` (\`ci.green\`) | |
 projects[].repos[].productionCheck | repos | \`{ _tag: "Endpoint", url: "https://api.example.com/health", expectStatus: 200 }\` | \`MissingResolvedField\`, \`MissingLiveProductionCheck\`, \`InvalidEndpointUrl\`, \`MixedProductionCheckObservers\`, or missing \`LogQuery.command\` | \`http-status\` or \`command\` observer for \`production.seen\` (plus grant), or \`seen\` judgment | \`check-observed\` (\`production.seen\`) or \`seen\` answers | |
 projects[].repos[].measures | repos | \`[{ id: "lint-warnings", unit: "warnings" }]\` | \`DuplicateMeasureId\` or \`InvalidValue\` | Declared repo health measures checked by \`health.no-regression\` | \`check-observed\` (\`health.no-regression\`) | |
 projects[].repos[].measureCommand | repos | \`["just", "measure"]\` | \`InvalidValue\` when empty array or empty element | \`command\` observer for \`health.no-regression\` and its \`process\` grant | \`check-observed\` (\`health.no-regression\`) | |

@@ -151,14 +151,45 @@ jobs:
           telar_tag="$(jq -r .tag telar-pin.json)"
           curl -fsSL "https://github.com/aitoroses/telar/releases/download/$telar_tag/install.sh" \
             | TELAR_VERSION="$telar_tag" TELAR_INSTALL_DIR="$RUNNER_TEMP/bin" sh
-      - name: A team walks the README and guide from the release with no credential
+      - name: Resolve previous release tag
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          bash scripts/verify-guide.sh \
-            --telar "$RUNNER_TEMP/bin/telar" \
-            --installation "github:$GITHUB_REPOSITORY@$TAG" \
-            --tag "$TAG" \
-            --repo "$GITHUB_REPOSITORY"
-          echo "guild $TAG: README and configure-your-team.md verified from the release under env -i, with no credential" >> "$GITHUB_STEP_SUMMARY"
+          prev_tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 20 --json tagName \
+            | jq -r --arg tag "$TAG" '[.[] | .tagName | select(. != $tag and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0] // empty')"
+          prev_telar=""
+          if [ -n "$prev_tag" ]; then
+            prev_telar="$(gh api "repos/$GITHUB_REPOSITORY/contents/telar-pin.json?ref=$prev_tag" --jq '.content' | base64 -d | jq -r .tag)"
+          fi
+          printf 'tag=%s\n' "$prev_tag" >> "$GITHUB_OUTPUT"
+          printf 'telar_tag=%s\n' "$prev_telar" >> "$GITHUB_OUTPUT"
+      - name: A team walks the README and guide from the release with no credential
+        env:
+          PREV_TAG: ${{ steps.prev.outputs.tag }}
+          PREV_TELAR: ${{ steps.prev.outputs.telar_tag }}
+        run: |
+          cur_telar="$(jq -r .tag telar-pin.json)"
+          if [ -n "$PREV_TAG" ] && [ "$PREV_TELAR" = "$cur_telar" ]; then
+            bash scripts/verify-guide.sh \
+              --telar "$RUNNER_TEMP/bin/telar" \
+              --installation "github:$GITHUB_REPOSITORY@$TAG" \
+              --upgrade-from "github:$GITHUB_REPOSITORY@$PREV_TAG" \
+              --tag "$TAG" \
+              --repo "$GITHUB_REPOSITORY"
+            echo "guild $TAG: README, configure-your-team.md, and upgrade from $PREV_TAG verified from the release under env -i, with no credential" >> "$GITHUB_STEP_SUMMARY"
+          else
+            bash scripts/verify-guide.sh \
+              --telar "$RUNNER_TEMP/bin/telar" \
+              --installation "github:$GITHUB_REPOSITORY@$TAG" \
+              --tag "$TAG" \
+              --repo "$GITHUB_REPOSITORY"
+            if [ -n "$PREV_TAG" ]; then
+              echo "guild $TAG: README and configure-your-team.md verified from the release under env -i; skipped --upgrade-from $PREV_TAG (pinned telar $PREV_TELAR != $cur_telar)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "guild $TAG: README and configure-your-team.md verified from the release under env -i, with no credential" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
       - name: Verify the asset set and each attestation against the tag commit
         env:
           GH_TOKEN: ${{ github.token }}

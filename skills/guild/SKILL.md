@@ -43,7 +43,11 @@ Judge against the repository's ADRs (`docs/adr`), specs, and the order's own cla
 
 ### chief of staff
 
-Bring each user debt to the User as a Brief, and record the User's answer. Answer each escalation conversation the lead opens.
+When the User asks for work in plain language, inspect your debts with `telar show`. If no matching conversation is open, answer `OpenTopic` on the area case, then immediately answer `Order` on the newly opened conversation to start the outcome. Bring each user debt to the User as a Brief and record the User's answer, and answer each escalation conversation the lead opens.
+
+### area
+
+On multi-area teams, you hold one area's context for as long as the area lives. Answer `OpenTopic` when the User asks for a topic in your area or when a need has no home.
 
 ## Escalating
 

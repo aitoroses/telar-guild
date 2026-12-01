@@ -131,10 +131,12 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
     );
 
     expect(original.rules).toEqual({
+      areas: testConfig(base).data.areas.map((a) => a.id),
       projects: Object.fromEntries(
         testConfig(base).projects.map((p) => [
           p.data.id,
           {
+            area: p.data.area,
             repos: p.data.repos.map((r) => ({
               id: r.id,
               remote: r.remote,

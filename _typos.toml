@@ -2,4 +2,4 @@
 extend-ignore-identifiers-re = ["^thr_[a-z0-9]+$"]
 
 [files]
-extend-exclude = ["installation/installation.mjs"]
+extend-exclude = ["CHANGELOG.md", "installation/installation.mjs"]

@@ -27,7 +27,15 @@ export const bbThreadTitle = (installation: string, seat: string, role: string):
   `telar ${installation} ${seat} · ${role}`;
 
 export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
-  const args = ["thread", "spawn", "--json", "--title", spec.title];
+  const args = [
+    "thread",
+    "spawn",
+    "--json",
+    "--title",
+    spec.title,
+    "--parent-notifications",
+    "off",
+  ];
   const flags = [
     ["--project", spec.project],
     ["--environment", spec.environment],

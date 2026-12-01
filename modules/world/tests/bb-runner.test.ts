@@ -59,7 +59,7 @@ describe("guild/runner/bb/1", () => {
       effort: "high",
     });
     expect(args.join(" ")).toBe(
-      "thread spawn --json --title telar acme s-1 · lead --project p1 --environment e1 --parent-thread thr_p --provider acp-antigravity --model sonnet --reasoning-level high --prompt-file -",
+      "thread spawn --json --title telar acme s-1 · lead --parent-notifications off --project p1 --environment e1 --parent-thread thr_p --provider acp-antigravity --model sonnet --reasoning-level high --prompt-file -",
     );
     expect([
       bbTellArgs("t1").join(" "),

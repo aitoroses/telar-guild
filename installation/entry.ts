@@ -251,11 +251,16 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildWorldObserverScenarios,
 ];
 
-export function guildTests(): readonly InstallationTest[] {
-  return SCENARIO_PACKS.flatMap((build) => build()).map(({ scenario, queryProofs, failsWith }) => {
-    if (failsWith !== undefined) return { scenario, failsWith };
-    return queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs };
-  });
+export function* guildTests(): Iterable<InstallationTest> {
+  for (const build of SCENARIO_PACKS) {
+    for (const { scenario, queryProofs, failsWith } of build()) {
+      if (failsWith !== undefined) {
+        yield { scenario, failsWith };
+      } else {
+        yield queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs };
+      }
+    }
+  }
 }
 
 function guildRole(role: string, path: string): GuildRole {

@@ -210,6 +210,7 @@ export interface OutcomeConfigProjection {
   readonly measureBetterByProject: Readonly<Record<string, readonly MeasureBetterEntry[]>>;
   readonly ciNotApplicableRepos: readonly string[];
   readonly mergeNotApplicableRepos: readonly string[];
+  readonly healthNotApplicableRepos: readonly string[];
   readonly ciObserve?: CheckObserveDecl;
   readonly mergedObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
@@ -378,6 +379,7 @@ export function projectOutcomeConfig(
   const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
   const ciNotApplicableRepos: string[] = [];
   const mergeNotApplicableRepos: string[] = [];
+  const healthNotApplicableRepos: string[] = [];
   for (const project of config.projects) {
     const settings = resolveSettings(config, {
       areaId: project.data.area,
@@ -403,6 +405,12 @@ export function projectOutcomeConfig(
       ) {
         mergeNotApplicableRepos.push(repo.data.id);
       }
+      if (
+        repo.data.measureCommand === undefined &&
+        !healthNotApplicableRepos.includes(repo.data.id)
+      ) {
+        healthNotApplicableRepos.push(repo.data.id);
+      }
     }
   }
   const resolvedObservers = observers ?? guildObservers(config);
@@ -421,6 +429,7 @@ export function projectOutcomeConfig(
     measureBetterByProject: Object.freeze(measureBetterByProject),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
     mergeNotApplicableRepos: Object.freeze([...mergeNotApplicableRepos].toSorted()),
+    healthNotApplicableRepos: Object.freeze([...healthNotApplicableRepos].toSorted()),
     ...(resolvedObservers.ciObserve !== undefined
       ? { ciObserve: resolvedObservers.ciObserve }
       : {}),

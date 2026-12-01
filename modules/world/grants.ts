@@ -1,4 +1,5 @@
 import {
+  type AdmissionProblem,
   type GranteeGrantsDecl,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
@@ -7,9 +8,46 @@ import {
 } from "telar/spec";
 import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, type claudeCodeRunner } from "telar/std";
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
-import { GUILD_ROLE_NAMES } from "../primitives/index.ts";
+import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
 import { BB_RUNNER_ID, type bbRunner } from "./runners/bb.ts";
+
+export type RunnerSurface = "interactive" | "headless";
+export type GuildRunnerId = typeof BB_RUNNER_ID | typeof CLAUDE_CODE_RUNNER_ID;
+
+export const GUILD_RUNNER_SURFACES: Readonly<Record<GuildRunnerId, RunnerSurface>> = Object.freeze({
+  [BB_RUNNER_ID]: "interactive",
+  [CLAUDE_CODE_RUNNER_ID]: "headless",
+});
+
+export const INTERACTIVE_GUILD_ROLES: readonly GuildRole[] = Object.freeze([
+  "chief-of-staff",
+  "area",
+  "area-architect",
+  "topic",
+]);
+
+function isGuildRunnerId(runner: string): runner is GuildRunnerId {
+  return runner === BB_RUNNER_ID || runner === CLAUDE_CODE_RUNNER_ID;
+}
+
+export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionProblem[] {
+  const problems: AdmissionProblem[] = [];
+  for (const role of INTERACTIVE_GUILD_ROLES) {
+    const entry = seating.roles?.[role];
+    if (entry?.manual === true) continue;
+    const runner = entry?.runner ?? seating.runner;
+    if (runner === undefined || !isGuildRunnerId(runner)) continue;
+    if (GUILD_RUNNER_SURFACES[runner] === "headless") {
+      problems.push({
+        path: entry?.runner !== undefined ? `seating.roles.${role}.runner` : "seating.runner",
+        message: `HEADLESS_INTERACTIVE_ROLE: role "${role}" interacts with people and cannot use headless runner "${runner}"`,
+        fix: `Set seating.roles["${role}"].runner to an interactive runner (${BB_RUNNER_ID}) or set seating.roles["${role}"].manual = true.`,
+      });
+    }
+  }
+  return problems;
+}
 
 export type GuildSeating = Seating<readonly [typeof bbRunner, typeof claudeCodeRunner]>;
 

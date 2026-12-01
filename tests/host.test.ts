@@ -161,6 +161,7 @@ const KICKOFF = { area: "web", title: "Getting started", question: "What should 
 interface HostView {
   readonly seats: readonly { readonly seat: string; readonly role: string }[];
   readonly unseatedDebts: readonly { readonly case: string; readonly role: string }[];
+  readonly stuckSeats: readonly unknown[];
 }
 
 function parseView(stdout: string): HostView {
@@ -171,7 +172,9 @@ function parseView(stdout: string): HostView {
     !("seats" in view) ||
     !Array.isArray(view.seats) ||
     !("unseatedDebts" in view) ||
-    !Array.isArray(view.unseatedDebts)
+    !Array.isArray(view.unseatedDebts) ||
+    !("stuckSeats" in view) ||
+    !Array.isArray(view.stuckSeats)
   ) {
     throw new Error(`not a host view: ${stdout}`);
   }
@@ -187,7 +190,7 @@ function parseView(stdout: string): HostView {
     }
     return { case: String(d.case), role: String(d.role) };
   });
-  return { seats, unseatedDebts };
+  return { seats, unseatedDebts, stuckSeats: view.stuckSeats };
 }
 
 function seatOf(view: HostView, role: string): string {
@@ -268,6 +271,10 @@ case "\${1:-} \${2:-}" in
     ;;
   "thread archive")
     printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread stop")
+    printf 'STOP id=%s\\n' "$3" >> "$LOG"
     printf '{"ok":true}\\n'
     ;;
   *) exit 0 ;;
@@ -543,6 +550,27 @@ describe("guild installation for telar host", () => {
       ],
     });
 
+    const headlessInteractiveAdmit = call({
+      type: "call",
+      id: "ia7",
+      point: "install:admit",
+      args: {
+        config: {
+          name: "guild",
+          seating: { runner: "telar.std/runner/claude-code/1" },
+        },
+      },
+    });
+    expect(headlessInteractiveAdmit).toEqual({
+      type: "answer",
+      id: "ia7",
+      value: ["chief-of-staff", "area", "area-architect", "topic"].map((role) => ({
+        path: "seating.runner",
+        message: `HEADLESS_INTERACTIVE_ROLE: role "${role}" interacts with people and cannot use headless runner "telar.std/runner/claude-code/1"`,
+        fix: `Set seating.roles["${role}"].runner to an interactive runner (guild/runner/bb/1) or set seating.roles["${role}"].manual = true.`,
+      })),
+    });
+
     const specReply = call({
       type: "call",
       id: "is1",
@@ -770,13 +798,13 @@ export default guild.config(config);
     expect(await userCases()).toEqual(["c-000001", "c-000002", "c-000003"]);
   });
 
-  it("drives guild/runner/bb/1 via fake bb on PATH: spawn, tell same thread, then archive ended seat", async () => {
+  it("drives guild/runner/bb/1 via fake bb on PATH: standing states do not re-wake, and end archives and stops", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-runner-lifecycle", [KICKOFF], checkedRoot, {
       runner: "guild/runner/bb/1",
       roles: {
         area: { runner: "guild/runner/bb/1" },
-        "chief-of-staff": { manual: true },
+        "chief-of-staff": { runner: "guild/runner/bb/1" },
         user: { manual: true },
       },
     });
@@ -786,15 +814,20 @@ export default guild.config(config);
     const logAfter1 = readFileSync(world.logFile, "utf8");
     expect(logAfter1).toContain("PROJECT_CREATE args=project create --name acme --root ");
     expect(logAfter1).toContain("SPAWN env=acme/s-000001");
+    expect(logAfter1).toContain("SPAWN env=acme/s-000002");
     expect(logAfter1).toContain("--project proj_fake_1");
 
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
+    const pass2b = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2b.status, pass2b.stderr).toBe(0);
     const logAfter2 = readFileSync(world.logFile, "utf8");
-    expect(logAfter2.split("\n").filter((l) => l.startsWith("PROJECT_CREATE"))).toHaveLength(1);
-    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(1);
-    expect(logAfter2).toContain("TELL env=acme/s-000001 id=thread-1");
+    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(2);
+    expect(tellCalls(logAfter2)).toEqual([]);
+    const statusIdle = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusIdle.status, statusIdle.stderr).toBe(0);
+    expect(parseView(statusIdle.stdout).stuckSeats).toEqual([]);
 
     const closePath = path.join(world.root, "close-area.json");
     writeFileSync(closePath, '{"_tag":"CloseArea","reason":"Finished."}\n');
@@ -809,7 +842,9 @@ export default guild.config(config);
 
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
+    const logAfter3 = readFileSync(world.logFile, "utf8");
+    expect(logAfter3).toContain("ARCHIVE id=thread-1");
+    expect(logAfter3).toContain("STOP id=thread-1");
   });
 
   it("binds and wakes chief-of-staff on an escalation under guild's default seating", async () => {

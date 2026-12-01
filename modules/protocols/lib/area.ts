@@ -40,6 +40,7 @@ export const areaProtocol: AnyProtocol = protocol(AREA_PROTOCOL_NAME, {
   states: ["open", "closing", "closed"],
   start: "open",
   final: ["closed"],
+  standing: ["open"],
   data: areaData,
   children: [protocolRef(CONVERSATION_PROTOCOL_NAME)],
   steps: [

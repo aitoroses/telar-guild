@@ -16,6 +16,7 @@ import {
   bbProjectCreateArgs,
   bbShowArgs,
   bbSpawnArgs,
+  bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
   parseBbProjectCreate,
@@ -51,7 +52,9 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
   project: optStr(
     "Passed as `--project <id>` on `bb thread spawn`. When unset, `bb project create --name <installation> --root <roots/config> --json` ensures a project automatically.",
   ),
-  parentThread: optStr("Passed as `--parent-thread <id>` on `bb thread spawn`."),
+  parentThread: optStr(
+    "Passed as `--parent-thread <id>` on `bb thread spawn`. When unset, derived from active parent seat holders (`lead`, `area`, or `chief-of-staff`).",
+  ),
   provider: optStr("Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`."),
   model: optStr("Passed as `--model <id>` on `bb thread spawn` and reported as `model`."),
   effort: Schema.optionalKey(
@@ -78,8 +81,47 @@ const GuildRulesSchema = Schema.Struct({
 
 const decodeGuildRules = Schema.decodeUnknownResult(GuildRulesSchema);
 
-export function resolveParentThread(_seat: RunnerSeatRef, options: BbOptions): string | undefined {
-  return options.parentThread;
+export function resolveParentThread(
+  seat: RunnerSeatRef,
+  options: BbOptions,
+  powers: Pick<WorldPowers, "read">,
+): string | undefined {
+  if (options.parentThread !== undefined) return options.parentThread;
+  const seatThread = (role: string, eligibleFor?: string): string | undefined => {
+    const seats = powers.read.seats({
+      role,
+      ...(eligibleFor !== undefined ? { eligibleFor } : {}),
+    });
+    for (const s of seats) {
+      if (s.id === seat.seat) continue;
+      const thread = s.holder?.["thread"];
+      if (typeof thread === "string" && thread.length > 0) return thread;
+    }
+    return undefined;
+  };
+  const caseId =
+    seat.binding.kind === "case" || seat.binding.kind === "ancestor"
+      ? seat.binding.case_id
+      : undefined;
+  switch (seat.role) {
+    case "chief-of-staff":
+    case "maintainer":
+    case "user":
+      return undefined;
+    case "area":
+    case "area-architect":
+    case "lead":
+      return seatThread("chief-of-staff");
+    case "topic":
+      return seatThread("area", caseId) ?? seatThread("chief-of-staff");
+    case "builder":
+    case "verifier":
+    case "reviewer":
+    case "architect":
+      return seatThread("lead", caseId) ?? seatThread("chief-of-staff");
+    default:
+      return undefined;
+  }
 }
 
 const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
@@ -210,8 +252,8 @@ function wakeBb(
     parseBbProjectCreate(
       runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
     ).id;
-  const title = bbThreadTitle(seat.installation, seat.seat, seat.role);
-  const parentThread = resolveParentThread(seat, options);
+  const title = bbThreadTitle(seat, powers.read);
+  const parentThread = resolveParentThread(seat, options, powers);
   const args = bbSpawnArgs({ ...options, project, environment, title, parentThread });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
   return { ref: id, state: "working", holder: buildHolder(id, options) };
@@ -229,6 +271,7 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
 
 function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: WorldPowers): void {
   runBb(options, bbArchiveArgs(ref), powers);
+  runBb(options, bbStopArgs(ref), powers);
   const project = seatProject(seat, powers);
   if (project === undefined) return;
   const repos = projectGitRepos(project, powers);

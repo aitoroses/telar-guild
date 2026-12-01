@@ -68,6 +68,7 @@ function buildDialogProtocol(
     states: ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
     start: "open",
     final: ["closed"],
+    standing: ["talking"],
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],

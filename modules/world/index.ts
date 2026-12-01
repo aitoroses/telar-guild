@@ -3,11 +3,16 @@ import { claudeCodeRunner } from "telar/std";
 import type { AdmittedGuildConfig } from "../config/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
+  GUILD_RUNNER_SURFACES,
+  INTERACTIVE_GUILD_ROLES,
+  admitRunnerSurfaces,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   type GuildGrantOptions,
+  type GuildRunnerId,
   type GuildSeating,
+  type RunnerSurface,
 } from "./grants.ts";
 import { guildObservers, type GuildObservers } from "./observers.ts";
 import {
@@ -21,11 +26,16 @@ import {
 
 export {
   DEFAULT_GUILD_SEATING,
+  GUILD_RUNNER_SURFACES,
+  INTERACTIVE_GUILD_ROLES,
+  admitRunnerSurfaces,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   type GuildGrantOptions,
+  type GuildRunnerId,
   type GuildSeating,
+  type RunnerSurface,
 };
 export { guildObservers, type GuildObservers };
 export {
@@ -33,7 +43,9 @@ export {
   bbProjectCreateArgs,
   bbShowArgs,
   bbSpawnArgs,
+  bbStopArgs,
   bbTellArgs,
+  bbThreadTitle,
   parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,

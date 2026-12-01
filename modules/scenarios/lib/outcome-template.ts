@@ -21,6 +21,7 @@ export interface OutcomeProjectSpec {
   readonly repo?: string;
   readonly productionReady?: boolean;
   readonly productionCheck?: ProductionCheck;
+  readonly measureCommand?: readonly [string, ...string[]];
   readonly overrides?: ScopedSettings;
 }
 
@@ -46,6 +47,7 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
             id: repoId(repo),
             remote: `git@github.com:team/${repo}.git`,
             ...(p.productionCheck !== undefined ? { productionCheck: p.productionCheck } : {}),
+            ...(p.measureCommand !== undefined ? { measureCommand: p.measureCommand } : {}),
           },
         ],
         doneWhen: `${p.id} passes checks and is observed`,

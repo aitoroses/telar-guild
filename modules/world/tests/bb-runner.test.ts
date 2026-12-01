@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   RunnerError,
   fakeRead,
+  type FakeReadSeat,
   type ShowCase,
   type WorldPowers,
   type WorldProcessRequest,
@@ -20,7 +21,9 @@ import {
   bbRunner,
   bbShowArgs,
   bbSpawnArgs,
+  bbStopArgs,
   bbTellArgs,
+  bbThreadTitle,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   parseBbProjectCreate,
@@ -106,6 +109,7 @@ interface WorkspaceBox {
   readonly gitCalls: WorldProcessRequest[];
   readonly powers: (input?: {
     readonly cases?: readonly ShowCase[];
+    readonly seats?: readonly FakeReadSeat[];
     readonly rules?: unknown;
   }) => WorldPowers;
   readonly cleanup: () => void;
@@ -140,7 +144,11 @@ function createWorkspaceBox(): WorkspaceBox {
   };
 
   const powers = (
-    input: { readonly cases?: readonly ShowCase[]; readonly rules?: unknown } = {},
+    input: {
+      readonly cases?: readonly ShowCase[];
+      readonly seats?: readonly FakeReadSeat[];
+      readonly rules?: unknown;
+    } = {},
   ): WorldPowers => ({
     roots,
     read: fakeRead(input),
@@ -148,7 +156,7 @@ function createWorkspaceBox(): WorkspaceBox {
       throw new Error("the bb runner makes no network call");
     },
     process(req): WorldProcessResult {
-      if (req.executable === "git") {
+      if (req.executable === "git" || req.executable === "rmdir") {
         gitCalls.push(req);
         const cwd = req.cwd ?? "";
         const inside = [roots.repos, roots.workspaces].some(
@@ -156,7 +164,7 @@ function createWorkspaceBox(): WorkspaceBox {
         );
         if (!inside) throw new Error(`CWD_OUTSIDE_ROOTS ${cwd}`);
         const startedAt = new Date().toISOString();
-        const out = spawnSync("git", [...(req.args ?? [])], {
+        const out = spawnSync(req.executable, [...(req.args ?? [])], {
           cwd,
           env: GIT_ENV,
           input: req.stdin ?? "",
@@ -212,11 +220,13 @@ describe("guild/runner/bb/1", () => {
       bbTellArgs("t1").join(" "),
       bbShowArgs("t1").join(" "),
       bbArchiveArgs("t1").join(" "),
+      bbStopArgs("t1").join(" "),
     ]).toEqual([
       "project create --name acme --root /state/roots/config --json",
       "thread tell t1 --mode queue --message-file -",
       "thread show t1 --json",
       "thread archive t1 --json",
+      "thread stop t1 --json",
     ]);
 
     expect(bbRunner.admitOptions({ project: "proj_1", model: "opus", effort: "xhigh" })).toEqual({
@@ -239,6 +249,7 @@ describe("guild/runner/bb/1", () => {
       resolveParentThread(
         { installation: "acme", seat: "s-1", role: "lead", binding: { kind: "all" } },
         { parentThread: "thr_r" },
+        { read: fakeRead() },
       ),
     ).toBe("thr_r");
 
@@ -387,6 +398,7 @@ describe("guild/runner/bb/1", () => {
       "thread show",
       "thread show",
       "thread archive",
+      "thread stop",
     ]);
     expect(calls[1]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
     expect(calls[4]?.stdin).toBe("second");
@@ -424,8 +436,9 @@ describe("guild/runner/bb/1", () => {
       );
 
       bbRunner.end({ seat, ref: woke.ref, options: {} }, powers);
-      expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["spawn", "archive"]);
+      expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["spawn", "archive", "stop"]);
       expect(existsSync(expectedDir)).toBe(false);
+      expect(existsSync(join(box.roots.workspaces, "s-000001"))).toBe(false);
     } finally {
       box.cleanup();
     }
@@ -470,6 +483,7 @@ describe("guild/runner/bb/1", () => {
       bbRunner.end({ seat, ref: woke.ref, options: {} }, powers);
       expect(existsSync(join(expectedWorkspace, "api"))).toBe(false);
       expect(existsSync(join(expectedWorkspace, "web"))).toBe(false);
+      expect(existsSync(expectedWorkspace)).toBe(false);
     } finally {
       box.cleanup();
     }
@@ -700,5 +714,250 @@ describe("guild/runner/bb/1", () => {
       expect(() => missingConfig.wake()).toThrow(RunnerError);
       expect(missingConfig.calls).toHaveLength(0);
     }
+  });
+
+  it("formats readable bbThreadTitle for every binding kind and truncates long titles to 48 chars", () => {
+    const longTitle =
+      "  G1   #3   A3.1   Add a very long descriptive title that exceeds forty eight characters  ";
+    const read = fakeRead({
+      cases: [
+        makeCase("c-000001", "area", { area: "default" }),
+        makeCase("c-000002", "conversation", { area: "ops", title: "Weekly   triage" }),
+        makeCase("c-000003", "outcome", { project: "guild-cfg", title: longTitle }),
+        makeCase("c-000004", "reading", { project: "guild-cfg" }),
+        makeCase("c-000005", "judgment", {}),
+      ],
+    });
+
+    const truncated = bbThreadTitle(
+      {
+        installation: "guild-g1",
+        seat: "s-000010",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000003" },
+      },
+      read,
+    );
+    expect(truncated).toBe(
+      "builder · guild-cfg · c-000003: G1 #3 A3.1 Add a very long descriptive title th…",
+    );
+    const titlePart = truncated.split(": ")[1] ?? "";
+    expect(Array.from(titlePart).length).toBeLessThanOrEqual(48);
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000011",
+          role: "reviewer",
+          binding: { kind: "case", case_id: "c-000004" },
+        },
+        read,
+      ),
+    ).toBe("reviewer · guild-cfg · c-000004");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000012",
+          role: "topic",
+          binding: { kind: "case", case_id: "c-000002" },
+        },
+        read,
+      ),
+    ).toBe("topic · ops · c-000002: Weekly triage");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000013",
+          role: "reviewer",
+          binding: { kind: "case", case_id: "c-000005" },
+        },
+        read,
+      ),
+    ).toBe("reviewer · c-000005");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000005",
+          role: "lead",
+          binding: { kind: "field", field: "project", value: "guild-cfg" },
+        },
+        read,
+      ),
+    ).toBe("lead · guild-cfg");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000001",
+          role: "area",
+          binding: { kind: "ancestor", protocol: "area", case_id: "c-000001" },
+        },
+        read,
+      ),
+    ).toBe("area · default");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000009",
+          role: "area-architect",
+          binding: { kind: "ancestor", protocol: "area", case_id: "c-999999" },
+        },
+        read,
+      ),
+    ).toBe("area-architect · c-999999");
+
+    expect(
+      bbThreadTitle(
+        {
+          installation: "guild-g1",
+          seat: "s-000002",
+          role: "chief-of-staff",
+          binding: { kind: "all" },
+        },
+        read,
+      ),
+    ).toBe("guild-g1 · chief-of-staff");
+  });
+
+  it("derives parentThread from active seats hierarchy and preserves explicit override", () => {
+    const cosSeat: FakeReadSeat = {
+      id: "s-cos",
+      role: "chief-of-staff",
+      binding: { kind: "all" },
+      labels: {},
+      phase: "active",
+      holder: { runner: "bb", thread: "thr_cos" },
+      eligibleFor: ["c-area", "c-topic", "c-out", "c-read"],
+    };
+    const areaSeat: FakeReadSeat = {
+      id: "s-area",
+      role: "area",
+      binding: { kind: "ancestor", protocol: "area", case: "c-area" },
+      labels: {},
+      phase: "active",
+      holder: { runner: "bb", thread: "thr_area" },
+      eligibleFor: ["c-area", "c-topic"],
+    };
+    const leadSeat: FakeReadSeat = {
+      id: "s-lead",
+      role: "lead",
+      binding: { kind: "field", field: "project", value: "storefront" },
+      labels: {},
+      phase: "active",
+      holder: { runner: "bb", thread: "thr_lead" },
+      eligibleFor: ["c-out", "c-read"],
+    };
+
+    const withAll = { read: fakeRead({ seats: [cosSeat, areaSeat, leadSeat] }) };
+    const withoutLead = { read: fakeRead({ seats: [cosSeat, areaSeat] }) };
+
+    expect(
+      resolveParentThread(
+        { installation: "acme", seat: "s-cos", role: "chief-of-staff", binding: { kind: "all" } },
+        {},
+        withAll,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveParentThread(
+        { installation: "acme", seat: "s-maint", role: "maintainer", binding: { kind: "all" } },
+        {},
+        withAll,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-lead",
+          role: "lead",
+          binding: { kind: "field", field: "project", value: "storefront" },
+        },
+        {},
+        withAll,
+      ),
+    ).toBe("thr_cos");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-area",
+          role: "area",
+          binding: { kind: "ancestor", protocol: "area", case_id: "c-area" },
+        },
+        {},
+        withAll,
+      ),
+    ).toBe("thr_cos");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-topic",
+          role: "topic",
+          binding: { kind: "case", case_id: "c-topic" },
+        },
+        {},
+        withAll,
+      ),
+    ).toBe("thr_area");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-builder",
+          role: "builder",
+          binding: { kind: "case", case_id: "c-out" },
+        },
+        {},
+        withAll,
+      ),
+    ).toBe("thr_lead");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-rev",
+          role: "reviewer",
+          binding: { kind: "case", case_id: "c-read" },
+        },
+        {},
+        withAll,
+      ),
+    ).toBe("thr_lead");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-arch",
+          role: "architect",
+          binding: { kind: "case", case_id: "c-out" },
+        },
+        {},
+        withoutLead,
+      ),
+    ).toBe("thr_cos");
+    expect(
+      resolveParentThread(
+        {
+          installation: "acme",
+          seat: "s-builder",
+          role: "builder",
+          binding: { kind: "case", case_id: "c-out" },
+        },
+        { parentThread: "thr_override" },
+        withAll,
+      ),
+    ).toBe("thr_override");
   });
 });

@@ -19,6 +19,9 @@ import {
   guildObservers,
   guildRosterGrants,
   guildWorld,
+  type GuildRunnerId,
+  type GuildRunners,
+  type RunnerSurface,
 } from "../index.ts";
 
 describe("guildWorld", () => {
@@ -109,5 +112,26 @@ describe("admitRunnerSurfaces", () => {
       },
     });
     expect(hybrid).toEqual([]);
+  });
+
+  it("classifies every runner in GUILD_RUNNERS with matching keys", () => {
+    const surfaceKeys = Object.keys(GUILD_RUNNER_SURFACES).toSorted();
+    const runnerIds = GUILD_RUNNERS.map((runner) => runner.id).toSorted();
+    expect(surfaceKeys).toEqual(runnerIds);
+
+    for (const runner of GUILD_RUNNERS) {
+      const id: GuildRunnerId = runner.id;
+      const surface: RunnerSurface = GUILD_RUNNER_SURFACES[id];
+      expect(surface === "interactive" || surface === "headless").toBe(true);
+    }
+
+    type AssertExact<A, B> = [Exclude<A, B>, Exclude<B, A>] extends [never, never] ? true : false;
+    const surfacesMatchRunners: AssertExact<
+      GuildRunners[number]["id"],
+      keyof typeof GUILD_RUNNER_SURFACES
+    > = true;
+    const idMatchesRunners: AssertExact<GuildRunners[number]["id"], GuildRunnerId> = true;
+    expect(surfacesMatchRunners).toBe(true);
+    expect(idMatchesRunners).toBe(true);
   });
 });

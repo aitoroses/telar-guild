@@ -6,14 +6,17 @@ import {
   type RootGrantDecl,
   type Seating,
 } from "telar/spec";
-import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, type claudeCodeRunner } from "telar/std";
+import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, claudeCodeRunner } from "telar/std";
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
-import { BB_RUNNER_ID, type bbRunner } from "./runners/bb.ts";
+import { BB_RUNNER_ID, bbRunner } from "./runners/bb.ts";
+
+export type GuildRunners = readonly [typeof bbRunner, typeof claudeCodeRunner];
+export const GUILD_RUNNERS: GuildRunners = Object.freeze([bbRunner, claudeCodeRunner] as const);
 
 export type RunnerSurface = "interactive" | "headless";
-export type GuildRunnerId = typeof BB_RUNNER_ID | typeof CLAUDE_CODE_RUNNER_ID;
+export type GuildRunnerId = GuildRunners[number]["id"];
 
 export const GUILD_RUNNER_SURFACES: Readonly<Record<GuildRunnerId, RunnerSurface>> = Object.freeze({
   [BB_RUNNER_ID]: "interactive",
@@ -28,7 +31,7 @@ export const INTERACTIVE_GUILD_ROLES: readonly GuildRole[] = Object.freeze([
 ]);
 
 function isGuildRunnerId(runner: string): runner is GuildRunnerId {
-  return runner === BB_RUNNER_ID || runner === CLAUDE_CODE_RUNNER_ID;
+  return Object.hasOwn(GUILD_RUNNER_SURFACES, runner);
 }
 
 export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionProblem[] {
@@ -49,7 +52,7 @@ export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionPr
   return problems;
 }
 
-export type GuildSeating = Seating<readonly [typeof bbRunner, typeof claudeCodeRunner]>;
+export type GuildSeating = Seating<GuildRunners>;
 
 export const DEFAULT_GUILD_SEATING: GuildSeating = {
   runner: BB_RUNNER_ID,

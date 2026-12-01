@@ -1,8 +1,8 @@
 import type { GranteeGrantsDecl } from "telar/spec";
-import { claudeCodeRunner } from "telar/std";
 import type { AdmittedGuildConfig } from "../config/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
+  GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
   admitRunnerSurfaces,
@@ -11,6 +11,7 @@ import {
   guildRosterGrants,
   type GuildGrantOptions,
   type GuildRunnerId,
+  type GuildRunners,
   type GuildSeating,
   type RunnerSurface,
 } from "./grants.ts";
@@ -26,6 +27,7 @@ import {
 
 export {
   DEFAULT_GUILD_SEATING,
+  GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
   admitRunnerSurfaces,
@@ -34,6 +36,7 @@ export {
   guildRosterGrants,
   type GuildGrantOptions,
   type GuildRunnerId,
+  type GuildRunners,
   type GuildSeating,
   type RunnerSurface,
 };
@@ -59,10 +62,6 @@ export {
   type BbOptions,
 };
 export { renderRunnersReference } from "./runners-doc.ts";
-
-export type GuildRunners = readonly [typeof bbRunner, typeof claudeCodeRunner];
-
-export const GUILD_RUNNERS: GuildRunners = [bbRunner, claudeCodeRunner];
 
 export interface GuildWorldOptions {
   readonly grants?: GuildGrantOptions;

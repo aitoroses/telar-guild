@@ -1096,4 +1096,164 @@ export default guild.config(config);
     expect(existsSync(archWorktree)).toBe(false);
     expect(existsSync(homeRoot)).toBe(true);
   });
+
+  it("closes a project seat on end after adopting rules that drop its project", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "dropped-project-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
+
+    const world = openingWorld("host-seat-end-dropped-project", [], checkedRoot);
+    const seating = {
+      runner: "guild/runner/bb/1",
+      roles: {
+        area: { manual: true },
+        "chief-of-staff": { manual: true },
+        architect: { manual: true },
+        lead: { manual: true },
+        builder: { manual: true },
+        user: { manual: true },
+      },
+    };
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "storefront",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+              },
+            ],
+            doneWhen: "the checkout flow passes its tests",
+            productionReady: false,
+          },
+        ],
+        initialCases: [
+          {
+            project: "storefront",
+            title: "Ship worktree proof",
+            doneWhen: "Seat closes after project drop",
+            subtraction: "Remove stale config.",
+          },
+        ],
+        seating,
+      }),
+    );
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const archSeat = seatOf(view1, "architect");
+    const userSeat = seatOf(view1, "user");
+
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload));
+      const res = await runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+      expect(res.status, `${name}: ${res.stderr}`).toBe(0);
+    };
+
+    await answerJson("c-000002", archSeat, "design", {
+      summary: "Short design",
+      removes: "Legacy helper",
+      plan: [{ title: "Step 1", estLines: 10 }],
+      estimatedLines: 10,
+      changesShape: false,
+    });
+
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status2.status, status2.stderr).toBe(0);
+    const leadSeat = seatOf(parseView(status2.stdout), "lead");
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go" });
+
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status3.status, status3.stderr).toBe(0);
+    const builderSeat = seatOf(parseView(status3.stdout), "builder");
+    await answerJson("c-000002", builderSeat, "built", {
+      _tag: "Built",
+      repo: "storefront",
+      head: "abc1234",
+      changedLines: 10,
+      removedLines: 2,
+    });
+
+    const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass4.status, pass4.stderr).toBe(0);
+    const status4 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status4.status, status4.stderr).toBe(0);
+    const reviewerSeat = seatOf(parseView(status4.stdout), "reviewer");
+
+    const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
+    const reviewerWorktree = path.join(stateRoots, "workspaces", reviewerSeat, "storefront");
+    expect(existsSync(reviewerWorktree)).toBe(true);
+
+    await answerJson("c-000003", reviewerSeat, "ready", {
+      _tag: "Ready",
+      findings: [],
+      testFindings: [],
+    });
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [],
+        initialCases: [],
+        seating,
+      }),
+    );
+    const adopted = await runTelar(binPath, ["adopt"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${userSeat}`,
+    });
+    expect(adopted.status, adopted.stderr).toBe(0);
+
+    const pass5 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass5.status, pass5.stderr).toBe(0);
+    const pass6 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass6.status, pass6.stderr).toBe(0);
+
+    const statusFinal = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(statusFinal.status, statusFinal.stderr).toBe(0);
+    const finalJson: unknown = JSON.parse(statusFinal.stdout);
+    expect(finalJson).toMatchObject({ endedSeats: [] });
+    expect(parseView(statusFinal.stdout).seats.some((s) => s.seat === reviewerSeat)).toBe(false);
+    const archives = readFileSync(world.logFile, "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("ARCHIVE "));
+    expect(archives).toEqual(["ARCHIVE id=thread-1"]);
+    expect(existsSync(reviewerWorktree)).toBe(true);
+  });
 });

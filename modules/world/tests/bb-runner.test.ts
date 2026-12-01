@@ -515,4 +515,58 @@ describe("guild/runner/bb/1", () => {
       box.cleanup();
     }
   });
+
+  it("closes a project seat on end when adopted rules drop the project or fail to decode, but still throws on git remove failure", () => {
+    const box = createWorkspaceBox();
+    try {
+      const remote = box.origin("app");
+      const rules = {
+        projects: {
+          storefront: { repos: [{ id: "app", remote, defaultBranch: "main" }] },
+        },
+      };
+      const outcomeCase = makeCase("c-000001", "outcome", { project: "storefront" });
+      const seat = {
+        installation: "acme",
+        seat: "s-000006",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000001" } as const,
+      };
+      const woke = bbRunner.wake(
+        { seat, prompt: "build", options: {} },
+        box.powers({ rules, cases: [outcomeCase] }),
+      );
+      const worktreeDir = join(box.roots.workspaces, "s-000006", "app");
+      expect(existsSync(worktreeDir)).toBe(true);
+
+      const gitCallsBeforeDropped = box.gitCalls.length;
+      const droppedPowers = box.powers({ rules: { projects: {} }, cases: [outcomeCase] });
+      expect(() => bbRunner.end({ seat, ref: woke.ref, options: {} }, droppedPowers)).not.toThrow();
+      expect(box.gitCalls.length).toBe(gitCallsBeforeDropped);
+      expect(existsSync(worktreeDir)).toBe(true);
+
+      const badRulesPowers = box.powers({ rules: { projects: "invalid" }, cases: [outcomeCase] });
+      expect(() =>
+        bbRunner.end({ seat, ref: woke.ref, options: {} }, badRulesPowers),
+      ).not.toThrow();
+      expect(box.gitCalls.length).toBe(gitCallsBeforeDropped);
+      expect(existsSync(worktreeDir)).toBe(true);
+
+      const basePowers = box.powers({ rules, cases: [outcomeCase] });
+      const failingGitPowers: WorldPowers = {
+        ...basePowers,
+        process(req) {
+          if (req.executable === "git" && req.args?.[0] === "worktree") {
+            return processResult(1, "", "fatal: simulated worktree lock");
+          }
+          return basePowers.process(req);
+        },
+      };
+      expect(() => bbRunner.end({ seat, ref: woke.ref, options: {} }, failingGitPowers)).toThrow(
+        /git worktree failed/,
+      );
+    } finally {
+      box.cleanup();
+    }
+  });
 });

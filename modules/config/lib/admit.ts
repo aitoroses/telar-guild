@@ -465,6 +465,10 @@ export function admitGuildConfig(
 
   const definedProtocolsList = GUILD_PROJECT_PROTOCOL_NAMES.join(", ");
   const seenProjects = new Set<string>();
+  const seenRepoRemotes = new Map<
+    string,
+    { readonly remote: string; readonly projectId: string }
+  >();
   let firstProdObserverKind:
     | { readonly kind: "Endpoint" | "LogQuery"; readonly projectId: string }
     | undefined;
@@ -525,6 +529,7 @@ export function admitGuildConfig(
     }
     const seenRepos = new Set<string>();
     proj.repos.forEach((repo, rIdx) => {
+      const dupInProject = seenRepos.has(repo.id);
       trackDup(
         seenRepos,
         repo.id,
@@ -533,6 +538,19 @@ export function admitGuildConfig(
         `Duplicate repo id "${repo.id}" in project "${proj.id}"`,
         `Rename repo at projects[${idx}].repos[${rIdx}] to a unique RepoId`,
       );
+      if (!dupInProject) {
+        const existing = seenRepoRemotes.get(repo.id);
+        if (existing === undefined) {
+          seenRepoRemotes.set(repo.id, { remote: repo.remote, projectId: proj.id });
+        } else if (existing.remote !== repo.remote) {
+          addSem(
+            ["projects", idx, "repos", rIdx, "id"],
+            "DuplicateRepoId",
+            `Repo id "${repo.id}" in project "${proj.id}" uses remote "${repo.remote}", which conflicts with "${existing.remote}" in project "${existing.projectId}"`,
+            "Rename one of the repos",
+          );
+        }
+      }
       if (repo.ci["_tag"] === "Checks" && repoOwnerAndName(repo.remote) === undefined) {
         addSem(
           ["projects", idx, "repos", rIdx, "remote"],

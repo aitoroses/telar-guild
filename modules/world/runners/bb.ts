@@ -110,23 +110,25 @@ function seatProject(seat: RunnerSeatRef, powers: WorldPowers): string | undefin
   return undefined;
 }
 
-function projectGitRepos(project: string, powers: WorldPowers): readonly GitRepo[] {
+function projectGitRepos(
+  project: string,
+  powers: WorldPowers,
+): Result.Result<readonly GitRepo[], string> {
   const decoded = decodeGuildRules(powers.read.rules());
   if (Result.isFailure(decoded)) {
-    throw new RunnerError("RUNNER_ERROR", `adopted rules are invalid: ${String(decoded.failure)}`);
+    return Result.fail(`adopted rules are invalid: ${String(decoded.failure)}`);
   }
   const entry = decoded.success.projects?.[project];
   if (entry === undefined || entry.repos.length === 0) {
-    throw new RunnerError(
-      "RUNNER_ERROR",
-      `project ${JSON.stringify(project)} has no repos in adopted rules`,
-    );
+    return Result.fail(`project ${JSON.stringify(project)} has no repos in adopted rules`);
   }
-  return entry.repos.map((repo) => ({
-    id: repo.id,
-    url: repo.remote,
-    base: repo.defaultBranch,
-  }));
+  return Result.succeed(
+    entry.repos.map((repo) => ({
+      id: repo.id,
+      url: repo.remote,
+      base: repo.defaultBranch,
+    })),
+  );
 }
 
 function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): string {
@@ -135,10 +137,13 @@ function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): strin
     return requireRoot(powers, "home");
   }
   const repos = projectGitRepos(project, powers);
+  if (Result.isFailure(repos)) {
+    throw new RunnerError("RUNNER_ERROR", repos.failure);
+  }
   const workspace = gitWorkspace(powers, workspaceRoots(powers)).prepare({
     seat: seat.seat,
     branch: `seat/${seat.installation}/${seat.seat}`,
-    repos,
+    repos: repos.success,
   });
   return workspace.repos.length === 1 && workspace.repos[0] !== undefined
     ? workspace.repos[0].dir
@@ -213,9 +218,10 @@ function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: Wor
   const project = seatProject(seat, powers);
   if (project === undefined) return;
   const repos = projectGitRepos(project, powers);
+  if (Result.isFailure(repos)) return;
   gitWorkspace(powers, workspaceRoots(powers)).remove({
     seat: seat.seat,
-    repos: repos.map((repo) => repo.id),
+    repos: repos.success.map((repo) => repo.id),
   });
 }
 

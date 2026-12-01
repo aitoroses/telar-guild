@@ -24,7 +24,7 @@ Asynchronous runner driving `bb` threads. Default runner in guild's seating.
 - **Wake (new seat):** resolves the seat project from a `field project` binding or `read.case(id).data.project`. For a project seat, prepares a worktree via `gitWorkspace.prepare` on branch `seat/<installation>/<seat>` using repos from `read.rules().projects[project].repos` and spawns with `--environment <workspaces>/<seat>/<repo>` for a one-repo project or `--environment <workspaces>/<seat>` otherwise. For a seat without a project, spawns with `--environment <roots/home>`. Command: `bb thread spawn --json --title "telar <installation> <seat> · <role>" --parent-notifications off ... --environment <dir> ... --prompt-file -` (prompt on stdin, `TELAR_SEAT=<installation>/<seat>`). Returns `state: "working"`.
 - **Wake (existing `ref`):** `bb thread tell <ref> --mode queue --message-file -` (prompt on stdin). Returns `state: "working"`.
 - **Poll:** `bb thread show <ref> --json` (`archivedAt != null` or `deletedAt != null` → `ended`, `status === "active"` → `working`, `status === "idle"` or `"error"` → `idle`; unknown status or failed `show` throws `RUNNER_ERROR`). `providerId` is reported under the `provider` label (`account` is omitted until `bb` exposes an account). `work` is omitted until `bb` emits per-turn completion and usage events.
-- **End:** `bb thread archive <ref> --json`, then calls `gitWorkspace.remove` for the seat's project repos.
+- **End:** `bb thread archive <ref> --json`, then calls `gitWorkspace.remove` for the seat's project repos when the project is present in decoded adopted rules (otherwise returns without removing).
 
 ### Grants
 

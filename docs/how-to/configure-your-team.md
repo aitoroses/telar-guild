@@ -190,6 +190,8 @@ Without `telar adopt`, `telar host --once` refuses with `ADOPT_NEEDED` instead o
 
 Upgrading from a `telar 0.1.0` guild release (`v0.2.1` or earlier) to `telar 0.2.0`: upgrade `telar` to `0.2.0` and bump `telar.config.ts` together (dropping any removed `ciAccess` or `accounts[].secretRef` fields), because `telar 0.2.0` refuses `v0.2.1`'s declarations (`CONFIG_TYPES`: `SeatBindingChoice` was removed in `0.2.0`). If the trail was created under `telar 0.1.0` with `user: { manual: true }`, `telar 0.1.0` did not bind manual seats, so `telar adopt` refuses with `ADOPTION_REFUSED` (`no active governing-class seat`). Back up `~/.local/share/telar/<name>` and `~/.config/telar/<name>`, move them aside, and run `telar host --once` to start a `telar 0.2.0` home (which binds the manual seats so subsequent guild upgrades adopt in place).
 
+If an older configuration still sets `seating.options.environment`, delete it; each seat gets its own directory.
+
 ## Next steps
 
 - Look up every configuration field, its refusal, and the measures that read it in [Team configuration](../reference/config.md).

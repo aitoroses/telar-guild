@@ -39,12 +39,18 @@ export interface BbCompletedTurn {
   readonly nativeUsd?: number | undefined;
 }
 
+export interface BbTrailingNativeUsd {
+  readonly seq?: number | undefined;
+  readonly deltaUsd: number;
+  readonly at?: string | undefined;
+  readonly turnId?: string | undefined;
+}
+
 export interface BbCompletedTurnsResult {
   readonly turns: readonly BbCompletedTurn[];
   readonly lastSeq?: number | undefined;
   readonly lastCumulativeUsd?: number | undefined;
-  readonly trailingNativeUsd?: number | undefined;
-  readonly trailingUsdSeq?: number | undefined;
+  readonly trailingNativeUsdEvents?: readonly BbTrailingNativeUsd[] | undefined;
   readonly streamCumulativeUsd?: number | undefined;
 }
 
@@ -281,6 +287,8 @@ function contextWindowUsd(event: Rec): number | undefined {
   return amount !== undefined && amount >= 0 ? amount : undefined;
 }
 
+const roundUsd = (n: number): number => Number(n.toFixed(10));
+
 export function parseBbCompletedTurns(
   stdout: string,
   initialCumulativeUsd = 0,
@@ -292,7 +300,7 @@ export function parseBbCompletedTurns(
   } catch (err) {
     throw new RunnerError("RUNNER_ERROR", `bb thread log returned invalid JSON: ${String(err)}`);
   }
-  const rawEvents = Array.isArray(parsed)
+  const rawEvents: readonly unknown[] | undefined = Array.isArray(parsed)
     ? parsed
     : isRec(parsed) && Array.isArray(parsed["events"])
       ? parsed["events"]
@@ -320,20 +328,36 @@ export function parseBbCompletedTurns(
     }
   }
 
+  const batchCompletedIds = new Set<string>();
+  let lastCompletedIndex = -1;
+  for (let i = 0; i < rawEvents.length; i++) {
+    const item = rawEvents[i];
+    if (!isRec(item) || optStr(item, "type") !== "turn/completed") continue;
+    const seq = optNum(item, "seq");
+    if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq) {
+      continue;
+    }
+    if (afterSeq !== undefined && seq !== undefined && seq <= afterSeq) continue;
+    const turnId = scopeTurnId(item);
+    const endedAt = toIsoUtc(item["createdAt"]);
+    if (turnId !== undefined && endedAt !== undefined) {
+      batchCompletedIds.add(turnId);
+      lastCompletedIndex = i;
+    }
+  }
+
   const starts = new Map<string, string>();
-  const turnUsd = new Map<string, number>();
-  const completed: {
-    readonly id: string;
-    readonly startedAt: string;
-    readonly endedAt: string;
-    readonly streamUsd: number;
-  }[] = [];
+  const pendingByTurn = new Map<string, number>();
+  const turns: BbCompletedTurn[] = [];
+  const trailingNativeUsdEvents: BbTrailingNativeUsd[] = [];
   const seenCompleted = new Set<string>();
   let streamUsd = initialCumulativeUsd;
+  let turnConsumedUsd = initialCumulativeUsd;
+  let pendingUnscoped = 0;
   let lastSeq: number | undefined;
-  let maxUsageSeq: number | undefined;
 
-  for (const item of rawEvents) {
+  for (let i = 0; i < rawEvents.length; i++) {
+    const item = rawEvents[i];
     if (!isRec(item)) continue;
     const seq = optNum(item, "seq");
     if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq) {
@@ -351,13 +375,30 @@ export function parseBbCompletedTurns(
       }
     } else if (type === "thread/contextWindowUsage/updated") {
       const usd = contextWindowUsd(item);
-      if (usd !== undefined) {
-        if (usd > streamUsd) {
-          streamUsd = usd;
-          if (seq !== undefined) maxUsageSeq = seq;
-        }
+      if (usd !== undefined && usd > streamUsd) {
+        const deltaUsd = roundUsd(usd - streamUsd);
+        streamUsd = usd;
         if (turnId !== undefined) {
-          turnUsd.set(turnId, Math.max(turnUsd.get(turnId) ?? 0, usd));
+          if (batchCompletedIds.has(turnId) && !seenCompleted.has(turnId)) {
+            pendingByTurn.set(turnId, roundUsd((pendingByTurn.get(turnId) ?? 0) + deltaUsd));
+          } else {
+            const at = toIsoUtc(item["createdAt"]);
+            trailingNativeUsdEvents.push({
+              deltaUsd,
+              ...(seq !== undefined ? { seq } : {}),
+              ...(at !== undefined ? { at } : {}),
+              turnId,
+            });
+          }
+        } else if (i < lastCompletedIndex) {
+          pendingUnscoped = roundUsd(pendingUnscoped + deltaUsd);
+        } else {
+          const at = toIsoUtc(item["createdAt"]);
+          trailingNativeUsdEvents.push({
+            deltaUsd,
+            ...(seq !== undefined ? { seq } : {}),
+            ...(at !== undefined ? { at } : {}),
+          });
         }
       }
     } else if (type === "turn/completed") {
@@ -365,46 +406,29 @@ export function parseBbCompletedTurns(
       const endedAt = toIsoUtc(item["createdAt"]);
       if (turnId !== undefined && endedAt !== undefined && !seenCompleted.has(turnId)) {
         seenCompleted.add(turnId);
-        completed.push({
+        const turnDelta = roundUsd((pendingByTurn.get(turnId) ?? 0) + pendingUnscoped);
+        pendingByTurn.delete(turnId);
+        pendingUnscoped = 0;
+        let nativeUsd: number | undefined;
+        if (turnDelta > 0) {
+          nativeUsd = turnDelta;
+          turnConsumedUsd = roundUsd(turnConsumedUsd + turnDelta);
+        }
+        turns.push({
           id: turnId,
           startedAt: starts.get(turnId) ?? endedAt,
           endedAt,
-          streamUsd,
+          ...(nativeUsd !== undefined ? { nativeUsd } : {}),
         });
       }
     }
   }
 
-  let prevUsd = initialCumulativeUsd;
-  const turns: BbCompletedTurn[] = [];
-  for (const c of completed) {
-    const curUsd = Math.max(c.streamUsd, turnUsd.get(c.id) ?? 0);
-    let nativeUsd: number | undefined;
-    if (curUsd > prevUsd) {
-      nativeUsd = Number((curUsd - prevUsd).toFixed(10));
-      prevUsd = curUsd;
-    }
-    turns.push({
-      id: c.id,
-      startedAt: c.startedAt,
-      endedAt: c.endedAt,
-      ...(nativeUsd !== undefined ? { nativeUsd } : {}),
-    });
-  }
-
-  let trailingNativeUsd: number | undefined;
-  if (streamUsd > prevUsd) {
-    trailingNativeUsd = Number((streamUsd - prevUsd).toFixed(10));
-  }
-
   return {
     turns,
     ...(lastSeq !== undefined ? { lastSeq } : {}),
-    ...(prevUsd > 0 ? { lastCumulativeUsd: prevUsd } : {}),
-    ...(trailingNativeUsd !== undefined ? { trailingNativeUsd } : {}),
-    ...(trailingNativeUsd !== undefined && maxUsageSeq !== undefined
-      ? { trailingUsdSeq: maxUsageSeq }
-      : {}),
+    ...(turnConsumedUsd > 0 ? { lastCumulativeUsd: turnConsumedUsd } : {}),
+    ...(trailingNativeUsdEvents.length > 0 ? { trailingNativeUsdEvents } : {}),
     ...(streamUsd > 0 ? { streamCumulativeUsd: streamUsd } : {}),
   };
 }

@@ -1935,11 +1935,14 @@ describe("guild/runner/bb/1", () => {
         pollUpdatedAt: "1796157000000",
         pollLastSeq: "10",
         pollLastUsd: "0.1",
-        pollLastTurnThread: "thread-usage-merge",
-        pollLastTurnId: "t-merge",
-        pollLastTurnStartedAt: new Date(1796156900000).toISOString(),
-        pollLastTurnEndedAt: new Date(1796156990000).toISOString(),
-        pollLastTurnHasAdapterUsd: "1",
+        pollRecentTurns: JSON.stringify([
+          {
+            id: "t-merge",
+            startedAt: new Date(1796156900000).toISOString(),
+            endedAt: new Date(1796156990000).toISOString(),
+            hasAdapterUsd: true,
+          },
+        ]),
         runner: "bb",
         thread: "thread-usage-merge",
         provider: "acp-antigravity",
@@ -2063,11 +2066,14 @@ describe("guild/runner/bb/1", () => {
           pollUpdatedAt: "1796158000000",
           pollLastSeq: "3",
           pollLastUsd: "0.18",
-          pollLastTurnThread: ref,
-          pollLastTurnId: "t-soft",
-          pollLastTurnStartedAt: new Date(1796157900000).toISOString(),
-          pollLastTurnEndedAt: new Date(1796157990000).toISOString(),
-          pollLastTurnHasAdapterUsd: "0",
+          pollRecentTurns: JSON.stringify([
+            {
+              id: "t-soft",
+              startedAt: new Date(1796157900000).toISOString(),
+              endedAt: new Date(1796157990000).toISOString(),
+              hasAdapterUsd: false,
+            },
+          ]),
           runner: "bb",
           thread: ref,
           provider: "acp-claude",
@@ -2234,10 +2240,14 @@ describe("guild/runner/bb/1", () => {
       const pass3 = bbRunner.poll({ ref: `thread-f2-${mode}`, options }, makePowers());
 
       if (mode === "has-usd") {
-        expect(pass1.holder?.["pollLastTurnHasAdapterUsd"]).toBe("1");
+        expect(JSON.parse(pass1.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
+          expect.objectContaining({ id: "t1", hasAdapterUsd: true }),
+        ]);
         expect(pass2.work).toBeUndefined();
       } else {
-        expect(pass1.holder?.["pollLastTurnHasAdapterUsd"]).toBe("0");
+        expect(JSON.parse(pass1.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
+          expect.objectContaining({ id: "t1", hasAdapterUsd: false }),
+        ]);
         expect(pass2.work).toEqual([
           {
             id: "t1:cost:25",
@@ -2314,7 +2324,7 @@ describe("guild/runner/bb/1", () => {
       },
     ]);
     expect(splitResult.lastSeq).toBe(20);
-    expect(splitResult.trailingNativeUsd).toBeUndefined();
+    expect(splitResult.trailingNativeUsdEvents).toBeUndefined();
     expect(splitResult.streamCumulativeUsd).toBeUndefined();
 
     const onlyPending = parseBbCompletedTurns(
@@ -2477,5 +2487,300 @@ describe("guild/runner/bb/1", () => {
         },
       ],
     });
+  });
+
+  it("matches late scoped native USD events to their originating turn across split polls and preserves unscoped fallback", () => {
+    const tAStart = 1796162000000;
+    const tAEnd = 1796162010000;
+    const tBStart = 1796162020000;
+    const tBEnd = 1796162030000;
+    const tLateAt = 1796162040000;
+    const tOldAt = 1796162050000;
+    const tUnscopedAt = 1796162060000;
+    const tCStart = 1796162070000;
+    const tCEnd = 1796162080000;
+
+    const runScenario = (mode: "b-has-adapter-usd" | "b-no-adapter-usd" | "a-has-adapter-usd") => {
+      const threadId = `thread-f4-${mode}`;
+      let showUpdatedAt = 1796162011000;
+      let seatHolder: Record<string, string> = { runner: "bb", thread: threadId };
+      const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
+        if (h === undefined) return;
+        for (const [k, v] of Object.entries(h)) {
+          if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
+        }
+      };
+      const allEvents: { seq: number; [k: string]: unknown }[] = [
+        {
+          id: "e1",
+          seq: 10,
+          type: "turn/started",
+          threadId,
+          createdAt: tAStart,
+          scope: { kind: "turn", turnId: "A" },
+          data: {},
+        },
+        {
+          id: "e2",
+          seq: 20,
+          type: "turn/completed",
+          threadId,
+          createdAt: tAEnd,
+          scope: { kind: "turn", turnId: "A" },
+          data: { status: "completed" },
+        },
+      ];
+      const makePowers = (): WorldPowers => ({
+        read: fakeRead({
+          seats: [
+            {
+              id: `s-f4-${mode}`,
+              role: "chief-of-staff",
+              binding: { kind: "all" },
+              labels: {},
+              phase: "active",
+              holder: seatHolder,
+              eligibleFor: [],
+            },
+          ],
+        }),
+        roots: {},
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "usage-f4") {
+            const parsed: unknown = JSON.parse(req.stdin ?? "{}");
+            const rawTurns =
+              typeof parsed === "object" &&
+              parsed !== null &&
+              "turns" in parsed &&
+              Array.isArray(parsed.turns)
+                ? parsed.turns
+                : [];
+            const ids = new Set(
+              rawTurns.flatMap((t: unknown) =>
+                typeof t === "object" && t !== null && "id" in t && typeof t.id === "string"
+                  ? [t.id]
+                  : [],
+              ),
+            );
+            if (ids.has("A")) {
+              return mode === "a-has-adapter-usd"
+                ? processResult(0, JSON.stringify({ turns: [{ id: "A", readings: { usd: 0.3 } }] }))
+                : processResult(
+                    0,
+                    JSON.stringify({ turns: [{ id: "A", readings: { "tokens.input": 100 } }] }),
+                  );
+            }
+            if (ids.has("B")) {
+              return mode === "b-has-adapter-usd"
+                ? processResult(0, JSON.stringify({ turns: [{ id: "B", readings: { usd: 0.5 } }] }))
+                : processResult(1, "", "adapter failed for B");
+            }
+            return processResult(0, JSON.stringify({ turns: [] }));
+          }
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: threadId,
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: showUpdatedAt,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            const afterRaw = flagArgOf(req.args, "--after-seq");
+            const after = afterRaw !== undefined ? Number(afterRaw) : undefined;
+            const filtered =
+              after !== undefined ? allEvents.filter((ev) => ev.seq > after) : allEvents;
+            return processResult(0, JSON.stringify(filtered));
+          }
+          return processResult(0, "{}");
+        },
+      });
+
+      const options = { usageCommand: ["usage-f4"] as const };
+
+      const pass1 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass1.holder);
+
+      showUpdatedAt = 1796162031000;
+      allEvents.push(
+        {
+          id: "e3",
+          seq: 30,
+          type: "turn/started",
+          threadId,
+          createdAt: tBStart,
+          scope: { kind: "turn", turnId: "B" },
+          data: {},
+        },
+        {
+          id: "e4",
+          seq: 40,
+          type: "turn/completed",
+          threadId,
+          createdAt: tBEnd,
+          scope: { kind: "turn", turnId: "B" },
+          data: { status: "completed" },
+        },
+      );
+      const pass2 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass2.holder);
+
+      showUpdatedAt = 1796162041000;
+      allEvents.push({
+        id: "e5",
+        seq: 45,
+        type: "thread/contextWindowUsage/updated",
+        threadId,
+        createdAt: tLateAt,
+        scope: { kind: "turn", turnId: "A" },
+        data: {
+          contextWindowUsage: { usedTokens: 50000, cost: { amount: 0.25, currency: "USD" } },
+        },
+      });
+      const pass3 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      mergeHolder(pass3.holder);
+
+      return {
+        pass1,
+        pass2,
+        pass3,
+        allEvents,
+        makePowers,
+        options,
+        threadId,
+        mergeHolder,
+        setUpdatedAt: (n: number) => {
+          showUpdatedAt = n;
+        },
+      };
+    };
+
+    const withBAdapter = runScenario("b-has-adapter-usd");
+    expect(withBAdapter.pass3.work).toEqual([
+      {
+        id: "A:cost:45",
+        startedAt: new Date(tAStart).toISOString(),
+        endedAt: new Date(tAEnd).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+
+    withBAdapter.setUpdatedAt(1796162051000);
+    withBAdapter.allEvents.push({
+      id: "e6",
+      seq: 50,
+      type: "thread/contextWindowUsage/updated",
+      threadId: withBAdapter.threadId,
+      createdAt: tOldAt,
+      scope: { kind: "turn", turnId: "turn-evicted" },
+      data: {
+        contextWindowUsage: { usedTokens: 60000, cost: { amount: 0.35, currency: "USD" } },
+      },
+    });
+    const pass4 = bbRunner.poll(
+      { ref: withBAdapter.threadId, options: withBAdapter.options },
+      withBAdapter.makePowers(),
+    );
+    withBAdapter.mergeHolder(pass4.holder);
+    expect(pass4.work).toEqual([
+      {
+        id: "turn-evicted:cost:50",
+        startedAt: new Date(tOldAt).toISOString(),
+        endedAt: new Date(tOldAt).toISOString(),
+        evidence: { readings: { usd: 0.1 } },
+      },
+    ]);
+
+    const withoutBAdapter = runScenario("b-no-adapter-usd");
+    expect(withoutBAdapter.pass3.work).toEqual([
+      {
+        id: "A:cost:45",
+        startedAt: new Date(tAStart).toISOString(),
+        endedAt: new Date(tAEnd).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+    withoutBAdapter.setUpdatedAt(1796162061000);
+    withoutBAdapter.allEvents.push({
+      id: "e7",
+      seq: 55,
+      type: "thread/contextWindowUsage/updated",
+      threadId: withoutBAdapter.threadId,
+      createdAt: tUnscopedAt,
+      scope: { kind: "thread" },
+      data: {
+        contextWindowUsage: { usedTokens: 65000, cost: { amount: 0.4, currency: "USD" } },
+      },
+    });
+    const passUnscoped = bbRunner.poll(
+      { ref: withoutBAdapter.threadId, options: withoutBAdapter.options },
+      withoutBAdapter.makePowers(),
+    );
+    expect(passUnscoped.work).toEqual([
+      {
+        id: "B:cost:55",
+        startedAt: new Date(tBStart).toISOString(),
+        endedAt: new Date(tBEnd).toISOString(),
+        evidence: { readings: { usd: 0.15 } },
+      },
+    ]);
+
+    const withAAdapter = runScenario("a-has-adapter-usd");
+    expect(withAAdapter.pass3.work).toBeUndefined();
+    withAAdapter.setUpdatedAt(1796162081000);
+    withAAdapter.allEvents.push(
+      {
+        id: "e8",
+        seq: 60,
+        type: "turn/started",
+        threadId: withAAdapter.threadId,
+        createdAt: tCStart,
+        scope: { kind: "turn", turnId: "C" },
+        data: {},
+      },
+      {
+        id: "e9",
+        seq: 65,
+        type: "thread/contextWindowUsage/updated",
+        threadId: withAAdapter.threadId,
+        createdAt: 1796162075000,
+        scope: { kind: "turn", turnId: "C" },
+        data: {
+          contextWindowUsage: { usedTokens: 70000, cost: { amount: 0.6, currency: "USD" } },
+        },
+      },
+      {
+        id: "e10",
+        seq: 70,
+        type: "turn/completed",
+        threadId: withAAdapter.threadId,
+        createdAt: tCEnd,
+        scope: { kind: "turn", turnId: "C" },
+        data: { status: "completed" },
+      },
+    );
+    const passAfterSkipped = bbRunner.poll(
+      { ref: withAAdapter.threadId, options: withAAdapter.options },
+      withAAdapter.makePowers(),
+    );
+    expect(passAfterSkipped.work).toEqual([
+      {
+        id: "C",
+        startedAt: new Date(tCStart).toISOString(),
+        endedAt: new Date(tCEnd).toISOString(),
+        evidence: { readings: { usd: 0.35 } },
+      },
+    ]);
   });
 });

@@ -62,6 +62,7 @@ export {
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
   type BbSection,
+  type BbTrailingNativeUsd,
 } from "./runners/bb-cli.ts";
 export {
   BB_RUNNER_ID,

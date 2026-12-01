@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import {
   RunnerError,
   defineRunner,
+  formatIsoUtc,
   type Runner,
   type RunnerHolder,
   type RunnerReport,
@@ -289,7 +290,9 @@ interface BbHolderOverlay {
   readonly runtime?: string | undefined;
 }
 
-interface BbLastTurn {
+const MAX_RECENT_TURNS = 32;
+
+interface BbRecentTurn {
   readonly id: string;
   readonly startedAt: string;
   readonly endedAt: string;
@@ -300,7 +303,7 @@ interface BbPollCursor {
   readonly updatedAt?: string | undefined;
   readonly lastSeq?: number | undefined;
   readonly lastUsd?: number | undefined;
-  readonly lastTurn?: BbLastTurn | undefined;
+  readonly recentTurns?: readonly BbRecentTurn[] | undefined;
 }
 
 const USAGE_READING_KEYS = [
@@ -356,6 +359,46 @@ function holderOverlayFrom(
   };
 }
 
+function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed)) return undefined;
+  const turns: BbRecentTurn[] = [];
+  for (const item of parsed) {
+    if (!isRec(item)) continue;
+    const id = nonEmptyStr(item["id"]);
+    const startedAt = nonEmptyStr(item["startedAt"]);
+    const endedAt = nonEmptyStr(item["endedAt"]);
+    if (id === undefined || startedAt === undefined || endedAt === undefined) continue;
+    turns.push({
+      id,
+      startedAt,
+      endedAt,
+      hasAdapterUsd: item["hasAdapterUsd"] === true,
+    });
+  }
+  return turns.length > 0 ? turns.slice(-MAX_RECENT_TURNS) : undefined;
+}
+
+function mergeRecentTurns(
+  existing: readonly BbRecentTurn[] | undefined,
+  added: readonly BbRecentTurn[],
+): readonly BbRecentTurn[] | undefined {
+  if (added.length === 0) return existing;
+  const byId = new Map<string, BbRecentTurn>();
+  for (const t of existing ?? []) byId.set(t.id, t);
+  for (const t of added) {
+    byId.delete(t.id);
+    byId.set(t.id, t);
+  }
+  return Array.from(byId.values()).slice(-MAX_RECENT_TURNS);
+}
+
 function readPollCursor(
   ref: string,
   holder: Readonly<Record<string, string>> | undefined,
@@ -366,26 +409,12 @@ function readPollCursor(
   const updatedAt = nonEmptyStr(holder["pollUpdatedAt"]);
   const lastSeq = parseNonNegInt(holder["pollLastSeq"]);
   const lastUsd = parseNonNegNum(holder["pollLastUsd"]);
-  const lastTurnThread = nonEmptyStr(holder["pollLastTurnThread"]);
-  const turnMatches = lastTurnThread === undefined || lastTurnThread === ref;
-  const lastTurnId = turnMatches ? nonEmptyStr(holder["pollLastTurnId"]) : undefined;
-  const lastTurnStartedAt = turnMatches ? nonEmptyStr(holder["pollLastTurnStartedAt"]) : undefined;
-  const lastTurnEndedAt = turnMatches ? nonEmptyStr(holder["pollLastTurnEndedAt"]) : undefined;
-  const lastTurnHasAdapterUsd = turnMatches && holder["pollLastTurnHasAdapterUsd"] === "1";
-  const lastTurn =
-    lastTurnId !== undefined && lastTurnStartedAt !== undefined && lastTurnEndedAt !== undefined
-      ? {
-          id: lastTurnId,
-          startedAt: lastTurnStartedAt,
-          endedAt: lastTurnEndedAt,
-          hasAdapterUsd: lastTurnHasAdapterUsd,
-        }
-      : undefined;
+  const recentTurns = parseRecentTurns(holder["pollRecentTurns"]);
   return {
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(lastSeq !== undefined ? { lastSeq } : {}),
     ...(lastUsd !== undefined ? { lastUsd } : {}),
-    ...(lastTurn !== undefined ? { lastTurn } : {}),
+    ...(recentTurns !== undefined ? { recentTurns } : {}),
   };
 }
 
@@ -394,12 +423,13 @@ function cursorHolderFields(
   cursor: BbPollCursor,
   resetFromOldThread: boolean,
 ): Readonly<Record<string, string>> {
+  const hasRecentTurns = cursor.recentTurns !== undefined && cursor.recentTurns.length > 0;
   const hasAny =
     resetFromOldThread ||
     cursor.updatedAt !== undefined ||
     cursor.lastSeq !== undefined ||
     cursor.lastUsd !== undefined ||
-    cursor.lastTurn !== undefined;
+    hasRecentTurns;
   if (!hasAny) return {};
   return {
     pollThread: thread,
@@ -414,15 +444,11 @@ function cursorHolderFields(
       : resetFromOldThread
         ? { pollLastUsd: "0" }
         : {}),
-    ...(cursor.lastTurn !== undefined
-      ? {
-          pollLastTurnThread: thread,
-          pollLastTurnId: cursor.lastTurn.id,
-          pollLastTurnStartedAt: cursor.lastTurn.startedAt,
-          pollLastTurnEndedAt: cursor.lastTurn.endedAt,
-          pollLastTurnHasAdapterUsd: cursor.lastTurn.hasAdapterUsd ? "1" : "0",
-        }
-      : {}),
+    ...(hasRecentTurns
+      ? { pollRecentTurns: JSON.stringify(cursor.recentTurns) }
+      : resetFromOldThread
+        ? { pollRecentTurns: "[]" }
+        : {}),
   };
 }
 
@@ -584,32 +610,58 @@ function collectBbWork(
     };
   });
 
-  const newestTurn = parsed.turns.at(-1);
-  const lastTurn: BbLastTurn | undefined =
-    newestTurn !== undefined
-      ? {
-          id: newestTurn.id,
-          startedAt: newestTurn.startedAt,
-          endedAt: newestTurn.endedAt,
-          hasAdapterUsd: usage?.readingsByTurn.get(newestTurn.id)?.["usd"] !== undefined,
-        }
-      : cursor.lastTurn;
+  const addedTurns: BbRecentTurn[] = parsed.turns.map((turn) => ({
+    id: turn.id,
+    startedAt: turn.startedAt,
+    endedAt: turn.endedAt,
+    hasAdapterUsd: usage?.readingsByTurn.get(turn.id)?.["usd"] !== undefined,
+  }));
+  const recentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
+  const recentById = new Map((recentTurns ?? []).map((t) => [t.id, t]));
+  const lastTurn = recentTurns?.at(-1);
 
-  let emittedTrailingUsd = false;
-  if (
-    parsed.trailingNativeUsd !== undefined &&
-    parsed.trailingNativeUsd > 0 &&
-    lastTurn !== undefined &&
-    !lastTurn.hasAdapterUsd
-  ) {
-    const costSeq = parsed.trailingUsdSeq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
-    work.push({
-      id: `${lastTurn.id}:cost:${costSeq}`,
-      startedAt: lastTurn.startedAt,
-      endedAt: lastTurn.endedAt,
-      evidence: { readings: { usd: parsed.trailingNativeUsd } },
-    });
-    emittedTrailingUsd = true;
+  let hasUnconsumedTrailing = false;
+  for (const ev of parsed.trailingNativeUsdEvents ?? []) {
+    if (ev.deltaUsd <= 0) continue;
+    const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
+    if (ev.turnId !== undefined) {
+      const matched = recentById.get(ev.turnId);
+      if (matched !== undefined) {
+        if (!matched.hasAdapterUsd) {
+          work.push({
+            id: `${matched.id}:cost:${costSeq}`,
+            startedAt: matched.startedAt,
+            endedAt: matched.endedAt,
+            evidence: { readings: { usd: ev.deltaUsd } },
+          });
+        }
+      } else {
+        const at =
+          ev.at ??
+          (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
+        if (at !== undefined) {
+          work.push({
+            id: `${ev.turnId}:cost:${costSeq}`,
+            startedAt: at,
+            endedAt: at,
+            evidence: { readings: { usd: ev.deltaUsd } },
+          });
+        } else {
+          hasUnconsumedTrailing = true;
+        }
+      }
+    } else if (lastTurn !== undefined) {
+      if (!lastTurn.hasAdapterUsd) {
+        work.push({
+          id: `${lastTurn.id}:cost:${costSeq}`,
+          startedAt: lastTurn.startedAt,
+          endedAt: lastTurn.endedAt,
+          evidence: { readings: { usd: ev.deltaUsd } },
+        });
+      }
+    } else {
+      hasUnconsumedTrailing = true;
+    }
   }
 
   const nextSeq =
@@ -618,10 +670,9 @@ function collectBbWork(
         ? Math.max(cursor.lastSeq, parsed.lastSeq)
         : parsed.lastSeq
       : cursor.lastSeq;
-  const candidateUsd =
-    emittedTrailingUsd || lastTurn?.hasAdapterUsd === true
-      ? parsed.streamCumulativeUsd
-      : parsed.lastCumulativeUsd;
+  const candidateUsd = !hasUnconsumedTrailing
+    ? (parsed.streamCumulativeUsd ?? parsed.lastCumulativeUsd)
+    : parsed.lastCumulativeUsd;
   const nextUsd =
     candidateUsd !== undefined
       ? cursor.lastUsd !== undefined
@@ -636,7 +687,7 @@ function collectBbWork(
         : {}),
     ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
     ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
-    ...(lastTurn !== undefined ? { lastTurn } : {}),
+    ...(recentTurns !== undefined ? { recentTurns } : {}),
   };
   const overlay: BbHolderOverlay | undefined =
     usage?.holder !== undefined ? { ...existingOverlay, ...usage.holder } : existingOverlay;

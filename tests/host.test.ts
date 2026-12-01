@@ -7,13 +7,28 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
-import { compile, installation, role as specRole } from "telar/spec";
+import {
+  answer,
+  bound,
+  cause,
+  compile,
+  contract,
+  fields,
+  fromAnswer,
+  installation,
+  openChild,
+  protocol,
+  role as specRole,
+  step,
+  t,
+} from "telar/spec";
 import {
   ENGINEERING_TEXT_MAX,
   choiceKind,
@@ -1836,5 +1851,280 @@ export default {
     const finalReplay = await runTelar(binPath, ["replay"], configDir, home);
     expect(finalReplay.status, finalReplay.stderr).toBe(0);
     expect(finalReplay.stdout).toContain("REPLAY_OK acme");
+  });
+
+  it("refuses in-place upgrade on a v0.4.0-shaped home with only an open area case reaching clarity, and succeeds on a fresh home", async () => {
+    const binPath = inject("telarBin");
+    const root = path.join(scratch, "upgrade-refuse-open-area");
+    const configDir = path.join(root, "acme");
+    const home = path.join(root, "home");
+    const archiveDir = path.join(root, "archive");
+    mkdirSync(configDir, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    mkdirSync(archiveDir, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+
+    const oldAreaRole = specRole("area", { view: "lineage" });
+    const oldTopicRole = specRole("topic", { view: "lineage" });
+    const oldReviewer = withRungLabels(specRole("reviewer", { view: "blind" }), ["cheap"]);
+    const oldArchitect = withRungLabels(specRole("architect", { view: "all" }), ["strong"]);
+    const oldLadder = ladder([{ role: oldReviewer, label: "cheap", threshold: 0.9 }], {
+      role: oldArchitect,
+      label: "strong",
+    });
+    const oldClarity = judgmentProtocol({
+      question: "clarity",
+      questionVersion: "clarity/1",
+      input: stdBrief,
+      rationale: engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen"),
+      kind: choiceKind({
+        options: ["yes", "missing"],
+        evidenceRequired: false,
+        typedRef,
+        annotated: true,
+      }),
+      ...oldLadder,
+    });
+
+    const convData = fields({
+      area: t.string({ nonEmpty: true }),
+      title: t.string({ nonEmpty: true }),
+    });
+    const convAnswer = contract(
+      "v040-conversation-answer",
+      t.union({
+        Ask: { brief: stdBrief },
+        Close: { reason: t.string({ nonEmpty: true }) },
+      }),
+    );
+    const oldConversation = protocol("conversation", {
+      states: ["talking", "checking-brief", "closed"],
+      start: "talking",
+      final: ["closed"],
+      standing: ["talking"],
+      data: convData,
+      children: [oldClarity.protocol],
+      steps: [
+        step("ask-brief", {
+          from: "talking",
+          to: "checking-brief",
+          needs: [answer(oldTopicRole, convAnswer, ["Ask"])],
+          then: [
+            openChild(oldClarity.protocol, {
+              for: oldReviewer,
+              data: {
+                question: "clarity",
+                questionVersion: "clarity/1",
+                outcomes: ["yes", "missing"],
+                input: fromAnswer("brief"),
+                subject: cause.fact,
+              },
+            }),
+          ],
+        }),
+        step("close-talking", {
+          from: "talking",
+          to: "closed",
+          needs: [answer(oldTopicRole, convAnswer, ["Close"])],
+        }),
+        step("close-checking", {
+          from: "checking-brief",
+          to: "closed",
+          needs: [answer(oldTopicRole, convAnswer, ["Close"])],
+        }),
+      ],
+    });
+
+    const areaData = fields({ area: t.string({ nonEmpty: true }) });
+    const areaAnswer = contract(
+      "v040-area-answer",
+      t.union({
+        OpenTopic: { title: t.string({ nonEmpty: true }) },
+        Close: { reason: t.string({ nonEmpty: true }) },
+      }),
+    );
+    const oldArea = protocol("area", {
+      states: ["open", "closed"],
+      start: "open",
+      final: ["closed"],
+      standing: ["open"],
+      data: areaData,
+      children: [oldConversation],
+      steps: [
+        step("open-topic", {
+          from: "open",
+          to: "open",
+          needs: [answer(oldAreaRole, areaAnswer, ["OpenTopic"])],
+          then: [
+            openChild(oldConversation, {
+              for: oldTopicRole,
+              data: {
+                area: areaData.area,
+                title: fromAnswer("title"),
+              },
+            }),
+          ],
+          bound: bound("topics", { max: 500, onLimit: oldAreaRole }),
+        }),
+        step("close-area", {
+          from: "open",
+          to: "closed",
+          needs: [answer(oldAreaRole, areaAnswer, ["Close"])],
+        }),
+      ],
+    });
+
+    const oldSpec = compile(
+      installation({
+        name: "guild",
+        roles: [oldAreaRole, oldTopicRole, oldReviewer, oldArchitect],
+        classes: [],
+        root: oldArea,
+        protocols: [oldArea, oldConversation, oldClarity.protocol],
+        hooks: { send: "guild.send" },
+        roster: {
+          seating: {},
+          caps: {},
+          bindings: {
+            area: { by: "ancestor", protocol: "area" },
+            topic: { by: "case" },
+            reviewer: { by: "case" },
+            architect: { by: "case" },
+          },
+          grants: {},
+        },
+      }),
+    );
+
+    writeFileSync(
+      path.join(root, "old-area-installation.mjs"),
+      `export const spec = ${JSON.stringify(oldSpec)};
+export const declare = {
+  type: "declare",
+  v: 1,
+  name: "guild",
+  capabilities: [],
+  opens: [],
+  fills: ["hook:guild.send"],
+  wraps: [],
+};
+export function call(frame) {
+  if (frame.point === "install:spec") return { type: "answer", id: frame.id, value: spec };
+  if (frame.point === "hook:guild.send") return { type: "answer", id: frame.id, value: { allow: true } };
+  return { type: "answer", id: frame.id, value: [] };
+}
+export const guild = { name: "guild", declare, call };
+`,
+      "utf8",
+    );
+
+    const oldConfigSource = `import { spec } from "../old-area-installation.mjs";
+
+export default {
+  name: "acme",
+  spec,
+  seating: {
+    roles: {
+      area: { manual: true },
+      topic: { manual: true },
+      reviewer: { manual: true },
+      architect: { manual: true },
+    },
+  },
+  initialCases: [
+    {
+      kind: "open",
+      protocol: "area",
+      scope: "area:web",
+      data: { area: "web" },
+    },
+  ],
+};
+`;
+
+    const newConfigSource = teamConfigSource({
+      ...ACME_CONFIG,
+      initialCases: [KICKOFF],
+      seating: {
+        roles: {
+          area: { manual: true },
+          user: { manual: true },
+          "chief-of-staff": { manual: true },
+        },
+      },
+    });
+
+    const configPath = path.join(configDir, "telar.config.ts");
+    writeFileSync(configPath, oldConfigSource, "utf8");
+    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
+    const oldCheck = await runTelar(binPath, ["check"], configDir, home);
+    expect(oldCheck.status, oldCheck.stderr).toBe(0);
+    const oldCasesHash = /cases ([0-9a-f]+)\)/.exec(oldCheck.stdout)?.[1];
+    expect(oldCasesHash).toBeDefined();
+
+    const oldPass = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(oldPass.status, oldPass.stderr).toBe(0);
+    const oldStatus = await runTelar(binPath, ["status"], configDir, home);
+    expect(oldStatus.status, oldStatus.stderr).toBe(0);
+    expect(parseView(oldStatus.stdout).seats.map((s) => s.role)).toEqual(["area"]);
+
+    const replayBeforeUpgrade = await runTelar(binPath, ["replay"], configDir, home);
+    expect(replayBeforeUpgrade.status, replayBeforeUpgrade.stderr).toBe(0);
+    expect(replayBeforeUpgrade.stdout).toContain("REPLAY_OK acme");
+    expect(replayBeforeUpgrade.stdout).toContain(": 1 cases,");
+
+    writeFileSync(configPath, newConfigSource, "utf8");
+    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
+
+    const expectAreaAdoptionRefused = (stderr: string): void => {
+      const parsed: unknown = JSON.parse(stderr);
+      expect(parsed).toMatchObject({ code: "ADOPTION_REFUSED" });
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !("message" in parsed) ||
+        typeof parsed.message !== "string"
+      ) {
+        throw new Error(`expected ADOPTION_REFUSED message, got: ${stderr}`);
+      }
+      expect(parsed.message).toContain(
+        `open cases on ${oldCasesHash} reject roster bindings: roster.bindings.architect.field: project is not a required string field of protocol clarity`,
+      );
+    };
+
+    const refusedCheck = await runTelar(binPath, ["check"], configDir, home);
+    expect(refusedCheck.status).not.toBe(0);
+    expectAreaAdoptionRefused(refusedCheck.stderr);
+
+    const refusedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(refusedHost.status).not.toBe(0);
+    expectAreaAdoptionRefused(refusedHost.stderr);
+
+    const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
+    expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
+    expect(replayAfterRefusal.stdout).toBe(replayBeforeUpgrade.stdout);
+
+    for (const [label, dir] of [
+      ["share", path.join(home, ".local", "share", "telar", "acme")],
+      ["config", path.join(home, ".config", "telar", "acme")],
+      ["state", path.join(home, ".local", "state", "telar", "acme")],
+    ] as const) {
+      if (existsSync(dir)) {
+        renameSync(dir, path.join(archiveDir, label));
+      }
+    }
+    expect(existsSync(path.join(archiveDir, "share", "trail.sqlite"))).toBe(true);
+
+    const freshCheck = await runTelar(binPath, ["check"], configDir, home);
+    expect(freshCheck.status, freshCheck.stderr).toBe(0);
+    expect(freshCheck.stdout).toContain("CHECKED acme");
+
+    const freshHost = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(freshHost.status, freshHost.stderr).toBe(0);
+    expect(freshHost.stdout).toBe("");
+
+    const freshReplay = await runTelar(binPath, ["replay"], configDir, home);
+    expect(freshReplay.status, freshReplay.stderr).toBe(0);
+    expect(freshReplay.stdout).toContain("REPLAY_OK acme");
   });
 });

@@ -178,7 +178,7 @@ When more than one manual seat owes on a case (such as `chief-of-staff` and `use
 
 ## 7. Upgrade guild on an existing home
 
-When you change the guild version in `telar.config.ts` (for example from `@v0.4.0` to `@v0.5.0`) on a team that already has a trail, update the lock, check the configuration, and run a host pass:
+When you change the guild version in `telar.config.ts` (for example from `@v0.5.0` to `@v0.5.1`) on a team that already has a trail, update the lock, check the configuration, and run a host pass:
 
 ```sh
 telar update
@@ -188,9 +188,17 @@ telar host --once
 
 `telar check` prints the `cases`, `roster`, and `rules` version delta against the existing trail and checks whether open cases are compatible with the new bindings, refusing with `ADOPTION_REFUSED` if not. `telar host --once` (or a running `telar host` on its next pass) auto-adopts compatible changes onto the trail. Open cases finish on the spec version they started on. New cases open on the adopted version.
 
-Upgrading from `v0.4.0` to `v0.5.0` changes `architect` from case-bound to project-scoped binding, so open pre-`v0.5.0` judgments and overrides (or open `v0.4.0` outcomes that can still open them) must finish before upgrading. While any such case is open, `telar check` and `telar host` refuse adoption with `ADOPTION_REFUSED` and leave the trail untouched, preventing stranded judgments.
+### Upgrading from `v0.4.0` to `v0.5.0`
 
-If an older configuration still sets `seating.options.environment`, delete it; each seat gets its own directory.
+Upgrading from `v0.4.0` to `v0.5.0` cannot adopt in place on an existing `v0.4.0` home. `v0.5.0` changes `architect` from case-bound to project-bound, while an existing `v0.4.0` home keeps a long-lived open `area` case whose pinned `v0.4.0` spec can still reach `conversation` and `clarity` (where `architect` had no `project` field). Even with zero open judgments, overrides, or outcomes, `telar check` and `telar host` refuse in-place adoption with `ADOPTION_REFUSED` and leave the trail untouched rather than stranding any case.
+
+To move from `v0.4.0` to `v0.5.0` while retaining the old trail:
+
+1. Finish any open `v0.4.0` work and stop the running host.
+2. Back up and move aside `~/.local/share/telar/<name>`, `~/.config/telar/<name>`, and `~/.local/state/telar/<name>` into an archive directory so `trail.sqlite` stays intact (or pick a new `name` in `telar.config.ts` to leave the old home untouched).
+3. Update `telar.config.ts` to `@v0.5.0`, delete `seating.options.environment` if set (each seat gets its own directory), and start the clean `v0.5.0` home with `telar update`, `telar check`, and `telar host --once`.
+
+Subsequent `v0.5.x` upgrades auto-adopt in place using the three commands at the top of this section.
 
 ## Next steps
 

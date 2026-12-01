@@ -34,7 +34,7 @@ To verify changes in this repository, run `just check`.
 Read these pages in order to configure a team or understand how guild works before looking at test plumbing. telar compiles guild into its wire spec, so guild holds no compiler.
 
 1. [docs/how-to/configure-your-team.md](docs/how-to/configure-your-team.md): step-by-step walk to initialize, check, and run a team configuration.
-2. [docs/how-to/improve-with-measures.md](docs/how-to/improve-with-measures.md): read a vital sign, change one config field, adopt the change, and compare.
+2. [docs/how-to/improve-with-measures.md](docs/how-to/improve-with-measures.md): read a vital sign, change one config field, check and run the host, and compare.
 3. [docs/reference/config.md](docs/reference/config.md): every team config field with its type, example, refusal, what it drives, what it records, and which measures read it.
 4. [docs/reference/measures.md](docs/reference/measures.md): the `vital-signs` and `ack-measures` queries, vital-sign row shape, and vital-sign catalog.
 5. [GLOSSARY.md](GLOSSARY.md): guild's domain words (User, chief of staff, outcome, Brief, reading, judgment). telar's core words live in [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md).

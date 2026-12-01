@@ -177,13 +177,8 @@ if ! grep -qE 'TELAR_SEAT=acme/[^[:space:]]+[[:space:]]+telar show' <<<"$show_bl
 fi
 
 extract_section_block "$guide" "## 7. " "sh" 1 > "$upgrade_cmds"
-if ! awk '/^telar adopt$/ { adopted = NR } /^telar host --once$/ { hosted = NR } END { exit !(adopted > 0 && hosted > adopted) }' "$upgrade_cmds"; then
-  printf 'verify-guide: %s section 7 must run telar adopt before telar host --once\n' "$guide" >&2
-  exit 1
-fi
-step7_text="$(awk 'index($0, "## 7. ") == 1 { in_s = 1; next } in_s && /^## / { exit } in_s { print }' "$guide")"
-if ! grep -qF "ADOPT_NEEDED" <<<"$step7_text"; then
-  printf 'verify-guide: %s section 7 must name ADOPT_NEEDED\n' "$guide" >&2
+if ! awk '/^telar update$/ { upd = NR } /^telar check$/ { chk = NR } /^telar host --once$/ { hosted = NR } /^telar adopt\b/ { bad = 1 } END { exit !(upd > 0 && chk > upd && hosted > chk && !bad) }' "$upgrade_cmds"; then
+  printf 'verify-guide: %s section 7 must run telar update, telar check, then telar host --once (no telar adopt)\n' "$guide" >&2
   exit 1
 fi
 
@@ -236,8 +231,13 @@ if [ -s "$work/actual-host-2.txt" ]; then
 fi
 
 run_telar "$work/acme-team" "$work/guide-home" status > "$work/actual-status-raw.json"
-jq -S . "$expected_status" > "$work/expected-status-norm.json"
-jq -S . "$work/actual-status-raw.json" > "$work/actual-status-norm.json"
+if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
+  printf 'verify-guide: step 5 telar status must report hostRunning=false and numeric lastPassAt:\n' >&2
+  cat "$work/actual-status-raw.json" >&2
+  exit 1
+fi
+jq -S '.lastPassAt = 0' "$expected_status" > "$work/expected-status-norm.json"
+jq -S '.lastPassAt = 0' "$work/actual-status-raw.json" > "$work/actual-status-norm.json"
 assert_equal "step 5 telar status output" "$work/expected-status-norm.json" "$work/actual-status-norm.json"
 
 run_telar "$work/acme-team" "$work/guide-home" replay > "$work/actual-replay-raw.txt"
@@ -303,7 +303,12 @@ export default installation.config({
 EOF
 
   run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
-  run_telar "$work/upgrade-team" "$work/upgrade-home" check > /dev/null
+  check_before="$(run_telar "$work/upgrade-team" "$work/upgrade-home" check)"
+  prev_cases_hash="$(sed -nE 's/.*cases ([0-9a-f]+)\)$/\1/p' <<<"$check_before")"
+  if [ -z "$prev_cases_hash" ]; then
+    printf 'verify-guide: could not read pre-upgrade cases hash from:\n%s\n' "$check_before" >&2
+    exit 1
+  fi
   run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
   user_seat="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status | jq -r '.seats[] | select(.role == "user") | .seat')"
@@ -331,19 +336,6 @@ EOF
   ' > "$work/upgrade-team/telar.config.ts.next"
   mv "$work/upgrade-team/telar.config.ts.next" "$work/upgrade-team/telar.config.ts"
 
-  run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
-  adopt_err="$work/adopt-needed.json"
-  if run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null 2> "$adopt_err"; then
-    printf 'verify-guide: expected host --once before telar adopt to fail with ADOPT_NEEDED\n' >&2
-    exit 1
-  fi
-  if [ "$(jq -r .code "$adopt_err")" != "ADOPT_NEEDED" ]; then
-    printf 'verify-guide: expected ADOPT_NEEDED before adopt, got:\n' >&2
-    cat "$adopt_err" >&2
-    exit 1
-  fi
-
-  adopted_hash=""
   checked_hash=""
   while IFS= read -r cmd; do
     [ -z "$cmd" ] && continue
@@ -355,27 +347,41 @@ EOF
     out="$(run_telar "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}")"
     case "${parts[1]:-}" in
       check)
-        checked_hash="$(sed -nE 's/.*cases ([0-9a-f]+)\)$/\1/p' <<<"$out")"
-        ;;
-      adopt)
-        if [ "$(jq -r '.adopted' <<<"$out")" != "true" ]; then
-          printf 'verify-guide: step 7 telar adopt did not adopt the new spec:\n%s\n' "$out" >&2
+        checked_hash="$(sed -nE 's/^CHECKED .* cases ([0-9a-f]+)\)$/\1/p' <<<"$out")"
+        if [ -z "$checked_hash" ] || [ "$checked_hash" = "$prev_cases_hash" ]; then
+          printf 'verify-guide: step 7 telar check did not produce a new cases hash:\n%s\n' "$out" >&2
           exit 1
         fi
-        adopted_hash="$(jq -r '.casesHash' <<<"$out")"
+        if ! grep -qE "^cases ${prev_cases_hash} -> ${checked_hash}$" <<<"$out" \
+          || ! grep -qE "^rules [0-9a-f]+ -> [0-9a-f]+$" <<<"$out" \
+          || ! grep -qF "open cases: 2" <<<"$out"; then
+          printf 'verify-guide: step 7 telar check did not print expected delta:\n%s\n' "$out" >&2
+          exit 1
+        fi
+        ;;
+      host)
+        if [ -n "$out" ]; then
+          printf 'verify-guide: step 7 telar host --once printed unexpected output:\n%s\n' "$out" >&2
+          exit 1
+        fi
         ;;
     esac
   done < "$upgrade_cmds"
 
-  if [ -z "$checked_hash" ] || [ "$adopted_hash" != "$checked_hash" ]; then
-    printf 'verify-guide: step 7 adopted hash (%s) does not match checked hash (%s)\n' "$adopted_hash" "$checked_hash" >&2
+  if [ -z "$checked_hash" ]; then
+    printf 'verify-guide: step 7 did not run telar check\n' >&2
     exit 1
   fi
 
   after_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
+  old_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000002") | .specVersion' <<<"$after_view")"
+  if [ "$old_case_spec" != "$prev_cases_hash" ]; then
+    printf 'verify-guide: pre-upgrade case c-000002 moved to %s instead of staying on %s\n' "${old_case_spec:-missing}" "$prev_cases_hash" >&2
+    exit 1
+  fi
   new_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000003") | .specVersion' <<<"$after_view")"
-  if [ "$new_case_spec" != "$adopted_hash" ]; then
-    printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$adopted_hash" >&2
+  if [ "$new_case_spec" != "$checked_hash" ]; then
+    printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
 fi

@@ -87,7 +87,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 4350e6c7ea05192f688335b81ebff02bb8a65f53a778103e1ef51fa8f892ae4a)
+CHECKED acme (2 scenarios, replay ok, cases cd772449914031d27b2ffa0356b98165da696affc382b0a88706a6187ed15915)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:
@@ -135,6 +135,9 @@ telar status
   "awaitedChecks": [],
   "endedSeats": [],
   "format": "telar.show/1",
+  "hint": "No telar host is running. Start it with `telar host`, or run it under launchd, systemd, or cron (see docs/reference/host.md).",
+  "hostRunning": false,
+  "lastPassAt": 1700000000000,
   "nextDeadline": null,
   "openReceipts": [],
   "seats": [
@@ -156,7 +159,7 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 10 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 11 entries
 ```
 
 ## 6. Inspect a seat view
@@ -175,20 +178,17 @@ When more than one manual seat owes on a case (such as `chief-of-staff` and `use
 
 ## 7. Upgrade guild on an existing home
 
-When you change the guild version in `telar.config.ts` (for example from `@v0.3.0` to `@v0.3.1`) on a team that already has a trail, update the lock, check the configuration, and adopt the new spec before running `telar host --once`:
+When you change the guild version in `telar.config.ts` (for example from `@v0.4.0` to `@v0.5.0`) on a team that already has a trail, update the lock, check the configuration, and run a host pass:
 
 ```sh
 telar update
 telar check
-telar adopt
 telar host --once
 ```
 
-Without `telar adopt`, `telar host --once` refuses with `ADOPT_NEEDED` instead of opening new entries in `initialCases` under the old spec version.
+`telar check` prints the `cases`, `roster`, and `rules` version delta against the existing trail and checks whether open cases are compatible with the new bindings, refusing with `ADOPTION_REFUSED` if not. `telar host --once` (or a running `telar host` on its next pass) auto-adopts compatible changes onto the trail. Open cases finish on the spec version they started on. New cases open on the adopted version.
 
-`telar adopt` uses the active `user` seat (`decide-as-user`). When more than one eligible seat is active on the trail, pass `--seat <seat>` (see `telar status`) or set `TELAR_SEAT=<installation>/<seat>`. Open cases finish on the spec version they started on. New cases run on the adopted version.
-
-Upgrading from a `telar 0.1.0` guild release (`v0.2.1` or earlier) to `telar 0.2.0`: upgrade `telar` to `0.2.0` and bump `telar.config.ts` together (dropping any removed `ciAccess` or `accounts[].secretRef` fields), because `telar 0.2.0` refuses `v0.2.1`'s declarations (`CONFIG_TYPES`: `SeatBindingChoice` was removed in `0.2.0`). If the trail was created under `telar 0.1.0` with `user: { manual: true }`, `telar 0.1.0` did not bind manual seats, so `telar adopt` refuses with `ADOPTION_REFUSED` (`no active governing-class seat`). Back up `~/.local/share/telar/<name>` and `~/.config/telar/<name>`, move them aside, and run `telar host --once` to start a `telar 0.2.0` home (which binds the manual seats so subsequent guild upgrades adopt in place).
+Upgrading from `v0.4.0` to `v0.5.0` changes `architect` from case-bound to project-scoped binding, so open pre-`v0.5.0` judgments and overrides (or open `v0.4.0` outcomes that can still open them) must finish before upgrading. While any such case is open, `telar check` and `telar host` refuse adoption with `ADOPTION_REFUSED` and leave the trail untouched, preventing stranded judgments.
 
 If an older configuration still sets `seating.options.environment`, delete it; each seat gets its own directory.
 

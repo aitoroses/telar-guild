@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { compile, defineClass, fields, installation, protocol, role, step, t } from "telar/spec";
+import { compile, fields, installation, protocol, role, step, t } from "telar/spec";
 import { stdActions } from "telar/std";
 import { describe, expect, inject, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
@@ -118,7 +118,6 @@ const proc = (args: readonly string[]) => ({
 
 function buildActionHarnessSpec() {
   const lead = role("lead", { view: "all" });
-  const ops = defineClass("ops", { authorized: [lead] });
 
   const procData = fields({
     executable: t.string({ nonEmpty: true }),
@@ -150,9 +149,8 @@ function buildActionHarnessSpec() {
   return compile(
     installation({
       name: "guild-grants",
-      governedBy: ops,
       roles: [lead],
-      classes: [ops],
+      classes: [],
       root: procProto,
       protocols: [procProto],
       roster: { seating: {}, caps: {}, grants },

@@ -42,7 +42,7 @@
  * human:
  *   The User talks to the chief of staff in conversation cases, receives clarity-checked
  *   ask-brief messages, and authorizes reserved classes. Teams run telar init, telar check,
- *   telar adopt, and telar host. Seats run telar show, telar read, and telar answer.
+ *   and telar host. Seats run telar show, telar read, and telar answer.
  *
  * measures:
  *   Acknowledgement latency (time-to-read, time-to-ack) in modules/queries/ and judgment
@@ -80,13 +80,7 @@ import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
-import {
-  GUILD_ROLE_BINDINGS,
-  chiefOfStaff,
-  decideAsUser,
-  guildClasses,
-  guildRoles,
-} from "./roles.ts";
+import { GUILD_ROLE_BINDINGS, chiefOfStaff, guildClasses, guildRoles } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 
 export {
@@ -204,7 +198,6 @@ export function guildInstallation(
   return compile(
     installation({
       name: "guild",
-      governedBy: decideAsUser,
       roles,
       classes: guildClasses,
       root: areaProtocol,

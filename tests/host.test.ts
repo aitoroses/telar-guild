@@ -13,6 +13,17 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as Result from "effect/Result";
+import { compile, installation, role as specRole } from "telar/spec";
+import {
+  ENGINEERING_TEXT_MAX,
+  choiceKind,
+  engineeringText,
+  judgmentProtocol,
+  ladder,
+  stdBrief,
+  typedRef,
+  withRungLabels,
+} from "telar/std";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
@@ -985,7 +996,7 @@ export default guild.config(config);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("verifies README, configure-your-team.md, and adopt after a config change under env -i", async () => {
+  it("verifies README, configure-your-team.md, and auto-adopt after a config change under env -i", async () => {
     const binPath = inject("telarBin");
     const ok = await runGuideVerify(binPath, [
       "--upgrade-from",
@@ -1042,7 +1053,7 @@ export default guild.config(config);
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
       staleReplayGuide,
-      guideSource.replace("2 cases, 10 entries", "1 cases, 10 entries"),
+      guideSource.replace("2 cases, 11 entries", "1 cases, 11 entries"),
     );
     const replayDrift = await runGuideVerify(binPath, ["--guide", staleReplayGuide]);
     expect(replayDrift.status).not.toBe(0);
@@ -1212,7 +1223,6 @@ export default guild.config(config);
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const archSeat = seatOf(view1, "architect");
-    const userSeat = seatOf(view1, "user");
 
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
       const p = path.join(world.root, `${name}.json`);
@@ -1278,11 +1288,10 @@ export default guild.config(config);
         seating,
       }),
     );
-    const adopted = await runTelar(binPath, ["adopt"], world.config, world.home, {
-      ...world.env,
-      TELAR_SEAT: `acme/${userSeat}`,
-    });
-    expect(adopted.status, adopted.stderr).toBe(0);
+    const checked = await runTelar(binPath, ["check"], world.config, world.home, world.env);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(checked.stdout).toMatch(/^rules [0-9a-f]+ -> [0-9a-f]+$/m);
+    expect(checked.stdout).toContain("open cases:");
 
     const pass5 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass5.status, pass5.stderr).toBe(0);
@@ -1292,7 +1301,13 @@ export default guild.config(config);
     const statusFinal = await runTelar(binPath, ["status"], world.config, world.home, world.env);
     expect(statusFinal.status, statusFinal.stderr).toBe(0);
     const finalJson: unknown = JSON.parse(statusFinal.stdout);
-    expect(finalJson).toMatchObject({ endedSeats: [] });
+    expect(finalJson).toMatchObject({ endedSeats: [], hostRunning: false });
+    expect(
+      typeof finalJson === "object" &&
+        finalJson !== null &&
+        "lastPassAt" in finalJson &&
+        typeof finalJson.lastPassAt === "number",
+    ).toBe(true);
     expect(parseView(statusFinal.stdout).seats.some((s) => s.seat === reviewerSeat)).toBe(false);
     const archives = readFileSync(world.logFile, "utf8")
       .split("\n")
@@ -1554,5 +1569,272 @@ esac
     const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
     expect(replayed.status, replayed.stderr).toBe(0);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
+  });
+
+  it("refuses upgrading to project-bound architect while a pre-v0.5.0 case-bound judgment is open, and auto-adopts once it closes", async () => {
+    const binPath = inject("telarBin");
+    const root = path.join(scratch, "upgrade-refuse-open-judgment");
+    const configDir = path.join(root, "acme");
+    const home = path.join(root, "home");
+    mkdirSync(configDir, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+
+    const oldReviewer = withRungLabels(specRole("reviewer", { view: "blind" }), ["cheap"]);
+    const oldArchitect = withRungLabels(specRole("architect", { view: "all" }), ["strong"]);
+    const oldLadder = ladder([{ role: oldReviewer, label: "cheap", threshold: 0.9 }], {
+      role: oldArchitect,
+      label: "strong",
+    });
+    const oldClarity = judgmentProtocol({
+      question: "clarity",
+      questionVersion: "clarity/1",
+      input: stdBrief,
+      rationale: engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen"),
+      kind: choiceKind({
+        options: ["yes", "missing"],
+        evidenceRequired: false,
+        typedRef,
+        annotated: true,
+      }),
+      ...oldLadder,
+    });
+    const oldSpec = compile(
+      installation({
+        name: "guild",
+        roles: [oldReviewer, oldArchitect],
+        classes: [],
+        root: oldClarity.protocol,
+        protocols: [oldClarity.protocol],
+        hooks: { send: "guild.send" },
+        roster: {
+          seating: {},
+          caps: {},
+          bindings: {
+            reviewer: { by: "case" },
+            architect: { by: "case" },
+          },
+          grants: {},
+        },
+      }),
+    );
+
+    const oldBundlePath = path.join(root, "old-installation.mjs");
+    writeFileSync(
+      oldBundlePath,
+      `export const spec = ${JSON.stringify(oldSpec)};
+export const declare = {
+  type: "declare",
+  v: 1,
+  name: "guild",
+  capabilities: [],
+  opens: [],
+  fills: ["hook:guild.send"],
+  wraps: [],
+};
+export function call(frame) {
+  if (frame.point === "install:spec") return { type: "answer", id: frame.id, value: spec };
+  if (frame.point === "hook:guild.send") return { type: "answer", id: frame.id, value: { allow: true } };
+  return { type: "answer", id: frame.id, value: [] };
+}
+export const guild = { name: "guild", declare, call };
+`,
+      "utf8",
+    );
+
+    const oldConfigSource = `import { spec } from "../old-installation.mjs";
+
+export default {
+  name: "acme",
+  spec,
+  seating: {
+    roles: {
+      reviewer: { manual: true },
+      architect: { manual: true },
+    },
+  },
+  initialCases: [
+    {
+      kind: "open",
+      protocol: "clarity",
+      scope: "pre-v050-clarity",
+      data: {
+        question: "clarity",
+        questionVersion: "clarity/1",
+        outcomes: ["yes", "missing"],
+        input: {
+          headline: "Approve rollout change",
+          context: "Two suites target the old path while the new path is green.",
+          ask: "Approve switching now or wait one cycle?",
+          options: [
+            { id: "switch-now", label: "Switch now", consequence: "Drops old path immediately." },
+            { id: "wait", label: "Wait one cycle", consequence: "Keeps old path for one more release." },
+          ],
+          recommendation: { optionId: "switch-now", reason: "Zero traffic on the old path." },
+          evidence: [],
+          urgency: "normal",
+        },
+        subject: "pre-v050-ask",
+      },
+    },
+  ],
+};
+`;
+    const newConfigSource = teamConfigSource({
+      ...ACME_CONFIG,
+      initialCases: [KICKOFF],
+      seating: {
+        roles: {
+          area: { manual: true },
+          user: { manual: true },
+          "chief-of-staff": { manual: true },
+        },
+      },
+    });
+
+    const configPath = path.join(configDir, "telar.config.ts");
+    writeFileSync(configPath, oldConfigSource, "utf8");
+    const upd1 = await runTelar(binPath, ["update"], configDir, home);
+    expect(upd1.status, upd1.stderr).toBe(0);
+    const oldCheck = await runTelar(binPath, ["check"], configDir, home);
+    expect(oldCheck.status, oldCheck.stderr).toBe(0);
+    const oldCasesHash = /cases ([0-9a-f]+)\)/.exec(oldCheck.stdout)?.[1];
+    expect(oldCasesHash).toBeDefined();
+
+    const oldPass1 = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(oldPass1.status, oldPass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], configDir, home);
+    expect(status1.status, status1.stderr).toBe(0);
+    const cheapSeat = seatOf(parseView(status1.stdout), "reviewer");
+
+    const cheapAnswerPath = path.join(root, "cheap-answer.json");
+    writeFileSync(
+      cheapAnswerPath,
+      JSON.stringify({
+        option: "yes",
+        probability: 0.5,
+        rationale: "Low confidence; escalate to strong architect rung.",
+        cost: 0.001,
+      }),
+    );
+    const cheapAnswered = await runTelar(
+      binPath,
+      ["answer", "c-000001", cheapAnswerPath],
+      configDir,
+      home,
+      { TELAR_SEAT: `acme/${cheapSeat}` },
+    );
+    expect(cheapAnswered.status, cheapAnswered.stderr).toBe(0);
+
+    const replayBeforeUpgrade = await runTelar(binPath, ["replay"], configDir, home);
+    expect(replayBeforeUpgrade.status, replayBeforeUpgrade.stderr).toBe(0);
+    expect(replayBeforeUpgrade.stdout).toContain("REPLAY_OK acme");
+
+    writeFileSync(configPath, newConfigSource, "utf8");
+    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
+
+    const expectAdoptionRefused = (stderr: string): void => {
+      const parsed: unknown = JSON.parse(stderr);
+      expect(parsed).toMatchObject({ code: "ADOPTION_REFUSED" });
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !("message" in parsed) ||
+        typeof parsed.message !== "string"
+      ) {
+        throw new Error(`expected ADOPTION_REFUSED message, got: ${stderr}`);
+      }
+      expect(parsed.message).toContain(
+        `open cases on ${oldCasesHash} reject roster bindings: roster.bindings.architect.field: project is not a required string field of protocol clarity`,
+      );
+    };
+
+    const refusedCheck = await runTelar(binPath, ["check"], configDir, home);
+    expect(refusedCheck.status).not.toBe(0);
+    expectAdoptionRefused(refusedCheck.stderr);
+
+    const refusedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(refusedHost.status).not.toBe(0);
+    expectAdoptionRefused(refusedHost.stderr);
+
+    const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
+    expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
+    expect(replayAfterRefusal.stdout).toBe(replayBeforeUpgrade.stdout);
+
+    writeFileSync(configPath, oldConfigSource, "utf8");
+    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
+    const oldPass2 = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(oldPass2.status, oldPass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], configDir, home);
+    expect(status2.status, status2.stderr).toBe(0);
+    const strongArchSeat = seatOf(parseView(status2.stdout), "architect");
+
+    const strongAnswerPath = path.join(root, "strong-answer.json");
+    writeFileSync(
+      strongAnswerPath,
+      JSON.stringify({
+        option: "yes",
+        probability: 0.95,
+        rationale: "Brief is clear; close pre-v0.5.0 judgment.",
+        cost: 0.02,
+      }),
+    );
+    const strongAnswered = await runTelar(
+      binPath,
+      ["answer", "c-000001", strongAnswerPath],
+      configDir,
+      home,
+      { TELAR_SEAT: `acme/${strongArchSeat}` },
+    );
+    expect(strongAnswered.status, strongAnswered.stderr).toBe(0);
+
+    writeFileSync(configPath, newConfigSource, "utf8");
+    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
+    const adoptedCheck = await runTelar(binPath, ["check"], configDir, home);
+    expect(adoptedCheck.status, adoptedCheck.stderr).toBe(0);
+    const newCasesHash = /CHECKED acme .* cases ([0-9a-f]+)\)/.exec(adoptedCheck.stdout)?.[1];
+    expect(newCasesHash).toBeDefined();
+    expect(newCasesHash).not.toBe(oldCasesHash);
+    expect(adoptedCheck.stdout).toContain(`cases ${oldCasesHash} -> ${newCasesHash}`);
+
+    const adoptedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
+    expect(adoptedHost.status, adoptedHost.stderr).toBe(0);
+    expect(adoptedHost.stdout).toBe("");
+
+    const finalStatus = await runTelar(binPath, ["status"], configDir, home);
+    expect(finalStatus.status, finalStatus.stderr).toBe(0);
+    const finalView = parseView(finalStatus.stdout);
+    const userSeat = seatOf(finalView, "user");
+    const userShow = await runTelar(binPath, ["show"], configDir, home, {
+      TELAR_SEAT: `acme/${userSeat}`,
+    });
+    expect(userShow.status, userShow.stderr).toBe(0);
+    const parsedShow: unknown = JSON.parse(userShow.stdout);
+    const guideCases: readonly unknown[] =
+      typeof parsedShow === "object" &&
+      parsedShow !== null &&
+      "brief" in parsedShow &&
+      typeof parsedShow.brief === "object" &&
+      parsedShow.brief !== null &&
+      "guide" in parsedShow.brief &&
+      typeof parsedShow.brief.guide === "object" &&
+      parsedShow.brief.guide !== null &&
+      "cases" in parsedShow.brief.guide &&
+      Array.isArray(parsedShow.brief.guide.cases)
+        ? parsedShow.brief.guide.cases
+        : [];
+    const adoptedConversation = guideCases.find(
+      (entry: unknown) =>
+        typeof entry === "object" && entry !== null && "case" in entry && entry.case === "c-000003",
+    );
+    expect(adoptedConversation).toMatchObject({
+      case: "c-000003",
+      protocol: "conversation",
+      specVersion: newCasesHash,
+    });
+
+    const finalReplay = await runTelar(binPath, ["replay"], configDir, home);
+    expect(finalReplay.status, finalReplay.stderr).toBe(0);
+    expect(finalReplay.stdout).toContain("REPLAY_OK acme");
   });
 });

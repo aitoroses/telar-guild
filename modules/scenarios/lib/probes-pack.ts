@@ -179,7 +179,6 @@ function readingProofLowering(): TelarScenarioV1 {
   const spec = compile(
     installation({
       name: "t8-pr1-proof",
-      governedBy: P.decideAsUser,
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,

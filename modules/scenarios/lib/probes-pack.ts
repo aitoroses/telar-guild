@@ -18,7 +18,7 @@ import { scenario } from "telar/scenario";
 import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
 import { MISSED_ACK } from "../../messages/index.ts";
 import * as P from "../../protocols/index.ts";
-import { guildInstallation, lead } from "../../protocols/index.ts";
+import { guildInstallation, reviewer } from "../../protocols/index.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -67,9 +67,9 @@ function sharedBoundsProbe(): TelarScenarioV1 {
     .build();
 }
 
-function missedAckLeadAnswer(): TelarScenarioV1 {
-  const leadNotice = message("lead-notice", {
-    payload: contract("lead-notice-payload", {
+function missedAckExtraRoleAnswer(): TelarScenarioV1 {
+  const reviewerNotice = message("reviewer-notice", {
+    payload: contract("reviewer-notice-payload", {
       missing: engineeringText(
         ENGINEERING_TEXT_MAX,
         "What is missing from the Brief before it can reach the User",
@@ -78,18 +78,18 @@ function missedAckLeadAnswer(): TelarScenarioV1 {
     template: (payload) => guide`${payload.missing}`,
     ack: ack.read({
       within: 1_000,
-      onMiss: defaultMissPolicy(MISSED_ACK, lead),
+      onMiss: defaultMissPolicy(MISSED_ACK, reviewer),
     }),
   });
-  const leadSpec = guildInstallation(testConfig(), {
-    extraMessages: [leadNotice],
+  const spec = guildInstallation(testConfig(), {
+    extraMessages: [reviewerNotice],
   });
 
   const doc: TelarScenarioV1 = {
     format: "telar.scenario/1",
-    id: "t9/missed-ack-lead-answer",
-    title: "A miss policy opens a missed-ack case that lead can answer",
-    spec: leadSpec,
+    id: "t9/missed-ack-extra-role-answer",
+    title: "A miss policy opens a missed-ack case that an extra responsible role can answer",
+    spec,
     world: { clockStart: "2026-01-01T00:00:00Z" },
     steps: [
       {
@@ -98,7 +98,7 @@ function missedAckLeadAnswer(): TelarScenarioV1 {
           protocol: "conversation",
           data: {
             kind: "subject",
-            title: "Lead miss",
+            title: "Reviewer miss",
             doneWhen: "Done",
             area: "core",
             notes: [],
@@ -113,7 +113,7 @@ function missedAckLeadAnswer(): TelarScenarioV1 {
           case: "$c1",
           seat: "$cos",
           toRole: "chief-of-staff",
-          messageKind: "lead-notice",
+          messageKind: "reviewer-notice",
           payload: { missing: "Missing rollback plan" },
         },
       },
@@ -125,17 +125,17 @@ function missedAckLeadAnswer(): TelarScenarioV1 {
           states: { $ma: "handling" },
           trail: {
             scope: "step",
-            contains: [{ kind: "case-opened", protocol: "missed-ack", for_role: "lead" }],
+            contains: [{ kind: "case-opened", protocol: "missed-ack", for_role: "reviewer" }],
           },
         },
       },
-      { input: { kind: "bind-seat", binding: "case", role: "lead", case: "$ma", as: "lead" } },
+      { input: { kind: "bind-seat", binding: "case", role: "reviewer", case: "$ma", as: "rev" } },
       {
         input: {
           kind: "answer",
           case: "$ma",
-          seat: "$lead",
-          payload: { _tag: "Handled", note: "Lead followed up on missed ack" },
+          seat: "$rev",
+          payload: { _tag: "Handled", note: "Reviewer followed up on missed ack" },
         },
         expect: { states: { $ma: "closed" }, phases: { $ma: "closed" } },
       },
@@ -307,7 +307,7 @@ function readingProofLowering(): TelarScenarioV1 {
 export function buildProbeScenarios(): readonly NamedScenarioFile[] {
   return [
     { fileName: "t5-guild-spec-check.scenario.json", scenario: sharedBoundsProbe() },
-    { fileName: "t9-missed-ack-lead-answer.scenario.json", scenario: missedAckLeadAnswer() },
+    { fileName: "t9-missed-ack-lead-answer.scenario.json", scenario: missedAckExtraRoleAnswer() },
     { fileName: "t8-pr1-reading-proof-lowering.scenario.json", scenario: readingProofLowering() },
   ];
 }

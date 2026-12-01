@@ -441,7 +441,6 @@ describe("guild installation for telar host", () => {
     const cfg = guild.config({ name: "guild" });
     expect(cfg.name).toBe("guild");
     expect(cfg.seating?.roles?.["user"]).toEqual({ manual: true });
-    expect(cfg.seating?.roles?.["chief-of-staff"]).toEqual({ binding: "all" });
 
     expect(
       call({ type: "call", id: "ia1", point: "install:admit", args: { config: cfg } }),
@@ -658,6 +657,7 @@ export default guild.config(config);
     expect(view.seats).toEqual([
       { seat: "s-000001", role: "area" },
       { seat: "s-000002", role: "chief-of-staff" },
+      { seat: "s-000003", role: "user" },
     ]);
     expect(existsSync(path.join(world.home, ".config", "telar", "acme", "host.json"))).toBe(true);
     expect(
@@ -706,9 +706,31 @@ export default guild.config(config);
         world.env,
       );
       expect(hosted.status, hosted.stderr).toBe(0);
-      const status = await runTelar(binPath, ["status"], world.config, world.home, world.env);
-      expect(status.status, status.stderr).toBe(0);
-      return parseView(status.stdout).unseatedDebts.map((debt) => debt.case);
+      const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: "acme/s-000003",
+      });
+      expect(shown.status, shown.stderr).toBe(0);
+      const parsed: unknown = JSON.parse(shown.stdout);
+      const cases: unknown =
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "brief" in parsed &&
+        typeof parsed.brief === "object" &&
+        parsed.brief !== null &&
+        "guide" in parsed.brief &&
+        typeof parsed.brief.guide === "object" &&
+        parsed.brief.guide !== null &&
+        "cases" in parsed.brief.guide
+          ? parsed.brief.guide.cases
+          : undefined;
+      if (!Array.isArray(cases)) throw new Error(`missing guide.cases: ${shown.stdout}`);
+      return cases.map((entry: unknown) => {
+        if (typeof entry !== "object" || entry === null || !("case" in entry)) {
+          throw new Error(`not a case entry: ${JSON.stringify(entry)}`);
+        }
+        return String(entry.case);
+      });
     };
 
     expect(await userCases()).toEqual(["c-000001", "c-000002"]);
@@ -722,30 +744,31 @@ export default guild.config(config);
     const world = openingWorld("bb-runner-lifecycle", [KICKOFF], checkedRoot, {
       runner: "guild/runner/bb/1",
       roles: {
-        area: { manual: true },
-        "chief-of-staff": { binding: "case", runner: "guild/runner/bb/1" },
+        area: { runner: "guild/runner/bb/1" },
+        "chief-of-staff": { manual: true },
+        user: { manual: true },
       },
     });
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    expect(readFileSync(world.logFile, "utf8")).toContain("SPAWN env=acme/s-000002");
+    expect(readFileSync(world.logFile, "utf8")).toContain("SPAWN env=acme/s-000001");
 
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const logAfter2 = readFileSync(world.logFile, "utf8");
-    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(2);
-    expect(logAfter2).toContain("TELL env=acme/s-000002 id=thread-1");
+    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(1);
+    expect(logAfter2).toContain("TELL env=acme/s-000001 id=thread-1");
 
-    const closePath = path.join(world.root, "close.json");
-    writeFileSync(closePath, '{"_tag":"CloseRequest","reason":"Finished."}\n');
+    const closePath = path.join(world.root, "close-area.json");
+    writeFileSync(closePath, '{"_tag":"CloseArea","reason":"Finished."}\n');
     const closed = await runTelar(
       binPath,
-      ["answer", "c-000002", closePath],
+      ["answer", "c-000001", closePath],
       world.config,
       world.home,
-      { ...world.env, TELAR_SEAT: "acme/s-000002" },
+      { ...world.env, TELAR_SEAT: "acme/s-000003" },
     );
     expect(closed.status, closed.stderr).toBe(0);
 
@@ -754,9 +777,12 @@ export default guild.config(config);
     expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
   });
 
-  it("verifies README and configure-your-team.md under env -i", async () => {
+  it("verifies README, configure-your-team.md, and step 7 upgrade under env -i", async () => {
     const binPath = inject("telarBin");
-    const ok = await runGuideVerify(binPath, []);
+    const ok = await runGuideVerify(binPath, [
+      "--upgrade-from",
+      path.join(INSTALL_DIR, "installation.mjs"),
+    ]);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stdout).toContain("verified under env -i");
   });
@@ -808,7 +834,7 @@ export default guild.config(config);
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
       staleReplayGuide,
-      guideSource.replace("2 cases, 3 entries", "1 cases, 3 entries"),
+      guideSource.replace("2 cases, 9 entries", "1 cases, 9 entries"),
     );
     const replayDrift = await runGuideVerify(binPath, ["--guide", staleReplayGuide]);
     expect(replayDrift.status).not.toBe(0);

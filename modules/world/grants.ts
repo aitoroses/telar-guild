@@ -6,6 +6,7 @@ import {
 } from "telar/spec";
 import { CLAUDE_CODE_RUNNER_ID, type claudeCodeRunner } from "telar/std";
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
+import { GUILD_ROLE_NAMES } from "../primitives/index.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
 import { BB_RUNNER_ID, type bbRunner } from "./runners/bb.ts";
 
@@ -15,13 +16,6 @@ export const DEFAULT_GUILD_SEATING: GuildSeating = {
   runner: BB_RUNNER_ID,
   roles: {
     user: { manual: true },
-    "chief-of-staff": { binding: "all" },
-    lead: { binding: "scope" },
-    builder: { binding: "scope" },
-    architect: { binding: "case" },
-    verifier: { binding: "case" },
-    reviewer: { binding: "case" },
-    maintainer: { binding: "all" },
   },
 };
 
@@ -76,13 +70,12 @@ export function deriveRunnerProcessGrants(
       usesClaude = true;
     }
   };
-  const roleEntries = Object.values(seating.roles ?? {});
-  if (roleEntries.length === 0) {
+  const roles = seating.roles ?? {};
+  if (GUILD_ROLE_NAMES.some((name) => roles[name] === undefined)) {
     record(defaultRunner, seating.options);
-  } else {
-    for (const role of roleEntries) {
-      if (role.manual !== true) record(role.runner ?? defaultRunner, role.options);
-    }
+  }
+  for (const role of Object.values(roles)) {
+    if (role.manual !== true) record(role.runner ?? defaultRunner, role.options);
   }
   const guild = [...bbBins]
     .toSorted()

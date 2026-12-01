@@ -181,6 +181,11 @@ if ! awk '/^telar adopt$/ { adopted = NR } /^telar host --once$/ { hosted = NR }
   printf 'verify-guide: %s section 7 must run telar adopt before telar host --once\n' "$guide" >&2
   exit 1
 fi
+step7_text="$(awk 'index($0, "## 7. ") == 1 { in_s = 1; next } in_s && /^## / { exit } in_s { print }' "$guide")"
+if ! grep -qF "ADOPT_NEEDED" <<<"$step7_text"; then
+  printf 'verify-guide: %s section 7 must name ADOPT_NEEDED\n' "$guide" >&2
+  exit 1
+fi
 
 run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
 assert_equal "README telar init output" "$expected_init" "$work/readme-init.txt"
@@ -246,6 +251,17 @@ sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/
 sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/telar/acme/trail.sqlite)|' "$work/actual-replay-raw.txt" > "$work/actual-replay-norm.txt"
 assert_equal "step 5 telar replay output" "$work/expected-replay-norm.txt" "$work/actual-replay-norm.txt"
 
+show_seat="$(jq -r '.seats[0].seat // empty' "$work/actual-status-raw.json")"
+if [ -z "$show_seat" ]; then
+  printf 'verify-guide: expected at least one bound manual seat in step 5 telar status\n' >&2
+  exit 1
+fi
+seat_view="$(cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT="acme/$show_seat" telar show)"
+if [ "$(jq -r '.view' <<<"$seat_view")" != "seat" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ]; then
+  printf 'verify-guide: step 6 TELAR_SEAT=acme/%s telar show did not return that seat view:\n%s\n' "$show_seat" "$seat_view" >&2
+  exit 1
+fi
+
 show_err="$work/show-invalid-seat.json"
 if (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > /dev/null 2> "$show_err"); then
   printf 'verify-guide: expected TELAR_SEAT=s-000001 telar show to fail with INVALID_SEAT\n' >&2
@@ -263,10 +279,28 @@ if [ -n "$upgrade_from" ]; then
 
   run_telar "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
   prev_import="$(head -n 1 "$work/upgrade-team/telar.config.ts")"
-  {
-    printf '%s\n' "$prev_import"
-    tail -n +2 "$guide_config"
-  } > "$work/upgrade-team/telar.config.ts"
+  cat > "$work/upgrade-team/telar.config.ts" <<EOF
+$prev_import
+
+export default installation.config({
+  name: "acme",
+  areas: [{ id: "web" }],
+  initialCases: [
+    {
+      area: "web",
+      title: "Getting started",
+      question: "What should we ship first?",
+    },
+  ],
+  seating: {
+    roles: {
+      area: { manual: true },
+      user: { manual: true },
+      "chief-of-staff": { manual: true },
+    },
+  },
+});
+EOF
 
   run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
   run_telar "$work/upgrade-team" "$work/upgrade-home" check > /dev/null
@@ -280,7 +314,7 @@ if [ -n "$upgrade_from" ]; then
 
   {
     printf '%s\n' "$init_import"
-    tail -n +2 "$work/upgrade-team/telar.config.ts"
+    tail -n +2 "$guide_config"
   } | awk '
     /^  initialCases: \[$/ { in_cases = 1 }
     in_cases && /^  \],$/ {
@@ -296,6 +330,18 @@ if [ -n "$upgrade_from" ]; then
     END { if (!inserted) exit 1 }
   ' > "$work/upgrade-team/telar.config.ts.next"
   mv "$work/upgrade-team/telar.config.ts.next" "$work/upgrade-team/telar.config.ts"
+
+  run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
+  adopt_err="$work/adopt-needed.json"
+  if run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null 2> "$adopt_err"; then
+    printf 'verify-guide: expected host --once before telar adopt to fail with ADOPT_NEEDED\n' >&2
+    exit 1
+  fi
+  if [ "$(jq -r .code "$adopt_err")" != "ADOPT_NEEDED" ]; then
+    printf 'verify-guide: expected ADOPT_NEEDED before adopt, got:\n' >&2
+    cat "$adopt_err" >&2
+    exit 1
+  fi
 
   adopted_hash=""
   checked_hash=""

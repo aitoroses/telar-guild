@@ -37,7 +37,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
     .open("$b1", convData("Beta high limit", "Passes 3 exchanges", "beta"))
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
-    .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "scope", value: "alpha" })
+    .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "project", value: "alpha" })
     .answer(
       {
         case: "$a1",
@@ -199,7 +199,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
     .open("$c1", convData("Brief parity", "Valid brief emitted", "beta"))
-    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(
       {
         case: "$c1",

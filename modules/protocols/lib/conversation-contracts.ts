@@ -151,14 +151,12 @@ const recordedDecision: Contract<
 type Optional<T> = OptionalType<TypeDef<T>>;
 type ManagedOptional<T> = EngineFieldDef<Optional<T>>;
 
-export const conversationData: FieldTable<{
+type SharedConversationFields = {
   readonly kind: TypeDef<"subject" | "person" | "ritual">;
   readonly title: TypeDef<string>;
   readonly doneWhen: TypeDef<string>;
   readonly first: Optional<string>;
   readonly area: TypeDef<string>;
-  readonly escalationQuestion: ManagedOptional<string>;
-  readonly project: ManagedOptional<string>;
   readonly notes: TypeDef<readonly string[]>;
   readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
   readonly pendingOperation: EngineFieldDef<OptionalType<typeof pendingOp>>;
@@ -166,14 +164,14 @@ export const conversationData: FieldTable<{
   readonly pendingBrief: EngineFieldDef<OptionalType<typeof stdBrief>>;
   readonly pendingAsk: ManagedOptional<string>;
   readonly previousCase: Optional<string>;
-}> = fields({
+};
+
+const sharedConversationFields: SharedConversationFields = {
   kind: t.enum(["subject", "person", "ritual"]),
   title: nonEmpty,
   doneWhen: nonEmpty,
   first: t.optional(nonEmpty),
   area: nonEmpty,
-  escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
-  project: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
   notes: t.array(nonEmpty),
   decisions: engine(t.array(recordedDecision), {
     default: [],
@@ -186,6 +184,20 @@ export const conversationData: FieldTable<{
   pendingBrief: engine(t.optional(stdBrief), { allowFromParentEffect: false }),
   pendingAsk: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
   previousCase: t.optional(nonEmpty),
+};
+
+export const conversationData: FieldTable<SharedConversationFields> =
+  fields(sharedConversationFields);
+
+export const escalationData: FieldTable<
+  SharedConversationFields & {
+    readonly project: TypeDef<string>;
+    readonly escalationQuestion: ManagedOptional<string>;
+  }
+> = fields({
+  ...sharedConversationFields,
+  project: nonEmpty,
+  escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
 });
 
 const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });

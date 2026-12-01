@@ -60,7 +60,12 @@ function story34(): TelarScenarioV1 {
       case: "$j",
       labels: { rung: "cheap" },
     })
-    .bindSeat("$medium", { binding: "all", role: "architect", labels: { rung: "medium" } })
+    .bindSeat("$medium", {
+      binding: "case",
+      role: "architect",
+      case: "$j",
+      labels: { rung: "medium" },
+    })
     .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
     .answer(
       { case: "$j", seat: "$cheap", payload: choice("ready", 0.9) },
@@ -106,7 +111,12 @@ const scoreBase = (id: string, title: string) =>
       case: "$s",
       labels: { rung: "first" },
     })
-    .bindSeat("$second", { binding: "all", role: "architect", labels: { rung: "second" } })
+    .bindSeat("$second", {
+      binding: "case",
+      role: "architect",
+      case: "$s",
+      labels: { rung: "second" },
+    })
     .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
     .answer(
       { case: "$s", seat: "$first", payload: scored(11) },

@@ -13,6 +13,7 @@ import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
   user, verifier,
 } from "./roles.ts";
+import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
 
 interface OutcomeProtocolOptions {
@@ -32,7 +33,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
-  const conversation = protocolRef("conversation");
+  const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
   const outcome = protocolRef("outcome");
@@ -62,12 +63,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const escalateFrom = <const S extends string>(from: S) =>
     step(`escalate-${from}`, {
       from, to: from, needs: [leadAnswers("LeadEscalation")], bound: escalations,
-      then: [openChild(conversation, { for: chiefOfStaff, seatScopeFrom: project, data: {
+      then: [openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
         kind: "subject", title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
         area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), project, notes: [],
       } })],
     });
-  const escalateReopens = openChild(conversation, { for: chiefOfStaff, seatScopeFrom: project, data: {
+  const escalateReopens = openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
     kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), project, notes: [],
   } });
   const splitPart = (name: string, from: "splitting" | "parts-open") =>
@@ -97,7 +98,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
-    children: [conversation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
+    children: [escalation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
     data,
     steps: [
       step("start", { from: "ordered", to: "designing" }),
@@ -157,7 +158,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen")], then: [escalateReopens] }),
       escalateFrom("reading"),
       step("escalation-ended", { from: "escalated", to: "escalation-closed",
-        needs: [childrenEnded({ protocol: conversation, allowEmpty: false })] }),
+        needs: [childrenEnded({ protocol: escalation, allowEmpty: false })] }),
       step("merge", { from: "merging", to: "released",
         needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge)] }),
       escalateFrom("merging"),

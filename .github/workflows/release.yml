@@ -75,7 +75,7 @@ jobs:
           "$bin" build installation/installation.mjs installation/installation.d.mts --out dist
           test "$(jq -r .name dist/guild.telar.json)" = guild
           cp installation/installation.mjs installation/installation.d.mts dist/
-          bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "$GITHUB_REPOSITORY"
+          bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --upgrade-from "$PWD/dist/installation.mjs" --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guild-release
@@ -156,9 +156,10 @@ jobs:
           bash scripts/verify-guide.sh \
             --telar "$RUNNER_TEMP/bin/telar" \
             --installation "github:$GITHUB_REPOSITORY@$TAG" \
+            --upgrade-from "github:$GITHUB_REPOSITORY@$TAG" \
             --tag "$TAG" \
             --repo "$GITHUB_REPOSITORY"
-          echo "guild $TAG: README and configure-your-team.md verified from the release under env -i, with no credential" >> "$GITHUB_STEP_SUMMARY"
+          echo "guild $TAG: README, configure-your-team.md, and step 7 upgrade verified from the release under env -i, with no credential" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify the asset set and each attestation against the tag commit
         env:
           GH_TOKEN: ${{ github.token }}

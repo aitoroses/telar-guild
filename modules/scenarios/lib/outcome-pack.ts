@@ -242,7 +242,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       protocol: "conversation",
       data: { kind: "subject", title: "Pilot", doneWhen: "Done", area: "beta", notes: [] },
     })
-    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(
       {
         case: "$c1",

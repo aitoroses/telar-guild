@@ -146,7 +146,7 @@ function openSecondOutcome(
         },
         { expect: { states: { $o2: "designing" } } },
       )
-      .bindSeat("$lead2", { binding: "field", role: "lead", field: "scope", value: project }),
+      .bindSeat("$lead2", { binding: "field", role: "lead", field: "project", value: project }),
     {
       case: "$o2",
       lead: "$lead2",
@@ -224,42 +224,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   })
     .bindSeat(
       "$ver_scope",
-      { binding: "field", role: "verifier", field: "scope", value: "full" },
+      { binding: "field", role: "verifier", field: "project", value: "full" },
       {
+        id: "refuse-ver-bind-field",
         expect: {
-          seatDebts: { $ver_scope: [] },
-          views: {
-            $ver_scope: {
-              visibleCases: [],
-              hiddenCases: ["$o1", "$proof"],
-            },
-          },
-        },
-      },
-    )
-    .answer(
-      { case: "$proof", seat: "$ver_scope", payload: { scenarios: [PROOF_REF] } },
-      {
-        id: "refuse-proof-answer-scope",
-        expect: {
-          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
-          trail: NO_FACTS,
-          states: { $proof: "writing" },
-        },
-      },
-    )
-    .message(
-      {
-        case: "$proof",
-        seat: "$ver_scope",
-        toRole: "lead",
-        messageKind: "ask-brief",
-        payload: { brief: TRACER_VALID_BRIEF },
-      },
-      {
-        id: "refuse-proof-send-scope",
-        expect: {
-          result: { ok: false, code: "SEAT_NOT_ELIGIBLE" },
+          result: { ok: false, code: "BINDING_KIND_MISMATCH" },
           trail: NO_FACTS,
           states: { $proof: "writing" },
         },
@@ -271,7 +240,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       {
         expect: {
           seatDebts: {
-            $ver_scope: [],
             $ver_proof: [{ case: "$proof", shape: "proof-written" }],
           },
         },
@@ -303,14 +271,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       "$arch_all",
       { binding: "all", role: "architect" },
       {
+        id: "refuse-arch-bind-all",
         expect: {
-          seatDebts: { $arch_all: [], $ver_scope: [] },
-          views: {
-            $ver_scope: {
-              visibleCases: [],
-              hiddenCases: ["$o1", "$r_arch", "$r_ver", "$r_rev", "$proof"],
-            },
-          },
+          result: { ok: false, code: "BINDING_KIND_MISMATCH" },
+          trail: NO_FACTS,
         },
       },
     )
@@ -321,7 +285,6 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         expect: {
           views: { $arch_r: blindView("$r_arch") },
           seatDebts: {
-            $arch_all: [],
             $arch_r: [{ case: "$r_arch", shape: "shape-reading" }],
           },
         },
@@ -334,7 +297,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         expect: {
           views: { $ver_r: blindView("$r_ver") },
           seatDebts: {
-            $ver_scope: [],
+            $ver_proof: [],
             $ver_r: [{ case: "$r_ver", shape: "proof-reading" }],
           },
         },
@@ -353,7 +316,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$r_arch", seat: "$arch_all", payload: READY_SHAPE },
+      { case: "$r_arch", seat: "$architect", payload: READY_SHAPE },
       {
         id: "refuse-reading-arch-answer",
         expect: {
@@ -364,7 +327,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$r_ver", seat: "$ver_scope", payload: READY_PROOF },
+      { case: "$r_ver", seat: "$ver_proof", payload: READY_PROOF },
       {
         id: "refuse-reading-ver-answer",
         expect: {
@@ -377,7 +340,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .message(
       {
         case: "$r_arch",
-        seat: "$arch_all",
+        seat: "$architect",
         toRole: "lead",
         messageKind: "ask-brief",
         payload: { brief: TRACER_VALID_BRIEF },
@@ -393,7 +356,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .message(
       {
         case: "$r_ver",
-        seat: "$ver_scope",
+        seat: "$ver_proof",
         toRole: "lead",
         messageKind: "ask-brief",
         payload: { brief: TRACER_VALID_BRIEF },
@@ -468,7 +431,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       },
       {
-        bind: { $esc: bindChild("conversation") },
+        bind: { $esc: bindChild("escalation") },
         expect: { states: { $o1: "escalated", $esc: "talking" } },
       },
     )
@@ -505,7 +468,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" });
 
@@ -550,7 +513,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       },
       {
-        bind: { $esc: bindChild("conversation") },
+        bind: { $esc: bindChild("escalation") },
         expect: { states: { $o1: "escalated", $esc: "talking" } },
       },
     )
@@ -606,7 +569,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       },
       {
-        bind: { $esc2: bindChildOn("$o2", "conversation") },
+        bind: { $esc2: bindChildOn("$o2", "escalation") },
         expect: { states: { $o2: "escalated", $esc2: "talking" } },
       },
     )
@@ -963,11 +926,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: "beta",
   })
-    .bindSeat(
-      "$ver_scope",
-      { binding: "field", role: "verifier", field: "scope", value: "beta" },
-      { expect: { trail: NO_FACTS } },
-    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" }, { expect: { trail: NO_FACTS } })
     .build();
 
   return [

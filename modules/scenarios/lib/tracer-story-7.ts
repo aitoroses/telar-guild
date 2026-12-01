@@ -102,9 +102,9 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
     })
     .bindSeat("$user", { binding: "all", role: "user" })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .bindSeat("$lead_on_c1", { binding: "case", role: "lead", case: "$c1" })
+    .bindSeat("$topic_on_c1", { binding: "case", role: "topic", case: "$c1" })
     .answer(
-      { case: "$c1", seat: "$lead_on_c1", payload: { _tag: "Note", understood: "Wrong role" } },
+      { case: "$c1", seat: "$topic_on_c1", payload: { _tag: "Note", understood: "Wrong role" } },
       { expect: { result: { ok: false, code: "WRONG_ROLE" } } },
     )
     .answer(

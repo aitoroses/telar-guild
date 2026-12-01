@@ -6,7 +6,6 @@ import type {
   NetworkGrantDecl,
   NonEmpty,
   ProcessGrantDecl,
-  SeatBindingChoice,
   TelarSpecV1,
 } from "telar/spec";
 
@@ -26,7 +25,6 @@ export type GuildRunnerChoice =
   | { readonly runner?: undefined; readonly options?: BbOptions | ClaudeCodeRunnerOptions };
 
 export type RoleSeating = {
-  readonly binding?: SeatBindingChoice;
   readonly manual?: boolean;
 } & GuildRunnerChoice;
 

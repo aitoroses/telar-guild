@@ -10,7 +10,7 @@ import { testConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { guildRosterGrants, guildWorld } from "../../world/index.ts";
 
-const EXPECTED_TOKEN = "guild-secret-token";
+const FAKE_GH_TOKEN = "fake-github-token-never-sent-off-api-github";
 const COMPLETED_ACTIONS_QUERY = "completed-actions";
 const COMPLETED_ACTIONS_SQL =
   "SELECT payload FROM facts WHERE kind = 'action-completed' ORDER BY seq ASC";
@@ -142,7 +142,7 @@ async function startMockGithub(state: MockGithubState): Promise<{
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const method = req.method ?? "GET";
     const url = req.url ?? "/";
-    if (req.headers.authorization === `Bearer ${EXPECTED_TOKEN}`) {
+    if (req.headers.authorization !== undefined) {
       state.authorizedRequests += 1;
     }
     let body = "";
@@ -185,11 +185,6 @@ async function startMockGithub(state: MockGithubState): Promise<{
         return;
       }
       if (url === "/repos/team/api-service/pulls/12/merge" && method === "PUT") {
-        if (req.headers.authorization !== `Bearer ${EXPECTED_TOKEN}`) {
-          res.writeHead(401, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ message: "missing bearer token" }));
-          return;
-        }
         state.mergeCalls += 1;
         const parsed: unknown = JSON.parse(body);
         const sha =
@@ -291,7 +286,6 @@ function buildActionHarnessSpec(authority: string) {
     readingHeads: t.array(t.string({ nonEmpty: true })),
     apiScheme: t.enum(["http", "https"]),
     apiAuthority: t.string({ nonEmpty: true }),
-    secretRef: t.string({ nonEmpty: true }),
   });
   const mergeProto = protocol("merge", {
     states: ["open", "done"],
@@ -312,7 +306,6 @@ function buildActionHarnessSpec(authority: string) {
             readingHeads: mergeData.readingHeads,
             apiScheme: mergeData.apiScheme,
             apiAuthority: mergeData.apiAuthority,
-            secretRef: mergeData.secretRef,
           }),
         ],
       }),
@@ -429,14 +422,8 @@ export { installation as "guild-grants" };
         XDG_CONFIG_HOME: xdgConfig,
         XDG_DATA_HOME: xdgData,
         XDG_STATE_HOME: xdgState,
+        GH_TOKEN: FAKE_GH_TOKEN,
       };
-      const configHome = path.join(xdgConfig, "telar", "guild-grants");
-      mkdirSync(configHome, { recursive: true });
-      writeFileSync(
-        path.join(configHome, "secrets.json"),
-        JSON.stringify({ githubToken: EXPECTED_TOKEN }),
-        "utf8",
-      );
 
       const updated = await runTelarAsync(binPath, ["update"], installDir, env);
       expect(updated.status, updated.stderr).toBe(0);
@@ -485,7 +472,6 @@ export { installation as "guild-grants" };
           readingHeads: [ghState.prHead],
           apiScheme: "http",
           apiAuthority: server.authority,
-          secretRef: "githubToken",
         },
       });
       const push = (branch: string) => ({
@@ -514,7 +500,7 @@ export { installation as "guild-grants" };
       const granted = await runStepActions([merge()]);
       expect(granted).toMatchObject([{ ok: true, output: { merged: true, sha: ghState.prHead } }]);
       expect(ghState.mergeCalls).toBe(1);
-      expect(ghState.authorizedRequests).toBeGreaterThanOrEqual(4);
+      expect(ghState.authorizedRequests).toBe(0);
 
       const replayed = await runTelarAsync(binPath, ["replay"], installDir, env);
       expect(replayed.status, replayed.stderr).toBe(0);

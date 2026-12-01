@@ -108,7 +108,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
         },
       },
     )
-    .bindSeat("$cos", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(
       {
@@ -228,7 +228,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
         notes: [],
       },
     })
-    .bindSeat("$cos1", { binding: "case", role: "chief-of-staff", case: "$c1" })
+    .bindSeat("$cos1", { binding: "all", role: "chief-of-staff" })
     .answer({
       case: "$c1",
       seat: "$cos1",
@@ -246,7 +246,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     .closeSeat("$cos1")
     .bindSeat(
       "$cos2",
-      { binding: "case", role: "chief-of-staff", case: "$c1" },
+      { binding: "all", role: "chief-of-staff" },
       {
         expect: {
           seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },

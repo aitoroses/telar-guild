@@ -48,7 +48,10 @@ const isoMs = (path: string): string =>
 const WORK_CTES = `
   work AS (
     SELECT w.seq, w.at_ms, w.spec_version, json_extract(w.payload, '$.seat_id') AS seat_id,
-           json_extract(w.payload, '$.readings') AS readings,
+           COALESCE(
+             json_extract(w.payload, '$.evidence.readings'),
+             json_extract(w.payload, '$.readings')
+           ) AS readings,
            ${isoMs("$.started_at")} AS started_ms, ${isoMs("$.ended_at")} AS ended_ms
     FROM facts w WHERE w.kind = 'work-recorded'
   ),

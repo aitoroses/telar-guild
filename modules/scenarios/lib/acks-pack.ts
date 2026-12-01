@@ -111,17 +111,17 @@ const ACK_MEASURE_COLUMNS = [
 
 type AckMeasureCells = readonly (string | number | null)[];
 
-/** Full ack-measures rows: every ack measure is keyed to the whole installation. */
 const ackRows = (cells: readonly AckMeasureCells[]) =>
   cells.map((row) => ({
     ...Object.fromEntries(ACK_MEASURE_COLUMNS.map((key, i) => [key, row[i] ?? null])),
-    keyKind: "all",
-    key: null,
+    ...(row[5] === "architect"
+      ? { keyKind: "case", key: row[2] ?? null }
+      : { keyKind: "all", key: null }),
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "0313e21ea280f993aacaa8eb351f993ce775849fce87628d7aeacf46d5949d60";
-const CLOCK_REWIND_SPEC = "9829d9963cfcc4f82d249b5c9ec07b1211da93b06af387b1d639e8bf68f6ac3a";
+const STORY_44_SPEC = "25e7719a243c61c3eb001321f140d1113c44989d5455ade835bf3e06aa816bd2";
+const CLOCK_REWIND_SPEC = "fe344ccd9ce1f139dc5320f557a524c224d4ebc80f06d780bdeea183faa74456";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -470,9 +470,9 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       },
       { id: "open-beta-outcome", expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "beta" })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .bindSeat("$arch", { binding: "all", role: "architect" })
+    .bindSeat("$arch", { binding: "case", role: "architect", case: "$o1" })
     .answer(
       { case: "$o1", seat: "$arch", payload: { ...SMALL_DESIGN } },
       { id: "outcome-design", expect: { states: { $o1: "shaped" } } },

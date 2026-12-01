@@ -55,7 +55,7 @@ function startDesignSplit(
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: project })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: project })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
     .answer(
@@ -328,7 +328,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         payload: { _tag: "LoopEscalation", question: "Needs redesign" },
       },
       {
-        bind: { $esc: bindChildOn("$p1", "conversation") },
+        bind: { $esc: bindChildOn("$p1", "escalation") },
         expect: { states: { $p1: "escalated" } },
       },
     )
@@ -382,7 +382,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "alpha" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "alpha" })
     .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
     .answer(
       {

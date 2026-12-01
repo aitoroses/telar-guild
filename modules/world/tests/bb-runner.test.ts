@@ -99,7 +99,7 @@ describe("guild/runner/bb/1", () => {
         runner: BB_RUNNER_ID,
         options: { bin: "custom-bb" },
         roles: {
-          lead: { binding: "scope" },
+          lead: {},
           reviewer: { runner: "telar.std/runner/claude-code/1", options: { model: "haiku" } },
           user: { manual: true },
         },
@@ -189,7 +189,7 @@ describe("guild/runner/bb/1", () => {
       ref: "thr_42",
       state: "ended",
     });
-    bbRunner.end({ ref: "thr_42", options: {} }, powers);
+    bbRunner.end({ seat, ref: "thr_42", options: {} }, powers);
     expect(calls.map((c) => c.args?.[1])).toEqual([
       "spawn",
       "show",

@@ -126,7 +126,12 @@ const ladderBase = (id: string, title: string, story: string) =>
       case: "$j",
       labels: { rung: "cheap" },
     })
-    .bindSeat("$strong", { binding: "all", role: "architect", labels: { rung: "strong" } })
+    .bindSeat("$strong", {
+      binding: "case",
+      role: "architect",
+      case: "$j",
+      labels: { rung: "strong" },
+    })
     .bindSeat(
       "$user",
       { binding: "all", role: "user", labels: { rung: "user" } },

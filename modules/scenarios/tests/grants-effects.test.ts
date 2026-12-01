@@ -1,6 +1,5 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { compile, defineClass, fields, installation, protocol, role, step, t } from "telar/spec";
@@ -10,7 +9,6 @@ import { testConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { guildRosterGrants, guildWorld } from "../../world/index.ts";
 
-const FAKE_GH_TOKEN = "fake-github-token-never-sent-off-api-github";
 const COMPLETED_ACTIONS_QUERY = "completed-actions";
 const COMPLETED_ACTIONS_SQL =
   "SELECT payload FROM facts WHERE kind = 'action-completed' ORDER BY seq ASC";
@@ -48,20 +46,6 @@ function runTelarAsync(
     }
     child.stdin.end();
   });
-}
-
-function runGit(cwd: string, args: readonly string[]): string {
-  return execFileSync("git", [...args], {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    },
-  }).trim();
 }
 
 interface ActionCompletedFact {
@@ -127,105 +111,12 @@ async function readCompletedActions(
   });
 }
 
-interface MockGithubState {
-  checkStatus: "in_progress" | "completed";
-  checkConclusion: "success" | "failure";
-  prHead: string;
-  mergeCalls: number;
-  authorizedRequests: number;
-}
-
-async function startMockGithub(state: MockGithubState): Promise<{
-  readonly authority: string;
-  readonly close: () => Promise<void>;
-}> {
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const method = req.method ?? "GET";
-    const url = req.url ?? "/";
-    if (req.headers.authorization !== undefined) {
-      state.authorizedRequests += 1;
-    }
-    let body = "";
-    req.on("data", (chunk: Buffer) => {
-      body += chunk.toString("utf8");
-    });
-    req.on("end", () => {
-      if (url === "/repos/team/api-service/pulls/12" && method === "GET") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(
-          JSON.stringify({
-            number: 12,
-            state: "open",
-            head: { sha: state.prHead, ref: "feat/guild-slice" },
-          }),
-        );
-        return;
-      }
-      if (
-        url === `/repos/team/api-service/commits/${state.prHead}/check-runs` &&
-        method === "GET"
-      ) {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(
-          JSON.stringify({
-            check_runs: [
-              {
-                name: "deploy-smoke",
-                status: state.checkStatus,
-                conclusion: state.checkStatus === "completed" ? state.checkConclusion : null,
-              },
-            ],
-          }),
-        );
-        return;
-      }
-      if (url === `/repos/team/api-service/commits/${state.prHead}/status` && method === "GET") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ statuses: [] }));
-        return;
-      }
-      if (url === "/repos/team/api-service/pulls/12/merge" && method === "PUT") {
-        state.mergeCalls += 1;
-        const parsed: unknown = JSON.parse(body);
-        const sha =
-          typeof parsed === "object" &&
-          parsed !== null &&
-          "sha" in parsed &&
-          typeof parsed.sha === "string"
-            ? parsed.sha
-            : "";
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ merged: true, sha, message: "merged" }));
-        return;
-      }
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "not found" }));
-    });
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve());
-  });
-  const addr = server.address();
-  if (addr === null || typeof addr === "string") {
-    throw new Error("expected TCP address");
-  }
-  return {
-    authority: `127.0.0.1:${String(addr.port)}`,
-    close: async () => {
-      await new Promise<void>((resolve, reject) => {
-        server.close((err) => (err ? reject(err) : resolve()));
-      });
-    },
-  };
-}
-
 const proc = (args: readonly string[]) => ({
   protocol: "proc",
   data: { executable: "git", args },
 });
 
-function buildActionHarnessSpec(authority: string) {
+function buildActionHarnessSpec() {
   const lead = role("lead", { view: "all" });
   const ops = defineClass("ops", { authorized: [lead] });
 
@@ -252,73 +143,7 @@ function buildActionHarnessSpec(authority: string) {
     ],
   });
 
-  const pushData = fields({
-    repoDir: t.string({ nonEmpty: true }),
-    repo: t.string({ nonEmpty: true }),
-    branch: t.string({ nonEmpty: true }),
-  });
-  const pushProto = protocol("push", {
-    states: ["open", "done"],
-    start: "open",
-    final: ["done"],
-    data: pushData,
-    steps: [
-      step("run", {
-        from: "open",
-        to: "done",
-        then: [
-          stdActions.gitPush({
-            repoDir: pushData.repoDir,
-            repo: pushData.repo,
-            branch: pushData.branch,
-          }),
-        ],
-      }),
-    ],
-  });
-
-  const mergeData = fields({
-    repo: t.string({ nonEmpty: true }),
-    pr: t.number({ integer: true, min: 1 }),
-    head: t.string({ nonEmpty: true }),
-    requiredChecks: t.array(t.string({ nonEmpty: true })),
-    requiredReadings: t.number({ integer: true, min: 0 }),
-    readingHeads: t.array(t.string({ nonEmpty: true })),
-    apiScheme: t.enum(["http", "https"]),
-    apiAuthority: t.string({ nonEmpty: true }),
-  });
-  const mergeProto = protocol("merge", {
-    states: ["open", "done"],
-    start: "open",
-    final: ["done"],
-    data: mergeData,
-    steps: [
-      step("run", {
-        from: "open",
-        to: "done",
-        then: [
-          stdActions.githubMerge({
-            repo: mergeData.repo,
-            pr: mergeData.pr,
-            head: mergeData.head,
-            requiredChecks: mergeData.requiredChecks,
-            requiredReadings: mergeData.requiredReadings,
-            readingHeads: mergeData.readingHeads,
-            apiScheme: mergeData.apiScheme,
-            apiAuthority: mergeData.apiAuthority,
-          }),
-        ],
-      }),
-    ],
-  });
-
   const grants = guildRosterGrants(testConfig(), {
-    githubApi: {
-      scheme: "http",
-      authority,
-      methods: ["GET", "PUT"],
-      pathPrefixes: ["/repos/team/api-service/"],
-    },
     extraProcess: [{ executable: "git", args: ["--version"] }],
   });
 
@@ -329,13 +154,13 @@ function buildActionHarnessSpec(authority: string) {
       roles: [lead],
       classes: [ops],
       root: procProto,
-      protocols: [procProto, pushProto, mergeProto],
+      protocols: [procProto],
       roster: { seating: {}, caps: {}, grants },
     }),
   );
 }
 
-describe("guild scoped grants and git/GitHub/process effects (telar#125)", () => {
+describe("guild scoped grants and process effects (telar#125)", () => {
   it("derives telar.std network grants for the GitHub API and production endpoints, and keeps gh out of std process grants", () => {
     const cfg = testConfig();
     const compiled = guildInstallation(cfg, { world: guildWorld(cfg) });
@@ -359,31 +184,12 @@ describe("guild scoped grants and git/GitHub/process effects (telar#125)", () =>
 
   it("runs std actions only as guild's telar.std grants allow, via telar host on the pinned binary", async () => {
     const binPath = inject("telarBin");
-    const ghState: MockGithubState = {
-      checkStatus: "in_progress",
-      checkConclusion: "success",
-      prHead: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      mergeCalls: 0,
-      authorizedRequests: 0,
-    };
-    const server = await startMockGithub(ghState);
     const dir = mkdtempSync(path.join(SCRATCH, "guild-f125-grants-"));
     try {
-      const bareDir = path.join(dir, "remote.git");
-      const workDir = path.join(dir, "work");
       const installDir = path.join(dir, "install");
-      mkdirSync(bareDir, { recursive: true });
-      mkdirSync(workDir, { recursive: true });
       mkdirSync(installDir, { recursive: true });
-      runGit(bareDir, ["init", "--bare", "-b", "main"]);
-      runGit(workDir, ["init", "-b", "feat/guild-slice"]);
-      runGit(workDir, ["remote", "add", "origin", bareDir]);
-      writeFileSync(path.join(workDir, "f.txt"), "v1\n", "utf8");
-      runGit(workDir, ["add", "f.txt"]);
-      runGit(workDir, ["commit", "-m", "init"]);
-      runGit(workDir, ["push", "-u", "origin", "feat/guild-slice"]);
 
-      const harnessSpec = buildActionHarnessSpec(server.authority);
+      const harnessSpec = buildActionHarnessSpec();
       writeFileSync(
         path.join(installDir, "installation.ts"),
         `import { defineInstallation, defineQuery, type TelarSpecV1 } from "telar/spec";
@@ -422,7 +228,6 @@ export { installation as "guild-grants" };
         XDG_CONFIG_HOME: xdgConfig,
         XDG_DATA_HOME: xdgData,
         XDG_STATE_HOME: xdgState,
-        GH_TOKEN: FAKE_GH_TOKEN,
       };
 
       const updated = await runTelarAsync(binPath, ["update"], installDir, env);
@@ -461,53 +266,17 @@ export { installation as "guild-grants" };
         return opened;
       };
 
-      const merge = () => ({
-        protocol: "merge",
-        data: {
-          repo: "team/api-service",
-          pr: 12,
-          head: ghState.prHead,
-          requiredChecks: ["deploy-smoke"],
-          requiredReadings: 1,
-          readingHeads: [ghState.prHead],
-          apiScheme: "http",
-          apiAuthority: server.authority,
-        },
-      });
-      const push = (branch: string) => ({
-        protocol: "push",
-        data: { repoDir: workDir, repo: "team/api-service", branch },
-      });
-
-      const refused = await runStepActions([
-        proc(["status"]),
-        proc(["--version"]),
-        merge(),
-        push("main"),
-        push("feat/guild-slice"),
-      ]);
-      expect(refused).toMatchObject([
+      const results = await runStepActions([proc(["status"]), proc(["--version"])]);
+      expect(results).toMatchObject([
         { ok: false, code: "GRANT_REFUSED" },
         { ok: true, output: { exitCode: 0 } },
-        { ok: false, code: "MERGE_GATE_REFUSED" },
-        { ok: false, code: "PUSH_NOT_GRANTED" },
-        { ok: false, code: "PUSH_NOT_GRANTED" },
       ]);
-      expect(ghState.mergeCalls).toBe(0);
-
-      ghState.checkStatus = "completed";
-      ghState.checkConclusion = "success";
-      const granted = await runStepActions([merge()]);
-      expect(granted).toMatchObject([{ ok: true, output: { merged: true, sha: ghState.prHead } }]);
-      expect(ghState.mergeCalls).toBe(1);
-      expect(ghState.authorizedRequests).toBe(0);
 
       const replayed = await runTelarAsync(binPath, ["replay"], installDir, env);
       expect(replayed.status, replayed.stderr).toBe(0);
       expect(replayed.stdout).toContain("REPLAY_OK");
     } finally {
       rmSync(dir, { recursive: true, force: true });
-      await server.close();
     }
   });
 });

@@ -109,6 +109,7 @@ export const proofProtocol: AnyProtocol = protocol("proof", {
 });
 
 const readingData = fields({
+  project: nonEmpty,
   reader: t.enum(["architect", "verifier", "reviewer"]),
   round: nonEmpty,
   head,

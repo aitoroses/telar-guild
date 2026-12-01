@@ -791,4 +791,88 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       expect(mixedObservers.failure[0]?.fix).toContain("Endpoint");
     }
   });
+
+  it("refuses one repo id naming different remotes across projects, and admits two projects sharing the same remote", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing fixture");
+
+    const conflicting = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          id: projectId("alpha"),
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("app"),
+              remote: "git@example.invalid:org/alpha.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+        {
+          ...baseProj,
+          id: projectId("beta"),
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("app"),
+              remote: "git@example.invalid:org/beta.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(conflicting)).toBe(true);
+    if (Result.isFailure(conflicting)) {
+      expect(conflicting.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 1, "repos", 0, "id"],
+          code: "DuplicateRepoId",
+        }),
+      );
+      const err = conflicting.failure.find((e) => e.code === "DuplicateRepoId");
+      expect(err?.fix.toLowerCase()).toContain("rename one of the repos");
+    }
+
+    const sharedRemote = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          id: projectId("alpha"),
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("app"),
+              remote: "git@example.invalid:org/shared.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+        {
+          ...baseProj,
+          id: projectId("beta"),
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("app"),
+              remote: "git@example.invalid:org/shared.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(sharedRemote)).toBe(true);
+  });
 });

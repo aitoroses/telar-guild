@@ -53,14 +53,14 @@ export function renderRunnersReference(): string {
     "",
     "### Commands",
     "",
-    '- **Wake (new seat):** `bb thread spawn --json --title "telar <installation> <seat> · <role>" --parent-notifications off ... --prompt-file -` (prompt on stdin, `TELAR_SEAT=<installation>/<seat>`). Returns `state: "working"`.',
+    '- **Wake (new seat):** resolves the seat project from a `field project` binding or `read.case(id).data.project`. For a project seat, prepares a worktree via `gitWorkspace.prepare` on branch `seat/<installation>/<seat>` using repos from `read.rules().projects[project].repos` and spawns with `--environment <workspaces>/<seat>/<repo>` for a one-repo project or `--environment <workspaces>/<seat>` otherwise. For a seat without a project, spawns with `--environment <roots/home>`. Command: `bb thread spawn --json --title "telar <installation> <seat> · <role>" --parent-notifications off ... --environment <dir> ... --prompt-file -` (prompt on stdin, `TELAR_SEAT=<installation>/<seat>`). Returns `state: "working"`.',
     '- **Wake (existing `ref`):** `bb thread tell <ref> --mode queue --message-file -` (prompt on stdin). Returns `state: "working"`.',
     '- **Poll:** `bb thread show <ref> --json` (`archivedAt != null` or `deletedAt != null` → `ended`, `status === "active"` → `working`, `status === "idle"` or `"error"` → `idle`; unknown status or failed `show` throws `RUNNER_ERROR`). `providerId` is reported under the `provider` label (`account` is omitted until `bb` exposes an account). `work` is omitted until `bb` emits per-turn completion and usage events.',
-    "- **End:** `bb thread archive <ref> --json`.",
+    "- **End:** `bb thread archive <ref> --json`, then calls `gitWorkspace.remove` for the seat's project repos when the project is present in decoded adopted rules (otherwise returns without removing).",
     "",
     "### Grants",
     "",
-    'Guild derives `roster.grants["guild"].process` automatically from effective seating: `{ executable: options.bin ?? "bb", argsPrefix: ["thread"] }` for every distinct `bb` executable selected by non-manual roles (and `{ executable: "claude", argsPrefix: [] }` under `telar.std` if any role selects `telar.std/runner/claude-code/1`).',
+    'Guild derives `roster.grants["guild"]` automatically from effective seating whenever any non-manual role uses `guild/runner/bb/1`: `process` gets `{ executable: options.bin ?? "bb", argsPrefix: ["thread"] }` for each distinct `bb` executable plus `GIT_WORKSPACE_GRANT`, `roots` gets `home`, `repos`, and `workspaces`, and `read` is `true` (and `telar.std` gets `{ executable: "claude", argsPrefix: [] }` if any role selects `telar.std/runner/claude-code/1`).',
     "",
   ].join("\n");
 }

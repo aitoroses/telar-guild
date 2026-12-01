@@ -32,8 +32,8 @@ import {
 } from "../index.ts";
 
 function splitParts(spec: TelarSpecV1) {
-  const { roster, ...casesPart } = spec;
-  return { cases: casesPart, roster };
+  const { roster, rules, ...casesPart } = spec;
+  return { cases: casesPart, roster, rules };
 }
 
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
@@ -546,7 +546,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("f5c8ef8fac4f7c2a6b7ff412ac20639426d28b6a273bd75e89d20b6560218601");
+    expect(casesHash).toBe("a1d5821866812948b4e9a391a09a50a803b5dcb69b764d87858a9be61f7cf390");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

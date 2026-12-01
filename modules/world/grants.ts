@@ -2,9 +2,10 @@ import {
   type GranteeGrantsDecl,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
+  type RootGrantDecl,
   type Seating,
 } from "telar/spec";
-import { CLAUDE_CODE_RUNNER_ID, type claudeCodeRunner } from "telar/std";
+import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, type claudeCodeRunner } from "telar/std";
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
 import { GUILD_ROLE_NAMES } from "../primitives/index.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
@@ -55,6 +56,12 @@ function bbExecutable(options: unknown): string {
   return BB_DEFAULT_BIN;
 }
 
+const GUILD_RUNNER_ROOTS: readonly RootGrantDecl[] = Object.freeze([
+  Object.freeze({ root: "home" }),
+  Object.freeze({ root: "repos" }),
+  Object.freeze({ root: "workspaces" }),
+]);
+
 /** Derives per-grantee runner process grants from the effective guild seating. */
 export function deriveRunnerProcessGrants(
   seating: GuildSeating = DEFAULT_GUILD_SEATING,
@@ -77,15 +84,34 @@ export function deriveRunnerProcessGrants(
   for (const role of Object.values(roles)) {
     if (role.manual !== true) record(role.runner ?? defaultRunner, role.options);
   }
-  const guild = [...bbBins]
+  const bbProcess = [...bbBins]
     .toSorted()
     .map((executable) =>
       Object.freeze({ executable, argsPrefix: Object.freeze(["thread"] as const) }),
     );
+  const guild =
+    bbProcess.length > 0
+      ? Object.freeze([...bbProcess, ...GIT_WORKSPACE_GRANT])
+      : Object.freeze([]);
   const std = usesClaude
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]
     : [];
-  return Object.freeze({ guild: Object.freeze(guild), std: Object.freeze(std) });
+  return Object.freeze({ guild, std: Object.freeze(std) });
+}
+
+function mergeRoots(
+  existing: readonly RootGrantDecl[] | undefined,
+  required: readonly RootGrantDecl[],
+): readonly RootGrantDecl[] {
+  const names = new Set((existing ?? []).map((entry) => entry.root));
+  const out = [...(existing ?? [])];
+  for (const entry of required) {
+    if (!names.has(entry.root)) {
+      names.add(entry.root);
+      out.push(entry);
+    }
+  }
+  return Object.freeze(out);
 }
 
 export function attachRunnerGrants(
@@ -103,6 +129,12 @@ export function attachRunnerGrants(
     out[key] = Object.freeze({
       ...existing,
       process: Object.freeze([...(existing?.process ?? []), ...list]),
+      ...(key === "guild"
+        ? {
+            roots: mergeRoots(existing?.roots, GUILD_RUNNER_ROOTS),
+            read: true,
+          }
+        : {}),
     });
   }
   return Object.freeze(out);

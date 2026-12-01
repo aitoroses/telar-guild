@@ -55,6 +55,7 @@ import {
   type AnyMessageKind,
   type AnyProtocol,
   type AnyRole,
+  type JsonObject,
   type SeatLabelsDecl,
   type TelarSpecV1,
 } from "telar/spec";
@@ -112,6 +113,20 @@ export interface GuildInstallationOptions {
   readonly extraMessages?: readonly AnyMessageKind[];
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly world?: GuildWorld;
+}
+
+function guildRules(config: AdmittedGuildConfig): JsonObject {
+  const projects: Record<string, JsonObject> = {};
+  for (const project of config.projects) {
+    projects[project.data.id] = {
+      repos: project.data.repos.map((repo) => ({
+        id: repo.id,
+        remote: repo.remote,
+        defaultBranch: repo.defaultBranch,
+      })),
+    };
+  }
+  return { projects };
 }
 
 export function guildInstallation(
@@ -214,6 +229,7 @@ export function guildInstallation(
         grants: world.grants,
       },
       hooks: { send: "guild.send" },
+      rules: guildRules(config),
     }),
   );
 }

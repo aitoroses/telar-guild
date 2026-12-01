@@ -5,7 +5,7 @@ export const BB_DEFAULT_BIN = "bb";
 export interface BbSpawnSpec {
   readonly title: string;
   readonly project?: string | undefined;
-  readonly environment?: string | undefined;
+  readonly environment: string;
   readonly parentThread?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;

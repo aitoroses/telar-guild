@@ -87,7 +87,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 10f55387aa1258b5a222bf200a1d64396330f065770895d97131eb58da67d22f)
+CHECKED acme (2 scenarios, replay ok, cases 31619b46b6e59b76f0c3003f4f19c6ab37a4f4295877b76094920d5758b049fc)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:
@@ -156,7 +156,7 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 9 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 10 entries
 ```
 
 ## 6. Inspect a seat view
@@ -189,6 +189,8 @@ Without `telar adopt`, `telar host --once` refuses with `ADOPT_NEEDED` instead o
 `telar adopt` uses the active `user` seat (`decide-as-user`). When more than one eligible seat is active on the trail, pass `--seat <seat>` (see `telar status`) or set `TELAR_SEAT=<installation>/<seat>`. Open cases finish on the spec version they started on. New cases run on the adopted version.
 
 Upgrading from a `telar 0.1.0` guild release (`v0.2.1` or earlier) to `telar 0.2.0`: upgrade `telar` to `0.2.0` and bump `telar.config.ts` together (dropping any removed `ciAccess` or `accounts[].secretRef` fields), because `telar 0.2.0` refuses `v0.2.1`'s declarations (`CONFIG_TYPES`: `SeatBindingChoice` was removed in `0.2.0`). If the trail was created under `telar 0.1.0` with `user: { manual: true }`, `telar 0.1.0` did not bind manual seats, so `telar adopt` refuses with `ADOPTION_REFUSED` (`no active governing-class seat`). Back up `~/.local/share/telar/<name>` and `~/.config/telar/<name>`, move them aside, and run `telar host --once` to start a `telar 0.2.0` home (which binds the manual seats so subsequent guild upgrades adopt in place).
+
+If an older configuration still sets `seating.options.environment`, delete it; each seat gets its own directory.
 
 ## Next steps
 

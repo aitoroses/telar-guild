@@ -1,13 +1,15 @@
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
   RunnerError,
   defineRunner,
   type Runner,
   type RunnerHolder,
-  type WorldPowers,
   type RunnerReport,
   type RunnerSeatRef,
+  type WorldPowers,
 } from "telar/spec";
+import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 import {
   BB_DEFAULT_BIN,
   bbArchiveArgs,
@@ -29,7 +31,6 @@ export type BbEffort = Schema.Schema.Type<typeof BbEffortSchema>;
 export interface BbOptions {
   readonly bin?: string | undefined;
   readonly project?: string | undefined;
-  readonly environment?: string | undefined;
   readonly parentThread?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
@@ -46,7 +47,6 @@ const optStr = (description: string, def?: string) =>
 export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.Struct({
   bin: optStr("Executable name or path on `PATH` for the `bb` CLI.", BB_DEFAULT_BIN),
   project: optStr("Passed as `--project <id>` on `bb thread spawn`."),
-  environment: optStr("Passed as `--environment <id>` on `bb thread spawn`."),
   parentThread: optStr("Passed as `--parent-thread <id>` on `bb thread spawn`."),
   provider: optStr("Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`."),
   model: optStr("Passed as `--model <id>` on `bb thread spawn` and reported as `model`."),
@@ -60,12 +60,95 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
   ),
 });
 
-/** Single seam for choosing a bb parent thread; fed from static options until seat context settles. */
+const ProjectRepoRuleSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  remote: Schema.NonEmptyString,
+  defaultBranch: Schema.NonEmptyString,
+});
+
+const GuildRulesSchema = Schema.Struct({
+  projects: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Struct({ repos: Schema.Array(ProjectRepoRuleSchema) })),
+  ),
+});
+
+const decodeGuildRules = Schema.decodeUnknownResult(GuildRulesSchema);
+
 export function resolveParentThread(_seat: RunnerSeatRef, options: BbOptions): string | undefined {
   return options.parentThread;
 }
 
 const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
+
+function requireRoot(powers: WorldPowers, name: "home" | "repos" | "workspaces"): string {
+  const dir = powers.roots[name];
+  if (typeof dir !== "string" || dir.length === 0) {
+    throw new RunnerError(
+      "RUNNER_ERROR",
+      `missing granted root ${JSON.stringify(name)}; grant roots: [{ root: ${JSON.stringify(name)} }] to guild`,
+    );
+  }
+  return dir;
+}
+
+function workspaceRoots(powers: WorldPowers): GitWorkspaceRoots {
+  return {
+    repos: requireRoot(powers, "repos"),
+    workspaces: requireRoot(powers, "workspaces"),
+  };
+}
+
+function seatProject(seat: RunnerSeatRef, powers: WorldPowers): string | undefined {
+  const { binding } = seat;
+  if (binding.kind === "field") {
+    return binding.field === "project" && binding.value.length > 0 ? binding.value : undefined;
+  }
+  if (binding.kind === "case") {
+    const value = powers.read.case(binding.case_id)?.data["project"];
+    return typeof value === "string" && value.length > 0 ? value : undefined;
+  }
+  return undefined;
+}
+
+function projectGitRepos(
+  project: string,
+  powers: WorldPowers,
+): Result.Result<readonly GitRepo[], string> {
+  const decoded = decodeGuildRules(powers.read.rules());
+  if (Result.isFailure(decoded)) {
+    return Result.fail(`adopted rules are invalid: ${String(decoded.failure)}`);
+  }
+  const entry = decoded.success.projects?.[project];
+  if (entry === undefined || entry.repos.length === 0) {
+    return Result.fail(`project ${JSON.stringify(project)} has no repos in adopted rules`);
+  }
+  return Result.succeed(
+    entry.repos.map((repo) => ({
+      id: repo.id,
+      url: repo.remote,
+      base: repo.defaultBranch,
+    })),
+  );
+}
+
+function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): string {
+  const project = seatProject(seat, powers);
+  if (project === undefined) {
+    return requireRoot(powers, "home");
+  }
+  const repos = projectGitRepos(project, powers);
+  if (Result.isFailure(repos)) {
+    throw new RunnerError("RUNNER_ERROR", repos.failure);
+  }
+  const workspace = gitWorkspace(powers, workspaceRoots(powers)).prepare({
+    seat: seat.seat,
+    branch: `seat/${seat.installation}/${seat.seat}`,
+    repos: repos.success,
+  });
+  return workspace.repos.length === 1 && workspace.repos[0] !== undefined
+    ? workspace.repos[0].dir
+    : workspace.dir;
+}
 
 function buildHolder(thread: string, options: BbOptions, providerId?: string): RunnerHolder {
   const provider = providerId ?? options.provider;
@@ -112,9 +195,10 @@ function wakeBb(
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
     return { ref, state: "working" };
   }
+  const environment = prepareSeatEnvironment(seat, powers);
   const title = bbThreadTitle(seat.installation, seat.seat, seat.role);
   const parentThread = resolveParentThread(seat, options);
-  const args = bbSpawnArgs({ ...options, title, parentThread });
+  const args = bbSpawnArgs({ ...options, environment, title, parentThread });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
   return { ref: id, state: "working", holder: buildHolder(id, options) };
 }
@@ -129,6 +213,18 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   };
 }
 
+function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: WorldPowers): void {
+  runBb(options, bbArchiveArgs(ref), powers);
+  const project = seatProject(seat, powers);
+  if (project === undefined) return;
+  const repos = projectGitRepos(project, powers);
+  if (Result.isFailure(repos)) return;
+  gitWorkspace(powers, workspaceRoots(powers)).remove({
+    seat: seat.seat,
+    repos: repos.success.map((repo) => repo.id),
+  });
+}
+
 export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
   id: BB_RUNNER_ID,
   options: Schema.toStandardSchemaV1(BbOptionsSchema, {
@@ -136,7 +232,5 @@ export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
   }),
   wake: ({ seat, prompt, ref, options }, powers) => wakeBb(seat, prompt, ref, options, powers),
   poll: ({ ref, options }, powers) => pollBb(ref, options, powers),
-  end: ({ ref, options }, powers) => {
-    runBb(options, bbArchiveArgs(ref), powers);
-  },
+  end: ({ seat, ref, options }, powers) => endBb(seat, ref, options, powers),
 });

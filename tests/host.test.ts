@@ -189,15 +189,39 @@ function parseView(stdout: string): HostView {
   return { seats, unseatedDebts };
 }
 
+function seatOf(view: HostView, role: string): string {
+  const found = view.seats.find((s) => s.role === role);
+  if (found === undefined) {
+    throw new Error(`missing seat for role ${role}: ${JSON.stringify(view.seats)}`);
+  }
+  return found.seat;
+}
+
+interface TellCall {
+  readonly header: string;
+  readonly prompt: string;
+}
+
+function tellCalls(logSlice: string): readonly TellCall[] {
+  const calls: { readonly header: string; readonly lines: string[] }[] = [];
+  let current: { readonly header: string; readonly lines: string[] } | undefined;
+  for (const line of logSlice.split("\n")) {
+    if (line.startsWith("TELL ")) {
+      current = { header: line, lines: [] };
+      calls.push(current);
+    } else if (current !== undefined && line.startsWith("  ")) {
+      current.lines.push(line.slice(2));
+    } else {
+      current = undefined;
+    }
+  }
+  return calls.map(({ header, lines }) => ({ header, prompt: lines.join("\n") }));
+}
+
 // An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
 // `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
 // whatever openings its config lists.
-function openingWorld(
-  tag: string,
-  openings: readonly object[],
-  from?: string,
-  seating: object = { runner: "guild/runner/bb/1" },
-) {
+function openingWorld(tag: string, openings: readonly object[], from?: string, seating?: object) {
   const root = path.join(scratch, tag);
   const config = path.join(root, "acme");
   const home = path.join(root, "home");
@@ -227,8 +251,10 @@ case "\${2:-}" in
     printf '{"id":"thread-1"}\\n'
     ;;
   tell)
-    cat >/dev/null
     printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
     printf '{"ok":true}\\n'
     ;;
   show)
@@ -251,7 +277,7 @@ esac
       teamConfigSource({
         ...ACME_CONFIG,
         initialCases: cases,
-        seating,
+        ...(seating !== undefined ? { seating } : {}),
       }),
     );
   };
@@ -775,6 +801,144 @@ export default guild.config(config);
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
+  });
+
+  it("binds and wakes chief-of-staff on an escalation under guild's default seating", async () => {
+    const binPath = inject("telarBin");
+    const outcome = {
+      project: "storefront",
+      title: "Ship checkout",
+      doneWhen: "Checkout tests pass",
+      subtraction: "Remove legacy cart helper.",
+    };
+    const world = openingWorld("default-seating-escalation", [outcome], checkedRoot);
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    expect(view1.unseatedDebts).toEqual([]);
+    const cosSeat = seatOf(view1, "chief-of-staff");
+    const archSeat = seatOf(view1, "architect");
+    const userSeat = seatOf(view1, "user");
+
+    const logAfter1 = readFileSync(world.logFile, "utf8");
+    expect(logAfter1).toContain(`SPAWN env=acme/${cosSeat}`);
+    expect(logAfter1).not.toContain(`env=acme/${userSeat}`);
+
+    const designPath = path.join(world.root, "design.json");
+    writeFileSync(
+      designPath,
+      JSON.stringify({
+        summary: "Implement checkout flow",
+        removes: "Legacy cart helper",
+        plan: [{ title: "Add checkout handler", estLines: 20 }],
+        estimatedLines: 20,
+        changesShape: false,
+      }),
+    );
+    const designed = await runTelar(
+      binPath,
+      ["answer", "c-000002", designPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
+    );
+    expect(designed.status, designed.stderr).toBe(0);
+
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status2.status, status2.stderr).toBe(0);
+    const view2 = parseView(status2.stdout);
+    expect(view2.unseatedDebts).toEqual([]);
+    const leadSeat = seatOf(view2, "lead");
+
+    const escalatePath = path.join(world.root, "escalate.json");
+    writeFileSync(
+      escalatePath,
+      JSON.stringify({
+        _tag: "LeadEscalation",
+        title: "Drop legacy cart?",
+        doneWhen: "Chief of staff answers",
+        area: "web",
+        question: "Should we drop the legacy cart before checkout ships?",
+      }),
+    );
+    const escalated = await runTelar(
+      binPath,
+      ["answer", "c-000002", escalatePath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${leadSeat}` },
+    );
+    expect(escalated.status, escalated.stderr).toBe(0);
+
+    const logBefore3 = readFileSync(world.logFile, "utf8");
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status3.status, status3.stderr).toBe(0);
+    const view3 = parseView(status3.stdout);
+    expect(view3.unseatedDebts).toEqual([]);
+    expect(view3.seats.filter((s) => s.role === "chief-of-staff")).toEqual([
+      { seat: cosSeat, role: "chief-of-staff" },
+    ]);
+
+    const logAfter3 = readFileSync(world.logFile, "utf8");
+    const pass3Log = logAfter3.slice(logBefore3.length);
+    const cosTells = tellCalls(pass3Log).filter(
+      (c) => c.header === `TELL env=acme/${cosSeat} id=thread-1`,
+    );
+    expect(cosTells, pass3Log).toHaveLength(1);
+    expect(cosTells[0]?.prompt).toContain(
+      "- chief-of-staff owes `talking-answer` on case c-000003",
+    );
+    expect(logAfter3).not.toContain(`env=acme/${userSeat}`);
+
+    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${cosSeat}`,
+    });
+    expect(shown.status, shown.stderr).toBe(0);
+    expect(JSON.parse(shown.stdout)).toMatchObject({
+      format: "telar.show/1",
+      view: "seat",
+      seat: { id: cosSeat, role: "chief-of-staff" },
+      brief: {
+        guide: {
+          cases: [
+            { case: "c-000001", protocol: "area" },
+            { case: "c-000003", protocol: "escalation" },
+          ],
+        },
+      },
+    });
+
+    const replyPath = path.join(world.root, "reply.json");
+    writeFileSync(
+      replyPath,
+      JSON.stringify({
+        _tag: "Reply",
+        summary: "Drop legacy cart",
+        understood: "Drop the legacy cart as part of this outcome.",
+      }),
+    );
+    const replied = await runTelar(
+      binPath,
+      ["answer", "c-000003", replyPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
+    );
+    expect(replied.status, replied.stderr).toBe(0);
+    expect(replied.stdout).toContain(`ANSWER_RECORDED c-000003 ${cosSeat}`);
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
   it("verifies README, configure-your-team.md, and adopt after a config change under env -i", async () => {

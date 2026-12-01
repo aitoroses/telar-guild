@@ -372,7 +372,7 @@ describe("guild installation for telar host", () => {
       format: "telar-guild.config/1",
       seating: {},
       accounts: [],
-      areas: [],
+      areas: [{ id: "guild" }],
       projects: [],
     });
     expect(Result.isSuccess(admitted)).toBe(true);
@@ -768,9 +768,8 @@ export default guild.config(config);
     expect(status.status, status.stderr).toBe(0);
     const view = parseView(status.stdout);
     expect(view.seats).toEqual([
-      { seat: "s-000001", role: "area" },
-      { seat: "s-000002", role: "chief-of-staff" },
-      { seat: "s-000003", role: "user" },
+      { seat: "s-000001", role: "chief-of-staff" },
+      { seat: "s-000002", role: "user" },
     ]);
     expect(existsSync(path.join(world.home, ".config", "telar", "acme", "host.json"))).toBe(true);
     expect(
@@ -778,13 +777,13 @@ export default guild.config(config);
     ).toBe(true);
 
     // The seat verbs load the installation from host.json, not from the cwd's broken config.
-    const seat = { TELAR_SEAT: `acme/${view.seats[1]?.seat ?? ""}` };
+    const seat = { TELAR_SEAT: `acme/${view.seats[0]?.seat ?? ""}` };
     const shown = await runTelar(binPath, ["show"], unrelated, world.home, seat);
     expect(shown.status, shown.stderr).toBe(0);
     expect(JSON.parse(shown.stdout)).toMatchObject({
       format: "telar.show/1",
       view: "seat",
-      seat: { id: "s-000002", role: "chief-of-staff" },
+      seat: { id: "s-000001", role: "chief-of-staff" },
       brief: {
         guide: {
           cases: [
@@ -804,7 +803,7 @@ export default guild.config(config);
       seat,
     );
     expect(answered.status, answered.stderr).toBe(0);
-    expect(answered.stdout).toContain("ANSWER_RECORDED c-000002 s-000002");
+    expect(answered.stdout).toContain("ANSWER_RECORDED c-000002 s-000001");
   });
 
   it("opens each opening once, and one added later alone on the next run", async () => {
@@ -821,7 +820,7 @@ export default guild.config(config);
       expect(hosted.status, hosted.stderr).toBe(0);
       const shown = await runTelar(binPath, ["show"], world.config, world.home, {
         ...world.env,
-        TELAR_SEAT: "acme/s-000003",
+        TELAR_SEAT: "acme/s-000002",
       });
       expect(shown.status, shown.stderr).toBe(0);
       const parsed: unknown = JSON.parse(shown.stdout);
@@ -854,14 +853,24 @@ export default guild.config(config);
 
   it("drives guild/runner/bb/1 via fake bb on PATH: standing states do not re-wake, and end archives and stops", async () => {
     const binPath = inject("telarBin");
-    const world = openingWorld("bb-runner-lifecycle", [KICKOFF], checkedRoot, {
+    const seating = {
       runner: "guild/runner/bb/1",
       roles: {
         area: { runner: "guild/runner/bb/1" },
         "chief-of-staff": { runner: "guild/runner/bb/1" },
         user: { manual: true },
       },
-    });
+    };
+    const world = openingWorld("bb-runner-lifecycle", [KICKOFF], checkedRoot, seating);
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        areas: [{ id: "web" }, { id: "infra" }],
+        initialCases: [KICKOFF],
+        seating,
+      }),
+    );
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
@@ -869,6 +878,7 @@ export default guild.config(config);
     expect(logAfter1).toContain("PROJECT_CREATE args=project create --name acme --root ");
     expect(logAfter1).toContain("SPAWN env=acme/s-000001");
     expect(logAfter1).toContain("SPAWN env=acme/s-000002");
+    expect(logAfter1).toContain("SPAWN env=acme/s-000004");
     expect(logAfter1).toContain("--project proj_fake_1");
 
     writeFileSync(world.stateFile, "idle", "utf8");
@@ -877,11 +887,13 @@ export default guild.config(config);
     const pass2b = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2b.status, pass2b.stderr).toBe(0);
     const logAfter2 = readFileSync(world.logFile, "utf8");
-    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(2);
+    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(3);
     expect(tellCalls(logAfter2)).toEqual([]);
     const statusIdle = await runTelar(binPath, ["status"], world.config, world.home, world.env);
     expect(statusIdle.status, statusIdle.stderr).toBe(0);
-    expect(parseView(statusIdle.stdout).stuckSeats).toEqual([]);
+    const idleView = parseView(statusIdle.stdout);
+    expect(idleView.stuckSeats).toEqual([]);
+    const userSeat = seatOf(idleView, "user");
 
     const closePath = path.join(world.root, "close-area.json");
     writeFileSync(closePath, '{"_tag":"CloseArea","reason":"Finished."}\n');
@@ -890,7 +902,7 @@ export default guild.config(config);
       ["answer", "c-000001", closePath],
       world.config,
       world.home,
-      { ...world.env, TELAR_SEAT: "acme/s-000003" },
+      { ...world.env, TELAR_SEAT: `acme/${userSeat}` },
     );
     expect(closed.status, closed.stderr).toBe(0);
 
@@ -1071,9 +1083,12 @@ export default guild.config(config);
     expect(guideImportDrift.status).not.toBe(0);
     expect(guideImportDrift.stderr).toContain("release-please block must contain");
 
-    const unseatedAreaGuide = path.join(driftDir, "unseated-area.md");
-    writeFileSync(unseatedAreaGuide, guideSource.replace("      area: { manual: true },\n", ""));
-    const hostDrift = await runGuideVerify(binPath, ["--guide", unseatedAreaGuide]);
+    const unseatedCosGuide = path.join(driftDir, "unseated-cos.md");
+    writeFileSync(
+      unseatedCosGuide,
+      guideSource.replace('      "chief-of-staff": { manual: true },\n', ""),
+    );
+    const hostDrift = await runGuideVerify(binPath, ["--guide", unseatedCosGuide]);
     expect(hostDrift.status).not.toBe(0);
     expect(hostDrift.stderr).toContain("RUNNER_NOT_FOUND");
   });
@@ -1088,7 +1103,10 @@ export default guild.config(config);
     );
 
     const staleStatusGuide = path.join(driftDir, "stale-status.md");
-    writeFileSync(staleStatusGuide, guideSource.replace('"role": "area"', '"role": "topic"'));
+    writeFileSync(
+      staleStatusGuide,
+      guideSource.replace('"role": "chief-of-staff"', '"role": "topic"'),
+    );
     const statusDrift = await runGuideVerify(binPath, ["--guide", staleStatusGuide]);
     expect(statusDrift.status).not.toBe(0);
     expect(statusDrift.stderr).toContain("step 5 telar status output drifted");
@@ -1096,7 +1114,7 @@ export default guild.config(config);
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
       staleReplayGuide,
-      guideSource.replace("2 cases, 11 entries", "1 cases, 11 entries"),
+      guideSource.replace("1 cases, 7 entries", "2 cases, 7 entries"),
     );
     const replayDrift = await runGuideVerify(binPath, ["--guide", staleReplayGuide]);
     expect(replayDrift.status).not.toBe(0);
@@ -2719,5 +2737,277 @@ esac
     const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
     expect(replayed.status, replayed.stderr).toBe(0);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
+  });
+
+  it("omits areas, project.area, and initialCases on single-area teams with zero area seat and nests lead and architect under chief-of-staff", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "single-area-clarity-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: originDir, env: gitEnv });
+    execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "initial"], {
+      cwd: originDir,
+      env: gitEnv,
+    });
+
+    const world = openingWorld("single-area-clarity", [], checkedRoot);
+    const seqFile = path.join(world.root, "thread-seq.txt");
+    const sectionsFile = path.join(world.root, "sections.tsv");
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(sectionsFile, "", "utf8");
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+SECTIONS=${JSON.stringify(sectionsFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list)
+        printf 'SECTION_LIST\\n' >> "$LOG"
+        first=1
+        printf '['
+        while IFS='\t' read -r sid sname; do
+          [ -n "$sid" ] || continue
+          if [ "$first" -eq 0 ]; then printf ','; fi
+          first=0
+          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
+        done < "$SECTIONS"
+        printf ']\\n'
+        ;;
+      create)
+        name="\${5:-}"
+        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
+        n=$(($(wc -l < "$SECTIONS") + 1))
+        sid="sec-$n"
+        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
+        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    n=$(($(cat "$SEQ") + 1))
+    printf '%s' "$n" > "$SEQ"
+    tid="thread-$n"
+    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    printf '{"id":"%s"}\\n' "$tid"
+    ;;
+  "thread tell")
+    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
+    printf '{"ok":true}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        projects: [
+          {
+            id: "storefront",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "docs/ideal.md",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+              },
+            ],
+            doneWhen: "Checkout tests pass in CI",
+            productionReady: false,
+          },
+        ],
+      }),
+    );
+
+    const checked = await runTelar(binPath, ["check"], world.config, world.home, world.env);
+    expect(checked.status, checked.stderr).toBe(0);
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    expect(view1.unseatedDebts).toEqual([]);
+    expect(view1.seats.map((s) => s.role)).toEqual(["chief-of-staff", "user"]);
+    const cosSeat = seatOf(view1, "chief-of-staff");
+
+    const logAfter1 = readFileSync(world.logFile, "utf8");
+    expect(logAfter1).toContain("SECTION_CREATE name=acme");
+    const spawns1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
+    expect(spawns1).toHaveLength(1);
+    const cosSpawn = spawns1[0];
+    expect(cosSpawn, logAfter1).toContain(`env=acme/${cosSeat} `);
+    expect(cosSpawn).toContain("--section sec-1");
+    expect(cosSpawn).not.toContain("--parent-thread");
+    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
+    expect(cosThread).toBeDefined();
+
+    const openTopicPath = path.join(world.root, "open-topic.json");
+    writeFileSync(
+      openTopicPath,
+      JSON.stringify({
+        _tag: "OpenTopic",
+        title: "Add health endpoint",
+        doneWhen: "Health endpoint returns 200",
+        first: "Please add /healthz to storefront.",
+      }),
+    );
+    const opened = await runTelar(
+      binPath,
+      ["answer", "c-000001", openTopicPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
+    );
+    expect(opened.status, opened.stderr).toBe(0);
+
+    const orderPath = path.join(world.root, "order.json");
+    writeFileSync(
+      orderPath,
+      JSON.stringify({
+        _tag: "Order",
+        project: "storefront",
+        title: "Add health endpoint",
+        doneWhen: "Health endpoint returns 200",
+        subtraction: "Remove ad-hoc ping script.",
+      }),
+    );
+    const ordered = await runTelar(
+      binPath,
+      ["answer", "c-000002", orderPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
+    );
+    expect(ordered.status, ordered.stderr).toBe(0);
+
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status2.status, status2.stderr).toBe(0);
+    const view2 = parseView(status2.stdout);
+    const archSeat = seatOf(view2, "architect");
+    expect(view2.unseatedDebts).toEqual([]);
+
+    const logAfter2 = readFileSync(world.logFile, "utf8");
+    const archSpawn = logAfter2
+      .slice(logAfter1.length)
+      .split("\n")
+      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${archSeat} `));
+    expect(archSpawn, logAfter2).toBeDefined();
+    expect(archSpawn).toContain(`--parent-thread ${cosThread}`);
+    expect(archSpawn).not.toContain("--section");
+
+    const designPath = path.join(world.root, "design.json");
+    writeFileSync(
+      designPath,
+      JSON.stringify({
+        summary: "Add /healthz route",
+        removes: "Legacy ping script",
+        plan: [{ title: "Add handler", estLines: 12 }],
+        estimatedLines: 12,
+        changesShape: false,
+      }),
+    );
+    const designed = await runTelar(
+      binPath,
+      ["answer", "c-000003", designPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
+    );
+    expect(designed.status, designed.stderr).toBe(0);
+
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status3.status, status3.stderr).toBe(0);
+    const view3 = parseView(status3.stdout);
+    const leadSeat = seatOf(view3, "lead");
+    expect(view3.unseatedDebts).toEqual([]);
+
+    const logAfter3 = readFileSync(world.logFile, "utf8");
+    const leadSpawn = logAfter3
+      .slice(logAfter2.length)
+      .split("\n")
+      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${leadSeat} `));
+    expect(leadSpawn, logAfter3).toBeDefined();
+    expect(leadSpawn).toContain(`--parent-thread ${cosThread}`);
+    expect(leadSpawn).not.toContain("--section");
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK acme");
+  });
+
+  it("refuses multi-area config omitting project.area at admission", () => {
+    const refused = call({
+      type: "call",
+      id: "ma-missing-area",
+      point: "install:admit",
+      args: {
+        config: {
+          name: "acme",
+          areas: [{ id: "web" }, { id: "infra" }],
+          projects: [
+            {
+              id: "storefront",
+              kinds: ["service"],
+              repos: [
+                {
+                  id: "storefront",
+                  remote: "https://example.com/acme/storefront.git",
+                  defaultBranch: "main",
+                  idealPath: "docs/ideal.md",
+                  ci: { _tag: "NotApplicable", reason: "test" },
+                },
+              ],
+              doneWhen: "Tests pass",
+              productionReady: false,
+            },
+          ],
+        },
+      },
+    });
+    expect(refused).toMatchObject({
+      type: "answer",
+      id: "ma-missing-area",
+      value: [
+        expect.objectContaining({
+          path: "projects[0].area",
+        }),
+      ],
+    });
   });
 });

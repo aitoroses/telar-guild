@@ -324,7 +324,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
 
 export interface ProjectDraft {
   readonly id: ProjectId;
-  readonly area: AreaId;
+  readonly area?: AreaId;
   readonly kinds: readonly KindId[];
   readonly repos: readonly [RepoDraft, ...RepoDraft[]];
   readonly doneWhen: string;
@@ -334,7 +334,7 @@ export interface ProjectDraft {
 }
 export const ProjectDraftSchema: Schema.Decoder<ProjectDraft> = Schema.Struct({
   id: ProjectId,
-  area: AreaId,
+  area: opt(AreaId),
   kinds: Schema.Array(KindId),
   repos: Schema.NonEmptyArray(RepoDraftSchema),
   doneWhen: NE,
@@ -482,7 +482,8 @@ export interface RepoConfigData extends Omit<RepoDraft, "ci"> {
   readonly productionCheck: ProductionCheck;
   readonly measures: readonly MeasureDecl[];
 }
-export interface ProjectConfigData extends Omit<ProjectDraft, "repos" | "protocols"> {
+export interface ProjectConfigData extends Omit<ProjectDraft, "area" | "repos" | "protocols"> {
+  readonly area: AreaId;
   readonly repos: readonly [RepoConfigData, ...RepoConfigData[]];
   readonly protocols: readonly [string, ...string[]];
 }

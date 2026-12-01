@@ -78,7 +78,7 @@ export interface GuildHostConfigInput {
   }[];
   readonly projects?: readonly {
     readonly id: string;
-    readonly area: string;
+    readonly area?: string;
     readonly kinds: readonly string[];
     readonly repos: NonEmpty<{
       readonly id: string;

@@ -3,6 +3,7 @@ import {
   deepFreeze,
   kindId,
   measureId,
+  type AreaId,
   type ConfigPathSegment,
   type ConfigValidationError,
   type KindId,
@@ -177,6 +178,8 @@ export const BUILT_IN_KIND_IDS: readonly KindId[] = Object.freeze(
 export interface ComposeProjectOptions {
   readonly pathPrefix?: readonly ConfigPathSegment[];
   readonly presets?: Readonly<Record<string, ProjectKindPreset>>;
+  readonly defaultArea?: AreaId;
+  readonly areaFix?: string;
 }
 
 function missingErr(
@@ -196,6 +199,17 @@ export function composeProjectDraft(
     options?.presets ?? BUILT_IN_PROJECT_KINDS;
   const known = Object.keys(registry).toSorted().join(", ");
   const errors: ConfigValidationError[] = [];
+
+  const resolvedArea = draft.area ?? options?.defaultArea;
+  if (resolvedArea === undefined) {
+    errors.push({
+      stage: "schema",
+      path: [...prefix, "area"],
+      code: "MissingField",
+      reason: `Project "${draft.id}" is missing required field "area"`,
+      fix: options?.areaFix ?? 'Add required field "area"',
+    });
+  }
 
   let composed: ComposedKindDefaults = EMPTY_DEFAULTS;
   for (let k = 0; k < draft.kinds.length; k += 1) {
@@ -266,13 +280,18 @@ export function composeProjectDraft(
   }
 
   const [firstRepo, ...restRepos] = resolvedRepos;
-  if (errors.length > 0 || firstProto === undefined || firstRepo === undefined) {
+  if (
+    errors.length > 0 ||
+    firstProto === undefined ||
+    firstRepo === undefined ||
+    resolvedArea === undefined
+  ) {
     return Result.fail(errors);
   }
   return Result.succeed(
     deepFreeze({
       id: draft.id,
-      area: draft.area,
+      area: resolvedArea,
       kinds: [...draft.kinds],
       repos: [firstRepo, ...restRepos],
       doneWhen: draft.doneWhen,

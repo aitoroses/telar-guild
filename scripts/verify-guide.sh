@@ -284,10 +284,10 @@ $prev_import
 
 export default installation.config({
   name: "acme",
-  areas: [{ id: "web" }],
+  areas: [{ id: "acme" }],
   initialCases: [
     {
-      area: "web",
+      area: "acme",
       title: "Getting started",
       question: "What should we ship first?",
     },
@@ -321,14 +321,14 @@ EOF
     printf '%s\n' "$init_import"
     tail -n +2 "$guide_config"
   } | awk '
-    /^  initialCases: \[$/ { in_cases = 1 }
-    in_cases && /^  \],$/ {
+    /^  seating: \{$/ {
+      print "  initialCases: ["
       print "    {"
-      print "      area: \"web\","
+      print "      area: \"acme\","
       print "      title: \"After upgrade\","
       print "      question: \"Opened on adopted version?\","
       print "    },"
-      in_cases = 0
+      print "  ],"
       inserted = 1
     }
     { print }

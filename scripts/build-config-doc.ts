@@ -83,10 +83,10 @@ accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`
 accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | None | |
 accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
 accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
-areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
+areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. Omitting \`areas\` defaults to \`[{ id: name }]\`; \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
 areas[].overrides | areas | \`{ maxExchangesPerConversation: 20 }\` | Same rules as \`defaults.*\` | Area-level overrides for scoped settings | Protocol bounds and authorization classes | |
 projects[].id | projects | \`"storefront"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateProjectId\` | Project scope for \`outcome\` cases and scoped seats | \`case-opened\` (\`data.project\`, \`scope\`) | |
-projects[].area | projects | \`"web"\` | \`UnknownArea\` when absent from \`areas\` | Links project to its area and area overrides | \`case-opened\` | |
+projects[].area | projects | \`"web"\` | \`MissingField\` when \`areas\` has 2+ entries, or \`UnknownArea\` when absent from \`areas\` | Links project to its area and area overrides (defaults to the sole area when 0 or 1 areas are configured) | \`case-opened\` | |
 projects[].kinds | projects | \`["service"]\` | \`UnknownProjectKind\` (built-ins: \`service\`, \`library\`, \`cli\`, \`docs\`, \`monorepo\`) | Composes default \`protocols\`, \`recipes\`, \`ci\`, \`productionCheck\`, and \`measures\` | Compiled spec | |
 projects[].doneWhen | projects | \`"Deployed and passing health check"\` | \`InvalidValue\` when empty | Project completion criteria | None | |
 projects[].protocols | projects | \`["outcome"]\` | \`MissingResolvedField\`, \`UnknownProtocol\`, or \`MissingOutcomeProtocol\` | Protocols permitted on the project | \`case-opened\` | |

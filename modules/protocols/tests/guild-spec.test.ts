@@ -578,7 +578,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("55dc43bed10eb3963a1911c6598707c96e754e7bc96321c94227aa41bb9f1313");
+    expect(casesHash).toBe("b70ef9f1f869eec756ad1bf70ce5bacee655b7b4d781e853ce69640c1c1a2244");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1128,5 +1128,37 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         },
       ]);
     });
+  });
+
+  it("omits the area role from area.open-topic on single-area configs and keeps it on multi-area configs", () => {
+    const singleSpec = guildInstallation(
+      testConfig({
+        accounts: testConfigInput().accounts.map(({ allowedAreas: _a, ...rest }) => rest),
+        areas: [{ id: areaId("acme") }],
+        projects: [],
+      }),
+    );
+    const singleOpenTopic = singleSpec.protocols["area"]?.steps.find(
+      (s) => s.name === "open-topic",
+    );
+    expect(singleOpenTopic?.needs).toEqual([
+      {
+        kind: "answer",
+        roles: ["user", "chief-of-staff"],
+        shape: "area-answer",
+        variants: ["OpenTopic"],
+      },
+    ]);
+
+    const multiSpec = guildInstallation(testConfig(twoAreaInput(50)));
+    const multiOpenTopic = multiSpec.protocols["area"]?.steps.find((s) => s.name === "open-topic");
+    expect(multiOpenTopic?.needs).toEqual([
+      {
+        kind: "answer",
+        roles: ["area", "user", "chief-of-staff"],
+        shape: "area-answer",
+        variants: ["OpenTopic"],
+      },
+    ]);
   });
 });

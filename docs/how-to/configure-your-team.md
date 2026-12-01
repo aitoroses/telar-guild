@@ -27,9 +27,9 @@ For a published release, run `telar init github:aitoroses/telar-guild@<tag>` ins
 
 ## 2. Write `telar.config.ts`
 
-Replace `telar.config.ts` with your team name, at least one area, a project, and your role seating. Keep the import path that `telar init` wrote. Daily teams omit `initialCases` and talk directly to `chief-of-staff` in `bb`; `initialCases` is optional for scripted demos or automated benchmarks.
+Replace `telar.config.ts` with your team name, a project, and your role seating. Keep the import path that `telar init` wrote. Single-area teams omit `areas` (which defaults to `[{ id: name }]`), omit `project.area`, and omit `initialCases` — talking directly to `chief-of-staff` in `bb`. Add `areas` (and `project.area` on each project) when splitting a team into multiple areas, or `initialCases` for scripted demos and automated benchmarks.
 
-The walkthrough below includes one opening conversation in `initialCases` and sets `manual: true` on `area`, `user`, and `chief-of-staff` so you can run a host pass and inspect a conversation case without an external runner installed. To run seats automatically with `bb` or Claude Code, omit `initialCases` and configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
+The walkthrough below sets `manual: true` on `user` and `chief-of-staff` so you can run a host pass and inspect the opened area case without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
 
 <!-- x-release-please-start-version -->
 
@@ -38,11 +38,9 @@ import { "guild" as installation } from "github:aitoroses/telar-guild@v0.5.0";
 
 export default installation.config({
   name: "acme",
-  areas: [{ id: "web" }],
   projects: [
     {
       id: "storefront",
-      area: "web",
       kinds: ["service"],
       repos: [
         {
@@ -56,16 +54,8 @@ export default installation.config({
       productionReady: false,
     },
   ],
-  initialCases: [
-    {
-      area: "web",
-      title: "Getting started",
-      question: "What should we ship first?",
-    },
-  ],
   seating: {
     roles: {
-      area: { manual: true },
       user: { manual: true },
       "chief-of-staff": { manual: true },
     },
@@ -87,22 +77,22 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases a24e81057268ba4b7a59dc4c4e0492eef483fe557e79171737cdb972df62705f)
+CHECKED acme (2 scenarios, replay ok, cases d3a55d0ead39b85d35e8d63737d27dff6e55817137e3e55b18089c2792baf96d)
 ```
 
-If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the initial conversation produces:
+If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the project produces:
 
 ```json
 {
   "code": "CHECK_FAILED",
   "fix": "Fix the configuration or the installation and run telar check.",
-  "message": "initialCases[0].area: Conversation \"Getting started\" opens in undeclared area \"mobile\" (Use one of the declared areas: web)"
+  "message": "projects[0].area: Project \"storefront\" references undeclared area \"mobile\" (Use one of the declared areas: acme)"
 }
 ```
 
 ## 4. Run the first host pass
 
-Run one host pass to create the installation home (`~/.local/share/telar/acme/trail.sqlite` and `~/.config/telar/acme/host.json`) and open the cases listed in `initialCases`:
+Run one host pass to create the installation home (`~/.local/share/telar/acme/trail.sqlite` and `~/.config/telar/acme/host.json`) and open the team's area case:
 
 ```sh
 telar host --once
@@ -120,7 +110,7 @@ If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` r
 }
 ```
 
-Running `telar host --once` again does not duplicate cases. Each entry in `initialCases` opens once, keyed by its content.
+Running `telar host --once` again does not duplicate cases. The area case and any `initialCases` entries each open once, keyed by their content.
 
 ## 5. Inspect the host view and replay the trail
 
@@ -141,9 +131,8 @@ telar status
   "nextDeadline": null,
   "openReceipts": [],
   "seats": [
-    { "role": "area", "seat": "s-000001" },
-    { "role": "chief-of-staff", "seat": "s-000002" },
-    { "role": "user", "seat": "s-000003" }
+    { "role": "chief-of-staff", "seat": "s-000001" },
+    { "role": "user", "seat": "s-000002" }
   ],
   "stuckSeats": [],
   "unreadSeats": [],
@@ -159,12 +148,12 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 2 cases, 11 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 7 entries
 ```
 
 ## 6. Inspect a seat view
 
-`telar host --once` binds a seat for each owing manual role, so `telar status` lists `area` (`s-000001`), `chief-of-staff` (`s-000002`), and `user` (`s-000003`) under `seats`.
+`telar host --once` binds a seat for each owing manual role, so `telar status` lists `chief-of-staff` (`s-000001`) and `user` (`s-000002`) under `seats`.
 
 Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's debts, cases, messages, and brief:
 
@@ -174,7 +163,7 @@ TELAR_SEAT=acme/s-000001 telar show
 
 Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) fails with `INVALID_SEAT` because `telar show` expects `<installation>/<seat>`.
 
-When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000002`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar status`) or set `TELAR_SEAT=acme/<seat>`.
+When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000001`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar status`) or set `TELAR_SEAT=acme/<seat>`.
 
 ## 7. Upgrade guild on an existing home
 

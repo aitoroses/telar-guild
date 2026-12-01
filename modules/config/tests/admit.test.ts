@@ -918,4 +918,41 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     });
     expect(Result.isSuccess(sharedRemote)).toBe(true);
   });
+
+  it("defaults omitted project.area on single-area configs and requires it on multi-area configs", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    if (baseProj === undefined) throw new Error("missing base project");
+    const { area: _omitted, ...projWithoutArea } = baseProj;
+
+    const singleArea = admitGuildConfig({
+      ...base,
+      accounts: base.accounts.map(({ allowedAreas: _a, ...rest }) => rest),
+      areas: [{ id: areaId("acme") }],
+      projects: [projWithoutArea],
+    });
+    expect(Result.isSuccess(singleArea)).toBe(true);
+    if (Result.isSuccess(singleArea)) {
+      expect(singleArea.success.projects[0]?.data.area).toBe("acme");
+    }
+
+    const multiArea = admitGuildConfig({
+      ...base,
+      accounts: base.accounts.map(({ allowedAreas: _a, ...rest }) => rest),
+      areas: [{ id: areaId("web") }, { id: areaId("infra") }],
+      projects: [projWithoutArea],
+    });
+    expect(Result.isFailure(multiArea)).toBe(true);
+    if (Result.isFailure(multiArea)) {
+      expect(multiArea.failure).toContainEqual(
+        expect.objectContaining({
+          path: ["projects", 0, "area"],
+          code: "MissingField",
+        }),
+      );
+      const err = multiArea.failure.find((e) => e.path.join(".") === "projects.0.area");
+      expect(err?.fix).toContain("infra");
+      expect(err?.fix).toContain("web");
+    }
+  });
 });

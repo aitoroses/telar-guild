@@ -49,32 +49,18 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - if: matrix.recipe != 'hygiene'
         run: pnpm install --frozen-lockfile
-      - if: matrix.recipe == 'lint' || matrix.recipe == 'typecheck'
-        id: telar-pin
-        shell: bash
-        run: |
-          commit="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("telar-pin.json", "utf8")); console.log(p.commit);')"
-          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
-      - if: matrix.recipe == 'lint' || matrix.recipe == 'typecheck'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: aitoroses/telar
-          ref: ${{ steps.telar-pin.outputs.commit }}
-          ssh-key: ${{ secrets.TELAR_DEPLOY_KEY }}
-          path: .telar/src
-          persist-credentials: false
       - env:
           THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
-          TELAR_CHECKOUT: ${{ (matrix.recipe == 'lint' || matrix.recipe == 'typecheck') && '.telar/src' || '' }}
         run: just ${{ matrix.recipe }}
 
   telar:
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    permissions:
+      contents: read
+      attestations: read
     env:
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      TELAR_CHECKOUT: .telar/src
+      GH_TOKEN: ${{ github.token }}
     strategy:
       fail-fast: false
       matrix:
@@ -110,7 +96,7 @@ jobs:
       - if: steps.affected.outputs.code == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          install_args: just node pnpm
+          install_args: just node pnpm gh
       - if: steps.affected.outputs.code == 'true'
         id: pnpm-store
         shell: bash
@@ -125,61 +111,7 @@ jobs:
       - if: steps.affected.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
       - if: steps.affected.outputs.code == 'true'
-        id: telar-pin
-        shell: bash
-        run: |
-          commit="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("telar-pin.json", "utf8")); console.log(p.commit);')"
-          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
-      - if: steps.affected.outputs.code == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: aitoroses/telar
-          ref: ${{ steps.telar-pin.outputs.commit }}
-          ssh-key: ${{ secrets.TELAR_DEPLOY_KEY }}
-          path: .telar/src
-          persist-credentials: false
-      - if: steps.affected.outputs.code == 'true'
-        id: rust
-        name: Use the runner's Rust when it is telar's pinned channel
-        shell: bash
-        run: |
-          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' .telar/src/rust-toolchain.toml)"
-          test -n "$channel"
-          if [ "$(rustc +stable --version | cut -d' ' -f2)" = "$channel" ]; then
-            echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
-          else
-            rustup toolchain install "$channel" --profile minimal
-            echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
-          fi
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-      - if: steps.affected.outputs.code == 'true'
-        id: telar-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .telar/src/target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: telar-v3-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-${{ steps.telar-pin.outputs.commit }}
-          restore-keys: |
-            telar-v3-${{ runner.os }}-rust-${{ steps.rust.outputs.channel }}-
-      - if: steps.telar-cache.outputs.cache-hit == 'false'
-        name: Drop telar's own crates restored from another pin
-        shell: bash
-        working-directory: .telar/src
-        run: |
-          mapfile -t crates < <(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name')
-          cargo clean --config "build.build-dir='target'" "${crates[@]/#/--package=}"
-      - if: steps.telar-cache.outputs.cache-hit == 'true'
-        name: Date telar sources at their commit so the exact-pin build stays fresh
-        shell: bash
-        working-directory: .telar/src
-        run: git ls-files -z | xargs -0 touch -h -d "@$(git log -1 --format=%ct)"
-      - if: steps.affected.outputs.code == 'true'
-        name: Build pinned telar binary
-        run: |
-          bash scripts/sync-telar-sdk.sh
-          node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; resolvePinnedTelarBin();'
+        name: Download and verify the pinned telar release
+        run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; resolvePinnedTelarBin();'
       - if: steps.affected.outputs.code == 'true'
         run: ${{ matrix.run }}

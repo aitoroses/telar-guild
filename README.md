@@ -12,6 +12,8 @@ Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a
 
 To verify changes in this repository, run `just check`.
 
+`just check` runs the telar release that `telar-pin.json` pins. On first use it downloads the asset for your machine with `gh`, checks its sha256 and verifies its build attestation. To develop against a telar checkout instead, build it there: `cargo build` gives `<checkout>/target/debug/telar`, and `pnpm --dir packages/telar build` builds the SDK. Then, in guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN=<checkout>/target/debug/telar`. guild has no build step for telar, and CI refuses `TELAR_BIN`.
+
 ## How to read guild
 
 ### Reading order

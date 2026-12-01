@@ -1,0 +1,5 @@
+[ci]
+timeout-minutes = 3
+compile-timeout-minutes = 9
+compile-cold-seconds = 402
+compile-cold-run = 46520345826

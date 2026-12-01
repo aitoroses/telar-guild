@@ -1,0 +1,232 @@
+import type { TelarScenarioV1 } from "telar/scenario";
+import { testConfig, testConfigInput } from "../../config/index.ts";
+import { checkGateReleaseSpec } from "./check-gate-spec.ts";
+import { configScenarioPack } from "./config-pack.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
+import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+
+function unknownProtocolRefused(): TelarScenarioV1 {
+  const base = testConfigInput();
+  const baseProj = base.projects[0];
+  if (baseProj === undefined) {
+    throw new Error("testConfigInput missing base project");
+  }
+  const spec = checkGateReleaseSpec();
+  return storyScenario({
+    id: scenarioId("config/unknown-protocol-refused"),
+    title: "Story 49: admission refuses unknown project protocols with UnknownProtocol",
+    stories: [storyId("story-49")],
+    origin: { kind: "plugin-config", config: testConfig(), spec },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        resolveFor: { projectId: baseProj.id, repoId: baseProj.repos[0].id },
+      },
+      {
+        id: "admit-built-in-kind",
+        note: "built-in kinds resolve only defined protocols",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-project": {
+              id: baseProj.id,
+              protocols: ["outcome"],
+            },
+          },
+        },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          projects: [{ ...baseProj, protocols: ["outcome", "health", "release"] }],
+        },
+      },
+      {
+        id: "refuse-unknown-protocols",
+        note: "unknown protocols fail admission with valid names",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols", 1],
+                code: "UnknownProtocol",
+                fix: { $contains: "outcome" },
+              },
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols", 2],
+                code: "UnknownProtocol",
+                fix: { $contains: "outcome" },
+              },
+            ],
+          },
+        },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          projects: [{ ...baseProj, protocols: ["health"] }],
+        },
+      },
+      {
+        id: "refuse-unknown-without-outcome",
+        note: "unknown protocol without outcome reports both UnknownProtocol and MissingOutcomeProtocol",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols", 0],
+                code: "UnknownProtocol",
+                fix: { $contains: "outcome" },
+              },
+              {
+                stage: "semantic",
+                path: ["projects", 0, "protocols"],
+                code: "MissingOutcomeProtocol",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
+function missingAccount(role: string) {
+  return { stage: "semantic", path: ["seating", role, "provider"], code: "MissingProviderAccount" };
+}
+
+function invalidAccountCapRefused(): TelarScenarioV1 {
+  const base = testConfigInput();
+  return storyScenario({
+    id: scenarioId("config/invalid-account-cap-refused"),
+    title: "Story 46: admission refuses an account cap above 1 and the seats it leaves unserved",
+    stories: [storyId("story-46")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          accounts: base.accounts.map((account, i) =>
+            i === 0 ? { ...account, cap: 1.5 } : account,
+          ),
+        },
+      },
+      {
+        id: "refuse-cap-above-one",
+        note: "a cap outside (0, 1] fails the schema stage and its provider's seats lose their account",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              { stage: "schema", path: ["accounts", 0, "cap"], code: "InvalidValue" },
+              missingAccount("chief-of-staff"),
+              missingAccount("lead"),
+              missingAccount("builder"),
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
+function openingOutsideConfigRefused(): TelarScenarioV1 {
+  const base = testConfigInput();
+  const area = base.areas[0]?.id;
+  const project = base.projects[0]?.id;
+  if (area === undefined || project === undefined) {
+    throw new Error("testConfigInput missing base area or project");
+  }
+  const outcome = { title: "Ship it", doneWhen: "It runs", subtraction: "Nothing to remove." };
+  return storyScenario({
+    id: scenarioId("config/opening-outside-config-refused"),
+    title: "Story 49: admission refuses an opening whose area or project the configuration lacks",
+    stories: [storyId("story-49")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          initialCases: [
+            { area, title: "Kickoff", question: "What ships first?" },
+            { project, ...outcome },
+          ],
+        },
+      },
+      {
+        id: "admit-declared-openings",
+        note: "openings in a declared area and project admit",
+        expect: { extensions: { "guild.config-errors": [] } },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          initialCases: [
+            { area: "nowhere", title: "Kickoff", question: "What ships first?" },
+            { project: "nowhere", ...outcome },
+          ],
+        },
+      },
+      {
+        id: "refuse-undeclared-openings",
+        note: "each opening outside the configuration fails with its path and the declared names",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["initialCases", 0, "area"],
+                code: "UnknownArea",
+                fix: { $contains: area },
+              },
+              {
+                stage: "semantic",
+                path: ["initialCases", 1, "project"],
+                code: "UnknownProject",
+                fix: { $contains: project },
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
+export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
+  return [
+    {
+      fileName: "07-unknown-protocol-refused.scenario.json",
+      scenario: unknownProtocolRefused(),
+    },
+    {
+      fileName: "08-invalid-account-cap-refused.scenario.json",
+      scenario: invalidAccountCapRefused(),
+    },
+    {
+      fileName: "10-opening-outside-config-refused.scenario.json",
+      scenario: openingOutsideConfigRefused(),
+    },
+    ...configScenarioPack(testConfig()).map((scenario, i) => ({
+      fileName: `09-team-config-pack-${i}.scenario.json`,
+      scenario,
+    })),
+  ];
+}

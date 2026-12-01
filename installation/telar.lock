@@ -1,0 +1,9 @@
+{
+  "format": "telar.lock/1",
+  "imports": [
+    {
+      "source": "./installation.mjs",
+      "sha256": "fbbfa6e8f211bd9aab1f6d47d721796e105e2d3ddb641cddf564db4463741083"
+    }
+  ]
+}

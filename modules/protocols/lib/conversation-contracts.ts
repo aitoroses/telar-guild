@@ -1,0 +1,318 @@
+import {
+  contract,
+  engine,
+  fields,
+  t,
+  type AnyContract,
+  type AnyTaggedStruct,
+  type AnyTypeDef,
+  type AnyUnionType,
+  type AuthClass,
+  type Contract,
+  type EngineFieldDef,
+  type FieldTable,
+  type OptionalType,
+  type TypeDef,
+} from "telar/spec";
+import { ENGINEERING_TEXT_MAX, engineeringText, stdBrief, type StdBrief } from "telar/std";
+import type {
+  DecisionClass,
+  OperationClassOf,
+  PendingOperation,
+  RecordedDecision,
+  ReopenRequest,
+  TalkingAnswer,
+  WaitingOnYouAnswer,
+} from "../../messages/index.ts";
+import { credentials, decideAsUser, irreversible, money, people } from "./roles.ts";
+
+const nonEmpty: TypeDef<string> = t.string({ nonEmpty: true });
+const agentText = (description: string, examples?: readonly string[]) =>
+  t.string({
+    nonEmpty: true,
+    audience: "agent",
+    description,
+    ...(examples !== undefined ? { examples } : {}),
+  });
+
+const decisionOutcome = t.enum(["approve", "reject"], {
+  description: "Whether the pending operation is approved or rejected",
+  audience: "agent",
+});
+
+const decisionClassContract: Contract<"decision-class", AnyTypeDef, DecisionClass> = contract(
+  "decision-class",
+  t.enum(["decide-as-user", "money", "credentials", "people", "irreversible"], {
+    description: "Authorization class governing this decision",
+    audience: "agent",
+  }),
+);
+const nonReservedOp = contract(
+  "non-reserved-op",
+  t.union(
+    {
+      SetPriority: {
+        project: agentText("Target project id", ["beta"]),
+        level: t.enum(["low", "normal", "high"], {
+          description: "New priority level",
+          audience: "agent",
+        }),
+      },
+      ScheduleWindow: {
+        project: agentText("Target project id", ["beta"]),
+        window: t.enum(["now", "next", "later"], {
+          description: "Scheduling window",
+          audience: "agent",
+        }),
+      },
+      AcceptScope: {
+        project: agentText("Target project id", ["beta"]),
+        scopeId: agentText("Scope identifier to accept", ["v2"]),
+      },
+    },
+    {
+      description: "Non-reserved operation delegable when the User is away",
+      audience: "agent",
+    },
+  ),
+);
+const approveSpendOp = contract(
+  "approve-spend-op",
+  t.tagged(
+    "ApproveSpend",
+    {
+      budgetRef: agentText("Budget reference to charge", ["infra-q4"]),
+      maxUsd: t.number({
+        exclusiveMin: 0,
+        description: "Maximum spend authorized in USD",
+        audience: "agent",
+        examples: [500],
+      }),
+    },
+    { description: "Reserved money spend authorization", audience: "agent" },
+  ),
+);
+const grantCredentialOp = contract(
+  "grant-credential-op",
+  t.tagged(
+    "GrantCredential",
+    {
+      secretRef: agentText("Secret reference to grant", ["env:PROD_KEY"]),
+      target: agentText("Target system receiving the credential", ["ci"]),
+    },
+    { description: "Reserved credential grant", audience: "agent" },
+  ),
+);
+const sendExternalMessageOp = contract(
+  "send-external-message-op",
+  t.tagged(
+    "SendExternalMessage",
+    {
+      recipientRef: agentText("External recipient reference", ["ext:partner"]),
+      channel: agentText("Delivery channel for the external message", ["email"]),
+    },
+    { description: "Reserved external message to people", audience: "agent" },
+  ),
+);
+const removeContractOp = contract(
+  "remove-contract-op",
+  t.tagged(
+    "RemoveContract",
+    { contractRef: agentText("Irreversible contract or resource reference", ["ctr-9"]) },
+    { description: "Reserved irreversible removal", audience: "agent" },
+  ),
+);
+const pendingOp: Contract<"pending-op", AnyTypeDef, PendingOperation, PendingOperation["_tag"]> =
+  contract(
+    "pending-op",
+    t.unionOf([
+      nonReservedOp,
+      approveSpendOp,
+      grantCredentialOp,
+      sendExternalMessageOp,
+      removeContractOp,
+    ]),
+  );
+const recordedDecision: Contract<
+  "recorded-decision",
+  AnyTypeDef,
+  Readonly<RecordedDecision>
+> = contract(
+  "recorded-decision",
+  {
+    operation: pendingOp,
+    outcome: decisionOutcome,
+    rationale: agentText("Why this decision was taken"),
+    class: decisionClassContract,
+  },
+  { description: "Recorded authorization decision", audience: "agent" },
+);
+
+type Optional<T> = OptionalType<TypeDef<T>>;
+type ManagedOptional<T> = EngineFieldDef<Optional<T>>;
+
+export const conversationData: FieldTable<{
+  readonly kind: TypeDef<"subject" | "person" | "ritual">;
+  readonly title: TypeDef<string>;
+  readonly doneWhen: TypeDef<string>;
+  readonly first: Optional<string>;
+  readonly area: TypeDef<string>;
+  readonly escalationQuestion: ManagedOptional<string>;
+  readonly project: ManagedOptional<string>;
+  readonly notes: TypeDef<readonly string[]>;
+  readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
+  readonly pendingOperation: EngineFieldDef<OptionalType<typeof pendingOp>>;
+  readonly pendingDecisionClass: EngineFieldDef<OptionalType<typeof decisionClassContract>>;
+  readonly pendingBrief: EngineFieldDef<OptionalType<typeof stdBrief>>;
+  readonly pendingAsk: ManagedOptional<string>;
+  readonly previousCase: Optional<string>;
+}> = fields({
+  kind: t.enum(["subject", "person", "ritual"]),
+  title: nonEmpty,
+  doneWhen: nonEmpty,
+  first: t.optional(nonEmpty),
+  area: nonEmpty,
+  escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  project: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  notes: t.array(nonEmpty),
+  decisions: engine(t.array(recordedDecision), {
+    default: [],
+    allowFromParentEffect: false,
+  }),
+  pendingOperation: engine(t.optional(pendingOp), { allowFromParentEffect: false }),
+  pendingDecisionClass: engine(t.optional(decisionClassContract), {
+    allowFromParentEffect: false,
+  }),
+  pendingBrief: engine(t.optional(stdBrief), { allowFromParentEffect: false }),
+  pendingAsk: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  previousCase: t.optional(nonEmpty),
+});
+
+const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });
+const decide = <C extends AnyContract>(operation: C, rationale: string) => ({
+  operation,
+  outcome: decisionOutcome,
+  rationale: agentText(rationale),
+});
+
+const orderProject = "Project id that owns this outcome";
+
+export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
+  "talking-answer",
+  AnyUnionType,
+  unknown,
+  TalkingAnswer["_tag"]
+> {
+  return contract(
+    "talking-answer",
+    t.union({
+      Note: {
+        understood: agentText("What the chief of staff understood from the conversation"),
+        openQuestions: t.optional(
+          t.array(agentText("An open question still unresolved"), {
+            description: "Remaining open questions",
+            audience: "agent",
+          }),
+        ),
+      },
+      Reply: {
+        summary: agentText("Concise summary of the reply"),
+        understood: agentText("What the chief of staff understood and records"),
+      },
+      Order: {
+        project:
+          first === undefined
+            ? agentText(orderProject, ["demo-app"])
+            : t.enum([first, ...rest], { description: orderProject, audience: "agent" }),
+        title: agentText("Short outcome title"),
+        doneWhen: agentText("Observable condition that closes the outcome"),
+        subtraction: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "What this outcome removes or simplifies",
+        ),
+      },
+      AskNonReserved: ask(nonReservedOp),
+      AskSpend: ask(approveSpendOp),
+      AskCredential: ask(grantCredentialOp),
+      AskExternalMessage: ask(sendExternalMessageOp),
+      AskIrreversible: ask(removeContractOp),
+      DecideNonReserved: decide(
+        nonReservedOp,
+        "Why this non-reserved operation is approved or rejected",
+      ),
+      DecideSpend: decide(approveSpendOp, "Why this spend is approved or rejected"),
+      DecideCredential: decide(
+        grantCredentialOp,
+        "Why this credential grant is approved or rejected",
+      ),
+      DecideExternalMessage: decide(
+        sendExternalMessageOp,
+        "Why this external message is approved or rejected",
+      ),
+      DecideIrreversible: decide(
+        removeContractOp,
+        "Why this irreversible action is approved or rejected",
+      ),
+      CloseRequest: { reason: agentText("Why the conversation is ready to close") },
+    }),
+  );
+}
+
+export const waitingAnswer: Contract<
+  "waiting-on-you-answer",
+  AnyUnionType,
+  WaitingOnYouAnswer,
+  WaitingOnYouAnswer["_tag"]
+> = contract(
+  "waiting-on-you-answer",
+  t.union({
+    UserReply: { reply: agentText("The User's reply to the pending question") },
+    ResolveDecision: {
+      outcome: decisionOutcome,
+      rationale: agentText("Reason for approving or rejecting the pending operation"),
+    },
+  }),
+);
+
+export const reopenRequest: Contract<"reopen-request", AnyTaggedStruct, ReopenRequest, "Reopen"> =
+  contract(
+    "reopen-request",
+    t.tagged("Reopen", {
+      reason: agentText("Why the closing conversation is reopened"),
+    }),
+  );
+
+export {
+  AskBriefMessageKind as askBrief,
+  BriefReturnedMessageKind as briefReturned,
+  ConversationAnsweredMessageKind as conversationAnswered,
+} from "../../messages/index.ts";
+
+type Decisions = Extract<TalkingAnswer, { readonly _tag: `Decide${string}` }>;
+type Asking = Extract<TalkingAnswer, { readonly _tag: `Ask${string}` }>;
+
+export type DecisionRoutes = {
+  readonly [D in Decisions as D["_tag"]]: {
+    readonly decide: D["_tag"];
+    readonly ask: D["_tag"] extends `Decide${infer Operation}`
+      ? Extract<Asking["_tag"], `Ask${Operation}`>
+      : never;
+    readonly suffix: string;
+    readonly cls: AuthClass<OperationClassOf<D["operation"]>>;
+  };
+};
+
+export const decisionRoutes: readonly DecisionRoutes[keyof DecisionRoutes][] = [
+  { decide: "DecideNonReserved", ask: "AskNonReserved", suffix: "non-reserved", cls: decideAsUser },
+  { decide: "DecideSpend", ask: "AskSpend", suffix: "money", cls: money },
+  { decide: "DecideCredential", ask: "AskCredential", suffix: "credentials", cls: credentials },
+  { decide: "DecideExternalMessage", ask: "AskExternalMessage", suffix: "people", cls: people },
+  {
+    decide: "DecideIrreversible",
+    ask: "AskIrreversible",
+    suffix: "irreversible",
+    cls: irreversible,
+  },
+];
+
+export type { StdBrief };

@@ -1,0 +1,362 @@
+import * as Schema from "effect/Schema";
+import { GuildHostConfigInputSchema } from "../installation/entry.ts";
+import {
+  BUILT_IN_PROJECT_KINDS,
+  GUILD_DEFAULT_SETTINGS,
+  type ProjectKindPreset,
+} from "../modules/config/index.ts";
+import { VITAL_SIGN_CATALOG, type MeasureCatalogEntry } from "../modules/queries/index.ts";
+
+export const REBUILD_CONFIG_DOC_CMD: string = "bash scripts/build-config-doc.sh";
+
+type Json = Readonly<Record<string, unknown>>;
+type Section = "top" | "defaults" | "accounts" | "areas" | "projects" | "repos" | "openings";
+
+interface FieldMeta {
+  readonly path: string;
+  readonly section: Section;
+  readonly example: string;
+  readonly refusal: string;
+  readonly drives: string;
+  readonly recordedAs: string;
+  readonly matchLevers: readonly string[];
+  readonly pendingMeasures: readonly string[];
+}
+
+interface ExtractedField {
+  readonly path: string;
+  readonly type: string;
+  readonly required: boolean;
+}
+
+const SECTION_TITLES: Readonly<Record<Section, string>> = {
+  top: "Top-level settings",
+  defaults: "Defaults and scoped settings",
+  accounts: "Accounts",
+  areas: "Areas",
+  projects: "Projects",
+  repos: "Repositories",
+  openings: "Initial cases",
+};
+
+const SECTION_ORDER: readonly Section[] = [
+  "top",
+  "defaults",
+  "accounts",
+  "areas",
+  "projects",
+  "repos",
+  "openings",
+];
+
+const OPAQUE = new Set([
+  "seating",
+  "grants.githubApi",
+  "grants.extraProcess",
+  "areas[].overrides",
+  "projects[].overrides",
+  "projects[].repos[].recipes",
+  "projects[].repos[].ci",
+  "projects[].repos[].ciAccess",
+  "projects[].repos[].productionCheck",
+  "projects[].repos[].measures",
+  "projects[].repos[].overrides",
+  "initialCases[]",
+]);
+
+function isSection(value: string): value is Section {
+  return Object.hasOwn(SECTION_TITLES, value);
+}
+
+const RAW_META_ROWS = `
+name | top | \`"acme"\` | \`name\` empty or non-string (\`install:admit\`) | Installation home path and \`TELAR_SEAT\` prefix | Spec \`name\` | |
+seating | top | \`{ runner: "bb", roles: { reviewer: { model: "sonnet" } } }\` | \`INVALID_SEATING\` on invalid runner or option, or \`RUNNER_NOT_FOUND\` on \`telar host\` | Which runner and options wake each role | \`seat-bound\` | seating. |
+pollIntervalMs | top | \`5000\` | \`pollIntervalMs\` not a positive integer (\`install:admit\`) | Host loop poll interval in milliseconds | \`clock-advanced\` | | host pollIntervalMs
+grants.githubApi | top | \`{ scheme: "https", authority: "api.github.com", methods: ["GET", "PUT"], pathPrefixes: ["/repos/"] }\` | Invalid scheme, authority, HTTP method, or path prefix at spec admission | GitHub API \`network\` grant for \`telar.std\` | \`check-observed\`, \`action-completed\` | |
+grants.extraProcess | top | \`[{ executable: "just", args: ["check"] }]\` | Empty executable or setting both \`args\` and \`argsPrefix\` at spec admission | Extra \`process\` grants on \`roster.grants["telar.std"]\` | \`action-completed\` | |
+checks.command | top | \`["just", "check"]\` | Non-string command elements (\`InvalidType\`) | Host check command configuration | \`check-observed\` | |
+defaults.maxReopenRounds | defaults | \`2\` | \`InvalidValue\` when not an integer in 1 to 2 | Design and build reopen bounds in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
+defaults.maxExchangesPerConversation | defaults | \`50\` | \`InvalidValue\` when not an integer \`>= 1\` | Exchange bound in \`conversation\` and escalation bound in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
+defaults.allowNoRegressionOverride | defaults | \`false\` | \`InvalidType\` when not a boolean | Class for \`CloseDespiteRegression\` (\`accept-regression\` vs \`decide-as-user\`) | \`authorization-recorded\`, \`step-taken\` | |
+defaults.spendCapUsd | defaults | \`100\` | \`InvalidValue\` when not a finite number \`> 0\` | \`roster.spendCapUsd\` | Spec roster hash | |
+accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\` | None | |
+accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | None | |
+accounts[].secretRef | accounts | \`"anthropic-primary"\` | \`InvalidValue\` when empty or untrimmed | Secret key read from installation home \`secrets.json\` | None | |
+accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
+accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
+areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
+areas[].overrides | areas | \`{ maxExchangesPerConversation: 20 }\` | Same rules as \`defaults.*\` | Area-level overrides for scoped settings | Protocol bounds and authorization classes | |
+projects[].id | projects | \`"storefront"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateProjectId\` | Project scope for \`outcome\` cases and scoped seats | \`case-opened\` (\`data.project\`, \`scope\`) | |
+projects[].area | projects | \`"web"\` | \`UnknownArea\` when absent from \`areas\` | Links project to its area and area overrides | \`case-opened\` | |
+projects[].kinds | projects | \`["service"]\` | \`UnknownProjectKind\` (built-ins: \`service\`, \`library\`, \`cli\`, \`docs\`, \`monorepo\`) | Composes default \`protocols\`, \`recipes\`, \`ci\`, \`productionCheck\`, and \`measures\` | Compiled spec | |
+projects[].doneWhen | projects | \`"Deployed and passing health check"\` | \`InvalidValue\` when empty | Project completion criteria | None | |
+projects[].protocols | projects | \`["outcome"]\` | \`MissingResolvedField\`, \`UnknownProtocol\`, or \`MissingOutcomeProtocol\` | Protocols permitted on the project | \`case-opened\` | |
+projects[].productionReady | projects | \`true\` | \`InvalidType\`, or \`MissingLiveProductionCheck\` when \`true\` with no live check | Selects \`seen\` path (\`check\`, \`judgment\`, or \`none\`) and observer grants | \`check-observed\` (\`production.seen\`), \`step-taken\` into \`seen\` | |
+projects[].overrides | projects | \`{ maxReopenRounds: 1 }\` | Same rules as \`defaults.*\` | Project-level overrides for scoped settings | Protocol bounds and authorization classes | projects[].overrides. |
+projects[].repos[].id | repos | \`"storefront-api"\` | \`InvalidValue\` or \`DuplicateRepoId\` within the project | Repository id on outcome cases and health checks | \`case-opened\`, \`case-data-recorded\` (\`repo\`) | |
+projects[].repos[].remote | repos | \`"git@github.com:acme/storefront.git"\` | \`InvalidValue\`, or \`InvalidRepoRemote\` when \`ci\` is \`Checks\` without \`owner/name\` | GitHub slug for the \`ci.green\` observer | \`check-observed\` (\`ci.green\`) | |
+projects[].repos[].defaultBranch | repos | \`"main"\` | \`InvalidValue\` when empty | Recorded on the admitted repo | None | |
+projects[].repos[].idealPath | repos | \`"docs/ideal.md"\` | \`InvalidValue\` when empty | Path to the repository ideal document | None | |
+projects[].repos[].recipes | repos | \`{ check: { _tag: "Command", command: "just check" }, ... }\` | \`MissingResolvedField\` when neither kind nor repo supplies recipes | Local \`check\`, \`build\`, \`lint\`, \`typecheck\`, and \`test\` commands | None | |
+projects[].repos[].ci | repos | \`{ _tag: "Checks", requiredChecks: ["ci/check"] }\` | \`MissingResolvedField\`, \`InvalidValue\`, or \`InvalidRepoRemote\` | \`github-checks\` observer for \`ci.green\` and its GitHub API grant | \`check-observed\` (\`ci.green\`) | projects[].repos[].ci. |
+projects[].repos[].ciAccess | repos | \`{ _tag: "Token", secretRef: "gh_token" }\` or \`{ _tag: "Public" }\` | \`MissingResolvedField\` when the resolved \`ci\` is \`Checks\` and \`ciAccess\` is absent; without a token GitHub answers private repos with 404 and allows 60 requests an hour per IP | How \`ci.green\` reads GitHub. \`Token\` names a \`secrets.json\` key holding a fine-grained, read-only token limited to the listed repos, with Checks: read, Commit statuses: read and Metadata: read; it becomes the repo's observer \`secretRef\` and a \`secrets\` entry on the \`api.github.com\` grant only. \`Public\` reads unauthenticated. ciAccess is read only when ci is Checks. The api.github.com grant also allows PUT (std's githubMerge), and telar offers a granted secret to every method on that origin, so a token with write access would let std's GitHub pieces write with it: keep it read-only. | \`check-observed\` (\`ci.green\`) | |
+projects[].repos[].productionCheck | repos | \`{ _tag: "Endpoint", url: "https://api.example.com/health", expectStatus: 200 }\` | \`MissingResolvedField\`, \`MissingLiveProductionCheck\`, \`InvalidEndpointUrl\`, \`MixedProductionCheckObservers\`, or missing \`LogQuery.command\` | \`http-status\` or \`command\` observer for \`production.seen\` (plus grant), or \`seen\` judgment | \`check-observed\` (\`production.seen\`) or \`seen\` answers | |
+projects[].repos[].measures | repos | \`[{ id: "lint-warnings", unit: "warnings" }]\` | \`DuplicateMeasureId\` or \`InvalidValue\` | Declared repo health measures checked by \`health.no-regression\` | \`check-observed\` (\`health.no-regression\`) | |
+projects[].repos[].measureCommand | repos | \`["just", "measure"]\` | \`InvalidValue\` when empty array or empty element | \`command\` observer for \`health.no-regression\` and its \`process\` grant | \`check-observed\` (\`health.no-regression\`) | |
+projects[].repos[].overrides | repos | \`{ spendCapUsd: 25 }\` | Same rules as \`defaults.*\` | Repo-level overrides for scoped settings | Resolved settings | |
+initialCases[] | openings | \`{ area: "web", title: "Kickoff", question: "What ships first?" }\` | \`UnknownArea\` on conversations, \`UnknownProject\` on outcomes, or \`InvalidValue\` | Opens each listed conversation or outcome once per content hash on \`telar host\` | \`case-opened\` | initialCases[]. |
+`.trim();
+
+function splitCsv(raw: string): readonly string[] {
+  return raw.length === 0 ? [] : raw.split(",").map((s) => s.trim());
+}
+
+const FIELD_META: readonly FieldMeta[] = RAW_META_ROWS.split("\n").map((line) => {
+  const parts = line.split("|").map((s) => s.trim());
+  const [path, sec, example, refusal, drives, recordedAs, levers, pending] = parts;
+  if (
+    path === undefined ||
+    sec === undefined ||
+    !isSection(sec) ||
+    example === undefined ||
+    refusal === undefined ||
+    drives === undefined ||
+    recordedAs === undefined
+  ) {
+    throw new Error(`Malformed config metadata line: ${line}`);
+  }
+  return {
+    path,
+    section: sec,
+    example,
+    refusal,
+    drives,
+    recordedAs,
+    matchLevers: splitCsv(levers ?? ""),
+    pendingMeasures: splitCsv(pending ?? ""),
+  };
+});
+
+function isJson(value: unknown): value is Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function list(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function printCompactType(schema: Json): string {
+  const ref = schema["$ref"];
+  if (typeof ref === "string") return ref.replace(/^#\/\$defs\//, "").replace(/Encoded$/, "");
+  const anyOf = schema["anyOf"];
+  if (Array.isArray(anyOf)) {
+    const tags = anyOf.map((member) => {
+      if (!isJson(member)) return "unknown";
+      const props = isJson(member["properties"]) ? member["properties"] : undefined;
+      const tagProp = props !== undefined && isJson(props["_tag"]) ? props["_tag"] : undefined;
+      const tagEnum = tagProp !== undefined ? list(tagProp["enum"]) : [];
+      if (tagEnum.length === 1 && typeof tagEnum[0] === "string") return tagEnum[0];
+      if (props !== undefined && Object.hasOwn(props, "area")) return "ConversationOpening";
+      if (props !== undefined && Object.hasOwn(props, "project")) return "OutcomeOpening";
+      return printCompactType(member);
+    });
+    return [...new Set(tags)].join(" \\| ");
+  }
+  const enumVals = schema["enum"];
+  if (Array.isArray(enumVals)) return enumVals.map((v) => JSON.stringify(v)).join(" \\| ");
+  switch (schema["type"]) {
+    case "string":
+    case "integer":
+    case "number":
+    case "boolean":
+      return schema["type"];
+    case "array": {
+      const items = isJson(schema["items"]) ? printCompactType(schema["items"]) : "unknown";
+      return `${schema["minItems"] === 1 ? "non-empty " : ""}${items}[]`;
+    }
+    case "object": {
+      const props = isJson(schema["properties"]) ? schema["properties"] : undefined;
+      if (props === undefined) return "object";
+      if (Object.hasOwn(props, "maxReopenRounds")) return "ScopedSettings";
+      if (Object.hasOwn(props, "check") && Object.hasOwn(props, "test")) return "RepoRecipes";
+      if (Object.hasOwn(props, "id") && Object.hasOwn(props, "unit")) return "MeasureDecl";
+      return "object";
+    }
+    default:
+      return "unknown";
+  }
+}
+
+function extractFields(schema: Json, prefix: string, out: ExtractedField[]): void {
+  const properties = isJson(schema["properties"]) ? schema["properties"] : undefined;
+  if (properties === undefined) return;
+  const req = new Set(list(schema["required"]).filter((v): v is string => typeof v === "string"));
+  for (const [key, child] of Object.entries(properties)) {
+    if (!isJson(child)) continue;
+    const path = prefix.length === 0 ? key : `${prefix}.${key}`;
+    const required = req.has(key);
+    if (OPAQUE.has(path)) {
+      out.push({ path, type: printCompactType(child), required });
+      continue;
+    }
+    if (child["type"] === "array" && isJson(child["items"])) {
+      const itemPath = `${path}[]`;
+      if (OPAQUE.has(itemPath)) {
+        out.push({ path: itemPath, type: printCompactType(child["items"]), required });
+      } else if (child["items"]["type"] === "object" && isJson(child["items"]["properties"])) {
+        extractFields(child["items"], itemPath, out);
+      } else {
+        out.push({ path, type: printCompactType(child), required });
+      }
+      continue;
+    }
+    if (child["type"] === "object" && isJson(child["properties"])) {
+      extractFields(child, path, out);
+      continue;
+    }
+    out.push({ path, type: printCompactType(child), required });
+  }
+}
+
+function matchesLever(meta: FieldMeta, leverPath: string): boolean {
+  return leverPath === meta.path || meta.matchLevers.some((prefix) => leverPath.startsWith(prefix));
+}
+
+function measuresForField(
+  meta: FieldMeta,
+  catalog: readonly MeasureCatalogEntry[],
+): readonly string[] {
+  return catalog
+    .filter((entry) =>
+      entry.configLevers.some((lever) =>
+        lever.kind === "field"
+          ? matchesLever(meta, lever.path)
+          : meta.pendingMeasures.includes(lever.note),
+      ),
+    )
+    .map((entry) =>
+      entry.ready ? `\`${entry.name}\`` : `\`${entry.name}\` (not ready: ${entry.notReadyReason})`,
+    );
+}
+
+function formatTable(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+): readonly string[] {
+  const widths = headers.map((h, i) =>
+    Math.max(3, h.length, ...rows.map((r) => (r[i] ?? "").length)),
+  );
+  const fmt = (cells: readonly string[]): string =>
+    `| ${cells.map((c, i) => c.padEnd(widths[i] ?? 3)).join(" | ")} |`;
+  return [fmt(headers), `| ${widths.map((w) => "-".repeat(w)).join(" | ")} |`, ...rows.map(fmt)];
+}
+
+function formatKind([kind, preset]: readonly [string, ProjectKindPreset]): readonly string[] {
+  const d = preset({ protocols: [], measures: [] });
+  const ci =
+    d.ci === undefined
+      ? "none"
+      : d.ci["_tag"] === "Checks"
+        ? d.ci.requiredChecks.map((c) => `\`${c}\``).join(", ")
+        : `NotApplicable (${d.ci.reason})`;
+  const prod =
+    d.productionCheck === undefined
+      ? "none"
+      : d.productionCheck["_tag"] === "NotProductionReady"
+        ? `NotProductionReady (${d.productionCheck.reason})`
+        : d.productionCheck["_tag"];
+  const ms =
+    d.measures.length === 0 ? "none" : d.measures.map((m) => `\`${m.id}\` (${m.unit})`).join(", ");
+  return [`\`${kind}\``, d.protocols.map((p) => `\`${p}\``).join(", "), ci, prod, ms];
+}
+
+export function renderConfigReference(
+  catalog: readonly MeasureCatalogEntry[] = VITAL_SIGN_CATALOG,
+): string {
+  const extracted: ExtractedField[] = [];
+  extractFields(Schema.toJsonSchemaDocument(GuildHostConfigInputSchema).schema, "", extracted);
+  const byPath = new Map(extracted.map((f) => [f.path, f]));
+  const metaPaths = new Set(FIELD_META.map((m) => m.path));
+  const missing = extracted.filter((f) => !metaPaths.has(f.path)).map((f) => f.path);
+  if (missing.length > 0) throw new Error(`Missing config doc metadata: ${missing.join(", ")}`);
+  const stale = FIELD_META.filter((m) => !byPath.has(m.path)).map((m) => m.path);
+  if (stale.length > 0) throw new Error(`Stale config doc metadata: ${stale.join(", ")}`);
+  for (const entry of catalog) {
+    for (const lever of entry.configLevers) {
+      if (lever.kind === "field" && !FIELD_META.some((m) => matchesLever(m, lever.path))) {
+        throw new Error(
+          `Catalog measure "${entry.name}" lever "${lever.path}" does not match any documented config field`,
+        );
+      }
+    }
+  }
+
+  const lines: string[] = [
+    "<!-- Generated from GuildHostConfigInputSchema and modules/queries/lib/catalog.ts by scripts/build-config-doc.sh. Do not edit by hand. -->",
+    "",
+    "# Team configuration",
+    "",
+    "A team configures guild through `guild.config(...)` in `telar.config.ts` ([ADR 0002](../adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md), [ADR 0068](../adr/0068-a-team-writes-telar-config-ts.md)). Admission runs through `admitHostConfig` and `admitGuildConfig` on every `telar check`.",
+    "",
+    "See [Configure your team](../how-to/configure-your-team.md) for setup steps, [Improve with measures](../how-to/improve-with-measures.md) for the measure loop, and [Vital-sign measures](measures.md) for the measure catalog.",
+    "",
+  ];
+
+  for (const section of SECTION_ORDER) {
+    lines.push(`## ${SECTION_TITLES[section]}`, "");
+    const rows = FIELD_META.filter((m) => m.section === section).map((meta) => {
+      const f = byPath.get(meta.path);
+      if (f === undefined) throw new Error(`Missing extracted field ${meta.path}`);
+      const ms = measuresForField(meta, catalog);
+      return [
+        `\`${meta.path}\``,
+        `${f.type} (${f.required ? "required" : "optional"})`,
+        meta.example,
+        meta.refusal,
+        meta.drives,
+        meta.recordedAs,
+        ms.length === 0 ? "None" : ms.join(", "),
+      ];
+    });
+    lines.push(
+      ...formatTable(
+        ["Field", "Type", "Example", "Refusal", "Drives", "Recorded as", "Measured by"],
+        rows,
+      ),
+      "",
+    );
+  }
+
+  lines.push(
+    "## Defaults and precedence",
+    "",
+    "Scoped settings resolve from most specific to least specific: `repo` overrides `project`, `project` overrides `area`, and `area` overrides `defaults` ([ADR 0007](../adr/0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)).",
+    "",
+    ...formatTable(
+      ["Setting", "Built-in default"],
+      Object.entries(GUILD_DEFAULT_SETTINGS).map(([k, v]) => [
+        `\`${k}\``,
+        `\`${JSON.stringify(v)}\``,
+      ]),
+    ),
+    "",
+    "## Built-in project kinds",
+    "",
+    "Each entry in `projects[].kinds` composes left to right before explicit project or repo fields override it ([ADR 0006](../adr/0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)).",
+    "",
+    ...formatTable(
+      ["Kind", "Protocols", "Default CI checks", "Default productionCheck", "Default measures"],
+      Object.entries(BUILT_IN_PROJECT_KINDS).map(formatKind),
+    ),
+    "",
+  );
+  return lines.join("\n");
+}
+
+const entry = process.argv[1]?.replaceAll("\\", "/");
+if (
+  entry !== undefined &&
+  (entry === "scripts/build-config-doc.ts" || entry.endsWith("/scripts/build-config-doc.ts"))
+) {
+  process.stdout.write(renderConfigReference());
+}

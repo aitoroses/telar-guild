@@ -1,0 +1,98 @@
+import type { StdTypedRef } from "telar/std";
+import type { LeadEscalation } from "./kinds.ts";
+import type { Head } from "./refs.ts";
+
+export type ChangedLines = number;
+
+export interface Finding {
+  readonly title: string;
+  readonly detail: string;
+  readonly evidence: readonly StdTypedRef[];
+}
+
+export type TestFindingKind = "duplicate" | "forbidden-state";
+
+export interface TestFinding {
+  readonly test: StdTypedRef;
+  readonly kind: TestFindingKind;
+  readonly reason: string;
+}
+
+export interface ProofWritten {
+  readonly scenarios: readonly [StdTypedRef, ...StdTypedRef[]];
+}
+
+export type ShapeReading =
+  | { readonly _tag: "Ready"; readonly findings: readonly Finding[] }
+  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] };
+
+export type ProofReading =
+  | {
+      readonly _tag: "Ready";
+      readonly findings: readonly Finding[];
+      readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
+    }
+  | {
+      readonly _tag: "Reopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
+    };
+
+export type BreakReading =
+  | {
+      readonly _tag: "Ready";
+      readonly findings: readonly Finding[];
+      readonly testFindings: readonly TestFinding[];
+    }
+  | {
+      readonly _tag: "Reopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly testFindings: readonly TestFinding[];
+    };
+
+export interface DesignPlanItem {
+  readonly title: string;
+  readonly estLines: ChangedLines;
+}
+
+export interface OutcomeDesign {
+  readonly summary: string;
+  readonly removes: string;
+  readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
+  readonly estimatedLines: ChangedLines;
+  readonly changesShape: boolean;
+}
+
+export type OutcomeBuildResult =
+  | {
+      readonly _tag: "Built";
+      readonly repo: string;
+      readonly head: Head;
+      readonly changedLines: ChangedLines;
+      readonly removedLines: ChangedLines;
+    }
+  | {
+      readonly _tag: "AlreadyMet";
+      readonly repo: string;
+      readonly head: Head;
+      readonly metBy: StdTypedRef;
+    };
+
+export type LeadAnswer =
+  | { readonly _tag: "Accept" }
+  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] }
+  | { readonly _tag: "LoopEscalation"; readonly question: string }
+  | { readonly _tag: "Go" }
+  | { readonly _tag: "Merge" }
+  | { readonly _tag: "EndAtReleased"; readonly reason: string }
+  | { readonly _tag: "Close"; readonly prune: string }
+  | {
+      readonly _tag: "CloseDespiteRegression";
+      readonly measure: string;
+      readonly reason: string;
+    }
+  | { readonly _tag: "RetrySeen" }
+  | { readonly _tag: "SplitPart"; readonly title: string; readonly doneWhen: string }
+  | { readonly _tag: "SplitDone" }
+  | { readonly _tag: "AbandonParts"; readonly reason: string }
+  | LeadEscalation;

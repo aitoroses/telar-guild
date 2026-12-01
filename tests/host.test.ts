@@ -1,0 +1,726 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as Result from "effect/Result";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { call, declare, guild } from "../installation/installation.mjs";
+import { admitGuildConfig } from "../modules/config/index.ts";
+import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
+import {
+  REBUILD_INSTALLATION_CMD,
+  renderInstallationModule,
+} from "../scripts/build-installation.ts";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const INSTALL_DIR = path.join(REPO_ROOT, "installation");
+// The trail's fsyncs wait behind the CI job's writeback (one host --once took 1.15 s wall
+// against 0.45 s CPU). tmpfs has no writeback, as in grants-effects (guild#120).
+const SCRATCH = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
+const scratch = mkdtempSync(path.join(SCRATCH, "guild-telar-host-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+// One bundle for the whole file: rolldown takes hundreds of ms per render on CI.
+let rendered: Promise<string> | undefined;
+const expectedInstallationModule = (): Promise<string> => (rendered ??= renderInstallationModule());
+
+async function assertInstallationFresh(installDir: string): Promise<void> {
+  const actualModule = readFileSync(path.join(installDir, "installation.mjs"), "utf8");
+  const expectedModule = await expectedInstallationModule();
+  if (actualModule !== expectedModule) {
+    throw new Error(
+      `installation/installation.mjs is stale; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
+    );
+  }
+  const lockRaw: unknown = JSON.parse(readFileSync(path.join(installDir, "telar.lock"), "utf8"));
+  const actualSha = createHash("sha256").update(actualModule, "utf8").digest("hex");
+  const expectedLock = JSON.stringify({
+    format: "telar.lock/1",
+    imports: [{ source: "./installation.mjs", sha256: actualSha }],
+  });
+  if (JSON.stringify(lockRaw) !== expectedLock) {
+    throw new Error(
+      `installation/telar.lock does not match installation/installation.mjs; rebuild with: ${REBUILD_INSTALLATION_CMD}`,
+    );
+  }
+}
+
+interface TelarRun {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+// Each telar call is CPU-bound (user time equals wall time on CI). The tests that spawn telar run
+// one after another: CI's runner has two cores and rules.test.ts holds one, so concurrent tests
+// would each wait on the others' calls inside their own timeout.
+function runTelar(
+  binPath: string,
+  args: readonly string[],
+  cwd: string,
+  home: string,
+  extraEnv?: Readonly<Record<string, string>>,
+): Promise<TelarRun> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binPath, [...args], {
+      cwd,
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: home,
+        ...extraEnv,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+// A team's own configuration: one area and one project, written as plain JSON values.
+const ACME_CONFIG = {
+  name: "acme",
+  areas: [{ id: "web" }],
+  projects: [
+    {
+      id: "storefront",
+      area: "web",
+      kinds: ["service"],
+      repos: [
+        {
+          id: "storefront",
+          remote: "https://example.com/acme/storefront.git",
+          defaultBranch: "main",
+          idealPath: "storefront",
+          ciAccess: { _tag: "Public" },
+        },
+      ],
+      doneWhen: "the checkout flow passes its tests",
+      productionReady: false,
+    },
+  ],
+} as const;
+
+function teamConfigSource(config: object): string {
+  return `import { guild } from "../installation/installation.mjs";
+
+export default guild.config(${JSON.stringify(config, null, 2)});
+`;
+}
+
+const KICKOFF = { area: "web", title: "Getting started", question: "What should we ship first?" };
+
+interface HostView {
+  readonly seats: readonly { readonly seat: string; readonly role: string }[];
+  readonly unseatedDebts: readonly { readonly case: string; readonly role: string }[];
+}
+
+function parseView(stdout: string): HostView {
+  const view: unknown = JSON.parse(stdout);
+  if (
+    typeof view !== "object" ||
+    view === null ||
+    !("seats" in view) ||
+    !Array.isArray(view.seats) ||
+    !("unseatedDebts" in view) ||
+    !Array.isArray(view.unseatedDebts)
+  ) {
+    throw new Error(`not a host view: ${stdout}`);
+  }
+  const seats = view.seats.map((s: unknown) => {
+    if (typeof s !== "object" || s === null || !("seat" in s) || !("role" in s)) {
+      throw new Error(`not a seat: ${JSON.stringify(s)}`);
+    }
+    return { seat: String(s.seat), role: String(s.role) };
+  });
+  const unseatedDebts = view.unseatedDebts.map((d: unknown) => {
+    if (typeof d !== "object" || d === null || !("case" in d) || !("role" in d)) {
+      throw new Error(`not a debt: ${JSON.stringify(d)}`);
+    }
+    return { case: String(d.case), role: String(d.role) };
+  });
+  return { seats, unseatedDebts };
+}
+
+// An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
+// `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
+// whatever openings its config lists.
+function openingWorld(
+  tag: string,
+  openings: readonly object[],
+  from?: string,
+  seating: object = { runner: "guild/runner/bb/1" },
+) {
+  const root = path.join(scratch, tag);
+  const config = path.join(root, "acme");
+  const home = path.join(root, "home");
+  const binDir = path.join(root, "bin");
+  const logFile = path.join(root, "bb.log");
+  const stateFile = path.join(root, "bb-state.txt");
+  if (from === undefined) {
+    mkdirSync(config, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+  } else {
+    cpSync(from, root, { recursive: true });
+  }
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(stateFile, "active", "utf8");
+  const fakeBb = path.join(binDir, "bb");
+  writeFileSync(
+    fakeBb,
+    `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(logFile)}
+STATE=${JSON.stringify(stateFile)}
+case "\${2:-}" in
+  spawn)
+    cat >/dev/null
+    printf 'SPAWN env=%s args=%s\\n' "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  tell)
+    cat >/dev/null
+    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  show)
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme s-000001","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  archive)
+    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+  );
+  chmodSync(fakeBb, 0o755);
+  const env = { PATH: `${binDir}:/usr/bin:/bin` };
+  const writeConfig = (cases: readonly object[]): void => {
+    writeFileSync(
+      path.join(config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: cases,
+        seating,
+      }),
+    );
+  };
+  writeConfig(openings);
+  return { root, config, home, binDir, logFile, stateFile, env, writeConfig };
+}
+
+describe("guild installation for telar host", () => {
+  // Every telar call evaluates guild's bundle and admits its spec, and a host pass does both
+  // once per phase, so the outside-config tests share one check instead of each running one.
+  let checkedRoot = "";
+  beforeAll(async () => {
+    const world = openingWorld("checked", [KICKOFF]);
+    const updated = await runTelar(inject("telarBin"), ["update"], world.config, world.home);
+    expect(updated.status, updated.stderr).toBe(0);
+    const checked = await runTelar(inject("telarBin"), ["check"], world.config, world.home);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(checked.stdout).toContain("CHECKED acme (2 scenarios, replay ok,");
+    checkedRoot = world.root;
+  });
+
+  it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
+    await assertInstallationFresh(INSTALL_DIR);
+
+    const admitted = admitGuildConfig({
+      format: "telar-guild.config/1",
+      seating: {},
+      accounts: [],
+      areas: [],
+      projects: [],
+    });
+    expect(Result.isSuccess(admitted)).toBe(true);
+    if (Result.isFailure(admitted)) return;
+
+    const compiled = guildInstallation(admitted.success);
+    expect(guild.config({ name: "guild" }).spec).toEqual(compiled);
+
+    expect(declare).toMatchObject({
+      type: "declare",
+      v: 1,
+      name: "guild",
+      capabilities: ["process", "network"],
+      fills: [
+        "input:guild.config-check",
+        "hook:guild.send",
+        "runner:wake",
+        "runner:poll",
+        "runner:end",
+        "evaluator:guild/evaluator/majority/1",
+        "evaluator:guild/evaluator/score/1",
+        "observer:observe",
+      ],
+    });
+  });
+
+  it("fails the stale-bundle check and prints the rebuild command when installation.mjs or telar.lock drifts", async () => {
+    const staleDir = path.join(scratch, "stale-bundle");
+    cpSync(INSTALL_DIR, staleDir, { recursive: true });
+    writeFileSync(
+      path.join(staleDir, "installation.mjs"),
+      `${readFileSync(path.join(staleDir, "installation.mjs"), "utf8")}\n`,
+    );
+    await expect(assertInstallationFresh(staleDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
+
+    const staleLockDir = path.join(scratch, "stale-lock");
+    cpSync(INSTALL_DIR, staleLockDir, { recursive: true });
+    writeFileSync(
+      path.join(staleLockDir, "telar.lock"),
+      `${JSON.stringify(
+        {
+          format: "telar.lock/1",
+          imports: [{ source: "./installation.mjs", sha256: "0".repeat(64) }],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    await expect(assertInstallationFresh(staleLockDir)).rejects.toThrow(REBUILD_INSTALLATION_CMD);
+  });
+
+  it("fills hook:guild.send and evaluates guild/evaluator/majority/1 and guild/evaluator/score/1", () => {
+    const baseHookArgs = {
+      case: { id: "c-000001", protocol: "conversation" },
+      toRole: "user",
+      seat: { id: "s-000001", role: "user", labels: {} },
+      rendered: "Brief text",
+    };
+    const denied = call({
+      type: "call",
+      id: "h1",
+      point: "hook:guild.send",
+      args: {
+        ...baseHookArgs,
+        subject: { _tag: "Message", message: "f-000001", messageKind: "ask-brief" },
+      },
+    });
+    expect(denied).toEqual({
+      type: "answer",
+      id: "h1",
+      value: { allow: false, reason: BRIEF_ORIGIN_DENY_REASON },
+    });
+
+    const allowed = call({
+      type: "call",
+      id: "h2",
+      point: "hook:guild.send",
+      args: {
+        ...baseHookArgs,
+        subject: {
+          _tag: "Message",
+          message: "f-000002",
+          messageKind: "ask-brief",
+          origin: { _tag: "Step", step: "brief-clear" },
+        },
+      },
+    });
+    expect(allowed).toEqual({ type: "answer", id: "h2", value: { allow: true } });
+
+    const maj = call({
+      type: "call",
+      id: "m1",
+      point: "evaluator:guild/evaluator/majority/1",
+      args: {
+        answers: [
+          {
+            question: "q",
+            questionVersion: "v1",
+            inputHash: "h",
+            seat: "s-1",
+            rung: 0,
+            cost: 0.1,
+            option: "yes",
+            probability: 0.9,
+          },
+          {
+            question: "q",
+            questionVersion: "v1",
+            inputHash: "h",
+            seat: "s-2",
+            rung: 1,
+            cost: 0.1,
+            option: "yes",
+            probability: 0.85,
+          },
+        ],
+        params: { quorum: 2, thresholds: [0.8, 0.8] },
+        rung: 1,
+        rungCount: 3,
+        expect: { kind: "settle", outcome: "yes" },
+      },
+    });
+    expect(maj).toEqual({ type: "answer", id: "m1", value: { holds: true } });
+
+    const score = call({
+      type: "call",
+      id: "s1",
+      point: "evaluator:guild/evaluator/score/1",
+      args: {
+        answers: [
+          {
+            question: "q",
+            questionVersion: "v1",
+            inputHash: "h",
+            seat: "s-1",
+            rung: 0,
+            cost: 0.1,
+            score: 7,
+          },
+          {
+            question: "q",
+            questionVersion: "v1",
+            inputHash: "h",
+            seat: "s-2",
+            rung: 1,
+            cost: 0.1,
+            score: 8,
+          },
+        ],
+        params: { spread: 1 },
+        rung: 1,
+        rungCount: 3,
+        expect: { kind: "settle", outcome: "agreed" },
+      },
+    });
+    expect(score).toEqual({ type: "answer", id: "s1", value: { holds: true } });
+
+    const cfg = guild.config({ name: "guild" });
+    expect(cfg.name).toBe("guild");
+    expect(cfg.seating?.roles?.["user"]).toEqual({ manual: true });
+    expect(cfg.seating?.roles?.["chief-of-staff"]).toEqual({ binding: "all" });
+
+    expect(
+      call({ type: "call", id: "ia1", point: "install:admit", args: { config: cfg } }),
+    ).toEqual({ type: "answer", id: "ia1", value: [] });
+
+    const badAdmit = call({
+      type: "call",
+      id: "ia2",
+      point: "install:admit",
+      args: {
+        config: { name: "" },
+      },
+    });
+    expect(badAdmit).toMatchObject({
+      type: "answer",
+      id: "ia2",
+      value: [expect.objectContaining({ path: "name" })],
+    });
+
+    const unknownKeysAdmit = call({
+      type: "call",
+      id: "ia5",
+      point: "install:admit",
+      args: { config: { name: "guild", foo: 1, checks: { bar: 1 }, grants: { foo: 1 } } },
+    });
+    expect(unknownKeysAdmit).toEqual({
+      type: "answer",
+      id: "ia5",
+      value: ["foo", "grants.foo", "checks.bar"].map((keyPath) => ({
+        path: keyPath,
+        message: "Expected no excess property",
+        fix: `Remove unsupported field "${keyPath.split(".").at(-1) ?? ""}"`,
+      })),
+    });
+
+    for (const forgedInput of [{}, { name: "guild" }]) {
+      const forged = call({
+        type: "call",
+        id: "ia6",
+        point: "install:admit",
+        args: { config: { name: "guild", foo: 1, input: forgedInput } },
+      });
+      expect(forged).toEqual({
+        type: "answer",
+        id: "ia6",
+        value: ["foo", "input"].map((keyPath) => ({
+          path: keyPath,
+          message: "Expected no excess property",
+          fix: `Remove unsupported field "${keyPath}"`,
+        })),
+      });
+    }
+
+    const pushGrantAdmit = call({
+      type: "call",
+      id: "ia3",
+      point: "install:admit",
+      args: { config: { name: "guild", grants: { builderPushBranches: ["feat/slice"] } } },
+    });
+    expect(pushGrantAdmit).toEqual({
+      type: "answer",
+      id: "ia3",
+      value: [
+        {
+          path: "grants.builderPushBranches",
+          message: "Expected no excess property",
+          fix: 'Remove unsupported field "builderPushBranches"',
+        },
+      ],
+    });
+
+    const specReply = call({
+      type: "call",
+      id: "is1",
+      point: "install:spec",
+      args: { config: cfg },
+    });
+    expect(specReply).toEqual({ type: "answer", id: "is1", value: cfg.spec });
+
+    const packReply = call({
+      type: "call",
+      id: "ip1",
+      point: "install:pack",
+      args: { config: cfg },
+    });
+    if (packReply.type !== "answer") throw new Error(packReply.message);
+    expect(Array.isArray(packReply.value) && packReply.value.length).toBe(2);
+
+    // telar sends the evaluated configuration as JSON.
+    const teamCfg: unknown = JSON.parse(JSON.stringify(guild.config(ACME_CONFIG)));
+    const teamPack = call({
+      type: "call",
+      id: "ip2",
+      point: "install:pack",
+      args: { config: teamCfg },
+    });
+    if (teamPack.type !== "answer") throw new Error(teamPack.message);
+    expect(Array.isArray(teamPack.value) && teamPack.value.length).toBe(2);
+    const packed = JSON.stringify(teamPack.value);
+    expect(packed).toContain('"area":"web"');
+    expect(packed).toContain('"id":"guild/pack-outcome-storefront"');
+    expect(packed).toContain('"project":"storefront"');
+  });
+
+  it("passes telar check on installation/ and on a separate config dir importing it", async () => {
+    const binPath = inject("telarBin");
+    const root = path.join(scratch, "telar-check");
+    const installCopy = path.join(root, "installation");
+    const teamConfig = path.join(root, "team-config");
+    const home = path.join(root, "home");
+    mkdirSync(home, { recursive: true });
+    mkdirSync(teamConfig, { recursive: true });
+    cpSync(INSTALL_DIR, installCopy, { recursive: true });
+    rmSync(path.join(installCopy, "telar.lock"));
+
+    writeFileSync(
+      path.join(teamConfig, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+export default guild.config({
+  name: "team-s4",
+  seating: {
+    runner: "guild/runner/bb/1",
+    roles: {
+      builder: {
+        runner: "guild/runner/bb/1",
+        options: { provider: "acp-claude-a", model: "opus" },
+      },
+      lead: { runner: "guild/runner/bb/1", options: { provider: "acp-claude-b" } },
+      reviewer: { runner: "telar.std/runner/claude-code/1", options: { model: "haiku" } },
+      "chief-of-staff": { manual: true },
+    },
+  },
+});
+`,
+    );
+    const unknownKindConfig = path.join(root, "unknown-kind-config");
+    mkdirSync(unknownKindConfig, { recursive: true });
+    writeFileSync(
+      path.join(unknownKindConfig, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        projects: [{ ...ACME_CONFIG.projects[0], kinds: ["spaceship"] }],
+      }),
+    );
+    // Built in a variable, so the type check passes and admission is what refuses the keys.
+    const unknownKeysConfig = path.join(root, "unknown-keys-config");
+    mkdirSync(unknownKeysConfig, { recursive: true });
+    writeFileSync(
+      path.join(unknownKeysConfig, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+const config = {
+  name: "guild",
+  foo: 1,
+  grants: { extraProcess: [], foo: 1, builderPushBranches: ["feat/slice"] },
+  checks: { command: ["true"], bar: 1 },
+};
+
+export default guild.config(config);
+`,
+    );
+    // The checks read separate config dirs, so they run at once; each pins its imports first.
+    const updateThenCheck = async (dir: string) => {
+      const updated = await runTelar(binPath, ["update"], dir, home);
+      expect(updated.status, updated.stderr).toBe(0);
+      return runTelar(binPath, ["check"], dir, home);
+    };
+    const [selfCheck, teamCheck, unknownKindCheck, unknownKeysCheck] = await Promise.all([
+      updateThenCheck(installCopy),
+      updateThenCheck(teamConfig),
+      updateThenCheck(unknownKindConfig),
+      updateThenCheck(unknownKeysConfig),
+    ]);
+    expect(unknownKeysCheck.status).not.toBe(0);
+    for (const keyPath of ["foo", "grants.foo", "grants.builderPushBranches", "checks.bar"]) {
+      expect(unknownKeysCheck.stderr).toContain(`${keyPath}: Expected no excess property`);
+    }
+    expect(unknownKindCheck.status).not.toBe(0);
+    const unknownKindRefusal: unknown = JSON.parse(unknownKindCheck.stderr);
+    expect(unknownKindRefusal).toMatchObject({ code: "CHECK_FAILED" });
+    const unknownKindMessage =
+      typeof unknownKindRefusal === "object" &&
+      unknownKindRefusal !== null &&
+      "message" in unknownKindRefusal
+        ? unknownKindRefusal.message
+        : undefined;
+    expect(unknownKindMessage).toContain(
+      'projects[0].kinds[0]: Unknown project kind "spaceship" (Use one of the declared project kinds: cli, docs, library, monorepo, service)',
+    );
+
+    expect(selfCheck.status, selfCheck.stderr).toBe(0);
+    expect(selfCheck.stdout).toContain("CHECKED guild (2 scenarios, replay ok,");
+    expect(existsSync(path.join(installCopy, "telar.lock"))).toBe(true);
+    expect(teamCheck.status, teamCheck.stderr).toBe(0);
+    expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
+    expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
+  });
+
+  it("takes a checked outside config to a seat view and an answer", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("opening-walk", [KICKOFF], checkedRoot);
+    const unrelated = path.join(world.root, "unrelated-repo");
+    mkdirSync(unrelated, { recursive: true });
+    writeFileSync(
+      path.join(unrelated, "telar.config.ts"),
+      'import { broken } from "./does-not-exist.mjs";\nexport default broken;\n',
+    );
+    const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(hosted.status, hosted.stderr).toBe(0);
+    const status = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status.status, status.stderr).toBe(0);
+    const view = parseView(status.stdout);
+    expect(view.seats).toEqual([
+      { seat: "s-000001", role: "area" },
+      { seat: "s-000002", role: "chief-of-staff" },
+    ]);
+    expect(existsSync(path.join(world.home, ".config", "telar", "acme", "host.json"))).toBe(true);
+    expect(
+      existsSync(path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite")),
+    ).toBe(true);
+
+    // The seat verbs load the installation from host.json, not from the cwd's broken config.
+    const seat = { TELAR_SEAT: `acme/${view.seats[1]?.seat ?? ""}` };
+    const shown = await runTelar(binPath, ["show"], unrelated, world.home, seat);
+    expect(shown.status, shown.stderr).toBe(0);
+    expect(JSON.parse(shown.stdout)).toMatchObject({
+      format: "telar.show/1",
+      view: "seat",
+      seat: { id: "s-000002", role: "chief-of-staff" },
+      brief: {
+        guide: {
+          cases: [
+            { case: "c-000001", protocol: "area" },
+            { case: "c-000002", protocol: "conversation" },
+          ],
+        },
+      },
+    });
+    const notePath = path.join(world.root, "note.json");
+    writeFileSync(notePath, '{"_tag":"Note","understood":"Verified from unrelated cwd."}\n');
+    const answered = await runTelar(
+      binPath,
+      ["answer", "c-000002", notePath],
+      unrelated,
+      world.home,
+      seat,
+    );
+    expect(answered.status, answered.stderr).toBe(0);
+    expect(answered.stdout).toContain("ANSWER_RECORDED c-000002 s-000002");
+  });
+
+  it("opens each opening once, and one added later alone on the next run", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("opening-once", [KICKOFF], checkedRoot);
+    const userCases = async (): Promise<readonly string[]> => {
+      const hosted = await runTelar(
+        binPath,
+        ["host", "--once"],
+        world.config,
+        world.home,
+        world.env,
+      );
+      expect(hosted.status, hosted.stderr).toBe(0);
+      const status = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(status.status, status.stderr).toBe(0);
+      return parseView(status.stdout).unseatedDebts.map((debt) => debt.case);
+    };
+
+    expect(await userCases()).toEqual(["c-000001", "c-000002"]);
+    // Reopening KICKOFF would show c-000004; adding ROADMAP opens c-000003 alone.
+    world.writeConfig([KICKOFF, { area: "web", title: "Roadmap", question: "What comes next?" }]);
+    expect(await userCases()).toEqual(["c-000001", "c-000002", "c-000003"]);
+  });
+
+  it("drives guild/runner/bb/1 via fake bb on PATH: spawn, tell same thread, then archive ended seat", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-runner-lifecycle", [KICKOFF], checkedRoot, {
+      runner: "guild/runner/bb/1",
+      roles: {
+        area: { manual: true },
+        "chief-of-staff": { binding: "case", runner: "guild/runner/bb/1" },
+      },
+    });
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    expect(readFileSync(world.logFile, "utf8")).toContain("SPAWN env=acme/s-000002");
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const logAfter2 = readFileSync(world.logFile, "utf8");
+    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(2);
+    expect(logAfter2).toContain("TELL env=acme/s-000002 id=thread-1");
+
+    const closePath = path.join(world.root, "close.json");
+    writeFileSync(closePath, '{"_tag":"CloseRequest","reason":"Finished."}\n');
+    const closed = await runTelar(
+      binPath,
+      ["answer", "c-000002", closePath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: "acme/s-000002" },
+    );
+    expect(closed.status, closed.stderr).toBe(0);
+
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    expect(readFileSync(world.logFile, "utf8")).toContain("ARCHIVE id=thread-1");
+  });
+});

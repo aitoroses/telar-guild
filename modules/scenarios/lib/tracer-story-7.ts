@@ -1,0 +1,337 @@
+import type { AdmittedGuildConfig } from "../../config/index.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
+import {
+  CLARITY_CLEAR_ANSWER,
+  TRACER_SPEND_BRIEF,
+  TRACER_VALID_BRIEF,
+  type NamedScenarioFile,
+} from "./tracer-fixtures.ts";
+
+export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
+  const origin = { kind: "compiled-from-config" as const, config: cfg };
+  const forgedDecision = {
+    operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
+    outcome: "approve",
+    rationale: "forged at open",
+    class: "money",
+  };
+
+  const story7 = storyScenario({
+    id: scenarioId("guild/story-7-decide-away-and-reserved-guard"),
+    title:
+      "Story 7: chief of staff decides non-reserved when user is away; four reserved classes and openData guards hold",
+    stories: [storyId("story-7")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .openUnbound(
+      {
+        protocol: "conversation",
+        data: {
+          kind: "subject",
+          title: "Forged decisions",
+          doneWhen: "Refused",
+          area: "beta",
+          notes: [],
+          decisions: [forgedDecision],
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
+      },
+    )
+    .openUnbound(
+      {
+        protocol: "conversation",
+        data: {
+          kind: "subject",
+          title: "Forged pending class",
+          doneWhen: "Refused",
+          area: "beta",
+          notes: [],
+          pendingDecisionClass: "decide-as-user",
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
+      },
+    )
+    .openUnbound(
+      {
+        protocol: "outcome",
+        data: {
+          project: "alpha",
+          title: "Forged outcome decisions",
+          doneWhen: "Refused",
+          governingDecisions: [forgedDecision],
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "FORBIDDEN_INITIAL_FIELD" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }] },
+        },
+      },
+    )
+    .open("$c1", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Spend approval",
+        doneWhen: "User decides spend",
+        area: "beta",
+        notes: [],
+      },
+    })
+    .open("$c2", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Away delegation",
+        doneWhen: "Delegated priority set",
+        area: "beta",
+        notes: [],
+      },
+    })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead_on_c1", { binding: "case", role: "lead", case: "$c1" })
+    .answer(
+      { case: "$c1", seat: "$lead_on_c1", payload: { _tag: "Note", understood: "Wrong role" } },
+      { expect: { result: { ok: false, code: "WRONG_ROLE" } } },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "AskNonReserved",
+          brief: TRACER_SPEND_BRIEF,
+          operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
+        },
+      },
+      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "DecideNonReserved",
+          operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
+          outcome: "approve",
+          rationale: "Smuggled spend",
+        },
+      },
+      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "AskSpend",
+          brief: TRACER_SPEND_BRIEF,
+          operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
+        },
+      },
+      {
+        bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },
+        expect: { states: { $c1: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity1", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl1",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl1", seat: "$clarity1", payload: CLARITY_CLEAR_ANSWER },
+      { expect: { states: { $c1: "waiting-on-you" } } },
+    )
+    .roleAvailability({ role: "user", available: false, reason: "offline" })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "ResolveDecision",
+          outcome: "approve",
+          rationale: "Cannot delegate money",
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "UNAUTHORIZED_CLASS" },
+          states: { $c1: "waiting-on-you" },
+          debts: {
+            $c1: {
+              user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
+            },
+          },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$c2",
+        seat: "$cos",
+        payload: {
+          _tag: "DecideSpend",
+          operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
+          outcome: "approve",
+          rationale: "Blocked money",
+        },
+      },
+      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+    )
+    .answer(
+      {
+        case: "$c2",
+        seat: "$cos",
+        payload: {
+          _tag: "DecideCredential",
+          operation: { _tag: "GrantCredential", secretRef: "env:PROD_KEY", target: "ci" },
+          outcome: "approve",
+          rationale: "Blocked credentials",
+        },
+      },
+      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+    )
+    .answer(
+      {
+        case: "$c2",
+        seat: "$cos",
+        payload: {
+          _tag: "DecideExternalMessage",
+          operation: { _tag: "SendExternalMessage", recipientRef: "ext:partner", channel: "email" },
+          outcome: "approve",
+          rationale: "Blocked people",
+        },
+      },
+      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+    )
+    .answer(
+      {
+        case: "$c2",
+        seat: "$cos",
+        payload: {
+          _tag: "DecideIrreversible",
+          operation: { _tag: "RemoveContract", contractRef: "ctr-9" },
+          outcome: "approve",
+          rationale: "Blocked irreversible",
+        },
+      },
+      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+    )
+    .answer(
+      {
+        case: "$c2",
+        seat: "$cos",
+        payload: {
+          _tag: "AskNonReserved",
+          brief: TRACER_VALID_BRIEF,
+          operation: { _tag: "SetPriority", project: "alpha", level: "high" },
+        },
+      },
+      {
+        bind: { $cl2: { kind: "case", protocol: "clarity", parent: "$c2", index: -1 } },
+        expect: { states: { $c2: "checking-brief" } },
+      },
+    )
+    .bindSeat("$clarity2", {
+      binding: "case",
+      role: "reviewer",
+      case: "$cl2",
+      labels: { rung: "cheap" },
+    })
+    .answer(
+      { case: "$cl2", seat: "$clarity2", payload: CLARITY_CLEAR_ANSWER },
+      { expect: { states: { $c2: "waiting-on-you" } } },
+    )
+    .answer(
+      {
+        case: "$c2",
+        seat: "$cos",
+        payload: {
+          _tag: "ResolveDecision",
+          outcome: "approve",
+          rationale: "Delegated while user away",
+        },
+      },
+      {
+        expect: {
+          states: { $c2: "talking" },
+          data: {
+            $c2: {
+              decisions: [
+                {
+                  operation: { _tag: "SetPriority", project: "alpha", level: "high" },
+                  outcome: "approve",
+                  rationale: "Delegated while user away",
+                  class: "decide-as-user",
+                },
+              ],
+            },
+          },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "authorization-recorded",
+                class: "decide-as-user",
+                by_role: "chief-of-staff",
+                on_behalf_of: "user",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$user",
+        payload: {
+          _tag: "ResolveDecision",
+          outcome: "approve",
+          rationale: "User approves Q4 spend",
+        },
+      },
+      {
+        expect: {
+          states: { $c1: "talking" },
+          data: {
+            $c1: {
+              decisions: [
+                {
+                  operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
+                  outcome: "approve",
+                  rationale: "User approves Q4 spend",
+                  class: "money",
+                },
+              ],
+            },
+          },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "authorization-recorded", class: "money", by_role: "user" }],
+          },
+        },
+      },
+    )
+    .build();
+
+  return {
+    fileName: "07-story-7-decide-away-and-reserved-guard.scenario.json",
+    scenario: story7,
+  };
+}

@@ -1,0 +1,392 @@
+import {
+  check,
+  contract,
+  engine,
+  fields,
+  guide,
+  t,
+  type AnyTypeDef,
+  type Brand,
+  type Check,
+  type CheckObserveDecl,
+  type Contract,
+  type FieldRef,
+  type FieldTable,
+  type StructContract,
+  type TypeDef,
+} from "telar/spec";
+import { ENGINEERING_TEXT_MAX, engineeringText, typedRef, type StdTypedRef } from "telar/std";
+import {
+  isAdmittedGuildConfig,
+  resolveSettings,
+  seenPath,
+  type AdmittedGuildConfig,
+  type SeenPath,
+} from "../../config/index.ts";
+import { guildObservers, type GuildObservers } from "../../world/index.ts";
+import type {
+  DesignPlanItem,
+  Finding,
+  LeadAnswer,
+  OutcomeBuildResult,
+  RecordedDecision,
+} from "../../messages/index.ts";
+
+const text = t.string({ nonEmpty: true });
+const agentText = (description: string) =>
+  t.string({ nonEmpty: true, audience: "agent", description });
+export const head: TypeDef<Brand<string, "Head">> = t.string({
+  nonEmpty: true,
+  brand: "Head",
+  audience: "agent",
+  description: "Commit id of the outcome result",
+});
+const lines = t.int({
+  min: 0,
+  audience: "agent",
+  description: "Non-negative count of changed lines",
+});
+const designPlanItem = t.struct(
+  {
+    title: engineeringText(200, "Short title for one planned PR or slice"),
+    estLines: lines,
+  },
+  { description: "One planned slice in an outcome design" },
+);
+export const designPlan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]> = t.array(
+  designPlanItem,
+  {
+    nonEmpty: true,
+    audience: "person",
+    description: "Ordered plan of slices and line estimates for this design",
+  },
+);
+
+type DesignFields = {
+  readonly summary: TypeDef<string>;
+  readonly removes: TypeDef<string>;
+  readonly plan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>;
+  readonly estimatedLines: TypeDef<number>;
+  readonly changesShape: TypeDef<boolean>;
+};
+
+const design: DesignFields = {
+  summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
+  removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
+  plan: designPlan,
+  estimatedLines: lines,
+  changesShape: t.boolean({
+    audience: "person",
+    description: "Whether the design adds or changes a boundary, state or contract",
+  }),
+};
+
+export const designAnswer: StructContract<"outcome-design", typeof design> = contract(
+  "outcome-design",
+  design,
+  { description: "Builder design for an outcome" },
+);
+const resultVariants = {
+  Built: {
+    repo: agentText("Repository id where the change was built"),
+    head,
+    changedLines: t.int({
+      min: 0,
+      audience: "agent",
+      description:
+        "Non-negative changed lines in the PR's total diff at head against its base, not this round's",
+    }),
+    removedLines: t.int({
+      min: 0,
+      audience: "agent",
+      description:
+        "Non-negative removed lines in the PR's total diff at head against its base, not this round's",
+    }),
+  },
+  AlreadyMet: {
+    repo: agentText("Repository id whose head already meets the order"),
+    head,
+    metBy: typedRef,
+  },
+};
+export const resultAnswer: Contract<
+  "outcome-build-result",
+  AnyTypeDef,
+  unknown,
+  OutcomeBuildResult["_tag"]
+> = contract(
+  "outcome-build-result",
+  t.union(resultVariants, {
+    description: "Builder result: a built commit head, or the head where the order is already met",
+  }),
+);
+
+const leadVariants = {
+  Accept: {},
+  Reopen: {
+    findings: t.array(t.ref<Finding>("finding"), {
+      nonEmpty: true,
+      audience: "person",
+      description: "Blocking findings explaining why the outcome must reopen",
+    }),
+  },
+  LoopEscalation: {
+    question: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Question for the conversation after hitting the reopen limit",
+    ),
+  },
+  Go: {},
+  Merge: {},
+  EndAtReleased: {
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why this outcome ends at released without a seen proof",
+    ),
+  },
+  Close: {
+    prune: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "What was pruned or simplified while closing this outcome",
+    ),
+  },
+  CloseDespiteRegression: {
+    measure: agentText("Name of the regressed measure"),
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why closing despite this regression is accepted",
+    ),
+  },
+  RetrySeen: {},
+  SplitPart: {
+    title: engineeringText(200, "Short title for one split child outcome"),
+    doneWhen: engineeringText(ENGINEERING_TEXT_MAX, "Done criteria for this split child outcome"),
+  },
+  SplitDone: {},
+  AbandonParts: {
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why the split parent is abandoned after parts ended without closing",
+    ),
+  },
+  LeadEscalation: {
+    title: agentText("Title for the escalation conversation"),
+    doneWhen: agentText("Condition that closes the escalation conversation"),
+    area: agentText("Area id owning the escalation conversation"),
+    question: agentText("Question the lead escalates to the chief of staff"),
+  },
+};
+export const leadAnswer: Contract<"outcome-lead-answer", AnyTypeDef, unknown, LeadAnswer["_tag"]> =
+  contract(
+    "outcome-lead-answer",
+    t.union(leadVariants, { description: "Lead decision on an outcome" }),
+  );
+
+type RegressionClass = "accept-regression" | "decide-as-user";
+
+export type MeasureBetterEntry = {
+  readonly repo: string;
+  readonly measure: string;
+  readonly better: "lower" | "higher";
+};
+
+export interface OutcomeConfigProjection {
+  readonly defaultMaxReopenRounds: number;
+  readonly maxReopenRounds: Readonly<Record<string, number>>;
+  readonly seenBy: Readonly<Record<string, "check" | "judgment" | "none">>;
+  readonly defaultArea: string;
+  readonly areaByProject: Readonly<Record<string, string>>;
+  readonly defaultRegressionClass: RegressionClass;
+  readonly regressionClassByProject: Readonly<Record<string, RegressionClass>>;
+  readonly measureBetterByProject: Readonly<Record<string, readonly MeasureBetterEntry[]>>;
+  readonly ciNotApplicableRepos: readonly string[];
+  readonly ciObserve?: CheckObserveDecl;
+  readonly productionObserve?: CheckObserveDecl;
+  readonly healthObserve?: CheckObserveDecl;
+}
+
+interface OutcomeFields extends FieldTable {
+  readonly project: FieldRef<"project", string>;
+  readonly title: FieldRef<"title", string>;
+  readonly doneWhen: FieldRef<"doneWhen", string>;
+  readonly subtraction: FieldRef<"subtraction", string>;
+  readonly governingDecisions: FieldRef<"governingDecisions", readonly RecordedDecision[]>;
+  readonly area: FieldRef<"area", string>;
+  readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
+  readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
+  readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
+  readonly sizeLimit: FieldRef<"sizeLimit", number>;
+  readonly summary: FieldRef<"summary", string | undefined>;
+  readonly removes: FieldRef<"removes", string | undefined>;
+  readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
+  readonly estimatedLines: FieldRef<"estimatedLines", number | undefined>;
+  readonly changesShape: FieldRef<"changesShape", boolean | undefined>;
+  readonly repo: FieldRef<"repo", string | undefined>;
+  readonly head: FieldRef<"head", Brand<string, "Head"> | undefined>;
+  readonly changedLines: FieldRef<"changedLines", number | undefined>;
+  readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
+  readonly round: FieldRef<"round", string | undefined>;
+  readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
+  readonly endAtReleasedReason: FieldRef<"endAtReleasedReason", string | undefined>;
+  readonly prune: FieldRef<"prune", string | undefined>;
+  readonly regressionMeasure: FieldRef<"regressionMeasure", string | undefined>;
+  readonly regressionReason: FieldRef<"regressionReason", string | undefined>;
+  readonly abandonedReason: FieldRef<"abandonedReason", string | undefined>;
+}
+
+export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
+  return fields({
+    project: text,
+    title: text,
+    doneWhen: text,
+    subtraction: engineeringText(),
+    governingDecisions: engine(t.array(t.ref<RecordedDecision>("recorded-decision")), {
+      default: [],
+      allowFromParentEffect: true,
+    }),
+    area: engine.byField(text, {
+      field: "project",
+      values: projection.areaByProject,
+      default: projection.defaultArea,
+    }),
+    seenBy: engine.byField(t.enum(["check", "judgment", "none"]), {
+      field: "project",
+      values: projection.seenBy,
+      default: "none",
+    }),
+    regressionClass: engine.byField(t.enum(["accept-regression", "decide-as-user"]), {
+      field: "project",
+      values: projection.regressionClassByProject,
+      default: projection.defaultRegressionClass,
+    }),
+    measureBetter: engine.byField(
+      t.array(t.struct({ repo: text, measure: text, better: t.enum(["lower", "higher"]) })),
+      { field: "project", values: projection.measureBetterByProject, default: [] },
+    ),
+    sizeLimit: engine(lines, { default: 1000 }),
+    summary: engine(t.optional(design.summary)),
+    removes: engine(t.optional(design.removes)),
+    plan: engine(t.optional(design.plan)),
+    estimatedLines: engine(t.optional(design.estimatedLines)),
+    changesShape: engine(t.optional(design.changesShape)),
+    repo: engine(t.optional(text)),
+    head: engine(t.optional(head)),
+    changedLines: engine(t.optional(lines)),
+    metBy: engine(t.optional(typedRef)),
+    round: engine(t.optional(text)),
+    seenAttempt: engine(t.optional(text)),
+    endAtReleasedReason: engine(t.optional(engineeringText())),
+    prune: engine(t.optional(engineeringText())),
+    regressionMeasure: engine(t.optional(text)),
+    regressionReason: engine(t.optional(engineeringText())),
+    abandonedReason: engine(t.optional(engineeringText())),
+  });
+}
+
+type HeadCheck<Key extends string> = StructContract<
+  string,
+  { readonly [K in Key | "head"]: TypeDef<string> }
+>;
+const repoHead = contract("repo-head-check", { repo: text, head: text });
+const projectHead = contract("project-head-check", { project: text, head: text });
+export const ciGreen: Check<"ci.green", HeadCheck<"repo">> = check("ci.green", {
+  input: repoHead,
+});
+export const productionSeen: Check<"production.seen", HeadCheck<"project">> = check(
+  "production.seen",
+  { input: projectHead },
+);
+export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = check(
+  "health.no-regression",
+  { input: repoHead },
+);
+
+export interface OutcomeChecks {
+  readonly ciGreen: Check<"ci.green", HeadCheck<"repo">>;
+  readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
+  readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
+}
+
+export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeChecks {
+  const ci =
+    projection.ciObserve !== undefined
+      ? check("ci.green", {
+          input: repoHead,
+          observe: projection.ciObserve,
+          guide: guide`Wait for all required CI checks to pass on ${repoHead.fields.repo} at ${repoHead.fields.head} before merging.`,
+        })
+      : ciGreen;
+  const prod =
+    projection.productionObserve !== undefined
+      ? check("production.seen", { input: projectHead, observe: projection.productionObserve })
+      : productionSeen;
+  const health =
+    projection.healthObserve !== undefined
+      ? check("health.no-regression", { input: repoHead, observe: projection.healthObserve })
+      : noRegression;
+  return Object.freeze({
+    ciGreen: ci,
+    productionSeen: prod,
+    noRegression: health,
+  });
+}
+
+export function projectOutcomeConfig(
+  config: AdmittedGuildConfig,
+  observers?: GuildObservers,
+): OutcomeConfigProjection {
+  if (!isAdmittedGuildConfig(config)) {
+    throw new TypeError(
+      "projectOutcomeConfig requires an AdmittedGuildConfig from admitGuildConfig",
+    );
+  }
+  const maxReopenRounds: Record<string, number> = {};
+  const seenBy: Record<string, SeenPath> = {};
+  const areaByProject: Record<string, string> = {};
+  const regressionClassByProject: Record<string, RegressionClass> = {};
+  const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
+  const ciNotApplicableRepos: string[] = [];
+  for (const project of config.projects) {
+    const settings = resolveSettings(config, {
+      areaId: project.data.area,
+      projectId: project.data.id,
+    });
+    maxReopenRounds[project.data.id] = settings.maxReopenRounds.value;
+    seenBy[project.data.id] = seenPath(project);
+    areaByProject[project.data.id] = project.data.area;
+    measureBetterByProject[project.data.id] = project.repos.flatMap((repo) =>
+      repo.data.measures.map((m) => ({ repo: repo.data.id, measure: m.id, better: m.better })),
+    );
+    regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
+      ? "accept-regression"
+      : "decide-as-user";
+    for (const repo of project.repos) {
+      if (repo.data.ci["_tag"] !== "Checks" && !ciNotApplicableRepos.includes(repo.data.id)) {
+        ciNotApplicableRepos.push(repo.data.id);
+      }
+    }
+  }
+  const resolvedObservers = observers ?? guildObservers(config);
+  return Object.freeze({
+    defaultMaxReopenRounds: config.data.defaults.maxReopenRounds,
+    maxReopenRounds: Object.freeze(maxReopenRounds),
+    seenBy: Object.freeze(seenBy),
+    defaultArea: config.data.areas[0]?.id ?? "default",
+    areaByProject: Object.freeze(areaByProject),
+    defaultRegressionClass: config.data.defaults.allowNoRegressionOverride
+      ? "accept-regression"
+      : "decide-as-user",
+    regressionClassByProject: Object.freeze(regressionClassByProject),
+    measureBetterByProject: Object.freeze(measureBetterByProject),
+    ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
+    ...(resolvedObservers.ciObserve !== undefined
+      ? { ciObserve: resolvedObservers.ciObserve }
+      : {}),
+    ...(resolvedObservers.productionObserve !== undefined
+      ? { productionObserve: resolvedObservers.productionObserve }
+      : {}),
+    ...(resolvedObservers.healthObserve !== undefined
+      ? { healthObserve: resolvedObservers.healthObserve }
+      : {}),
+  });
+}

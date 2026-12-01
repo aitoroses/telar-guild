@@ -1,0 +1,117 @@
+import {
+  defineClass,
+  guide,
+  role,
+  type AnyAuthClass,
+  type AnyRole,
+  type AuthClass,
+  type Role,
+  type RoleBindingDecl,
+  type RoleDecl,
+} from "telar/spec";
+import type { DecisionClass } from "../../messages/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
+
+export function guildRoleName(r: GuildRole): GuildRole {
+  return r;
+}
+
+export const GUILD_ROLES: Readonly<Record<GuildRole, RoleDecl>> = Object.freeze({
+  user: { view: "all" },
+  "chief-of-staff": { view: "all" },
+  area: { view: "lineage" },
+  "area-architect": { view: "lineage" },
+  topic: { view: "lineage" },
+  lead: { view: "lineage" },
+  builder: { view: "lineage" },
+  verifier: { view: "blind" },
+  reviewer: { view: "blind" },
+  architect: { view: "all" },
+  maintainer: { view: "all" },
+});
+
+export const user: Role<"user"> = role("user", { view: "all" });
+export const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", { view: "all" });
+export const area: Role<"area"> = role("area", {
+  view: "lineage",
+  guide: guide`You hold one area's context for as long as the area lives. Open a topic when the User asks for one, or when a need has no home.`,
+});
+export const areaArchitect: Role<"area-architect"> = role("area-architect", {
+  view: "lineage",
+  guide: guide`You answer for quality and order across one area.`,
+});
+export const topic: Role<"topic"> = role("topic", {
+  view: "lineage",
+  guide: guide`You hold one conversation with the User. Keep to its doneWhen.`,
+});
+export const lead: Role<"lead"> = role("lead", { view: "lineage" });
+export const builder: Role<"builder"> = role("builder", { view: "lineage" });
+export const verifier: Role<"verifier"> = role("verifier", { view: "blind" });
+export const reviewer: Role<"reviewer"> = role("reviewer", { view: "blind" });
+export const architect: Role<"architect"> = role("architect", { view: "all" });
+export const maintainer: Role<"maintainer"> = role("maintainer", { view: "all" });
+
+export const guildRoles: readonly AnyRole[] = [
+  user,
+  chiefOfStaff,
+  area,
+  areaArchitect,
+  topic,
+  lead,
+  builder,
+  verifier,
+  reviewer,
+  architect,
+  maintainer,
+];
+
+export const AREA_PROTOCOL_NAME = "area";
+
+export const GUILD_ROLE_BINDINGS: Readonly<
+  Record<Exclude<GuildRole, "lead">, RoleBindingDecl<string, typeof AREA_PROTOCOL_NAME>>
+> = Object.freeze({
+  user: { by: "all" },
+  "chief-of-staff": { by: "all" },
+  area: { by: "ancestor", protocol: AREA_PROTOCOL_NAME },
+  "area-architect": { by: "ancestor", protocol: AREA_PROTOCOL_NAME },
+  topic: { by: "case" },
+  builder: { by: "case" },
+  verifier: { by: "case" },
+  reviewer: { by: "case" },
+  architect: { by: "case" },
+  maintainer: { by: "all" },
+});
+
+export const decideAsUser: AuthClass<"decide-as-user"> = defineClass("decide-as-user", {
+  authorized: [user],
+  delegatedWhenAway: [{ role: chiefOfStaff, for: user }],
+});
+export const money: AuthClass<"money"> = defineClass("money", { authorized: [user] });
+export const credentials: AuthClass<"credentials"> = defineClass("credentials", {
+  authorized: [user],
+});
+export const people: AuthClass<"people"> = defineClass("people", { authorized: [user] });
+export const irreversible: AuthClass<"irreversible"> = defineClass("irreversible", {
+  authorized: [user],
+});
+export const work: AuthClass<"work"> = defineClass("work", {
+  authorized: [user, chiefOfStaff, lead, maintainer],
+});
+export const go: AuthClass<"go"> = defineClass("go", { authorized: [lead, user] });
+export const merge: AuthClass<"merge"> = defineClass("merge", { authorized: [lead, user] });
+export const acceptRegression: AuthClass<"accept-regression"> = defineClass("accept-regression", {
+  authorized: [lead, user],
+});
+
+export const decisionClasses: readonly [
+  AuthClass<"decide-as-user">,
+  ...AuthClass<DecisionClass>[],
+] = [decideAsUser, money, credentials, people, irreversible];
+
+export const guildClasses: readonly AnyAuthClass[] = [
+  ...decisionClasses,
+  work,
+  go,
+  merge,
+  acceptRegression,
+];

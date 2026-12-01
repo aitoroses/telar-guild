@@ -13,7 +13,7 @@ import { guildTelarTest } from "./telar.ts";
 
 const HEAD = "abc1234";
 
-function githubConfig(): AdmittedGuildConfig {
+function githubConfig(remote = "git@github.com:acme/api.git"): AdmittedGuildConfig {
   const base = testConfigInput();
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
@@ -31,7 +31,7 @@ function githubConfig(): AdmittedGuildConfig {
           {
             ...baseRepo,
             id: repoId("api"),
-            remote: "git@github.com:acme/api.git",
+            remote,
             ci: { _tag: "Checks", requiredChecks: ["build", "test"] },
             productionCheck: { _tag: "NotProductionReady", reason: "merge observed scenario" },
           },
@@ -43,7 +43,7 @@ function githubConfig(): AdmittedGuildConfig {
   });
 }
 
-function nonGithubConfig(): AdmittedGuildConfig {
+function nonGithubConfig(remote = "/local/path/local-svc"): AdmittedGuildConfig {
   const base = testConfigInput();
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
@@ -61,12 +61,12 @@ function nonGithubConfig(): AdmittedGuildConfig {
           {
             ...baseRepo,
             id: repoId("local-svc"),
-            remote: "/local/path/local-svc",
-            ci: { _tag: "NotApplicable", reason: "local repo" },
-            productionCheck: { _tag: "NotProductionReady", reason: "local repo scenario" },
+            remote,
+            ci: { _tag: "NotApplicable", reason: "non-GitHub repo" },
+            productionCheck: { _tag: "NotProductionReady", reason: "non-GitHub repo scenario" },
           },
         ],
-        doneWhen: "local repo ships on lead merge",
+        doneWhen: "non-GitHub repo ships on lead merge",
         productionReady: false,
       },
     ],
@@ -288,7 +288,108 @@ describe("outcome merge is observed via github.merged", () => {
       )
       .build();
 
-    const run = guildTelarTest([waitsForMerged, mergedObserved, mergeRefused, nonGithub]);
+    const gitlabHttps = driveToMerging({
+      id: "guild/item3-gitlab-https-releases-on-lead-merge",
+      title: "GitLab https remote reaches released on lead Merge without github.merged",
+      stories: ["story-17"],
+      config: nonGithubConfig("https://gitlab.com/acme/app.git"),
+      project: "local-proj",
+      repo: "local-svc",
+      head: HEAD,
+    })
+      .answer(
+        { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+        {
+          expect: {
+            states: { $o1: "released" },
+            trail: {
+              scope: "all",
+              absent: [{ kind: "check-observed", check: "github.merged" }],
+            },
+          },
+        },
+      )
+      .build();
+
+    const githubSshUrl = driveToMerging({
+      id: "guild/item3-ssh-github-waits-for-github-merged",
+      title: "ssh:// github.com remote waits in merge-requested for github.merged",
+      stories: ["story-17"],
+      config: githubConfig("ssh://git@github.com/acme/api.git"),
+      project: "api-proj",
+      repo: "api",
+      head: HEAD,
+    })
+      .worldEvent({ kind: "check", check: "ci.green", args: { repo: "api", head: HEAD }, ok: true })
+      .answer(
+        { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+        {
+          expect: {
+            states: { $o1: "merge-requested" },
+            world: {
+              awaitedChecks: [{ check: "github.merged", args: { repo: "api", head: HEAD } }],
+            },
+            trail: {
+              scope: "all",
+              absent: [{ kind: "check-observed", check: "github.merged" }],
+            },
+          },
+        },
+      )
+      .worldEvent(
+        { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
+        {
+          expect: {
+            states: { $o1: "released" },
+          },
+        },
+      )
+      .build();
+
+    const githubHttps = driveToMerging({
+      id: "guild/item3-https-github-waits-for-github-merged",
+      title: "https:// github.com remote waits in merge-requested for github.merged",
+      stories: ["story-17"],
+      config: githubConfig("https://github.com/acme/api.git"),
+      project: "api-proj",
+      repo: "api",
+      head: HEAD,
+    })
+      .worldEvent({ kind: "check", check: "ci.green", args: { repo: "api", head: HEAD }, ok: true })
+      .answer(
+        { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+        {
+          expect: {
+            states: { $o1: "merge-requested" },
+            world: {
+              awaitedChecks: [{ check: "github.merged", args: { repo: "api", head: HEAD } }],
+            },
+            trail: {
+              scope: "all",
+              absent: [{ kind: "check-observed", check: "github.merged" }],
+            },
+          },
+        },
+      )
+      .worldEvent(
+        { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
+        {
+          expect: {
+            states: { $o1: "released" },
+          },
+        },
+      )
+      .build();
+
+    const run = guildTelarTest([
+      waitsForMerged,
+      mergedObserved,
+      mergeRefused,
+      nonGithub,
+      gitlabHttps,
+      githubSshUrl,
+      githubHttps,
+    ]);
     expect(run.exitCode, `${run.stdout}\n${run.stderr}`).toBe(0);
     expect(run.stdout).toContain("PASSED test 0 (guild/item3-released-waits-for-github-merged");
     expect(run.stdout).toContain("PASSED test 1 (guild/item3-github-pull-fake-github-merged");
@@ -298,5 +399,8 @@ describe("outcome merge is observed via github.merged", () => {
     expect(run.stdout).toContain(
       "PASSED test 3 (guild/item3-non-github-repo-releases-on-lead-merge",
     );
+    expect(run.stdout).toContain("PASSED test 4 (guild/item3-gitlab-https-releases-on-lead-merge");
+    expect(run.stdout).toContain("PASSED test 5 (guild/item3-ssh-github-waits-for-github-merged");
+    expect(run.stdout).toContain("PASSED test 6 (guild/item3-https-github-waits-for-github-merged");
   });
 });

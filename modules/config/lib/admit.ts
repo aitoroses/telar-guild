@@ -31,7 +31,7 @@ import {
   deepFreeze,
   isLiveProductionCheck,
   parseHttpEndpointUrl,
-  repoOwnerAndName,
+  githubRepo,
   type AccountConfig,
   type AdmittedProjectData,
   type AreaConfig,
@@ -551,12 +551,12 @@ export function admitGuildConfig(
           );
         }
       }
-      if (repo.ci["_tag"] === "Checks" && repoOwnerAndName(repo.remote) === undefined) {
+      if (repo.ci["_tag"] === "Checks" && githubRepo(repo.remote) === undefined) {
         addSem(
           ["projects", idx, "repos", rIdx, "remote"],
           "InvalidRepoRemote",
-          `Repo "${repo.id}" declares CI checks but remote "${repo.remote}" is not an owner/name git remote`,
-          'Set remote to an owner/name SSH or HTTPS git URL (e.g. "git@github.com:owner/repo.git" or "https://github.com/owner/repo.git"), or set ci to NotApplicable',
+          `Repo "${repo.id}" declares CI checks but remote "${repo.remote}" is not a github.com remote`,
+          'Set remote to a github.com SSH or HTTPS git URL (e.g. "git@github.com:owner/repo.git", "https://github.com/owner/repo.git", or "ssh://git@github.com/owner/repo.git"), or set ci to NotApplicable',
         );
       }
       if (

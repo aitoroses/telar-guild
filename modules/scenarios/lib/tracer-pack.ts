@@ -30,7 +30,7 @@ function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
     repos: [
       {
         id: repoId(`${name}-svc`),
-        remote: `git@example.invalid:team/${name}-svc.git`,
+        remote: `git@github.com:team/${name}-svc.git`,
         defaultBranch: "main",
         idealPath: "docs/ideal.md",
         ci: { _tag: "Checks", requiredChecks: ["ci"] },

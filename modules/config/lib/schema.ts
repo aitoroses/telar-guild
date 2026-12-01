@@ -509,24 +509,43 @@ export function deepFreeze<T>(value: T): T {
   return cloneFrozen(value);
 }
 
-export function repoSlugFromRemote(remote: string, fallbackId: string): string {
-  const trimmed = remote.trim().replace(/\.git$/, "");
-  const ssh = /^[^@\s]+@[^:\s]+:([^/\s]+\/[^/\s]+)$/.exec(trimmed);
-  if (ssh?.[1] !== undefined) return ssh[1];
-  const url = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)$/.exec(trimmed);
-  if (url?.[1] !== undefined) return url[1];
-  return fallbackId;
-}
+const GITHUB_SCP_RE = /^[^@\s/:]+@([^:@/\s]+):([^:/\s?#]+)\/([^/\s?#]+)$/;
+const GITHUB_URL_RE =
+  /^(?:https|ssh):\/\/(?:[^@\s/?#]+@)?([^:@/\s?#]+)(?::(\d+))?\/([^/\s?#]+)\/([^/\s?#]+)$/;
 
-export function repoOwnerAndName(
+export function githubRepo(
   remote: string,
 ): { readonly owner: string; readonly name: string } | undefined {
-  const slug = repoSlugFromRemote(remote, "");
-  const slash = slug.indexOf("/");
-  if (slash <= 0 || slash === slug.length - 1) return undefined;
-  const owner = slug.slice(0, slash);
-  const name = slug.slice(slash + 1);
-  if (owner.includes("/") || name.includes("/")) return undefined;
+  const trimmed = remote.trim();
+  let host: string | undefined;
+  let owner: string | undefined;
+  let rawName: string | undefined;
+  const scp = GITHUB_SCP_RE.exec(trimmed);
+  if (scp !== null) {
+    [, host, owner, rawName] = scp;
+  } else {
+    const url = GITHUB_URL_RE.exec(trimmed);
+    if (url === null) return undefined;
+    let portStr: string | undefined;
+    [, host, portStr, owner, rawName] = url;
+    if (portStr !== undefined) {
+      const port = Number(portStr);
+      if (port < 1 || port > 65535) return undefined;
+    }
+  }
+  if (host === undefined || host.toLowerCase() !== "github.com") return undefined;
+  if (owner === undefined || rawName === undefined) return undefined;
+  const name = rawName.replace(/\.git$/, "");
+  if (
+    owner.length === 0 ||
+    name.length === 0 ||
+    owner === "." ||
+    owner === ".." ||
+    name === "." ||
+    name === ".."
+  ) {
+    return undefined;
+  }
   return { owner, name };
 }
 

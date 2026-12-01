@@ -848,4 +848,131 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       },
     ]);
   });
+
+  it("classifies repos for github.merged, ci.green, and mergeNotApplicableRepos strictly by github.com host", () => {
+    const base = testConfigInput();
+    const baseRepo = base.projects[0]?.repos[0];
+    if (baseRepo === undefined) throw new Error("missing fixture repo");
+
+    const cfg = testConfig({
+      projects: [
+        {
+          id: projectId("hosts"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Host classification holds",
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("gh-scp"),
+              remote: "git@github.com:acme/scp-app.git",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("gh-https"),
+              remote: "https://github.com/acme/https-app.git",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("gh-ssh"),
+              remote: "ssh://git@github.com/acme/ssh-app.git",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("gl-https"),
+              remote: "https://gitlab.com/acme/app.git",
+              ci: { _tag: "NotApplicable", reason: "gitlab" },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("gl-scp"),
+              remote: "git@gitlab.com:acme/app.git",
+              ci: { _tag: "NotApplicable", reason: "gitlab" },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("self-hosted"),
+              remote: "https://git.example.com/acme/app.git",
+              ci: { _tag: "NotApplicable", reason: "self-hosted" },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+      ],
+    });
+    const spec = guildInstallation(cfg);
+    expect(spec.checks["github.merged"]?.observe).toEqual({
+      observer: "telar.std/observe/github-pull/1",
+      params: {
+        repo: { $check: "repo" },
+        head: { $check: "head" },
+        byRepo: {
+          "gh-scp": { owner: "acme", name: "scp-app" },
+          "gh-https": { owner: "acme", name: "https-app" },
+          "gh-ssh": { owner: "acme", name: "ssh-app" },
+        },
+      },
+    });
+    expect(spec.checks["ci.green"]?.observe).toEqual({
+      observer: "telar.std/observe/github-checks/1",
+      params: {
+        repo: { $check: "repo" },
+        head: { $check: "head" },
+        byRepo: {
+          "gh-scp": { owner: "acme", name: "scp-app", required: ["build"] },
+          "gh-https": { owner: "acme", name: "https-app", required: ["build"] },
+          "gh-ssh": { owner: "acme", name: "ssh-app", required: ["build"] },
+        },
+      },
+    });
+    const mergedStep = spec.protocols["outcome"]?.steps.find((s) => s.name === "merged");
+    expect(mergedStep?.needs).toEqual([
+      {
+        kind: "any",
+        of: [
+          {
+            kind: "check",
+            check: "github.merged",
+            args: { repo: { $field: "repo" }, head: { $field: "head" } },
+          },
+          {
+            kind: "check",
+            check: "guild.compare-string",
+            args: {
+              left: { $field: "repo" },
+              op: { $literal: "eq" },
+              right: { $literal: "gl-https" },
+            },
+          },
+          {
+            kind: "check",
+            check: "guild.compare-string",
+            args: {
+              left: { $field: "repo" },
+              op: { $literal: "eq" },
+              right: { $literal: "gl-scp" },
+            },
+          },
+          {
+            kind: "check",
+            check: "guild.compare-string",
+            args: {
+              left: { $field: "repo" },
+              op: { $literal: "eq" },
+              right: { $literal: "self-hosted" },
+            },
+          },
+        ],
+      },
+    ]);
+  });
 });

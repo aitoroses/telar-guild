@@ -26,7 +26,7 @@ function makeBaseDraft(overrides?: Partial<ProjectDraft>): ProjectDraft {
     repos: [
       {
         id: repoId("main-repo"),
-        remote: "git@example.invalid:org/main-repo.git",
+        remote: "git@github.com:org/main-repo.git",
         defaultBranch: "main",
         idealPath: "docs/ideal.md",
       },
@@ -116,7 +116,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
       repos: [
         {
           id: repoId("api"),
-          remote: "git@example.invalid:org/api.git",
+          remote: "git@github.com:org/api.git",
           defaultBranch: "main",
           idealPath: "docs/api-ideal.md",
           ci: customCi,
@@ -125,7 +125,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
         },
         {
           id: repoId("helper"),
-          remote: "git@example.invalid:org/helper.git",
+          remote: "git@github.com:org/helper.git",
           defaultBranch: "main",
           idealPath: "docs/helper-ideal.md",
         },

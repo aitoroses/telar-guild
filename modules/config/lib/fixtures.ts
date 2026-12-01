@@ -51,7 +51,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
         repos: [
           {
             id: repoId("api-service"),
-            remote: "git@example.invalid:team/api-service.git",
+            remote: "git@github.com:team/api-service.git",
             defaultBranch: "main",
             idealPath: "docs/api-ideal.md",
             ci: { _tag: "Checks", requiredChecks: ["deploy-smoke"] },
@@ -64,7 +64,7 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
           },
           {
             id: repoId("shared-lib"),
-            remote: "git@example.invalid:team/shared-lib.git",
+            remote: "git@github.com:team/shared-lib.git",
             defaultBranch: "main",
             idealPath: "docs/lib-ideal.md",
             ci: { _tag: "Checks", requiredChecks: ["library-tests"] },

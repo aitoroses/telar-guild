@@ -44,7 +44,7 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
           {
             ...baseRepo,
             id: repoId(repo),
-            remote: `git@example.invalid:team/${repo}.git`,
+            remote: `git@github.com:team/${repo}.git`,
             ...(p.productionCheck !== undefined ? { productionCheck: p.productionCheck } : {}),
           },
         ],

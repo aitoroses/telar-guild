@@ -50,7 +50,7 @@ function baseCfg(
 function repoEntry(id: string, extra?: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return {
     id,
-    remote: `git@example.invalid:org/${id}.git`,
+    remote: `git@github.com:org/${id}.git`,
     defaultBranch: "main",
     idealPath: "docs/ideal.md",
     ...extra,

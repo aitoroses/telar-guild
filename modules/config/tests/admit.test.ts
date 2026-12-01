@@ -10,6 +10,7 @@ import {
   composeProjectDraft,
   getAdmittedProject,
   getAdmittedRepo,
+  githubRepo,
   isAdmittedGuildConfig,
   isAdmittedRepo,
   kindId,
@@ -51,7 +52,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           repos: [
             {
               id: repoId("ep"),
-              remote: "git@example.invalid:org/ep.git",
+              remote: "git@github.com:org/ep.git",
               defaultBranch: "main",
               idealPath: "docs/ep.md",
               ci: { _tag: "Checks", requiredChecks: ["ci/ep"], workflowRef: "ci.yml" },
@@ -59,7 +60,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             },
             {
               id: repoId("lq"),
-              remote: "git@example.invalid:org/lq.git",
+              remote: "git@github.com:org/lq.git",
               defaultBranch: "main",
               idealPath: "docs/lq.md",
               ci: { _tag: "NotApplicable", reason: "batch job" },
@@ -72,14 +73,14 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             },
             {
               id: repoId("aj"),
-              remote: "git@example.invalid:org/aj.git",
+              remote: "git@github.com:org/aj.git",
               defaultBranch: "main",
               idealPath: "docs/aj.md",
               productionCheck: { _tag: "AgentJudgment", instructions: "inspect staging" },
             },
             {
               id: repoId("lib"),
-              remote: "git@example.invalid:org/lib.git",
+              remote: "git@github.com:org/lib.git",
               defaultBranch: "main",
               idealPath: "docs/lib.md",
               recipes: {
@@ -103,7 +104,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           repos: [
             {
               id: repoId("standalone"),
-              remote: "git@example.invalid:org/standalone.git",
+              remote: "git@github.com:org/standalone.git",
               defaultBranch: "main",
               idealPath: "docs/ideal.md",
               recipes: {
@@ -127,7 +128,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           repos: [
             {
               id: repoId("tool"),
-              remote: "git@example.invalid:org/tool.git",
+              remote: "git@github.com:org/tool.git",
               defaultBranch: "main",
               idealPath: "docs/tool.md",
             },
@@ -320,7 +321,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           repos: [
             {
               id: "only-lib",
-              remote: "git@example.invalid:org/lib.git",
+              remote: "git@github.com:org/lib.git",
               defaultBranch: "main",
               idealPath: "docs/ideal.md",
             },
@@ -715,6 +716,68 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     });
     expect(Result.isSuccess(localNoCi)).toBe(true);
 
+    const gitlabWithCi = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              remote: "https://gitlab.com/acme/app.git",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(gitlabWithCi)).toBe(true);
+    if (Result.isFailure(gitlabWithCi)) {
+      expect(gitlabWithCi.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "remote"],
+          code: "InvalidRepoRemote",
+        }),
+      );
+    }
+
+    const sshGithubWithCi = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              remote: "ssh://git@github.com/acme/api.git",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(sshGithubWithCi)).toBe(true);
+
+    expect(githubRepo("git@github.com:acme/api.git")).toEqual({ owner: "acme", name: "api" });
+    expect(githubRepo("git@GITHUB.COM:acme/api")).toEqual({ owner: "acme", name: "api" });
+    expect(githubRepo("https://github.com/acme/api.git")).toEqual({ owner: "acme", name: "api" });
+    expect(githubRepo("https://github.com/acme/api")).toEqual({ owner: "acme", name: "api" });
+    expect(githubRepo("ssh://git@github.com/acme/api.git")).toEqual({
+      owner: "acme",
+      name: "api",
+    });
+    expect(githubRepo("ssh://git@github.com:22/acme/api")).toEqual({ owner: "acme", name: "api" });
+    expect(githubRepo("git@gitlab.com:acme/app.git")).toBeUndefined();
+    expect(githubRepo("https://gitlab.com/acme/app.git")).toBeUndefined();
+    expect(githubRepo("https://git.example.com/acme/app.git")).toBeUndefined();
+    expect(githubRepo("ssh://git@gitlab.com/acme/app.git")).toBeUndefined();
+    expect(githubRepo("http://github.com/acme/api.git")).toBeUndefined();
+    expect(githubRepo("https://github.com.example.com/acme/api.git")).toBeUndefined();
+    expect(githubRepo("https://github.com@example.com/acme/api.git")).toBeUndefined();
+    expect(githubRepo("git@github.com:acme/.git")).toBeUndefined();
+    expect(githubRepo("/local/path/api")).toBeUndefined();
+
     const badUrl = admitGuildConfig({
       ...base,
       projects: [
@@ -809,7 +872,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             {
               ...baseRepo,
               id: repoId("app"),
-              remote: "git@example.invalid:org/alpha.git",
+              remote: "git@github.com:org/alpha.git",
               productionCheck: { _tag: "NotProductionReady", reason: "test" },
             },
           ],
@@ -822,7 +885,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             {
               ...baseRepo,
               id: repoId("app"),
-              remote: "git@example.invalid:org/beta.git",
+              remote: "git@github.com:org/beta.git",
               productionCheck: { _tag: "NotProductionReady", reason: "test" },
             },
           ],
@@ -853,7 +916,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             {
               ...baseRepo,
               id: repoId("app"),
-              remote: "git@example.invalid:org/shared.git",
+              remote: "git@github.com:org/shared.git",
               productionCheck: { _tag: "NotProductionReady", reason: "test" },
             },
           ],
@@ -866,7 +929,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             {
               ...baseRepo,
               id: repoId("app"),
-              remote: "git@example.invalid:org/shared.git",
+              remote: "git@github.com:org/shared.git",
               productionCheck: { _tag: "NotProductionReady", reason: "test" },
             },
           ],

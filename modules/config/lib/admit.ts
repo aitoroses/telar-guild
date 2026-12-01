@@ -202,6 +202,7 @@ function fixForSchemaIssue(
   if (leaf === "better") return BETTER_FIX;
   if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
   if (leaf === "maxReopenRounds") return "Set maxReopenRounds to an integer between 1 and 2";
+  if (leaf === "readers") return 'Set readers to "reviewer" or "full"';
   if (leaf === "secretRef") return "Set secretRef to a non-empty trimmed reference string";
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
   if (leaf === "format") return 'Set format to "telar-guild.config/1"';

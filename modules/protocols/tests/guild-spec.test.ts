@@ -442,7 +442,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const cSpec = guildInstallation(
       testConfig({
         ...base,
-        projects: [{ ...p0, overrides: { ...p0.overrides, maxReopenRounds: 1 } }],
+        projects: [{ ...p0, overrides: { ...p0.overrides, maxReopenRounds: 2 } }],
       }),
     );
     const c = splitParts(cSpec);
@@ -461,8 +461,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const outcome = cSpec.protocols["outcome"];
     expect(outcome?.bounds?.["design-reopens"]).toEqual(outcome?.bounds?.["reopens"]);
     expect(outcome?.bounds?.["design-reopens"]).toMatchObject({
-      max: 2,
-      byField: { field: "project", values: { [p0.id]: 1 } },
+      max: 1,
+      byField: { field: "project", values: { [p0.id]: 2 } },
       onLimit: "lead",
     });
     const designReopened = outcome?.steps.find((s) => s.name === "design-reopened");
@@ -478,7 +478,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   it("derives head fields from protocol declarations and refuses missing judgment heads", () => {
     expect(GUILD_PROTOCOL_HEAD_FIELDS).toEqual({
       outcome: { field: "head", required: false },
-      reading: { field: "head", required: false },
+      reading: { field: "head", required: true },
       "result-size": { field: "input", required: true },
       seen: { field: "input", required: true },
     });
@@ -487,7 +487,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     );
     expect(caseHead({ id: "c-6", protocol: "seen", data: { input: "def456" } })).toBe("def456");
     expect(caseHead({ id: "c-2", protocol: "reading", data: { head: "abc123" } })).toBe("abc123");
-    expect(caseHead({ id: "c-2", protocol: "reading", data: {} })).toBeUndefined();
+    expect(() => caseHead({ id: "c-2", protocol: "reading", data: {} })).toThrow(
+      MissingCaseHeadError,
+    );
     expect(caseHead({ id: "c-1", protocol: "outcome", data: {} })).toBeUndefined();
     expect(caseHead({ id: "c-3", protocol: "proof", data: {} })).toBeUndefined();
     expect(caseHead({ id: "c-4", protocol: "design-size", data: { input: [] } })).toBeUndefined();
@@ -532,7 +534,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("92f16e66d2fe4abca97235802b7618d5ffdb466b9cad5c763c57630f2b4cf2ee");
+    expect(casesHash).toBe("10a2cf9cadfe2f1792b31754a39f9bf742a6d7a7e1cde5bafd08a9a2ba9f7747");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

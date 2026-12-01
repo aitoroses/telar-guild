@@ -2,8 +2,6 @@ import type { AdmittedGuildConfig } from "../../config/index.ts";
 import {
   SMALL_DESIGN,
   READY_BREAK,
-  READY_PROOF,
-  READY_SHAPE,
   bindChild,
   bindChildOn,
   cheapSeat,
@@ -54,13 +52,8 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .bindSeat("$lead_alpha", { binding: "field", role: "lead", field: "scope", value: "alpha" })
     .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
     .bindSeat("$lead_other", { binding: "case", role: "lead", case: "$o_other" })
-    .bindSeat("$b_other", { binding: "case", role: "builder", case: "$o_other" })
-    .answer(
-      { case: "$o_other", seat: "$b_other", payload: { ...SMALL_DESIGN } },
-      { bind: { $other_design: bindChildOn("$o_other", "reading", "architect") } },
-    )
-    .bindSeat("$other_arch", { binding: "case", role: "architect", case: "$other_design" })
-    .answer({ case: "$other_design", seat: "$other_arch", payload: READY_SHAPE })
+    .bindSeat("$other_arch", { binding: "case", role: "architect", case: "$o_other" })
+    .answer({ case: "$o_other", seat: "$other_arch", payload: { ...SMALL_DESIGN } })
     .answer({
       case: "$c1",
       seat: "$user",
@@ -139,13 +132,9 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
     .answer(
-      { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
-      { bind: { $design: bindChild("reading", "architect") } },
-    )
-    .bindSeat("$architect", { binding: "case", role: "architect", case: "$design" })
-    .answer(
-      { case: "$design", seat: "$architect", payload: READY_SHAPE },
+      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
       {
         expect: {
           states: { $o1: "shaped" },
@@ -325,11 +314,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     config: cfg,
     project: "beta",
   })
-    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
-    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE })
-    .answer({ case: "$r_ver", seat: "$ver_r", payload: READY_PROOF })
     .answer({ case: "$r_rev", seat: "$rev_r", payload: READY_BREAK })
     .answer(
       {

@@ -111,7 +111,7 @@ export const proofProtocol: AnyProtocol = protocol("proof", {
 const readingData = fields({
   reader: t.enum(["architect", "verifier", "reviewer"]),
   round: nonEmpty,
-  head: t.optional(head),
+  head,
   findings: engine(t.array(finding), { default: [] }),
   ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),
@@ -119,7 +119,7 @@ const readingData = fields({
 
 export const READING_HEAD_FIELD: { readonly field: string; readonly required: boolean } = {
   field: readingData.head.name,
-  required: false,
+  required: true,
 };
 
 const ranProofs = personArray(

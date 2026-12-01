@@ -1,6 +1,7 @@
 import type { ScenarioBuilder } from "telar/scenario";
 import {
   FINDING,
+  FULL_READING_BIND,
   PROOF_REF,
   READING_BIND,
   READY_BREAK,
@@ -16,6 +17,7 @@ import {
   driveOutcome,
   driveReadingRound,
   driveToBuilding,
+  driveToBuildingWithProof,
   driveToMerging,
   driveToReading,
   judgeAnswer,
@@ -49,36 +51,57 @@ function driveDesignReopen<C extends Record<string, string>, S extends Record<st
   o: {
     readonly case: keyof C & string;
     readonly lead: keyof S & string;
-    readonly builder: keyof S & string;
+    readonly architect: keyof S & string;
     readonly prefix: string;
     readonly reopen?: boolean;
   },
 ): ScenarioBuilder<C, S> {
   return b.withScope(
     o.prefix,
-    { cases: { $c: o.case }, seats: { $lead: o.lead, $builder: o.builder } },
+    { cases: { $c: o.case }, seats: { $lead: o.lead, $architect: o.architect } },
     (sub) => {
-      const reviewed = sub
-        .answer(
-          { case: "$c", seat: "$builder", payload: { ...SMALL_DESIGN } },
-          {
-            bind: { $dr: bindChildOn("$c", "reading", "architect") },
-            expect: { states: { $c: "design-review" } },
-          },
-        )
-        .bindSeat("$arch", { binding: "case", role: "architect", case: "$dr" })
-        .answer(
-          { case: "$dr", seat: "$arch", payload: { _tag: "Reopen", findings: [FINDING] } },
-          { expect: { states: { $dr: "reopen", $c: "design-review" } } },
-        );
+      const shaped = sub.answer(
+        { case: "$c", seat: "$architect", payload: { ...SMALL_DESIGN } },
+        { expect: { states: { $c: "shaped" } } },
+      );
       return o.reopen === false
-        ? reviewed
-        : reviewed.answer(
+        ? shaped
+        : shaped.answer(
             { case: "$c", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
             { expect: { states: { $c: "designing" } } },
           );
     },
   );
+}
+
+function reopenFirstRound(b: ScenarioBuilder<ReadingCases, OutcomeSeats>) {
+  return b
+    .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      { expect: { states: { $o1: "building" } } },
+    );
+}
+
+function readLastRound(b: ScenarioBuilder<ReadingCases, OutcomeSeats>, repo: string, head: string) {
+  return b
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(repo, head) },
+      {
+        bind: { $rl_rev: bindChild("reading", "reviewer") },
+        expect: { states: { $o1: "reading" } },
+      },
+    )
+    .bindSeat("$revl", { binding: "case", role: "reviewer", case: "$rl_rev" });
+}
+
+function driveOneReopen(
+  b: ScenarioBuilder<ReadingCases, OutcomeSeats>,
+  repo: string,
+  head2: string,
+) {
+  return readLastRound(reopenFirstRound(b), repo, head2);
 }
 
 function driveTwoReopens(
@@ -87,18 +110,7 @@ function driveTwoReopens(
   head2: string,
   head3: string,
 ) {
-  const afterR1 = b
-    .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
-    .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
-    .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
-    .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF })
-    .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
-      { expect: { states: { $o1: "building" } } },
-    );
-  return driveReadingRound(afterR1, {
+  const afterR2 = driveReadingRound(reopenFirstRound(b), {
     case: "$o1",
     lead: "$lead",
     builder: "$builder",
@@ -108,23 +120,8 @@ function driveTwoReopens(
     reviewerPayload: REOPEN_BREAK,
     afterReading: "reopen",
     expectReading: true,
-  })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(repo, head3) },
-      {
-        bind: {
-          $r3_arch: bindChild("reading", "architect"),
-          $r3_ver: bindChild("reading", "verifier"),
-          $r3_rev: bindChild("reading", "reviewer"),
-        },
-        expect: { states: { $o1: "reading" } },
-      },
-    )
-    .bindSeat("$arch3", { binding: "case", role: "architect", case: "$r3_arch" })
-    .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
-    .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
-    .answer({ case: "$r3_arch", seat: "$arch3", payload: READY_SHAPE })
-    .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF });
+  });
+  return readLastRound(afterR2, repo, head3);
 }
 
 function openSecondOutcome(
@@ -167,6 +164,8 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
     { id: "alpha" },
     { id: "beta" },
+    { id: "full", overrides: { readers: "full" } },
+    { id: "rounds", overrides: { maxReopenRounds: 2 } },
     { id: "judged", productionCheck: AGENT_CHECK },
     { id: "unready", productionReady: false },
     {
@@ -215,17 +214,17 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     visibleCases: [own, "$o1" as const],
     hiddenCases: [...readings.filter((r) => r !== own), "$proof" as const],
   });
-  const story14 = driveToBuilding({
+  const story14 = driveToBuildingWithProof({
     id: "guild/story-14-blind-readings",
     title:
-      "Story 14: blind readings and proof admit only case-bound seats and refuse all/scope seats",
+      "Story 14: with readers full, blind readings and proof admit only case-bound seats and refuse all/scope seats",
     stories: ["story-14"],
     config: cfg,
-    project: "beta",
+    project: "full",
   })
     .bindSeat(
       "$ver_scope",
-      { binding: "field", role: "verifier", field: "scope", value: "beta" },
+      { binding: "field", role: "verifier", field: "scope", value: "full" },
       {
         expect: {
           seatDebts: { $ver_scope: [] },
@@ -283,9 +282,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $proof: "written" } } },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") },
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-a") },
       {
-        bind: READING_BIND,
+        bind: FULL_READING_BIND,
         expect: {
           states: {
             $o1: "reading",
@@ -435,11 +434,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const story15 = driveTwoReopens(
+  const story15 = driveOneReopen(
     driveToReading({
-      id: "guild/story-15-third-reopen-goes-to-conversation",
+      id: "guild/story-15-second-reopen-goes-to-conversation",
       title:
-        "Story 15: two reopens pass, third hits bound and owes LoopEscalation into conversation",
+        "Story 15: one reopen passes, the second hits the default bound of 1 and owes LoopEscalation into conversation",
       stories: ["story-15"],
       config: cfg,
       project: "beta",
@@ -447,23 +446,15 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     }),
     "beta-svc",
     "head-r2",
-    "head-r3",
   )
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: REOPEN_BREAK })
+    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
       {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },
           states: { $o1: "reading" },
-          debts: {
-            $o1: {
-              lead: {
-                shape: "outcome-lead-answer",
-                variants: ["LoopEscalation", "LeadEscalation"],
-              },
-            },
-          },
+          debts: { $o1: { lead: leadOwes("LoopEscalation", "LeadEscalation") } },
         },
       },
     )
@@ -473,7 +464,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "LoopEscalation",
-          question: "Three rounds did not converge on error handling",
+          question: "Two rounds did not converge on error handling",
         },
       },
       {
@@ -495,7 +486,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const story15Opened = storyScenario({
     id: scenarioId("guild/story-15-independent-reopen-bounds"),
     title:
-      "Story 15: two design reopens still leave two result reopens, and third reopen in either loop escalates",
+      "Story 15: a design reopen still leaves a result reopen, and a second reopen in either loop escalates",
     stories: [storyId("story-15")],
     origin: { kind: "compiled-from-config", config: cfg },
   })
@@ -515,53 +506,30 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: "beta" })
-    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" });
 
-  const story15DesignReady = driveDesignReopen(
-    driveDesignReopen(story15Opened, {
-      case: "$o1",
-      lead: "$lead",
-      builder: "$builder",
-      prefix: "dr1",
-    }),
-    { case: "$o1", lead: "$lead", builder: "$builder", prefix: "dr2" },
-  )
+  const story15DesignReady = driveDesignReopen(story15Opened, {
+    case: "$o1",
+    lead: "$lead",
+    architect: "$architect",
+    prefix: "dr1",
+  })
     .answer(
-      { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
-      {
-        bind: { $dr3: bindChild("reading", "architect") },
-        expect: { states: { $o1: "design-review" } },
-      },
-    )
-    .bindSeat("$arch_dr3", { binding: "case", role: "architect", case: "$dr3" })
-    .answer(
-      { case: "$dr3", seat: "$arch_dr3", payload: READY_SHAPE },
-      { expect: { states: { $dr3: "ready", $o1: "shaped" } } },
+      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
-      {
-        bind: { $proof: bindChild("proof") },
-        expect: { states: { $o1: "building", $proof: "writing" } },
-      },
-    )
-    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
-    .answer(
-      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
-      { expect: { states: { $proof: "written" } } },
+      { expect: { states: { $o1: "building" } } },
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-r1") },
       { bind: READING_BIND, expect: { states: { $o1: "reading" } } },
     );
 
-  const story15AfterResultEsc = driveTwoReopens(
-    story15DesignReady,
-    "beta-svc",
-    "head-r2",
-    "head-r3",
-  )
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: REOPEN_BREAK })
+  const story15AfterResultEsc = driveOneReopen(story15DesignReady, "beta-svc", "head-r2")
+    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
       {
@@ -578,7 +546,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "LoopEscalation",
-          question: "Three result rounds did not converge after two design reopens",
+          question: "Two result rounds did not converge after a design reopen",
         },
       },
       {
@@ -598,36 +566,33 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
 
   const story15IndependentBounds = driveDesignReopen(
     driveDesignReopen(
-      driveDesignReopen(
-        story15AfterResultEsc
-          .open(
-            "$o2",
-            {
-              protocol: "outcome",
-              scope: "beta",
-              data: {
-                project: "beta",
-                title: "Design reopen escalation",
-                doneWhen: "Shaped cleanly",
-                subtraction: "Drop legacy route",
-              },
+      story15AfterResultEsc
+        .open(
+          "$o2",
+          {
+            protocol: "outcome",
+            scope: "beta",
+            data: {
+              project: "beta",
+              title: "Design reopen escalation",
+              doneWhen: "Shaped cleanly",
+              subtraction: "Drop legacy route",
             },
-            { expect: { states: { $o2: "designing" } } },
-          )
-          .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" }),
-        { case: "$o2", lead: "$lead", builder: "$builder2", prefix: "o2_dr1" },
-      ),
-      { case: "$o2", lead: "$lead", builder: "$builder2", prefix: "o2_dr2" },
+          },
+          { expect: { states: { $o2: "designing" } } },
+        )
+        .bindSeat("$architect2", { binding: "case", role: "architect", case: "$o2" }),
+      { case: "$o2", lead: "$lead", architect: "$architect2", prefix: "o2_dr1" },
     ),
-    { case: "$o2", lead: "$lead", builder: "$builder2", prefix: "o2_dr3", reopen: false },
+    { case: "$o2", lead: "$lead", architect: "$architect2", prefix: "o2_dr2", reopen: false },
   )
     .answer(
       { case: "$o2", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
       {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },
-          states: { $o2: "design-review" },
-          debts: { $o2: { lead: leadOwes("LoopEscalation", "LeadEscalation") } },
+          states: { $o2: "shaped" },
+          debts: { $o2: { lead: leadOwes("Go", "LeadEscalation", "LoopEscalation") } },
         },
       },
     )
@@ -637,7 +602,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "LoopEscalation",
-          question: "Three design rounds did not converge",
+          question: "Two design rounds did not converge",
         },
       },
       {
@@ -728,22 +693,22 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     driveToReading({
       id: "guild/story-17-rounds-a-b-a",
       title:
-        "Story 17: rounds a then b then a isolate readings by round and admit merge on round 3",
+        "Story 17: with maxReopenRounds 2, rounds a then b then a isolate readings by round and admit merge on round 3",
       stories: ["story-17"],
       config: cfg,
-      project: "beta",
+      project: "rounds",
       head: "head-a",
     }),
-    "beta-svc",
+    "rounds-svc",
     "head-b",
     "head-a",
   )
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: READY_BREAK })
+    .answer({ case: "$rl_rev", seat: "$revl", payload: READY_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       { expect: { states: { $o1: "merging" } } },
     )
-    .worldEvent(ciGreen("beta-svc", "head-a"))
+    .worldEvent(ciGreen("rounds-svc", "head-a"))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       { expect: { states: { $o1: "seen-checking" } } },
@@ -1016,7 +981,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       scenario: story14NoFactsMutant,
       failsWith: "trail.absent[0]: unexpected trail entry matched {}",
     },
-    { fileName: "35-story-15-third-reopen-escalation.scenario.json", scenario: story15 },
+    { fileName: "35-story-15-second-reopen-escalation.scenario.json", scenario: story15 },
     {
       fileName: "58-story-15-independent-reopen-bounds.scenario.json",
       scenario: story15IndependentBounds,

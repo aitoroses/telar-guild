@@ -2,14 +2,13 @@ import {
   LARGE_DESIGN,
   PROOF_REF,
   READY_BREAK,
-  READY_PROOF,
-  READY_SHAPE,
   REOPEN_BREAK,
   FINDING,
   SMALL_DESIGN,
   bindChild,
   buildResult,
   driveToBuilding,
+  driveToBuildingWithProof,
   driveToReading,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -21,14 +20,19 @@ const check = (name: string, args: Readonly<Record<string, string>>) =>
   ({ kind: "check", check: name, args, ok: true }) as const;
 
 export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
-  const cfg = outcomeConfig([{ id: "alpha" }, { id: "beta" }]);
+  const cfg = outcomeConfig([
+    { id: "alpha" },
+    { id: "beta" },
+    { id: "full", overrides: { readers: "full" } },
+  ]);
 
-  const story13 = driveToBuilding({
+  const story13 = driveToBuildingWithProof({
     id: "guild/story-13-proof-before-result",
-    title: "Story 13: verifier writes proof from the order before builder can submit a result",
+    title:
+      "Story 13: with readers full, the verifier writes proof from the order before the builder can submit a result",
     stories: ["story-13"],
     config: cfg,
-    project: "beta",
+    project: "full",
   })
     .bindSeat(
       "$ver_proof",
@@ -39,7 +43,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
             $ver_proof: {
               visibleCases: ["$proof", "$o1"],
               caseData: {
-                $proof: { project: "beta", subtraction: "Remove superseded code path" },
+                $proof: { project: "full", subtraction: "Remove superseded code path" },
               },
             },
           },
@@ -47,7 +51,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-1") },
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-1") },
       { expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o1: "building" } } },
     )
     .answer(
@@ -55,17 +59,49 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $proof: "written" } } },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-1") },
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-1") },
       { expect: { states: { $o1: "reading" } } },
     )
     .build();
 
-  const reviewerOnly = driveToBuilding({
-    id: "guild/story-21-reviewer-only",
-    title: "Story 21: a design with no shape change gets only the reviewer reading",
+  const defaultOneReviewer = driveToBuilding({
+    id: "guild/story-21-default-one-reviewer",
+    title:
+      "Story 21: by default the architect designs, the lead says Go, and a shape-changing result gets no proof and one reviewer reading",
     stories: ["story-21"],
     config: cfg,
     project: "beta",
+  })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-default") },
+      {
+        bind: { $review: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading", $review: "reading-reviewer" },
+          trail: {
+            counts: [
+              { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
+              { match: { kind: "case-opened", protocol: "proof" }, equals: 0 },
+            ],
+          },
+        },
+      },
+    )
+    .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$review" })
+    .answer({ case: "$review", seat: "$reviewer", payload: READY_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .build();
+
+  const reviewerOnly = driveToBuildingWithProof({
+    id: "guild/story-21-reviewer-only",
+    title:
+      "Story 21: with readers full, a design with no shape change gets only the reviewer reading",
+    stories: ["story-21"],
+    config: cfg,
+    project: "full",
     design: {
       ...SMALL_DESIGN,
       summary: "Remove an unused private helper. Keep the same inputs, outputs and state.",
@@ -78,7 +114,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
     .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
     .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-no-shape", 20) },
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-no-shape", 20) },
       {
         bind: { $review: bindChild("reading", "reviewer") },
         expect: {
@@ -100,7 +136,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
 
   const story16 = driveToReading({
     id: "guild/story-16-large-design-one-review",
-    title: "Story 16: large design settles one into architect review, large result settles one",
+    title: "Story 16: a large design settles one and is shaped, a large result settles one",
     stories: ["story-16"],
     config: cfg,
     project: "alpha",
@@ -150,11 +186,11 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" })
     .answer(
       {
         case: "$o1",
-        seat: "$builder",
+        seat: "$architect",
         payload: {
           summary: SMALL_DESIGN.summary,
           plan: SMALL_DESIGN.plan,
@@ -174,8 +210,8 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: { ...SMALL_DESIGN } },
-      { expect: { states: { $o1: "design-review" } } },
+      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { expect: { states: { $o1: "shaped" } } },
     )
     .build();
 
@@ -244,11 +280,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: "beta",
   })
-    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
-    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer({ case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE })
-    .answer({ case: "$r_ver", seat: "$ver_r", payload: READY_PROOF })
     .answer({ case: "$r_rev", seat: "$rev_r", payload: REOPEN_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
@@ -261,11 +293,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         payload: { _tag: "AlreadyMet", repo: "beta-svc", head: "head-main", metBy },
       },
       {
-        bind: {
-          $m_arch: bindChild("reading", "architect"),
-          $m_ver: bindChild("reading", "verifier"),
-          $m_rev: bindChild("reading", "reviewer"),
-        },
+        bind: { $m_rev: bindChild("reading", "reviewer") },
         expect: {
           states: { $o1: "reading" },
           views: {
@@ -274,11 +302,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         },
       },
     )
-    .bindSeat("$arch_m", { binding: "case", role: "architect", case: "$m_arch" })
-    .bindSeat("$ver_m", { binding: "case", role: "verifier", case: "$m_ver" })
     .bindSeat("$rev_m", { binding: "case", role: "reviewer", case: "$m_rev" })
-    .answer({ case: "$m_arch", seat: "$arch_m", payload: READY_SHAPE })
-    .answer({ case: "$m_ver", seat: "$ver_m", payload: READY_PROOF })
     .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
@@ -299,6 +323,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
 
   return [
     { fileName: "30-story-13-proof-before-result.scenario.json", scenario: story13 },
+    { fileName: "48-story-21-default-one-reviewer.scenario.json", scenario: defaultOneReviewer },
     { fileName: "48-story-21-reviewer-only.scenario.json", scenario: reviewerOnly },
     { fileName: "31-story-16-large-design-one-review.scenario.json", scenario: story16 },
     { fileName: "32-story-22-subtraction-required.scenario.json", scenario: story22 },

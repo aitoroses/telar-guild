@@ -84,6 +84,7 @@ export {
   type RepoConfigData,
   type RepoDraft,
   type RepoRecipes,
+  type Readers,
   type ResolvedSettings,
   type RoleSeating,
   type ScopedSettings,

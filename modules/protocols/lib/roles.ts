@@ -44,11 +44,20 @@ export const topic: Role<"topic"> = role("topic", {
   view: "lineage",
   guide: guide`You hold one conversation with the User. Keep to its doneWhen.`,
 });
-export const lead: Role<"lead"> = role("lead", { view: "lineage" });
-export const builder: Role<"builder"> = role("builder", { view: "lineage" });
+export const lead: Role<"lead"> = role("lead", {
+  view: "lineage",
+  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen.`,
+});
+export const builder: Role<"builder"> = role("builder", {
+  view: "lineage",
+  guide: guide`Build the change from the architect's design. Do not redesign it.`,
+});
 export const verifier: Role<"verifier"> = role("verifier", { view: "blind" });
 export const reviewer: Role<"reviewer"> = role("reviewer", { view: "blind" });
-export const architect: Role<"architect"> = role("architect", { view: "all" });
+export const architect: Role<"architect"> = role("architect", {
+  view: "all",
+  guide: guide`Write the outcome's design: what it builds and removes, the plan and its size, so the builder builds from it without designing.`,
+});
 export const maintainer: Role<"maintainer"> = role("maintainer", { view: "all" });
 
 export const guildRoles: readonly AnyRole[] = [

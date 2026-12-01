@@ -31,15 +31,15 @@ The role whose seat is the one conversational seat facing the User. It answers t
 _Avoid_: hub, conductor.
 
 **Lead**:
-The role that runs a project's outcomes, gives "go" unless the action's class needs the User, and gives the one answer after the readings (the User, 2026-11-27, decisions 6, 8 and 19).
+The role that runs a project's outcomes, reads the architect's design and gives "go" unless the action's class needs the User, and gives the one answer after the readings (the User, 2026-11-27, decisions 6, 8 and 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
 _Avoid_: team lead, lane.
 
 **Builder**:
-The role that builds an outcome's change (the User, 2026-11-27, decision 6).
+The role that builds an outcome's change from the architect's design (the User, 2026-11-27, decision 6; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
 _Avoid_: developer, worker.
 
 **Verifier**:
-The role that writes an outcome's proof from the order, not from the code, and runs it as one of the three readings (the User, 2026-11-27, decisions 6 and 19).
+The role that writes an outcome's proof from the order, not from the code, and runs it as a reading, when a team or project opts in with `readers: "full"` (the User, 2026-11-27, decisions 6 and 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
 _Avoid_: tester, QA.
 
 **Reviewer**:
@@ -47,7 +47,7 @@ The role that tries to break an outcome's result and checks that every test is j
 _Avoid_: approver.
 
 **Architect**:
-The role that answers for a codebase's health: it reads each outcome's design and shape, answers health rounds with a reading, and proposes gardening (the User, 2026-11-27, decisions 6, 10 and 12).
+The role that answers for a codebase's health: it writes each outcome's design, answers health rounds with a reading, and proposes gardening (the User, 2026-11-27, decisions 6, 10 and 12; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
 _Avoid_: tech lead.
 
 **Area seat**:
@@ -121,7 +121,7 @@ What a seat sends to open an outcome. The order template asks what the change re
 _Avoid_: request, brief.
 
 **Proof**:
-The evidence that an outcome does what its order asks, which the verifier writes from the order beside the build and runs as a reading (the User, 2026-11-27, decision 19). It is not telar's check, a need a program pays.
+The evidence that an outcome does what its order asks, which the verifier writes from the order beside the build and runs as a reading, with `readers: "full"` (the User, 2026-11-27, decision 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)). It is not telar's check, a need a program pays.
 _Avoid_: test plan.
 
 **Reproduction**:

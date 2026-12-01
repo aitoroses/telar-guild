@@ -35,5 +35,8 @@ Amended
 ## Amended
 
 Successor: [ADR 0059](0059-architect-design-review-resumes-after-p4.md).
+Successor: [ADR 0077](0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md).
 
 The successor records the P4 exception and the architect review required afterwards.
+
+ADR 0077 has the architect write the design and the lead read it before the go.

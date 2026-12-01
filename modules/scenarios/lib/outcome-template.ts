@@ -127,13 +127,13 @@ export const judgeAnswer = (
 export type OutcomeSeats = {
   readonly $lead: "lead";
   readonly $builder: "builder";
+  readonly $architect: "architect";
 };
-export type BuildingCases = { readonly $o1: string; readonly $proof: "proof" };
-export type ReadingCases = BuildingCases & {
-  readonly $r_arch: "reading";
-  readonly $r_ver: "reading";
-  readonly $r_rev: "reading";
-};
+export type BuildingCases = { readonly $o1: string };
+export type ReadingCases = BuildingCases & { readonly $r_rev: "reading" };
+export type ProofCases = BuildingCases & { readonly $proof: "proof" };
+export type FullReadingCases = ProofCases &
+  ReadingCases & { readonly $r_arch: "reading"; readonly $r_ver: "reading" };
 
 export interface DriveOutcomeOptions {
   readonly id: string;
@@ -170,7 +170,11 @@ export const bindChildOn = <Par extends string, P extends string>(
 export const bindChild = <P extends string>(protocol: P, forRole?: string): ChildBind<"$o1", P> =>
   bindChildOn("$o1", protocol, forRole);
 
-export const READING_BIND: {
+export const READING_BIND: { readonly $r_rev: ChildBind<"$o1", "reading"> } = {
+  $r_rev: bindChild("reading", "reviewer"),
+};
+
+export const FULL_READING_BIND: {
   readonly $r_arch: ChildBind<"$o1", "reading">;
   readonly $r_ver: ChildBind<"$o1", "reading">;
   readonly $r_rev: ChildBind<"$o1", "reading">;
@@ -198,7 +202,7 @@ export const cheapSeat = <C extends string>(
   readonly labels: { readonly rung: "cheap" };
 } => ({ binding: "case", role: "reviewer", case: c, labels: { rung: "cheap" } });
 
-export function driveToBuilding(
+export function driveToShaped(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   const design = o.design ?? SMALL_DESIGN;
@@ -227,38 +231,38 @@ export function driveToBuilding(
       { expect: { states: { $o1: "designing" } } },
     )
     .bindSeat("$lead", { binding: "field", role: "lead", field: "scope", value: o.project })
-    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" });
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$architect", { binding: "case", role: "architect", case: "$o1" });
 
-  const designIn = { case: "$o1", seat: "$builder", payload: { ...design } } as const;
-  const drOpt = {
-    bind: { $dr: bindChild("reading", "architect") },
-    expect: { states: { $o1: "design-review" } },
-  } as const;
-  const readyDr = (
-    x: ScenarioBuilder<{ readonly $o1: string; readonly $dr: "reading" }, OutcomeSeats>,
-  ) =>
-    x.withScope("dr", { cases: { $o1: "$o1", $dr: "$dr" }, seats: {} }, (sub) =>
-      sub
-        .bindSeat("$arch_dr", { binding: "case", role: "architect", case: "$dr" })
-        .answer(
-          { case: "$dr", seat: "$arch_dr", payload: { _tag: "Ready", findings: [] } },
-          { expect: { states: { $dr: "ready", $o1: "shaped" } } },
-        ),
-    );
-  const shaped: ScenarioBuilder<{ readonly $o1: string }, OutcomeSeats> = (() => {
-    if (design.estimatedLines > 1000) {
-      const j = base
-        .answer(designIn, {
-          bind: { $ds: bindChild("design-size") },
-          expect: { states: { $o1: "design-size-judging" } },
-        })
-        .bindSeat("$ds_cheap", cheapSeat("$ds"));
-      const jIn = { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one") } as const;
-      return readyDr(j.answer(jIn, drOpt));
-    }
-    return readyDr(base.answer(designIn, drOpt));
-  })();
-  return shaped.answer(
+  const designIn = { case: "$o1", seat: "$architect", payload: { ...design } } as const;
+  const shapedOpt = { expect: { states: { $o1: "shaped" } } } as const;
+  if (design.estimatedLines > 1000) {
+    const j = base
+      .answer(designIn, {
+        bind: { $ds: bindChild("design-size") },
+        expect: { states: { $o1: "design-size-judging" } },
+      })
+      .bindSeat("$ds_cheap", cheapSeat("$ds"));
+    const jIn = { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one") } as const;
+    return j.answer(jIn, shapedOpt);
+  }
+  return base.answer(designIn, shapedOpt);
+}
+
+export function driveToBuilding(
+  o: DriveOutcomeOptions,
+): ScenarioBuilder<BuildingCases, OutcomeSeats> {
+  return driveToShaped(o).answer(
+    { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+    { expect: { states: { $o1: "building" } } },
+  );
+}
+
+/** For a project whose readers are `full`: Go opens the verifier's proof. */
+export function driveToBuildingWithProof(
+  o: DriveOutcomeOptions,
+): ScenarioBuilder<ProofCases, OutcomeSeats> {
+  return driveToShaped(o).answer(
     { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
     {
       bind: { $proof: bindChild("proof") },
@@ -267,18 +271,33 @@ export function driveToBuilding(
   );
 }
 
+/** For a project whose readers are `full`, with a design that changes shape: three readings. */
+export function driveToFullReading(
+  o: DriveOutcomeOptions,
+): ScenarioBuilder<FullReadingCases, OutcomeSeats> {
+  return driveToBuildingWithProof(o)
+    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
+    .answer(
+      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
+      { expect: { states: { $proof: "written" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: buildResult(o.repo ?? `${o.project}-svc`, o.head ?? "head-a"),
+      },
+      { bind: FULL_READING_BIND, expect: { states: { $o1: "reading" } } },
+    );
+}
+
 export function driveToReading(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<ReadingCases, OutcomeSeats> {
   const repo = o.repo ?? `${o.project}-svc`;
   const head = o.head ?? "head-a";
   const resLines = o.resultLines ?? 180;
-  const proofDone = driveToBuilding(o)
-    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
-    .answer(
-      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
-      { expect: { states: { $proof: "written" } } },
-    );
+  const proofDone = driveToBuilding(o);
   const resIn = {
     case: "$o1",
     seat: "$builder",
@@ -302,17 +321,7 @@ export function driveToMerging(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<ReadingCases, OutcomeSeats> {
   return driveToReading(o)
-    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
-    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer(
-      { case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE },
-      { expect: { states: { $r_arch: "ready" } } },
-    )
-    .answer(
-      { case: "$r_ver", seat: "$ver_r", payload: READY_PROOF },
-      { expect: { states: { $r_ver: "ready" } } },
-    )
     .answer(
       { case: "$r_rev", seat: "$rev_r", payload: READY_BREAK },
       { expect: { states: { $r_rev: "ready" } } },
@@ -348,19 +357,11 @@ function runReadingRoundSteps(
     .answer(
       { case: "$c", seat: "$builder", payload: buildResult(o.repo, o.head) },
       {
-        bind: {
-          $ra: bindChildOn("$c", "reading", "architect"),
-          $rv: bindChildOn("$c", "reading", "verifier"),
-          $rr: bindChildOn("$c", "reading", "reviewer"),
-        },
+        bind: { $rr: bindChildOn("$c", "reading", "reviewer") },
         ...(o.expectReading ? { expect: { states: { $c: "reading" } } } : {}),
       },
     )
-    .bindSeat("$ar", { binding: "case", role: "architect", case: "$ra" })
-    .bindSeat("$vr", { binding: "case", role: "verifier", case: "$rv" })
     .bindSeat("$rrs", { binding: "case", role: "reviewer", case: "$rr" })
-    .answer({ case: "$ra", seat: "$ar", payload: READY_SHAPE })
-    .answer({ case: "$rv", seat: "$vr", payload: READY_PROOF })
     .answer({ case: "$rr", seat: "$rrs", payload: o.reviewerPayload ?? READY_BREAK });
   if (o.afterReading === "accept") {
     return done.answer({ case: "$c", seat: "$lead", payload: { _tag: "Accept" } });
@@ -436,20 +437,13 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
     const shaped =
       (o.from ?? "shaped") === "designing"
         ? withBuilder
-            .answer(
-              { case: "$c", seat: "$builder", payload: { ...SMALL_DESIGN } },
-              { bind: { $design: bindChildOn("$c", "reading", "architect") } },
-            )
-            .bindSeat("$architect", { binding: "case", role: "architect", case: "$design" })
-            .answer({ case: "$design", seat: "$architect", payload: READY_SHAPE })
+            .bindSeat("$architect", { binding: "case", role: "architect", case: "$c" })
+            .answer({ case: "$c", seat: "$architect", payload: { ...SMALL_DESIGN } })
         : withBuilder;
-    return shaped
-      .answer(
-        { case: "$c", seat: "$lead", payload: { _tag: "Go" } },
-        { bind: { $proof: bindChildOn("$c", "proof") }, expect: { states: { $c: "building" } } },
-      )
-      .bindSeat("$vp", { binding: "case", role: "verifier", case: "$proof" })
-      .answer({ case: "$proof", seat: "$vp", payload: { scenarios: [PROOF_REF] } });
+    return shaped.answer(
+      { case: "$c", seat: "$lead", payload: { _tag: "Go" } },
+      { expect: { states: { $c: "building" } } },
+    );
   };
   if (o.to === "building") return runScoped(toBuilt);
   return runScoped((withBuilder) => {
@@ -505,7 +499,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
 
 export const driveOutcomeToClosing = <
   C extends { readonly $o1: string } & Record<string, string>,
-  S extends OutcomeSeats & Record<string, string>,
+  S extends { readonly $lead: "lead"; readonly $builder: "builder" } & Record<string, string>,
 >(
   b: ScenarioBuilder<C, S>,
   project: string,

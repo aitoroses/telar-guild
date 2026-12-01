@@ -106,6 +106,7 @@ export function resolveSettings(
       area.overrides,
       d,
     ),
+    readers: resolveKey("readers", repoOverrides, projectOverrides, area.overrides, d),
     maxExchangesPerConversation: resolveKey(
       "maxExchangesPerConversation",
       repoOverrides,

@@ -57,6 +57,7 @@ export interface GuildHostConfigInput {
   readonly pollIntervalMs?: number;
   readonly defaults?: {
     readonly maxReopenRounds?: number;
+    readonly readers?: "reviewer" | "full";
     readonly maxExchangesPerConversation?: number;
     readonly allowNoRegressionOverride?: boolean;
     readonly spendCapUsd?: number;
@@ -72,6 +73,7 @@ export interface GuildHostConfigInput {
     readonly id: string;
     readonly overrides?: {
       readonly maxReopenRounds?: number;
+      readonly readers?: "reviewer" | "full";
       readonly maxExchangesPerConversation?: number;
       readonly allowNoRegressionOverride?: boolean;
       readonly spendCapUsd?: number;
@@ -162,6 +164,7 @@ export interface GuildHostConfigInput {
       readonly measureCommand?: NonEmpty<string>;
       readonly overrides?: {
         readonly maxReopenRounds?: number;
+        readonly readers?: "reviewer" | "full";
         readonly maxExchangesPerConversation?: number;
         readonly allowNoRegressionOverride?: boolean;
         readonly spendCapUsd?: number;
@@ -172,6 +175,7 @@ export interface GuildHostConfigInput {
     readonly productionReady: boolean;
     readonly overrides?: {
       readonly maxReopenRounds?: number;
+      readonly readers?: "reviewer" | "full";
       readonly maxExchangesPerConversation?: number;
       readonly allowNoRegressionOverride?: boolean;
       readonly spendCapUsd?: number;

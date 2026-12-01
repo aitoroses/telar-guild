@@ -524,6 +524,23 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     }
   });
 
+  it("admits readers reviewer or full and refuses any other value with a fix", () => {
+    const base = testConfigInput();
+    for (const ok of ["reviewer", "full"] as const) {
+      const res = admitGuildConfig({ ...base, defaults: { ...base.defaults, readers: ok } });
+      expect(Result.isSuccess(res), ok).toBe(true);
+    }
+    const bad = admitGuildConfig({
+      ...base,
+      defaults: { ...base.defaults, readers: "three" },
+    });
+    expect(Result.isFailure(bad)).toBe(true);
+    if (Result.isFailure(bad)) {
+      const problem = bad.failure.find((e) => e.path.at(-1) === "readers");
+      expect(problem?.fix).toBe('Set readers to "reviewer" or "full"');
+    }
+  });
+
   it("refuses unknown project protocols with exactly one UnknownProtocol error per unknown name (F32)", () => {
     const base = testConfigInput();
     const baseProj = base.projects[0];

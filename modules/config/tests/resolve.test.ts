@@ -201,12 +201,25 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
     }
   });
 
+  it("resolves readers from a project override over the reviewer default", () => {
+    const base = testConfigInput();
+    const [demo, ...rest] = base.projects;
+    if (demo === undefined) throw new Error("missing fixture project");
+    const cfg = testConfig({ projects: [{ ...demo, overrides: { readers: "full" } }, ...rest] });
+    const resolved = resolveSettings(cfg, {
+      areaId: areaId("core"),
+      projectId: projectId("demo-app"),
+    });
+    expect(resolved.readers).toEqual({ value: "full", origin: "project" });
+  });
+
   it("resolves all six settings across scopes and enforces admitted-handle and branded-origin types", () => {
     const cfg = testConfig();
     const areaOnly = resolveSettings(cfg, { areaId: areaId("platform") });
     expect(areaOnly.maxReopenRounds).toEqual({ value: 1, origin: "area" });
     expect(areaOnly.maxExchangesPerConversation).toEqual({ value: 50, origin: "default" });
     expect(areaOnly.spendCapUsd).toEqual({ value: 100, origin: "default" });
+    expect(areaOnly.readers).toEqual({ value: "reviewer", origin: "default" });
 
     expect(() => resolveSettings(cfg, { areaId: areaId("missing") })).toThrow(/Unknown area/);
     expect(() =>

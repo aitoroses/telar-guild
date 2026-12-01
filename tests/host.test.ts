@@ -3275,4 +3275,334 @@ esac
       ]),
     );
   });
+
+  it("caches idle bb poll cursor durably in seat.holder across separate telar host --once passes", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-f1-durable-cursor", [], checkedRoot);
+    const usageBin = path.join(world.binDir, "fake-usage.sh");
+    const callLog = path.join(world.root, "calls.log");
+    writeFileSync(callLog, "", "utf8");
+    writeFileSync(
+      usageBin,
+      `#!/bin/sh
+set -eu
+cat >/dev/null
+printf 'USAGE_CMD\\n' >> ${JSON.stringify(callLog)}
+printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"turn-1","readings":{"usd":0.4316,"tokens.input":1000}}]}\\n'
+`,
+    );
+    chmodSync(usageBin, 0o755);
+
+    const logJsonPath = path.join(world.root, "bb-thread-log.json");
+    writeFileSync(
+      logJsonPath,
+      JSON.stringify([
+        {
+          id: "evt_1",
+          seq: 10,
+          type: "turn/started",
+          threadId: "thread-1",
+          createdAt: 1796155183598,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {},
+        },
+        {
+          id: "evt_2",
+          seq: 20,
+          type: "turn/completed",
+          threadId: "thread-1",
+          createdAt: 1796155208840,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: { status: "completed" },
+        },
+      ]),
+      "utf8",
+    );
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+STATE=${JSON.stringify(world.stateFile)}
+LOG_JSON=${JSON.stringify(logJsonPath)}
+CALLS=${JSON.stringify(callLog)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":1796155209000,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  "thread log")
+    printf 'THREAD_LOG %s\\n' "$*" >> "$CALLS"
+    cat "$LOG_JSON"
+    printf '\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: [KICKOFF],
+        seating: {
+          runner: "guild/runner/bb/1",
+          options: { usageCommand: [usageBin] },
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const spawnPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(spawnPass.status, spawnPass.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const idlePass1 = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(idlePass1.status, idlePass1.stderr).toBe(0);
+    const afterPass1 = readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean);
+    expect(afterPass1.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(1);
+    expect(afterPass1.filter((l) => l === "USAGE_CMD")).toHaveLength(1);
+
+    const idlePass2 = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(idlePass2.status, idlePass2.stderr).toBe(0);
+    const afterPass2 = readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean);
+    expect(afterPass2.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(1);
+    expect(afterPass2.filter((l) => l === "USAGE_CMD")).toHaveLength(1);
+
+    const queried = await runTelar(
+      binPath,
+      ["query", "vital-signs-costs"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(queried.status, queried.stderr).toBe(0);
+    const parsed: unknown = JSON.parse(queried.stdout);
+    const rows = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === "object" &&
+          parsed !== null &&
+          "rows" in parsed &&
+          Array.isArray(parsed.rows)
+        ? parsed.rows
+        : [];
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          measure: "usd",
+          value: 0.4316,
+          model: "test-model",
+          account: "test-acct",
+        }),
+      ]),
+    );
+  });
+
+  it("records late native bb USD on a subsequent host pass without double-counting idle-wakes", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("bb-f2-late-native-usd", [], checkedRoot);
+    const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
+    const logPassFile = path.join(world.root, "bb-thread-log.json");
+    const callLog = path.join(world.root, "calls.log");
+    writeFileSync(callLog, "", "utf8");
+    writeFileSync(updatedAtFile, "1796155209000", "utf8");
+    writeFileSync(
+      logPassFile,
+      JSON.stringify([
+        {
+          id: "evt_1",
+          seq: 10,
+          type: "turn/started",
+          threadId: "thread-1",
+          createdAt: 1796155183598,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {},
+        },
+        {
+          id: "evt_2",
+          seq: 20,
+          type: "turn/completed",
+          threadId: "thread-1",
+          createdAt: 1796155208840,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: { status: "completed" },
+        },
+      ]),
+      "utf8",
+    );
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+STATE=${JSON.stringify(world.stateFile)}
+UPDATED_AT=${JSON.stringify(updatedAtFile)}
+LOG_JSON=${JSON.stringify(logPassFile)}
+CALLS=${JSON.stringify(callLog)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    printf '{"id":"thread-1"}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    upd="$(cat "$UPDATED_AT")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$upd" "$st"
+    ;;
+  "thread log")
+    printf 'THREAD_LOG %s\\n' "$*" >> "$CALLS"
+    cat "$LOG_JSON"
+    printf '\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        initialCases: [KICKOFF],
+        seating: {
+          runner: "guild/runner/bb/1",
+          roles: {
+            area: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const spawnPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(spawnPass.status, spawnPass.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const turnPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(turnPass.status, turnPass.stderr).toBe(0);
+
+    writeFileSync(updatedAtFile, "1796155215000", "utf8");
+    writeFileSync(
+      logPassFile,
+      JSON.stringify([
+        {
+          id: "evt_3",
+          seq: 25,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-1",
+          createdAt: 1796155214000,
+          scope: { kind: "turn", turnId: "turn-1" },
+          data: {
+            contextWindowUsage: {
+              usedTokens: 50000,
+              cost: { amount: 0.25, currency: "USD" },
+            },
+          },
+        },
+      ]),
+      "utf8",
+    );
+    const lateCostPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(lateCostPass.status, lateCostPass.stderr).toBe(0);
+
+    const queried = await runTelar(
+      binPath,
+      ["query", "vital-signs-costs"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(queried.status, queried.stderr).toBe(0);
+    const parsed: unknown = JSON.parse(queried.stdout);
+    const rows: readonly Record<string, unknown>[] = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === "object" &&
+          parsed !== null &&
+          "rows" in parsed &&
+          Array.isArray(parsed.rows)
+        ? parsed.rows
+        : [];
+    const usdRows = rows.filter((r) => r["measure"] === "usd");
+    const idleWakeRows = rows.filter((r) => r["measure"] === "idle-wakes");
+    expect(usdRows).toEqual([expect.objectContaining({ measure: "usd", value: 0.25 })]);
+    expect(idleWakeRows).toHaveLength(1);
+    expect(readFileSync(callLog, "utf8")).toContain("--after-seq 20");
+
+    const unchangedPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(unchangedPass.status, unchangedPass.stderr).toBe(0);
+    const logLines = readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean);
+    expect(logLines.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(2);
+  });
 });

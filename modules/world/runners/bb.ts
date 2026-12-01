@@ -289,11 +289,17 @@ interface BbHolderOverlay {
   readonly runtime?: string | undefined;
 }
 
+interface BbLastTurn {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+}
+
 interface BbPollCursor {
-  readonly updatedAt?: number | undefined;
+  readonly updatedAt?: string | undefined;
   readonly lastSeq?: number | undefined;
-  readonly lastCumulativeUsd?: number | undefined;
-  readonly holder?: BbHolderOverlay | undefined;
+  readonly lastUsd?: number | undefined;
+  readonly lastTurn?: BbLastTurn | undefined;
 }
 
 const USAGE_READING_KEYS = [
@@ -304,13 +310,113 @@ const USAGE_READING_KEYS = [
   "tokens.cacheWrite",
 ] as const;
 
-const pollCursors = new Map<string, BbPollCursor>();
-
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 const nonEmptyStr = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim().length > 0 ? v : undefined;
+
+function parseNonNegInt(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+function parseNonNegNum(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function readSeatHolder(
+  ref: string,
+  powers: Pick<WorldPowers, "read">,
+): Readonly<Record<string, string>> | undefined {
+  for (const seat of powers.read.seats()) {
+    if (seat.phase === "active" && seat.holder?.["thread"] === ref) {
+      return seat.holder;
+    }
+  }
+  return undefined;
+}
+
+function holderOverlayFrom(
+  holder: Readonly<Record<string, string>> | undefined,
+): BbHolderOverlay | undefined {
+  if (holder === undefined) return undefined;
+  const model = nonEmptyStr(holder["model"]);
+  const account = nonEmptyStr(holder["account"]);
+  const runtime = nonEmptyStr(holder["runtime"]);
+  if (model === undefined && account === undefined && runtime === undefined) return undefined;
+  return {
+    ...(model !== undefined ? { model } : {}),
+    ...(account !== undefined ? { account } : {}),
+    ...(runtime !== undefined ? { runtime } : {}),
+  };
+}
+
+function readPollCursor(
+  ref: string,
+  holder: Readonly<Record<string, string>> | undefined,
+): BbPollCursor {
+  if (holder === undefined) return {};
+  const pollThread = nonEmptyStr(holder["pollThread"]);
+  if (pollThread !== undefined && pollThread !== ref) return {};
+  const updatedAt = nonEmptyStr(holder["pollUpdatedAt"]);
+  const lastSeq = parseNonNegInt(holder["pollLastSeq"]);
+  const lastUsd = parseNonNegNum(holder["pollLastUsd"]);
+  const lastTurnThread = nonEmptyStr(holder["pollLastTurnThread"]);
+  const turnMatches = lastTurnThread === undefined || lastTurnThread === ref;
+  const lastTurnId = turnMatches ? nonEmptyStr(holder["pollLastTurnId"]) : undefined;
+  const lastTurnStartedAt = turnMatches ? nonEmptyStr(holder["pollLastTurnStartedAt"]) : undefined;
+  const lastTurnEndedAt = turnMatches ? nonEmptyStr(holder["pollLastTurnEndedAt"]) : undefined;
+  const lastTurn =
+    lastTurnId !== undefined && lastTurnStartedAt !== undefined && lastTurnEndedAt !== undefined
+      ? { id: lastTurnId, startedAt: lastTurnStartedAt, endedAt: lastTurnEndedAt }
+      : undefined;
+  return {
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+    ...(lastSeq !== undefined ? { lastSeq } : {}),
+    ...(lastUsd !== undefined ? { lastUsd } : {}),
+    ...(lastTurn !== undefined ? { lastTurn } : {}),
+  };
+}
+
+function cursorHolderFields(
+  thread: string,
+  cursor: BbPollCursor,
+  resetFromOldThread: boolean,
+): Readonly<Record<string, string>> {
+  const hasAny =
+    resetFromOldThread ||
+    cursor.updatedAt !== undefined ||
+    cursor.lastSeq !== undefined ||
+    cursor.lastUsd !== undefined ||
+    cursor.lastTurn !== undefined;
+  if (!hasAny) return {};
+  return {
+    pollThread: thread,
+    ...(cursor.updatedAt !== undefined ? { pollUpdatedAt: cursor.updatedAt } : {}),
+    ...(cursor.lastSeq !== undefined
+      ? { pollLastSeq: String(cursor.lastSeq) }
+      : resetFromOldThread
+        ? { pollLastSeq: "0" }
+        : {}),
+    ...(cursor.lastUsd !== undefined
+      ? { pollLastUsd: String(cursor.lastUsd) }
+      : resetFromOldThread
+        ? { pollLastUsd: "0" }
+        : {}),
+    ...(cursor.lastTurn !== undefined
+      ? {
+          pollLastTurnThread: thread,
+          pollLastTurnId: cursor.lastTurn.id,
+          pollLastTurnStartedAt: cursor.lastTurn.startedAt,
+          pollLastTurnEndedAt: cursor.lastTurn.endedAt,
+        }
+      : {}),
+  };
+}
 
 function parseUsageReply(stdout: string):
   | {
@@ -367,10 +473,12 @@ function buildHolder(
   options: BbOptions,
   providerId?: string,
   overlay?: BbHolderOverlay,
+  extra?: Readonly<Record<string, string>>,
 ): RunnerHolder {
   const provider = providerId ?? options.provider;
   const model = overlay?.model ?? options.model;
   return {
+    ...extra,
     runner: "bb",
     thread,
     ...(provider !== undefined ? { provider } : {}),
@@ -413,42 +521,33 @@ function ensureBbSection(name: string, options: BbOptions, powers: WorldPowers):
 }
 
 function collectBbWork(
-  ref: string,
   shown: BbShowResult,
   options: BbOptions,
   powers: WorldPowers,
+  cursor: BbPollCursor,
+  existingOverlay: BbHolderOverlay | undefined,
 ): {
   readonly work?: readonly RunnerWork[] | undefined;
-  readonly holder?: BbHolderOverlay | undefined;
+  readonly overlay?: BbHolderOverlay | undefined;
+  readonly cursor?: BbPollCursor | undefined;
 } {
-  const cursor = pollCursors.get(ref);
-  if (shown.updatedAt !== undefined && cursor?.updatedAt === shown.updatedAt) {
-    return { holder: cursor.holder };
-  }
   const logOut = powers.process({
     executable: bbBin(options),
-    args: bbLogArgs(shown.id, cursor?.lastSeq),
+    args: bbLogArgs(shown.id, cursor.lastSeq),
   });
   if (logOut.exitCode !== 0 || logOut.stdout.trim().length === 0) {
-    return { holder: cursor?.holder };
+    return { overlay: existingOverlay };
   }
   let parsed: BbCompletedTurnsResult;
   try {
-    parsed = parseBbCompletedTurns(logOut.stdout, cursor?.lastCumulativeUsd ?? 0);
+    parsed = parseBbCompletedTurns(logOut.stdout, cursor.lastUsd ?? 0, cursor.lastSeq);
   } catch (err) {
-    if (err instanceof RunnerError) return { holder: cursor?.holder };
+    if (err instanceof RunnerError) return { overlay: existingOverlay };
     throw err;
-  }
-  if (parsed.turns.length === 0) {
-    pollCursors.set(ref, {
-      ...cursor,
-      ...(shown.updatedAt !== undefined ? { updatedAt: shown.updatedAt } : {}),
-    });
-    return { holder: cursor?.holder };
   }
 
   let usage: ReturnType<typeof parseUsageReply>;
-  if (options.usageCommand !== undefined) {
+  if (options.usageCommand !== undefined && parsed.turns.length > 0) {
     const [executable, ...args] = options.usageCommand;
     const usageOut = powers.process({
       executable,
@@ -476,17 +575,63 @@ function collectBbWork(
       ...(Object.keys(readings).length > 0 ? { evidence: { readings } } : {}),
     };
   });
-  const holder: BbHolderOverlay | undefined =
-    usage?.holder !== undefined ? { ...cursor?.holder, ...usage.holder } : cursor?.holder;
-  const nextSeq = parsed.lastCompletedSeq ?? cursor?.lastSeq;
-  const nextCumulativeUsd = parsed.lastCumulativeUsd ?? cursor?.lastCumulativeUsd;
-  pollCursors.set(ref, {
-    ...(shown.updatedAt !== undefined ? { updatedAt: shown.updatedAt } : {}),
+
+  const newestTurn = parsed.turns.at(-1);
+  const lastTurn: BbLastTurn | undefined =
+    newestTurn !== undefined
+      ? { id: newestTurn.id, startedAt: newestTurn.startedAt, endedAt: newestTurn.endedAt }
+      : cursor.lastTurn;
+
+  let emittedTrailingUsd = false;
+  if (
+    options.usageCommand === undefined &&
+    parsed.trailingNativeUsd !== undefined &&
+    parsed.trailingNativeUsd > 0 &&
+    lastTurn !== undefined
+  ) {
+    const costSeq = parsed.trailingUsdSeq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
+    work.push({
+      id: `${lastTurn.id}:cost:${costSeq}`,
+      startedAt: lastTurn.startedAt,
+      endedAt: lastTurn.endedAt,
+      evidence: { readings: { usd: parsed.trailingNativeUsd } },
+    });
+    emittedTrailingUsd = true;
+  }
+
+  const nextSeq =
+    parsed.lastSeq !== undefined
+      ? cursor.lastSeq !== undefined
+        ? Math.max(cursor.lastSeq, parsed.lastSeq)
+        : parsed.lastSeq
+      : cursor.lastSeq;
+  const candidateUsd =
+    emittedTrailingUsd || options.usageCommand !== undefined
+      ? parsed.streamCumulativeUsd
+      : parsed.lastCumulativeUsd;
+  const nextUsd =
+    candidateUsd !== undefined
+      ? cursor.lastUsd !== undefined
+        ? Math.max(cursor.lastUsd, candidateUsd)
+        : candidateUsd
+      : cursor.lastUsd;
+  const nextCursor: BbPollCursor = {
+    ...(shown.updatedAt !== undefined
+      ? { updatedAt: String(shown.updatedAt) }
+      : cursor.updatedAt !== undefined
+        ? { updatedAt: cursor.updatedAt }
+        : {}),
     ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
-    ...(nextCumulativeUsd !== undefined ? { lastCumulativeUsd: nextCumulativeUsd } : {}),
-    ...(holder !== undefined ? { holder } : {}),
-  });
-  return { work, holder };
+    ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
+    ...(lastTurn !== undefined ? { lastTurn } : {}),
+  };
+  const overlay: BbHolderOverlay | undefined =
+    usage?.holder !== undefined ? { ...existingOverlay, ...usage.holder } : existingOverlay;
+  return {
+    ...(work.length > 0 ? { work } : {}),
+    ...(overlay !== undefined ? { overlay } : {}),
+    cursor: nextCursor,
+  };
 }
 
 function wakeBb(
@@ -498,16 +643,6 @@ function wakeBb(
 ): RunnerReport {
   if (ref !== undefined) {
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
-    const prev = pollCursors.get(ref);
-    if (prev !== undefined) {
-      pollCursors.set(ref, {
-        ...(prev.lastSeq !== undefined ? { lastSeq: prev.lastSeq } : {}),
-        ...(prev.lastCumulativeUsd !== undefined
-          ? { lastCumulativeUsd: prev.lastCumulativeUsd }
-          : {}),
-        ...(prev.holder !== undefined ? { holder: prev.holder } : {}),
-      });
-    }
     return { ref, state: "working" };
   }
   const environment = prepareSeatEnvironment(seat, powers);
@@ -538,20 +673,34 @@ function wakeBb(
 
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
   const shown = parseBbShow(runBb(options, bbShowArgs(ref), powers), ref);
+  const existingHolder = readSeatHolder(ref, powers);
+  const existingOverlay = holderOverlayFrom(existingHolder);
   if (shown.state === "working") {
     return {
       ref: shown.id,
       state: shown.state,
-      holder: buildHolder(shown.id, options, shown.providerId, pollCursors.get(ref)?.holder),
+      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay),
     };
   }
-  const collected = collectBbWork(ref, shown, options, powers);
+  const cursor = readPollCursor(ref, existingHolder);
+  if (shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt) {
+    return { ref: shown.id, state: shown.state };
+  }
+  const resetFromOldThread =
+    existingHolder !== undefined &&
+    nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
+    existingHolder["pollThread"] !== shown.id;
+  const collected = collectBbWork(shown, options, powers, cursor, existingOverlay);
+  const cursorFields =
+    collected.cursor !== undefined
+      ? cursorHolderFields(shown.id, collected.cursor, resetFromOldThread)
+      : undefined;
   if (shown.state === "ended") {
     return {
       ref: shown.id,
       state: "ended",
-      ...(collected.holder !== undefined
-        ? { holder: buildHolder(shown.id, options, shown.providerId, collected.holder) }
+      ...(collected.overlay !== undefined
+        ? { holder: buildHolder(shown.id, options, shown.providerId, collected.overlay) }
         : {}),
       ...(collected.work !== undefined && collected.work.length > 0
         ? { work: collected.work }
@@ -561,13 +710,12 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   return {
     ref: shown.id,
     state: shown.state,
-    holder: buildHolder(shown.id, options, shown.providerId, collected.holder),
+    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, cursorFields),
     ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
   };
 }
 
 function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: WorldPowers): void {
-  pollCursors.delete(ref);
   runBb(options, bbArchiveArgs(ref), powers);
   runBb(options, bbStopArgs(ref), powers);
   const project = seatProject(seat, powers);

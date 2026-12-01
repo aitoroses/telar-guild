@@ -41,8 +41,11 @@ export interface BbCompletedTurn {
 
 export interface BbCompletedTurnsResult {
   readonly turns: readonly BbCompletedTurn[];
-  readonly lastCompletedSeq?: number | undefined;
+  readonly lastSeq?: number | undefined;
   readonly lastCumulativeUsd?: number | undefined;
+  readonly trailingNativeUsd?: number | undefined;
+  readonly trailingUsdSeq?: number | undefined;
+  readonly streamCumulativeUsd?: number | undefined;
 }
 
 type Rec = Readonly<Record<string, unknown>>;
@@ -281,6 +284,7 @@ function contextWindowUsd(event: Rec): number | undefined {
 export function parseBbCompletedTurns(
   stdout: string,
   initialCumulativeUsd = 0,
+  afterSeq?: number,
 ): BbCompletedTurnsResult {
   let parsed: unknown;
   try {
@@ -299,21 +303,24 @@ export function parseBbCompletedTurns(
 
   const starts = new Map<string, string>();
   const turnUsd = new Map<string, number>();
-  const turnUsageSeq = new Map<string, number>();
   const completed: {
     readonly id: string;
     readonly startedAt: string;
     readonly endedAt: string;
-    readonly seq?: number | undefined;
     readonly streamUsd: number;
   }[] = [];
   const seenCompleted = new Set<string>();
   let streamUsd = initialCumulativeUsd;
+  let lastSeq: number | undefined;
+  let maxUsageSeq: number | undefined;
 
   for (const item of rawEvents) {
     if (!isRec(item)) continue;
     const type = optStr(item, "type");
     const seq = optNum(item, "seq");
+    if (seq !== undefined) {
+      lastSeq = lastSeq === undefined ? seq : Math.max(lastSeq, seq);
+    }
     const turnId = scopeTurnId(item);
     if (type === "turn/started") {
       const at = toIsoUtc(item["createdAt"]);
@@ -323,15 +330,16 @@ export function parseBbCompletedTurns(
     } else if (type === "thread/contextWindowUsage/updated") {
       const usd = contextWindowUsd(item);
       if (usd !== undefined) {
-        if (usd > streamUsd) streamUsd = usd;
+        if (usd > streamUsd) {
+          streamUsd = usd;
+          if (seq !== undefined) maxUsageSeq = seq;
+        }
         if (turnId !== undefined) {
           turnUsd.set(turnId, Math.max(turnUsd.get(turnId) ?? 0, usd));
-          if (seq !== undefined) {
-            turnUsageSeq.set(turnId, Math.max(turnUsageSeq.get(turnId) ?? seq, seq));
-          }
         }
       }
     } else if (type === "turn/completed") {
+      if (afterSeq !== undefined && seq !== undefined && seq <= afterSeq) continue;
       const endedAt = toIsoUtc(item["createdAt"]);
       if (turnId !== undefined && endedAt !== undefined && !seenCompleted.has(turnId)) {
         seenCompleted.add(turnId);
@@ -339,7 +347,6 @@ export function parseBbCompletedTurns(
           id: turnId,
           startedAt: starts.get(turnId) ?? endedAt,
           endedAt,
-          ...(seq !== undefined ? { seq } : {}),
           streamUsd,
         });
       }
@@ -347,7 +354,6 @@ export function parseBbCompletedTurns(
   }
 
   let prevUsd = initialCumulativeUsd;
-  let lastCompletedSeq: number | undefined;
   const turns: BbCompletedTurn[] = [];
   for (const c of completed) {
     const curUsd = Math.max(c.streamUsd, turnUsd.get(c.id) ?? 0);
@@ -362,16 +368,21 @@ export function parseBbCompletedTurns(
       endedAt: c.endedAt,
       ...(nativeUsd !== undefined ? { nativeUsd } : {}),
     });
-    const endSeq = Math.max(c.seq ?? -1, turnUsageSeq.get(c.id) ?? -1);
-    if (endSeq >= 0) {
-      lastCompletedSeq =
-        lastCompletedSeq === undefined ? endSeq : Math.max(lastCompletedSeq, endSeq);
-    }
+  }
+
+  let trailingNativeUsd: number | undefined;
+  if (streamUsd > prevUsd) {
+    trailingNativeUsd = Number((streamUsd - prevUsd).toFixed(10));
   }
 
   return {
     turns,
-    ...(lastCompletedSeq !== undefined ? { lastCompletedSeq } : {}),
+    ...(lastSeq !== undefined ? { lastSeq } : {}),
     ...(prevUsd > 0 ? { lastCumulativeUsd: prevUsd } : {}),
+    ...(trailingNativeUsd !== undefined ? { trailingNativeUsd } : {}),
+    ...(trailingNativeUsd !== undefined && maxUsageSeq !== undefined
+      ? { trailingUsdSeq: maxUsageSeq }
+      : {}),
+    ...(streamUsd > 0 ? { streamCumulativeUsd: streamUsd } : {}),
   };
 }

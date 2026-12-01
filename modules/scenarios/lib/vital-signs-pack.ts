@@ -17,6 +17,7 @@ import {
   driveOutcome,
   outcomeConfig,
 } from "./outcome-template.ts";
+import { buildEscapedDefectsScenario } from "./escaped-defects-pack.ts";
 import { measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -62,7 +63,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "ef9d30cc1e24c9c47fec95b77124bf47f98a5b7d8ed8382c082090cfc5204a09";
+const VITAL_SIGNS_SPEC = "7339019be029dcb6526b91f2af57835fe83430e4a4ba7509264eca5065101e4f";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -397,5 +398,6 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       ],
     },
     ...buildMeasuresRegressedScenarios(config),
+    buildEscapedDefectsScenario(config, VITAL_SIGNS_SPEC),
   ];
 }

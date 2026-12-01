@@ -81,6 +81,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           title: "Ship v2",
           doneWhen: "tests green",
           subtraction: "Remove v1 shim",
+          escapes: [],
         },
       },
       {
@@ -104,6 +105,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           title: "Ship v2",
           doneWhen: "tests green",
           subtraction: "Remove v1 shim",
+          escapes: [],
         },
       },
       {

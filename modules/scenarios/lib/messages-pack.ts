@@ -303,6 +303,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
           project: "demo-app",
           title: "Missing doneWhen",
           subtraction: "Remove old route",
+          escapes: [],
         },
       },
       {

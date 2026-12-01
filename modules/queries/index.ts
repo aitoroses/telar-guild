@@ -40,7 +40,13 @@ import {
 } from "./lib/catalog.ts";
 import { convergesMeasures, linesPruned, measuresRegressed } from "./lib/converges.ts";
 import { ciDuration, costsMeasures, idleWakes, reviewRounds, workReadings } from "./lib/costs.ts";
-import { estimateRatio, firstPassRate, reopenRate, worksMeasures } from "./lib/works.ts";
+import {
+  escapedDefects,
+  estimateRatio,
+  firstPassRate,
+  reopenRate,
+  worksMeasures,
+} from "./lib/works.ts";
 
 export {
   ConfigLeverSchema,
@@ -65,6 +71,7 @@ export {
   costsMeasures,
   defineMeasureCatalog,
   defineMeasureQuery,
+  escapedDefects,
   estimateRatio,
   firstPassRate,
   linesPruned,
@@ -109,6 +116,7 @@ export const VITAL_SIGN_QUERIES: readonly Query<MeasureRow>[] = [
   firstPassRate,
   reopenRate,
   estimateRatio,
+  escapedDefects,
   linesPruned,
   measuresRegressed,
   orderToSeen,

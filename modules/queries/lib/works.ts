@@ -97,8 +97,36 @@ export const estimateRatio: Query<MeasureRow> = defineMeasureQuery(
   ORDER BY at, "case"`,
 );
 
+export const escapedDefects: Query<MeasureRow> = defineMeasureQuery(
+  "escaped-defects",
+  `WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
+  starts AS (
+    SELECT st.at_ms, st.spec_version,
+           COALESCE(
+             (SELECT json_extract(r.payload, '$.value') FROM facts r
+              WHERE r.case_id = st.case_id AND r.kind = 'case-data-recorded'
+                AND json_extract(r.payload, '$.field') = 'escapes' AND r.seq < st.seq
+              ORDER BY r.seq DESC LIMIT 1),
+             json_extract(o.payload, '$.data.escapes')
+           ) AS escapes
+    FROM facts st
+    JOIN facts o ON o.case_id = st.case_id AND o.kind = 'case-opened'
+    WHERE st.kind = 'step-taken' AND json_extract(st.payload, '$.step') = 'start'
+      AND json_extract(o.payload, '$.protocol') = 'outcome'
+  )
+  SELECT 'escaped-defects' AS measure, 1.0 AS value, s.at_ms AS at, e.value AS "case", cd.project, cd.repo,
+         NULL AS role, NULL AS seat, NULL AS keyKind, NULL AS "key", NULL AS model, NULL AS account, NULL AS runtime,
+         s.spec_version AS specVersion
+  FROM starts s
+  JOIN json_each(s.escapes) e
+  JOIN facts c ON c.case_id = e.value AND c.kind = 'case-closed' AND json_extract(c.payload, '$.state') = 'closed'
+  LEFT JOIN case_dims cd ON cd.case_id = e.value
+  ORDER BY at, "case"`,
+);
+
 export const worksMeasures: Query<MeasureRow> = combineMeasureQueries("vital-signs-works", [
   firstPassRate,
   reopenRate,
   estimateRatio,
+  escapedDefects,
 ]);

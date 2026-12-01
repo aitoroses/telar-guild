@@ -1,3 +1,4 @@
+import type { CaseRef } from "telar/spec";
 import type { StdBrief } from "telar/std";
 
 export type DecisionClass = "decide-as-user" | "money" | "credentials" | "people" | "irreversible";
@@ -101,6 +102,7 @@ export type TalkingAnswer =
       readonly title: string;
       readonly doneWhen: string;
       readonly subtraction: string;
+      readonly escapes: readonly CaseRef[];
     }
   | {
       readonly _tag: "AskNonReserved";

@@ -1,4 +1,5 @@
 import {
+  caseRef,
   contract,
   engine,
   fields,
@@ -230,6 +231,11 @@ export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
           ENGINEERING_TEXT_MAX,
           "What this outcome removes or simplifies",
         ),
+        escapes: t.array(caseRef, {
+          audience: "agent",
+          description:
+            "[] unless this outcome fixes a defect that escaped closed outcomes; then their ids. The outcome starts once each has ended",
+        }),
       },
       AskNonReserved: ask(nonReservedOp),
       AskSpend: ask(approveSpendOp),

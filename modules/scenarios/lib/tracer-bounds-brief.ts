@@ -48,6 +48,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
           title: "Alpha child",
           doneWhen: "Child done",
           subtraction: "Remove alpha stub",
+          escapes: [],
         },
       },
       { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$a1", scope: "alpha" } } },

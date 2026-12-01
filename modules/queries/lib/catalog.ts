@@ -309,15 +309,14 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "`outcome-design` estimatedLines and `outcome-build-result` changedLines (the PR's total diff at head against its base, not this round's)",
     [field("seating.builder")],
   ),
-  waitingEntry(
+  readyEntry(
     "works",
     "escaped-defects",
     "count",
     C_SUM,
-    "Defect cases naming a closed outcome they escaped",
-    "defect case referencing a closed outcome",
+    "Defect outcomes that started naming a closed outcome they escaped, one row per escaped outcome",
+    "each id in an outcome's `escapes` (set by the chief of staff's `Order`, corrected by the lead's `Escapes`) when its `start` step is taken, kept only if that case ended in state `closed`",
     [field("seating.<role>")],
-    "waits for telar N5 (cases.closed)",
   ),
   readyEntry(
     "converges",

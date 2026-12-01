@@ -1,3 +1,4 @@
+import type { CaseRef } from "telar/spec";
 import type { StdTypedRef } from "telar/std";
 import type { LeadEscalation } from "./kinds.ts";
 import type { Head } from "./refs.ts";
@@ -92,6 +93,7 @@ export type LeadAnswer =
       readonly reason: string;
     }
   | { readonly _tag: "RetrySeen" }
+  | { readonly _tag: "Escapes"; readonly escapes: readonly CaseRef[] }
   | { readonly _tag: "SplitPart"; readonly title: string; readonly doneWhen: string }
   | { readonly _tag: "SplitDone" }
   | { readonly _tag: "AbandonParts"; readonly reason: string }

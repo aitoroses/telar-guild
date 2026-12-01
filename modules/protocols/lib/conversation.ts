@@ -98,6 +98,7 @@ export function conversationProtocol(opts: {
               doneWhen: fromAnswer("doneWhen"),
               subtraction: fromAnswer("subtraction"),
               governingDecisions: data.decisions,
+              escapes: fromAnswer("escapes"),
             },
           }),
           answered("title"),

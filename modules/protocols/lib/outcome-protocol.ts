@@ -1,7 +1,7 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
-  openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
+  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, childrenEnded, childrenEndedIn,
+  fromAnswer, guide, openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -30,8 +30,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciGreen, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
-  const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
+  const { project, title, doneWhen, subtraction, governingDecisions, escapes, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, regressionClass } = data;
+  const escapesGuide = guide`This outcome waits in ordered until every case in its escapes (${escapes}) has ended. Either an id names no case, which never ends, or it names an escaped outcome that is still open. Answer with the corrected ids, or [] if it escaped none.`;
   const conversation = protocolRef("conversation");
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -101,7 +102,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     children: [conversation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
     data,
     steps: [
-      step("start", { from: "ordered", to: "designing" }),
+      step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: escapes })] }),
+      step("correct-escapes", {
+        from: "ordered", to: "ordered", needs: [leadAnswers("Escapes")], guide: escapesGuide,
+        then: [set(escapes, fromAnswer("escapes"))], bound: bound({ max: 3, onLimit: lead }),
+      }),
       step("design", {
         from: "designing", to: "design-sizing", needs: [answer(builder, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),

@@ -1,4 +1,5 @@
 import {
+  caseRef,
   check,
   contract,
   engine,
@@ -7,6 +8,7 @@ import {
   t,
   type AnyTypeDef,
   type Brand,
+  type CaseRef,
   type Check,
   type CheckObserveDecl,
   type Contract,
@@ -158,6 +160,12 @@ const leadVariants = {
     ),
   },
   RetrySeen: {},
+  Escapes: {
+    escapes: t.array(caseRef, {
+      audience: "agent",
+      description: "Ids of the closed outcomes this defect escaped from; [] when it escaped none",
+    }),
+  },
   SplitPart: {
     title: engineeringText(200, "Short title for one split child outcome"),
     doneWhen: engineeringText(ENGINEERING_TEXT_MAX, "Done criteria for this split child outcome"),
@@ -211,6 +219,7 @@ interface OutcomeFields extends FieldTable {
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
   readonly governingDecisions: FieldRef<"governingDecisions", readonly RecordedDecision[]>;
+  readonly escapes: FieldRef<"escapes", readonly CaseRef[]>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
@@ -244,6 +253,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: [],
       allowFromParentEffect: true,
     }),
+    escapes: engine(t.array(caseRef), { default: [], allowFromParentEffect: true }),
     area: engine.byField(text, {
       field: "project",
       values: projection.areaByProject,

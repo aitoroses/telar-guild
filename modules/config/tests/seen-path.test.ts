@@ -15,7 +15,7 @@ import {
 
 const mkRepo = (id: string, productionCheck: ProductionCheck): RepoDraft => ({
   id: repoId(id),
-  remote: `git@example.invalid:org/${id}.git`,
+  remote: `git@github.com:org/${id}.git`,
   defaultBranch: "main",
   idealPath: `docs/${id}.md`,
   ci: { _tag: "Checks", requiredChecks: ["ci"] },

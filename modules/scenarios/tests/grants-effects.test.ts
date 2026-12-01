@@ -169,7 +169,7 @@ describe("guild scoped grants and process effects (telar#125)", () => {
       {
         scheme: "https",
         authority: "api.github.com",
-        methods: ["GET", "PUT"],
+        methods: ["GET"],
         pathPrefixes: ["/repos/"],
       },
       {

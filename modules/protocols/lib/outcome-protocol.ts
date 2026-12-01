@@ -28,8 +28,8 @@ const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, lea
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, resultSize, seen } = outcomeJudgments;
   const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
-  const { ciGreen, productionSeen, noRegression } = outcomeChecks(options.projection);
-  const { ciNotApplicableRepos } = options.projection;
+  const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
+  const { ciNotApplicableRepos, mergeNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
     head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
@@ -80,21 +80,24 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       } })],
     });
 
-  const [firstNaRepo, ...restNaRepos] = ciNotApplicableRepos;
-  const mergeCiNeed =
-    firstNaRepo === undefined
-      ? ciGreen({ repo, head })
+  const repoCheckNeed = (checkNeed: ReturnType<typeof ciGreen>, naRepos: readonly string[]) => {
+    const [firstNaRepo, ...restNaRepos] = naRepos;
+    return firstNaRepo === undefined
+      ? checkNeed
       : anyOf(
-          ciGreen({ repo, head }),
+          checkNeed,
           compareString({ left: repo, op: "eq", right: firstNaRepo }),
           ...restNaRepos.map((naRepo) => compareString({ left: repo, op: "eq", right: naRepo })),
         );
+  };
+  const mergeCiNeed = repoCheckNeed(ciGreen({ repo, head }), ciNotApplicableRepos);
+  const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
 
   return protocol("outcome", {
     start: "ordered",
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging",
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "merge-requested",
       "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
@@ -159,9 +162,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       escalateFrom("reading"),
       step("escalation-ended", { from: "escalated", to: "escalation-closed",
         needs: [childrenEnded({ protocol: escalation, allowEmpty: false })] }),
-      step("merge", { from: "merging", to: "released",
+      step("merge", { from: "merging", to: "merge-requested",
         needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge)] }),
       escalateFrom("merging"),
+      step("merged", { from: "merge-requested", to: "released", needs: [mergedNeed] }),
+      escalateFrom("merge-requested"),
 
       step("await-seen-check", { from: "released", to: "seen-checking",
         needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),

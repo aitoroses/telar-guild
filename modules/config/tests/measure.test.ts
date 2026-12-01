@@ -26,14 +26,14 @@ describe("evaluateMeasure derived n/a, never zero (Story 50, F4, F11)", () => {
         repos: [
           {
             id: repoId("service-repo"),
-            remote: "git@example.invalid:org/svc.git",
+            remote: "git@github.com:org/svc.git",
             defaultBranch: "main",
             idealPath: "docs/svc.md",
             measures: [{ id: measureId("lint-warnings"), unit: "warnings", better: "lower" }],
           },
           {
             id: repoId("docs-repo"),
-            remote: "git@example.invalid:org/docs.git",
+            remote: "git@github.com:org/docs.git",
             defaultBranch: "main",
             idealPath: "docs/docs.md",
             recipes: {

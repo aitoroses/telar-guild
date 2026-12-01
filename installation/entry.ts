@@ -25,6 +25,7 @@ import {
   cases,
   commandObserver,
   githubChecksObserver,
+  githubPullObserver,
   httpStatusObserver,
   judgmentAccuracy,
 } from "telar/std";
@@ -250,11 +251,16 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildWorldObserverScenarios,
 ];
 
-export function guildTests(): readonly InstallationTest[] {
-  return SCENARIO_PACKS.flatMap((build) => build()).map(({ scenario, queryProofs, failsWith }) => {
-    if (failsWith !== undefined) return { scenario, failsWith };
-    return queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs };
-  });
+export function* guildTests(): Iterable<InstallationTest> {
+  for (const build of SCENARIO_PACKS) {
+    for (const { scenario, queryProofs, failsWith } of build()) {
+      if (failsWith !== undefined) {
+        yield { scenario, failsWith };
+      } else {
+        yield queryProofs === undefined ? { scenario } : { scenario, proofs: queryProofs };
+      }
+    }
+  }
 }
 
 function guildRole(role: string, path: string): GuildRole {
@@ -526,7 +532,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process", "network", "read"],
   runners: GUILD_RUNNERS,
-  observers: [commandObserver, githubChecksObserver, httpStatusObserver],
+  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,

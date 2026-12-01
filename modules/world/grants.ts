@@ -33,7 +33,7 @@ export interface RunnerProcessGrantSet {
 const DEFAULT_GITHUB_API: NetworkGrantDecl = {
   scheme: "https",
   authority: "api.github.com",
-  methods: ["GET", "PUT"],
+  methods: ["GET"],
   pathPrefixes: ["/repos/"],
 };
 

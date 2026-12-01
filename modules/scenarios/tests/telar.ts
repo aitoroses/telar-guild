@@ -29,12 +29,12 @@ export function telarTest(scenarios: readonly unknown[]): TelarRun {
     writeFileSync(
       path.join(dir, "installation.ts"),
       `import { defineInstallation } from "telar/spec";
-import { commandObserver, githubChecksObserver, httpStatusObserver } from "telar/std";
+import { commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver } from "telar/std";
 
 export const fixture = defineInstallation({
   name: "fixture",
   capabilities: ["process", "network"],
-  observers: [commandObserver, githubChecksObserver, httpStatusObserver],
+  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
   spec: () => (${JSON.stringify(spec)}),
   test: () => ${JSON.stringify(tests)},
 });

@@ -311,8 +311,11 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .worldEvent(check("ci.green", { repo: "beta-svc", head: "head-main" }))
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
-      { expect: { states: { $o1: "seen-checking" } } },
+      { expect: { states: { $o1: "merge-requested" } } },
     )
+    .worldEvent(check("github.merged", { repo: "beta-svc", head: "head-main" }), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
     .worldEvent(check("production.seen", { project: "beta", head: "head-main" }))
     .worldEvent(check("health.no-regression", { repo: "beta-svc", head: "head-main" }))
     .answer(

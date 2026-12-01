@@ -1,17 +1,18 @@
 import type { CheckObserveDecl } from "telar/spec";
 import {
+  classifyRepoRemote,
   isAdmittedGuildConfig,
-  repoOwnerAndName,
   type AdmittedGuildConfig,
 } from "../config/index.ts";
 
 export interface GuildObservers {
   readonly ciObserve?: CheckObserveDecl;
+  readonly mergedObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
 }
 
-/** Derives check observer declarations (`ci.green`, `production.seen`, `health.no-regression`) from team config. */
+/** Derives check observer declarations (`ci.green`, `github.merged`, `production.seen`, `health.no-regression`) from team config. */
 export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildObservers requires an AdmittedGuildConfig from admitGuildConfig");
@@ -24,6 +25,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
       readonly required: readonly string[];
     }
   > = {};
+  const mergedByRepo: Record<string, { readonly owner: string; readonly name: string }> = {};
   const endpointByProject: Record<
     string,
     { readonly url: string; readonly expectStatus: number; readonly versionField?: string }
@@ -60,9 +62,13 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
       }
     }
     for (const repo of project.repos) {
-      if (repo.data.ci["_tag"] === "Checks") {
-        const parsed = repoOwnerAndName(repo.data.remote);
-        if (parsed !== undefined) {
+      const parsed = classifyRepoRemote(repo.data.remote);
+      if (parsed["_tag"] === "GitHub") {
+        mergedByRepo[repo.data.id] = Object.freeze({
+          owner: parsed.owner,
+          name: parsed.name,
+        });
+        if (repo.data.ci["_tag"] === "Checks") {
           ciByRepo[repo.data.id] = Object.freeze({
             owner: parsed.owner,
             name: parsed.name,
@@ -88,6 +94,17 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
             byRepo: Object.freeze(ciByRepo),
+          }),
+        })
+      : undefined;
+  const mergedObserve: CheckObserveDecl | undefined =
+    Object.keys(mergedByRepo).length > 0
+      ? Object.freeze({
+          observer: "telar.std/observe/github-pull/1",
+          params: Object.freeze({
+            repo: Object.freeze({ $check: "repo" }),
+            head: Object.freeze({ $check: "head" }),
+            byRepo: Object.freeze(mergedByRepo),
           }),
         })
       : undefined;
@@ -123,6 +140,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
 
   return Object.freeze({
     ...(ciObserve !== undefined ? { ciObserve } : {}),
+    ...(mergedObserve !== undefined ? { mergedObserve } : {}),
     ...(productionObserve !== undefined ? { productionObserve } : {}),
     ...(healthObserve !== undefined ? { healthObserve } : {}),
   });

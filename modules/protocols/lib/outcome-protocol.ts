@@ -1,7 +1,8 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, authorize, bound, boundReached, cause, childrenEnded, childrenEndedIn, fromAnswer,
-  guide, openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput, type VariantsOf,
+  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, childrenEnded, childrenEndedIn,
+  fromAnswer, guide, openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput,
+  type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -27,12 +28,12 @@ const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, lea
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, resultSize, seen } = outcomeJudgments;
-  const { number: compareNumber, bool: compareBool, string: compareString } = outcomeCompare;
+  const { number: compareNumber, string: compareString } = outcomeCompare;
   const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
-  const { project, title, doneWhen, subtraction, governingDecisions, area, round, seenAttempt,
-    head, repo, changesShape, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
+  const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
+    head, repo, changeKind, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -49,7 +50,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     openChild(reading, { for: reader, data: { project, reader: reader.name, round, head } });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
-    openJudgment(seen, reviewer, head, attempt),
+    openJudgment(seen, reviewer, head, attempt, project),
   ];
 
   const projectBound = (max: number, values: Readonly<Record<string, number>>) => ({
@@ -76,7 +77,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       from, to: "parts-open", needs: [leadAnswers("SplitPart")], bound: splitParts,
       then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
         project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-        subtraction, governingDecisions,
+        subtraction, governingDecisions, after: fromAnswer("after"),
       } })],
     });
 
@@ -105,18 +106,20 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     children: [escalation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
     data,
     steps: [
-      step("start", { from: "ordered", to: "designing" }),
+      step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
       step("design", {
         from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
           set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
-          set(changesShape, fromAnswer("changesShape")), set(round, cause.fact)],
+          set(changeKind, fromAnswer("changeKind")), set(round, cause.fact)],
       }),
       step("design-fits", { from: "design-sizing", to: "shaped",
-        needs: [compareNumber({ left: estimatedLines, op: "le", right: sizeLimit })] }),
+        needs: [anyOf(compareNumber({ left: estimatedLines, op: "le", right: sizeLimit }),
+          compareString({ left: changeKind, op: "eq", right: "move" }))] }),
       step("design-too-big", { from: "design-sizing", to: "design-size-judging",
-        needs: [compareNumber({ left: estimatedLines, op: "gt", right: sizeLimit })],
-        then: [openJudgment(designSize, reviewer, data.plan, round)] }),
+        needs: [compareNumber({ left: estimatedLines, op: "gt", right: sizeLimit }),
+          compareString({ left: changeKind, op: "ne", right: "move" })],
+        then: [openJudgment(designSize, reviewer, data.plan, round, project)] }),
       step("design-one", { from: "design-size-judging", to: "shaped",
         needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)] }),
       step("design-split", { from: "design-size-judging", to: "splitting",
@@ -140,19 +143,21 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(changedLines, 0), set(data.metBy, fromAnswer("metBy")), set(round, cause.fact)] }),
       step("fits", { from: "result-sizing", to: "result-sized",
-        needs: [compareNumber({ left: changedLines, op: "le", right: sizeLimit })] }),
+        needs: [anyOf(compareNumber({ left: changedLines, op: "le", right: sizeLimit }),
+          compareString({ left: changeKind, op: "eq", right: "move" }))] }),
       step("too-big", { from: "result-sizing", to: "size-judging",
-        needs: [compareNumber({ left: changedLines, op: "gt", right: sizeLimit })],
-        then: [openJudgment(resultSize, reviewer, head, round)] }),
+        needs: [compareNumber({ left: changedLines, op: "gt", right: sizeLimit }),
+          compareString({ left: changeKind, op: "ne", right: "move" })],
+        then: [openJudgment(resultSize, reviewer, head, round, project)] }),
       step("review-as-one", { from: "size-judging", to: "result-sized",
         needs: [childrenEndedIn(resultSize.protocol, "settled-one", thisSize)] }),
       step("split", { from: "size-judging", to: "splitting",
         needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
-        needs: [anyOf(readersAre("reviewer"), compareBool({ left: changesShape, op: "eq", right: false }))],
+        needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] ,
         then: [resultReading(reviewer)] }),
       step("open-full-readings", { from: "result-sized", to: "reading",
-        needs: [readersAre("full"), compareBool({ left: changesShape, op: "eq", right: true })],
+        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
       step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),

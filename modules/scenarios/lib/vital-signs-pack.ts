@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "a570209dd93392d4154a0ffb65db3e130f54352182e252404906af06531c16e7";
+const VITAL_SIGNS_SPEC = "e9a874574545ecafe108b4ae29b2627e875c422bce75b1ea2204722ed88ce1b4";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -159,7 +159,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     removes: "Removes dead branch in beta handler",
     plan: [{ title: "Simplify beta handler", estLines: 100 }] as const,
     estimatedLines: 100,
-    changesShape: false,
+    changeKind: "same-shape",
   } as const;
 
   const builtScenario = storyScenario({

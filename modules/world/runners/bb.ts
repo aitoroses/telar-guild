@@ -781,8 +781,8 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
 }
 
 function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: WorldPowers): void {
-  runBb(options, bbArchiveArgs(ref), powers);
   runBb(options, bbStopArgs(ref), powers);
+  runBb(options, bbArchiveArgs(ref), powers);
   const project = seatProject(seat, powers);
   if (project === undefined) return;
   const repos = projectGitRepos(project, powers);

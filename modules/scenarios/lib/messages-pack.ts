@@ -209,7 +209,8 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                 fields: [
                   {
                     path: "/reason",
-                    description: "Why the conversation is ready to close",
+                    description:
+                      "Final answer or rationale closing this conversation (on an escalation, delivered to the lead as the answer)",
                     kind: "string",
                     required: true,
                     audience: "agent",

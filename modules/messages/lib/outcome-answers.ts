@@ -1,8 +1,10 @@
+import type { CaseRef } from "telar/spec";
 import type { StdTypedRef } from "telar/std";
 import type { LeadEscalation } from "./kinds.ts";
 import type { Head } from "./refs.ts";
 
 export type ChangedLines = number;
+export type ChangeKind = "move" | "same-shape" | "new-shape";
 
 export interface Finding {
   readonly title: string;
@@ -60,7 +62,7 @@ export interface OutcomeDesign {
   readonly removes: string;
   readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
   readonly estimatedLines: ChangedLines;
-  readonly changesShape: boolean;
+  readonly changeKind: ChangeKind;
 }
 
 export type OutcomeBuildResult =
@@ -92,7 +94,12 @@ export type LeadAnswer =
       readonly reason: string;
     }
   | { readonly _tag: "RetrySeen" }
-  | { readonly _tag: "SplitPart"; readonly title: string; readonly doneWhen: string }
+  | {
+      readonly _tag: "SplitPart";
+      readonly title: string;
+      readonly doneWhen: string;
+      readonly after: readonly CaseRef[];
+    }
   | { readonly _tag: "SplitDone" }
   | { readonly _tag: "AbandonParts"; readonly reason: string }
   | LeadEscalation;

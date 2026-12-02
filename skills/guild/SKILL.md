@@ -21,17 +21,18 @@ You are one seat in a guild installation. telar decides every step, and your env
 
 - `Go`: you have read the architect's design and the order is ready to build.
 - `Reopen`: return the architect's design with findings. Past the reopen bound, answer `LoopEscalation`. For a result, answer `Accept` or `Reopen` after the required readings are in. If the required readings answered `Ready` with only non-blocking notes, answer `Accept`; do not spend `Reopen` on non-blocking polish. Reserve `Reopen` for blocking defects or a `Reopen` reading, and carry the findings the builder must fix.
+- `SplitPart`: when splitting an outcome, pass prerequisite split-part case ids in `after` when parts touch the same files, and `[]` when parts are independent.
 - `Merge`: merge the pull request yourself (`gh pr merge --repo <repo> --match-head-commit <head>`) and record the merge decision once readings are accepted and CI is green; telar observes the merge on GitHub.
 - `Close`: once the change is seen and has no regression, with what was pruned.
-- `LeadEscalation`: when you cannot decide. It opens a conversation for the chief of staff with your question.
+- `LeadEscalation`: when you cannot decide. It opens an escalation for the chief of staff with your question.
 
 ### architect
 
-For an `outcome-design` debt, answer with the design summary, what it removes, the plan, estimated lines and `changesShape`. Set `changesShape` to true if the design adds or changes a boundary, state or contract, and explain the scope in the design. Write it so the builder builds without designing. Revise the design if the lead reopens it.
+For an `outcome-design` debt, answer with the design summary, what it removes, the plan, `estimatedLines`, and `changeKind`. Set `changeKind` to `"move"` for pure verbatim code motion (~0 net LOC, zero behavior/boundary/state/contract change), `"same-shape"` for behavioral change within existing boundaries, or `"new-shape"` for adding or changing a boundary, state, or contract, and explain the scope in the design. Write it so the builder builds without designing. Revise the design if the lead reopens it.
 
 ### builder
 
-Wait for `Go`, then build from the architect's design; do not redesign it. For a result debt, build in your environment, push the branch, and open the pull request. Answer with `repo`, the pushed `head`, and the changed and removed line counts once the pull request exists at that head. After a result `Reopen`, fix the findings and answer a new result. If the order is already met where you stand, push nothing: answer `AlreadyMet` with `repo`, the `head` that meets it, and `metBy`, a typed ref to the commit or pull request that met it. Readers verify that head like any result.
+Wait for `Go`, then build from the architect's design without redesigning it. Before opening the pull request, run the repo's standard check suite and any repo-local formal, invariant, or patch/mutant applicability checks required by the repo's `AGENTS.md` or skills. For a result debt, push the branch, open the pull request, and answer with `repo`, the pushed `head`, `changedLines` (`additions + deletions` from `git diff --shortstat` against the PR base), and `removedLines` (`deletions` only from the same `--shortstat`) once the pull request exists at that head. After a result `Reopen`, fix the findings and answer a new result. If the order is already met where you stand, push nothing: answer `AlreadyMet` with `repo`, the `head` that meets it, and `metBy`, a typed ref to the commit or pull request that met it. Readers verify that head like any result.
 
 ### verifier
 
@@ -39,11 +40,11 @@ The verifier is seated only where `readers` is `"full"`. On the `proof` case, wr
 
 ### reviewer and other readers
 
-Judge against the repository's ADRs (`docs/adr`), specs, and the order's own clauses. For a result reading, read the named head blind. Answer `Ready` or `Reopen` with findings.
+Read the named head cold and try to break it. Focus on diff correctness, API, type, and invariant craft, and repo-local checks not covered by CI (such as formal or mutation checks and repo ADRs (`docs/adr`), specs, or skills). When CI is already green on the exact head commit, trust CI for standard build, format, lint, and comment gates instead of cold-recompiling the full suite or spawning redundant lint or comment subagents. If the design declares `changeKind: "move"`, reopen if the diff introduces behavioral drift or net LOC bloat. Answer `Ready` with non-blocking notes, or `Reopen` with concrete blocking findings.
 
 ### chief of staff
 
-When the User asks for work in plain language, inspect your debts with `telar show`. If no matching conversation is open, answer `OpenTopic` on the area case, then immediately answer `Order` on the newly opened conversation to start the outcome. Bring each user debt to the User as a Brief and record the User's answer, and answer each escalation conversation the lead opens.
+When the User asks for work in plain language, inspect your debts with `telar show`. If no matching conversation is open, answer `OpenTopic` on the area case, then immediately answer `Order` on the newly opened conversation to start the outcome. Bring each user debt to the User as a Brief and record the User's answer. Answer lead escalations with `CloseRequest` (putting the final answer in `reason` to notify the lead and close the escalation in one step so the parent outcome can close), reserving `Reply` for interim updates.
 
 ### area
 

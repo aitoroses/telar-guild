@@ -1,4 +1,11 @@
-import { openChild, type AnyProtocol, type AnyRole, type ArgInput, type Effect } from "telar/spec";
+import {
+  openChild,
+  t,
+  type AnyProtocol,
+  type AnyRole,
+  type ArgInput,
+  type Effect,
+} from "telar/spec";
 import {
   ENGINEERING_TEXT_MAX,
   choiceKind,
@@ -44,10 +51,12 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     { role: user, label: "user" },
   );
   const rationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
+  const projectData = { project: t.string({ nonEmpty: true }) };
   const designSize = judgmentProtocol({
     question: "design-size",
     questionVersion: QUESTION_VERSION,
     input: designPlan,
+    extraData: projectData,
     rationale,
     kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
     ...policy,
@@ -56,6 +65,7 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     question: "result-size",
     questionVersion: QUESTION_VERSION,
     input: head,
+    extraData: projectData,
     rationale,
     kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
     ...policy,
@@ -64,6 +74,7 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     question: "seen",
     questionVersion: QUESTION_VERSION,
     input: head,
+    extraData: projectData,
     rationale,
     kind: choiceKind({
       options: ["yes", "no"],
@@ -98,6 +109,7 @@ export function openJudgment<Q extends string, O extends string>(
   forRole: AnyRole,
   input: ArgInput,
   subject: ArgInput<string>,
+  project: ArgInput<string>,
 ): Effect {
   return openChild(judgment.protocol, {
     for: forRole,
@@ -107,6 +119,7 @@ export function openJudgment<Q extends string, O extends string>(
       outcomes: [...judgment.outcomes],
       input,
       subject,
+      project,
     },
   });
 }

@@ -1,4 +1,5 @@
 import type { ScenarioBuilder } from "telar/scenario";
+import type { ChangeKind } from "../../messages/index.ts";
 import {
   areaId,
   kindId,
@@ -85,7 +86,7 @@ export interface DesignFixture {
   readonly removes: string;
   readonly plan: readonly { readonly title: string; readonly estLines: number }[];
   readonly estimatedLines: number;
-  readonly changesShape: boolean;
+  readonly changeKind: ChangeKind;
 }
 
 export const SMALL_DESIGN: DesignFixture = Object.freeze({
@@ -93,7 +94,7 @@ export const SMALL_DESIGN: DesignFixture = Object.freeze({
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }] as const,
   estimatedLines: 240,
-  changesShape: true,
+  changeKind: "new-shape",
 });
 
 export const LARGE_DESIGN: DesignFixture = Object.freeze({
@@ -104,7 +105,7 @@ export const LARGE_DESIGN: DesignFixture = Object.freeze({
     { title: "Wire runtime and delete legacy decoder", estLines: 550 },
   ] as const,
   estimatedLines: 1200,
-  changesShape: true,
+  changeKind: "new-shape",
 });
 
 export const buildResult = (repo: string, head: string, changedLines = 180): Rec => ({
@@ -243,7 +244,7 @@ export function driveToShaped(
 
   const designIn = { case: "$o1", seat: "$architect", payload: { ...design } } as const;
   const shapedOpt = { expect: { states: { $o1: "shaped" } } } as const;
-  if (design.estimatedLines > 1000) {
+  if (design.estimatedLines > 1000 && design.changeKind !== "move") {
     const j = base
       .answer(designIn, {
         bind: { $ds: bindChild("design-size") },
@@ -301,6 +302,7 @@ export function driveToFullReading(
 export function driveToReading(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<ReadingCases, OutcomeSeats> {
+  const design = o.design ?? SMALL_DESIGN;
   const repo = o.repo ?? `${o.project}-svc`;
   const head = o.head ?? "head-a";
   const resLines = o.resultLines ?? 180;
@@ -310,7 +312,7 @@ export function driveToReading(
     seat: "$builder",
     payload: buildResult(repo, head, resLines),
   } as const;
-  return resLines > 1000
+  return resLines > 1000 && design.changeKind !== "move"
     ? proofDone
         .answer(resIn, {
           bind: { $rs: bindChild("result-size") },

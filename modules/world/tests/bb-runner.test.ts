@@ -425,8 +425,8 @@ describe("guild/runner/bb/1", () => {
       "thread show",
       "thread show",
       "thread log",
-      "thread archive",
       "thread stop",
+      "thread archive",
     ]);
     expect(calls[2]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
     expect(calls[6]?.stdin).toBe("second");
@@ -464,7 +464,7 @@ describe("guild/runner/bb/1", () => {
       );
 
       bbRunner.end({ seat, ref: woke.ref, options: {} }, powers);
-      expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["spawn", "archive", "stop"]);
+      expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["spawn", "stop", "archive"]);
       expect(existsSync(expectedDir)).toBe(false);
       expect(existsSync(join(box.roots.workspaces, "s-000001"))).toBe(false);
     } finally {

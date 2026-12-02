@@ -8,6 +8,7 @@ import {
   childrenEndedIn,
   emit,
   fromAnswer,
+  guide,
   openChild,
   protocol,
   protocolRef,
@@ -68,7 +69,7 @@ function buildDialogProtocol(
     states: ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
     start: "open",
     final: ["closed"],
-    standing: ["talking"],
+    ...(opts.notifyLead ? {} : { standing: ["talking"] }),
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
@@ -81,6 +82,11 @@ function buildDialogProtocol(
         needs: [answer(chiefOfStaff, talking, ["Note", "Reply"])],
         then: [append(data.notes, fromAnswer("understood")), ...answered("understood")],
         bound: exchanges,
+        ...(opts.notifyLead
+          ? {
+              guide: guide`Use Reply only for an interim update while the escalation remains open. An open escalation blocks its parent outcome from closing; submit CloseRequest to deliver the final answer.`,
+            }
+          : {}),
       }),
       ...decisionRoutes.map(({ decide, suffix, cls }) =>
         step(`decide-${suffix}`, {
@@ -189,7 +195,12 @@ function buildDialogProtocol(
         from: "talking",
         to: "closing",
         needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
-        ...(opts.notifyLead ? { then: answered("reason") } : {}),
+        ...(opts.notifyLead
+          ? {
+              then: answered("reason"),
+              guide: guide`Submit CloseRequest with the final answer or decision in reason to notify the lead and close the escalation in one step so the parent outcome can close.`,
+            }
+          : {}),
       }),
       step("reopen-close", {
         from: "closing",

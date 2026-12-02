@@ -108,7 +108,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       removes: "Unused private helper",
       plan: [{ title: "Delete the unused helper", estLines: 20 }],
       estimatedLines: 20,
-      changesShape: false,
+      changeKind: "same-shape",
     },
   })
     .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
@@ -200,7 +200,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           summary: SMALL_DESIGN.summary,
           plan: SMALL_DESIGN.plan,
           estimatedLines: SMALL_DESIGN.estimatedLines,
-          changesShape: SMALL_DESIGN.changesShape,
+          changeKind: SMALL_DESIGN.changeKind,
         },
       },
       {

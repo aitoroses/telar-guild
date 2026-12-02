@@ -265,7 +265,11 @@ export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
         removeContractOp,
         "Why this irreversible action is approved or rejected",
       ),
-      CloseRequest: { reason: agentText("Why the conversation is ready to close") },
+      CloseRequest: {
+        reason: agentText(
+          "Final answer or rationale closing this conversation (on an escalation, delivered to the lead as the answer)",
+        ),
+      },
     }),
   );
 }

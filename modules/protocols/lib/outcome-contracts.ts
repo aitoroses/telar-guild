@@ -1,4 +1,5 @@
 import {
+  caseRef,
   check,
   contract,
   engine,
@@ -7,6 +8,7 @@ import {
   t,
   type AnyTypeDef,
   type Brand,
+  type CaseRef,
   type Check,
   type CheckObserveDecl,
   type Contract,
@@ -27,6 +29,7 @@ import {
 } from "../../config/index.ts";
 import { guildObservers, type GuildObservers } from "../../world/index.ts";
 import type {
+  ChangeKind,
   DesignPlanItem,
   Finding,
   LeadAnswer,
@@ -46,7 +49,7 @@ export const head: TypeDef<Brand<string, "Head">> = t.string({
 const lines = t.int({
   min: 0,
   audience: "agent",
-  description: "Non-negative count of changed lines",
+  description: "Non-negative total diff lines (additions + deletions)",
 });
 const designPlanItem = t.struct(
   {
@@ -69,7 +72,7 @@ type DesignFields = {
   readonly removes: TypeDef<string>;
   readonly plan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>;
   readonly estimatedLines: TypeDef<number>;
-  readonly changesShape: TypeDef<boolean>;
+  readonly changeKind: TypeDef<ChangeKind>;
 };
 
 const design: DesignFields = {
@@ -77,9 +80,10 @@ const design: DesignFields = {
   removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
   plan: designPlan,
   estimatedLines: lines,
-  changesShape: t.boolean({
+  changeKind: t.enum(["move", "same-shape", "new-shape"], {
     audience: "person",
-    description: "Whether the design adds or changes a boundary, state or contract",
+    description:
+      'Structural impact: "move" for pure verbatim code motion (~0 net LOC, zero behavior/boundary/state/contract change), "same-shape" for behavioral change within existing boundaries, "new-shape" for adding or changing a boundary, state, or contract',
   }),
 };
 
@@ -96,13 +100,13 @@ const resultVariants = {
       min: 0,
       audience: "agent",
       description:
-        "Non-negative changed lines in the PR's total diff at head against its base, not this round's",
+        "Total diff lines (additions + deletions) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
     }),
     removedLines: t.int({
       min: 0,
       audience: "agent",
       description:
-        "Non-negative removed lines in the PR's total diff at head against its base, not this round's",
+        "Total deleted lines (deletions only) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
     }),
   },
   AlreadyMet: {
@@ -168,6 +172,11 @@ const leadVariants = {
   SplitPart: {
     title: engineeringText(200, "Short title for one split child outcome"),
     doneWhen: engineeringText(ENGINEERING_TEXT_MAX, "Done criteria for this split child outcome"),
+    after: t.array(caseRef, {
+      audience: "agent",
+      description:
+        "Prerequisite split-part case ids that must end before this part starts designing (pass [] for independent parts)",
+    }),
   },
   SplitDone: {},
   AbandonParts: {
@@ -223,6 +232,7 @@ interface OutcomeFields extends FieldTable {
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
   readonly governingDecisions: FieldRef<"governingDecisions", readonly RecordedDecision[]>;
+  readonly after: FieldRef<"after", readonly CaseRef[]>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
   readonly readers: FieldRef<"readers", Readers>;
@@ -233,7 +243,7 @@ interface OutcomeFields extends FieldTable {
   readonly removes: FieldRef<"removes", string | undefined>;
   readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
   readonly estimatedLines: FieldRef<"estimatedLines", number | undefined>;
-  readonly changesShape: FieldRef<"changesShape", boolean | undefined>;
+  readonly changeKind: FieldRef<"changeKind", ChangeKind | undefined>;
   readonly repo: FieldRef<"repo", string | undefined>;
   readonly head: FieldRef<"head", Brand<string, "Head"> | undefined>;
   readonly changedLines: FieldRef<"changedLines", number | undefined>;
@@ -254,6 +264,10 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     doneWhen: text,
     subtraction: engineeringText(),
     governingDecisions: engine(t.array(t.ref<RecordedDecision>("recorded-decision")), {
+      default: [],
+      allowFromParentEffect: true,
+    }),
+    after: engine(t.array(caseRef), {
       default: [],
       allowFromParentEffect: true,
     }),
@@ -286,7 +300,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     removes: engine(t.optional(design.removes)),
     plan: engine(t.optional(design.plan)),
     estimatedLines: engine(t.optional(design.estimatedLines)),
-    changesShape: engine(t.optional(design.changesShape)),
+    changeKind: engine(t.optional(design.changeKind)),
     repo: engine(t.optional(text)),
     head: engine(t.optional(head)),
     changedLines: engine(t.optional(lines)),

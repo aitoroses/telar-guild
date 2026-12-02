@@ -33,7 +33,7 @@ export const GUILD_ROLES: Readonly<Record<GuildRole, RoleDecl>> = Object.freeze(
 export const user: Role<"user"> = role("user", { view: "all" });
 export const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", {
   view: "all",
-  guide: guide`You are the User's counterpart. When the User asks for work in plain language, inspect your debts with telar show: if no matching conversation is open, answer OpenTopic on the area case, then immediately answer Order on the newly opened conversation to start the outcome. Bring each user decision as a Brief, and answer lead escalations.`,
+  guide: guide`You are the User's counterpart. When the User asks for work in plain language, inspect your debts with telar show: if no matching conversation is open, answer OpenTopic on the area case, then immediately answer Order on the newly opened conversation to start the outcome. Bring each user decision as a Brief. Answer lead escalations with CloseRequest (putting the final answer in reason to notify the lead and close the escalation in one step), reserving Reply for interim updates.`,
 });
 export const area: Role<"area"> = role("area", {
   view: "lineage",
@@ -49,17 +49,20 @@ export const topic: Role<"topic"> = role("topic", {
 });
 export const lead: Role<"lead"> = role("lead", {
   view: "lineage",
-  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen. If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish. Reserve Reopen for blocking defects or a Reopen reading.`,
+  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen. If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish. Reserve Reopen for blocking defects or a Reopen reading. When splitting an outcome with SplitPart, pass prerequisite part case ids in after when parts touch the same files, and [] when parts are independent.`,
 });
 export const builder: Role<"builder"> = role("builder", {
   view: "lineage",
-  guide: guide`Build the change from the architect's design. Do not redesign it.`,
+  guide: guide`Build the change from the architect's design without redesigning it. Before opening the PR, run the repo's standard check suite and any repo-local formal, invariant, or patch/mutant applicability checks required by the repo's AGENTS.md or skills. Report changedLines as additions + deletions and removedLines as deletions only from git diff --shortstat against the PR base.`,
 });
 export const verifier: Role<"verifier"> = role("verifier", { view: "blind" });
-export const reviewer: Role<"reviewer"> = role("reviewer", { view: "blind" });
+export const reviewer: Role<"reviewer"> = role("reviewer", {
+  view: "blind",
+  guide: guide`Read the named head cold and try to break it. Focus on diff correctness, API, type, and invariant craft, and repo-local checks not covered by CI (such as formal or mutation checks and repo ADRs or skills). When CI is already green on the exact head commit, trust CI for standard build, format, lint, and comment gates instead of cold-recompiling the full suite or spawning redundant lint or comment subagents. If the design declares changeKind "move", reopen if the diff introduces behavioral drift or net LOC bloat. Answer Ready with non-blocking notes, or Reopen with concrete blocking findings.`,
+});
 export const architect: Role<"architect"> = role("architect", {
   view: "lineage",
-  guide: guide`Write the outcome's design: what it builds and removes, the plan and its size, so the builder builds from it without designing. You are persistent for this project. Run git fetch origin and inspect origin/main before designing so every file:line citation matches current main.`,
+  guide: guide`Write the outcome's design: what it builds and removes, the plan, estimatedLines, and changeKind ("move" for pure verbatim code motion with ~0 net LOC and zero behavior/boundary/state/contract change, "same-shape" for behavioral change within existing boundaries, or "new-shape" for adding or changing a boundary, state, or contract), so the builder builds from it without designing. You are persistent for this project. Run git fetch origin and inspect origin/main before designing so every file:line citation matches current main.`,
 });
 export const maintainer: Role<"maintainer"> = role("maintainer", { view: "all" });
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0](https://github.com/aitoroses/telar-guild/compare/v0.9.0...v0.10.0) (2026-12-02)
+
+
+### Features
+
+* **protocols:** bound splits, remember approved design size, add selective recheck, and guard open escalations ([#42](https://github.com/aitoroses/telar-guild/issues/42)) ([763a447](https://github.com/aitoroses/telar-guild/commit/763a4479f33cf6aae03fd098c96131f87a5f6c5d))
+* **protocols:** pin telar 0.10.0 and add merging -&gt; ci-failed recovery loop with validated ciAfter floor ([#43](https://github.com/aitoroses/telar-guild/issues/43)) ([a67a215](https://github.com/aitoroses/telar-guild/commit/a67a215cf6419da8e0068f4ef8d55544dd5fed95))
+* **world:** add pure transcript decoding, turn attribution, and USD pricing ([#40](https://github.com/aitoroses/telar-guild/issues/40)) ([406a343](https://github.com/aitoroses/telar-guild/commit/406a3435401696f780f584ddaf1eec3cfc63bdc1))
+
 ## [0.9.0](https://github.com/aitoroses/telar-guild/compare/v0.8.3...v0.9.0) (2026-12-02)
 
 

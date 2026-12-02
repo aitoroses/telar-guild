@@ -35,6 +35,7 @@ import {
   AreaId,
   GuildOpeningSchema,
   ProjectDraftSchema,
+  RoutingRuleSchema,
   ScopedSettingsSchema,
   STRICT_DECODE,
   admitGuildConfig,
@@ -47,6 +48,7 @@ import {
   type ConfigValidationError,
   type GuildOpening,
   type ProjectDraft,
+  type RoutingRule,
   type ScopedSettings,
   type SendHook,
   type SendHookInput,
@@ -99,6 +101,7 @@ export interface GuildHostConfigInput {
   readonly pollIntervalMs?: number;
   readonly defaults?: ScopedSettings;
   readonly accounts?: readonly AccountConfig[];
+  readonly routing?: readonly RoutingRule[];
   readonly areas?: readonly AreaConfig[];
   readonly projects?: readonly ProjectDraft[];
 }
@@ -148,6 +151,7 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   pollIntervalMs: opt(Schema.Int),
   defaults: opt(ScopedSettingsSchema),
   accounts: opt(Schema.Array(AccountConfigSchema)),
+  routing: opt(Schema.Array(RoutingRuleSchema)),
   areas: opt(Schema.Array(AreaConfigSchema)),
   projects: opt(Schema.Array(ProjectDraftSchema)),
 });
@@ -403,6 +407,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(input.pollIntervalMs !== undefined ? { pollIntervalMs: input.pollIntervalMs } : {}),
     ...(input.defaults !== undefined ? { defaults: input.defaults } : {}),
     ...(input.accounts !== undefined ? { accounts: input.accounts } : {}),
+    ...(input.routing !== undefined ? { routing: input.routing } : {}),
     ...(input.areas !== undefined ? { areas: input.areas } : {}),
     ...(input.projects !== undefined ? { projects: input.projects } : {}),
   };
@@ -416,6 +421,7 @@ const COPIED_KEYS = [
   "pollIntervalMs",
   "defaults",
   "accounts",
+  "routing",
   "areas",
   "projects",
 ] as const;
@@ -477,6 +483,7 @@ function admitTeam(
     seating: {},
     ...(config.defaults !== undefined ? { defaults: config.defaults } : {}),
     accounts: config.accounts ?? [],
+    ...(config.routing !== undefined ? { routing: config.routing } : {}),
     areas: effectiveAreas(config.name, config.areas, config.projects),
     projects: config.projects ?? [],
     ...(config.openings !== undefined ? { initialCases: config.openings } : {}),

@@ -5,6 +5,7 @@ import type { GuildProjectProtocol } from "../../primitives/index.ts";
 import * as configApi from "../index.ts";
 import {
   GuildConfigInputSchema,
+  accountId,
   admitGuildConfig,
   areaId,
   composeProjectDraft,
@@ -15,6 +16,7 @@ import {
   kindId,
   measureId,
   projectId,
+  providerId,
   repoId,
   testConfig,
   testConfigInput,
@@ -953,6 +955,290 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       const err = multiArea.failure.find((e) => e.path.join(".") === "projects.0.area");
       expect(err?.fix).toContain("infra");
       expect(err?.fix).toContain("web");
+    }
+  });
+
+  it("admits extended accounts[] (5-level effort, providerOptions, enabled) and scoped routing[]", () => {
+    const base = testConfigInput();
+    const res = admitGuildConfig({
+      ...base,
+      accounts: [
+        {
+          id: accountId("account-primary"),
+          provider: providerId("provider-a"),
+          defaultModel: "model-opus",
+          defaultEffort: "xhigh",
+          providerOptions: { mode: "bypassPermissions", profile: "strict" },
+          cap: 0.9,
+          allowedAreas: [areaId("core"), areaId("platform")],
+          enabled: true,
+        },
+        {
+          id: accountId("account-backup"),
+          provider: providerId("provider-b"),
+          defaultModel: "model-sonnet",
+          defaultEffort: "max",
+          cap: 0.5,
+          enabled: false,
+        },
+      ],
+      routing: [
+        {
+          match: {},
+          prefer: { account: accountId("account-primary") },
+          fallback: [{ account: accountId("account-backup"), model: "model-fast", effort: "low" }],
+        },
+        {
+          match: { area: areaId("core"), role: "architect" },
+          prefer: { account: accountId("account-primary"), model: "model-opus", effort: "max" },
+        },
+        {
+          match: { project: projectId("demo-app"), topicKind: "subject", role: "builder" },
+          prefer: { account: accountId("account-primary"), effort: "xhigh" },
+          fallback: [{ account: accountId("account-backup") }],
+        },
+      ],
+    });
+    expect(Result.isSuccess(res)).toBe(true);
+    if (Result.isSuccess(res)) {
+      expect(res.success.data.accounts[0]?.providerOptions).toEqual({
+        mode: "bypassPermissions",
+        profile: "strict",
+      });
+      expect(res.success.data.accounts[0]?.defaultEffort).toBe("xhigh");
+      expect(res.success.data.accounts[1]?.defaultEffort).toBe("max");
+      expect(res.success.data.accounts[1]?.enabled).toBe(false);
+      expect(res.success.data.routing).toHaveLength(3);
+    }
+  });
+
+  it("rejects prototype-polluting and invalid keys in accounts[].providerOptions with InvalidValue", () => {
+    const base = testConfigInput();
+    const acct0 = base.accounts[0];
+    if (acct0 === undefined) throw new Error("missing base account");
+
+    const cases: readonly (readonly [string, unknown])[] = [
+      ["__proto__ via JSON.parse", JSON.parse('{"__proto__":"evil","mode":"ok"}')],
+      ["__proto__ via computed key", { ["__proto__"]: "evil" }],
+      ["constructor", { constructor: "evil" }],
+      ["prototype", { prototype: "evil" }],
+      ["key with =", { "bad=key": "val" }],
+      ["key with whitespace", { "bad key": "val" }],
+    ];
+
+    for (const [label, providerOptions] of cases) {
+      const res = admitGuildConfig({
+        ...base,
+        accounts: [{ ...acct0, providerOptions }, ...base.accounts.slice(1)],
+      });
+      expect(Result.isFailure(res), label).toBe(true);
+      if (Result.isFailure(res)) {
+        expect(res.failure, label).toContainEqual(
+          expect.objectContaining({
+            stage: "schema",
+            path: ["accounts", 0, "providerOptions"],
+            code: "InvalidValue",
+          }),
+        );
+        const err = res.failure.find(
+          (e) => e.path.join(".") === "accounts.0.providerOptions" && e.code === "InvalidValue",
+        );
+        expect(err?.fix, label).toContain("__proto__");
+      }
+    }
+  });
+
+  it("rejects unknown routing accounts, undeclared scopes, duplicate match scopes, and allowedAreas violations with exact paths", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    if (baseProj === undefined) throw new Error("missing base project");
+
+    // 1. Unknown accounts (prefer and fallback), undeclared area and project, duplicate match scope
+    const badRefs = admitGuildConfig({
+      ...base,
+      routing: [
+        {
+          match: {},
+          prefer: { account: accountId("ghost-primary") },
+          fallback: [
+            { account: accountId("account-backup") },
+            { account: accountId("ghost-fallback") },
+          ],
+        },
+        {
+          match: {},
+          prefer: { account: accountId("account-primary") },
+        },
+        {
+          match: { area: areaId("missing-area"), project: projectId("missing-project") },
+          prefer: { account: accountId("account-primary") },
+        },
+      ],
+    });
+    expect(Result.isFailure(badRefs)).toBe(true);
+    if (Result.isFailure(badRefs)) {
+      expect(badRefs.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 0, "prefer", "account"],
+          code: "UnknownAccount",
+        }),
+      );
+      expect(badRefs.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 0, "fallback", 1, "account"],
+          code: "UnknownAccount",
+        }),
+      );
+      expect(badRefs.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 1, "match"],
+          code: "DuplicateRoutingScope",
+        }),
+      );
+      expect(badRefs.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 2, "match", "area"],
+          code: "UnknownArea",
+        }),
+      );
+      expect(badRefs.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 2, "match", "project"],
+          code: "UnknownProject",
+        }),
+      );
+    }
+
+    // 2. Duplicate partial scope independent of property order
+    const dupOrder = admitGuildConfig({
+      ...base,
+      routing: [
+        {
+          match: { area: areaId("core"), role: "architect" },
+          prefer: { account: accountId("account-primary") },
+        },
+        {
+          match: { role: "architect", area: areaId("core") },
+          prefer: { account: accountId("account-backup") },
+        },
+      ],
+    });
+    expect(Result.isFailure(dupOrder)).toBe(true);
+    if (Result.isFailure(dupOrder)) {
+      expect(dupOrder.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 1, "match"],
+          code: "DuplicateRoutingScope",
+        }),
+      );
+    }
+
+    // 3. allowedAreas boundary check: direct match.area and inferred from match.project (explicit + single-area default)
+    const restrictedAccounts = [
+      {
+        id: accountId("core-only"),
+        provider: providerId("provider-a"),
+        cap: 0.9,
+        allowedAreas: [areaId("core")],
+      },
+      {
+        id: accountId("platform-only"),
+        provider: providerId("provider-b"),
+        cap: 0.5,
+        allowedAreas: [areaId("platform")],
+      },
+    ];
+    const areaViolations = admitGuildConfig({
+      ...base,
+      accounts: restrictedAccounts,
+      routing: [
+        {
+          // Direct match.area violation on prefer and fallback
+          match: { area: areaId("platform") },
+          prefer: { account: accountId("core-only") },
+          fallback: [{ account: accountId("platform-only") }, { account: accountId("core-only") }],
+        },
+        {
+          // Inferred from match.project ("demo-app" belongs to "core")
+          match: { project: projectId("demo-app") },
+          prefer: { account: accountId("platform-only") },
+          fallback: [{ account: accountId("platform-only") }],
+        },
+      ],
+    });
+    expect(Result.isFailure(areaViolations)).toBe(true);
+    if (Result.isFailure(areaViolations)) {
+      expect(areaViolations.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 0, "prefer", "account"],
+          code: "DisallowedAccountArea",
+        }),
+      );
+      expect(areaViolations.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 0, "fallback", 1, "account"],
+          code: "DisallowedAccountArea",
+        }),
+      );
+      expect(areaViolations.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 1, "prefer", "account"],
+          code: "DisallowedAccountArea",
+        }),
+      );
+      expect(areaViolations.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 1, "fallback", 0, "account"],
+          code: "DisallowedAccountArea",
+        }),
+      );
+    }
+
+    // 4. Single-area default project.area inferred for allowedAreas check (allowedAreas: [] blocks single area)
+    const { area: _omitted, ...projWithoutArea } = baseProj;
+    const singleAreaViolation = admitGuildConfig({
+      ...base,
+      areas: [{ id: areaId("acme") }],
+      accounts: [
+        {
+          id: accountId("locked"),
+          provider: providerId("provider-a"),
+          cap: 0.8,
+          allowedAreas: [],
+        },
+        {
+          id: accountId("open"),
+          provider: providerId("provider-b"),
+          cap: 0.5,
+        },
+      ],
+      projects: [projWithoutArea],
+      routing: [
+        {
+          match: { project: projectId("demo-app") },
+          prefer: { account: accountId("locked") },
+        },
+      ],
+    });
+    expect(Result.isFailure(singleAreaViolation)).toBe(true);
+    if (Result.isFailure(singleAreaViolation)) {
+      expect(singleAreaViolation.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["routing", 0, "prefer", "account"],
+          code: "DisallowedAccountArea",
+        }),
+      );
     }
   });
 });

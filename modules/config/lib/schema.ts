@@ -171,8 +171,49 @@ export const MeasureEvaluationErrorSchema: Schema.Decoder<MeasureEvaluationError
   message: NE,
 });
 
-export type Effort = "low" | "medium" | "high";
-export const EffortSchema: Schema.Decoder<Effort> = Schema.Literals(["low", "medium", "high"]);
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export const EffortSchema: Schema.Literals<readonly ["low", "medium", "high", "xhigh", "max"]> =
+  Schema.Literals(["low", "medium", "high", "xhigh", "max"]);
+
+const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
+const FORBIDDEN_PROVIDER_OPTION_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+const ProviderOptionValueSchema = NE.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      value.includes("\0") ? "providerOptions value must not contain NUL" : undefined,
+    ),
+  ),
+);
+
+export function providerOptionsSchema(
+  description?: string,
+): Schema.Decoder<Readonly<Record<string, string>>> {
+  const base = Schema.Record(Schema.String, ProviderOptionValueSchema);
+  const described = description !== undefined ? base.pipe(Schema.annotate({ description })) : base;
+  return described.pipe(
+    Schema.check(
+      Schema.makeFilter((record) => {
+        for (const key of Object.getOwnPropertyNames(record)) {
+          if (FORBIDDEN_PROVIDER_OPTION_KEYS.has(key)) {
+            return `providerOptions key ${JSON.stringify(key)} is forbidden`;
+          }
+          if (key.includes("\0") || !PROVIDER_OPTION_KEY_RE.test(key)) {
+            return `providerOptions key ${JSON.stringify(key)} must be non-empty and contain no whitespace, "=", or NUL`;
+          }
+        }
+        return undefined;
+      }),
+    ),
+  );
+}
+
+export const ProviderOptionsSchema: Schema.Decoder<Readonly<Record<string, string>>> =
+  providerOptionsSchema();
 
 export type Readers = "reviewer" | "full";
 export const ReadersSchema: Schema.Decoder<Readers> = Schema.Literals(["reviewer", "full"]);
@@ -371,14 +412,61 @@ export const SeatingConfigSchema: Schema.Decoder<SeatingConfig> = Schema.Record(
 export interface AccountConfig {
   readonly id: AccountId;
   readonly provider: ProviderId;
+  readonly defaultModel?: string;
+  readonly defaultEffort?: Effort;
+  readonly providerOptions?: Readonly<Record<string, string>>;
   readonly cap: number;
   readonly allowedAreas?: readonly AreaId[];
+  readonly enabled?: boolean;
 }
 export const AccountConfigSchema: Schema.Decoder<AccountConfig> = Schema.Struct({
   id: AccountId,
   provider: ProviderId,
+  defaultModel: opt(NE),
+  defaultEffort: opt(EffortSchema),
+  providerOptions: opt(ProviderOptionsSchema),
   cap: AccountCap,
   allowedAreas: opt(Schema.Array(AreaId)),
+  enabled: opt(Schema.Boolean),
+});
+
+export type TopicKind = "subject" | "person" | "ritual";
+export const TopicKindSchema: Schema.Literals<readonly ["subject", "person", "ritual"]> =
+  Schema.Literals(["subject", "person", "ritual"]);
+
+export interface RouteTarget {
+  readonly account: AccountId;
+  readonly model?: string;
+  readonly effort?: Effort;
+}
+export const RouteTargetSchema: Schema.Decoder<RouteTarget> = Schema.Struct({
+  account: AccountId,
+  model: opt(NE),
+  effort: opt(EffortSchema),
+});
+
+export interface RouteScope {
+  readonly area?: AreaId;
+  readonly project?: ProjectId;
+  readonly topicKind?: TopicKind;
+  readonly role?: GuildRole;
+}
+export const RouteScopeSchema: Schema.Decoder<RouteScope> = Schema.Struct({
+  area: opt(AreaId),
+  project: opt(ProjectId),
+  topicKind: opt(TopicKindSchema),
+  role: opt(GuildRoleSchema),
+});
+
+export interface RoutingRule {
+  readonly match: RouteScope;
+  readonly prefer: RouteTarget;
+  readonly fallback?: readonly RouteTarget[];
+}
+export const RoutingRuleSchema: Schema.Decoder<RoutingRule> = Schema.Struct({
+  match: RouteScopeSchema,
+  prefer: RouteTargetSchema,
+  fallback: opt(Schema.Array(RouteTargetSchema)),
 });
 
 export interface AreaConfig {
@@ -417,6 +505,7 @@ export interface GuildConfigInput {
   readonly sendHook?: SendHookRef;
   readonly seating: SeatingConfig;
   readonly accounts: readonly AccountConfig[];
+  readonly routing?: readonly RoutingRule[];
   readonly areas: readonly AreaConfig[];
   readonly projects: readonly ProjectDraft[];
   readonly initialCases?: readonly GuildOpening[];
@@ -427,6 +516,7 @@ export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.S
   sendHook: opt(SendHookRefSchema),
   seating: SeatingConfigSchema,
   accounts: Schema.Array(AccountConfigSchema),
+  routing: opt(Schema.Array(RoutingRuleSchema)),
   areas: Schema.Array(AreaConfigSchema),
   projects: Schema.Array(ProjectDraftSchema),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
@@ -445,6 +535,9 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "DuplicateAreaId",
   "DuplicateAccountId",
   "UnknownArea",
+  "UnknownAccount",
+  "DuplicateRoutingScope",
+  "DisallowedAccountArea",
   "MissingProviderAccount",
   "DuplicateProjectId",
   "MissingLiveProductionCheck",

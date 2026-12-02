@@ -26,6 +26,7 @@ export {
   ProjectDraftSchema,
   ProjectId,
   ProviderId,
+  ProviderOptionsSchema,
   RecipeCommandSchema,
   RepoCiConfigSchema,
   RepoDraftSchema,
@@ -34,10 +35,14 @@ export {
   RepoRelativePath,
   ResolvedSettingsSchema,
   RoleSeatingSchema,
+  RouteScopeSchema,
+  RouteTargetSchema,
+  RoutingRuleSchema,
   ScopedSettingsSchema,
   SeatingConfigSchema,
   SendHookRefSchema,
   SettingOriginSchema,
+  TopicKindSchema,
   accountId,
   areaId,
   classifyRepoRemote,
@@ -47,6 +52,7 @@ export {
   parseHttpEndpointUrl,
   projectId,
   providerId,
+  providerOptionsSchema,
   repoId,
   repoRelativePath,
   type ClassifiedRepoRemote,
@@ -81,6 +87,9 @@ export {
   type Readers,
   type ResolvedSettings,
   type RoleSeating,
+  type RouteScope,
+  type RouteTarget,
+  type RoutingRule,
   type ScopedSettings,
   type SeatingConfig,
   type SendHook,
@@ -90,12 +99,14 @@ export {
   type SendOrigin,
   type SendVerdict,
   type SettingOrigin,
+  type TopicKind,
 } from "./lib/schema.ts";
 export * from "./lib/kinds.ts";
 export * from "./lib/admit.ts";
 export * from "./lib/config-check.ts";
 export * from "./lib/fixtures.ts";
 export * from "./lib/resolve.ts";
+export * from "./lib/routing.ts";
 export * from "./lib/measure.ts";
 export * from "./lib/seen-path.ts";
 export { projectRoster } from "./lib/roster.ts";

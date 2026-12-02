@@ -210,6 +210,168 @@ function openingOutsideConfigRefused(): TelarScenarioV1 {
     .build();
 }
 
+function routingAndAccountsAdmission(): TelarScenarioV1 {
+  const base = testConfigInput();
+  const acct0 = base.accounts[0];
+  const acct1 = base.accounts[1];
+  if (acct0 === undefined || acct1 === undefined) {
+    throw new Error("testConfigInput missing base accounts");
+  }
+  const restrictedAccounts = [
+    { ...acct0, id: "core-only", allowedAreas: ["core"] },
+    { ...acct1, id: "platform-only", allowedAreas: ["platform"] },
+  ];
+  return storyScenario({
+    id: scenarioId("config/routing-and-accounts-admission"),
+    title:
+      "Story 45 & 46: admission accepts valid accounts[] + routing[] and refuses unknown accounts, duplicate scopes, allowedAreas breaches, and prototype-polluting providerOptions",
+    stories: [storyId("story-45"), storyId("story-46")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          accounts: [
+            {
+              ...acct0,
+              defaultModel: "model-opus",
+              defaultEffort: "xhigh",
+              providerOptions: { mode: "bypassPermissions" },
+              enabled: true,
+            },
+            {
+              ...acct1,
+              defaultModel: "model-sonnet",
+              defaultEffort: "max",
+              enabled: false,
+            },
+          ],
+          routing: [
+            {
+              match: {},
+              prefer: { account: acct0.id },
+              fallback: [{ account: acct1.id, effort: "medium" }],
+            },
+            {
+              match: { project: "demo-app", role: "architect" },
+              prefer: { account: acct0.id, model: "model-opus", effort: "max" },
+            },
+          ],
+        },
+      },
+      {
+        id: "admit-valid-routing",
+        note: "valid extended accounts[] and scoped routing[] admit cleanly",
+        expect: { extensions: { "guild.config-errors": [] } },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          accounts: restrictedAccounts,
+          routing: [
+            {
+              match: { area: "platform" },
+              prefer: { account: "core-only" },
+              fallback: [{ account: "ghost-account" }],
+            },
+            {
+              match: { area: "platform" },
+              prefer: { account: "platform-only" },
+            },
+            {
+              match: { project: "demo-app" },
+              prefer: { account: "platform-only" },
+            },
+            {
+              match: { area: "missing-area", project: "missing-project" },
+              prefer: { account: "core-only" },
+            },
+          ],
+        },
+      },
+      {
+        id: "refuse-routing-invariants",
+        note: "unknown accounts, duplicate match scopes, undeclared areas/projects, and direct or project-inferred allowedAreas breaches fail with exact paths",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                path: ["routing", 0, "prefer", "account"],
+                code: "DisallowedAccountArea",
+              },
+              {
+                stage: "semantic",
+                path: ["routing", 0, "fallback", 0, "account"],
+                code: "UnknownAccount",
+              },
+              {
+                stage: "semantic",
+                path: ["routing", 1, "match"],
+                code: "DuplicateRoutingScope",
+              },
+              {
+                stage: "semantic",
+                path: ["routing", 2, "prefer", "account"],
+                code: "DisallowedAccountArea",
+              },
+              {
+                stage: "semantic",
+                path: ["routing", 3, "match", "area"],
+                code: "UnknownArea",
+              },
+              {
+                stage: "semantic",
+                path: ["routing", 3, "match", "project"],
+                code: "UnknownProject",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: {
+          ...base,
+          accounts: [
+            {
+              ...acct0,
+              providerOptions: { ["__proto__"]: "evil", mode: "ok" },
+            },
+            acct1,
+          ],
+        },
+      },
+      {
+        id: "refuse-proto-provider-options",
+        note: "own __proto__ key in accounts[].providerOptions fails schema validation with InvalidValue",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "schema",
+                path: ["accounts", 0, "providerOptions"],
+                code: "InvalidValue",
+                fix: { $contains: "__proto__" },
+              },
+              missingAccount("chief-of-staff"),
+              missingAccount("lead"),
+              missingAccount("builder"),
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
 export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
   return [
     {
@@ -223,6 +385,10 @@ export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "10-opening-outside-config-refused.scenario.json",
       scenario: openingOutsideConfigRefused(),
+    },
+    {
+      fileName: "11-routing-and-accounts-admission.scenario.json",
+      scenario: routingAndAccountsAdmission(),
     },
     ...configScenarioPack(testConfig()).map((scenario, i) => ({
       fileName: `09-team-config-pack-${i}.scenario.json`,

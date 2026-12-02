@@ -67,8 +67,30 @@ export interface GuildHostConfigInput {
   readonly accounts?: readonly {
     readonly id: string;
     readonly provider: string;
+    readonly defaultModel?: string;
+    readonly defaultEffort?: "low" | "medium" | "high" | "xhigh" | "max";
+    readonly providerOptions?: Readonly<Record<string, string>>;
     readonly cap: number;
     readonly allowedAreas?: readonly string[];
+    readonly enabled?: boolean;
+  }[];
+  readonly routing?: readonly {
+    readonly match: {
+      readonly area?: string;
+      readonly project?: string;
+      readonly topicKind?: "subject" | "person" | "ritual";
+      readonly role?: "user" | "chief-of-staff" | "area" | "area-architect" | "topic" | "lead" | "builder" | "verifier" | "reviewer" | "architect" | "maintainer";
+    };
+    readonly prefer: {
+      readonly account: string;
+      readonly model?: string;
+      readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+    };
+    readonly fallback?: readonly {
+      readonly account: string;
+      readonly model?: string;
+      readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+    }[];
   }[];
   readonly areas?: readonly {
     readonly id: string;

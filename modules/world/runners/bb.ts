@@ -49,8 +49,19 @@ export interface BbOptions {
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
+  readonly providerOptions?: Readonly<Record<string, string>> | undefined;
   readonly usageCommand?: readonly [string, ...string[]] | undefined;
 }
+
+const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
+
+const ProviderOptionValueSchema = Schema.NonEmptyString.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      value.includes("\0") ? "providerOptions value must not contain NUL" : undefined,
+    ),
+  ),
+);
 
 const optStr = (description: string, def?: string) =>
   Schema.optionalKey(
@@ -78,6 +89,24 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
         description:
           "Passed as `--reasoning-level <effort>` on `bb thread spawn` and reported as `effort`.",
       }),
+    ),
+  ),
+  providerOptions: Schema.optionalKey(
+    Schema.Record(Schema.String, ProviderOptionValueSchema).pipe(
+      Schema.annotate({
+        description:
+          'Optional provider-specific options passed as repeatable `--option <key>=<value>` flags on `bb thread spawn` (for example `{ mode: "bypassPermissions" }` on Claude/Sol ACP providers so `telar answer` is not blocked by auto-mode classifiers).',
+      }),
+      Schema.check(
+        Schema.makeFilter((record) => {
+          const invalidKey = Object.keys(record).find(
+            (k) => k.includes("\0") || !PROVIDER_OPTION_KEY_RE.test(k),
+          );
+          return invalidKey === undefined
+            ? undefined
+            : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace, "=", or NUL`;
+        }),
+      ),
     ),
   ),
   usageCommand: Schema.optionalKey(
@@ -731,6 +760,7 @@ function wakeBb(
     provider: options.provider,
     model: options.model,
     effort: options.effort,
+    providerOptions: options.providerOptions,
   });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
   return { ref: id, state: "working", holder: buildHolder(id, options) };

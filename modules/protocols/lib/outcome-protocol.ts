@@ -2,11 +2,11 @@
 import {
   answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed, childrenEnded,
   childrenEndedIn, fromAnswer, guide, literal, openChild, protocol, protocolRef, set, step,
-  type AnyProtocol, type ArgInput, type Guide, type VariantsOf,
+  type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
-  designAnswer, leadAnswer, outcomeChecks, outcomeFields, resultAnswer,
+  designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields, resultAnswer,
   type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
@@ -24,6 +24,8 @@ interface OutcomeProtocolOptions {
 }
 
 const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
+const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswer>) =>
+  answer([user, chiefOfStaff], escalationResolutionAnswer, [variant]);
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
@@ -34,7 +36,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
     head, repo, changeKind, estimatedLines, changedLines, sizeLimit, approvedDesignSize, outcomeTier,
-    readingScope, ciAfter, seenBy, readers, regressionClass } = data;
+    readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
+    extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -44,6 +47,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const thisSize = { where: { childField: "subject", parentField: round }, allowEmpty: false };
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
+  const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
+  const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
+  const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed") =>
+    compareString({ left: escalatedFrom, op: "eq", right: origin });
+  const unusedGuard = (field: FieldRef<string, string>) =>
+    compareString({ left: field, op: "eq", right: "none" });
   const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: true });
   const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
@@ -145,14 +154,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: bound("design-reopens", reopen) }),
       step("design-loop-escalation", { from: "shaped", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened"), noOpenEscalation],
-        then: [escalateReopens] }),
+        then: [set(escalatedFrom, literal("shaped")), escalateReopens],
+        guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation] }),
       step("build", { from: "going", to: "building",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
       step("build-with-proof", { from: "going", to: "building",
         needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })],
         then: [openChild(proof, { for: verifier, data: { project, title, doneWhen, subtraction } })] }),
-      escalateFrom("shaped"),
+      escalateFrom("shaped", guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.`),
 
       step("result", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["Built"]), proofWritten],
@@ -190,18 +200,46 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady, noOpenEscalation],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "building",
-        needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading }), noOpenEscalation],
+        needs: [leadAnswers("Reopen"), readingsEnded, noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck"))],
         bound: bound("reopens", reopen),
         guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), noOpenEscalation], then: [escalateReopens],
-        guide: guide`When the reopen bound is reached and no further reopen is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.` }),
-      escalateFrom("reading", guide`When the reopen bound is reached and no further reopen is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.`),
-      step("escalation-ended", { from: "escalated", to: "escalation-closed",
-        needs: [childrenEnded({ protocol: escalation, allowEmpty: false })] }),
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
+        then: [set(escalatedFrom, literal("reading")), escalateReopens],
+        guide: guide`When the reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
+      escalateFrom("reading", guide`When the reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.`),
+      // Recovery steps use one-shot `*Used == "none"` guards for strict single use and `max: 2` bounds
+      // to satisfy static cycle-boundedness without tripping telar's FirstHit/pending_bound trap on a
+      // rejected duplicate attempt (count stays at 1 forever once `*Used` is stamped).
+      step("accept-with-waiver", { from: "escalated", to: "merging",
+        needs: [escalationAnswered("AcceptWithWaiver"), escalatedFromIs("reading"), unusedGuard(waiverUsed), noOpenEscalation],
+        then: [set(waivedRound, round), set(data.waivedFindings, fromAnswer("waivedFindings")),
+          set(data.waivedFollowUp, fromAnswer("followUp")), set(data.waivedReason, fromAnswer("reason")),
+          set(waiverUsed, cause.fact)],
+        bound: bound("waivers", { max: 2, onLimit: chiefOfStaff }),
+        guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
+      step("grant-extra-reopen", { from: "escalated", to: "building",
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        then: [set(readingScope, fromAnswer("recheck")), set(extraReopenUsed, cause.fact)],
+        bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
+        guide: guide`Only when escalatedFrom is "reading" or "ci-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+      step("grant-extra-design-reopen", { from: "escalated", to: "designing",
+        needs: [escalationAnswered("GrantExtraDesignReopen"), escalatedFromIs("shaped"), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
+        then: [set(extraDesignReopenUsed, cause.fact)],
+        bound: bound("extra-design-reopens", { max: 2, onLimit: chiefOfStaff }),
+        guide: guide`Only when escalatedFrom is "shaped" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
+      step("grant-extra-ci-retry", { from: "escalated", to: "merging",
+        needs: [escalationAnswered("GrantExtraCiRetry"), escalatedFromIs("ci-failed"), unusedGuard(extraCiRetryUsed), noOpenEscalation],
+        then: [set(ciAfter, fromAnswer("after")), set(extraCiRetryUsed, cause.fact)],
+        bound: bound("extra-ci-retries", { max: 2, onLimit: chiefOfStaff }),
+        guide: guide`Only when escalatedFrom is "ci-failed" and extraCiRetryUsed is "none" (one-shot). Grant one final CI rerun on the same head, passing a UTC ISO-8601 timestamp captured right before triggering the rerun in after.` }),
+      step("end-escalation", { from: "escalated", to: "escalation-closed",
+        needs: [escalationAnswered("EndEscalation"), noOpenEscalation],
+        then: [set(data.abandonedReason, fromAnswer("reason"))],
+        guide: guide`Always available when escalated. Close this escalated outcome unmerged with the reason why work stops here.` }),
       step("merge", { from: "merging", to: "merge-requested",
-        needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge), noOpenEscalation],
+        needs: [leadAnswers("Merge"), mergeCiNeed, readingApproved, authorize(merge), noOpenEscalation],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
       step("ci-failed", { from: "merging", to: "ci-failed", needs: ciFailedNeed }),
       escalateFrom("merging"),
@@ -217,9 +255,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`When CI failed on a genuine defect rather than transient infrastructure, answer Reopen with findings and recheck so the builder fixes the failure and pushes a new head.` }),
       step("ci-loop-escalation", { from: "ci-failed", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-ci"), boundReached("reopen-ci-failed")), noOpenEscalation],
-        then: [escalateReopens],
-        guide: guide`When the retry or reopen bound is reached and no further recovery is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.` }),
-      escalateFrom("ci-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.`),
+        then: [set(escalatedFrom, literal("ci-failed")), escalateReopens],
+        guide: guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+      escalateFrom("ci-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
       step("merged", { from: "merge-requested", to: "released", needs: [mergedNeed] }),
       escalateFrom("merge-requested"),
 

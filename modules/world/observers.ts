@@ -93,6 +93,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
           params: Object.freeze({
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
+            after: Object.freeze({ $check: "after" }),
             byRepo: Object.freeze(ciByRepo),
           }),
         })

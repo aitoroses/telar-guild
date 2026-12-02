@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4c7654d616b04e5583cfae66eb1b7f53c8c28a56f40fc6572b75e07394216783");
+    expect(casesHash).toBe("03089481008969d5cce6cc47f3b0be4dda77dcd98deb3508bf0164b8e65a4b24");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -640,6 +640,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       params: {
         repo: { $check: "repo" },
         head: { $check: "head" },
+        after: { $check: "after" },
         byRepo: {
           api: { owner: "acme", name: "api", required: ["build", "test"] },
         },
@@ -668,7 +669,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         {
           kind: "check",
           check: "ci.green",
-          args: { repo: { $field: "repo" }, head: { $field: "head" } },
+          args: {
+            repo: { $field: "repo" },
+            head: { $field: "head" },
+            after: { $field: "ciAfter" },
+          },
         },
         {
           kind: "check",
@@ -970,6 +975,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       params: {
         repo: { $check: "repo" },
         head: { $check: "head" },
+        after: { $check: "after" },
         byRepo: {
           "gh-scp": { owner: "acme", name: "scp-app", required: ["build"] },
           "gh-https": { owner: "acme", name: "https-app", required: ["build"] },
@@ -1427,6 +1433,10 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     if (outcome === undefined) return;
 
     expect(outcome.states).toContain("ci-failed");
+    expect(outcome.engineManagedFields?.["ciAfter"]).toEqual({
+      default: "",
+      allowFromParentEffect: false,
+    });
 
     const ciFailedStep = outcome.steps.find((s) => s.name === "ci-failed");
     expect(ciFailedStep?.from).toBe("merging");
@@ -1435,7 +1445,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       {
         kind: "check",
         check: "ci.green",
-        args: { repo: { $field: "repo" }, head: { $field: "head" } },
+        args: { repo: { $field: "repo" }, head: { $field: "head" }, after: { $field: "ciAfter" } },
         expect: false,
       },
       {
@@ -1452,10 +1462,27 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const retryCiStep = outcome.steps.find((s) => s.name === "retry-ci");
     expect(retryCiStep?.from).toBe("ci-failed");
     expect(retryCiStep?.to).toBe("merging");
+    expect(retryCiStep?.then).toContainEqual({
+      kind: "record-data",
+      mode: "set",
+      targetField: "ciAfter",
+      value: { $answer: "after" },
+    });
     expect(retryCiStep?.bound).toEqual({ ref: "ci-retries" });
     expect(outcome.bounds?.["ci-retries"]).toEqual({ max: 3, onLimit: "lead" });
+    expect(retryCiStep?.guide).toContain("date -u +%Y-%m-%dT%H:%M:%SZ");
     expect(retryCiStep?.guide).toContain("gh run rerun <run> --failed --repo <repo>");
     expect(retryCiStep?.guide).toContain("GitHub");
+
+    for (const stepName of ["result", "already-met"] as const) {
+      const resetStep = outcome.steps.find((s) => s.name === stepName);
+      expect(resetStep?.then, stepName).toContainEqual({
+        kind: "record-data",
+        mode: "set",
+        targetField: "ciAfter",
+        value: { $literal: "" },
+      });
+    }
 
     const reopenCiStep = outcome.steps.find((s) => s.name === "reopen-ci-failed");
     expect(reopenCiStep?.from).toBe("ci-failed");

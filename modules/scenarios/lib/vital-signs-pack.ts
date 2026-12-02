@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "69f8cc0c36a9a1ad189d5ddab500d9ac7a8fea016cd957b3fc4b96fe2839b092";
+const VITAL_SIGNS_SPEC = "bae3c7bb6e6eba2a41dc8f3354250c56e62dcea7d2b8c6144bb1dcfd3d5cf9c1";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -258,7 +258,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .worldEvent({
       kind: "check",
       check: "ci.green",
-      args: { repo: "beta-svc", head: "head-b2" },
+      args: { repo: "beta-svc", head: "head-b2", after: "" },
       ok: true,
     })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Merge" } })

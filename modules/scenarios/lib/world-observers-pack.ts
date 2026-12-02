@@ -185,7 +185,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD },
+                args: { repo: "api", head: HEAD, after: "" },
                 ok: true,
               },
             ],
@@ -237,7 +237,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD },
+                args: { repo: "api", head: HEAD, after: "" },
                 ok: false,
               },
               {
@@ -305,7 +305,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD },
+                args: { repo: "api", head: HEAD, after: "" },
                 ok: true,
               },
             ],
@@ -337,7 +337,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           result: { ok: false, code: "UNSATISFIED_NEED" },
           states: { $o1: "merging" },
           world: {
-            awaitedChecks: [{ check: "ci.green", args: { repo: "api", head: HEAD } }],
+            awaitedChecks: [{ check: "ci.green", args: { repo: "api", head: HEAD, after: "" } }],
           },
           trail: {
             scope: "all",
@@ -410,7 +410,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD },
+                args: { repo: "api", head: HEAD, after: "" },
                 ok: true,
                 evidence: {
                   durationMs: 90_000,
@@ -467,7 +467,12 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     repo: "api",
     head: HEAD,
   })
-    .worldEvent({ kind: "check", check: "ci.green", args: { repo: "api", head: HEAD }, ok: true })
+    .worldEvent({
+      kind: "check",
+      check: "ci.green",
+      args: { repo: "api", head: HEAD, after: "" },
+      ok: true,
+    })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
@@ -679,7 +684,12 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     repo: "api",
     head: HEAD,
   })
-    .worldEvent({ kind: "check", check: "ci.green", args: { repo: "api", head: HEAD }, ok: true })
+    .worldEvent({
+      kind: "check",
+      check: "ci.green",
+      args: { repo: "api", head: HEAD, after: "" },
+      ok: true,
+    })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
@@ -714,7 +724,12 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     repo: "api",
     head: HEAD,
   })
-    .worldEvent({ kind: "check", check: "ci.green", args: { repo: "api", head: HEAD }, ok: true })
+    .worldEvent({
+      kind: "check",
+      check: "ci.green",
+      args: { repo: "api", head: HEAD, after: "" },
+      ok: true,
+    })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
@@ -755,7 +770,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "fb160a0f443130948a220fb9c27324b4ad59913fcfd216cf57dc54d756791f8a",
+            "f3bd35604e5668fa57c34d8dc3d60072ff7279465d3a0dffc424ba67144909d9",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

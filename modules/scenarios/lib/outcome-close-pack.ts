@@ -36,8 +36,8 @@ const AGENT_CHECK = {
   _tag: "AgentJudgment" as const,
   instructions: "Verify this head is serving requests in production with evidence",
 };
-const ciGreen = (repo: string, head: string, ok = true) =>
-  ({ kind: "check", check: "ci.green", args: { repo, head }, ok }) as const;
+const ciGreen = (repo: string, head: string, ok = true, after = "") =>
+  ({ kind: "check", check: "ci.green", args: { repo, head, after }, ok }) as const;
 const githubMerged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
@@ -1152,19 +1152,23 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
       {
         expect: {
           states: { $o1: "merging" },
+          data: { $o1: { ciAfter: "2026-01-01T00:05:00Z" } },
           world: {
             awaitedChecks: [
-              { check: "ci.green", args: { repo: "alpha-svc", head: "head-ci-retry" } },
+              {
+                check: "ci.green",
+                args: { repo: "alpha-svc", head: "head-ci-retry", after: "2026-01-01T00:05:00Z" },
+              },
             ],
           },
         },
       },
     )
-    .worldEvent(ciGreen("alpha-svc", "head-ci-retry", true), {
+    .worldEvent(ciGreen("alpha-svc", "head-ci-retry", true, "2026-01-01T00:05:00Z"), {
       expect: {
         states: { $o1: "merging" },
         world: { awaitedChecks: [] },
@@ -1199,6 +1203,18 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         },
       })
       .answer(
+        { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
+        {
+          expect: {
+            states: { $o1: "merging" },
+            data: { $o1: { ciAfter: "2026-01-01T00:05:00Z" } },
+          },
+        },
+      )
+      .worldEvent(ciGreen("alpha-svc", "head-ci-bad", false, "2026-01-01T00:05:00Z"), {
+        expect: { states: { $o1: "ci-failed" } },
+      })
+      .answer(
         {
           case: "$o1",
           seat: "$lead",
@@ -1216,7 +1232,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       afterReading: "accept",
     },
   )
-    .worldEvent(ciGreen("alpha-svc", "head-ci-fixed", true))
+    .worldEvent(ciGreen("alpha-svc", "head-ci-fixed", true, ""), {
+      expect: { states: { $o1: "merging" }, data: { $o1: { ciAfter: "" } } },
+    })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       { expect: { states: { $o1: "merge-requested" } } },
@@ -1287,30 +1305,30 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
       { expect: { states: { $o1: "merging" } } },
     )
-    .worldEvent(ciGreen("beta-svc", "head-flake", false), {
+    .worldEvent(ciGreen("beta-svc", "head-flake", false, "2026-01-01T00:05:00Z"), {
       expect: { states: { $o1: "ci-failed" } },
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:10:00Z" } },
       { expect: { states: { $o1: "merging" } } },
     )
-    .worldEvent(ciGreen("beta-svc", "head-flake", false), {
+    .worldEvent(ciGreen("beta-svc", "head-flake", false, "2026-01-01T00:10:00Z"), {
       expect: { states: { $o1: "ci-failed" } },
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:15:00Z" } },
       { expect: { states: { $o1: "merging" } } },
     )
-    .worldEvent(ciGreen("beta-svc", "head-flake", false), {
+    .worldEvent(ciGreen("beta-svc", "head-flake", false, "2026-01-01T00:15:00Z"), {
       expect: {
         states: { $o1: "ci-failed" },
       },
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:20:00Z" } },
       {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },

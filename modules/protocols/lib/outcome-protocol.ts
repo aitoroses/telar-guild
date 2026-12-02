@@ -34,7 +34,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
     head, repo, changeKind, estimatedLines, changedLines, sizeLimit, approvedDesignSize, outcomeTier,
-    readingScope, seenBy, readers, regressionClass } = data;
+    readingScope, ciAfter, seenBy, readers, regressionClass } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -98,9 +98,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           ...restNaRepos.map((naRepo) => compareString({ left: repo, op: "eq", right: naRepo })),
         );
   };
-  const mergeCiNeed = repoCheckNeed(ciGreen({ repo, head }), ciNotApplicableRepos);
+  const mergeCiNeed = repoCheckNeed(ciGreen({ repo, head, after: ciAfter }), ciNotApplicableRepos);
   const ciFailedNeed = [
-    checkFailed(ciGreen({ repo, head })),
+    checkFailed(ciGreen({ repo, head, after: ciAfter })),
     ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
   ];
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
@@ -157,11 +157,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("result", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["Built"]), proofWritten],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
-          set(changedLines, fromAnswer("changedLines")), set(round, cause.fact)] }),
+          set(changedLines, fromAnswer("changedLines")), set(ciAfter, literal("")), set(round, cause.fact)] }),
       step("already-met", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["AlreadyMet"]), proofWritten],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
-          set(changedLines, 0), set(data.metBy, fromAnswer("metBy")), set(round, cause.fact)] }),
+          set(changedLines, 0), set(data.metBy, fromAnswer("metBy")), set(ciAfter, literal("")), set(round, cause.fact)] }),
       step("fits", { from: "result-sizing", to: "result-sized",
         needs: [anyOf(compareNumber({ left: changedLines, op: "le", right: sizeLimit }),
           compareString({ left: changeKind, op: "eq", right: "move" }),
@@ -207,8 +207,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       escalateFrom("merging"),
       step("retry-ci", { from: "ci-failed", to: "merging",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
+        then: [set(ciAfter, fromAnswer("after"))],
         bound: bound("ci-retries", { max: 3, onLimit: lead }),
-        guide: guide`On a GitHub repo, after re-running a transient CI timeout or flake on the same head (e.g. gh run rerun <run> --failed --repo <repo>), answer RetryCi to return to merging and observe the fresh run.` }),
+        guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. date -u +%Y-%m-%dT%H:%M:%SZ). On a GitHub repo, trigger the rerun on the same head (e.g. gh run rerun <run> --failed --repo <repo>), then answer RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.` }),
       step("reopen-ci-failed", { from: "ci-failed", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck"))],

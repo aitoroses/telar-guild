@@ -364,13 +364,34 @@ describe("dailyStatusQuery", () => {
       });
       add(3_150, "step-taken", "c-000009", { from: "open", to: "waiting-on-you", step: "ask" });
 
-      // Child split outcome c-000010 under c-000005 (still ordered, no step-taken yet) — separate outcome USD
+      // Open split-part child outcome c-000010 under c-000005 (still ordered, no step-taken yet) with a child reading
       add(3_200, "case-opened", "c-000010", {
         protocol: "outcome",
         parent: "c-000005",
         scope: "alpha",
         data: { project: "alpha", title: "Follow-up slice" },
       });
+      add(3_210, "case-opened", "c-000013", {
+        protocol: "reading",
+        parent: "c-000010",
+        data: { project: "alpha" },
+      });
+
+      // Closed split-part child outcome c-000014 under c-000005 with a child reading — excluded from open-outcome,
+      // but its full subtree spend MUST roll up into open parent c-000005 without duplicating alpha project total.
+      add(3_220, "case-opened", "c-000014", {
+        protocol: "outcome",
+        parent: "c-000005",
+        scope: "alpha",
+        data: { project: "alpha", title: "Merged first slice" },
+      });
+      add(3_230, "case-opened", "c-000015", {
+        protocol: "reading",
+        parent: "c-000014",
+        data: { project: "alpha" },
+      });
+      add(3_240, "step-taken", "c-000014", { from: "seen", to: "closed", step: "close" });
+      add(3_250, "case-closed", "c-000014", { case_id: "c-000014", state: "closed" });
 
       // Open escalated outcome c-000011 (beta) — appears in BOTH needs-user and open-outcome
       add(4_000, "case-opened", "c-000011", {
@@ -426,6 +447,21 @@ describe("dailyStatusQuery", () => {
         role: "builder",
         binding: { kind: "case", case_id: "c-000010" },
       });
+      add(6_055, "seat-bound", null, {
+        seat_id: "s-r13",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000013" },
+      });
+      add(6_056, "seat-bound", null, {
+        seat_id: "s-b14",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000014" },
+      });
+      add(6_057, "seat-bound", null, {
+        seat_id: "s-r15",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000015" },
+      });
       add(6_060, "seat-bound", null, {
         seat_id: "s-b12",
         role: "builder",
@@ -447,6 +483,15 @@ describe("dailyStatusQuery", () => {
       add(7_230, "work-recorded", null, { seat_id: "s-j8", evidence: { readings: { usd: 0.1 } } });
       add(7_240, "work-recorded", null, { seat_id: "s-e9", evidence: { readings: { usd: 0.2 } } });
       add(7_300, "work-recorded", null, { seat_id: "s-b10", evidence: { readings: { usd: 0.4 } } });
+      add(7_310, "work-recorded", null, {
+        seat_id: "s-r13",
+        evidence: { readings: { usd: 0.15 } },
+      });
+      add(7_320, "work-recorded", null, { seat_id: "s-b14", evidence: { readings: { usd: 0.6 } } });
+      add(7_330, "work-recorded", null, {
+        seat_id: "s-r15",
+        evidence: { readings: { usd: 0.25 } },
+      });
       add(7_400, "work-recorded", null, {
         seat_id: "s-arch-b",
         evidence: { readings: { usd: 0.75 } },
@@ -495,8 +540,10 @@ describe("dailyStatusQuery", () => {
         },
       ]);
 
-      // c-000005 subtree USD = 2.0 (builder) + 0.5 (reading) + 0.3 (proof) + 0.1 (design-size) + 0.2 (escalation) = 3.1
-      // c-000010 is a child outcome, so its 0.4 stays on c-000010 (not double-counted on c-000005)
+      // c-000005 direct subtree = 2.0 + 0.5 + 0.3 + 0.1 + 0.2 = 3.1
+      // open split child c-000010 subtree = 0.4 + 0.15 = 0.55
+      // closed split child c-000014 subtree = 0.6 + 0.25 = 0.85 (excluded from open-outcome, rolled up into parent)
+      // open parent c-000005 full subtree USD = 3.1 + 0.55 + 0.85 = 4.5
       // c-000012 is closed, so it is excluded from open-outcome
       expect(rows.filter((r) => r.section === "open-outcome")).toEqual([
         {
@@ -517,7 +564,7 @@ describe("dailyStatusQuery", () => {
           state: "ordered",
           title: "Follow-up slice",
           at: 3_200,
-          usd: 0.4,
+          usd: 0.55,
         },
         {
           section: "open-outcome",
@@ -527,11 +574,11 @@ describe("dailyStatusQuery", () => {
           state: "building",
           title: "Ship daily status",
           at: 3_100,
-          usd: 3.1,
+          usd: 4.5,
         },
       ]);
 
-      // alpha = 1.0 (lead) + 3.1 (c-000005 subtree) + 0.4 (c-000010) = 4.5
+      // alpha = 1.0 (lead) + 3.1 (c-000005 direct) + 0.55 (c-000010) + 0.85 (c-000014) = 5.5 (NO duplication!)
       // beta = 0.75 (architect) + 1.5 (closed c-000012) = 2.25
       // null = 0.25 (chief-of-staff)
       expect(rows.filter((r) => r.section === "spend-by-project")).toEqual([
@@ -552,8 +599,8 @@ describe("dailyStatusQuery", () => {
           project: "alpha",
           state: null,
           title: null,
-          at: 7_300,
-          usd: 4.5,
+          at: 7_330,
+          usd: 5.5,
         },
         {
           section: "spend-by-project",

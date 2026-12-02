@@ -9,6 +9,10 @@ import { DAILY_STATUS_SQL } from "../modules/queries/index.ts";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const CLI_PATH = path.join(REPO_ROOT, "bin", "guild-fed-status.mjs");
 
+function readField(obj: unknown, key: string): unknown {
+  return typeof obj === "object" && obj !== null ? Reflect.get(obj, key) : undefined;
+}
+
 function createTrail(
   trailPath: string,
   facts: readonly {
@@ -193,6 +197,48 @@ describe("bin/guild-fed-status.mjs", () => {
           caseId: "c-000004",
           payload: { protocol: "reading", parent: "c-000003", data: { project: "svc" } },
         },
+        // Open split-part child outcome c-000005 under c-000003 with child reading c-000006
+        {
+          atMs: todayMs + 2,
+          kind: "case-opened",
+          caseId: "c-000005",
+          payload: {
+            protocol: "outcome",
+            parent: "c-000003",
+            scope: "svc",
+            data: { project: "svc", title: "Split slice A" },
+          },
+        },
+        {
+          atMs: todayMs + 3,
+          kind: "case-opened",
+          caseId: "c-000006",
+          payload: { protocol: "reading", parent: "c-000005", data: { project: "svc" } },
+        },
+        // Closed split-part child outcome c-000007 under c-000003 with child reading c-000008
+        {
+          atMs: yesterdayMs + 42,
+          kind: "case-opened",
+          caseId: "c-000007",
+          payload: {
+            protocol: "outcome",
+            parent: "c-000003",
+            scope: "svc",
+            data: { project: "svc", title: "Closed split slice B" },
+          },
+        },
+        {
+          atMs: yesterdayMs + 43,
+          kind: "case-opened",
+          caseId: "c-000008",
+          payload: { protocol: "reading", parent: "c-000007", data: { project: "svc" } },
+        },
+        {
+          atMs: yesterdayMs + 44,
+          kind: "case-closed",
+          caseId: "c-000007",
+          payload: { case_id: "c-000007", state: "closed" },
+        },
         {
           atMs: yesterdayMs + 50,
           kind: "seat-bound",
@@ -213,6 +259,26 @@ describe("bin/guild-fed-status.mjs", () => {
             binding: { kind: "case", case_id: "c-000004" },
           },
         },
+        {
+          atMs: todayMs + 4,
+          kind: "seat-bound",
+          caseId: null,
+          payload: {
+            seat_id: "s-r6",
+            role: "reviewer",
+            binding: { kind: "case", case_id: "c-000006" },
+          },
+        },
+        {
+          atMs: yesterdayMs + 62,
+          kind: "seat-bound",
+          caseId: null,
+          payload: {
+            seat_id: "s-r8",
+            role: "reviewer",
+            binding: { kind: "case", case_id: "c-000008" },
+          },
+        },
         // Yesterday work on builder ($1.50) — excluded from todayUsd, included in totalUsd and outcome usd
         {
           atMs: yesterdayMs + 70,
@@ -220,12 +286,30 @@ describe("bin/guild-fed-status.mjs", () => {
           caseId: null,
           payload: { seat_id: "s-b", ended_at: yesterdayIso, evidence: { readings: { usd: 1.5 } } },
         },
+        // Yesterday work on closed split child reading ($0.40) — rolls into parent c-000003 and svc total without duplication
+        {
+          atMs: yesterdayMs + 75,
+          kind: "work-recorded",
+          caseId: null,
+          payload: {
+            seat_id: "s-r8",
+            ended_at: yesterdayIso,
+            evidence: { readings: { usd: 0.4 } },
+          },
+        },
         // Today work on reviewer ($0.75) with ended_at — included in todayUsd, totalUsd, and outcome usd
         {
           atMs: todayMs + 20,
           kind: "work-recorded",
           caseId: null,
           payload: { seat_id: "s-r", ended_at: todayIso, evidence: { readings: { usd: 0.75 } } },
+        },
+        // Today work on open split child reading ($0.30) — rolls into c-000005 AND parent c-000003 without duplicating svc total
+        {
+          atMs: todayMs + 25,
+          kind: "work-recorded",
+          caseId: null,
+          payload: { seat_id: "s-r6", ended_at: todayIso, evidence: { readings: { usd: 0.3 } } },
         },
         // Today work on chief-of-staff ($0.20) with no ended_at (falls back to at_ms)
         {
@@ -350,7 +434,7 @@ describe("bin/guild-fed-status.mjs", () => {
             state: "building",
             title: "Ship status CLI",
             at: todayMs + 10,
-            usd: 2.25,
+            usd: 2.95,
           },
           {
             installation: "inst-beta",
@@ -361,13 +445,22 @@ describe("bin/guild-fed-status.mjs", () => {
             at: todayMs + 5,
             usd: 0,
           },
+          {
+            installation: "inst-alpha",
+            project: "svc",
+            case: "c-000005",
+            state: "ordered",
+            title: "Split slice A",
+            at: todayMs + 2,
+            usd: 0.3,
+          },
         ],
         spend: [
-          { installation: "inst-alpha", project: "svc", todayUsd: 0.75, totalUsd: 2.25 },
+          { installation: "inst-alpha", project: "svc", todayUsd: 1.05, totalUsd: 2.95 },
           { installation: "inst-alpha", project: null, todayUsd: 0.2, totalUsd: 0.2 },
           { installation: "inst-beta", project: "api", todayUsd: 0.5, totalUsd: 0.5 },
         ],
-        totals: { todayUsd: 1.45, totalUsd: 2.95 },
+        totals: { todayUsd: 1.75, totalUsd: 3.65 },
       });
       const hostsVal: unknown =
         typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "hosts") : null;
@@ -377,16 +470,16 @@ describe("bin/guild-fed-status.mjs", () => {
         expect(hostsVal[0]).toEqual({
           installation: "inst-alpha",
           configDir: "/cfg/alpha",
-          running: true,
+          status: "running",
           lastPassAt: todayMs,
           trailStatus: "ok",
-          waitingWorkCount: 2,
+          waitingWorkCount: 3,
           alert: null,
         });
         expect(hostsVal[1]).toEqual({
           installation: "inst-beta",
           configDir: "/cfg/beta",
-          running: false,
+          status: "stopped",
           lastPassAt: yesterdayMs,
           trailStatus: "ok",
           waitingWorkCount: 1,
@@ -394,14 +487,14 @@ describe("bin/guild-fed-status.mjs", () => {
         });
         expect(hostsVal[2]).toMatchObject({
           installation: "inst-corrupt",
-          running: false,
+          status: "stopped",
           trailStatus: "error",
           alert: null,
         });
         expect(hostsVal[3]).toEqual({
           installation: "inst-missing",
           configDir: null,
-          running: false,
+          status: "stopped",
           lastPassAt: null,
           trailStatus: "missing",
           trailError: "trail.sqlite not found",
@@ -420,13 +513,87 @@ describe("bin/guild-fed-status.mjs", () => {
       expect(md).toContain("Recover CI flake");
       expect(md).toContain("## Flowing");
       expect(md).toContain("Ship status CLI");
-      expect(md).toContain("$2.25");
+      expect(md).toContain("$2.95");
       expect(md).toContain("## Hosts");
       expect(md).toContain("| inst-alpha | running |");
       expect(md).toContain("ALERT: stopped host has 1 waiting item");
       expect(md).toContain("## Spend");
-      expect(md).toContain("**$1.45**");
-      expect(md).toContain("**$2.95**");
+      expect(md).toContain("**$1.75**");
+      expect(md).toContain("**$3.65**");
+
+      // F3: When python3 is unavailable on PATH while host.lock exists, liveness reports "unknown"
+      // with livenessReason and NEVER emits a false stopped-host alert (even with waiting work).
+      // Missing host.lock (inst-missing / inst-corrupt) still reports "stopped" with zero subprocesses.
+      const envNoPython = {
+        ...env,
+        PATH: "",
+      };
+      const unknownJsonRaw = execFileSync(process.execPath, [CLI_PATH, "--json"], {
+        env: envNoPython,
+        encoding: "utf8",
+      });
+      const unknownParsed: unknown = JSON.parse(unknownJsonRaw);
+      const unknownHosts: unknown =
+        typeof unknownParsed === "object" && unknownParsed !== null
+          ? Reflect.get(unknownParsed, "hosts")
+          : null;
+      expect(Array.isArray(unknownHosts)).toBe(true);
+      if (Array.isArray(unknownHosts)) {
+        expect(unknownHosts[0]).toMatchObject({
+          installation: "inst-alpha",
+          status: "unknown",
+          waitingWorkCount: 3,
+          alert: null,
+        });
+        expect(String(readField(unknownHosts[0], "livenessReason"))).toContain("python3 not found");
+        expect(unknownHosts[1]).toMatchObject({
+          installation: "inst-beta",
+          status: "unknown",
+          waitingWorkCount: 1,
+          alert: null,
+        });
+        expect(String(readField(unknownHosts[1], "livenessReason"))).toContain("python3 not found");
+        expect(unknownHosts[3]).toMatchObject({
+          installation: "inst-missing",
+          status: "stopped",
+          alert: null,
+        });
+      }
+      const unknownMd = execFileSync(process.execPath, [CLI_PATH], {
+        env: envNoPython,
+        encoding: "utf8",
+      });
+      expect(unknownMd).toContain("| inst-beta | unknown (python3 not found");
+      expect(unknownMd).not.toContain("ALERT: stopped host");
+
+      // F3: When host.lock exists but cannot be opened (mode 0000), liveness reports "unknown" with no stopped-host alert.
+      const betaLockPath = path.join(betaStateDir, "host.lock");
+      chmodSync(betaLockPath, 0o000);
+      try {
+        const unreadableRaw = execFileSync(process.execPath, [CLI_PATH, "--json"], {
+          env,
+          encoding: "utf8",
+        });
+        const unreadableParsed: unknown = JSON.parse(unreadableRaw);
+        const unreadableHosts: unknown =
+          typeof unreadableParsed === "object" && unreadableParsed !== null
+            ? Reflect.get(unreadableParsed, "hosts")
+            : null;
+        expect(Array.isArray(unreadableHosts)).toBe(true);
+        if (Array.isArray(unreadableHosts)) {
+          expect(unreadableHosts[1]).toMatchObject({
+            installation: "inst-beta",
+            status: "unknown",
+            waitingWorkCount: 1,
+            alert: null,
+          });
+          expect(String(readField(unreadableHosts[1], "livenessReason"))).toContain(
+            "open host.lock failed",
+          );
+        }
+      } finally {
+        chmodSync(betaLockPath, 0o644);
+      }
     } finally {
       releaseLock?.();
       try {

@@ -75,13 +75,16 @@ export const FED_DAILY_STATUS_SQL = compactSql(`
   WITH RECURSIVE
     ${SEATS_CTE},
     ${CASE_PROJECT_CTES},
-    case_outcome(case_id, outcome_id, depth) AS (
+    outcome_subtree(case_id, outcome_id, depth) AS (
       SELECT case_id, case_id, 0 FROM case_own WHERE protocol = 'outcome'
       UNION ALL
-      SELECT c.case_id, co.outcome_id, co.depth + 1
+      SELECT c.case_id, os.outcome_id, os.depth + 1
       FROM case_own c
-      JOIN case_outcome co ON c.parent_id = co.case_id
-      WHERE c.protocol != 'outcome' AND co.depth < 16
+      JOIN outcome_subtree os ON c.parent_id = os.case_id
+      WHERE os.depth < 16
+    ),
+    outcome_descendants AS (
+      SELECT DISTINCT outcome_id, case_id FROM outcome_subtree
     ),
     open_cases AS (
       SELECT co.case_id,
@@ -131,7 +134,7 @@ export const FED_DAILY_STATUS_SQL = compactSql(`
     work_attributed AS (
       SELECT wu.at_ms,
              wu.usd,
-             CASE WHEN s.key_kind = 'case' THEN co.outcome_id ELSE NULL END AS outcome_id,
+             CASE WHEN s.key_kind = 'case' THEN s.seat_key ELSE NULL END AS case_id,
              CASE
                WHEN s.key_kind = 'field' AND s.seat_key LIKE 'project=%'
                  THEN NULLIF(SUBSTR(s.seat_key, 9), '')
@@ -142,14 +145,13 @@ export const FED_DAILY_STATUS_SQL = compactSql(`
              END AS project
       FROM work_usd wu
       LEFT JOIN seats s ON ${seatAsOf("s", "wu.seat_id", "wu.seq")}
-      LEFT JOIN case_outcome co ON s.key_kind = 'case' AND co.case_id = s.seat_key
       LEFT JOIN case_project cp ON s.key_kind = 'case' AND cp.case_id = s.seat_key
     ),
     outcome_usd AS (
-      SELECT outcome_id, ROUND(SUM(usd), 10) AS usd
-      FROM work_attributed
-      WHERE outcome_id IS NOT NULL
-      GROUP BY outcome_id
+      SELECT od.outcome_id, ROUND(SUM(wa.usd), 10) AS usd
+      FROM outcome_descendants od
+      JOIN work_attributed wa ON wa.case_id = od.case_id
+      GROUP BY od.outcome_id
     ),
     project_usd AS (
       SELECT project, MAX(at_ms) AS at_ms, ROUND(SUM(usd), 10) AS usd
@@ -246,13 +248,21 @@ const TODAY_SPEND_SQL = compactSql(`
 
 const FLOCK_PROBE_PY = [
   "import errno, fcntl, sys",
-  "with open(sys.argv[1], 'rb') as f:",
+  "try:",
+  "    f = open(sys.argv[1], 'rb')",
+  "except OSError as e:",
+  "    sys.stderr.write(f'open host.lock failed: {e.strerror or e}\\n')",
+  "    sys.exit(1)",
+  "with f:",
   "    try:",
   "        fcntl.flock(f.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)",
   "        fcntl.flock(f.fileno(), fcntl.LOCK_UN)",
   "        sys.exit(0)",
   "    except OSError as e:",
-  "        sys.exit(2 if e.errno in (errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK) else 1)",
+  "        if e.errno in (errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK):",
+  "            sys.exit(10)",
+  "        sys.stderr.write(f'flock host.lock failed: {e.strerror or e}\\n')",
+  "        sys.exit(1)",
 ].join("\n");
 
 const roundUsd = (n) => Number(n.toFixed(10));
@@ -269,16 +279,39 @@ export function resolveXdgDirs(env = process.env) {
   };
 }
 
-export function probeHostLock(lockPath) {
-  if (!existsSync(lockPath)) return false;
+export function probeHostLock(lockPath, options = {}) {
+  if (!existsSync(lockPath)) return { status: "stopped" };
+  const pythonBin = options.pythonBin ?? "python3";
   try {
-    execFileSync("python3", ["-I", "-c", FLOCK_PROBE_PY, lockPath], {
-      stdio: "ignore",
+    execFileSync(pythonBin, ["-I", "-c", FLOCK_PROBE_PY, lockPath], {
+      stdio: ["ignore", "ignore", "pipe"],
       timeout: 3000,
+      encoding: "utf8",
+      ...(options.env !== undefined ? { env: options.env } : {}),
     });
-    return false;
+    return { status: "stopped" };
   } catch (err) {
-    return typeof err === "object" && err !== null && "status" in err && err.status === 2;
+    if (typeof err === "object" && err !== null) {
+      if ("status" in err && err.status === 10) {
+        return { status: "running" };
+      }
+      if ("code" in err && err.code === "ENOENT") {
+        return {
+          status: "unknown",
+          reason: `${pythonBin} not found on PATH (needed to probe host.lock)`,
+        };
+      }
+      if ("code" in err && err.code === "ETIMEDOUT") {
+        return { status: "unknown", reason: "host.lock flock probe timed out" };
+      }
+      if ("stderr" in err && typeof err.stderr === "string" && err.stderr.trim().length > 0) {
+        return { status: "unknown", reason: err.stderr.trim() };
+      }
+      if ("status" in err && typeof err.status === "number") {
+        return { status: "unknown", reason: `host.lock flock probe exited with ${err.status}` };
+      }
+    }
+    return { status: "unknown", reason: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -351,7 +384,7 @@ export function collectFederatedStatus(options = {}) {
   let totalAllTimeUsd = 0;
 
   for (const inst of installations) {
-    const running = probeLock(inst.lockPath);
+    const liveness = probeLock(inst.lockPath, { env });
     const lastPassMeta = readJsonFile(inst.lastPassPath);
     const rawLastPass = lastPassMeta?.["lastPassAt"];
     const lastPassAt =
@@ -451,14 +484,15 @@ export function collectFederatedStatus(options = {}) {
 
     const waitingWorkCount = waitingCaseIds.size;
     const alert =
-      !running && waitingWorkCount > 0
+      liveness.status === "stopped" && waitingWorkCount > 0
         ? `stopped host has ${waitingWorkCount} waiting item${waitingWorkCount === 1 ? "" : "s"} (${instNeedsCount} needs-user, ${instOutcomeCount} open-outcome)`
         : null;
 
     hosts.push({
       installation: inst.name,
       configDir: inst.configDir,
-      running,
+      status: liveness.status,
+      ...(liveness.reason !== undefined ? { livenessReason: liveness.reason } : {}),
       lastPassAt,
       trailStatus,
       ...(trailError !== null ? { trailError } : {}),
@@ -537,11 +571,14 @@ export function formatFederatedStatusMarkdown(report) {
     lines.push("| Installation | Status | Last pass (UTC) | Trail | Alert |");
     lines.push("| --- | --- | --- | --- | --- |");
     for (const host of report.hosts) {
-      const status = host.running ? "running" : "stopped";
+      const status =
+        host.status === "unknown" && host.livenessReason
+          ? `unknown (${host.livenessReason})`
+          : host.status;
       const trail = host.trailError ? `${host.trailStatus}: ${host.trailError}` : host.trailStatus;
       const alert = host.alert ? `ALERT: ${host.alert}` : "-";
       lines.push(
-        `| ${mdCell(host.installation)} | ${status} | ${fmtIso(host.lastPassAt)} | ${mdCell(trail)} | ${mdCell(alert)} |`,
+        `| ${mdCell(host.installation)} | ${mdCell(status)} | ${fmtIso(host.lastPassAt)} | ${mdCell(trail)} | ${mdCell(alert)} |`,
       );
     }
   }
@@ -574,7 +611,13 @@ export function main(argv = process.argv.slice(2), env = process.env) {
       json = true;
     } else if (arg === "--help" || arg === "-h") {
       process.stdout.write(
-        "Usage: guild-fed-status [--json]\nRead-only status across all registered telar installations under XDG.\n",
+        [
+          "Usage: guild-fed-status [--json]",
+          "Read-only status across all registered telar installations under XDG.",
+          "Host liveness checks host.lock via non-blocking flock (using python3 when host.lock exists;",
+          "reports status=unknown without stopped-host alerts if host.lock cannot be probed).",
+          "",
+        ].join("\n"),
       );
       return 0;
     } else {

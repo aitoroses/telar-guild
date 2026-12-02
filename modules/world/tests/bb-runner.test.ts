@@ -5547,6 +5547,8 @@ describe("guild/runner/bb/1", () => {
     ]);
 
     // 2b. Parks once after parkIdleAfterMs, handles post-stop updatedAt bump without re-stopping or re-polling log.
+    // 2b. Parks once after parkIdleAfterMs; when stop bumps updatedAt and flushes a late turn/usage event,
+    // reconciles that flushed usage via bb thread log, advances pollLastSeq, and stamps pollUpdatedAt + parkedUpdatedAt.
     const postStopUpdatedAt = baseUpdatedAt + 900_500;
     let showCount = 0;
     const callsPark: WorldProcessRequest[] = [];
@@ -5561,6 +5563,15 @@ describe("guild/runner/bb/1", () => {
               thread: "thread-park-1",
               pollThread: "thread-park-1",
               pollUpdatedAt: String(baseUpdatedAt),
+              pollLastSeq: "10",
+              pollRecentTurns: JSON.stringify([
+                {
+                  id: "t-prev",
+                  startedAt: "2026-12-01T09:59:00.000Z",
+                  endedAt: "2026-12-01T10:00:00.000Z",
+                  hasFixedUsd: false,
+                },
+              ]),
             }),
           ],
         }),
@@ -5581,6 +5592,29 @@ describe("guild/runner/bb/1", () => {
               }),
             );
           }
+          if (g === "thread" && s === "log") {
+            return timedResult(
+              "2026-12-01T10:15:00.000Z",
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    id: "e12",
+                    seq: 12,
+                    type: "turn/usage",
+                    threadId: "thread-park-1",
+                    createdAt: postStopUpdatedAt,
+                    scope: { kind: "turn", turnId: "t-prev" },
+                    data: {
+                      costUsd: 0.08,
+                      inputTokens: 400,
+                      outputTokens: 60,
+                    },
+                  },
+                ],
+              }),
+            );
+          }
           return timedResult("2026-12-01T10:15:00.000Z", 0, '{"ok":true}');
         },
       },
@@ -5589,10 +5623,27 @@ describe("guild/runner/bb/1", () => {
       ["thread", "show"],
       ["thread", "stop"],
       ["thread", "show"],
+      ["thread", "log"],
     ]);
+    expect(flagArgOf(callsPark[3]?.args, "--after-seq")).toBe("10");
     expect(pollParked.state).toBe("idle");
+    expect(pollParked.work).toEqual([
+      {
+        id: "t-prev:cost:usage:12",
+        startedAt: "2026-12-01T09:59:00.000Z",
+        endedAt: "2026-12-01T10:00:00.000Z",
+        evidence: {
+          readings: {
+            usd: 0.08,
+            "tokens.input": 400,
+            "tokens.output": 60,
+          },
+        },
+      },
+    ]);
     expect(pollParked.holder).toMatchObject({
       pollThread: "thread-park-1",
+      pollLastSeq: "12",
       pollUpdatedAt: String(postStopUpdatedAt),
       parkedUpdatedAt: String(postStopUpdatedAt),
     });
@@ -5609,6 +5660,7 @@ describe("guild/runner/bb/1", () => {
               runner: "bb",
               thread: "thread-park-1",
               pollThread: "thread-park-1",
+              pollLastSeq: "12",
               pollUpdatedAt: String(postStopUpdatedAt),
               parkedUpdatedAt: String(postStopUpdatedAt),
             }),
@@ -5630,10 +5682,9 @@ describe("guild/runner/bb/1", () => {
     expect(pollAfterPark).toEqual({ ref: "thread-park-1", state: "idle" });
     expect(callsAfterPark.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
 
-    // 2c. When work has not yet been collected for updatedAt, collects work first and then parks on the same pass.
+    // 2c. When work has not yet been collected for updatedAt, collects work first and then parks on the same pass
+    // (and skips extra post-stop log when stop does not bump updatedAt).
     const freshUpdatedAt = Date.parse("2026-12-01T12:00:00.000Z");
-    const freshPostStop = freshUpdatedAt + 901_000;
-    let freshShowCount = 0;
     const callsCollectThenPark: WorldProcessRequest[] = [];
     const pollCollectThenPark = bbRunner.poll(
       { ref: "thread-park-1", options: { parkIdleAfterMs } },
@@ -5649,13 +5700,12 @@ describe("guild/runner/bb/1", () => {
           callsCollectThenPark.push(req);
           const [g, s] = req.args ?? [];
           if (g === "thread" && s === "show") {
-            freshShowCount += 1;
             return timedResult(
               "2026-12-01T12:16:00.000Z",
               0,
               showPayload({
                 status: "idle",
-                updatedAt: freshShowCount === 1 ? freshUpdatedAt : freshPostStop,
+                updatedAt: freshUpdatedAt,
               }),
             );
           }
@@ -5712,8 +5762,8 @@ describe("guild/runner/bb/1", () => {
     ]);
     expect(pollCollectThenPark.work).toHaveLength(1);
     expect(pollCollectThenPark.holder).toMatchObject({
-      pollUpdatedAt: String(freshPostStop),
-      parkedUpdatedAt: String(freshPostStop),
+      pollUpdatedAt: String(freshUpdatedAt),
+      parkedUpdatedAt: String(freshUpdatedAt),
     });
 
     // 3. Clears parkedUpdatedAt on next working poll so a later idle window parks again.

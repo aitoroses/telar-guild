@@ -71,13 +71,16 @@ export const DAILY_STATUS_SQL: string = compactSql(`
       )
       WHERE rn = 1
     ),
-    case_outcome(case_id, outcome_id, depth) AS (
+    outcome_subtree(case_id, outcome_id, depth) AS (
       SELECT case_id, case_id, 0 FROM case_own WHERE protocol = 'outcome'
       UNION ALL
-      SELECT c.case_id, co.outcome_id, co.depth + 1
+      SELECT c.case_id, os.outcome_id, os.depth + 1
       FROM case_own c
-      JOIN case_outcome co ON c.parent_id = co.case_id
-      WHERE c.protocol != 'outcome' AND co.depth < 16
+      JOIN outcome_subtree os ON c.parent_id = os.case_id
+      WHERE os.depth < 16
+    ),
+    outcome_descendants AS (
+      SELECT DISTINCT outcome_id, case_id FROM outcome_subtree
     ),
     open_cases AS (
       SELECT co.case_id,
@@ -127,7 +130,7 @@ export const DAILY_STATUS_SQL: string = compactSql(`
     work_attributed AS (
       SELECT wu.at_ms,
              wu.usd,
-             CASE WHEN s.key_kind = 'case' THEN co.outcome_id ELSE NULL END AS outcome_id,
+             CASE WHEN s.key_kind = 'case' THEN s.seat_key ELSE NULL END AS case_id,
              CASE
                WHEN s.key_kind = 'field' AND s.seat_key LIKE 'project=%'
                  THEN NULLIF(SUBSTR(s.seat_key, 9), '')
@@ -138,14 +141,13 @@ export const DAILY_STATUS_SQL: string = compactSql(`
              END AS project
       FROM work_usd wu
       LEFT JOIN seats s ON ${seatAsOf("s", "wu.seat_id", "wu.seq")}
-      LEFT JOIN case_outcome co ON s.key_kind = 'case' AND co.case_id = s.seat_key
       LEFT JOIN case_project cp ON s.key_kind = 'case' AND cp.case_id = s.seat_key
     ),
     outcome_usd AS (
-      SELECT outcome_id, ROUND(SUM(usd), 10) AS usd
-      FROM work_attributed
-      WHERE outcome_id IS NOT NULL
-      GROUP BY outcome_id
+      SELECT od.outcome_id, ROUND(SUM(wa.usd), 10) AS usd
+      FROM outcome_descendants od
+      JOIN work_attributed wa ON wa.case_id = od.case_id
+      GROUP BY od.outcome_id
     ),
     project_usd AS (
       SELECT project, MAX(at_ms) AS at_ms, ROUND(SUM(usd), 10) AS usd

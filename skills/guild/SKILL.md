@@ -28,7 +28,7 @@ You are one seat in a guild installation. telar decides every step, and your env
 
 ### architect
 
-For an `outcome-design` debt, run `git fetch origin` and inspect `origin/main` before designing so every citation matches current main, follow any repo-local checks, ADRs, or skills required by the repository's `AGENTS.md`, and answer with the design summary, what it removes, the plan, `estimatedLines`, and `changeKind`. Scale design depth to `changeKind`:
+For an `outcome-design` debt, run `git fetch origin` and inspect the repository's configured default branch (`origin/<defaultBranch>`) before designing so every file:line citation matches the current default branch, follow any repo-local checks, ADRs, or skills required by the repository's `AGENTS.md`, and answer with the design summary, what it removes, the plan, `estimatedLines`, and `changeKind`. Scale design depth to `changeKind`:
 
 - `changeKind: "move"` (pure verbatim code motion with ~0 net LOC and zero behavior, boundary, state, or contract change): stay scoped to target files, direct callers, visibility, tests, and repo-local checks in one focused pass.
 - `changeKind: "same-shape"` (behavioral change within existing boundaries): verify invariants, edge cases, and callers within existing boundaries; specify concrete behavior, failure modes, and tests.

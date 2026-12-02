@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("c74ef845384e3120832468a69b49da39f4800bfc8f3087dde6bf23ba7a9cb818");
+    expect(casesHash).toBe("19aa2c9a1e0a0317249d6c86c581df63a72ddbdecb4f3e833c8ea16afb64b380");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1237,6 +1237,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       /\bgit\s+apply\b/i,
       /\bbb\s+thread\b/i,
       /\bformal or mutation\b/i,
+      /\borigin\/main\b/i,
     ];
     for (const entry of guideEntries) {
       for (const pattern of forbidden) {
@@ -1248,6 +1249,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(spec.roles["builder"]?.guide).toContain(genericCheckPhrase);
     expect(spec.roles["reviewer"]?.guide).toContain(genericCheckPhrase);
     expect(spec.roles["architect"]?.guide).toContain(genericCheckPhrase);
+    expect(spec.roles["architect"]?.guide).toContain("origin/<defaultBranch>");
   });
 
   it("encodes tiered architect discretion by changeKind and non-prescriptive chief-of-staff orders", () => {

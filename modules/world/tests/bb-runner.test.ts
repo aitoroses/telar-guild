@@ -3225,6 +3225,7 @@ describe("guild/runner/bb/1", () => {
       "list",
       "--parent-thread",
       "thr_old",
+      "--include-hidden",
       "--json",
     ]);
     expect(bbThreadReparentArgs("thr_child", "thr_new")).toEqual([
@@ -3244,7 +3245,11 @@ describe("guild/runner/bb/1", () => {
         ]),
       ),
     ).toEqual(["c-live"]);
-    expect(parseBbThreadListIds("{}")).toEqual([]);
+    expect(parseBbThreadListIds("[]")).toEqual([]);
+    expect(parseBbThreadListIds("{}")).toBeUndefined();
+    expect(parseBbThreadListIds("not-json")).toBeUndefined();
+    expect(parseBbThreadListIds("[123]")).toBeUndefined();
+    expect(parseBbThreadListIds('[{"archivedAt":null}]')).toBeUndefined();
   });
 
   it("rotates a project builder in-worktree on rotateAfterTurns: 1 without gitWorkspace.prepare, preserves custom branch and dirty edits, re-parents live children before archive, and resets poll cursors", () => {
@@ -3460,6 +3465,14 @@ describe("guild/runner/bb/1", () => {
       expect(spawnCall?.stdin).toContain("Work directly in this seat worktree");
       expect(spawnCall?.stdin).toContain("`git status` / `git diff`");
       expect(spawnCall?.stdin).toContain("Fix blocking reviewer findings.");
+      expect(rotationBbCalls[1]?.args).toEqual([
+        "thread",
+        "list",
+        "--parent-thread",
+        "thread-1",
+        "--include-hidden",
+        "--json",
+      ]);
       expect(rotationBbCalls[2]?.args).toEqual([
         "thread",
         "update",
@@ -3761,7 +3774,7 @@ describe("guild/runner/bb/1", () => {
     ).toThrow(RunnerError);
     expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread spawn"]);
 
-    // 2. Post-spawn stop/archive/list failures are swallowed AND spawnOverrides switches provider/model cleanly.
+    // 2. Post-spawn stop/archive failures are swallowed after clean child discovery AND spawnOverrides switches provider/model cleanly.
     const overrideCalls: WorldProcessRequest[] = [];
     const overridePowers: WorldPowers = {
       ...failingSpawnPowers,
@@ -3770,6 +3783,9 @@ describe("guild/runner/bb/1", () => {
         const [group, sub] = req.args ?? [];
         if (group === "thread" && sub === "spawn") {
           return processResult(0, JSON.stringify({ id: "thread-migrated" }));
+        }
+        if (group === "thread" && sub === "list") {
+          return processResult(0, "[]");
         }
         return processResult(1, "", "already archived");
       },
@@ -3832,6 +3848,160 @@ describe("guild/runner/bb/1", () => {
       "thread list",
       "thread stop",
       "thread archive",
+    ]);
+  });
+
+  it("skips cascading bb thread archive when child discovery fails, returns malformed JSON, or any child reparent fails, while still stopping oldRef and keeping the new thread binding", () => {
+    const seat = {
+      installation: "acme",
+      seat: "s-000002",
+      role: "lead",
+      binding: { kind: "field", field: "project", value: "shop" } as const,
+    };
+    const rules = {
+      projects: {
+        shop: {
+          repos: [{ id: "app", remote: "https://example.com/app.git", defaultBranch: "main" }],
+        },
+      },
+    };
+    const seedHolder: Record<string, string> = {
+      runner: "bb",
+      thread: "thread-parent-old",
+      pollThread: "thread-parent-old",
+      pollThreadTurns: "1",
+    };
+
+    const runScenario = (
+      scenario:
+        | { readonly kind: "list-exit-error" }
+        | { readonly kind: "list-malformed"; readonly stdout: string }
+        | { readonly kind: "reparent-partial-failure" },
+    ) => {
+      const calls: WorldProcessRequest[] = [];
+      const powers: WorldPowers = {
+        roots: {
+          config: "/r/config",
+          home: "/r/home",
+          repos: "/r/repos",
+          workspaces: "/r/workspaces",
+        },
+        read: fakeRead({
+          rules,
+          seats: [
+            {
+              id: "s-000002",
+              role: "lead",
+              phase: "active",
+              binding: { kind: "field", field: "project", value: "shop" },
+              eligibleFor: [],
+              labels: {},
+              holder: seedHolder,
+            },
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          calls.push(req);
+          const [group, sub, arg3] = req.args ?? [];
+          if (group === "thread" && sub === "spawn") {
+            return processResult(0, JSON.stringify({ id: "thread-parent-new" }));
+          }
+          if (group === "thread" && sub === "list") {
+            if (scenario.kind === "list-exit-error") {
+              return processResult(1, "", "bb list daemon error");
+            }
+            if (scenario.kind === "list-malformed") {
+              return processResult(0, scenario.stdout);
+            }
+            return processResult(
+              0,
+              JSON.stringify([
+                { id: "child-fail", parentThreadId: "thread-parent-old", archivedAt: null },
+                { id: "child-ok", parentThreadId: "thread-parent-old", archivedAt: null },
+              ]),
+            );
+          }
+          if (group === "thread" && sub === "update") {
+            if (scenario.kind === "reparent-partial-failure" && arg3 === "child-fail") {
+              return processResult(1, "", "locked child thread");
+            }
+            return processResult(0, '{"ok":true}');
+          }
+          // stop and archive both succeed when called — so archive must only be skipped by rotation logic.
+          return processResult(0, '{"ok":true}');
+        },
+      };
+      const report = bbRunner.wake(
+        {
+          seat,
+          prompt: "Continue lead work",
+          ref: "thread-parent-old",
+          options: { project: "p1", rotateAfterTurns: 1 },
+        },
+        powers,
+      );
+      return { calls, report };
+    };
+
+    // Case 1: bb thread list exits non-zero -> stop runs, archive is skipped, new ref is kept.
+    const listErr = runScenario({ kind: "list-exit-error" });
+    expect(listErr.report.ref).toBe("thread-parent-new");
+    expect(listErr.report.state).toBe("working");
+    expect(listErr.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread spawn",
+      "thread list",
+      "thread stop",
+    ]);
+    expect(listErr.calls[1]?.args).toEqual([
+      "thread",
+      "list",
+      "--parent-thread",
+      "thread-parent-old",
+      "--include-hidden",
+      "--json",
+    ]);
+
+    // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> archive is skipped.
+    for (const badStdout of ["not-json", "{}", "[42]", '[{"archivedAt":null}]']) {
+      const malformed = runScenario({ kind: "list-malformed", stdout: badStdout });
+      expect(malformed.report.ref).toBe("thread-parent-new");
+      expect(malformed.report.state).toBe("working");
+      expect(malformed.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+        "thread spawn",
+        "thread list",
+        "thread stop",
+      ]);
+    }
+
+    // Case 3: one live child fails reparent -> remaining child still reparented, stop runs, archive is skipped.
+    const reparentFail = runScenario({ kind: "reparent-partial-failure" });
+    expect(reparentFail.report.ref).toBe("thread-parent-new");
+    expect(reparentFail.report.state).toBe("working");
+    expect(reparentFail.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread spawn",
+      "thread list",
+      "thread update",
+      "thread update",
+      "thread stop",
+    ]);
+    expect(reparentFail.calls[2]?.args).toEqual([
+      "thread",
+      "update",
+      "child-fail",
+      "--parent-thread",
+      "thread-parent-new",
+      "--json",
+    ]);
+    expect(reparentFail.calls[3]?.args).toEqual([
+      "thread",
+      "update",
+      "child-ok",
+      "--parent-thread",
+      "thread-parent-new",
+      "--json",
     ]);
   });
 });

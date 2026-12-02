@@ -135,6 +135,7 @@ export const bbThreadListChildrenArgs = (parentThread: string): readonly string[
   "list",
   "--parent-thread",
   parentThread,
+  "--include-hidden",
   "--json",
 ];
 export const bbThreadReparentArgs = (id: string, parentThread: string): readonly string[] => [
@@ -216,22 +217,22 @@ export function parseBbProjectCreate(stdout: string): { readonly id: string } {
   return { id };
 }
 
-export function parseBbThreadListIds(stdout: string): readonly string[] {
+export function parseBbThreadListIds(stdout: string): readonly string[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
   } catch {
-    return [];
+    return undefined;
   }
   const rawList: readonly unknown[] | undefined = Array.isArray(parsed)
     ? parsed
     : isRec(parsed) && Array.isArray(parsed["threads"])
       ? parsed["threads"]
       : undefined;
-  if (rawList === undefined) return [];
+  if (rawList === undefined) return undefined;
   const ids: string[] = [];
   for (const item of rawList) {
-    if (!isRec(item)) continue;
+    if (!isRec(item)) return undefined;
     if (
       (item["archivedAt"] !== undefined && item["archivedAt"] !== null) ||
       (item["deletedAt"] !== undefined && item["deletedAt"] !== null)
@@ -239,7 +240,8 @@ export function parseBbThreadListIds(stdout: string): readonly string[] {
       continue;
     }
     const id = optStr(item, "id");
-    if (id !== undefined) ids.push(id);
+    if (id === undefined) return undefined;
+    ids.push(id);
   }
   return ids;
 }

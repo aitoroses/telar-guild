@@ -171,17 +171,25 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
   );
 
-  // Best-effort post-spawn cleanup: re-parent live children before archiving oldRef so
-  // `bb thread archive` does not cascade to active descendants, then stop & archive oldRef.
+  // Best-effort post-spawn cleanup: discover and re-parent all live children (including hidden
+  // threads) before archiving oldRef because `bb thread archive` cascades to descendants. Always
+  // attempt `bb thread stop`, but skip `bb thread archive` whenever child discovery or any child
+  // reparent fails so no active child seat can be archived by cascade.
   const listStdout = tryBb(effectiveOptions, bbThreadListChildrenArgs(oldRef), powers);
-  if (listStdout !== undefined) {
-    for (const childId of parseBbThreadListIds(listStdout)) {
+  const childIds = listStdout !== undefined ? parseBbThreadListIds(listStdout) : undefined;
+  let safeToArchive = childIds !== undefined;
+  if (childIds !== undefined) {
+    for (const childId of childIds) {
       if (childId === oldRef || childId === newId) continue;
-      tryBb(effectiveOptions, bbThreadReparentArgs(childId, newId), powers);
+      if (tryBb(effectiveOptions, bbThreadReparentArgs(childId, newId), powers) === undefined) {
+        safeToArchive = false;
+      }
     }
   }
   tryBb(effectiveOptions, bbStopArgs(oldRef), powers);
-  tryBb(effectiveOptions, bbArchiveArgs(oldRef), powers);
+  if (safeToArchive) {
+    tryBb(effectiveOptions, bbArchiveArgs(oldRef), powers);
+  }
 
   return {
     ref: newId,

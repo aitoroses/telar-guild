@@ -68,12 +68,12 @@ The root protocol: a thread (`subject`, `person`, or `ritual`) between the User 
 
 One unit of software delivery for a project, opened by `chief-of-staff` from a conversation or by `lead` splitting an outcome. From any active state, `lead` can escalate (`LeadEscalation`, bounded by `maxExchangesPerConversation`) into a `conversation` with `chief-of-staff`, scoped to the outcome's project.
 
-1. `architect` → writes the design (`OutcomeDesign`) → checks `estimatedLines` against `sizeLimit`.
-2. Guild → moves to `shaped` when within `sizeLimit`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `shaped`, `split` goes to splitting).
+1. `architect` → writes the design (`OutcomeDesign`) → checks `estimatedLines` against `sizeLimit` (bypassed when `changeKind` is `"move"`).
+2. Guild → moves to `shaped` when within `sizeLimit` or `changeKind` is `"move"`, or opens `design-size` judgment when above `sizeLimit` (`one` goes to `shaped`, `split` goes to splitting).
 3. `lead` → reads the design in `shaped`: `Reopen` returns it to `designing` (design reopens bounded by `maxReopenRounds`, default 1), and `LoopEscalation` goes to `chief-of-staff` once the bound is reached.
 4. `lead` → gives `Go` (`go` class) → moves to `building`. With `readers: "full"` it also opens a blind `proof` case for `verifier`.
-5. `builder` builds from the design and submits a result (after the `proof` is written, with `readers: "full"`): `Built`, or `AlreadyMet` with the head where the order is already met and `metBy`, a typed ref to that commit or PR (`changedLines` 0) → checks `changedLines` against `sizeLimit` (above `sizeLimit` opens `result-size` judgment for `one` or `split`).
-6. Guild → opens one blind `reading` for `reviewer` → enters `reading`. With `readers: "full"` and `changesShape` true, it opens `architect`, `verifier`, and `reviewer` readings instead.
+5. `builder` builds from the design and submits a result (after the `proof` is written, with `readers: "full"`): `Built`, or `AlreadyMet` with the head where the order is already met and `metBy`, a typed ref to that commit or PR (`changedLines` 0) → checks `changedLines` against `sizeLimit` (bypassed when `changeKind` is `"move"`; otherwise above `sizeLimit` opens `result-size` judgment for `one` or `split`).
+6. Guild → opens one blind `reading` for `reviewer` → enters `reading`. With `readers: "full"` and `changeKind` `"new-shape"`, it opens `architect`, `verifier`, and `reviewer` readings instead.
 7. `lead` → accepts (`Accept`, all readings `ready`) into `merging`, or reopens `building` (`Reopen`, result reopens bounded by `maxReopenRounds`, default 1), or submits `LoopEscalation` to `chief-of-staff` once the result-reopen bound is reached.
 8. `lead` → merges (`Merge`, `merge` class for `lead` or `user`, requiring `ci.green` and `ready` readings) → moves to `released`.
 9. Guild → verifies production via the project's `seenBy` setting (`production.seen` check, `seen` judgment with bounded retries, or `lead` submits `EndAtReleased` when none is set) → moves to `closing`.

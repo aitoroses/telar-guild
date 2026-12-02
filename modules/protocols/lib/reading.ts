@@ -113,6 +113,7 @@ const readingData = fields({
   reader: t.enum(["architect", "verifier", "reviewer"]),
   round: nonEmpty,
   head,
+  changeKind: t.enum(["move", "same-shape", "new-shape"]),
   findings: engine(t.array(finding), { default: [] }),
   ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),

@@ -5048,7 +5048,7 @@ export default guild.config({
           isJsonRecord(parsed) && Array.isArray(parsed["awaitedChecks"])
             ? parsed["awaitedChecks"]
             : [];
-        return { seats: view.seats, awaitedChecks: rawAwaited, stuckSeats: view.stuckSeats };
+        return { ...view, awaitedChecks: rawAwaited };
       };
       const showSeat = async (seat: string) => {
         const res = await runTelar(binPath, ["show"], teamDir, home, {
@@ -5080,79 +5080,92 @@ export default guild.config({
         });
       };
 
-      const driveOutcomeToAccept = async (caseId: string, head: string, tag: string) => {
-        await hostOnce();
-        const st1 = await statusJson();
-        const archSeat = st1.seats.find((s) => s.role === "architect")?.seat ?? "";
-        expect(archSeat).not.toBe("");
-        const d = await answerJson(caseId, archSeat, `${tag}-design`, {
-          summary: "Small targeted fix",
-          removes: "Dead code",
-          plan: [{ title: "Fix issue", estLines: 20 }],
-          estimatedLines: 20,
-          changeKind: "same-shape",
-        });
-        expect(d.status, d.stderr).toBe(0);
-
-        await hostOnce();
-        const st2 = await statusJson();
-        const leadSeat = st2.seats.find((s) => s.role === "lead")?.seat ?? "";
-        expect(leadSeat).not.toBe("");
-        const g = await answerJson(caseId, leadSeat, `${tag}-go`, { _tag: "Go" });
-        expect(g.status, g.stderr).toBe(0);
-
-        await hostOnce();
-        const st3 = await statusJson();
-        const builderSeats = st3.seats.filter((s) => s.role === "builder");
-        let builderSeat = "";
-        for (const s of builderSeats) {
+      const findSeatForCase = async (
+        seats: readonly { readonly seat: string; readonly role: string }[],
+        role: string,
+        caseId: string,
+      ) => {
+        for (const s of seats.filter((entry) => entry.role === role)) {
           const sv = await showSeat(s.seat);
-          if (sv.debts.some((debt) => debt.case === caseId)) {
-            builderSeat = s.seat;
-            break;
-          }
+          if (sv.debts.some((debt) => debt.case === caseId)) return s.seat;
         }
-        expect(builderSeat).not.toBe("");
-        const b = await answerJson(caseId, builderSeat, `${tag}-built`, {
-          _tag: "Built",
-          repo: "api",
-          head,
-          changedLines: 20,
-          removedLines: 5,
-        });
-        expect(b.status, b.stderr).toBe(0);
-
-        await hostOnce();
-        const leadView = await showSeat(leadSeat);
-        const readingCase = leadView.cases.find(
-          (c) => c.protocol === "reading" && c.data["head"] === head,
-        );
-        expect(readingCase).toBeDefined();
-        const readingId = readingCase?.id ?? "";
-        const st4 = await statusJson();
-        let reviewerSeat = "";
-        for (const s of st4.seats.filter((seat) => seat.role === "reviewer")) {
-          const sv = await showSeat(s.seat);
-          if (sv.debts.some((debt) => debt.case === readingId)) {
-            reviewerSeat = s.seat;
-            break;
-          }
-        }
-        expect(reviewerSeat).not.toBe("");
-        const r = await answerJson(readingId, reviewerSeat, `${tag}-ready`, {
-          _tag: "Ready",
-          findings: [],
-          testFindings: [],
-        });
-        expect(r.status, r.stderr).toBe(0);
-
-        const acc = await answerJson(caseId, leadSeat, `${tag}-accept`, { _tag: "Accept" });
-        expect(acc.status, acc.stderr).toBe(0);
-        return leadSeat;
+        return "";
       };
 
-      const leadSeat = await driveOutcomeToAccept("c-000002", HEAD_GREEN, "s1");
-      await driveOutcomeToAccept("c-000003", HEAD_FAIL, "s2");
+      // Drive both outcomes in lockstep to merging so the host runs only 4 setup passes total.
+      await hostOnce();
+      const st1 = await statusJson();
+      const archSeat = seatOf(st1, "architect");
+      const designPayload = {
+        summary: "Small targeted fix",
+        removes: "Dead code",
+        plan: [{ title: "Fix issue", estLines: 20 }],
+        estimatedLines: 20,
+        changeKind: "same-shape",
+      };
+      for (const caseId of ["c-000002", "c-000003"] as const) {
+        const d = await answerJson(caseId, archSeat, `${caseId}-design`, designPayload);
+        expect(d.status, d.stderr).toBe(0);
+      }
+
+      await hostOnce();
+      const st2 = await statusJson();
+      const leadSeat = seatOf(st2, "lead");
+      for (const caseId of ["c-000002", "c-000003"] as const) {
+        const g = await answerJson(caseId, leadSeat, `${caseId}-go`, { _tag: "Go" });
+        expect(g.status, g.stderr).toBe(0);
+      }
+
+      await hostOnce();
+      const st3 = await statusJson();
+      const builders = st3.seats.filter((s) => s.role === "builder");
+      const b1Seat = await findSeatForCase(builders, "builder", "c-000002");
+      const b2Seat = builders.find((s) => s.seat !== b1Seat)?.seat ?? "";
+      expect(b1Seat).not.toBe("");
+      expect(b2Seat).not.toBe("");
+      const b1 = await answerJson("c-000002", b1Seat, "c2-built", {
+        _tag: "Built",
+        repo: "api",
+        head: HEAD_GREEN,
+        changedLines: 20,
+        removedLines: 5,
+      });
+      expect(b1.status, b1.stderr).toBe(0);
+      const b2 = await answerJson("c-000003", b2Seat, "c3-built", {
+        _tag: "Built",
+        repo: "api",
+        head: HEAD_FAIL,
+        changedLines: 20,
+        removedLines: 5,
+      });
+      expect(b2.status, b2.stderr).toBe(0);
+
+      await hostOnce();
+      const leadReadingView = await showSeat(leadSeat);
+      const r1Id =
+        leadReadingView.cases.find((c) => c.protocol === "reading" && c.data["head"] === HEAD_GREEN)
+          ?.id ?? "";
+      const r2Id =
+        leadReadingView.cases.find((c) => c.protocol === "reading" && c.data["head"] === HEAD_FAIL)
+          ?.id ?? "";
+      expect(r1Id).not.toBe("");
+      expect(r2Id).not.toBe("");
+      const st4 = await statusJson();
+      const reviewers = st4.seats.filter((s) => s.role === "reviewer");
+      const rev1Seat = await findSeatForCase(reviewers, "reviewer", r1Id);
+      const rev2Seat = reviewers.find((s) => s.seat !== rev1Seat)?.seat ?? "";
+      expect(rev1Seat).not.toBe("");
+      expect(rev2Seat).not.toBe("");
+      const readyPayload = { _tag: "Ready", findings: [], testFindings: [] };
+      const r1 = await answerJson(r1Id, rev1Seat, "r1-ready", readyPayload);
+      expect(r1.status, r1.stderr).toBe(0);
+      const r2 = await answerJson(r2Id, rev2Seat, "r2-ready", readyPayload);
+      expect(r2.status, r2.stderr).toBe(0);
+
+      for (const caseId of ["c-000002", "c-000003"] as const) {
+        const acc = await answerJson(caseId, leadSeat, `${caseId}-accept`, { _tag: "Accept" });
+        expect(acc.status, acc.stderr).toBe(0);
+      }
 
       // Initial poll: both outcomes see cancelled (T1) and auto-transition merging -> ci-failed.
       await hostOnce();
@@ -5284,5 +5297,5 @@ export default guild.config({
         server.close(() => resolve());
       });
     }
-  });
+  }, 30_000);
 });

@@ -83,6 +83,7 @@ const HOME_ENV_FAMILY: Readonly<Record<string, "claude" | "codex" | "antigravity
   ANTIGRAVITY_HOME: "antigravity",
 };
 const USAGE_KEYS = words("usage turnUsage metrics readings");
+const ID_KEYS = words("providerThreadId threadId id");
 const K = {
   in: words("tokens.input inputTokens input_tokens promptTokens prompt_tokens input prompt"),
   out: words(
@@ -104,19 +105,16 @@ const optRec = (o: Rec | undefined, k: string): Rec | undefined =>
 const isNonEmptyStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const isNonNegNum = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0;
-
-const pickVal = <T>(
-  s: readonly (Rec | undefined)[],
-  keys: readonly string[],
-  ok: (v: unknown) => v is T,
-): T | undefined => {
-  for (const src of s) if (src !== undefined) for (const k of keys) if (ok(src[k])) return src[k];
+const pickStr = (s: readonly (Rec | undefined)[], keys: readonly string[]): string | undefined => {
+  for (const src of s)
+    if (src !== undefined) for (const k of keys) if (isNonEmptyStr(src[k])) return src[k];
   return undefined;
 };
-const pickStr = (s: readonly (Rec | undefined)[], k: readonly string[]) =>
-  pickVal(s, k, isNonEmptyStr);
-const pickNum = (s: readonly (Rec | undefined)[], k: readonly string[]) =>
-  pickVal(s, k, isNonNegNum);
+const pickNum = (s: readonly (Rec | undefined)[], keys: readonly string[]): number | undefined => {
+  for (const src of s)
+    if (src !== undefined) for (const k of keys) if (isNonNegNum(src[k])) return src[k];
+  return undefined;
+};
 
 function collectTranscriptHomes(data: Rec, target: Record<string, string>): void {
   for (const e of Array.isArray(data["entries"]) ? data["entries"] : []) {
@@ -148,20 +146,19 @@ function extractReadings(src: Rec): Record<string, number> {
   const tObj = optRec(src, "tokens");
   const ccObj = optRec(src, "cacheCreation") ?? optRec(src, "cache_creation");
   const srcs = [rObj, tObj, src];
-  const w5 = pickNum([tObj, ccObj, src], K.w5);
-  const w1 = pickNum([tObj, ccObj, src], K.w1);
+  const [w5, w1] = [pickNum([tObj, ccObj, src], K.w5), pickNum([tObj, ccObj, src], K.w1)];
   const cw =
     pickNum(srcs, K.cWrite) ??
     (w5 !== undefined || w1 !== undefined ? (w5 ?? 0) + (w1 ?? 0) : undefined);
   const out: Record<string, number> = {};
-  const add = (k: string, v: number | undefined) => {
+  for (const [k, v] of [
+    ["tokens.input", pickNum(srcs, K.in)],
+    ["tokens.output", pickNum(srcs, K.out)],
+    ["tokens.cacheRead", pickNum(srcs, K.cRead)],
+    ["tokens.cacheWrite", cw],
+    ["usd", extractUsd(rObj) ?? extractUsd(src)],
+  ] as const)
     if (v !== undefined) out[k] = v;
-  };
-  add("tokens.input", pickNum(srcs, K.in));
-  add("tokens.output", pickNum(srcs, K.out));
-  add("tokens.cacheRead", pickNum(srcs, K.cRead));
-  add("tokens.cacheWrite", cw);
-  add("usd", extractUsd(rObj) ?? extractUsd(src));
   return out;
 }
 
@@ -172,9 +169,8 @@ function extractNativeTurnUsage(data: Rec, allowDataRoot: boolean): BbNativeTurn
   if (allowDataRoot || isRec(data["tokens"]) || isRec(data["cost"])) containers.push(data);
   if (containers.length === 0) return undefined;
   const readings: Record<string, number> = {};
-  for (const c of containers) {
+  for (const c of containers)
     for (const [k, v] of Object.entries(extractReadings(c))) readings[k] ??= v;
-  }
   const topUsd = readings["usd"] === undefined ? extractUsd(data) : undefined;
   if (topUsd !== undefined) readings["usd"] = topUsd;
   if (Object.keys(readings).length === 0) return undefined;
@@ -272,7 +268,8 @@ export function parseBbCompletedTurns(
   let turnConsumedUsd = initialCumulativeUsd;
   let pendingUnscoped = 0;
   let lastSeq: number | undefined;
-  let providerThreadId: string | undefined;
+  let explicitProviderThreadId: string | undefined;
+  let fallbackProviderThreadId: string | undefined;
   let executionModel: string | undefined;
 
   for (let i = 0; i < rawEvents.length; i++) {
@@ -288,10 +285,9 @@ export function parseBbCompletedTurns(
     }
     const data = optRec(item, "data");
     if (data !== undefined) {
-      providerThreadId =
-        pickStr([data], ["providerThreadId", "sessionId"]) ??
-        (type === "thread/identity" ? pickStr([data], ["threadId", "id"]) : undefined) ??
-        providerThreadId;
+      const idKeys = type === "thread/identity" ? ID_KEYS : ["providerThreadId"];
+      explicitProviderThreadId = pickStr([data], idKeys) ?? explicitProviderThreadId;
+      fallbackProviderThreadId = pickStr([data], ["sessionId"]) ?? fallbackProviderThreadId;
       if (type === "provider.env-resolved") collectTranscriptHomes(data, transcriptHomes);
       else if (type === "client/turn/requested") {
         executionModel = pickStr([optRec(data, "execution"), data], ["model"]) ?? executionModel;
@@ -381,6 +377,7 @@ export function parseBbCompletedTurns(
     }
   }
 
+  const providerThreadId = explicitProviderThreadId ?? fallbackProviderThreadId;
   const trailingNativeUsageEvents = Array.from(trailingUsageByTurn.values());
   const homeEntries = Object.entries(transcriptHomes);
   const transcriptHome = homeEntries.length === 1 ? homeEntries[0]?.[1] : undefined;

@@ -77,9 +77,14 @@ def main():
             r = os.path.realpath(p)
             return r if r != root and os.path.commonpath([root, r]) == root else None
         except (OSError, ValueError): return None
+    def owns(r):
+        p = os.path.relpath(r, root).split(os.sep)
+        if family == 'claude': return (len(p) == 2 and p[1] == tid + '.jsonl') or (len(p) == 4 and p[1] == tid and p[2] == 'subagents' and p[3].endswith('.jsonl'))
+        if family == 'codex': return p[-1] == tid + '.jsonl' or p[-1].endswith('-' + tid + '.jsonl')
+        return p == [tid, '.system_generated', 'logs', 'transcript.jsonl']
     def admit(p):
         r = inside(p)
-        return r if r and r.endswith('.jsonl') and os.path.isfile(r) else None
+        return r if r and r.endswith('.jsonl') and os.path.isfile(r) and owns(r) else None
     found = set()
     def collect_claude_dir(proj_dir):
         m = admit(os.path.join(proj_dir, tid + '.jsonl'))

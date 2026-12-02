@@ -59,6 +59,7 @@ export function classifyBbProviderFamily(
 export const TRANSCRIPT_COLLECTOR_PY: string = `import json, os, re, sys
 MAX_FILE, MAX_TOTAL = 16 * 1024 * 1024, 32 * 1024 * 1024
 ID_RE, SLUG_RE = re.compile(r'[A-Za-z0-9._-]+'), re.compile(r'[^A-Za-z0-9-]')
+CODEX_RE = re.compile(r'rollout-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-(.+)\\.jsonl')
 FAMILIES = {'claude': ('CLAUDE_CONFIG_DIR', '~/.claude', 'projects'), 'codex': ('CODEX_HOME', '~/.codex', 'sessions'), 'antigravity': ('ANTIGRAVITY_HOME', '~/.gemini/antigravity-cli', 'brain')}
 def emit(files): sys.stdout.write(json.dumps({'files': files}))
 def main():
@@ -77,10 +78,21 @@ def main():
             r = os.path.realpath(p)
             return r if r != root and os.path.commonpath([root, r]) == root else None
         except (OSError, ValueError): return None
+    def codex_name(name):
+        m = CODEX_RE.fullmatch(name)
+        return name == tid + '.jsonl' or (m is not None and m.group(1) == tid)
+    def codex_meta_ok(text):
+        for line in text.splitlines():
+            if not line.strip(): continue
+            try: rec = json.loads(line)
+            except Exception: continue
+            p = rec.get('payload') if isinstance(rec, dict) and rec.get('type') == 'session_meta' else None
+            if isinstance(p, dict) and any(isinstance(p.get(k), str) and p[k].strip() and p[k] != tid for k in ('id', 'session_id')): return False
+        return True
     def owns(r):
         p = os.path.relpath(r, root).split(os.sep)
         if family == 'claude': return (len(p) == 2 and p[1] == tid + '.jsonl') or (len(p) == 4 and p[1] == tid and p[2] == 'subagents' and p[3].endswith('.jsonl'))
-        if family == 'codex': return p[-1] == tid + '.jsonl' or p[-1].endswith('-' + tid + '.jsonl')
+        if family == 'codex': return codex_name(p[-1])
         return p == [tid, '.system_generated', 'logs', 'transcript.jsonl']
     def admit(p):
         r = inside(p)
@@ -117,10 +129,9 @@ def main():
                     if child_real and os.path.isdir(child_real): collect_claude_dir(child)
             except OSError: pass
     elif family == 'codex':
-        exact, suffix = tid + '.jsonl', '-' + tid + '.jsonl'
         for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
             for name in filenames:
-                if name == exact or name.endswith(suffix):
+                if codex_name(name):
                     f = admit(os.path.join(dirpath, name))
                     if f: found.add(f)
     elif family == 'antigravity':
@@ -133,8 +144,10 @@ def main():
         try:
             with open(path, 'rb') as fh: raw = fh.read(min(MAX_FILE, rem))
         except OSError: continue
+        text = raw.decode('utf-8', errors='replace')
+        if family == 'codex' and not codex_meta_ok(text): continue
         total += len(raw)
-        out.append({'path': path, 'content': raw.decode('utf-8', errors='replace')})
+        out.append({'path': path, 'content': text})
     emit(out)
 main()`;
 

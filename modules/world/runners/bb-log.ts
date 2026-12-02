@@ -83,7 +83,7 @@ const HOME_ENV_FAMILY: Readonly<Record<string, "claude" | "codex" | "antigravity
   ANTIGRAVITY_HOME: "antigravity",
 };
 const USAGE_KEYS = words("usage turnUsage metrics readings");
-const ID_KEYS = words("providerThreadId threadId id");
+const IDENTITY_FALLBACK_KEYS = words("threadId id");
 const K = {
   in: words("tokens.input inputTokens input_tokens promptTokens prompt_tokens input prompt"),
   out: words(
@@ -268,8 +268,9 @@ export function parseBbCompletedTurns(
   let turnConsumedUsd = initialCumulativeUsd;
   let pendingUnscoped = 0;
   let lastSeq: number | undefined;
-  let explicitProviderThreadId: string | undefined;
-  let fallbackProviderThreadId: string | undefined;
+  let explicitThreadId: string | undefined;
+  let sessionThreadId: string | undefined;
+  let fallbackThreadId: string | undefined;
   let executionModel: string | undefined;
 
   for (let i = 0; i < rawEvents.length; i++) {
@@ -285,10 +286,11 @@ export function parseBbCompletedTurns(
     }
     const data = optRec(item, "data");
     if (data !== undefined) {
-      const idKeys = type === "thread/identity" ? ID_KEYS : ["providerThreadId"];
-      explicitProviderThreadId = pickStr([data], idKeys) ?? explicitProviderThreadId;
-      fallbackProviderThreadId = pickStr([data], ["sessionId"]) ?? fallbackProviderThreadId;
-      if (type === "provider.env-resolved") collectTranscriptHomes(data, transcriptHomes);
+      explicitThreadId = pickStr([data], ["providerThreadId"]) ?? explicitThreadId;
+      sessionThreadId = pickStr([data], ["sessionId"]) ?? sessionThreadId;
+      if (type === "thread/identity") {
+        fallbackThreadId = pickStr([data], IDENTITY_FALLBACK_KEYS) ?? fallbackThreadId;
+      } else if (type === "provider.env-resolved") collectTranscriptHomes(data, transcriptHomes);
       else if (type === "client/turn/requested") {
         executionModel = pickStr([optRec(data, "execution"), data], ["model"]) ?? executionModel;
       }
@@ -377,7 +379,7 @@ export function parseBbCompletedTurns(
     }
   }
 
-  const providerThreadId = explicitProviderThreadId ?? fallbackProviderThreadId;
+  const providerThreadId = explicitThreadId ?? sessionThreadId ?? fallbackThreadId;
   const trailingNativeUsageEvents = Array.from(trailingUsageByTurn.values());
   const homeEntries = Object.entries(transcriptHomes);
   const transcriptHome = homeEntries.length === 1 ? homeEntries[0]?.[1] : undefined;

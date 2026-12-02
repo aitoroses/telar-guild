@@ -3,6 +3,7 @@ import { EffortSchema, type Effort } from "../../config/index.ts";
 import { BB_DEFAULT_BIN } from "./bb-cli.ts";
 
 export const BB_RUNNER_ID = "guild/runner/bb/1" as const;
+export const DEFAULT_FAILOVER_COOLDOWN_MS: number = 15 * 60 * 1000;
 
 export const BbEffortSchema: Schema.Literals<readonly ["low", "medium", "high", "xhigh", "max"]> =
   EffortSchema;
@@ -21,9 +22,12 @@ export interface BbOptions {
   readonly rotateAfterTurns?: number | undefined;
   readonly rotateAfterUsd?: number | undefined;
   readonly rotateAfterCacheRead?: number | undefined;
+  readonly failoverCooldownMs?: number | undefined;
 }
 
 export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
+export const failoverCooldownMs = (options: BbOptions): number =>
+  options.failoverCooldownMs ?? DEFAULT_FAILOVER_COOLDOWN_MS;
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 const PositiveFinite = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
@@ -105,6 +109,15 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
       Schema.annotate({
         description:
           "Optional positive integer token threshold. On wake of an existing thread whose cumulative recorded `tokens.cacheRead` reaches or exceeds this count, rotates to a fresh `bb` thread in the same seat worktree before delivering the prompt.",
+      }),
+    ),
+  ),
+  failoverCooldownMs: Schema.optionalKey(
+    PositiveInt.pipe(
+      Schema.annotate({
+        description:
+          "Optional positive integer milliseconds to keep a failed account in cooldown after a provider-level error before retrying it during routing failover.",
+        default: DEFAULT_FAILOVER_COOLDOWN_MS,
       }),
     ),
   ),

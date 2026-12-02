@@ -56,7 +56,12 @@ function buildOverlay(
   transcriptModel: string | undefined,
   existing: BbHolderOverlay | undefined,
 ): BbHolderOverlay | undefined {
-  let [model, account, runtime] = [existing?.model, existing?.account, existing?.runtime];
+  let [model, effort, account, runtime] = [
+    existing?.model,
+    existing?.effort,
+    existing?.account,
+    existing?.runtime,
+  ];
   model = transcriptModel ?? parsed.executionModel ?? model;
   const usages = [
     ...parsed.turns.map((t) => t.nativeUsage),
@@ -68,9 +73,17 @@ function buildOverlay(
     account = u.account ?? account;
     runtime = u.runtime ?? runtime;
   }
-  if (model === undefined && account === undefined && runtime === undefined) return undefined;
+  if (
+    model === undefined &&
+    effort === undefined &&
+    account === undefined &&
+    runtime === undefined
+  ) {
+    return undefined;
+  }
   return {
     ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {}),
     ...(account !== undefined ? { account } : {}),
     ...(runtime !== undefined ? { runtime } : {}),
   };
@@ -86,6 +99,7 @@ export function collectBbWork(
   readonly work?: readonly RunnerWork[] | undefined;
   readonly overlay?: BbHolderOverlay | undefined;
   readonly cursor?: BbPollCursor | undefined;
+  readonly rawLog?: string | undefined;
 } {
   const logOut = powers.process({
     executable: bbBin(options),
@@ -335,5 +349,6 @@ export function collectBbWork(
     ...(work.length > 0 ? { work } : {}),
     ...(overlay !== undefined ? { overlay } : {}),
     cursor: nextCursor,
+    rawLog: logOut.stdout,
   };
 }

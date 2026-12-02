@@ -3,10 +3,12 @@ import * as Schema from "effect/Schema";
 import {
   RunnerError,
   defineRunner,
+  parseIsoUtc,
   type Runner,
   type RunnerReport,
   type RunnerSeatRef,
   type WorldPowers,
+  type WorldProcessResult,
 } from "telar/spec";
 import { gitWorkspace } from "telar/std";
 import {
@@ -23,9 +25,11 @@ import {
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
+  parseBbShowFailure,
   parseBbSpawn,
 } from "./bb-cli.ts";
 import {
+  CURSOR_CLEARED,
   buildHolder,
   cursorHolderFields,
   holderOverlayFrom,
@@ -35,22 +39,34 @@ import {
   readSeatHolder,
 } from "./bb-cursor.ts";
 import {
+  extractBbLogErrorText,
+  isProviderLevelError,
+  recordFailedAccount,
+  serializeFailedAccounts,
+} from "./bb-failover.ts";
+import {
   BB_RUNNER_ID,
   BbEffortSchema,
   BbOptionsSchema,
+  DEFAULT_FAILOVER_COOLDOWN_MS,
   bbBin,
+  failoverCooldownMs,
   type BbEffort,
   type BbOptions,
 } from "./bb-options.ts";
 import {
+  HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
   evaluateRotation,
   hasRotationPolicy,
   rotateBbThread,
+  shouldIncludeHandoffOutput,
+  truncateHandoffOutput,
   type BbRotationTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 } from "./bb-rotate.ts";
+import { matchSeatRoutingRule, readAdoptedRoutingRules } from "./bb-routing-policy.ts";
 import {
   BB_WORKTREE_PREFACE,
   existingSeatEnvironment,
@@ -63,27 +79,38 @@ import {
   workspaceRoots,
 } from "./bb-routing.ts";
 import { collectBbWork } from "./bb-usage.ts";
+import { wakeRoutedBb } from "./bb-wake-routed.ts";
 
-export { BB_RUNNER_ID, BbEffortSchema, BbOptionsSchema, type BbEffort, type BbOptions };
 export {
+  BB_RUNNER_ID,
+  BbEffortSchema,
+  BbOptionsSchema,
+  DEFAULT_FAILOVER_COOLDOWN_MS,
+  type BbEffort,
+  type BbOptions,
+};
+export {
+  HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
   evaluateRotation,
   existingSeatEnvironment,
   resolveParentThread,
   resolveSectionName,
   rotateBbThread,
+  shouldIncludeHandoffOutput,
+  truncateHandoffOutput,
   type BbRotationTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 };
 
-function runBb(
+function runBbRaw(
   options: BbOptions,
   args: readonly string[],
   powers: WorldPowers,
   extra?: { stdin?: string; seat?: RunnerSeatRef },
-): string {
-  const out = powers.process({
+): WorldProcessResult {
+  return powers.process({
     executable: bbBin(options),
     args,
     ...(extra?.stdin !== undefined ? { stdin: extra.stdin } : {}),
@@ -91,6 +118,15 @@ function runBb(
       ? { env: { TELAR_SEAT: `${extra.seat.installation}/${extra.seat.seat}` } }
       : {}),
   });
+}
+
+function runBb(
+  options: BbOptions,
+  args: readonly string[],
+  powers: WorldPowers,
+  extra?: { stdin?: string; seat?: RunnerSeatRef },
+): string {
+  const out = runBbRaw(options, args, powers, extra);
   if (out.exitCode !== 0) {
     throw new RunnerError(
       "RUNNER_ERROR",
@@ -108,35 +144,14 @@ function ensureBbSection(name: string, options: BbOptions, powers: WorldPowers):
   return parseBbSectionCreate(runBb(options, bbSectionCreateArgs(name), powers)).id;
 }
 
-function wakeBb(
+function spawnFreshSeat(
   seat: RunnerSeatRef,
   prompt: string,
-  ref: string | undefined,
   options: BbOptions,
   powers: WorldPowers,
+  holderExtra?: Readonly<Record<string, string>>,
+  providerId?: string,
 ): RunnerReport {
-  if (ref !== undefined) {
-    if (hasRotationPolicy(options)) {
-      const existingHolder = readSeatHolder(ref, powers);
-      const cursor = readPollCursor(ref, existingHolder);
-      const trigger = evaluateRotation(cursor, options);
-      if (trigger !== undefined) {
-        return rotateBbThread({
-          seat,
-          oldRef: ref,
-          reason: trigger.reason,
-          prompt,
-          options,
-          powers,
-          rotationCount: readRotationCount(existingHolder),
-          runBb,
-          ensureBbSection,
-        });
-      }
-    }
-    runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
-    return { ref, state: "working" };
-  }
   const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
   const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
   const project =
@@ -162,22 +177,96 @@ function wakeBb(
     providerOptions: options.providerOptions,
   });
   const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: wakePrompt, seat }));
-  return { ref: id, state: "working", holder: buildHolder(id, options) };
+  return {
+    ref: id,
+    state: "working",
+    holder: buildHolder(id, options, providerId, undefined, holderExtra),
+  };
+}
+
+function wakeBb(
+  seat: RunnerSeatRef,
+  prompt: string,
+  ref: string | undefined,
+  options: BbOptions,
+  powers: WorldPowers,
+): RunnerReport {
+  const adoptedRules = readAdoptedRoutingRules(powers.read);
+  const matched = matchSeatRoutingRule(seat, adoptedRules, powers);
+  if (matched !== undefined) {
+    return wakeRoutedBb({
+      seat,
+      prompt,
+      ref,
+      options,
+      powers,
+      adoptedRules,
+      context: matched.context,
+      rule: matched.rule,
+      deps: { runBbRaw, runBb, ensureBbSection, spawnFreshSeat },
+    });
+  }
+  if (ref !== undefined) {
+    if (hasRotationPolicy(options)) {
+      const existingHolder = readSeatHolder(ref, powers);
+      const cursor = readPollCursor(ref, existingHolder);
+      const trigger = evaluateRotation(cursor, options);
+      if (trigger !== undefined) {
+        return rotateBbThread({
+          seat,
+          oldRef: ref,
+          reason: trigger.reason,
+          prompt,
+          options,
+          powers,
+          rotationCount: readRotationCount(existingHolder),
+          runBb,
+          ensureBbSection,
+        });
+      }
+    }
+    runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
+    return { ref, state: "working" };
+  }
+  return spawnFreshSeat(seat, prompt, options, powers);
+}
+
+function pollFailureKey(
+  threadId: string,
+  updatedAt: number | undefined,
+  lastSeq: number | undefined,
+): string {
+  return `${threadId}|${updatedAt !== undefined ? String(updatedAt) : ""}|${String(lastSeq ?? -1)}`;
 }
 
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
-  const shown = parseBbShow(runBb(options, bbShowArgs(ref), powers), ref);
+  const showOut = runBbRaw(options, bbShowArgs(ref), powers);
+  if (showOut.exitCode !== 0) {
+    throw new RunnerError("RUNNER_ERROR", `bb thread show failed: ${showOut.stderr.trim()}`);
+  }
+  const shown = parseBbShow(showOut.stdout, ref);
+  const showFailure = parseBbShowFailure(showOut.stdout);
   const existingHolder = readSeatHolder(ref, powers);
   const existingOverlay = holderOverlayFrom(existingHolder);
+  const prevFailedEvidence = nonEmptyStr(existingHolder?.["pollFailedEvidence"]);
   if (shown.state === "working") {
     return {
       ref: shown.id,
       state: shown.state,
-      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay),
+      holder: buildHolder(
+        shown.id,
+        options,
+        shown.providerId,
+        existingOverlay,
+        prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined,
+      ),
     };
   }
   const cursor = readPollCursor(ref, existingHolder);
-  if (shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt) {
+  const preKey = pollFailureKey(shown.id, shown.updatedAt, cursor.lastSeq);
+  const sameUpdatedAt =
+    shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt;
+  if (sameUpdatedAt && (!showFailure.isError || prevFailedEvidence === preKey)) {
     return { ref: shown.id, state: shown.state };
   }
   const resetFromOldThread =
@@ -201,10 +290,51 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
         : {}),
     };
   }
+  const accountId =
+    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
+  const pollNowMs =
+    parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt) ?? shown.updatedAt;
+  const failureKey = pollFailureKey(
+    shown.id,
+    shown.updatedAt,
+    collected.cursor?.lastSeq ?? cursor.lastSeq,
+  );
+  let failedAccountsJson: string | undefined;
+  let nextFailedEvidence: string | undefined;
+  if (showFailure.isError) {
+    if (accountId !== undefined && pollNowMs !== undefined && failureKey !== prevFailedEvidence) {
+      const logErr = extractBbLogErrorText(collected.rawLog);
+      const combinedErr = [showFailure.errorText, logErr]
+        .filter((s): s is string => s !== undefined && s.length > 0)
+        .join(" | ");
+      if (isProviderLevelError(combinedErr)) {
+        const updated = recordFailedAccount(
+          existingHolder,
+          accountId,
+          pollNowMs,
+          failoverCooldownMs(options),
+        );
+        failedAccountsJson = serializeFailedAccounts(updated);
+        nextFailedEvidence = failureKey;
+      }
+    }
+  } else if (prevFailedEvidence !== undefined) {
+    nextFailedEvidence = CURSOR_CLEARED;
+  }
+  const extraFields =
+    cursorFields !== undefined ||
+    failedAccountsJson !== undefined ||
+    nextFailedEvidence !== undefined
+      ? {
+          ...cursorFields,
+          ...(failedAccountsJson !== undefined ? { failedAccounts: failedAccountsJson } : {}),
+          ...(nextFailedEvidence !== undefined ? { pollFailedEvidence: nextFailedEvidence } : {}),
+        }
+      : undefined;
   return {
     ref: shown.id,
     state: shown.state,
-    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, cursorFields),
+    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, extraFields),
     ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
   };
 }

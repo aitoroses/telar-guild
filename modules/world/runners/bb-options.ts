@@ -20,6 +20,8 @@ export interface BbOptions {
   readonly usageCommand?: readonly [string, ...string[]] | undefined;
 }
 
+export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
+
 const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
 
 const ProviderOptionValueSchema = Schema.NonEmptyString.pipe(

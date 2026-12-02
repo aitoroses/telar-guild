@@ -180,6 +180,28 @@ export function projectGitRepos(
 export const BB_WORKTREE_PREFACE =
   "Work directly in this seat worktree; do not copy the repo elsewhere.";
 
+export function existingSeatEnvironment(
+  seat: RunnerSeatRef,
+  powers: WorldPowers,
+): { readonly dir: string; readonly hasWorktree: boolean } {
+  const project = seatProject(seat, powers);
+  if (project === undefined) {
+    return { dir: requireRoot(powers, "home"), hasWorktree: false };
+  }
+  const repos = projectGitRepos(project, powers);
+  if (Result.isFailure(repos)) {
+    throw new RunnerError("RUNNER_ERROR", repos.failure);
+  }
+  const seatDir = `${requireRoot(powers, "workspaces")}/${seat.seat}`;
+  return {
+    dir:
+      repos.success.length === 1 && repos.success[0] !== undefined
+        ? `${seatDir}/${repos.success[0].id}`
+        : seatDir,
+    hasWorktree: true,
+  };
+}
+
 export function prepareSeatEnvironment(
   seat: RunnerSeatRef,
   powers: WorldPowers,

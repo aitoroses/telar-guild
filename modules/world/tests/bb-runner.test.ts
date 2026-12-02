@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -26,8 +34,11 @@ import {
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
+  bbThreadListChildrenArgs,
+  bbThreadReparentArgs,
   bbThreadTitle,
   deriveRunnerProcessGrants,
+  existingSeatEnvironment,
   guildRosterGrants,
   parseBbCompletedTurns,
   parseBbProjectCreate,
@@ -35,8 +46,10 @@ import {
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
+  parseBbThreadListIds,
   resolveParentThread,
   resolveSectionName,
+  rotateBbThread,
 } from "../index.ts";
 
 const GIT_ENV = {
@@ -2008,6 +2021,9 @@ describe("guild/runner/bb/1", () => {
         pollUpdatedAt: "1796157000000",
         pollLastSeq: "10",
         pollLastUsd: "0.1",
+        pollThreadTurns: "1",
+        pollThreadUsd: "0.1",
+        pollThreadCacheRead: "100000",
         pollProviderThreadId: "conv-merge",
         pollProviderThreadIdRank: "provider",
         pollRecentTurns: JSON.stringify([
@@ -2129,6 +2145,8 @@ describe("guild/runner/bb/1", () => {
           pollUpdatedAt: "1796158000000",
           pollLastSeq: "3",
           pollLastUsd: "0.18",
+          pollThreadTurns: "1",
+          pollThreadUsd: "0.18",
           pollProviderThreadId: "sess-soft",
           pollProviderThreadIdRank: "provider",
           pollRecentTurns: JSON.stringify([
@@ -3171,5 +3189,649 @@ describe("guild/runner/bb/1", () => {
     } finally {
       box.cleanup();
     }
+  });
+
+  it("admits positive rotation thresholds and rejects zero, negative, non-integer, or non-finite values", () => {
+    expect(
+      bbRunner.admitOptions({
+        rotateAfterTurns: 1,
+        rotateAfterUsd: 2.5,
+        rotateAfterCacheRead: 2_000_000,
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        rotateAfterTurns: 1,
+        rotateAfterUsd: 2.5,
+        rotateAfterCacheRead: 2_000_000,
+      },
+    });
+    for (const invalid of [
+      { rotateAfterTurns: 0 },
+      { rotateAfterTurns: -1 },
+      { rotateAfterTurns: 1.5 },
+      { rotateAfterUsd: 0 },
+      { rotateAfterUsd: -0.5 },
+      { rotateAfterUsd: Number.NaN },
+      { rotateAfterUsd: Number.POSITIVE_INFINITY },
+      { rotateAfterCacheRead: 0 },
+      { rotateAfterCacheRead: -100 },
+      { rotateAfterCacheRead: 10.5 },
+    ]) {
+      expect(bbRunner.admitOptions(invalid)).toMatchObject({ ok: false });
+    }
+    expect(bbThreadListChildrenArgs("thr_old")).toEqual([
+      "thread",
+      "list",
+      "--parent-thread",
+      "thr_old",
+      "--json",
+    ]);
+    expect(bbThreadReparentArgs("thr_child", "thr_new")).toEqual([
+      "thread",
+      "update",
+      "thr_child",
+      "--parent-thread",
+      "thr_new",
+      "--json",
+    ]);
+    expect(
+      parseBbThreadListIds(
+        JSON.stringify([
+          { id: "c-live", archivedAt: null, deletedAt: null },
+          { id: "c-arch", archivedAt: 12345 },
+          { id: "c-del", deletedAt: 12345 },
+        ]),
+      ),
+    ).toEqual(["c-live"]);
+    expect(parseBbThreadListIds("{}")).toEqual([]);
+  });
+
+  it("rotates a project builder in-worktree on rotateAfterTurns: 1 without gitWorkspace.prepare, preserves custom branch and dirty edits, re-parents live children before archive, and resets poll cursors", () => {
+    const box = createWorkspaceBox();
+    try {
+      const originUrl = box.origin("app");
+      const rules = {
+        projects: {
+          shop: { repos: [{ id: "app", remote: originUrl, defaultBranch: "main" }] },
+        },
+      };
+      const outcome = makeCase("c-000010", "outcome", {
+        project: "shop",
+        title: "Add checkout retry",
+      });
+      const seat = {
+        installation: "acme",
+        seat: "s-000007",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000010" } as const,
+      };
+      const basePowers = box.powers({ cases: [outcome], rules });
+
+      const firstWake = bbRunner.wake(
+        {
+          seat,
+          prompt: "Build round 1",
+          options: { project: "p1", model: "sonnet", rotateAfterTurns: 1 },
+        },
+        basePowers,
+      );
+      expect(firstWake.ref).toBe("thread-1");
+      const worktreeDir = join(box.roots.workspaces, "s-000007", "app");
+      expect(existsSync(worktreeDir)).toBe(true);
+      expect(existingSeatEnvironment(seat, basePowers)).toEqual({
+        dir: worktreeDir,
+        hasWorktree: true,
+      });
+
+      // Builder switches to a custom PR branch, makes a commit, and leaves dirty uncommitted files.
+      gitOutput(worktreeDir, "checkout", "-q", "-b", "feat/custom-pr-branch");
+      writeFileSync(join(worktreeDir, "committed.txt"), "round-1-commit\n", "utf8");
+      gitOutput(worktreeDir, "add", "committed.txt");
+      gitOutput(worktreeDir, "commit", "-q", "-m", "round 1 work");
+      writeFileSync(join(worktreeDir, "dirty-wip.txt"), "uncommitted-edit\n", "utf8");
+
+      const gitCallsBeforeRotation = box.gitCalls.length;
+      const rotationBbCalls: WorldProcessRequest[] = [];
+      let thread2LogArgs: readonly string[] | undefined;
+
+      const rotatedHolderSeed: Record<string, string> = {
+        runner: "bb",
+        thread: "thread-1",
+        provider: "acp-claude",
+        model: "sonnet",
+        account: "old-acct",
+        runtime: "old-rt",
+        pollThread: "thread-1",
+        pollUpdatedAt: "1796200000000",
+        pollLastSeq: "42",
+        pollLastUsd: "5.73",
+        pollRecentTurns: JSON.stringify([
+          {
+            id: "turn-1",
+            startedAt: "2026-12-01T10:00:00.000Z",
+            endedAt: "2026-12-01T10:05:00.000Z",
+            hasFixedUsd: true,
+            recordedKeys: ["usd", "tokens.cacheRead"],
+            recordedUsd: 5.73,
+          },
+        ]),
+        pollProviderThreadId: "prov-old",
+        pollProviderThreadIdRank: "provider",
+        pollTranscriptHomes: JSON.stringify({ claude: "/tmp/old-claude" }),
+        pollEvictedFixedUsd: "1",
+        pollThreadTurns: "1",
+        pollThreadUsd: "5.73",
+        pollThreadCacheRead: "4200000",
+      };
+
+      const rotationPowers: WorldPowers = {
+        roots: box.roots,
+        read: fakeRead({
+          cases: [outcome],
+          rules,
+          seats: [
+            {
+              id: "s-000007",
+              role: "builder",
+              phase: "active",
+              binding: { kind: "case", case: "c-000010" },
+              eligibleFor: ["c-000010"],
+              labels: {},
+              holder: rotatedHolderSeed,
+            },
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "git" || req.executable === "rmdir") {
+            box.gitCalls.push(req);
+            throw new Error(`unexpected git/rmdir call during rotation: ${req.executable}`);
+          }
+          rotationBbCalls.push(req);
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "spawn") {
+            return processResult(0, JSON.stringify({ id: "thread-2" }));
+          }
+          if (group === "thread" && sub === "list") {
+            return processResult(
+              0,
+              JSON.stringify([
+                { id: "child-live-1", parentThreadId: "thread-1", archivedAt: null },
+                { id: "child-arch-1", parentThreadId: "thread-1", archivedAt: 123 },
+              ]),
+            );
+          }
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: {
+                  id: "thread-2",
+                  status: "idle",
+                  providerId: "acp-claude",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: 1796200500000,
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            thread2LogArgs = req.args;
+            return processResult(
+              0,
+              JSON.stringify([
+                {
+                  id: "e0",
+                  seq: 0,
+                  type: "thread/identity",
+                  threadId: "thread-2",
+                  data: { providerThreadId: "prov-new" },
+                },
+                {
+                  id: "e1",
+                  seq: 1,
+                  type: "turn/started",
+                  threadId: "thread-2",
+                  createdAt: 1796200400000,
+                  scope: { kind: "turn", turnId: "t2-1" },
+                  data: {},
+                },
+                {
+                  id: "e2",
+                  seq: 2,
+                  type: "turn/completed",
+                  threadId: "thread-2",
+                  createdAt: 1796200490000,
+                  scope: { kind: "turn", turnId: "t2-1" },
+                  data: {
+                    status: "completed",
+                    usage: {
+                      inputTokens: 1000,
+                      outputTokens: 500,
+                      cacheReadTokens: 20_000,
+                      costUsd: 0.85,
+                    },
+                  },
+                },
+              ]),
+            );
+          }
+          return processResult(0, "{}");
+        },
+      };
+
+      const rotated = bbRunner.wake(
+        {
+          seat,
+          prompt: "Fix blocking reviewer findings.",
+          ref: "thread-1",
+          options: { project: "p1", model: "sonnet", rotateAfterTurns: 1 },
+        },
+        rotationPowers,
+      );
+
+      // Zero git/rmdir calls; custom branch, commits, and uncommitted files are untouched.
+      expect(box.gitCalls.length).toBe(gitCallsBeforeRotation);
+      expect(gitOutput(worktreeDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe(
+        "feat/custom-pr-branch",
+      );
+      expect(readFileSync(join(worktreeDir, "committed.txt"), "utf8")).toBe("round-1-commit\n");
+      expect(readFileSync(join(worktreeDir, "dirty-wip.txt"), "utf8")).toBe("uncommitted-edit\n");
+
+      // Strict ordering: spawn -> list children -> reparent live child -> stop old -> archive old.
+      expect(rotationBbCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+        "thread spawn",
+        "thread list",
+        "thread update",
+        "thread stop",
+        "thread archive",
+      ]);
+      const spawnCall = rotationBbCalls[0];
+      expect(envArgOf(spawnCall?.args)).toBe(worktreeDir);
+      expect(flagArgOf(spawnCall?.args, "--title")).toBe(
+        "builder · shop · c-000010: Add checkout retry · r1",
+      );
+      expect(spawnCall?.stdin).toContain("acme/s-000007 (builder)");
+      expect(spawnCall?.stdin).toContain("thread-1 (turns=1>=1)");
+      expect(spawnCall?.stdin).toContain("Work directly in this seat worktree");
+      expect(spawnCall?.stdin).toContain("`git status` / `git diff`");
+      expect(spawnCall?.stdin).toContain("Fix blocking reviewer findings.");
+      expect(rotationBbCalls[2]?.args).toEqual([
+        "thread",
+        "update",
+        "child-live-1",
+        "--parent-thread",
+        "thread-2",
+        "--json",
+      ]);
+      expect(rotationBbCalls[3]?.args).toEqual(["thread", "stop", "thread-1", "--json"]);
+      expect(rotationBbCalls[4]?.args).toEqual(["thread", "archive", "thread-1", "--json"]);
+
+      // Returned report rebinds atomically and resets every per-thread cursor/counter field.
+      expect(rotated).toEqual({
+        ref: "thread-2",
+        state: "working",
+        holder: {
+          runner: "bb",
+          thread: "thread-2",
+          model: "sonnet",
+          pollThread: "thread-2",
+          pollUpdatedAt: "(none)",
+          pollLastSeq: "-1",
+          pollLastUsd: "0",
+          pollRecentTurns: "[]",
+          pollProviderThreadId: "(none)",
+          pollProviderThreadIdRank: "(none)",
+          pollTranscriptHomes: "{}",
+          pollEvictedFixedUsd: "0",
+          pollThreadTurns: "0",
+          pollThreadUsd: "0",
+          pollThreadCacheRead: "0",
+          rotationCount: "1",
+        },
+      });
+
+      // Polling thread-2 with merged holder runs full log (no --after-seq) so seq 0 is captured.
+      const mergedHolder: Record<string, string> = { ...rotatedHolderSeed };
+      for (const [k, v] of Object.entries(rotated.holder ?? {})) {
+        if (v !== undefined) mergedHolder[k] = v;
+      }
+      const postRotatePowers: WorldPowers = {
+        ...rotationPowers,
+        read: fakeRead({
+          cases: [outcome],
+          rules,
+          seats: [
+            {
+              id: "s-000007",
+              role: "builder",
+              phase: "active",
+              binding: { kind: "case", case: "c-000010" },
+              eligibleFor: ["c-000010"],
+              labels: {},
+              holder: mergedHolder,
+            },
+          ],
+        }),
+      };
+      const polled = bbRunner.poll(
+        { ref: "thread-2", options: { model: "sonnet" } },
+        postRotatePowers,
+      );
+      expect(thread2LogArgs).toEqual(["thread", "log", "thread-2", "--json", "--all"]);
+      expect(polled.holder?.["pollProviderThreadId"]).toBe("prov-new");
+      expect(polled.holder?.["pollThreadTurns"]).toBe("1");
+      expect(polled.holder?.["pollThreadUsd"]).toBe("0.85");
+      expect(polled.holder?.["pollThreadCacheRead"]).toBe("20000");
+      expect(polled.work).toHaveLength(1);
+    } finally {
+      box.cleanup();
+    }
+  });
+
+  it("triggers rotation on rotateAfterUsd and rotateAfterCacheRead, keeps bb thread tell below thresholds, and supports non-project and multi-repo environments", () => {
+    const baseSeat = {
+      installation: "acme",
+      seat: "s-000001",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+    const makePowers = (holder: Record<string, string>, rules?: unknown, cases?: ShowCase[]) => {
+      const calls: WorldProcessRequest[] = [];
+      const powers: WorldPowers = {
+        roots: {
+          config: "/r/config",
+          home: "/r/home",
+          repos: "/r/repos",
+          workspaces: "/r/workspaces",
+        },
+        read: fakeRead({
+          ...(rules !== undefined ? { rules } : {}),
+          ...(cases !== undefined ? { cases } : {}),
+          seats: [
+            {
+              id: "s-000001",
+              role: baseSeat.role,
+              phase: "active",
+              binding: { kind: "all" },
+              eligibleFor: [],
+              labels: {},
+              holder,
+            },
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          calls.push(req);
+          const [group, sub, sub2] = req.args ?? [];
+          if (group === "thread" && sub === "section" && sub2 === "list") {
+            return processResult(0, '[{"id":"sec-1","name":"acme"}]');
+          }
+          if (group === "thread" && sub === "spawn") {
+            return processResult(0, JSON.stringify({ id: "thread-new" }));
+          }
+          return processResult(0, "{}");
+        },
+      };
+      return { calls, powers };
+    };
+
+    // Below all thresholds -> normal bb thread tell (zero spurious rotation).
+    const below = makePowers({
+      runner: "bb",
+      thread: "thread-1",
+      pollThread: "thread-1",
+      pollThreadTurns: "1",
+      pollThreadUsd: "2.49",
+      pollThreadCacheRead: "1999999",
+    });
+    const tellReport = bbRunner.wake(
+      {
+        seat: baseSeat,
+        prompt: "Continue",
+        ref: "thread-1",
+        options: {
+          project: "p1",
+          rotateAfterTurns: 2,
+          rotateAfterUsd: 2.5,
+          rotateAfterCacheRead: 2_000_000,
+        },
+      },
+      below.powers,
+    );
+    expect(tellReport).toEqual({ ref: "thread-1", state: "working" });
+    expect(below.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread tell"]);
+
+    // rotateAfterUsd triggers on >= 2.5 (non-project seat rotates into roots.home without worktree preface).
+    const usdRun = makePowers({
+      runner: "bb",
+      thread: "thread-1",
+      pollThread: "thread-1",
+      pollThreadTurns: "1",
+      pollThreadUsd: "2.5",
+      rotationCount: "2",
+    });
+    const usdReport = bbRunner.wake(
+      {
+        seat: baseSeat,
+        prompt: "Next debt",
+        ref: "thread-1",
+        options: { project: "p1", rotateAfterUsd: 2.5 },
+      },
+      usdRun.powers,
+    );
+    expect(usdReport.ref).toBe("thread-new");
+    expect(usdReport.holder?.["rotationCount"]).toBe("3");
+    const usdSpawn = usdRun.calls.find((c) => c.args?.[1] === "spawn");
+    expect(envArgOf(usdSpawn?.args)).toBe("/r/home");
+    expect(flagArgOf(usdSpawn?.args, "--title")).toBe("acme · chief-of-staff · r3");
+    expect(usdSpawn?.stdin).toContain("usd=2.50>=2.50");
+    expect(usdSpawn?.stdin).not.toContain("Work directly in this seat worktree");
+
+    // rotateAfterCacheRead triggers on >= 2_000_000.
+    const cacheRun = makePowers({
+      runner: "bb",
+      thread: "thread-1",
+      pollThread: "thread-1",
+      pollThreadCacheRead: "2000000",
+    });
+    const cacheReport = bbRunner.wake(
+      {
+        seat: baseSeat,
+        prompt: "Next debt",
+        ref: "thread-1",
+        options: { project: "p1", rotateAfterCacheRead: 2_000_000 },
+      },
+      cacheRun.powers,
+    );
+    expect(cacheReport.ref).toBe("thread-new");
+    const cacheSpawn = cacheRun.calls.find((c) => c.args?.[1] === "spawn");
+    expect(cacheSpawn?.stdin).toContain("cacheRead=2000000>=2000000");
+
+    // Multi-repo project resolves to workspaces/<seat>.
+    const multiRepoSeat = {
+      installation: "acme",
+      seat: "s-multi",
+      role: "lead",
+      binding: { kind: "field", field: "project", value: "suite" } as const,
+    };
+    const multiEnv = existingSeatEnvironment(multiRepoSeat, {
+      roots: {
+        config: "/r/config",
+        home: "/r/home",
+        repos: "/r/repos",
+        workspaces: "/r/workspaces",
+      },
+      read: fakeRead({
+        rules: {
+          projects: {
+            suite: {
+              repos: [
+                { id: "api", remote: "https://example.com/api.git", defaultBranch: "main" },
+                { id: "web", remote: "https://example.com/web.git", defaultBranch: "main" },
+              ],
+            },
+          },
+        },
+      }),
+      network() {
+        throw new Error("no network");
+      },
+      process() {
+        throw new Error("existingSeatEnvironment must never spawn processes");
+      },
+    });
+    expect(multiEnv).toEqual({ dir: "/r/workspaces/s-multi", hasWorktree: true });
+  });
+
+  it("is fail-safe when replacement spawn fails or post-spawn cleanup fails, and supports spawnOverrides for hot provider migration", () => {
+    const seat = {
+      installation: "acme",
+      seat: "s-000007",
+      role: "builder",
+      binding: { kind: "case", case_id: "c-000010" } as const,
+    };
+    const rules = {
+      projects: {
+        shop: {
+          repos: [{ id: "app", remote: "https://example.com/app.git", defaultBranch: "main" }],
+        },
+      },
+    };
+    const outcome = makeCase("c-000010", "outcome", { project: "shop", title: "Migration" });
+    const seedHolder: Record<string, string> = {
+      runner: "bb",
+      thread: "thread-old",
+      provider: "acp-claude",
+      model: "claude-opus",
+      account: "claude-acct",
+      runtime: "claude-rt",
+      pollThread: "thread-old",
+      pollThreadTurns: "1",
+    };
+
+    // 1. Spawn failure: oldRef is NEVER listed/stopped/archived and RunnerError surfaces.
+    const failedCalls: WorldProcessRequest[] = [];
+    const failingSpawnPowers: WorldPowers = {
+      roots: {
+        config: "/r/config",
+        home: "/r/home",
+        repos: "/r/repos",
+        workspaces: "/r/workspaces",
+      },
+      read: fakeRead({
+        cases: [outcome],
+        rules,
+        seats: [
+          {
+            id: "s-000007",
+            role: "builder",
+            phase: "active",
+            binding: { kind: "case", case: "c-000010" },
+            eligibleFor: ["c-000010"],
+            labels: {},
+            holder: seedHolder,
+          },
+        ],
+      }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        failedCalls.push(req);
+        return processResult(1, "", "provider overloaded");
+      },
+    };
+    expect(() =>
+      bbRunner.wake(
+        {
+          seat,
+          prompt: "retry",
+          ref: "thread-old",
+          options: { project: "p1", rotateAfterTurns: 1 },
+        },
+        failingSpawnPowers,
+      ),
+    ).toThrow(RunnerError);
+    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread spawn"]);
+
+    // 2. Post-spawn stop/archive/list failures are swallowed AND spawnOverrides switches provider/model cleanly.
+    const overrideCalls: WorldProcessRequest[] = [];
+    const overridePowers: WorldPowers = {
+      ...failingSpawnPowers,
+      process(req): WorldProcessResult {
+        overrideCalls.push(req);
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "spawn") {
+          return processResult(0, JSON.stringify({ id: "thread-migrated" }));
+        }
+        return processResult(1, "", "already archived");
+      },
+    };
+    const migrated = rotateBbThread({
+      seat,
+      oldRef: "thread-old",
+      reason: "provider-failover",
+      prompt: "Continue on fallback provider",
+      options: {
+        project: "p1",
+        provider: "acp-claude",
+        model: "claude-opus",
+        providerOptions: { mode: "bypassPermissions" },
+      },
+      powers: overridePowers,
+      rotationCount: 0,
+      spawnOverrides: {
+        provider: "acp-codex",
+        model: "gpt-5",
+        effort: "high",
+        providerOptions: undefined,
+      },
+      runBb(_opts, args, powers, extra) {
+        const out = powers.process({
+          executable: "bb",
+          args,
+          ...(extra?.stdin !== undefined ? { stdin: extra.stdin } : {}),
+        });
+        if (out.exitCode !== 0) throw new RunnerError("RUNNER_ERROR", out.stderr);
+        return out.stdout;
+      },
+      ensureBbSection: () => "sec-1",
+    });
+
+    expect(migrated.ref).toBe("thread-migrated");
+    expect(migrated.state).toBe("working");
+    expect(migrated.holder).toMatchObject({
+      runner: "bb",
+      thread: "thread-migrated",
+      provider: "acp-codex",
+      model: "gpt-5",
+      effort: "high",
+      rotationCount: "1",
+      pollThread: "thread-migrated",
+      pollUpdatedAt: "(none)",
+      pollLastSeq: "-1",
+      pollThreadTurns: "0",
+      pollThreadUsd: "0",
+      pollThreadCacheRead: "0",
+    });
+    const migratedSpawn = overrideCalls[0];
+    expect(envArgOf(migratedSpawn?.args)).toBe("/r/workspaces/s-000007/app");
+    expect(flagArgOf(migratedSpawn?.args, "--provider")).toBe("acp-codex");
+    expect(flagArgOf(migratedSpawn?.args, "--model")).toBe("gpt-5");
+    expect(flagArgOf(migratedSpawn?.args, "--reasoning-level")).toBe("high");
+    expect(migratedSpawn?.args).not.toContain("--option");
+    expect(overrideCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread spawn",
+      "thread list",
+      "thread stop",
+      "thread archive",
+    ]);
   });
 });

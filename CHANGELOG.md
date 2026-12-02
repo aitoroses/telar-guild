@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/aitoroses/telar-guild/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **guild:** ship R1 fixes (B2a, B3, B4, E1-E4) and pin telar v0.8.2 ([#25](https://github.com/aitoroses/telar-guild/issues/25)) ([b1b5a91](https://github.com/aitoroses/telar-guild/commit/b1b5a91df61f7561ce2f136e6d74992743f804fe))
+
 ## [0.6.0](https://github.com/aitoroses/telar-guild/compare/v0.5.0...v0.6.0) (2026-12-01)
 
 

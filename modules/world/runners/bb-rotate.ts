@@ -5,6 +5,7 @@ import {
   bbSpawnArgs,
   bbStopArgs,
   bbThreadListChildrenArgs,
+  bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
@@ -41,6 +42,8 @@ export interface RotateBbThreadInput {
   readonly powers: WorldPowers;
   readonly rotationCount: number;
   readonly spawnOverrides?: BbSpawnOverrides | undefined;
+  readonly holderExtra?: Readonly<Record<string, string>> | undefined;
+  readonly includeLastOutput?: boolean | undefined;
   readonly runBb: (
     options: BbOptions,
     args: readonly string[],
@@ -48,6 +51,37 @@ export interface RotateBbThreadInput {
     extra?: { stdin?: string; seat?: RunnerSeatRef },
   ) => string;
   readonly ensureBbSection: (name: string, options: BbOptions, powers: WorldPowers) => string;
+}
+
+const HANDOFF_OUTPUT_ROLES: ReadonlySet<string> = new Set([
+  "chief-of-staff",
+  "area",
+  "topic",
+  "lead",
+  "architect",
+]);
+
+export const HANDOFF_OUTPUT_MAX_CHARS: number = 2500;
+
+export const shouldIncludeHandoffOutput = (role: string): boolean => HANDOFF_OUTPUT_ROLES.has(role);
+
+/** Truncates `bb thread output` cleanly to `maxChars` on a UTF-16 surrogate-safe line boundary. */
+export function truncateHandoffOutput(
+  raw: string | undefined,
+  maxChars: number = HANDOFF_OUTPUT_MAX_CHARS,
+): string | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  if (trimmed.length <= maxChars) return trimmed;
+  const suffix = "\n…";
+  let budget = Math.max(1, maxChars - suffix.length);
+  const code = trimmed.charCodeAt(budget - 1);
+  if (code >= 0xd800 && code <= 0xdbff) budget -= 1;
+  const minLineBreak = Math.floor(budget * 0.6);
+  const lastNl = trimmed.lastIndexOf("\n", budget);
+  const cut = lastNl >= minLineBreak ? lastNl : budget;
+  return `${trimmed.slice(0, cut).trimEnd()}${suffix}`;
 }
 
 const formatUsdThreshold = (n: number): string => (n >= 0.01 || n === 0 ? n.toFixed(2) : String(n));
@@ -90,6 +124,7 @@ export function buildRotatedPrompt(
   reason: string,
   hasWorktree: boolean,
   prompt: string,
+  lastOutput?: string,
 ): string {
   const lines = [
     `You are seat ${seat.installation}/${seat.seat} (${seat.role}) of a telar installation, continuing on a fresh thread rotated from ${oldRef} (${reason}).`,
@@ -97,6 +132,9 @@ export function buildRotatedPrompt(
       ? `${BB_WORKTREE_PREFACE} Your existing branch, commits, and files are preserved in this worktree; inspect \`git status\` / \`git diff\`, run \`telar show\`, and continue your work.`
       : "Run `telar show` and continue your work.",
   ];
+  if (lastOutput !== undefined && lastOutput.length > 0) {
+    lines.push("", "Last reply from the previous thread:", lastOutput);
+  }
   return `${lines.join("\n")}\n\n${prompt}`;
 }
 
@@ -134,12 +172,18 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     powers,
     rotationCount,
     spawnOverrides,
+    holderExtra,
+    includeLastOutput,
     runBb,
     ensureBbSection,
   } = input;
   const effectiveOptions = applyOverrides(options, spawnOverrides);
   const { dir: environment, hasWorktree } = existingSeatEnvironment(seat, powers);
-  const rotatedPrompt = buildRotatedPrompt(seat, oldRef, reason, hasWorktree, prompt);
+  const lastOutput =
+    includeLastOutput === true && shouldIncludeHandoffOutput(seat.role)
+      ? truncateHandoffOutput(tryBb(effectiveOptions, bbThreadOutputArgs(oldRef), powers))
+      : undefined;
+  const rotatedPrompt = buildRotatedPrompt(seat, oldRef, reason, hasWorktree, prompt, lastOutput);
   const project =
     effectiveOptions.project ??
     parseBbProjectCreate(
@@ -194,12 +238,9 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
   return {
     ref: newId,
     state: "working",
-    holder: buildHolder(
-      newId,
-      effectiveOptions,
-      undefined,
-      undefined,
-      resetCursorHolderFields(newId, nextRotationCount),
-    ),
+    holder: buildHolder(newId, effectiveOptions, undefined, undefined, {
+      ...resetCursorHolderFields(newId, nextRotationCount),
+      ...holderExtra,
+    }),
   };
 }

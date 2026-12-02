@@ -6019,4 +6019,791 @@ export default guild.config({
     expect(replayed.status, replayed.stderr).toBe(0);
     expect(replayed.stdout).toContain("REPLAY_OK");
   }, 30_000);
+
+  it("D2 Tests 1-3: hot-switches architect provider in-worktree with output handoff & child reparenting, updates model/effort in-place, and routes blind reviewer via rules reload", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("host-d2-tests-1-to-3", [], checkedRoot);
+
+    const originDir = path.join(world.root, "origin-storefront");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    writeFileSync(path.join(originDir, "README.md"), "# storefront\n", "utf8");
+    git(originDir, "add", "README.md");
+    git(originDir, "commit", "-q", "-m", "initial");
+
+    const seqFile = path.join(world.root, "bb-seq.txt");
+    const updatedAtFile = path.join(world.root, "bb-updated.txt");
+    const outputFile = path.join(world.root, "bb-output.txt");
+    const threadProvidersFile = path.join(world.root, "bb-providers.tsv");
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(updatedAtFile, "1796300000000", "utf8");
+    writeFileSync(outputFile, "Architect design decision line.\n".repeat(120), "utf8");
+    writeFileSync(threadProvidersFile, "", "utf8");
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+UPDATED_AT=${JSON.stringify(updatedAtFile)}
+OUT_FILE=${JSON.stringify(outputFile)}
+PROV_FILE=${JSON.stringify(threadProvidersFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "provider list")
+    printf 'PROVIDER_LIST\\n' >> "$LOG"
+    printf '[{"id":"acp-claude-1","available":true},{"id":"acp-claude-2","available":true}]\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec_1","name":"web"}]\\n' ;;
+      create) printf '{"id":"sec_1"}\\n' ;;
+    esac
+    ;;
+  "thread spawn")
+    n=$(( $(cat "$SEQ") + 1 ))
+    printf '%s' "$n" > "$SEQ"
+    id="thread-$n"
+    prov="acp-claude-1"
+    prev=""
+    for arg in "$@"; do
+      if [ "$prev" = "--provider" ]; then prov="$arg"; fi
+      prev="$arg"
+    done
+    printf '%s\\t%s\\n' "$id" "$prov" >> "$PROV_FILE"
+    prompt="$(cat)"
+    printf 'SPAWN id=%s args=%s\\n' "$id" "$*" >> "$LOG"
+    printf '%s\\n' "$prompt" | sed 's/^/  /' >> "$LOG"
+    printf '{"id":"%s"}\\n' "$id"
+    ;;
+  "thread update")
+    printf 'UPDATE id=%s args=%s\\n' "$3" "$*" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread tell")
+    msg="$(cat)"
+    printf 'TELL id=%s\\n' "$3" >> "$LOG"
+    printf '%s\\n' "$msg" | sed 's/^/  /' >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread output")
+    printf 'OUTPUT id=%s\\n' "$3" >> "$LOG"
+    cat "$OUT_FILE"
+    ;;
+  "thread list")
+    printf 'LIST args=%s\\n' "$*" >> "$LOG"
+    if printf '%s' "$*" | grep -q -- '--parent-thread thread-1'; then
+      printf '[{"id":"child-live-1","parentThreadId":"thread-1","archivedAt":null}]\\n'
+    else
+      printf '[]\\n'
+    fi
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    upd="$(cat "$UPDATED_AT")"
+    prov="$(awk -F'\\t' -v id="$3" '$1==id {p=$2} END {print (p ? p : "acp-claude-1")}' "$PROV_FILE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"%s","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796300000000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$prov" "$st" "$upd" "$st"
+    ;;
+  "thread log")
+    printf '[]\\n'
+    ;;
+  "thread stop")
+    printf 'STOP id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread archive")
+    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    const writeTeamConfig = (
+      archPrefer: { account: string; model: string; effort: string },
+      revPrefer: { account: string; model: string; effort: string },
+    ) => {
+      writeFileSync(
+        path.join(world.config, "telar.config.ts"),
+        teamConfigSource({
+          name: "acme",
+          defaults: { maxReopenRounds: 2 },
+          areas: [{ id: "web" }],
+          accounts: [
+            {
+              id: "claude-1",
+              provider: "acp-claude-1",
+              defaultModel: "opus",
+              defaultEffort: "high",
+              providerOptions: { mode: "bypassPermissions" },
+              cap: 0.8,
+              enabled: true,
+            },
+            {
+              id: "claude-2",
+              provider: "acp-claude-2",
+              defaultModel: "opus",
+              defaultEffort: "high",
+              providerOptions: { mode: "bypassPermissions" },
+              cap: 0.8,
+              enabled: true,
+            },
+          ],
+          projects: [
+            {
+              id: "storefront",
+              area: "web",
+              kinds: ["service"],
+              repos: [
+                {
+                  id: "storefront",
+                  remote: originDir,
+                  defaultBranch: "main",
+                  idealPath: "storefront",
+                  ci: { _tag: "NotApplicable", reason: "local test repo" },
+                },
+              ],
+              doneWhen: "storefront tests pass",
+              productionReady: false,
+            },
+          ],
+          initialCases: [KICKOFF],
+          routing: [
+            { match: {}, prefer: { account: "claude-1" }, fallback: [{ account: "claude-2" }] },
+            {
+              match: { project: "storefront", role: "architect" },
+              prefer: archPrefer,
+              fallback: [{ account: archPrefer.account === "claude-1" ? "claude-2" : "claude-1" }],
+            },
+            { match: { role: "reviewer" }, prefer: revPrefer },
+          ],
+          seating: {
+            runner: "guild/runner/bb/1",
+            roles: {
+              area: { manual: true },
+              "chief-of-staff": { manual: true },
+              lead: { manual: true },
+              builder: { manual: true },
+              user: { manual: true },
+              architect: { runner: "guild/runner/bb/1" },
+              reviewer: { runner: "guild/runner/bb/1" },
+            },
+          },
+        }),
+      );
+    };
+
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      return runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+    };
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+    };
+    const statusView = async () => {
+      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+      return parseView(res.stdout);
+    };
+
+    // Initial config: architect on claude-1 (opus, high), reviewer on claude-1.
+    writeTeamConfig(
+      { account: "claude-1", model: "opus", effort: "high" },
+      { account: "claude-1", model: "opus", effort: "high" },
+    );
+    await hostOnce();
+    const cosSeat = seatOf(await statusView(), "chief-of-staff");
+
+    // Order #1 wakes architect on thread-1 (acp-claude-1) and creates its worktree.
+    const ord1 = await answerJson("c-000002", cosSeat, "order-1", {
+      _tag: "Order",
+      project: "storefront",
+      title: "Outcome 1",
+      doneWhen: "Outcome 1 done",
+      subtraction: "Remove old path",
+    });
+    expect(ord1.status, ord1.stderr).toBe(0);
+    await hostOnce();
+    const archSeat = seatOf(await statusView(), "architect");
+    const archWorktree = path.join(
+      world.home,
+      ".local",
+      "state",
+      "telar",
+      "acme",
+      "roots",
+      "workspaces",
+      archSeat,
+      "storefront",
+    );
+    expect(existsSync(archWorktree)).toBe(true);
+    writeFileSync(path.join(archWorktree, "arch-dirty.md"), "keep-across-hot-switch\n", "utf8");
+
+    // Architect finishes Design on Outcome 1 (c-000003) and thread-1 goes idle.
+    const des1 = await answerJson("c-000003", archSeat, "design-1", {
+      summary: "Design 1",
+      removes: "Old code",
+      plan: [{ title: "Step 1", estLines: 10 }],
+      estimatedLines: 10,
+      changeKind: "same-shape",
+    });
+    expect(des1.status, des1.stderr).toBe(0);
+    writeFileSync(world.stateFile, "idle", "utf8");
+    writeFileSync(updatedAtFile, "1796300010000", "utf8");
+    await hostOnce();
+
+    // TEST 1: Hot account/provider switch via telar.config.ts reload (claude-1 -> claude-2).
+    writeTeamConfig(
+      { account: "claude-2", model: "opus", effort: "high" },
+      { account: "claude-1", model: "opus", effort: "high" },
+    );
+    const ord2 = await answerJson("c-000002", cosSeat, "order-2", {
+      _tag: "Order",
+      project: "storefront",
+      title: "Outcome 2",
+      doneWhen: "Outcome 2 done",
+      subtraction: "Remove old path 2",
+    });
+    expect(ord2.status, ord2.stderr).toBe(0);
+
+    const logBeforeSwitch = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    const switchSlice = readFileSync(world.logFile, "utf8").slice(logBeforeSwitch.length);
+    expect(switchSlice).not.toContain("TELL id=thread-1");
+    expect(switchSlice).toContain("OUTPUT id=thread-1");
+    expect(switchSlice).toContain("SPAWN id=thread-2");
+    expect(switchSlice).toContain("--provider acp-claude-2");
+    expect(switchSlice).toContain(`--environment ${archWorktree}`);
+    expect(switchSlice).toContain("Last reply from the previous thread:");
+    expect(switchSlice).toContain("Architect design decision line.");
+    expect(switchSlice).toContain(
+      "UPDATE id=child-live-1 args=thread update child-live-1 --parent-thread thread-2 --json",
+    );
+    expect(switchSlice).toContain("STOP id=thread-1");
+    expect(switchSlice).toContain("ARCHIVE id=thread-1");
+    expect(switchSlice.indexOf("UPDATE id=child-live-1")).toBeLessThan(
+      switchSlice.indexOf("ARCHIVE id=thread-1"),
+    );
+    expect(readFileSync(path.join(archWorktree, "arch-dirty.md"), "utf8")).toBe(
+      "keep-across-hot-switch\n",
+    );
+
+    // Architect finishes Design on Outcome 2 (c-000004) and thread-2 goes idle.
+    const des2 = await answerJson("c-000004", archSeat, "design-2", {
+      summary: "Design 2",
+      removes: "Old code 2",
+      plan: [{ title: "Step 2", estLines: 10 }],
+      estimatedLines: 10,
+      changeKind: "same-shape",
+    });
+    expect(des2.status, des2.stderr).toBe(0);
+    writeFileSync(world.stateFile, "idle", "utf8");
+    writeFileSync(updatedAtFile, "1796300020000", "utf8");
+    await hostOnce();
+
+    // TEST 2: In-place model/effort change on same account (claude-2: opus/high -> sonnet/medium).
+    writeTeamConfig(
+      { account: "claude-2", model: "sonnet", effort: "medium" },
+      { account: "claude-2", model: "sonnet", effort: "high" },
+    );
+    const ord3 = await answerJson("c-000002", cosSeat, "order-3", {
+      _tag: "Order",
+      project: "storefront",
+      title: "Outcome 3",
+      doneWhen: "Outcome 3 done",
+      subtraction: "Remove old path 3",
+    });
+    expect(ord3.status, ord3.stderr).toBe(0);
+
+    const logBeforeInPlace = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    const inPlaceSlice = readFileSync(world.logFile, "utf8").slice(logBeforeInPlace.length);
+    expect(inPlaceSlice).toContain(
+      "UPDATE id=thread-2 args=thread update thread-2 --model sonnet --reasoning-level medium --json",
+    );
+    expect(inPlaceSlice).toContain("TELL id=thread-2");
+    expect(inPlaceSlice).not.toContain("SPAWN");
+    expect(inPlaceSlice).not.toContain("STOP");
+    expect(inPlaceSlice).not.toContain("ARCHIVE");
+
+    // TEST 3: Blind reviewer resolves updated route (claude-2) from unfiltered powers.read.rules().
+    const leadSeat = seatOf(await statusView(), "lead");
+    const went = await answerJson("c-000003", leadSeat, "go-1", { _tag: "Go" });
+    expect(went.status, went.stderr).toBe(0);
+    await hostOnce();
+    const builderSeat = seatOf(await statusView(), "builder");
+    const built = await answerJson("c-000003", builderSeat, "built-1", {
+      _tag: "Built",
+      repo: "storefront",
+      head: git(originDir, "rev-parse", "HEAD"),
+      changedLines: 10,
+      removedLines: 2,
+    });
+    expect(built.status, built.stderr).toBe(0);
+
+    const logBeforeReviewer = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    const revSlice = readFileSync(world.logFile, "utf8").slice(logBeforeReviewer.length);
+    expect(revSlice).toContain("SPAWN id=thread-3");
+    expect(revSlice).toContain("--provider acp-claude-2");
+    expect(revSlice).toContain("--model sonnet");
+    expect(revSlice).toContain("--reasoning-level high");
+
+    // Confirm blind reviewer view is completely intact (sees only its reading and parent outcome, never conversation or sibling outcomes).
+    const revSeat = seatOf(await statusView(), "reviewer");
+    const revShow = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${revSeat}`,
+    });
+    expect(revShow.status, revShow.stderr).toBe(0);
+    const revShowParsed: unknown = JSON.parse(revShow.stdout);
+    const revCases =
+      isJsonRecord(revShowParsed) && Array.isArray(revShowParsed["cases"])
+        ? revShowParsed["cases"]
+            .filter((c): c is Readonly<Record<string, unknown>> => isJsonRecord(c))
+            .map((c) => String(c["id"]))
+        : [];
+    expect(isJsonRecord(revShowParsed) ? revShowParsed["view"] : undefined).toBe("seat");
+    expect(revCases).toEqual(["c-000003", "c-000006"]);
+    expect(revShow.stdout).not.toContain("c-000004");
+    expect(revShow.stdout).not.toContain("c-000005");
+
+    // Verify SeatBound preserved same architect seat_id and trail replays cleanly.
+    const trailPath = path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite");
+    const db = new DatabaseSync(trailPath, { readOnly: true });
+    const archBounds = db
+      .prepare(
+        "SELECT json_extract(payload, '$.holder.thread') AS thread, json_extract(payload, '$.holder.account') AS account, json_extract(payload, '$.holder.model') AS model, json_extract(payload, '$.holder.effort') AS effort FROM facts WHERE kind = 'seat-bound' AND json_extract(payload, '$.seat_id') = ? ORDER BY seq ASC",
+      )
+      .all(archSeat);
+    db.close();
+    expect(archBounds.at(-1)).toEqual({
+      thread: "thread-2",
+      account: "claude-2",
+      model: "sonnet",
+      effort: "medium",
+    });
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK");
+  }, 45_000);
+
+  it("D2 Test 4: reactive quota failover preserves USD & worktree, stays sticky after cooldown, and surfaces NO_ELIGIBLE_ACCOUNT on exhaustion", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld("host-d2-test-4-failover", [], checkedRoot);
+
+    const originDir = path.join(world.root, "origin-storefront");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    writeFileSync(path.join(originDir, "README.md"), "# storefront\n", "utf8");
+    git(originDir, "add", "README.md");
+    git(originDir, "commit", "-q", "-m", "initial");
+
+    const seqFile = path.join(world.root, "bb-seq.txt");
+    const updatedAtFile = path.join(world.root, "bb-updated.txt");
+    const showErrorFile = path.join(world.root, "bb-error.txt");
+    const logDir = path.join(world.root, "bb-logs");
+    const threadProvidersFile = path.join(world.root, "bb-providers.tsv");
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(updatedAtFile, "1796400000000", "utf8");
+    writeFileSync(showErrorFile, "", "utf8");
+    writeFileSync(threadProvidersFile, "", "utf8");
+    writeFileSync(
+      path.join(logDir, "thread-1.json"),
+      JSON.stringify([
+        {
+          id: "e1",
+          seq: 1,
+          type: "turn/started",
+          createdAt: "2026-12-01T09:59:00.000Z",
+          scope: { turnId: "t1" },
+        },
+        {
+          id: "e2",
+          seq: 2,
+          type: "turn/usage",
+          createdAt: "2026-12-01T09:59:30.000Z",
+          scope: { turnId: "t1" },
+          data: { inputTokens: 2000, outputTokens: 500, costUsd: 1.25 },
+        },
+        {
+          id: "e3",
+          seq: 3,
+          type: "turn/completed",
+          createdAt: "2026-12-01T09:59:40.000Z",
+          scope: { turnId: "t1" },
+          data: { status: "completed" },
+        },
+      ]),
+      "utf8",
+    );
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+UPDATED_AT=${JSON.stringify(updatedAtFile)}
+ERR_FILE=${JSON.stringify(showErrorFile)}
+LOG_DIR=${JSON.stringify(logDir)}
+PROV_FILE=${JSON.stringify(threadProvidersFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "provider list")
+    printf 'PROVIDER_LIST\\n' >> "$LOG"
+    printf '[{"id":"acp-claude-1","available":true},{"id":"acp-antigravity","available":true}]\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec_1","name":"web"}]\\n' ;;
+      create) printf '{"id":"sec_1"}\\n' ;;
+    esac
+    ;;
+  "thread spawn")
+    n=$(( $(cat "$SEQ") + 1 ))
+    printf '%s' "$n" > "$SEQ"
+    id="thread-$n"
+    prov="acp-claude-1"
+    prev=""
+    for arg in "$@"; do
+      if [ "$prev" = "--provider" ]; then prov="$arg"; fi
+      prev="$arg"
+    done
+    printf '%s\\t%s\\n' "$id" "$prov" >> "$PROV_FILE"
+    cat >/dev/null
+    printf 'SPAWN id=%s args=%s\\n' "$id" "$*" >> "$LOG"
+    printf '{"id":"%s"}\\n' "$id"
+    ;;
+  "thread tell")
+    cat >/dev/null
+    printf 'TELL id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread list")
+    printf '[]\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    upd="$(cat "$UPDATED_AT")"
+    err="$(cat "$ERR_FILE")"
+    prov="$(awk -F'\\t' -v id="$3" '$1==id {p=$2} END {print (p ? p : "acp-claude-1")}' "$PROV_FILE")"
+    if [ -n "$err" ]; then
+      printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"%s","title":"acme","status":"%s","error":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796400000000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$prov" "$st" "$err" "$upd" "$st"
+    else
+      printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"%s","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796400000000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$prov" "$st" "$upd" "$st"
+    fi
+    ;;
+  "thread log")
+    if [ -f "$LOG_DIR/$3.json" ]; then cat "$LOG_DIR/$3.json"; else printf '[]'; fi
+    printf '\\n'
+    ;;
+  "thread stop")
+    printf 'STOP id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread archive")
+    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    const writeConfig = (claudeEnabled: boolean, neonEnabled: boolean) => {
+      writeFileSync(
+        path.join(world.config, "telar.config.ts"),
+        teamConfigSource({
+          name: "acme",
+          defaults: { maxReopenRounds: 2 },
+          areas: [{ id: "web" }],
+          accounts: [
+            {
+              id: "claude-1",
+              provider: "acp-claude-1",
+              defaultModel: "claude-opus-4-6",
+              cap: 0.8,
+              enabled: claudeEnabled,
+            },
+            {
+              id: "neon",
+              provider: "acp-antigravity",
+              defaultModel: "gemini-4-neon",
+              cap: 0.8,
+              enabled: neonEnabled,
+            },
+          ],
+          projects: [
+            {
+              id: "storefront",
+              area: "web",
+              kinds: ["service"],
+              repos: [
+                {
+                  id: "storefront",
+                  remote: originDir,
+                  defaultBranch: "main",
+                  idealPath: "storefront",
+                  ci: { _tag: "NotApplicable", reason: "local test repo" },
+                },
+              ],
+              doneWhen: "storefront tests pass",
+              productionReady: false,
+            },
+          ],
+          initialCases: [
+            {
+              project: "storefront",
+              title: "Failover outcome",
+              doneWhen: "Builder survives quota failover",
+              subtraction: "Drop manual retries",
+            },
+          ],
+          routing: [
+            {
+              match: { project: "storefront", role: "builder" },
+              prefer: { account: "claude-1" },
+              fallback: [{ account: "neon" }],
+            },
+          ],
+          seating: {
+            runner: "guild/runner/bb/1",
+            roles: {
+              area: { manual: true },
+              "chief-of-staff": { manual: true },
+              architect: { manual: true },
+              lead: { manual: true },
+              reviewer: { manual: true },
+              user: { manual: true },
+              builder: {
+                runner: "guild/runner/bb/1",
+                options: { failoverCooldownMs: 1200 },
+              },
+            },
+          },
+        }),
+      );
+    };
+
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      return runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+    };
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+    };
+    const statusView = async () => {
+      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+      return parseView(res.stdout);
+    };
+
+    writeConfig(true, true);
+    await hostOnce();
+    const archSeat = seatOf(await statusView(), "architect");
+    await answerJson("c-000002", archSeat, "design", {
+      summary: "Failover test design",
+      removes: "Old code",
+      plan: [{ title: "Edit", estLines: 10 }],
+      estimatedLines: 10,
+      changeKind: "same-shape",
+    });
+    await hostOnce();
+    const leadSeat = seatOf(await statusView(), "lead");
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go" });
+
+    // Builder spawns on thread-1 (acp-claude-1) in its worktree.
+    await hostOnce();
+    const builderSeat = seatOf(await statusView(), "builder");
+    const worktreeDir = path.join(
+      world.home,
+      ".local",
+      "state",
+      "telar",
+      "acme",
+      "roots",
+      "workspaces",
+      builderSeat,
+      "storefront",
+    );
+    expect(existsSync(worktreeDir)).toBe(true);
+    writeFileSync(path.join(worktreeDir, "builder-wip.txt"), "must-survive-failover\n", "utf8");
+
+    // Thread-1 hits quota error after completing turn 1 ($1.25).
+    writeFileSync(world.stateFile, "error", "utf8");
+    writeFileSync(showErrorFile, "HTTP 429 quota exhausted on claude-1", "utf8");
+    writeFileSync(updatedAtFile, "1796400010000", "utf8");
+
+    const logBeforeFailover = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    // If poll returns idle and host wakes in a follow-up pass, run one more pass if thread-2 hasn't spawned yet.
+    if (
+      !readFileSync(world.logFile, "utf8")
+        .slice(logBeforeFailover.length)
+        .includes("SPAWN id=thread-2")
+    ) {
+      writeFileSync(world.stateFile, "idle", "utf8");
+      writeFileSync(showErrorFile, "", "utf8");
+      await hostOnce();
+    }
+    const failoverSlice = readFileSync(world.logFile, "utf8").slice(logBeforeFailover.length);
+    expect(failoverSlice).toContain("SPAWN id=thread-2");
+    expect(failoverSlice).toContain("--provider acp-antigravity");
+    expect(failoverSlice).toContain(`--environment ${worktreeDir}`);
+    expect(readFileSync(path.join(worktreeDir, "builder-wip.txt"), "utf8")).toBe(
+      "must-survive-failover\n",
+    );
+
+    // Wait for 1.2s cooldown to expire, submit Round 1 Built and reopen -> Round 2 wake must stay sticky on neon!
+    await new Promise((resolve) => setTimeout(resolve, 1350));
+    const head1 = git(originDir, "rev-parse", "HEAD");
+    const built1 = await answerJson("c-000002", builderSeat, "built-r1", {
+      _tag: "Built",
+      repo: "storefront",
+      head: head1,
+      changedLines: 10,
+      removedLines: 1,
+    });
+    expect(built1.status, built1.stderr).toBe(0);
+    writeFileSync(world.stateFile, "idle", "utf8");
+    writeFileSync(showErrorFile, "", "utf8");
+    writeFileSync(updatedAtFile, "1796400020000", "utf8");
+    await hostOnce();
+
+    const findOpenReading = async () => {
+      const leadShow = await runTelar(binPath, ["show"], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${leadSeat}`,
+      });
+      const parsed: unknown = JSON.parse(leadShow.stdout);
+      const reading =
+        isJsonRecord(parsed) && Array.isArray(parsed["cases"])
+          ? parsed["cases"]
+              .filter(
+                (c): c is Readonly<Record<string, unknown>> =>
+                  isJsonRecord(c) && c["protocol"] === "reading" && c["phase"] === "open",
+              )
+              .at(-1)?.["id"]
+          : undefined;
+      expect(typeof reading).toBe("string");
+      return String(reading);
+    };
+    const reopenRound = async (roundTag: string) => {
+      const readingId = await findOpenReading();
+      const revSeat = seatOf(await statusView(), "reviewer");
+      const finding = {
+        title: `Finding ${roundTag}`,
+        detail: "Concrete defect requiring builder follow-up",
+        evidence: [],
+      };
+      const rRev = await answerJson(readingId, revSeat, `rev-${roundTag}`, {
+        _tag: "Reopen",
+        findings: [finding],
+        testFindings: [],
+      });
+      expect(rRev.status, rRev.stderr).toBe(0);
+      const rLead = await answerJson("c-000002", leadSeat, `lead-${roundTag}`, {
+        _tag: "Reopen",
+        findings: [finding],
+        recheck: "reviewer",
+      });
+      expect(rLead.status, rLead.stderr).toBe(0);
+    };
+
+    await reopenRound("r1");
+    const logBeforeSticky = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    const stickySlice = readFileSync(world.logFile, "utf8").slice(logBeforeSticky.length);
+    expect(stickySlice).toContain("TELL id=thread-2");
+    expect(stickySlice).not.toContain("SPAWN");
+
+    // Exhaust all candidates (disable both claude-1 and neon) before Round 3 wake -> surfaces NO_ELIGIBLE_ACCOUNT without deleting worktree!
+    const built2 = await answerJson("c-000002", builderSeat, "built-r2", {
+      _tag: "Built",
+      repo: "storefront",
+      head: head1,
+      changedLines: 8,
+      removedLines: 0,
+    });
+    expect(built2.status, built2.stderr).toBe(0);
+    writeFileSync(world.stateFile, "idle", "utf8");
+    writeFileSync(updatedAtFile, "1796400030000", "utf8");
+    await hostOnce();
+    await reopenRound("r2");
+
+    writeConfig(false, false);
+    const exhaustedPass = await runTelar(
+      binPath,
+      ["host", "--once"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    const exhaustedStatus = await statusView();
+    const combinedExhausted = `${exhaustedPass.stdout}${exhaustedPass.stderr}${JSON.stringify(exhaustedStatus.stuckSeats)}`;
+    expect(combinedExhausted).toContain("NO_ELIGIBLE_ACCOUNT");
+    expect(readFileSync(path.join(worktreeDir, "builder-wip.txt"), "utf8")).toBe(
+      "must-survive-failover\n",
+    );
+
+    // Verify completed turn $1.25 USD was preserved and trail passes telar replay cleanly.
+    const costs = await runTelar(
+      binPath,
+      ["query", "vital-signs-costs"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(costs.status, costs.stderr).toBe(0);
+    expect(costs.stdout).toContain("1.25");
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK");
+  }, 45_000);
 });

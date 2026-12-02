@@ -21,6 +21,7 @@ export interface BbOptions {
   readonly rotateAfterTurns?: number;
   readonly rotateAfterUsd?: number;
   readonly rotateAfterCacheRead?: number;
+  readonly failoverCooldownMs?: number;
 }
 
 export type GuildRunnerChoice =

@@ -144,7 +144,10 @@ export function workspaceRoots(powers: WorldPowers): GitWorkspaceRoots {
   };
 }
 
-export function seatProject(seat: RunnerSeatRef, powers: WorldPowers): string | undefined {
+export function seatProject(
+  seat: RunnerSeatRef,
+  powers: Pick<WorldPowers, "read">,
+): string | undefined {
   const { binding } = seat;
   if (binding.kind === "field") {
     return binding.field === "project" && binding.value.length > 0 ? binding.value : undefined;

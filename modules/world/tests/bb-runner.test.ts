@@ -24,9 +24,11 @@ import { GIT_WORKSPACE_GRANT } from "telar/std";
 import { testConfig } from "../../config/index.ts";
 import {
   BB_RUNNER_ID,
+  HANDOFF_OUTPUT_MAX_CHARS,
   TRANSCRIPT_COLLECTOR_GRANT,
   bbArchiveArgs,
   bbProjectCreateArgs,
+  bbProviderListArgs,
   bbRunner,
   bbSectionCreateArgs,
   bbSectionListArgs,
@@ -35,21 +37,28 @@ import {
   bbStopArgs,
   bbTellArgs,
   bbThreadListChildrenArgs,
+  bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
+  bbThreadUpdateModelArgs,
   deriveRunnerProcessGrants,
   existingSeatEnvironment,
   guildRosterGrants,
+  isProviderLevelError,
   parseBbCompletedTurns,
   parseBbProjectCreate,
+  parseBbProviderAvailability,
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
   parseBbThreadListIds,
+  readAdoptedRoutingRules,
   resolveParentThread,
+  resolveSeatRouteContext,
   resolveSectionName,
   rotateBbThread,
+  truncateHandoffOutput,
 } from "../index.ts";
 
 const GIT_ENV = {
@@ -90,6 +99,15 @@ const fakeBbShowJson = (
 
 function processResult(exitCode: number, stdout: string, stderr = ""): WorldProcessResult {
   const at = "2026-11-30T10:00:00.000Z";
+  return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
+}
+
+function timedResult(
+  at: string,
+  exitCode: number,
+  stdout: string,
+  stderr = "",
+): WorldProcessResult {
   return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
 }
 
@@ -287,6 +305,7 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -306,6 +325,7 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "custom-bb", argsPrefix: ["thread"] },
         { executable: "custom-bb", argsPrefix: ["project", "create"] },
+        { executable: "custom-bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -319,6 +339,7 @@ describe("guild/runner/bb/1", () => {
       process: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -2586,7 +2607,10 @@ describe("guild/runner/bb/1", () => {
         evidence: { readings: { usd: 0.4 } },
       },
     ]);
-    expect(JSON.parse(usageStdins[1] ?? "")).toEqual({
+    const claudeStdins = usageStdins
+      .map((s): unknown => JSON.parse(s))
+      .filter((p) => typeof p === "object" && p !== null && "family" in p && p.family === "claude");
+    expect(claudeStdins[1]).toEqual({
       family: "claude",
       providerThreadId: "s-f3",
       transcriptHome: "/srv/c",
@@ -4010,6 +4034,812 @@ describe("guild/runner/bb/1", () => {
       "--parent-thread",
       "thread-parent-new",
       "--json",
+    ]);
+  });
+
+  it("covers D2 routing helpers: CLI args, provider availability, seat context, handoff truncation, and error classification", () => {
+    expect(bbThreadUpdateModelArgs("thr_1", { model: "sonnet", effort: "medium" })).toEqual([
+      "thread",
+      "update",
+      "thr_1",
+      "--model",
+      "sonnet",
+      "--reasoning-level",
+      "medium",
+      "--json",
+    ]);
+    expect(bbThreadOutputArgs("thr_1")).toEqual(["thread", "output", "thr_1"]);
+    expect(bbProviderListArgs()).toEqual(["provider", "list", "--json"]);
+    expect(
+      parseBbProviderAvailability(
+        '[{"id":"acp-a","available":true},{"id":"acp-b","available":false}]',
+      ),
+    ).toEqual(
+      new Map([
+        ["acp-a", true],
+        ["acp-b", false],
+      ]),
+    );
+    expect(parseBbProviderAvailability("not-json")).toBeUndefined();
+
+    // Seat context resolution across project, case, ancestor, conversation topicKind, and single-area default.
+    const rules = readAdoptedRoutingRules(
+      fakeRead({
+        rules: {
+          areas: ["web"],
+          projects: { storefront: { area: "web", repos: [] } },
+          accounts: [],
+          routing: [],
+        },
+      }),
+    );
+    const readWithCases = fakeRead({
+      cases: [
+        makeCase("c-conv", "conversation", { area: "web", kind: "ritual" }),
+        makeCase("c-area", "area", { area: "infra" }),
+      ],
+    });
+    expect(
+      resolveSeatRouteContext(
+        {
+          installation: "acme",
+          seat: "s-1",
+          role: "topic",
+          binding: { kind: "case", case_id: "c-conv" },
+        },
+        rules,
+        { read: readWithCases },
+      ),
+    ).toEqual({ role: "topic", area: "web", topicKind: "ritual" });
+    expect(
+      resolveSeatRouteContext(
+        {
+          installation: "acme",
+          seat: "s-2",
+          role: "area",
+          binding: { kind: "ancestor", protocol: "area", case_id: "c-area" },
+        },
+        rules,
+        { read: readWithCases },
+      ),
+    ).toEqual({ role: "area", area: "infra" });
+    expect(
+      resolveSeatRouteContext(
+        { installation: "acme", seat: "s-3", role: "chief-of-staff", binding: { kind: "all" } },
+        rules,
+        { read: readWithCases },
+      ),
+    ).toEqual({ role: "chief-of-staff", area: "web" });
+
+    // Truncation caps cleanly at 2500 chars without splitting UTF-16 surrogate pairs.
+    const emojiLine = `${"line-content-".repeat(20)}🚀\n`;
+    const huge = emojiLine.repeat(20);
+    const truncated = truncateHandoffOutput(huge);
+    expect(truncated).toBeDefined();
+    expect((truncated ?? "").length).toBeLessThanOrEqual(HANDOFF_OUTPUT_MAX_CHARS);
+    expect(truncated?.endsWith("\n…")).toBe(true);
+    const surrogateEdge = `${"a".repeat(2497)}🚀tail`;
+    const edgeOut = truncateHandoffOutput(surrogateEdge, 2500);
+    expect(edgeOut).toBeDefined();
+    expect((edgeOut ?? "").length).toBeLessThanOrEqual(2500);
+    const beforeSuffix = (edgeOut ?? "").slice(0, -2);
+    const lastCode = beforeSuffix.charCodeAt(beforeSuffix.length - 1);
+    expect(lastCode < 0xd800 || lastCode > 0xdbff).toBe(true);
+
+    // Provider-level error classification vs normal agent/tool errors.
+    expect(isProviderLevelError("Error 429: quota exhausted for account")).toBe(true);
+    expect(isProviderLevelError("rate_limit_exceeded: too many requests")).toBe(true);
+    expect(isProviderLevelError("Your Claude session expired. Run claude to re-authenticate")).toBe(
+      true,
+    );
+    expect(isProviderLevelError("HTTP 503 service temporarily unavailable")).toBe(true);
+    expect(isProviderLevelError("vitest assertion failed: expected 1 to be 2")).toBe(false);
+    expect(isProviderLevelError("git push rejected: non-fast-forward")).toBe(false);
+
+    expect(bbRunner.admitOptions({ failoverCooldownMs: 60_000 })).toEqual({
+      ok: true,
+      value: { failoverCooldownMs: 60_000 },
+    });
+    expect(bbRunner.admitOptions({ failoverCooldownMs: 0 })).toMatchObject({ ok: false });
+  });
+
+  it("D2 Test 1: hot-switches architect account/provider in-worktree with truncated output handoff and child reparenting", () => {
+    const box = createWorkspaceBox();
+    try {
+      const remote = box.origin("app");
+      const baseAccounts = [
+        {
+          id: "claude-1",
+          provider: "acp-claude-1",
+          defaultModel: "claude-opus-4-6",
+          defaultEffort: "high",
+          providerOptions: { mode: "bypassPermissions" },
+          enabled: true,
+        },
+        {
+          id: "claude-2",
+          provider: "acp-claude-2",
+          defaultModel: "claude-opus-4-6",
+          defaultEffort: "high",
+          providerOptions: { mode: "bypassPermissions" },
+          enabled: true,
+        },
+      ];
+      const rulesFor = (preferAccount: string) => ({
+        areas: ["web"],
+        projects: {
+          storefront: { area: "web", repos: [{ id: "app", remote, defaultBranch: "main" }] },
+        },
+        accounts: baseAccounts,
+        routing: [
+          {
+            match: { project: "storefront", role: "architect" },
+            prefer: { account: preferAccount, model: "claude-opus-4-6", effort: "high" },
+            fallback: [{ account: preferAccount === "claude-1" ? "claude-2" : "claude-1" }],
+          },
+        ],
+      });
+      const architectSeat = {
+        installation: "acme",
+        seat: "s-arch",
+        role: "architect",
+        binding: { kind: "field", field: "project", value: "storefront" } as const,
+      };
+
+      // Initial wake spawns on claude-1 and prepares worktree.
+      const woke1 = bbRunner.wake(
+        { seat: architectSeat, prompt: "Initial architecture pass", options: { project: "p1" } },
+        box.powers({ rules: rulesFor("claude-1") }),
+      );
+      expect(woke1.ref).toBe("thread-1");
+      expect(woke1.holder).toMatchObject({
+        account: "claude-1",
+        routedPrefer: "claude-1",
+        provider: "acp-claude-1",
+        model: "claude-opus-4-6",
+        effort: "high",
+      });
+      const worktreeDir = join(box.roots.workspaces, "s-arch", "app");
+      writeFileSync(join(worktreeDir, "uncommitted-notes.md"), "keep-me-intact\n", "utf8");
+
+      // Config reloads: architect prefer switches claude-1 -> claude-2.
+      const calls2: WorldProcessRequest[] = [];
+      const hugeOutput = "Architecture decision summary line.\n".repeat(120);
+      const basePowers2 = box.powers({
+        rules: rulesFor("claude-2"),
+        seats: [
+          {
+            id: "s-arch",
+            role: "architect",
+            phase: "active",
+            binding: { kind: "field", field: "project", value: "storefront" },
+            eligibleFor: [],
+            labels: {},
+            holder: Object.fromEntries(
+              Object.entries(woke1.holder ?? {}).filter(
+                (e): e is [string, string] => typeof e[1] === "string",
+              ),
+            ),
+          },
+        ],
+      });
+      const powers2: WorldPowers = {
+        ...basePowers2,
+        process(req) {
+          if (req.executable === "git" || req.executable === "rmdir") {
+            throw new Error("hot migration must NEVER invoke gitWorkspace prepare/remove");
+          }
+          calls2.push(req);
+          const [group, sub] = req.args ?? [];
+          if (group === "provider" && sub === "list") {
+            return processResult(
+              0,
+              JSON.stringify([
+                { id: "acp-claude-1", available: true },
+                { id: "acp-claude-2", available: true },
+              ]),
+            );
+          }
+          if (group === "thread" && sub === "output") {
+            return processResult(0, hugeOutput);
+          }
+          if (group === "thread" && sub === "spawn") {
+            return processResult(0, JSON.stringify({ id: "thread-2" }));
+          }
+          if (group === "thread" && sub === "list") {
+            return processResult(
+              0,
+              JSON.stringify([
+                { id: "child-live", parentThreadId: "thread-1", archivedAt: null },
+                { id: "child-done", parentThreadId: "thread-1", archivedAt: 1796000000000 },
+              ]),
+            );
+          }
+          return processResult(0, '{"ok":true}');
+        },
+      };
+
+      const woke2 = bbRunner.wake(
+        {
+          seat: architectSeat,
+          prompt: "Design new outcome",
+          ref: "thread-1",
+          options: { project: "p1" },
+        },
+        powers2,
+      );
+      expect(woke2.ref).toBe("thread-2");
+      expect(woke2.state).toBe("working");
+      expect(woke2.holder).toMatchObject({
+        thread: "thread-2",
+        account: "claude-2",
+        routedPrefer: "claude-2",
+        provider: "acp-claude-2",
+        model: "claude-opus-4-6",
+        effort: "high",
+        rotationCount: "1",
+        pollThread: "thread-2",
+        pollLastSeq: "-1",
+        pollUpdatedAt: "(none)",
+      });
+
+      const ops = calls2.map((c) => `${c.args?.[0]} ${c.args?.[1]}`);
+      expect(ops).not.toContain("thread tell");
+      expect(ops).toEqual([
+        "provider list",
+        "thread output",
+        "thread spawn",
+        "thread list",
+        "thread update",
+        "thread stop",
+        "thread archive",
+      ]);
+      const spawnReq = calls2.find((c) => c.args?.[1] === "spawn");
+      expect(flagArgOf(spawnReq?.args, "--provider")).toBe("acp-claude-2");
+      expect(envArgOf(spawnReq?.args)).toBe(worktreeDir);
+      expect(spawnReq?.stdin).toContain("Last reply from the previous thread:");
+      expect(spawnReq?.stdin).toContain("Architecture decision summary line.");
+      expect(spawnReq?.stdin).toContain("\n…");
+      expect(spawnReq?.stdin).toContain("telar show");
+      const reparentReq = calls2.find((c) => c.args?.[1] === "update");
+      expect(reparentReq?.args).toEqual([
+        "thread",
+        "update",
+        "child-live",
+        "--parent-thread",
+        "thread-2",
+        "--json",
+      ]);
+      expect(readFileSync(join(worktreeDir, "uncommitted-notes.md"), "utf8")).toBe(
+        "keep-me-intact\n",
+      );
+    } finally {
+      box.cleanup();
+    }
+  });
+
+  it("D2 Test 2: updates model and effort in-place via bb thread update with zero thread rotations", () => {
+    const rules = {
+      areas: ["web"],
+      projects: { storefront: { area: "web", repos: [] } },
+      accounts: [{ id: "claude-1", provider: "acp-claude-1", enabled: true }],
+      routing: [
+        {
+          match: { project: "storefront", role: "architect" },
+          prefer: { account: "claude-1", model: "sonnet", effort: "medium" },
+        },
+      ],
+    };
+    const seat = {
+      installation: "acme",
+      seat: "s-arch",
+      role: "architect",
+      binding: { kind: "field", field: "project", value: "storefront" } as const,
+    };
+    const calls: WorldProcessRequest[] = [];
+    const powers: WorldPowers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({
+        rules,
+        seats: [
+          {
+            id: "s-arch",
+            role: "architect",
+            phase: "active",
+            binding: { kind: "field", field: "project", value: "storefront" },
+            eligibleFor: [],
+            labels: {},
+            holder: {
+              runner: "bb",
+              thread: "thread-arch-1",
+              account: "claude-1",
+              routedAccount: "claude-1",
+              routedPrefer: "claude-1",
+              provider: "acp-claude-1",
+              model: "opus",
+              routedModel: "opus",
+              effort: "high",
+              routedEffort: "high",
+            },
+          },
+        ],
+      }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req) {
+        calls.push(req);
+        return processResult(0, '{"ok":true}');
+      },
+    };
+
+    const report = bbRunner.wake(
+      {
+        seat,
+        prompt: "Review updated constraints",
+        ref: "thread-arch-1",
+        options: { project: "p1" },
+      },
+      powers,
+    );
+    expect(report.ref).toBe("thread-arch-1");
+    expect(report.state).toBe("working");
+    expect(report.holder).toMatchObject({
+      account: "claude-1",
+      provider: "acp-claude-1",
+      model: "sonnet",
+      effort: "medium",
+      routedModel: "sonnet",
+      routedEffort: "medium",
+    });
+    expect(calls.map((c) => c.args)).toEqual([
+      [
+        "thread",
+        "update",
+        "thread-arch-1",
+        "--model",
+        "sonnet",
+        "--reasoning-level",
+        "medium",
+        "--json",
+      ],
+      ["thread", "tell", "thread-arch-1", "--mode", "queue", "--message-file", "-"],
+    ]);
+  });
+
+  it("D2 Test 3: blind reviewer resolves updated routing from unfiltered powers.read.rules()", () => {
+    const box = createWorkspaceBox();
+    try {
+      const remote = box.origin("app");
+      const rules = {
+        areas: ["web"],
+        projects: {
+          storefront: { area: "web", repos: [{ id: "app", remote, defaultBranch: "main" }] },
+        },
+        accounts: [
+          { id: "claude-1", provider: "acp-claude-1", enabled: true },
+          {
+            id: "claude-2",
+            provider: "acp-claude-2",
+            defaultModel: "claude-sonnet-4-6",
+            defaultEffort: "high",
+            enabled: true,
+          },
+        ],
+        routing: [
+          { match: {}, prefer: { account: "claude-1" } },
+          { match: { role: "reviewer" }, prefer: { account: "claude-2" } },
+        ],
+      };
+      // Blind reading case only exposes project/round/head (no parent outcome or sibling seats).
+      const blindCase = makeCase("c-reading-1", "reading", {
+        project: "storefront",
+        reader: "reviewer",
+        round: "r1",
+        head: "deadbeef",
+      });
+      const reviewerSeat = {
+        installation: "acme",
+        seat: "s-rev-1",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-reading-1" } as const,
+      };
+      const woke = bbRunner.wake(
+        { seat: reviewerSeat, prompt: "Cold review", options: { project: "p1" } },
+        box.powers({ rules, cases: [blindCase] }),
+      );
+      const spawnCall = box.bbCalls.find((c) => c.args?.[1] === "spawn");
+      expect(flagArgOf(spawnCall?.args, "--provider")).toBe("acp-claude-2");
+      expect(flagArgOf(spawnCall?.args, "--model")).toBe("claude-sonnet-4-6");
+      expect(flagArgOf(spawnCall?.args, "--reasoning-level")).toBe("high");
+      expect(woke.holder).toMatchObject({
+        account: "claude-2",
+        routedPrefer: "claude-2",
+        provider: "acp-claude-2",
+        model: "claude-sonnet-4-6",
+        effort: "high",
+      });
+    } finally {
+      box.cleanup();
+    }
+  });
+
+  it("D2 Test 4: reactive quota failover preserves USD & worktree, stays sticky after cooldown, and raises NO_ELIGIBLE_ACCOUNT on exhaustion", () => {
+    const box = createWorkspaceBox();
+    try {
+      const remote = box.origin("app");
+      const makeRules = (neonEnabled = true) => ({
+        areas: ["web"],
+        projects: {
+          storefront: { area: "web", repos: [{ id: "app", remote, defaultBranch: "main" }] },
+        },
+        accounts: [
+          {
+            id: "claude-1",
+            provider: "acp-claude-1",
+            defaultModel: "claude-opus-4-6",
+            enabled: true,
+          },
+          {
+            id: "neon",
+            provider: "acp-antigravity",
+            defaultModel: "gemini-4-neon",
+            enabled: neonEnabled,
+          },
+        ],
+        routing: [
+          {
+            match: { project: "storefront", role: "builder" },
+            prefer: { account: "claude-1" },
+            fallback: [{ account: "neon" }],
+          },
+        ],
+      });
+      const outcome = makeCase("c-build-1", "outcome", { project: "storefront", title: "Ship it" });
+      const seat = {
+        installation: "acme",
+        seat: "s-bld-1",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-build-1" } as const,
+      };
+      const woke1 = bbRunner.wake(
+        { seat, prompt: "Build feature", options: { project: "p1", failoverCooldownMs: 60_000 } },
+        box.powers({ rules: makeRules(), cases: [outcome] }),
+      );
+      const worktreeDir = join(box.roots.workspaces, "s-bld-1", "app");
+      writeFileSync(join(worktreeDir, "wip.ts"), "export const wip = 1;\n", "utf8");
+      let holder: Record<string, string> = Object.fromEntries(
+        Object.entries(woke1.holder ?? {}).filter(
+          (e): e is [string, string] => typeof e[1] === "string",
+        ),
+      );
+      const mergeHolder = (next: Readonly<Record<string, string | undefined>> | undefined) => {
+        if (next === undefined) return;
+        for (const [k, v] of Object.entries(next)) {
+          if (typeof v === "string" && v.length > 0) holder[k] = v;
+        }
+      };
+
+      const makePowersAt = (
+        atIso: string,
+        rulesObj: unknown,
+        handler: (req: WorldProcessRequest) => WorldProcessResult,
+      ): WorldPowers => ({
+        roots: box.roots,
+        read: fakeRead({
+          rules: rulesObj,
+          cases: [outcome],
+          seats: [
+            {
+              id: "s-bld-1",
+              role: "builder",
+              phase: "active",
+              binding: { kind: "case", case: "c-build-1" },
+              eligibleFor: ["c-build-1"],
+              labels: {},
+              holder,
+            },
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          if (req.executable === "git" || req.executable === "rmdir") {
+            throw new Error("failover must NEVER remove or recreate worktree");
+          }
+          const res = handler(req);
+          return { ...res, startedAt: atIso, endedAt: atIso };
+        },
+      });
+
+      // Step 1: pollBb sees status="error" with quota error + completed turn 1 ($1.25) -> returns state="idle", work=[$1.25], failedAccounts={"claude-1": ...}.
+      const t0 = "2026-12-01T10:00:00.000Z";
+      const polled = bbRunner.poll(
+        { ref: woke1.ref, options: { project: "p1", failoverCooldownMs: 60_000 } },
+        makePowersAt(t0, makeRules(), (req) => {
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return timedResult(
+              t0,
+              0,
+              JSON.stringify({
+                thread: {
+                  id: woke1.ref,
+                  status: "error",
+                  providerId: "acp-claude-1",
+                  archivedAt: null,
+                  deletedAt: null,
+                  updatedAt: 1796119200000,
+                  error: "HTTP 429 quota exhausted on claude-1",
+                },
+              }),
+            );
+          }
+          if (group === "thread" && sub === "log") {
+            return timedResult(
+              t0,
+              0,
+              JSON.stringify([
+                {
+                  id: "e1",
+                  seq: 1,
+                  type: "turn/started",
+                  createdAt: "2026-12-01T09:59:00.000Z",
+                  scope: { turnId: "turn-1" },
+                },
+                {
+                  id: "e2",
+                  seq: 2,
+                  type: "turn/usage",
+                  createdAt: "2026-12-01T09:59:30.000Z",
+                  scope: { turnId: "turn-1" },
+                  data: { inputTokens: 1000, outputTokens: 200, costUsd: 1.25 },
+                },
+                {
+                  id: "e3",
+                  seq: 3,
+                  type: "turn/completed",
+                  createdAt: "2026-12-01T09:59:40.000Z",
+                  scope: { turnId: "turn-1" },
+                  data: { status: "completed" },
+                },
+              ]),
+            );
+          }
+          return timedResult(t0, 0, "{}");
+        }),
+      );
+      expect(polled.state).toBe("idle");
+      expect(polled.work?.[0]?.evidence?.readings?.["usd"]).toBe(1.25);
+      expect(polled.holder?.["failedAccounts"]).toBe(
+        JSON.stringify({ "claude-1": "2026-12-01T10:01:00.000Z" }),
+      );
+      expect(existsSync(join(worktreeDir, "wip.ts"))).toBe(true);
+      mergeHolder(polled.holder);
+
+      // Step 2: wakeBb during cooldown rotates to fallback "neon" in same worktree.
+      const t1 = "2026-12-01T10:00:30.000Z";
+      const failoverCalls: WorldProcessRequest[] = [];
+      const woke2 = bbRunner.wake(
+        {
+          seat,
+          prompt: "Continue on fallback",
+          ref: woke1.ref,
+          options: { project: "p1", failoverCooldownMs: 60_000 },
+        },
+        makePowersAt(t1, makeRules(), (req) => {
+          failoverCalls.push(req);
+          const [group, sub] = req.args ?? [];
+          if (group === "provider" && sub === "list") {
+            return timedResult(
+              t1,
+              0,
+              JSON.stringify([
+                { id: "acp-claude-1", available: true },
+                { id: "acp-antigravity", available: true },
+              ]),
+            );
+          }
+          if (group === "thread" && sub === "spawn") {
+            return timedResult(t1, 0, JSON.stringify({ id: "thread-neon-2" }));
+          }
+          if (group === "thread" && sub === "list") return timedResult(t1, 0, "[]");
+          return timedResult(t1, 0, '{"ok":true}');
+        }),
+      );
+      expect(woke2.ref).toBe("thread-neon-2");
+      expect(woke2.holder).toMatchObject({
+        account: "neon",
+        routedPrefer: "claude-1",
+        provider: "acp-antigravity",
+        model: "gemini-4-neon",
+      });
+      const neonSpawn = failoverCalls.find((c) => c.args?.[1] === "spawn");
+      expect(flagArgOf(neonSpawn?.args, "--provider")).toBe("acp-antigravity");
+      expect(envArgOf(neonSpawn?.args)).toBe(worktreeDir);
+      mergeHolder(woke2.holder);
+
+      // Step 3: wakeBb AFTER cooldown expires stays sticky on "neon" (0 bounce back to claude-1).
+      const t2 = "2026-12-01T10:05:00.000Z";
+      const stickyCalls: WorldProcessRequest[] = [];
+      const woke3 = bbRunner.wake(
+        {
+          seat,
+          prompt: "Follow up after cooldown",
+          ref: "thread-neon-2",
+          options: { project: "p1", failoverCooldownMs: 60_000 },
+        },
+        makePowersAt(t2, makeRules(), (req) => {
+          stickyCalls.push(req);
+          const [group, sub] = req.args ?? [];
+          if (group === "provider" && sub === "list") {
+            return timedResult(t2, 0, "[]");
+          }
+          return timedResult(t2, 0, '{"ok":true}');
+        }),
+      );
+      expect(woke3.ref).toBe("thread-neon-2");
+      expect(woke3.state).toBe("working");
+      expect(woke3.holder?.["failedAccounts"]).toBe("{}");
+      expect(stickyCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+        "provider list",
+        "thread tell",
+      ]);
+      mergeHolder(woke3.holder);
+
+      // Step 4: Exhaustion (claude-1 in cooldown + neon disabled) throws NO_ELIGIBLE_ACCOUNT without deleting worktree.
+      holder["failedAccounts"] = JSON.stringify({ "claude-1": "2026-12-01T10:15:00.000Z" });
+      const t3 = "2026-12-01T10:06:00.000Z";
+      let thrown: unknown;
+      try {
+        bbRunner.wake(
+          {
+            seat,
+            prompt: "Exhausted wake",
+            ref: "thread-neon-2",
+            options: { project: "p1", failoverCooldownMs: 60_000 },
+          },
+          makePowersAt(t3, makeRules(false), (req) => {
+            const [group, sub] = req.args ?? [];
+            if (group === "provider" && sub === "list") return timedResult(t3, 0, "[]");
+            return timedResult(t3, 0, "{}");
+          }),
+        );
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown).toBeInstanceOf(RunnerError);
+      expect(thrown instanceof RunnerError ? thrown.code : undefined).toBe("NO_ELIGIBLE_ACCOUNT");
+      expect(existsSync(join(worktreeDir, "wip.ts"))).toBe(true);
+      expect(readFileSync(join(worktreeDir, "wip.ts"), "utf8")).toBe("export const wip = 1;\n");
+    } finally {
+      box.cleanup();
+    }
+  });
+
+  it("D2: skips unavailable providers from bb provider list --json and fails over immediately when bb thread tell returns a provider error", () => {
+    const rules = {
+      areas: ["web"],
+      projects: {},
+      accounts: [
+        { id: "acct-a", provider: "acp-a", defaultModel: "m-a", enabled: true },
+        { id: "acct-b", provider: "acp-b", defaultModel: "m-b", enabled: true },
+      ],
+      routing: [
+        {
+          match: { role: "chief-of-staff" },
+          prefer: { account: "acct-a" },
+          fallback: [{ account: "acct-b" }],
+        },
+      ],
+    };
+    const seat = {
+      installation: "acme",
+      seat: "s-cos",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+
+    // 1. Initial spawn skips provider with available: false and picks fallback acct-b.
+    const spawnCalls: WorldProcessRequest[] = [];
+    const spawnPowers: WorldPowers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({ rules }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req) {
+        spawnCalls.push(req);
+        const [g, s] = req.args ?? [];
+        if (g === "provider" && s === "list") {
+          return processResult(
+            0,
+            JSON.stringify([
+              { id: "acp-a", available: false },
+              { id: "acp-b", available: true },
+            ]),
+          );
+        }
+        if (g === "thread" && s === "section")
+          return processResult(0, '[{"id":"sec1","name":"web"}]');
+        if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-b"}');
+        return processResult(0, "{}");
+      },
+    };
+    const woke = bbRunner.wake({ seat, prompt: "Hello", options: { project: "p1" } }, spawnPowers);
+    expect(woke.holder).toMatchObject({
+      account: "acct-b",
+      routedPrefer: "acct-a",
+      provider: "acp-b",
+      model: "m-b",
+    });
+
+    // 2. Reactive tell failure (HTTP 429) immediately rotates to fallback acct-b and records cooldown.
+    const tellFailCalls: WorldProcessRequest[] = [];
+    const tellFailPowers: WorldPowers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({
+        rules,
+        seats: [
+          {
+            id: "s-cos",
+            role: "chief-of-staff",
+            phase: "active",
+            binding: { kind: "all" },
+            eligibleFor: [],
+            labels: {},
+            holder: {
+              runner: "bb",
+              thread: "thread-a",
+              account: "acct-a",
+              routedAccount: "acct-a",
+              routedPrefer: "acct-a",
+              provider: "acp-a",
+              model: "m-a",
+              routedModel: "m-a",
+            },
+          },
+        ],
+      }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req) {
+        tellFailCalls.push(req);
+        const [g, s] = req.args ?? [];
+        if (g === "thread" && s === "tell") {
+          return processResult(1, "", "HTTP 429 rate limit exceeded");
+        }
+        if (g === "provider" && s === "list") return processResult(0, "[]");
+        if (g === "thread" && s === "output") return processResult(0, "Prior summary.");
+        if (g === "thread" && s === "section")
+          return processResult(0, '[{"id":"sec1","name":"web"}]');
+        if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-failover"}');
+        if (g === "thread" && s === "list") return processResult(0, "[]");
+        return processResult(0, '{"ok":true}');
+      },
+    };
+    const rotated = bbRunner.wake(
+      { seat, prompt: "Next order", ref: "thread-a", options: { project: "p1" } },
+      tellFailPowers,
+    );
+    expect(rotated.ref).toBe("thread-failover");
+    expect(rotated.holder).toMatchObject({
+      account: "acct-b",
+      routedPrefer: "acct-a",
+      provider: "acp-b",
+    });
+    expect(rotated.holder?.["failedAccounts"]).toContain("acct-a");
+    expect(tellFailCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread tell",
+      "provider list",
+      "thread output",
+      "thread section",
+      "thread spawn",
+      "thread list",
+      "thread stop",
+      "thread archive",
     ]);
   });
 });

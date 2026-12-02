@@ -713,7 +713,7 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
         },
       }),
     ).toBeUndefined();
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(5);
     const grant = [TRANSCRIPT_COLLECTOR_GRANT.executable, TRANSCRIPT_COLLECTOR_GRANT.args];
     for (const c of calls) expect([c.executable, c.args]).toEqual(grant);
     let spawned = 0;
@@ -724,6 +724,84 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
       ).toBeUndefined();
     }
     expect(spawned).toBe(0);
+  });
+
+  it("falls back across transcript families by UUID when a custom ACP provider id maps to another family first", () => {
+    withTempBox((dir) => {
+      const uuid = "11111111-2222-3333-4444-555555555555";
+      const ws = join(dir, "ws", "repo");
+      const claudeHome = join(dir, "claude-home");
+      const codexHome = join(dir, "codex-home");
+      mkdirSync(ws, { recursive: true });
+      mkdirSync(join(codexHome, "sessions"), { recursive: true });
+      const slug = ws.replace(/[^A-Za-z0-9-]/g, "-");
+      const claudePath = join(claudeHome, "projects", slug, `${uuid}.jsonl`);
+      writeJsonl(
+        claudePath,
+        claudeMsg("10:00:05", "m-gpt6-claude", "claude-opus-5-5", {
+          input_tokens: 10_000,
+          output_tokens: 2_000,
+          cache_read_input_tokens: 20_000,
+          cache_creation_input_tokens: 4_000,
+        }),
+      );
+
+      const seenFamilies: string[] = [];
+      const tracingPowers: Pick<WorldPowers, "process"> = {
+        process(req) {
+          const parsed: unknown = JSON.parse(req.stdin ?? "{}");
+          if (typeof parsed === "object" && parsed !== null && "family" in parsed) {
+            seenFamilies.push(String(parsed.family));
+          }
+          return runRealProcess(req);
+        },
+      };
+
+      // acp-gpt6 matches CODEX_RE first, finds 0 files in codex, falls back to claude and parses tokens + USD.
+      const res = collectSeatTranscriptUsage(
+        {
+          providerId: "acp-gpt6",
+          providerThreadId: uuid,
+          workspacePath: ws,
+          transcriptHomes: { codex: codexHome, claude: claudeHome },
+          turns: [turn("t1", "10:00:00", "10:00:10")],
+        },
+        tracingPowers,
+      );
+      expect(seenFamilies).toEqual(["codex", "claude"]);
+      expect(res?.readingsByTurn.get("t1")).toEqual({
+        "tokens.input": 10_000,
+        "tokens.output": 2_000,
+        "tokens.cacheRead": 20_000,
+        "tokens.cacheWrite": 4_000,
+        usd: 0.104,
+      });
+      expect(res?.holder).toEqual({ model: "claude-opus-5-5" });
+
+      // Explicitly pinning input.family disables cross-family fallback.
+      const pinnedFamilies: string[] = [];
+      const pinned = collectSeatTranscriptUsage(
+        {
+          providerId: "acp-gpt6",
+          family: "codex",
+          providerThreadId: uuid,
+          workspacePath: ws,
+          transcriptHomes: { codex: codexHome, claude: claudeHome },
+          turns: [turn("t1", "10:00:00", "10:00:10")],
+        },
+        {
+          process(req) {
+            const parsed: unknown = JSON.parse(req.stdin ?? "{}");
+            if (typeof parsed === "object" && parsed !== null && "family" in parsed) {
+              pinnedFamilies.push(String(parsed.family));
+            }
+            return runRealProcess(req);
+          },
+        },
+      );
+      expect(pinnedFamilies).toEqual(["codex"]);
+      expect(pinned).toBeUndefined();
+    });
   });
 });
 

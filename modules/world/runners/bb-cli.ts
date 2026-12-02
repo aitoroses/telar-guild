@@ -146,6 +146,18 @@ export const bbThreadReparentArgs = (id: string, parentThread: string): readonly
   parentThread,
   "--json",
 ];
+export function bbThreadUpdateModelArgs(
+  id: string,
+  update: { readonly model?: string | undefined; readonly effort?: string | undefined },
+): readonly string[] {
+  const args = ["thread", "update", id];
+  if (update.model !== undefined) args.push("--model", update.model);
+  if (update.effort !== undefined) args.push("--reasoning-level", update.effort);
+  args.push("--json");
+  return args;
+}
+export const bbThreadOutputArgs = (id: string): readonly string[] => ["thread", "output", id];
+export const bbProviderListArgs = (): readonly string[] => ["provider", "list", "--json"];
 export const bbSectionListArgs = (): readonly string[] => ["thread", "section", "list", "--json"];
 export const bbSectionCreateArgs = (name: string): readonly string[] => [
   "thread",
@@ -299,4 +311,80 @@ export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(workspacePath !== undefined ? { workspacePath } : {}),
   };
+}
+
+export interface BbShowFailure {
+  readonly isError: boolean;
+  readonly errorText?: string | undefined;
+}
+
+function readErrorText(value: unknown): string | undefined {
+  if (typeof value === "string" && value.trim().length > 0) return value.trim();
+  if (!isRec(value)) return undefined;
+  const parts: string[] = [];
+  for (const key of ["code", "message", "error", "detail", "reason", "hint"]) {
+    const v = optStr(value, key);
+    if (v !== undefined && v.trim().length > 0) parts.push(v.trim());
+  }
+  return parts.length > 0 ? parts.join(": ") : undefined;
+}
+
+/** Extracts error status and diagnostic text from raw `bb thread show --json` output without altering `parseBbShow`. */
+export function parseBbShowFailure(stdout: string): BbShowFailure {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return { isError: false };
+  }
+  if (!isRec(parsed)) return { isError: false };
+  const t = isRec(parsed["thread"]) ? parsed["thread"] : parsed;
+  const ended =
+    (t["archivedAt"] !== undefined && t["archivedAt"] !== null) ||
+    (t["deletedAt"] !== undefined && t["deletedAt"] !== null);
+  if (ended) return { isError: false };
+  const isError = optStr(t, "status") === "error";
+  const runtime = isRec(t["runtime"]) ? t["runtime"] : undefined;
+  const candidates = [
+    t["error"],
+    t["lastError"],
+    t["errorMessage"],
+    runtime?.["error"],
+    runtime?.["errorMessage"],
+    runtime?.["message"],
+    parsed["error"],
+  ];
+  const texts = candidates
+    .map(readErrorText)
+    .filter((v): v is string => v !== undefined && v.length > 0);
+  const errorText = texts.length > 0 ? texts.join(" | ") : undefined;
+  return { isError, ...(errorText !== undefined ? { errorText } : {}) };
+}
+
+/** Parses `bb provider list --json` into a map of `providerId -> available`. Fails soft (`undefined`). */
+export function parseBbProviderAvailability(
+  stdout: string,
+): ReadonlyMap<string, boolean> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  const rawList: readonly unknown[] | undefined = Array.isArray(parsed)
+    ? parsed
+    : isRec(parsed) && Array.isArray(parsed["providers"])
+      ? parsed["providers"]
+      : undefined;
+  if (rawList === undefined) return undefined;
+  const map = new Map<string, boolean>();
+  for (const item of rawList) {
+    if (!isRec(item)) continue;
+    const id = optStr(item, "id");
+    const available = item["available"];
+    if (id !== undefined && typeof available === "boolean") {
+      map.set(id, available);
+    }
+  }
+  return map;
 }

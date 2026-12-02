@@ -159,7 +159,7 @@ export const TRANSCRIPT_COLLECTOR_GRANT: ProcessGrantDecl & {
   args: Object.freeze(["-I", "-c", TRANSCRIPT_COLLECTOR_PY] as const),
 });
 
-function parseCollectorFiles(stdout: string): readonly string[] | undefined {
+function parseCollectorReply(stdout: string): readonly string[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -177,8 +177,14 @@ function parseCollectorFiles(stdout: string): readonly string[] | undefined {
           : "";
     if (text.length > 0) contents.push(text);
   }
-  return contents.length > 0 ? contents : undefined;
+  return contents;
 }
+
+const ALL_TRANSCRIPT_FAMILIES: readonly TranscriptProviderFamily[] = [
+  "claude",
+  "codex",
+  "antigravity",
+];
 
 const DECODERS = {
   claude: parseClaudeTranscript,
@@ -186,19 +192,14 @@ const DECODERS = {
   antigravity: parseAntigravityTranscript,
 } as const;
 
-/** Collects target-seat transcript JSONL via `TRANSCRIPT_COLLECTOR_GRANT`, failing soft (`undefined`). */
-export function collectSeatTranscriptUsage(
+function collectForFamily(
+  family: TranscriptProviderFamily,
   input: SeatTranscriptCollectInput,
   powers: Pick<WorldPowers, "process">,
-): AttributedTranscriptUsage | undefined {
-  const family = input.family ?? classifyBbProviderFamily(input.providerId);
-  if (
-    family === undefined ||
-    !isValidProviderThreadId(input.providerThreadId) ||
-    input.turns.length === 0
-  ) {
-    return undefined;
-  }
+):
+  | { readonly status: "found"; readonly files: readonly string[] }
+  | { readonly status: "empty" }
+  | { readonly status: "error" } {
   const resolvedHome = resolveTranscriptHome(family, input.transcriptHomes, input.transcriptHome);
   let out: WorldProcessResult;
   try {
@@ -213,10 +214,38 @@ export function collectSeatTranscriptUsage(
       }),
     });
   } catch {
+    return { status: "error" };
+  }
+  if (out.exitCode !== 0 || out.stdout.trim().length === 0) return { status: "error" };
+  const files = parseCollectorReply(out.stdout);
+  if (files === undefined) return { status: "error" };
+  return files.length > 0 ? { status: "found", files } : { status: "empty" };
+}
+
+/** Collects target-seat transcript JSONL via `TRANSCRIPT_COLLECTOR_GRANT`, failing soft (`undefined`). */
+export function collectSeatTranscriptUsage(
+  input: SeatTranscriptCollectInput,
+  powers: Pick<WorldPowers, "process">,
+): AttributedTranscriptUsage | undefined {
+  const primary = input.family ?? classifyBbProviderFamily(input.providerId);
+  if (
+    primary === undefined ||
+    !isValidProviderThreadId(input.providerThreadId) ||
+    input.turns.length === 0
+  ) {
     return undefined;
   }
-  if (out.exitCode !== 0 || out.stdout.trim().length === 0) return undefined;
-  const files = parseCollectorFiles(out.stdout);
-  if (files === undefined) return undefined;
-  return attributeTranscriptUsage(input.turns, files.flatMap(DECODERS[family]));
+  const first = collectForFamily(primary, input, powers);
+  if (first.status === "found") {
+    return attributeTranscriptUsage(input.turns, first.files.flatMap(DECODERS[primary]));
+  }
+  if (first.status === "error" || input.family !== undefined) return undefined;
+  for (const fallback of ALL_TRANSCRIPT_FAMILIES) {
+    if (fallback === primary) continue;
+    const next = collectForFamily(fallback, input, powers);
+    if (next.status === "found") {
+      return attributeTranscriptUsage(input.turns, next.files.flatMap(DECODERS[fallback]));
+    }
+  }
+  return undefined;
 }

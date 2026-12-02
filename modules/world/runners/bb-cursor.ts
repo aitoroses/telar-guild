@@ -5,6 +5,7 @@ import type { BbOptions } from "./bb-options.ts";
 
 export interface BbHolderOverlay {
   readonly model?: string | undefined;
+  readonly effort?: string | undefined;
   readonly account?: string | undefined;
   readonly runtime?: string | undefined;
 }
@@ -79,11 +80,20 @@ export function holderOverlayFrom(
 ): BbHolderOverlay | undefined {
   if (holder === undefined) return undefined;
   const model = nonEmptyStr(holder["model"]);
+  const effort = nonEmptyStr(holder["effort"]);
   const account = nonEmptyStr(holder["account"]);
   const runtime = nonEmptyStr(holder["runtime"]);
-  if (model === undefined && account === undefined && runtime === undefined) return undefined;
+  if (
+    model === undefined &&
+    effort === undefined &&
+    account === undefined &&
+    runtime === undefined
+  ) {
+    return undefined;
+  }
   return {
     ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {}),
     ...(account !== undefined ? { account } : {}),
     ...(runtime !== undefined ? { runtime } : {}),
   };
@@ -314,13 +324,14 @@ export function buildHolder(
 ): RunnerHolder {
   const provider = providerId ?? options.provider;
   const model = overlay?.model ?? options.model;
+  const effort = overlay?.effort ?? options.effort;
   return {
     ...extra,
     runner: "bb",
     thread,
     ...(provider !== undefined ? { provider } : {}),
     ...(model !== undefined ? { model } : {}),
-    ...(options.effort !== undefined ? { effort: options.effort } : {}),
+    ...(effort !== undefined ? { effort } : {}),
     ...(overlay?.account !== undefined ? { account: overlay.account } : {}),
     ...(overlay?.runtime !== undefined ? { runtime: overlay.runtime } : {}),
   };

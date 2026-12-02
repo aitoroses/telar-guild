@@ -17,7 +17,13 @@ import {
   type StructContract,
   type TypeDef,
 } from "telar/spec";
-import { ENGINEERING_TEXT_MAX, engineeringText, typedRef, type StdTypedRef } from "telar/std";
+import {
+  ENGINEERING_TEXT_MAX,
+  engineeringText,
+  isoUtcTimestamp,
+  typedRef,
+  type StdTypedRef,
+} from "telar/std";
 import {
   isAdmittedGuildConfig,
   classifyRepoRemote,
@@ -163,6 +169,17 @@ const leadVariants = {
       guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.`,
     },
   ),
+  RetryCi: t.struct(
+    {
+      after: isoUtcTimestamp({
+        description:
+          "UTC ISO-8601 timestamp ending in Z captured right before triggering the CI rerun (e.g. from date -u +%Y-%m-%dT%H:%M:%SZ); failed runs completed at or before this timestamp are treated as stale",
+      }),
+    },
+    {
+      guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. \`date -u +%Y-%m-%dT%H:%M:%SZ\`). On a GitHub repo, rerun the failed workflow on the same head (e.g. \`gh run rerun <run> --failed --repo <repo>\`), then record RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.`,
+    },
+  ),
   EndAtReleased: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
@@ -256,6 +273,7 @@ interface OutcomeFields extends FieldTable {
   readonly approvedDesignSize: FieldRef<"approvedDesignSize", number>;
   readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
   readonly readingScope: FieldRef<"readingScope", ReadingScope>;
+  readonly ciAfter: FieldRef<"ciAfter", string>;
   readonly summary: FieldRef<"summary", string | undefined>;
   readonly removes: FieldRef<"removes", string | undefined>;
   readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
@@ -321,6 +339,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     readingScope: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
       default: "full",
     }),
+    ciAfter: engine(t.string(), { default: "" }),
     summary: engine(t.optional(design.summary)),
     removes: engine(t.optional(design.removes)),
     plan: engine(t.optional(design.plan)),
@@ -344,10 +363,19 @@ type HeadCheck<Key extends string> = StructContract<
   string,
   { readonly [K in Key | "head"]: TypeDef<string> }
 >;
+type CiHeadCheck = StructContract<
+  string,
+  {
+    readonly repo: TypeDef<string>;
+    readonly head: TypeDef<string>;
+    readonly after: TypeDef<string>;
+  }
+>;
 const repoHead = contract("repo-head-check", { repo: text, head: text });
+const repoHeadCi = contract("repo-head-ci-check", { repo: text, head: text, after: t.string() });
 const projectHead = contract("project-head-check", { project: text, head: text });
-export const ciGreen: Check<"ci.green", HeadCheck<"repo">> = check("ci.green", {
-  input: repoHead,
+export const ciGreen: Check<"ci.green", CiHeadCheck> = check("ci.green", {
+  input: repoHeadCi,
 });
 export const githubMerged: Check<"github.merged", HeadCheck<"repo">> = check("github.merged", {
   input: repoHead,
@@ -362,7 +390,7 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
 );
 
 export interface OutcomeChecks {
-  readonly ciGreen: Check<"ci.green", HeadCheck<"repo">>;
+  readonly ciGreen: Check<"ci.green", CiHeadCheck>;
   readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
@@ -372,9 +400,9 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   const ci =
     projection.ciObserve !== undefined
       ? check("ci.green", {
-          input: repoHead,
+          input: repoHeadCi,
           observe: projection.ciObserve,
-          guide: guide`Wait for all required CI checks to pass on ${repoHead.fields.repo} at ${repoHead.fields.head} before merging.`,
+          guide: guide`Wait for all required CI checks to pass on ${repoHeadCi.fields.repo} at ${repoHeadCi.fields.head} before merging.`,
         })
       : ciGreen;
   const merged =

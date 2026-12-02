@@ -92,6 +92,7 @@ export type LeadAnswer =
   | { readonly _tag: "LoopEscalation"; readonly question: string }
   | { readonly _tag: "Go" }
   | { readonly _tag: "Merge" }
+  | { readonly _tag: "RetryCi"; readonly after: string }
   | { readonly _tag: "EndAtReleased"; readonly reason: string }
   | { readonly _tag: "Close"; readonly prune: string }
   | {

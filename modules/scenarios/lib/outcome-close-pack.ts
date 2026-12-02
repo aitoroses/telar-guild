@@ -36,8 +36,8 @@ const AGENT_CHECK = {
   _tag: "AgentJudgment" as const,
   instructions: "Verify this head is serving requests in production with evidence",
 };
-const ciGreen = (repo: string, head: string) =>
-  ({ kind: "check", check: "ci.green", args: { repo, head }, ok: true }) as const;
+const ciGreen = (repo: string, head: string, ok = true, after = "") =>
+  ({ kind: "check", check: "ci.green", args: { repo, head, after }, ok }) as const;
 const githubMerged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
@@ -1125,6 +1125,330 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const ciRecoveryCfg = outcomeConfig([
+    { id: "alpha" },
+    { id: "no-ci", ci: { _tag: "NotApplicable", reason: "manual repo without ci" } },
+  ]);
+
+  const ciFailedRetryRecovers = driveToMerging({
+    id: "guild/story-17-ci-failed-retry-recovers",
+    title:
+      "Story 17: ci.green false moves merging to ci-failed, wakes lead, RetryCi returns to merging, and green rerun merges cleanly",
+    stories: ["story-17"],
+    config: ciRecoveryCfg,
+    project: "alpha",
+    head: "head-ci-retry",
+  })
+    .worldEvent(ciGreen("alpha-svc", "head-ci-retry", false), {
+      expect: {
+        states: { $o1: "ci-failed" },
+        world: { awaitedChecks: [] },
+        debts: { $o1: { lead: leadOwes("RetryCi", "Reopen", "LeadEscalation") } },
+        seatDebts: { $lead: [{ case: "$o1", shape: "outcome-lead-answer" }] },
+        trail: {
+          scope: "step",
+          contains: [{ kind: "step-taken", case: "$o1", from: "merging", to: "ci-failed" }],
+        },
+      },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-12-02 14:00" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-02-30T00:00:00Z" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
+      {
+        expect: {
+          states: { $o1: "merging" },
+          data: { $o1: { ciAfter: "2026-01-01T00:05:00Z" } },
+          world: {
+            awaitedChecks: [
+              {
+                check: "ci.green",
+                args: { repo: "alpha-svc", head: "head-ci-retry", after: "2026-01-01T00:05:00Z" },
+              },
+            ],
+          },
+        },
+      },
+    )
+    .worldEvent(ciGreen("alpha-svc", "head-ci-retry", true, "2026-01-01T00:05:00Z"), {
+      expect: {
+        states: { $o1: "merging" },
+        world: { awaitedChecks: [] },
+        debts: { $o1: { lead: leadOwes("Merge", "LeadEscalation") } },
+      },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .worldEvent(githubMerged("alpha-svc", "head-ci-retry"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
+    .build();
+
+  const ciFailedReopenAndNaBypass = driveReadingRound(
+    driveToMerging({
+      id: "guild/story-17-ci-failed-reopen-and-na-bypass",
+      title:
+        "Story 17: ci.green failure transitions merging to ci-failed, Reopen returns to building, and ciNotApplicableRepos never enters ci-failed",
+      stories: ["story-17"],
+      config: ciRecoveryCfg,
+      project: "alpha",
+      head: "head-ci-bad",
+    })
+      .worldEvent(ciGreen("alpha-svc", "head-ci-bad", false), {
+        expect: {
+          states: { $o1: "ci-failed" },
+          world: { awaitedChecks: [] },
+          debts: { $o1: { lead: leadOwes("RetryCi", "Reopen", "LeadEscalation") } },
+          seatDebts: { $lead: [{ case: "$o1", shape: "outcome-lead-answer" }] },
+        },
+      })
+      .answer(
+        { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
+        {
+          expect: {
+            states: { $o1: "merging" },
+            data: { $o1: { ciAfter: "2026-01-01T00:05:00Z" } },
+          },
+        },
+      )
+      .worldEvent(ciGreen("alpha-svc", "head-ci-bad", false, "2026-01-01T00:05:00Z"), {
+        expect: { states: { $o1: "ci-failed" } },
+      })
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        },
+        { expect: { states: { $o1: "building" } } },
+      ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "ci_fix",
+      repo: "alpha-svc",
+      head: "head-ci-fixed",
+      afterReading: "accept",
+    },
+  )
+    .worldEvent(ciGreen("alpha-svc", "head-ci-fixed", true, ""), {
+      expect: { states: { $o1: "merging" }, data: { $o1: { ciAfter: "" } } },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .worldEvent(githubMerged("alpha-svc", "head-ci-fixed"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
+    .open(
+      "$o2",
+      {
+        protocol: "outcome",
+        scope: "no-ci",
+        data: {
+          project: "no-ci",
+          title: "Repo without CI",
+          doneWhen: "Merged without awaiting ci.green",
+          subtraction: "Remove unused script",
+        },
+      },
+      { expect: { states: { $o2: "designing" } } },
+    )
+    .bindSeat("$lead2", { binding: "field", role: "lead", field: "project", value: "no-ci" })
+    .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "no-ci" })
+    .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" })
+    .answer({ case: "$o2", seat: "$arch2", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go" } })
+    .answer(
+      { case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") },
+      { bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") } },
+    )
+    .bindSeat("$rev_noci", { binding: "case", role: "reviewer", case: "$r_noci" })
+    .answer({ case: "$r_noci", seat: "$rev_noci", payload: READY_BREAK })
+    .answer(
+      { case: "$o2", seat: "$lead2", payload: { _tag: "Accept" } },
+      {
+        expect: {
+          states: { $o2: "merging" },
+          world: {
+            awaitedChecks: [
+              { check: "production.seen", args: { project: "alpha", head: "head-ci-fixed" } },
+            ],
+          },
+        },
+      },
+    )
+    .worldEvent(ciGreen("no-ci-svc", "head-noci", false), {
+      expect: { states: { $o2: "merging" } },
+    })
+    .answer(
+      { case: "$o2", seat: "$lead2", payload: { _tag: "Merge" } },
+      { expect: { states: { $o2: "merge-requested" } } },
+    )
+    .build();
+
+  const ciFailedRetryBound = driveToMerging({
+    id: "guild/story-17-ci-failed-retry-bound-loop-escalation",
+    title:
+      "Story 17: exhausting the RetryCi bound of 3 unlocks LoopEscalation and respects noOpenEscalation in ci-failed",
+    stories: ["story-17"],
+    config: cfg,
+    project: "beta",
+    head: "head-flake",
+  })
+    .worldEvent(ciGreen("beta-svc", "head-flake", false), {
+      expect: {
+        states: { $o1: "ci-failed" },
+        debts: { $o1: { lead: leadOwes("RetryCi", "Reopen", "LeadEscalation") } },
+      },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-12-02 14:00" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-02-30T00:00:00Z" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .worldEvent(ciGreen("beta-svc", "head-flake", false, "2026-01-01T00:05:00Z"), {
+      expect: { states: { $o1: "ci-failed" } },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:10:00Z" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .worldEvent(ciGreen("beta-svc", "head-flake", false, "2026-01-01T00:10:00Z"), {
+      expect: { states: { $o1: "ci-failed" } },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:15:00Z" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .worldEvent(ciGreen("beta-svc", "head-flake", false, "2026-01-01T00:15:00Z"), {
+      expect: {
+        states: { $o1: "ci-failed" },
+      },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:20:00Z" } },
+      {
+        expect: {
+          result: { ok: false, code: "BOUND_REACHED" },
+          states: { $o1: "ci-failed" },
+          debts: { $o1: { lead: leadOwes("Reopen", "LoopEscalation", "LeadEscalation") } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "CI infra unstable",
+          doneWhen: "Chief of staff advises",
+          area: "beta",
+          question: "Should we escalate and close while CI runners recover?",
+        },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "ci-failed", $esc: "talking" },
+          seatDebts: { $lead: [] },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Blocked while escalation is open" },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "ci-failed", $esc: "talking" },
+        },
+      },
+    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Escalate the retry loop to close cleanly" },
+      },
+      {
+        expect: {
+          states: { $esc: "closed", $o1: "ci-failed" },
+          debts: { $o1: { lead: leadOwes("Reopen", "LoopEscalation", "LeadEscalation") } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Three CI reruns timed out on the same head" },
+      },
+      {
+        bind: { $esc2: bindChild("escalation") },
+        expect: { states: { $o1: "escalated", $esc2: "talking" } },
+      },
+    )
+    .answer(
+      {
+        case: "$esc2",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Closed pending CI runner fix" },
+      },
+      { expect: { states: { $esc2: "closed", $o1: "escalation-closed" } } },
+    )
+    .build();
+
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
     {
@@ -1159,6 +1483,18 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "86-story-15-open-escalation-blocks-duplicate-and-wakes-on-close.scenario.json",
       scenario: openEscalationBlocksDuplicate,
+    },
+    {
+      fileName: "87-story-17-ci-failed-retry-recovers.scenario.json",
+      scenario: ciFailedRetryRecovers,
+    },
+    {
+      fileName: "88-story-17-ci-failed-reopen-and-na-bypass.scenario.json",
+      scenario: ciFailedReopenAndNaBypass,
+    },
+    {
+      fileName: "89-story-17-ci-failed-retry-bound-loop-escalation.scenario.json",
+      scenario: ciFailedRetryBound,
     },
   ];
 }

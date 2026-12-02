@@ -20,10 +20,17 @@ import {
   BB_RUNNER_ID,
   BbOptionsSchema,
   bbRunner,
+  buildRotatedPrompt,
+  evaluateRotation,
+  existingSeatEnvironment,
   resolveParentThread,
   resolveSectionName,
+  rotateBbThread,
   type BbEffort,
   type BbOptions,
+  type BbRotationTrigger,
+  type BbSpawnOverrides,
+  type RotateBbThreadInput,
 } from "./runners/bb.ts";
 
 export {
@@ -52,12 +59,15 @@ export {
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
+  bbThreadListChildrenArgs,
+  bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
+  parseBbThreadListIds,
   type BbSection,
   type BbShowResult,
 } from "./runners/bb-cli.ts";
@@ -106,10 +116,17 @@ export {
   BB_RUNNER_ID,
   BbOptionsSchema,
   bbRunner,
+  buildRotatedPrompt,
+  evaluateRotation,
+  existingSeatEnvironment,
   resolveParentThread,
   resolveSectionName,
+  rotateBbThread,
   type BbEffort,
   type BbOptions,
+  type BbRotationTrigger,
+  type BbSpawnOverrides,
+  type RotateBbThreadInput,
 };
 export { renderRunnersReference } from "./runners-doc.ts";
 

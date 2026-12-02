@@ -29,6 +29,9 @@ export interface BbPollCursor {
   readonly providerThreadIdRank?: BbProviderThreadIdRank | undefined;
   readonly transcriptHomes?: BbTranscriptHomes | undefined;
   readonly hasEvictedFixedUsd?: boolean | undefined;
+  readonly threadTurns?: number | undefined;
+  readonly threadUsd?: number | undefined;
+  readonly threadCacheRead?: number | undefined;
 }
 
 const USAGE_READING_KEYS: ReadonlySet<string> = new Set([
@@ -41,8 +44,11 @@ const USAGE_READING_KEYS: ReadonlySet<string> = new Set([
 
 const TRANSCRIPT_FAMILIES = ["claude", "codex", "antigravity"] as const;
 
+/** Non-empty sentinel used when clearing string cursor fields on thread change (`telar` skips empty holder values on merge). */
+export const CURSOR_CLEARED = "(none)";
+
 export const nonEmptyStr = (v: unknown): string | undefined =>
-  typeof v === "string" && v.trim().length > 0 ? v : undefined;
+  typeof v === "string" && v.trim().length > 0 && v !== CURSOR_CLEARED ? v : undefined;
 
 function parseNonNegInt(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.length === 0) return undefined;
@@ -157,6 +163,10 @@ function parseProviderThreadIdRank(raw: string | undefined): BbProviderThreadIdR
   return raw === "provider" || raw === "session" || raw === "generic" ? raw : undefined;
 }
 
+export function readRotationCount(holder: Readonly<Record<string, string>> | undefined): number {
+  return parseNonNegInt(holder?.["rotationCount"]) ?? 0;
+}
+
 export function readPollCursor(
   ref: string,
   holder: Readonly<Record<string, string>> | undefined,
@@ -175,6 +185,9 @@ export function readPollCursor(
       : undefined;
   const transcriptHomes = parseTranscriptHomes(holder["pollTranscriptHomes"]);
   const hasEvictedFixedUsd = holder["pollEvictedFixedUsd"] === "1" ? true : undefined;
+  const threadTurns = parseNonNegInt(holder["pollThreadTurns"]);
+  const threadUsd = parseNonNegNum(holder["pollThreadUsd"]);
+  const threadCacheRead = parseNonNegNum(holder["pollThreadCacheRead"]);
   return {
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(lastSeq !== undefined ? { lastSeq } : {}),
@@ -184,6 +197,30 @@ export function readPollCursor(
     ...(providerThreadIdRank !== undefined ? { providerThreadIdRank } : {}),
     ...(transcriptHomes !== undefined ? { transcriptHomes } : {}),
     ...(hasEvictedFixedUsd !== undefined ? { hasEvictedFixedUsd } : {}),
+    ...(threadTurns !== undefined ? { threadTurns } : {}),
+    ...(threadUsd !== undefined ? { threadUsd } : {}),
+    ...(threadCacheRead !== undefined ? { threadCacheRead } : {}),
+  };
+}
+
+export function resetCursorHolderFields(
+  thread: string,
+  rotationCount: number,
+): Readonly<Record<string, string>> {
+  return {
+    pollThread: thread,
+    pollUpdatedAt: CURSOR_CLEARED,
+    pollLastSeq: "-1",
+    pollLastUsd: "0",
+    pollRecentTurns: "[]",
+    pollProviderThreadId: CURSOR_CLEARED,
+    pollProviderThreadIdRank: CURSOR_CLEARED,
+    pollTranscriptHomes: "{}",
+    pollEvictedFixedUsd: "0",
+    pollThreadTurns: "0",
+    pollThreadUsd: "0",
+    pollThreadCacheRead: "0",
+    rotationCount: String(rotationCount),
   };
 }
 
@@ -203,15 +240,22 @@ export function cursorHolderFields(
     hasRecentTurns ||
     cursor.providerThreadId !== undefined ||
     hasTranscriptHomes ||
-    cursor.hasEvictedFixedUsd === true;
+    cursor.hasEvictedFixedUsd === true ||
+    cursor.threadTurns !== undefined ||
+    cursor.threadUsd !== undefined ||
+    cursor.threadCacheRead !== undefined;
   if (!hasAny) return {};
   return {
     pollThread: thread,
-    ...(cursor.updatedAt !== undefined ? { pollUpdatedAt: cursor.updatedAt } : {}),
+    ...(cursor.updatedAt !== undefined
+      ? { pollUpdatedAt: cursor.updatedAt }
+      : resetFromOldThread
+        ? { pollUpdatedAt: CURSOR_CLEARED }
+        : {}),
     ...(cursor.lastSeq !== undefined
       ? { pollLastSeq: String(cursor.lastSeq) }
       : resetFromOldThread
-        ? { pollLastSeq: "0" }
+        ? { pollLastSeq: "-1" }
         : {}),
     ...(cursor.lastUsd !== undefined
       ? { pollLastUsd: String(cursor.lastUsd) }
@@ -226,12 +270,12 @@ export function cursorHolderFields(
     ...(cursor.providerThreadId !== undefined
       ? { pollProviderThreadId: cursor.providerThreadId }
       : resetFromOldThread
-        ? { pollProviderThreadId: "" }
+        ? { pollProviderThreadId: CURSOR_CLEARED }
         : {}),
     ...(cursor.providerThreadId !== undefined && cursor.providerThreadIdRank !== undefined
       ? { pollProviderThreadIdRank: cursor.providerThreadIdRank }
       : resetFromOldThread
-        ? { pollProviderThreadIdRank: "" }
+        ? { pollProviderThreadIdRank: CURSOR_CLEARED }
         : {}),
     ...(hasTranscriptHomes
       ? { pollTranscriptHomes: JSON.stringify(cursor.transcriptHomes) }
@@ -241,7 +285,22 @@ export function cursorHolderFields(
     ...(cursor.hasEvictedFixedUsd === true
       ? { pollEvictedFixedUsd: "1" }
       : resetFromOldThread
-        ? { pollEvictedFixedUsd: "" }
+        ? { pollEvictedFixedUsd: "0" }
+        : {}),
+    ...(cursor.threadTurns !== undefined
+      ? { pollThreadTurns: String(cursor.threadTurns) }
+      : resetFromOldThread
+        ? { pollThreadTurns: "0" }
+        : {}),
+    ...(cursor.threadUsd !== undefined
+      ? { pollThreadUsd: String(cursor.threadUsd) }
+      : resetFromOldThread
+        ? { pollThreadUsd: "0" }
+        : {}),
+    ...(cursor.threadCacheRead !== undefined
+      ? { pollThreadCacheRead: String(cursor.threadCacheRead) }
+      : resetFromOldThread
+        ? { pollThreadCacheRead: "0" }
         : {}),
   };
 }

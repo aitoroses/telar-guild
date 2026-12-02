@@ -4931,9 +4931,9 @@ esac
       const exportIdx = baseBundle.lastIndexOf("export{");
       expect(exportIdx).toBeGreaterThan(0);
       const exportClause = baseBundle.slice(exportIdx);
-      const callId = /(\w+)\s+as\s+call\b/.exec(exportClause)?.[1];
-      const declareId = /(\w+)\s+as\s+declare\b/.exec(exportClause)?.[1];
-      const guildId = /(\w+)\s+as\s+guild\b/.exec(exportClause)?.[1];
+      const callId = /([$\w]+)\s+as\s+call\b/.exec(exportClause)?.[1];
+      const declareId = /([$\w]+)\s+as\s+declare\b/.exec(exportClause)?.[1];
+      const guildId = /([$\w]+)\s+as\s+guild\b/.exec(exportClause)?.[1];
       expect(callId).toBeDefined();
       expect(declareId).toBeDefined();
       expect(guildId).toBeDefined();
@@ -5323,5 +5323,414 @@ export default guild.config({
         server.close(() => resolve());
       });
     }
+  }, 30_000);
+
+  it("rotates builder in-worktree across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD from both threads, and REPLAY_OK", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "r8-f2-rotation-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
+
+    const world = openingWorld("host-r8-f2-builder-rotation", [], checkedRoot);
+    const seqFile = path.join(world.root, "bb-seq.txt");
+    const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
+    const logDir = path.join(world.root, "thread-logs");
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(updatedAtFile, "1796200000000", "utf8");
+
+    const writeThreadLog = (threadId: string, events: readonly object[]) => {
+      writeFileSync(path.join(logDir, `${threadId}.json`), JSON.stringify(events), "utf8");
+    };
+    writeThreadLog("thread-1", [
+      {
+        id: "e1",
+        seq: 1,
+        type: "turn/started",
+        threadId: "thread-1",
+        createdAt: 1796200001000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 2,
+        type: "turn/completed",
+        threadId: "thread-1",
+        createdAt: 1796200009000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {
+          status: "completed",
+          usage: {
+            inputTokens: 100_000,
+            outputTokens: 15_000,
+            cacheReadTokens: 4_200_000,
+            costUsd: 5.73,
+            model: "claude-opus-4-6",
+          },
+        },
+      },
+    ]);
+    writeThreadLog("thread-2", [
+      {
+        id: "e0",
+        seq: 0,
+        type: "thread/identity",
+        threadId: "thread-2",
+        data: { providerThreadId: "prov-thread-2" },
+      },
+      {
+        id: "e1",
+        seq: 1,
+        type: "turn/started",
+        threadId: "thread-2",
+        createdAt: 1796200101000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 2,
+        type: "turn/completed",
+        threadId: "thread-2",
+        createdAt: 1796200109000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {
+          status: "completed",
+          usage: {
+            inputTokens: 20_000,
+            outputTokens: 4_000,
+            cacheReadTokens: 250_000,
+            costUsd: 1.15,
+            model: "claude-opus-4-6",
+          },
+        },
+      },
+    ]);
+
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+UPDATED_AT=${JSON.stringify(updatedAtFile)}
+LOG_DIR=${JSON.stringify(logDir)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_fake_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    n=$(($(cat "$SEQ") + 1))
+    printf '%s' "$n" > "$SEQ"
+    printf 'SPAWN id=thread-%s env=%s args=%s\\n' "$n" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
+    printf '{"id":"thread-%s"}\\n' "$n"
+    ;;
+  "thread tell")
+    cat >/dev/null
+    printf 'TELL id=%s env=%s\\n' "$3" "\${TELAR_SEAT:-}" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread list")
+    printf 'LIST args=%s\\n' "$*" >> "$LOG"
+    printf '[]\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    upd="$(cat "$UPDATED_AT")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-claude","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796200000000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$upd" "$st"
+    ;;
+  "thread log")
+    printf 'LOG id=%s args=%s\\n' "$3" "$*" >> "$LOG"
+    if [ -f "$LOG_DIR/$3.json" ]; then
+      cat "$LOG_DIR/$3.json"
+    else
+      printf '[]'
+    fi
+    printf '\\n'
+    ;;
+  "thread stop")
+    printf 'STOP id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  "thread archive")
+    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(path.join(world.binDir, "bb"), 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "storefront",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+              },
+            ],
+            doneWhen: "storefront tests pass",
+            productionReady: false,
+          },
+        ],
+        initialCases: [
+          {
+            project: "storefront",
+            title: "In-worktree rotation outcome",
+            doneWhen: "Builder rotates cleanly on reopen without losing worktree edits",
+            subtraction: "Drop redundant prompt replay.",
+          },
+        ],
+        seating: {
+          runner: "guild/runner/bb/1",
+          roles: {
+            area: { manual: true },
+            "chief-of-staff": { manual: true },
+            architect: { manual: true },
+            lead: { manual: true },
+            reviewer: { manual: true },
+            user: { manual: true },
+            builder: {
+              runner: "guild/runner/bb/1",
+              options: { rotateAfterTurns: 1 },
+            },
+          },
+        },
+      }),
+    );
+
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      return runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+    };
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+    };
+    const statusView = async () => {
+      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+      return parseView(res.stdout);
+    };
+
+    // Pass 1: open outcome; architect designs.
+    await hostOnce();
+    const archSeat = seatOf(await statusView(), "architect");
+    const designed = await answerJson("c-000002", archSeat, "design", {
+      summary: "Targeted rotation test change",
+      removes: "Old code",
+      plan: [{ title: "Edit storefront", estLines: 15 }],
+      estimatedLines: 15,
+      changeKind: "same-shape",
+    });
+    expect(designed.status, designed.stderr).toBe(0);
+
+    // Pass 2: lead answers Go.
+    await hostOnce();
+    const leadSeat = seatOf(await statusView(), "lead");
+    const went = await answerJson("c-000002", leadSeat, "go", { _tag: "Go" });
+    expect(went.status, went.stderr).toBe(0);
+
+    // Pass 3: host spawns builder on thread-1 in its dedicated worktree.
+    await hostOnce();
+    const builderSeat = seatOf(await statusView(), "builder");
+    const worktreeDir = path.join(
+      world.home,
+      ".local",
+      "state",
+      "telar",
+      "acme",
+      "roots",
+      "workspaces",
+      builderSeat,
+      "storefront",
+    );
+    expect(existsSync(worktreeDir)).toBe(true);
+
+    // Builder creates a custom PR branch, makes a commit, and leaves an uncommitted dirty edit.
+    git(worktreeDir, "checkout", "-q", "-b", "feat/custom-r8-branch");
+    writeFileSync(path.join(worktreeDir, "round1.txt"), "round-1-committed\n", "utf8");
+    git(worktreeDir, "add", "round1.txt");
+    git(worktreeDir, "commit", "-q", "-m", "round 1 commit");
+    const head1 = git(worktreeDir, "rev-parse", "HEAD");
+    writeFileSync(path.join(worktreeDir, "dirty.txt"), "keep-me-across-rotation\n", "utf8");
+
+    // Builder submits Round 1 Built and thread-1 goes idle.
+    const built1 = await answerJson("c-000002", builderSeat, "built-1", {
+      _tag: "Built",
+      repo: "storefront",
+      head: head1,
+      changedLines: 15,
+      removedLines: 2,
+    });
+    expect(built1.status, built1.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    writeFileSync(updatedAtFile, "1796200010000", "utf8");
+
+    // Pass 4: host polls thread-1 (idle) -> commits $5.73 + pollThreadTurns=1, opens reading.
+    await hostOnce();
+    const view4 = await statusView();
+    const reviewerSeat = seatOf(view4, "reviewer");
+    const leadShow = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${leadSeat}`,
+    });
+    const leadShowJson: unknown = JSON.parse(leadShow.stdout);
+    const rawReadingId =
+      isJsonRecord(leadShowJson) && Array.isArray(leadShowJson["cases"])
+        ? leadShowJson["cases"].find(
+            (c): c is Readonly<Record<string, unknown>> =>
+              isJsonRecord(c) && c["protocol"] === "reading",
+          )?.["id"]
+        : undefined;
+    const readingCaseId = typeof rawReadingId === "string" ? rawReadingId : "";
+    expect(readingCaseId).not.toBe("");
+
+    // Reviewer reopens, Lead reopens -> builder owes Round 2 fix.
+    const finding = {
+      title: "Edge case missing in handler",
+      detail: "Empty input path throws instead of returning a typed error",
+      evidence: [],
+    };
+    const reopened = await answerJson(readingCaseId, reviewerSeat, "rev-reopen", {
+      _tag: "Reopen",
+      findings: [finding],
+      testFindings: [],
+    });
+    expect(reopened.status, reopened.stderr).toBe(0);
+    const leadReopen = await answerJson("c-000002", leadSeat, "lead-reopen", {
+      _tag: "Reopen",
+      findings: [finding],
+      recheck: "reviewer",
+    });
+    expect(leadReopen.status, leadReopen.stderr).toBe(0);
+
+    // Pass 5: host wakes builder -> rotates thread-1 -> thread-2 in the EXACT same worktree!
+    const logBeforeRotate = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    const rotateSlice = readFileSync(world.logFile, "utf8").slice(logBeforeRotate.length);
+    expect(rotateSlice).toContain("SPAWN id=thread-2");
+    expect(rotateSlice).toContain(`--environment ${worktreeDir}`);
+    expect(rotateSlice).toContain("· r1");
+    expect(rotateSlice).toContain("turns=1>=1");
+    expect(rotateSlice).toContain("STOP id=thread-1");
+    expect(rotateSlice).toContain("ARCHIVE id=thread-1");
+    expect(rotateSlice).not.toContain("TELL id=thread-1");
+    expect(rotateSlice.indexOf("SPAWN id=thread-2")).toBeLessThan(
+      rotateSlice.indexOf("STOP id=thread-1"),
+    );
+
+    // Custom branch, Round 1 commit, and dirty uncommitted edit are 100% preserved!
+    expect(git(worktreeDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("feat/custom-r8-branch");
+    expect(readFileSync(path.join(worktreeDir, "dirty.txt"), "utf8")).toBe(
+      "keep-me-across-rotation\n",
+    );
+
+    // Intermediate working poll on thread-2 must NOT re-spawn or lose binding.
+    writeFileSync(world.stateFile, "active", "utf8");
+    const logBeforeWorking = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    expect(readFileSync(world.logFile, "utf8").slice(logBeforeWorking.length)).not.toContain(
+      "SPAWN",
+    );
+
+    // Builder finishes Round 2 on thread-2 -> idle poll commits $1.15 on thread-2.
+    writeFileSync(path.join(worktreeDir, "round2.txt"), "round-2-fix\n", "utf8");
+    git(worktreeDir, "add", "round2.txt");
+    git(worktreeDir, "commit", "-q", "-m", "round 2 fix");
+    const head2 = git(worktreeDir, "rev-parse", "HEAD");
+    const built2 = await answerJson("c-000002", builderSeat, "built-2", {
+      _tag: "Built",
+      repo: "storefront",
+      head: head2,
+      changedLines: 10,
+      removedLines: 0,
+    });
+    expect(built2.status, built2.stderr).toBe(0);
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    writeFileSync(updatedAtFile, "1796200110000", "utf8");
+    await hostOnce();
+
+    // Verify trail.sqlite atomically rebound holder.thread -> thread-2, kept rotationCount=1,
+    // recorded BOTH threads' USD ($5.73 + $1.15 = $6.88), and passes telar replay cleanly.
+    const trailPath = path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite");
+    const db = new DatabaseSync(trailPath, { readOnly: true });
+    const boundRows = db
+      .prepare(
+        "SELECT json_extract(payload, '$.holder.thread') AS thread, json_extract(payload, '$.holder.rotationCount') AS rot, json_extract(payload, '$.holder.pollThreadTurns') AS turns FROM facts WHERE kind = 'seat-bound' AND json_extract(payload, '$.seat_id') = ? ORDER BY seq ASC",
+      )
+      .all(builderSeat);
+    db.close();
+    const lastBound = boundRows.at(-1);
+    expect(lastBound?.["thread"]).toBe("thread-2");
+    expect(lastBound?.["rot"]).toBe("1");
+    expect(lastBound?.["turns"]).toBe("1");
+
+    const costs = await runTelar(
+      binPath,
+      ["query", "vital-signs-costs"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(costs.status, costs.stderr).toBe(0);
+    const parsedCosts: unknown = JSON.parse(costs.stdout);
+    const costRows = Array.isArray(parsedCosts)
+      ? parsedCosts
+      : isJsonRecord(parsedCosts) && Array.isArray(parsedCosts["rows"])
+        ? parsedCosts["rows"]
+        : [];
+    const usdValues = costRows
+      .filter(
+        (r): r is Readonly<Record<string, unknown>> => isJsonRecord(r) && r["measure"] === "usd",
+      )
+      .map((r) => Number(r["value"]));
+    expect(usdValues.reduce((a, b) => a + b, 0)).toBeCloseTo(6.88, 6);
+
+    const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
+    expect(replayed.status, replayed.stderr).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK");
   }, 30_000);
 });

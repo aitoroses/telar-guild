@@ -130,6 +130,22 @@ export const bbLogArgs = (id: string, afterSeq?: number): readonly string[] =>
     : ["thread", "log", id, "--json", "--all"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
 export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
+export const bbThreadListChildrenArgs = (parentThread: string): readonly string[] => [
+  "thread",
+  "list",
+  "--parent-thread",
+  parentThread,
+  "--include-hidden",
+  "--json",
+];
+export const bbThreadReparentArgs = (id: string, parentThread: string): readonly string[] => [
+  "thread",
+  "update",
+  id,
+  "--parent-thread",
+  parentThread,
+  "--json",
+];
 export const bbSectionListArgs = (): readonly string[] => ["thread", "section", "list", "--json"];
 export const bbSectionCreateArgs = (name: string): readonly string[] => [
   "thread",
@@ -199,6 +215,35 @@ export function parseBbProjectCreate(stdout: string): { readonly id: string } {
     throw new RunnerError("RUNNER_ERROR", "bb project create reply missing project id");
   }
   return { id };
+}
+
+export function parseBbThreadListIds(stdout: string): readonly string[] | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  const rawList: readonly unknown[] | undefined = Array.isArray(parsed)
+    ? parsed
+    : isRec(parsed) && Array.isArray(parsed["threads"])
+      ? parsed["threads"]
+      : undefined;
+  if (rawList === undefined) return undefined;
+  const ids: string[] = [];
+  for (const item of rawList) {
+    if (!isRec(item)) return undefined;
+    if (
+      (item["archivedAt"] !== undefined && item["archivedAt"] !== null) ||
+      (item["deletedAt"] !== undefined && item["deletedAt"] !== null)
+    ) {
+      continue;
+    }
+    const id = optStr(item, "id");
+    if (id === undefined) return undefined;
+    ids.push(id);
+  }
+  return ids;
 }
 
 export function parseBbSpawn(stdout: string): { readonly id: string } {

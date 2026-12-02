@@ -31,6 +31,7 @@ import {
   holderOverlayFrom,
   nonEmptyStr,
   readPollCursor,
+  readRotationCount,
   readSeatHolder,
 } from "./bb-cursor.ts";
 import {
@@ -42,7 +43,17 @@ import {
   type BbOptions,
 } from "./bb-options.ts";
 import {
+  buildRotatedPrompt,
+  evaluateRotation,
+  hasRotationPolicy,
+  rotateBbThread,
+  type BbRotationTrigger,
+  type BbSpawnOverrides,
+  type RotateBbThreadInput,
+} from "./bb-rotate.ts";
+import {
   BB_WORKTREE_PREFACE,
+  existingSeatEnvironment,
   prepareSeatEnvironment,
   projectGitRepos,
   requireRoot,
@@ -54,7 +65,17 @@ import {
 import { collectBbWork } from "./bb-usage.ts";
 
 export { BB_RUNNER_ID, BbEffortSchema, BbOptionsSchema, type BbEffort, type BbOptions };
-export { resolveParentThread, resolveSectionName };
+export {
+  buildRotatedPrompt,
+  evaluateRotation,
+  existingSeatEnvironment,
+  resolveParentThread,
+  resolveSectionName,
+  rotateBbThread,
+  type BbRotationTrigger,
+  type BbSpawnOverrides,
+  type RotateBbThreadInput,
+};
 
 function runBb(
   options: BbOptions,
@@ -95,6 +116,24 @@ function wakeBb(
   powers: WorldPowers,
 ): RunnerReport {
   if (ref !== undefined) {
+    if (hasRotationPolicy(options)) {
+      const existingHolder = readSeatHolder(ref, powers);
+      const cursor = readPollCursor(ref, existingHolder);
+      const trigger = evaluateRotation(cursor, options);
+      if (trigger !== undefined) {
+        return rotateBbThread({
+          seat,
+          oldRef: ref,
+          reason: trigger.reason,
+          prompt,
+          options,
+          powers,
+          rotationCount: readRotationCount(existingHolder),
+          runBb,
+          ensureBbSection,
+        });
+      }
+    }
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
     return { ref, state: "working" };
   }

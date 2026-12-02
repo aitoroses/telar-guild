@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/aitoroses/telar-guild/compare/v0.8.3...v0.9.0) (2026-12-02)
+
+
+### Features
+
+* **protocols:** clean role guides, add tiered architect discretion, and move bb worktree preface to bbRunner ([#35](https://github.com/aitoroses/telar-guild/issues/35)) ([7c554eb](https://github.com/aitoroses/telar-guild/commit/7c554eb952ff06730b79072a1c9e8c70a7113742))
+
 ## [0.8.3](https://github.com/aitoroses/telar-guild/compare/v0.8.2...v0.8.3) (2026-12-02)
 
 

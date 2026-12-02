@@ -1,7 +1,4 @@
-/**
- * Self-contained target-seat transcript discovery and collection for bb-hosted
- * seats (Claude, Codex, Antigravity). QuickJS-pure: zero `node:` imports.
- */
+/** Self-contained target-seat transcript collector for bb-hosted seats (QuickJS-pure). */
 
 import type { ProcessGrantDecl, WorldPowers, WorldProcessResult } from "telar/spec";
 import { isRec } from "./bb-cli.ts";
@@ -11,11 +8,11 @@ import {
   parseClaudeTranscript,
   parseCodexTranscript,
   type AttributedTranscriptUsage,
-  type TranscriptUsageEntry,
   type TurnWindowInput,
 } from "./bb-transcripts.ts";
 
 export type TranscriptProviderFamily = "claude" | "codex" | "antigravity";
+export type TranscriptHomes = Readonly<Partial<Record<TranscriptProviderFamily, string>>>;
 
 export interface SeatTranscriptCollectInput {
   readonly providerId?: string | undefined;
@@ -23,7 +20,17 @@ export interface SeatTranscriptCollectInput {
   readonly providerThreadId?: string | undefined;
   readonly workspacePath?: string | undefined;
   readonly transcriptHome?: string | undefined;
+  readonly transcriptHomes?: TranscriptHomes | undefined;
   readonly turns: readonly TurnWindowInput[];
+}
+
+export function resolveTranscriptHome(
+  family: TranscriptProviderFamily,
+  transcriptHomes?: TranscriptHomes,
+  transcriptHome?: string,
+): string | undefined {
+  const raw = transcriptHomes !== undefined ? transcriptHomes[family] : transcriptHome;
+  return raw !== undefined && raw.trim().length > 0 ? raw : undefined;
 }
 
 const PROVIDER_THREAD_ID_RE = /^[A-Za-z0-9._-]+$/;
@@ -36,10 +43,7 @@ export function isValidProviderThreadId(id: string | undefined): id is string {
   return id !== undefined && id !== "." && id !== ".." && PROVIDER_THREAD_ID_RE.test(id);
 }
 
-/**
- * Classifies a `bb` provider identifier (including ACP variants such as
- * `acp-gpt6`, `acp-antigravity`, `acp-claude`) into a transcript family.
- */
+/** Classifies a `bb` provider id (including ACP ids such as `acp-gpt6`) into a transcript family. */
 export function classifyBbProviderFamily(
   providerId: string | undefined,
 ): TranscriptProviderFamily | undefined {
@@ -51,33 +55,21 @@ export function classifyBbProviderFamily(
   return undefined;
 }
 
-/**
- * Embedded Python 3 reader executed under an exact-args process grant.
- * Reads `{ family, providerThreadId, workspacePath, transcriptHome }` from stdin,
- * discovers only the target seat's `.jsonl` files under the canonical family root,
- * rejects invalid thread ids and symlink escapes, bounds reads, and prints
- * sorted deduplicated `{"files": [{"path": ..., "content": ...}]}`.
- */
+/** Embedded Python 3 target-seat JSONL reader executed under `TRANSCRIPT_COLLECTOR_GRANT`. */
 export const TRANSCRIPT_COLLECTOR_PY: string = `import json, os, re, sys
 MAX_FILE, MAX_TOTAL = 16 * 1024 * 1024, 32 * 1024 * 1024
 ID_RE, SLUG_RE = re.compile(r'[A-Za-z0-9._-]+'), re.compile(r'[^A-Za-z0-9-]')
-FAMILIES = {
-    'claude': ('CLAUDE_CONFIG_DIR', '~/.claude', 'projects'),
-    'codex': ('CODEX_HOME', '~/.codex', 'sessions'),
-    'antigravity': ('ANTIGRAVITY_HOME', '~/.gemini/antigravity-cli', 'brain'),
-}
+FAMILIES = {'claude': ('CLAUDE_CONFIG_DIR', '~/.claude', 'projects'), 'codex': ('CODEX_HOME', '~/.codex', 'sessions'), 'antigravity': ('ANTIGRAVITY_HOME', '~/.gemini/antigravity-cli', 'brain')}
 def emit(files): sys.stdout.write(json.dumps({'files': files}))
 def main():
     try: req = json.loads(sys.stdin.read())
     except Exception: return emit([])
     if not isinstance(req, dict): return emit([])
     family, tid = req.get('family'), req.get('providerThreadId')
-    if family not in FAMILIES or not isinstance(tid, str) or tid in ('.', '..') or not ID_RE.fullmatch(tid):
-        return emit([])
+    if family not in FAMILIES or not isinstance(tid, str) or tid in ('.', '..') or not ID_RE.fullmatch(tid): return emit([])
     env_key, default_home, subdir = FAMILIES[family]
     raw_home = req.get('transcriptHome')
-    if not isinstance(raw_home, str) or not raw_home.strip():
-        raw_home = os.environ.get(env_key) or default_home
+    if not isinstance(raw_home, str) or not raw_home.strip(): raw_home = os.environ.get(env_key) or default_home
     root = os.path.realpath(os.path.join(os.path.expanduser(raw_home), subdir))
     if not os.path.isdir(root): return emit([])
     def inside(p):
@@ -111,8 +103,7 @@ def main():
                 rp = os.path.realpath(ws)
                 if rp and rp not in paths: paths.append(rp)
             except OSError: pass
-            for slug in dict.fromkeys(SLUG_RE.sub('-', p) for p in paths):
-                collect_claude_dir(os.path.join(root, slug))
+            for slug in dict.fromkeys(SLUG_RE.sub('-', p) for p in paths): collect_claude_dir(os.path.join(root, slug))
         if not found:
             try:
                 for name in sorted(os.listdir(root)):
@@ -171,21 +162,13 @@ function parseCollectorFiles(stdout: string): readonly string[] | undefined {
   return contents.length > 0 ? contents : undefined;
 }
 
-function decodeFamilyTranscript(
-  family: TranscriptProviderFamily,
-  jsonl: string,
-): readonly TranscriptUsageEntry[] {
-  if (family === "claude") return parseClaudeTranscript(jsonl);
-  if (family === "codex") return parseCodexTranscript(jsonl);
-  return parseAntigravityTranscript(jsonl);
-}
+const DECODERS = {
+  claude: parseClaudeTranscript,
+  codex: parseCodexTranscript,
+  antigravity: parseAntigravityTranscript,
+} as const;
 
-/**
- * Collects target-seat transcript JSONL via `TRANSCRIPT_COLLECTOR_GRANT`,
- * decodes with `bb-transcripts.ts`, and attributes usage to completed turns.
- * Fails soft (`undefined`) on unknown family, invalid thread id, process error,
- * malformed JSON, or empty transcript files.
- */
+/** Collects target-seat transcript JSONL via `TRANSCRIPT_COLLECTOR_GRANT`, failing soft (`undefined`). */
 export function collectSeatTranscriptUsage(
   input: SeatTranscriptCollectInput,
   powers: Pick<WorldPowers, "process">,
@@ -198,6 +181,7 @@ export function collectSeatTranscriptUsage(
   ) {
     return undefined;
   }
+  const resolvedHome = resolveTranscriptHome(family, input.transcriptHomes, input.transcriptHome);
   let out: WorldProcessResult;
   try {
     out = powers.process({
@@ -207,7 +191,7 @@ export function collectSeatTranscriptUsage(
         family,
         providerThreadId: input.providerThreadId,
         ...(input.workspacePath !== undefined ? { workspacePath: input.workspacePath } : {}),
-        ...(input.transcriptHome !== undefined ? { transcriptHome: input.transcriptHome } : {}),
+        ...(resolvedHome !== undefined ? { transcriptHome: resolvedHome } : {}),
       }),
     });
   } catch {
@@ -216,7 +200,5 @@ export function collectSeatTranscriptUsage(
   if (out.exitCode !== 0 || out.stdout.trim().length === 0) return undefined;
   const files = parseCollectorFiles(out.stdout);
   if (files === undefined) return undefined;
-  const entries: TranscriptUsageEntry[] = [];
-  for (const content of files) entries.push(...decodeFamilyTranscript(family, content));
-  return attributeTranscriptUsage(input.turns, entries);
+  return attributeTranscriptUsage(input.turns, files.flatMap(DECODERS[family]));
 }

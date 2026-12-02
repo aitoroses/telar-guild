@@ -66,7 +66,9 @@ export {
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
   type BbNativeTurnUsage,
+  type BbTrailingNativeUsage,
   type BbTrailingNativeUsd,
+  type BbTranscriptHomes,
 } from "./runners/bb-log.ts";
 export {
   MODEL_PRICING,
@@ -85,7 +87,9 @@ export {
   classifyBbProviderFamily,
   collectSeatTranscriptUsage,
   isValidProviderThreadId,
+  resolveTranscriptHome,
   type SeatTranscriptCollectInput,
+  type TranscriptHomes,
   type TranscriptProviderFamily,
 } from "./runners/bb-transcript-collect.ts";
 export {

@@ -62,6 +62,7 @@ import {
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
+  tryParkIdleBb,
   type BbRotationTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
@@ -249,30 +250,57 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   const existingHolder = readSeatHolder(ref, powers);
   const existingOverlay = holderOverlayFrom(existingHolder);
   const prevFailedEvidence = nonEmptyStr(existingHolder?.["pollFailedEvidence"]);
+  const resetFromOldThread =
+    existingHolder !== undefined &&
+    nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
+    existingHolder["pollThread"] !== shown.id;
+  const prevParkedUpdatedAt = resetFromOldThread
+    ? undefined
+    : nonEmptyStr(existingHolder?.["parkedUpdatedAt"]);
   if (shown.state === "working") {
+    const clearFields =
+      prevFailedEvidence !== undefined || prevParkedUpdatedAt !== undefined
+        ? {
+            ...(prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : {}),
+            ...(prevParkedUpdatedAt !== undefined ? { parkedUpdatedAt: CURSOR_CLEARED } : {}),
+          }
+        : undefined;
     return {
       ref: shown.id,
       state: shown.state,
-      holder: buildHolder(
-        shown.id,
-        options,
-        shown.providerId,
-        existingOverlay,
-        prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined,
-      ),
+      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay, clearFields),
     };
   }
+  const showNowMs = parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt);
+  const shouldParkIdle =
+    options.parkIdleAfterMs !== undefined &&
+    shown.state === "idle" &&
+    !showFailure.isError &&
+    shown.updatedAt !== undefined &&
+    showNowMs !== undefined &&
+    showNowMs - shown.updatedAt >= options.parkIdleAfterMs &&
+    prevParkedUpdatedAt !== String(shown.updatedAt);
   const cursor = readPollCursor(ref, existingHolder);
   const preKey = pollFailureKey(shown.id, shown.updatedAt, cursor.lastSeq);
   const sameUpdatedAt =
     shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt;
   if (sameUpdatedAt && (!showFailure.isError || prevFailedEvidence === preKey)) {
+    if (shouldParkIdle && shown.updatedAt !== undefined) {
+      const parkedStamp = tryParkIdleBb(shown.id, shown.updatedAt, options, powers);
+      if (parkedStamp !== undefined) {
+        return {
+          ref: shown.id,
+          state: shown.state,
+          holder: buildHolder(shown.id, options, shown.providerId, existingOverlay, {
+            pollThread: shown.id,
+            pollUpdatedAt: parkedStamp,
+            parkedUpdatedAt: parkedStamp,
+          }),
+        };
+      }
+    }
     return { ref: shown.id, state: shown.state };
   }
-  const resetFromOldThread =
-    existingHolder !== undefined &&
-    nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
-    existingHolder["pollThread"] !== shown.id;
   const collected = collectBbWork(shown, options, powers, cursor, existingOverlay);
   const cursorFields =
     collected.cursor !== undefined
@@ -292,8 +320,7 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   }
   const accountId =
     nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
-  const pollNowMs =
-    parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt) ?? shown.updatedAt;
+  const pollNowMs = showNowMs ?? shown.updatedAt;
   const failureKey = pollFailureKey(
     shown.id,
     shown.updatedAt,
@@ -321,14 +348,22 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   } else if (prevFailedEvidence !== undefined) {
     nextFailedEvidence = CURSOR_CLEARED;
   }
+  const parkedStamp =
+    shouldParkIdle && collected.cursor !== undefined && shown.updatedAt !== undefined
+      ? tryParkIdleBb(shown.id, shown.updatedAt, options, powers)
+      : undefined;
   const extraFields =
     cursorFields !== undefined ||
     failedAccountsJson !== undefined ||
-    nextFailedEvidence !== undefined
+    nextFailedEvidence !== undefined ||
+    parkedStamp !== undefined
       ? {
           ...cursorFields,
           ...(failedAccountsJson !== undefined ? { failedAccounts: failedAccountsJson } : {}),
           ...(nextFailedEvidence !== undefined ? { pollFailedEvidence: nextFailedEvidence } : {}),
+          ...(parkedStamp !== undefined
+            ? { pollThread: shown.id, pollUpdatedAt: parkedStamp, parkedUpdatedAt: parkedStamp }
+            : {}),
         }
       : undefined;
   return {

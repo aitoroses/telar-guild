@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("7c500207ac9d87582c5c1236ff80812934f4e36933d0491f8fc8cf9d8ec29c19");
+    expect(casesHash).toBe("2782307d6494b8837566e39b76353390940026b531711ba522d7a71cf8692553");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1694,5 +1694,36 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`GrantExtraDesignReopen`");
     expect(skillText).toContain("`GrantExtraCiRetry`");
     expect(skillText).toContain("`EndEscalation`");
+  });
+
+  it("exposes required kind enum on OpenTopic and forwards it to the child conversation", () => {
+    const spec = guildInstallation(testConfig());
+    const areaAnswer = spec.schemas["area-answer"];
+    expect(areaAnswer?.kind).toBe("union");
+    if (areaAnswer?.kind === "union") {
+      const openTopicVariant = areaAnswer.variants["OpenTopic"];
+      expect(openTopicVariant?.kind).toBe("struct");
+      if (openTopicVariant?.kind === "struct") {
+        expect(openTopicVariant.fields["kind"]?.optional).toBeUndefined();
+        expect(openTopicVariant.fields["kind"]?.schema).toMatchObject({
+          kind: "enum",
+          values: ["subject", "person", "ritual"],
+        });
+      }
+    }
+    const openStep = spec.protocols["area"]?.steps.find((s) => s.name === "open-topic");
+    const openChildEffect = openStep?.then?.find(
+      (effect) => effect.kind === "open-child" && effect.protocol === "conversation",
+    );
+    expect(openChildEffect?.kind).toBe("open-child");
+    if (openChildEffect?.kind === "open-child") {
+      expect(openChildEffect.dataMap["kind"]).toEqual({ $answer: "kind" });
+    }
+    expect(spec.roles["chief-of-staff"]?.guide).toContain('"subject"');
+    expect(spec.roles["chief-of-staff"]?.guide).toContain('"person"');
+    expect(spec.roles["chief-of-staff"]?.guide).toContain('"ritual"');
+    expect(spec.roles["area"]?.guide).toContain('"subject"');
+    expect(spec.roles["area"]?.guide).toContain('"person"');
+    expect(spec.roles["area"]?.guide).toContain('"ritual"');
   });
 });

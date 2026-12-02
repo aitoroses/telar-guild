@@ -2,6 +2,7 @@ import type { RunnerReport, RunnerSeatRef, WorldPowers } from "telar/spec";
 import {
   bbArchiveArgs,
   bbProjectCreateArgs,
+  bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
   bbThreadListChildrenArgs,
@@ -9,6 +10,7 @@ import {
   bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
+  parseBbShow,
   parseBbSpawn,
   parseBbThreadListIds,
 } from "./bb-cli.ts";
@@ -160,6 +162,25 @@ function tryBb(
   } catch {
     return undefined;
   }
+}
+
+export function tryParkIdleBb(
+  ref: string,
+  updatedAt: number,
+  options: BbOptions,
+  powers: WorldPowers,
+): string | undefined {
+  if (tryBb(options, bbStopArgs(ref), powers) === undefined) return undefined;
+  const afterStdout = tryBb(options, bbShowArgs(ref), powers);
+  let postStopUpdatedAt: number | undefined;
+  if (afterStdout !== undefined) {
+    try {
+      postStopUpdatedAt = parseBbShow(afterStdout, ref).updatedAt;
+    } catch {
+      postStopUpdatedAt = undefined;
+    }
+  }
+  return String(postStopUpdatedAt ?? updatedAt);
 }
 
 export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {

@@ -92,6 +92,7 @@ export {
   type VitalSignMeasureName,
 };
 export * from "./lib/acks.ts";
+export * from "./lib/status.ts";
 
 export const vitalSigns: Query<MeasureRow> = combineMeasureQueries("vital-signs", [
   worksMeasures,

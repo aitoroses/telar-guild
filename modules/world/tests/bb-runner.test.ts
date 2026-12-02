@@ -111,6 +111,18 @@ function timedResult(
   return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
 }
 
+function cosSeatWithHolder(holder: Readonly<Record<string, string>>): FakeReadSeat {
+  return {
+    id: "s-cos",
+    role: "chief-of-staff",
+    phase: "active",
+    binding: { kind: "all" },
+    eligibleFor: [],
+    labels: {},
+    holder,
+  };
+}
+
 function makeCase(id: string, protocol: string, data: Readonly<Record<string, unknown>>): ShowCase {
   return {
     id,
@@ -3537,6 +3549,7 @@ describe("guild/runner/bb/1", () => {
           pollThreadUsd: "0",
           pollThreadCacheRead: "0",
           pollFailedEvidence: "(none)",
+          parkedUpdatedAt: "(none)",
           rotationCount: "1",
         },
       });
@@ -5246,5 +5259,542 @@ describe("guild/runner/bb/1", () => {
     expect(
       expiredFallbackCalls.filter((c) => c.args?.[0] === "provider" && c.args?.[1] === "list"),
     ).toHaveLength(1);
+  });
+
+  it("matches topicKind routing rules for subject, person, and ritual conversations", () => {
+    const adopted = readAdoptedRoutingRules(
+      fakeRead({
+        rules: {
+          areas: ["home"],
+          projects: {},
+          accounts: [
+            { id: "acct-subject", provider: "acp-claude", defaultModel: "sonnet", enabled: true },
+            { id: "acct-person", provider: "acp-codex", defaultModel: "gpt-person", enabled: true },
+            { id: "acct-ritual", provider: "acp-gemini", defaultModel: "flash", enabled: true },
+          ],
+          routing: [
+            {
+              match: { area: "home", topicKind: "person", role: "topic" },
+              prefer: { account: "acct-person" },
+            },
+            {
+              match: { area: "home", topicKind: "ritual", role: "topic" },
+              prefer: { account: "acct-ritual" },
+            },
+            {
+              match: { area: "home", topicKind: "subject", role: "topic" },
+              prefer: { account: "acct-subject" },
+            },
+          ],
+        },
+      }),
+    );
+
+    const kinds = [
+      {
+        kind: "subject",
+        caseId: "c-000101",
+        expectedAccount: "acct-subject",
+        expectedProvider: "acp-claude",
+      },
+      {
+        kind: "person",
+        caseId: "c-000102",
+        expectedAccount: "acct-person",
+        expectedProvider: "acp-codex",
+      },
+      {
+        kind: "ritual",
+        caseId: "c-000103",
+        expectedAccount: "acct-ritual",
+        expectedProvider: "acp-gemini",
+      },
+    ] as const;
+
+    for (const entry of kinds) {
+      const seat = {
+        installation: "home",
+        seat: `s-${entry.kind}`,
+        role: "topic",
+        binding: { kind: "case" as const, case_id: entry.caseId },
+      };
+      const read = fakeRead({
+        rules: {
+          areas: ["home"],
+          projects: {},
+          accounts: [
+            { id: "acct-subject", provider: "acp-claude", defaultModel: "sonnet", enabled: true },
+            { id: "acct-person", provider: "acp-codex", defaultModel: "gpt-person", enabled: true },
+            { id: "acct-ritual", provider: "acp-gemini", defaultModel: "flash", enabled: true },
+          ],
+          routing: [
+            {
+              match: { area: "home", topicKind: "person", role: "topic" },
+              prefer: { account: "acct-person" },
+            },
+            {
+              match: { area: "home", topicKind: "ritual", role: "topic" },
+              prefer: { account: "acct-ritual" },
+            },
+            {
+              match: { area: "home", topicKind: "subject", role: "topic" },
+              prefer: { account: "acct-subject" },
+            },
+          ],
+        },
+        cases: [
+          makeCase(entry.caseId, "conversation", {
+            kind: entry.kind,
+            area: "home",
+            title: `Topic ${entry.kind}`,
+          }),
+        ],
+      });
+      expect(resolveSeatRouteContext(seat, adopted, { read })).toEqual({
+        role: "topic",
+        area: "home",
+        topicKind: entry.kind,
+      });
+      const spawnCalls: WorldProcessRequest[] = [];
+      const report = bbRunner.wake(
+        { seat, prompt: "Start topic", options: { project: "p-home" } },
+        {
+          roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+          read,
+          network() {
+            throw new Error("no network");
+          },
+          process(req) {
+            spawnCalls.push(req);
+            const [g, s] = req.args ?? [];
+            if (g === "provider" && s === "list") {
+              return processResult(
+                0,
+                JSON.stringify([
+                  { id: "acp-claude", available: true },
+                  { id: "acp-codex", available: true },
+                  { id: "acp-gemini", available: true },
+                ]),
+              );
+            }
+            if (g === "thread" && s === "section")
+              return processResult(0, '[{"id":"s1","name":"home"}]');
+            if (g === "thread" && s === "spawn")
+              return processResult(0, `{"id":"thread-${entry.kind}"}`);
+            return processResult(0, "{}");
+          },
+        },
+      );
+      expect(report.holder).toMatchObject({
+        account: entry.expectedAccount,
+        provider: entry.expectedProvider,
+      });
+      const spawnReq = spawnCalls.find((c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn");
+      expect(flagArgOf(spawnReq?.args, "--provider")).toBe(entry.expectedProvider);
+    }
+  });
+
+  it("parks idle bb threads once after parkIdleAfterMs, handles post-stop updatedAt bumps, and clears on working", () => {
+    const baseUpdatedAt = Date.parse("2026-12-01T10:00:00.000Z");
+    const parkIdleAfterMs = 900_000; // 15 minutes
+    const showPayload = (o: { status: string; updatedAt: number; error?: string }): string =>
+      JSON.stringify({
+        thread: {
+          id: "thread-park-1",
+          projectId: "proj_1",
+          environmentId: "env_1",
+          providerId: "acp-antigravity",
+          title: "acme · chief-of-staff",
+          status: o.status,
+          parentThreadId: null,
+          archivedAt: null,
+          deletedAt: null,
+          createdAt: baseUpdatedAt - 60_000,
+          updatedAt: o.updatedAt,
+          ...(o.error !== undefined ? { error: o.error } : {}),
+        },
+      });
+    const seatWithHolder = cosSeatWithHolder;
+
+    // 1. Does not park before parkIdleAfterMs elapses, while working, or when status === "error".
+    const callsBefore: WorldProcessRequest[] = [];
+    const pollBefore = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(baseUpdatedAt),
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsBefore.push(req);
+          return timedResult(
+            "2026-12-01T10:14:59.000Z",
+            0,
+            showPayload({ status: "idle", updatedAt: baseUpdatedAt }),
+          );
+        },
+      },
+    );
+    expect(pollBefore).toEqual({ ref: "thread-park-1", state: "idle" });
+    expect(callsBefore.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
+
+    const callsWorking: WorldProcessRequest[] = [];
+    const pollWorking = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [seatWithHolder({ runner: "bb", thread: "thread-park-1" })],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsWorking.push(req);
+          return timedResult(
+            "2026-12-01T10:30:00.000Z",
+            0,
+            showPayload({ status: "active", updatedAt: baseUpdatedAt }),
+          );
+        },
+      },
+    );
+    expect(pollWorking.state).toBe("working");
+    expect(callsWorking.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
+
+    const callsError: WorldProcessRequest[] = [];
+    const pollError = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(baseUpdatedAt),
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsError.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "thread" && s === "show") {
+            return timedResult(
+              "2026-12-01T10:30:00.000Z",
+              0,
+              showPayload({ status: "error", updatedAt: baseUpdatedAt, error: "transient error" }),
+            );
+          }
+          return timedResult("2026-12-01T10:30:00.000Z", 0, "[]");
+        },
+      },
+    );
+    expect(pollError.state).toBe("idle");
+    expect(callsError.some((c) => c.args?.[1] === "stop")).toBe(false);
+
+    // 2a. Best-effort stop failure: does not fail the poll and does not stamp parkedUpdatedAt.
+    const callsStopFail: WorldProcessRequest[] = [];
+    const pollStopFail = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(baseUpdatedAt),
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsStopFail.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "thread" && s === "show") {
+            return timedResult(
+              "2026-12-01T10:15:00.000Z",
+              0,
+              showPayload({ status: "idle", updatedAt: baseUpdatedAt }),
+            );
+          }
+          return timedResult("2026-12-01T10:15:00.000Z", 1, "", "stop transient failure");
+        },
+      },
+    );
+    expect(pollStopFail).toEqual({ ref: "thread-park-1", state: "idle" });
+    expect(callsStopFail.map((c) => c.args?.slice(0, 2))).toEqual([
+      ["thread", "show"],
+      ["thread", "stop"],
+    ]);
+
+    // 2b. Parks once after parkIdleAfterMs, handles post-stop updatedAt bump without re-stopping or re-polling log.
+    const postStopUpdatedAt = baseUpdatedAt + 900_500;
+    let showCount = 0;
+    const callsPark: WorldProcessRequest[] = [];
+    const pollParked = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(baseUpdatedAt),
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsPark.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "thread" && s === "show") {
+            showCount += 1;
+            return timedResult(
+              "2026-12-01T10:15:00.000Z",
+              0,
+              showPayload({
+                status: "idle",
+                updatedAt: showCount === 1 ? baseUpdatedAt : postStopUpdatedAt,
+              }),
+            );
+          }
+          return timedResult("2026-12-01T10:15:00.000Z", 0, '{"ok":true}');
+        },
+      },
+    );
+    expect(callsPark.map((c) => c.args?.slice(0, 2))).toEqual([
+      ["thread", "show"],
+      ["thread", "stop"],
+      ["thread", "show"],
+    ]);
+    expect(pollParked.state).toBe("idle");
+    expect(pollParked.holder).toMatchObject({
+      pollThread: "thread-park-1",
+      pollUpdatedAt: String(postStopUpdatedAt),
+      parkedUpdatedAt: String(postStopUpdatedAt),
+    });
+
+    // Subsequent idle poll with postStopUpdatedAt short-circuits with zero stop and zero log calls.
+    const callsAfterPark: WorldProcessRequest[] = [];
+    const pollAfterPark = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(postStopUpdatedAt),
+              parkedUpdatedAt: String(postStopUpdatedAt),
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsAfterPark.push(req);
+          return timedResult(
+            "2026-12-01T11:00:00.000Z",
+            0,
+            showPayload({ status: "idle", updatedAt: postStopUpdatedAt }),
+          );
+        },
+      },
+    );
+    expect(pollAfterPark).toEqual({ ref: "thread-park-1", state: "idle" });
+    expect(callsAfterPark.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
+
+    // 2c. When work has not yet been collected for updatedAt, collects work first and then parks on the same pass.
+    const freshUpdatedAt = Date.parse("2026-12-01T12:00:00.000Z");
+    const freshPostStop = freshUpdatedAt + 901_000;
+    let freshShowCount = 0;
+    const callsCollectThenPark: WorldProcessRequest[] = [];
+    const pollCollectThenPark = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [seatWithHolder({ runner: "bb", thread: "thread-park-1" })],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsCollectThenPark.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "thread" && s === "show") {
+            freshShowCount += 1;
+            return timedResult(
+              "2026-12-01T12:16:00.000Z",
+              0,
+              showPayload({
+                status: "idle",
+                updatedAt: freshShowCount === 1 ? freshUpdatedAt : freshPostStop,
+              }),
+            );
+          }
+          if (g === "thread" && s === "log") {
+            return timedResult(
+              "2026-12-01T12:16:00.000Z",
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    id: "e1",
+                    seq: 1,
+                    type: "turn/started",
+                    threadId: "thread-park-1",
+                    createdAt: freshUpdatedAt - 60_000,
+                    scope: { kind: "turn", turnId: "t-1" },
+                    data: {},
+                  },
+                  {
+                    id: "e2",
+                    seq: 2,
+                    type: "turn/usage",
+                    threadId: "thread-park-1",
+                    createdAt: freshUpdatedAt - 1000,
+                    scope: { kind: "turn", turnId: "t-1" },
+                    data: {
+                      costUsd: 0.05,
+                      inputTokens: 100,
+                      outputTokens: 20,
+                    },
+                  },
+                  {
+                    id: "e3",
+                    seq: 3,
+                    type: "turn/completed",
+                    threadId: "thread-park-1",
+                    createdAt: freshUpdatedAt,
+                    scope: { kind: "turn", turnId: "t-1" },
+                    data: { status: "completed" },
+                  },
+                ],
+              }),
+            );
+          }
+          return timedResult("2026-12-01T12:16:00.000Z", 0, '{"ok":true}');
+        },
+      },
+    );
+    expect(callsCollectThenPark.map((c) => c.args?.slice(0, 2))).toEqual([
+      ["thread", "show"],
+      ["thread", "log"],
+      ["thread", "stop"],
+      ["thread", "show"],
+    ]);
+    expect(pollCollectThenPark.work).toHaveLength(1);
+    expect(pollCollectThenPark.holder).toMatchObject({
+      pollUpdatedAt: String(freshPostStop),
+      parkedUpdatedAt: String(freshPostStop),
+    });
+
+    // 3. Clears parkedUpdatedAt on next working poll so a later idle window parks again.
+    const pollResumed = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(postStopUpdatedAt),
+              parkedUpdatedAt: String(postStopUpdatedAt),
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process() {
+          return timedResult(
+            "2026-12-01T13:00:00.000Z",
+            0,
+            showPayload({ status: "active", updatedAt: postStopUpdatedAt + 1000 }),
+          );
+        },
+      },
+    );
+    expect(pollResumed.state).toBe("working");
+    expect(pollResumed.holder).toMatchObject({ parkedUpdatedAt: "(none)" });
+
+    const laterUpdatedAt = Date.parse("2026-12-01T13:05:00.000Z");
+    const callsLaterPark: WorldProcessRequest[] = [];
+    const pollLaterPark = bbRunner.poll(
+      { ref: "thread-park-1", options: { parkIdleAfterMs } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          seats: [
+            seatWithHolder({
+              runner: "bb",
+              thread: "thread-park-1",
+              pollThread: "thread-park-1",
+              pollUpdatedAt: String(laterUpdatedAt),
+              parkedUpdatedAt: "(none)",
+            }),
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          callsLaterPark.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "thread" && s === "show") {
+            return timedResult(
+              "2026-12-01T13:20:00.000Z",
+              0,
+              showPayload({ status: "idle", updatedAt: laterUpdatedAt }),
+            );
+          }
+          return timedResult("2026-12-01T13:20:00.000Z", 0, '{"ok":true}');
+        },
+      },
+    );
+    expect(callsLaterPark.map((c) => c.args?.slice(0, 2))).toEqual([
+      ["thread", "show"],
+      ["thread", "stop"],
+      ["thread", "show"],
+    ]);
+    expect(pollLaterPark.holder).toMatchObject({
+      pollUpdatedAt: String(laterUpdatedAt),
+      parkedUpdatedAt: String(laterUpdatedAt),
+    });
+
+    // Rejects invalid parkIdleAfterMs option values.
+    const badZero = bbRunner.options?.["~standard"].validate({ parkIdleAfterMs: 0 });
+    expect(badZero && "issues" in badZero && badZero.issues).toBeTruthy();
+    const badFloat = bbRunner.options?.["~standard"].validate({ parkIdleAfterMs: 1.5 });
+    expect(badFloat && "issues" in badFloat && badFloat.issues).toBeTruthy();
   });
 });

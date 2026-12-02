@@ -23,6 +23,7 @@ export interface BbOptions {
   readonly rotateAfterUsd?: number | undefined;
   readonly rotateAfterCacheRead?: number | undefined;
   readonly failoverCooldownMs?: number | undefined;
+  readonly parkIdleAfterMs?: number | undefined;
 }
 
 export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
@@ -118,6 +119,14 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
         description:
           "Optional positive integer milliseconds to keep a failed account in cooldown after a provider-level error before retrying it during routing failover.",
         default: DEFAULT_FAILOVER_COOLDOWN_MS,
+      }),
+    ),
+  ),
+  parkIdleAfterMs: Schema.optionalKey(
+    PositiveInt.pipe(
+      Schema.annotate({
+        description:
+          "Optional positive integer milliseconds after which an idle `bb` thread is best-effort parked via `bb thread stop` once per idle period to release agent memory while preserving thread history (resumed transparently on the next `bb thread tell`).",
       }),
     ),
   ),

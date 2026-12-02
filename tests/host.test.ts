@@ -2470,6 +2470,7 @@ esac
       openTopicPath,
       JSON.stringify({
         _tag: "OpenTopic",
+        kind: "subject",
         title: "Add health endpoint",
         doneWhen: "Health endpoint returns 200",
         first: "Please add a /healthz endpoint to storefront.",
@@ -2513,6 +2514,29 @@ esac
     const view2 = parseView(status2.stdout);
     const archSeat = seatOf(view2, "architect");
     expect(view2.unseatedDebts).toEqual([]);
+
+    const dailyStatus = await runTelar(
+      binPath,
+      ["query", "daily-status"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(dailyStatus.status, dailyStatus.stderr).toBe(0);
+    const dailyRows: unknown = JSON.parse(dailyStatus.stdout);
+    expect(dailyRows).toMatchObject({
+      rows: [
+        {
+          section: "open-outcome",
+          case: "c-000003",
+          protocol: "outcome",
+          project: "storefront",
+          state: "designing",
+          title: "Add health endpoint",
+          usd: 0,
+        },
+      ],
+    });
 
     const logAfter2 = readFileSync(world.logFile, "utf8");
     const pass2Log = logAfter2.slice(logAfter1.length);
@@ -2789,6 +2813,7 @@ esac
       openTopicPath,
       JSON.stringify({
         _tag: "OpenTopic",
+        kind: "subject",
         title: "Add infra alert",
         doneWhen: "Infra alert triggers on failure",
         first: "Add an alert check for ops.",
@@ -2991,6 +3016,7 @@ esac
       openTopicPath,
       JSON.stringify({
         _tag: "OpenTopic",
+        kind: "subject",
         title: "Add health endpoint",
         doneWhen: "Health endpoint returns 200",
         first: "Please add /healthz to storefront.",
@@ -3032,6 +3058,29 @@ esac
     const view2 = parseView(status2.stdout);
     const archSeat = seatOf(view2, "architect");
     expect(view2.unseatedDebts).toEqual([]);
+
+    const dailyStatus = await runTelar(
+      binPath,
+      ["query", "daily-status"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(dailyStatus.status, dailyStatus.stderr).toBe(0);
+    const dailyRows: unknown = JSON.parse(dailyStatus.stdout);
+    expect(dailyRows).toMatchObject({
+      rows: [
+        {
+          section: "open-outcome",
+          case: "c-000003",
+          protocol: "outcome",
+          project: "storefront",
+          state: "designing",
+          title: "Add health endpoint",
+          usd: 0,
+        },
+      ],
+    });
 
     const logAfter2 = readFileSync(world.logFile, "utf8");
     const archSpawn = logAfter2

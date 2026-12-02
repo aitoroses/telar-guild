@@ -120,8 +120,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "21182816c6533ce8e81cebd2dbd20022d6527230b91e7e6f0913c11557b9daf2";
-const CLOCK_REWIND_SPEC = "47a281486de4ce0165e0da5d0cda5962d980173173484377277272e8ecc08064";
+const STORY_44_SPEC = "97f2d5fa8af973e36ac5f6d70cd2995b6bf3e1b40ad006425b7c0c896de48f2d";
+const CLOCK_REWIND_SPEC = "3cfa0b0789767ee3ffd9424bb06256069bec33d5c3fc3b0c135cfcfa8c921a3f";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));

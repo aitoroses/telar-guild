@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import * as Effect from "effect/Effect";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -578,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("d65115df659cc3d4b2daee06149364b6da4f454ba8db45289f017330ed3aca96");
+    expect(casesHash).toBe("19aa2c9a1e0a0317249d6c86c581df63a72ddbdecb4f3e833c8ea16afb64b380");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1191,5 +1193,88 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(reviewerGuide).toContain('changeKind: "move"');
     expect(reviewerGuide).toContain("diff-size cap");
     expect(reviewerGuide).toContain("result-sizing");
+  });
+
+  it("keeps protocol guides and skills/guild/SKILL.md free of runner and repo-specific leaks", () => {
+    const spec = guildInstallation(testConfig());
+    const guideEntries: { readonly source: string; readonly text: string }[] = [];
+    for (const [name, role] of Object.entries(spec.roles)) {
+      if (role.guide !== undefined) guideEntries.push({ source: `role:${name}`, text: role.guide });
+    }
+    for (const [protoName, proto] of Object.entries(spec.protocols)) {
+      for (const step of proto.steps) {
+        if (step.guide !== undefined) {
+          guideEntries.push({ source: `step:${protoName}.${step.name}`, text: step.guide });
+        }
+      }
+    }
+    for (const [checkName, check] of Object.entries(spec.checks)) {
+      if (check.guide !== undefined) {
+        guideEntries.push({ source: `check:${checkName}`, text: check.guide });
+      }
+    }
+    for (const [schemaName, schema] of Object.entries(spec.schemas)) {
+      if (schema.kind === "union") {
+        for (const [variantName, variant] of Object.entries(schema.variants)) {
+          if (variant.guide !== undefined) {
+            guideEntries.push({
+              source: `schema:${schemaName}.${variantName}`,
+              text: variant.guide,
+            });
+          }
+        }
+      }
+    }
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    guideEntries.push({ source: "skills/guild/SKILL.md", text: skillText });
+
+    const forbidden: readonly RegExp[] = [
+      /\$BB_THREAD_STORAGE/i,
+      /\bgit\s+archive\b/i,
+      /\bshared build cache/i,
+      /\bmutant/i,
+      /\bgit\s+apply\b/i,
+      /\bbb\s+thread\b/i,
+      /\bformal or mutation\b/i,
+      /\borigin\/main\b/i,
+    ];
+    for (const entry of guideEntries) {
+      for (const pattern of forbidden) {
+        expect(pattern.test(entry.text), `${entry.source} matched ${String(pattern)}`).toBe(false);
+      }
+    }
+
+    const genericCheckPhrase = "repo-local checks, ADRs, or skills required by the repository's";
+    expect(spec.roles["builder"]?.guide).toContain(genericCheckPhrase);
+    expect(spec.roles["reviewer"]?.guide).toContain(genericCheckPhrase);
+    expect(spec.roles["architect"]?.guide).toContain(genericCheckPhrase);
+    expect(spec.roles["architect"]?.guide).toContain("origin/<defaultBranch>");
+  });
+
+  it("encodes tiered architect discretion by changeKind and non-prescriptive chief-of-staff orders", () => {
+    const spec = guildInstallation(testConfig());
+    const architectGuide = spec.roles["architect"]?.guide;
+    expect(architectGuide).toContain('changeKind "move"');
+    expect(architectGuide).toContain("one focused pass");
+    expect(architectGuide).toContain('changeKind "same-shape"');
+    expect(architectGuide).toContain("failure modes");
+    expect(architectGuide).toContain('changeKind "new-shape"');
+    expect(architectGuide).toContain("docs/adr/");
+    expect(architectGuide).toContain("explicit deletions");
+    expect(architectGuide).toContain("out of scope");
+
+    const cosGuide = spec.roles["chief-of-staff"]?.guide;
+    expect(cosGuide).toContain("problem, constraints, and observable doneWhen");
+    expect(cosGuide).toContain("pre-baked implementation recipe");
+    expect(cosGuide).toContain("design discretion");
+
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain('`changeKind: "move"`');
+    expect(skillText).toContain('`changeKind: "same-shape"`');
+    expect(skillText).toContain('`changeKind: "new-shape"`');
+    expect(skillText).toContain("problem, constraints, and observable `doneWhen`");
+    expect(skillText).toContain("pre-baked implementation recipe");
   });
 });

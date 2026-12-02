@@ -294,10 +294,15 @@ function projectGitRepos(
   );
 }
 
-function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): string {
+const BB_WORKTREE_PREFACE = "Work directly in this seat worktree; do not copy the repo elsewhere.";
+
+function prepareSeatEnvironment(
+  seat: RunnerSeatRef,
+  powers: WorldPowers,
+): { readonly dir: string; readonly hasWorktree: boolean } {
   const project = seatProject(seat, powers);
   if (project === undefined) {
-    return requireRoot(powers, "home");
+    return { dir: requireRoot(powers, "home"), hasWorktree: false };
   }
   const repos = projectGitRepos(project, powers);
   if (Result.isFailure(repos)) {
@@ -308,9 +313,13 @@ function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): strin
     branch: `seat/${seat.installation}/${seat.seat}`,
     repos: repos.success,
   });
-  return workspace.repos.length === 1 && workspace.repos[0] !== undefined
-    ? workspace.repos[0].dir
-    : workspace.dir;
+  return {
+    dir:
+      workspace.repos.length === 1 && workspace.repos[0] !== undefined
+        ? workspace.repos[0].dir
+        : workspace.dir,
+    hasWorktree: true,
+  };
 }
 
 interface BbHolderOverlay {
@@ -739,7 +748,8 @@ function wakeBb(
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
     return { ref, state: "working" };
   }
-  const environment = prepareSeatEnvironment(seat, powers);
+  const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
+  const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
   const project =
     options.project ??
     parseBbProjectCreate(
@@ -762,7 +772,7 @@ function wakeBb(
     effort: options.effort,
     providerOptions: options.providerOptions,
   });
-  const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: prompt, seat }));
+  const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: wakePrompt, seat }));
   return { ref: id, state: "working", holder: buildHolder(id, options) };
 }
 

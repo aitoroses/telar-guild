@@ -578,7 +578,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("524fde3ed72b47775732edcaa363f3f74fdde106aaaa17b933348b04b80ddca8");
+    expect(casesHash).toBe("d142217a314204353b68c4d1a5965cb53110bb6d6123ab1d5585cffffe55de33");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -837,6 +837,10 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const mergeStep = outcome?.steps.find((s) => s.name === "merge");
     expect(mergeStep?.from).toBe("merging");
     expect(mergeStep?.to).toBe("merge-requested");
+    expect(mergeStep?.guide).toContain("gh pr merge");
+    expect(mergeStep?.guide).toContain("github.merged");
+    expect(spec.roles["lead"]?.guide).toContain("telar show .cases");
+    expect(spec.roles["lead"]?.guide).toContain("github.merged");
     const mergedStep = outcome?.steps.find((s) => s.name === "merged");
     expect(mergedStep?.from).toBe("merge-requested");
     expect(mergedStep?.to).toBe("released");

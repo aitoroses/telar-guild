@@ -578,7 +578,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("3d4a060885b5ed3232716d4dde90d8b3f4797696044eebd45d16862c00b676c2");
+    expect(casesHash).toBe("d65115df659cc3d4b2daee06149364b6da4f454ba8db45289f017330ed3aca96");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1183,5 +1183,13 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(builderGuide).toContain("concise");
     expect(builderGuide).toContain("tail");
     expect(builderGuide).toContain("bloat context");
+  });
+
+  it("guides reviewers not to reopen verbatim move PRs solely for exceeding the default diff-size cap", () => {
+    const spec = guildInstallation(testConfig());
+    const reviewerGuide = spec.roles["reviewer"]?.guide;
+    expect(reviewerGuide).toContain('changeKind: "move"');
+    expect(reviewerGuide).toContain("diff-size cap");
+    expect(reviewerGuide).toContain("result-sizing");
   });
 });

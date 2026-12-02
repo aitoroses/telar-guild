@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/aitoroses/telar-guild/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* daily surface parity and read-only federated status CLI (D3-A) ([#53](https://github.com/aitoroses/telar-guild/issues/53)) ([12645b0](https://github.com/aitoroses/telar-guild/commit/12645b09b8c393e0c1ef0fe3d5f6252d049b6f3f))
+
 ## [0.12.0](https://github.com/aitoroses/telar-guild/compare/v0.11.0...v0.12.0) (2026-12-02)
 
 

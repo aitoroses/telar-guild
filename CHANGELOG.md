@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/aitoroses/telar-guild/compare/v0.8.0...v0.8.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **protocols:** guide lead to execute GitHub merges and inspect child readings ([#29](https://github.com/aitoroses/telar-guild/issues/29)) ([47c2523](https://github.com/aitoroses/telar-guild/commit/47c25234ad68f6e9ed6ae9b8e203e96751916b46))
+
 ## [0.8.0](https://github.com/aitoroses/telar-guild/compare/v0.7.0...v0.8.0) (2026-12-02)
 
 

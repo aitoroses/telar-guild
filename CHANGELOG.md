@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/aitoroses/telar-guild/compare/v0.8.2...v0.8.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **protocols:** exempt verbatim move diffs in reviewer guide ([#33](https://github.com/aitoroses/telar-guild/issues/33)) ([bd856d1](https://github.com/aitoroses/telar-guild/commit/bd856d1f149cbd62ac2c71ff74dbf95889b81445))
+
 ## [0.8.2](https://github.com/aitoroses/telar-guild/compare/v0.8.1...v0.8.2) (2026-12-02)
 
 

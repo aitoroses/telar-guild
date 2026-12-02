@@ -34,7 +34,7 @@ The walkthrough below sets `manual: true` on `user` and `chief-of-staff` so you 
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.11.0";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.12.0";
 
 export default installation.config({
   name: "acme",

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   RunnerError,
+  fakeFiles,
   fakeRead,
   type WorldPowers,
   type WorldProcessRequest,
@@ -984,6 +985,7 @@ function makePollHarness(
       const powers: WorldPowers = {
         read: fakeRead({ seats: [seat] }),
         roots: {},
+        files: fakeFiles(),
         network: () => {
           throw new Error("no network");
         },

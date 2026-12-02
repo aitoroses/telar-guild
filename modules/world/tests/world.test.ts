@@ -66,6 +66,120 @@ describe("guildWorld", () => {
     expect(world.grants).toEqual(guildRosterGrants(admitted.success));
     expect(world.runners).toBe(GUILD_RUNNERS);
   });
+
+  it("forwards flexible RepoCiConfig fields to github-checks observer and wires telar.std repos root for measureCommand", () => {
+    const withMeasure = admitGuildConfig(
+      testConfigInput({
+        projects: [
+          {
+            id: projectId("app"),
+            area: areaId("core"),
+            kinds: [kindId("service")],
+            doneWhen: "App builds and passes checks",
+            productionReady: false,
+            repos: [
+              {
+                id: repoId("app-default"),
+                remote: "git@github.com:acme/app-default.git",
+                defaultBranch: "main",
+                idealPath: "IDEAL.md",
+                measureCommand: ["just", "measure"],
+              },
+              {
+                id: repoId("app-matrix"),
+                remote: "git@github.com:acme/app-matrix.git",
+                defaultBranch: "main",
+                idealPath: "IDEAL.md",
+                ci: {
+                  _tag: "Checks",
+                  requiredChecks: ["lint"],
+                  requiredPrefixes: ["test / "],
+                  allReported: true,
+                  minChecks: 2,
+                  exclude: ["flaky"],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(Result.isSuccess(withMeasure)).toBe(true);
+    if (Result.isFailure(withMeasure)) return;
+
+    const observers = guildObservers(withMeasure.success);
+    expect(observers.ciObserve).toEqual({
+      observer: "telar.std/observe/github-checks/1",
+      params: {
+        repo: { $check: "repo" },
+        head: { $check: "head" },
+        after: { $check: "after" },
+        byRepo: {
+          "app-default": {
+            owner: "acme",
+            name: "app-default",
+            allReported: true,
+            minChecks: 1,
+          },
+          "app-matrix": {
+            owner: "acme",
+            name: "app-matrix",
+            required: ["lint"],
+            requiredPrefixes: ["test / "],
+            allReported: true,
+            minChecks: 2,
+            exclude: ["flaky"],
+          },
+        },
+      },
+    });
+
+    const grantsWithMeasure = guildRosterGrants(withMeasure.success);
+    expect(grantsWithMeasure["telar.std"]?.roots).toEqual([{ root: "repos" }]);
+    expect(grantsWithMeasure["guild"]?.roots).toEqual([
+      { root: "home" },
+      { root: "repos" },
+      { root: "workspaces" },
+      { root: "cache" },
+    ]);
+    expect(grantsWithMeasure["guild"]?.files).toEqual([
+      { root: "workspaces", mode: "read-write" },
+      { root: "cache", mode: "read-write" },
+    ]);
+
+    // Preserves telar.std repos root even when claude-code runner is also seated
+    const grantsWithClaude = guildRosterGrants(withMeasure.success, undefined, {
+      runner: BB_RUNNER_ID,
+      roles: { builder: { runner: CLAUDE_CODE_RUNNER_ID } },
+    });
+    expect(grantsWithClaude["telar.std"]?.roots).toEqual([{ root: "repos" }]);
+
+    // Omits telar.std repos root when no repo configures measureCommand
+    const withoutMeasure = admitGuildConfig(
+      testConfigInput({
+        projects: [
+          {
+            id: projectId("app"),
+            area: areaId("core"),
+            kinds: [kindId("service")],
+            doneWhen: "App builds and passes checks",
+            productionReady: false,
+            repos: [
+              {
+                id: repoId("app-only"),
+                remote: "git@github.com:acme/app-only.git",
+                defaultBranch: "main",
+                idealPath: "IDEAL.md",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(Result.isSuccess(withoutMeasure)).toBe(true);
+    if (Result.isFailure(withoutMeasure)) return;
+    expect(guildRosterGrants(withoutMeasure.success)["telar.std"]?.roots).toBeUndefined();
+  });
 });
 
 describe("admitRunnerSurfaces", () => {

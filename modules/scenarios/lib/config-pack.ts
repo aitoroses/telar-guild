@@ -226,7 +226,8 @@ function story49ComposableKinds(): TelarScenarioV1 {
               repoId: "kit-repo",
               ci: {
                 _tag: "Checks",
-                requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+                allReported: true,
+                minChecks: 1,
               },
               measures: [
                 { id: "lint-warnings", unit: "warnings", better: "lower" },

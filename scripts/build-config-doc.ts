@@ -69,6 +69,7 @@ const OPAQUE = new Set([
   "projects[].repos[].ci",
   "projects[].repos[].productionCheck",
   "projects[].repos[].measures",
+  "projects[].repos[].workspaceCacheFiles",
   "projects[].repos[].overrides",
   "initialCases[]",
 ]);
@@ -121,10 +122,11 @@ projects[].repos[].remote | repos | \`"git@github.com:acme/storefront.git"\` | \
 projects[].repos[].defaultBranch | repos | \`"main"\` | \`InvalidValue\` when empty | Recorded on the admitted repo | None | |
 projects[].repos[].idealPath | repos | \`"docs/ideal.md"\` | \`InvalidValue\` when empty | Path to the repository ideal document | None | |
 projects[].repos[].recipes | repos | \`{ check: { _tag: "Command", command: "just check" }, ... }\` | \`MissingResolvedField\` when neither kind nor repo supplies recipes | Local \`check\`, \`build\`, \`lint\`, \`typecheck\`, and \`test\` commands | None | |
-projects[].repos[].ci | repos | \`{ _tag: "Checks", requiredChecks: ["ci/check"] }\` | \`MissingResolvedField\`, \`InvalidValue\`, or \`InvalidRepoRemote\` | \`github-checks\` observer for \`ci.green\` and its GitHub API grant | \`check-observed\` (\`ci.green\`) | projects[].repos[].ci. |
+projects[].repos[].ci | repos | \`{ _tag: "Checks", allReported: true, minChecks: 1 }\` | \`MissingResolvedField\`, \`InvalidValue\` (no selector or \`minChecks\` without \`allReported: true\`), or \`InvalidRepoRemote\` | \`github-checks\` observer for \`ci.green\` and its GitHub API grant | \`check-observed\` (\`ci.green\`) | projects[].repos[].ci. |
 projects[].repos[].productionCheck | repos | \`{ _tag: "Endpoint", url: "https://api.example.com/health", expectStatus: 200 }\` | \`MissingResolvedField\`, \`MissingLiveProductionCheck\`, \`InvalidEndpointUrl\`, \`MixedProductionCheckObservers\`, or missing \`LogQuery.command\` | \`http-status\` or \`command\` observer for \`production.seen\` (plus grant), or \`seen\` judgment | \`check-observed\` (\`production.seen\`) or \`seen\` answers | |
 projects[].repos[].measures | repos | \`[{ id: "lint-warnings", unit: "warnings" }]\` | \`DuplicateMeasureId\` or \`InvalidValue\` | Declared repo health measures checked by \`health.no-regression\` | \`check-observed\` (\`health.no-regression\`) | |
-projects[].repos[].measureCommand | repos | \`["just", "measure"]\` | \`InvalidValue\` when empty array or empty element | \`command\` observer for \`health.no-regression\` and its \`process\` grant | \`check-observed\` (\`health.no-regression\`) | |
+projects[].repos[].measureCommand | repos | \`["just", "measure"]\` | \`InvalidValue\` when empty array or empty element | \`command\` observer for \`health.no-regression\`, its \`process\` grant, and \`telar.std\` \`repos\` root | \`check-observed\` (\`health.no-regression\`) | |
+projects[].repos[].workspaceCacheFiles | repos | \`[cargoTargetCache()]\` | \`InvalidValue\` on unsafe relative path (\`..\`, \`.\`, leading/trailing \`/\`, \`\\\`, control chars), or \`ConflictingWorkspaceCacheFile\` when entries write conflicting content to the same path | Materialized idempotently under \`roots/workspaces/<path>\` before worktree spawn (\`{{cache}}\` expands to \`<roots/cache>/<repo.id>\`) | \`rules-adopted\` | |
 projects[].repos[].overrides | repos | \`{ spendCapUsd: 25 }\` | Same rules as \`defaults.*\` | Repo-level overrides for scoped settings | Resolved settings | |
 initialCases[] | openings | \`{ area: "web", title: "Kickoff", question: "What ships first?" }\` | \`UnknownArea\` on conversations, \`UnknownProject\` on outcomes, or \`InvalidValue\` | Opens each listed conversation or outcome once per content hash on \`telar host\` | \`case-opened\` | initialCases[]. |
 `.trim();
@@ -202,6 +204,9 @@ function printCompactType(schema: Json): string {
       if (Object.hasOwn(props, "maxReopenRounds")) return "ScopedSettings";
       if (Object.hasOwn(props, "check") && Object.hasOwn(props, "test")) return "RepoRecipes";
       if (Object.hasOwn(props, "id") && Object.hasOwn(props, "unit")) return "MeasureDecl";
+      if (Object.hasOwn(props, "path") && Object.hasOwn(props, "content")) {
+        return "WorkspaceCacheFile";
+      }
       return "object";
     }
     default:
@@ -273,13 +278,34 @@ function formatTable(
   return [fmt(headers), `| ${widths.map((w) => "-".repeat(w)).join(" | ")} |`, ...rows.map(fmt)];
 }
 
+function formatCiChecks(
+  ci: Extract<NonNullable<ReturnType<ProjectKindPreset>["ci"]>, { readonly _tag: "Checks" }>,
+): string {
+  const parts: string[] = [];
+  if (ci.requiredChecks !== undefined) {
+    parts.push(...ci.requiredChecks.map((c) => `\`${c}\``));
+  }
+  if (ci.requiredPrefixes !== undefined) {
+    parts.push(...ci.requiredPrefixes.map((p) => `prefix \`${p}\``));
+  }
+  if (ci.allReported === true) {
+    parts.push(
+      ci.minChecks !== undefined ? `all reported (\`minChecks: ${ci.minChecks}\`)` : "all reported",
+    );
+  }
+  if (ci.exclude !== undefined && ci.exclude.length > 0) {
+    parts.push(`excluding ${ci.exclude.map((e) => `\`${e}\``).join(", ")}`);
+  }
+  return parts.join(", ");
+}
+
 function formatKind([kind, preset]: readonly [string, ProjectKindPreset]): readonly string[] {
   const d = preset({ protocols: [], measures: [] });
   const ci =
     d.ci === undefined
       ? "none"
       : d.ci["_tag"] === "Checks"
-        ? d.ci.requiredChecks.map((c) => `\`${c}\``).join(", ")
+        ? formatCiChecks(d.ci)
         : `NotApplicable (${d.ci.reason})`;
   const prod =
     d.productionCheck === undefined

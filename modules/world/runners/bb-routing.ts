@@ -4,10 +4,16 @@ import { RunnerError, type RunnerSeatRef, type WorldPowers } from "telar/spec";
 import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 import type { BbOptions } from "./bb-options.ts";
 
+const WorkspaceCacheFileRuleSchema = Schema.Struct({
+  path: Schema.NonEmptyString,
+  content: Schema.String,
+});
+
 const ProjectRepoRuleSchema = Schema.Struct({
   id: Schema.NonEmptyString,
   remote: Schema.NonEmptyString,
   defaultBranch: Schema.NonEmptyString,
+  workspaceCacheFiles: Schema.optionalKey(Schema.Array(WorkspaceCacheFileRuleSchema)),
 });
 
 const GuildRulesSchema = Schema.Struct({
@@ -123,7 +129,7 @@ export function resolveSectionName(
 
 export function requireRoot(
   powers: WorldPowers,
-  name: "config" | "home" | "repos" | "workspaces",
+  name: "config" | "home" | "repos" | "workspaces" | "cache",
 ): string {
   const dir = powers.roots[name];
   if (typeof dir !== "string" || dir.length === 0) {
@@ -159,10 +165,12 @@ export function seatProject(
   return undefined;
 }
 
-export function projectGitRepos(
+type ProjectRepoRule = Schema.Schema.Type<typeof ProjectRepoRuleSchema>;
+
+function projectRepoRules(
   project: string,
   powers: WorldPowers,
-): Result.Result<readonly GitRepo[], string> {
+): Result.Result<readonly ProjectRepoRule[], string> {
   const decoded = decodeGuildRules(powers.read.rules());
   if (Result.isFailure(decoded)) {
     return Result.fail(`adopted rules are invalid: ${String(decoded.failure)}`);
@@ -171,13 +179,58 @@ export function projectGitRepos(
   if (entry === undefined || entry.repos.length === 0) {
     return Result.fail(`project ${JSON.stringify(project)} has no repos in adopted rules`);
   }
+  return Result.succeed(entry.repos);
+}
+
+export function projectGitRepos(
+  project: string,
+  powers: WorldPowers,
+): Result.Result<readonly GitRepo[], string> {
+  const repos = projectRepoRules(project, powers);
+  if (Result.isFailure(repos)) return Result.fail(repos.failure);
   return Result.succeed(
-    entry.repos.map((repo) => ({
+    repos.success.map((repo) => ({
       id: repo.id,
       url: repo.remote,
       base: repo.defaultBranch,
     })),
   );
+}
+
+function escapeQuotedPath(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+}
+
+function renderWorkspaceCacheContent(path: string, content: string, cacheDir: string): string {
+  if (!content.includes("{{cache}}")) return content;
+  const replacement =
+    path.endsWith(".toml") || path.endsWith(".json") ? escapeQuotedPath(cacheDir) : cacheDir;
+  return content.replaceAll("{{cache}}", () => replacement);
+}
+
+function materializeWorkspaceCacheFiles(
+  repos: readonly ProjectRepoRule[],
+  powers: WorldPowers,
+): void {
+  let cacheRoot: string | undefined;
+  for (const repo of repos) {
+    const files = repo.workspaceCacheFiles;
+    if (files === undefined || files.length === 0) continue;
+    for (const entry of files) {
+      let rendered = entry.content;
+      if (rendered.includes("{{cache}}")) {
+        cacheRoot ??= requireRoot(powers, "cache");
+        rendered = renderWorkspaceCacheContent(
+          entry.path,
+          entry.content,
+          `${cacheRoot}/${repo.id}`,
+        );
+      }
+      if (powers.files.read("workspaces", entry.path) !== rendered) {
+        powers.files.write("workspaces", entry.path, rendered);
+      }
+    }
+  }
 }
 
 export const BB_WORKTREE_PREFACE =
@@ -213,14 +266,19 @@ export function prepareSeatEnvironment(
   if (project === undefined) {
     return { dir: requireRoot(powers, "home"), hasWorktree: false };
   }
-  const repos = projectGitRepos(project, powers);
-  if (Result.isFailure(repos)) {
-    throw new RunnerError("RUNNER_ERROR", repos.failure);
+  const repoRules = projectRepoRules(project, powers);
+  if (Result.isFailure(repoRules)) {
+    throw new RunnerError("RUNNER_ERROR", repoRules.failure);
   }
+  materializeWorkspaceCacheFiles(repoRules.success, powers);
   const workspace = gitWorkspace(powers, workspaceRoots(powers)).prepare({
     seat: seat.seat,
     branch: `seat/${seat.installation}/${seat.seat}`,
-    repos: repos.success,
+    repos: repoRules.success.map((repo) => ({
+      id: repo.id,
+      url: repo.remote,
+      base: repo.defaultBranch,
+    })),
   });
   return {
     dir:

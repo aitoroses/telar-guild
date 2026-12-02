@@ -126,6 +126,14 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
         id: repo.id,
         remote: repo.remote,
         defaultBranch: repo.defaultBranch,
+        ...(repo.workspaceCacheFiles !== undefined && repo.workspaceCacheFiles.length > 0
+          ? {
+              workspaceCacheFiles: repo.workspaceCacheFiles.map((file) => ({
+                path: file.path,
+                content: file.content,
+              })),
+            }
+          : {}),
       })),
     };
   }

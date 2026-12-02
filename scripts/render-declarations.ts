@@ -150,6 +150,14 @@ export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
   readonly spec?: TelarSpecV1;
 };
 
+export interface WorkspaceCacheFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+export declare function cargoTargetCache(): WorkspaceCacheFile;
+export declare function pnpmStoreCache(): WorkspaceCacheFile;
+
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;
 export declare const guild: {

@@ -1,5 +1,6 @@
 import {
   type AdmissionProblem,
+  type FilesGrantDecl,
   type GranteeGrantsDecl,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
@@ -102,6 +103,12 @@ const GUILD_RUNNER_ROOTS: readonly RootGrantDecl[] = Object.freeze([
   Object.freeze({ root: "home" }),
   Object.freeze({ root: "repos" }),
   Object.freeze({ root: "workspaces" }),
+  Object.freeze({ root: "cache" }),
+]);
+
+const GUILD_RUNNER_FILES: readonly FilesGrantDecl[] = Object.freeze([
+  Object.freeze({ root: "workspaces", mode: "read-write" }),
+  Object.freeze({ root: "cache", mode: "read-write" }),
 ]);
 
 /** Derives per-grantee runner process grants from the effective guild seating. */
@@ -158,6 +165,23 @@ function mergeRoots(
   return Object.freeze(out);
 }
 
+function mergeFiles(
+  existing: readonly FilesGrantDecl[] | undefined,
+  required: readonly FilesGrantDecl[],
+): readonly FilesGrantDecl[] {
+  const byRoot = new Map<string, FilesGrantDecl>();
+  for (const entry of existing ?? []) {
+    byRoot.set(entry.root, entry);
+  }
+  for (const entry of required) {
+    const prior = byRoot.get(entry.root);
+    if (prior === undefined || (prior.mode === "read" && entry.mode !== "read")) {
+      byRoot.set(entry.root, entry);
+    }
+  }
+  return Object.freeze([...byRoot.values()]);
+}
+
 export function attachRunnerGrants(
   base: Readonly<Record<string, GranteeGrantsDecl>>,
   seating?: GuildSeating,
@@ -176,6 +200,7 @@ export function attachRunnerGrants(
       ...(key === "guild"
         ? {
             roots: mergeRoots(existing?.roots, GUILD_RUNNER_ROOTS),
+            files: mergeFiles(existing?.files, GUILD_RUNNER_FILES),
             read: true,
           }
         : {}),
@@ -201,6 +226,7 @@ export function guildRosterGrants(
     seenProcess.add(key);
     derivedProcess.push(Object.freeze({ executable, args: Object.freeze(args) }));
   };
+  let hasMeasureCommand = false;
   for (const project of config.projects) {
     for (const repo of project.data.repos) {
       if (project.data.productionReady) {
@@ -218,6 +244,7 @@ export function guildRosterGrants(
         }
       }
       if (repo.measureCommand !== undefined) {
+        hasMeasureCommand = true;
         addProcessCommand(repo.measureCommand);
       }
     }
@@ -242,6 +269,7 @@ export function guildRosterGrants(
     "telar.std": Object.freeze({
       process: Object.freeze(stdProcess),
       network: Object.freeze(stdNetwork),
+      ...(hasMeasureCommand ? { roots: Object.freeze([Object.freeze({ root: "repos" })]) } : {}),
       clock: true,
     }),
   });

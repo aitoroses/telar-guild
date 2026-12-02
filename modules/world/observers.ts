@@ -22,7 +22,11 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
     {
       readonly owner: string;
       readonly name: string;
-      readonly required: readonly string[];
+      readonly required?: readonly string[];
+      readonly requiredPrefixes?: readonly string[];
+      readonly allReported?: boolean;
+      readonly minChecks?: number;
+      readonly exclude?: readonly string[];
     }
   > = {};
   const mergedByRepo: Record<string, { readonly owner: string; readonly name: string }> = {};
@@ -69,10 +73,19 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
           name: parsed.name,
         });
         if (repo.data.ci["_tag"] === "Checks") {
+          const ci = repo.data.ci;
           ciByRepo[repo.data.id] = Object.freeze({
             owner: parsed.owner,
             name: parsed.name,
-            required: Object.freeze([...repo.data.ci.requiredChecks]),
+            ...(ci.requiredChecks !== undefined
+              ? { required: Object.freeze([...ci.requiredChecks]) }
+              : {}),
+            ...(ci.requiredPrefixes !== undefined
+              ? { requiredPrefixes: Object.freeze([...ci.requiredPrefixes]) }
+              : {}),
+            ...(ci.allReported !== undefined ? { allReported: ci.allReported } : {}),
+            ...(ci.minChecks !== undefined ? { minChecks: ci.minChecks } : {}),
+            ...(ci.exclude !== undefined ? { exclude: Object.freeze([...ci.exclude]) } : {}),
           });
         }
       }

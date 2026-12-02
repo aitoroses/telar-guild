@@ -5168,5 +5168,83 @@ describe("guild/runner/bb/1", () => {
     expect(transcriptOnlyCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
       "thread tell",
     ]);
+
+    // F3-R2: When current account A is disabled and the only remaining candidate B has an expired
+    // cooldown stored in holder.failedAccounts (until 10:15), waking at 10:16 probes bb provider list
+    // for nowMs, prunes B's expired cooldown, and rotates cleanly to B instead of throwing NO_ELIGIBLE_ACCOUNT.
+    const expiredFallbackRules = {
+      areas: ["web"],
+      projects: {},
+      accounts: [
+        { id: "acct-a", provider: "acp-a", enabled: false },
+        { id: "acct-b", provider: "acp-b", defaultModel: "m-b", enabled: true },
+      ],
+      routing: [
+        {
+          match: { role: "chief-of-staff" },
+          prefer: { account: "acct-b" },
+          fallback: [{ account: "acct-a" }],
+        },
+      ],
+    };
+    const expiredFallbackCalls: WorldProcessRequest[] = [];
+    const wakeAt1016 = "2026-12-01T10:16:00.000Z";
+    const expiredFallbackReport = bbRunner.wake(
+      { seat: cosSeat, prompt: "Rotate back to B", ref: "thread-on-a", options: { project: "p1" } },
+      {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          rules: expiredFallbackRules,
+          seats: [
+            {
+              id: "s-cos",
+              role: "chief-of-staff",
+              phase: "active",
+              binding: { kind: "all" },
+              eligibleFor: [],
+              labels: {},
+              holder: {
+                runner: "bb",
+                thread: "thread-on-a",
+                account: "acct-a",
+                routedAccount: "acct-a",
+                routedPrefer: "acct-b",
+                provider: "acp-a",
+                failedAccounts: JSON.stringify({ "acct-b": "2026-12-01T10:15:00.000Z" }),
+              },
+            },
+          ],
+        }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          expiredFallbackCalls.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "provider" && s === "list") {
+            return timedResult(wakeAt1016, 0, JSON.stringify([{ id: "acp-b", available: true }]));
+          }
+          if (g === "thread" && s === "section") {
+            return timedResult(wakeAt1016, 0, '[{"id":"s1","name":"web"}]');
+          }
+          if (g === "thread" && s === "spawn") {
+            return timedResult(wakeAt1016, 0, '{"id":"thread-back-on-b"}');
+          }
+          if (g === "thread" && s === "list") return timedResult(wakeAt1016, 0, "[]");
+          return timedResult(wakeAt1016, 0, '{"ok":true}');
+        },
+      },
+    );
+    expect(expiredFallbackReport.ref).toBe("thread-back-on-b");
+    expect(expiredFallbackReport.holder).toMatchObject({
+      account: "acct-b",
+      routedPrefer: "acct-b",
+      provider: "acp-b",
+      model: "m-b",
+      failedAccounts: "{}",
+    });
+    expect(
+      expiredFallbackCalls.filter((c) => c.args?.[0] === "provider" && c.args?.[1] === "list"),
+    ).toHaveLength(1);
   });
 });

@@ -45,6 +45,7 @@ import {
   type AdoptedRoutingRule,
   type AdoptedRoutingRules,
   type ResolvedRouteCandidate,
+  type RoutedWakeDecision,
 } from "./bb-routing-policy.ts";
 
 export interface RoutedWakeDeps {
@@ -171,8 +172,7 @@ export function wakeRoutedBb(input: {
   if (currentAccount !== undefined && rawFailed[currentAccount] !== undefined) {
     nowMs = probeHostNowMs(ref, options, powers, runBbRaw);
   }
-  const failedAccounts =
-    nowMs !== undefined ? parseFailedAccounts(existingHolder, nowMs) : rawFailed;
+  let failedAccounts = nowMs !== undefined ? parseFailedAccounts(existingHolder, nowMs) : rawFailed;
 
   let probe: ProviderProbe | undefined;
   const ensureProbe = (): ProviderProbe => {
@@ -180,16 +180,42 @@ export function wakeRoutedBb(input: {
     return probe;
   };
 
-  const decision = decideRoutedFollowUp({
-    seat,
-    rule,
-    rules: adoptedRules,
-    context,
-    existingHolder,
-    failedAccounts,
-    rawFailedCount,
-    nowMs,
-  });
+  let decision: RoutedWakeDecision;
+  try {
+    decision = decideRoutedFollowUp({
+      seat,
+      rule,
+      rules: adoptedRules,
+      context,
+      existingHolder,
+      failedAccounts,
+      rawFailedCount,
+      nowMs,
+    });
+  } catch (err) {
+    if (
+      !(err instanceof RunnerError) ||
+      err.code !== "NO_ELIGIBLE_ACCOUNT" ||
+      rawFailedCount === 0 ||
+      nowMs !== undefined
+    ) {
+      throw err;
+    }
+    const probed = ensureProbe();
+    nowMs = probed.nowMs;
+    failedAccounts = nowMs !== undefined ? parseFailedAccounts(existingHolder, nowMs) : rawFailed;
+    decision = decideRoutedFollowUp({
+      seat,
+      rule,
+      rules: adoptedRules,
+      context,
+      existingHolder,
+      failedAccounts,
+      rawFailedCount,
+      nowMs,
+      providerAvailability: probed.availability,
+    });
+  }
 
   const rotateTo = (
     candidate: ResolvedRouteCandidate,

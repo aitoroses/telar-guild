@@ -67,6 +67,25 @@ export {
   type BbTrailingNativeUsd,
 } from "./runners/bb-log.ts";
 export {
+  MODEL_PRICING,
+  calculateUsageUsd,
+  lookupModelPricing,
+  normalizeModelId,
+  type LongContextTier,
+  type ModelPricingEntry,
+  type ModelRateTier,
+  type UsageTokens,
+} from "./runners/bb-pricing.ts";
+export {
+  attributeTranscriptUsage,
+  parseAntigravityTranscript,
+  parseClaudeTranscript,
+  parseCodexTranscript,
+  type AttributedTranscriptUsage,
+  type TranscriptUsageEntry,
+  type TurnWindowInput,
+} from "./runners/bb-transcripts.ts";
+export {
   BB_RUNNER_ID,
   BbOptionsSchema,
   bbRunner,

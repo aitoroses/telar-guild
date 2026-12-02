@@ -458,6 +458,9 @@ describe("guild/runner/bb/1", () => {
       );
       const expectedDir = join(box.roots.workspaces, "s-000001", "app");
       expect(envArgOf(box.bbCalls[0]?.args)).toBe(expectedDir);
+      expect(box.bbCalls[0]?.stdin).toBe(
+        "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild",
+      );
       expect(existsSync(expectedDir)).toBe(true);
       expect(gitOutput(expectedDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe(
         "seat/acme/s-000001",
@@ -467,6 +470,65 @@ describe("guild/runner/bb/1", () => {
       expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["spawn", "stop", "archive"]);
       expect(existsSync(expectedDir)).toBe(false);
       expect(existsSync(join(box.roots.workspaces, "s-000001"))).toBe(false);
+    } finally {
+      box.cleanup();
+    }
+  });
+
+  it("prepends the worktree preface only on initial wake for project seats, not follow-up wakes or non-repo seats", () => {
+    const box = createWorkspaceBox();
+    try {
+      const remote = box.origin("app");
+      const rules = {
+        projects: {
+          storefront: { repos: [{ id: "app", remote, defaultBranch: "main" }] },
+        },
+      };
+      const powers = box.powers({
+        rules,
+        cases: [makeCase("c-000001", "outcome", { project: "storefront" })],
+      });
+      const projectSeat = {
+        installation: "acme",
+        seat: "s-000001",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000001" } as const,
+      };
+      const cosSeat = {
+        installation: "acme",
+        seat: "s-000002",
+        role: "chief-of-staff",
+        binding: { kind: "all" } as const,
+      };
+
+      const wokeProject = bbRunner.wake(
+        { seat: projectSeat, prompt: "audit head", options: { project: "bb_proj" } },
+        powers,
+      );
+      bbRunner.wake(
+        {
+          seat: projectSeat,
+          prompt: "follow-up",
+          ref: wokeProject.ref,
+          options: { project: "bb_proj" },
+        },
+        powers,
+      );
+      bbRunner.wake({ seat: cosSeat, prompt: "talk", options: { project: "bb_proj" } }, powers);
+
+      const spawnCalls = box.bbCalls.filter(
+        (c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn",
+      );
+      const tellCalls = box.bbCalls.filter(
+        (c) => c.args?.[0] === "thread" && c.args?.[1] === "tell",
+      );
+      expect(spawnCalls).toHaveLength(2);
+      expect(spawnCalls[0]?.stdin).toBe(
+        "Work directly in this seat worktree; do not copy the repo elsewhere.\n\naudit head",
+      );
+      expect(spawnCalls[1]?.stdin).toBe("talk");
+      expect(tellCalls).toHaveLength(1);
+      expect(tellCalls[0]?.stdin).toBe("follow-up");
     } finally {
       box.cleanup();
     }

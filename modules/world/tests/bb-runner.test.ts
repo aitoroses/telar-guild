@@ -3064,6 +3064,12 @@ describe("guild/runner/bb/1", () => {
     expect(bbRunner.admitOptions({ providerOptions: { "a b": "1" } })).toMatchObject({
       ok: false,
     });
+    expect(bbRunner.admitOptions({ providerOptions: { "x\0y": "1" } })).toMatchObject({
+      ok: false,
+    });
+    expect(bbRunner.admitOptions({ providerOptions: { mode: "x\0y" } })).toMatchObject({
+      ok: false,
+    });
 
     const box = createWorkspaceBox();
     try {

@@ -55,6 +55,14 @@ export interface BbOptions {
 
 const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
 
+const ProviderOptionValueSchema = Schema.NonEmptyString.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      value.includes("\0") ? "providerOptions value must not contain NUL" : undefined,
+    ),
+  ),
+);
+
 const optStr = (description: string, def?: string) =>
   Schema.optionalKey(
     Schema.NonEmptyString.pipe(
@@ -84,17 +92,19 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
     ),
   ),
   providerOptions: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.NonEmptyString).pipe(
+    Schema.Record(Schema.String, ProviderOptionValueSchema).pipe(
       Schema.annotate({
         description:
           'Optional provider-specific options passed as repeatable `--option <key>=<value>` flags on `bb thread spawn` (for example `{ mode: "bypassPermissions" }` on Claude/Sol ACP providers so `telar answer` is not blocked by auto-mode classifiers).',
       }),
       Schema.check(
         Schema.makeFilter((record) => {
-          const invalidKey = Object.keys(record).find((k) => !PROVIDER_OPTION_KEY_RE.test(k));
+          const invalidKey = Object.keys(record).find(
+            (k) => k.includes("\0") || !PROVIDER_OPTION_KEY_RE.test(k),
+          );
           return invalidKey === undefined
             ? undefined
-            : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace or "="`;
+            : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace, "=", or NUL`;
         }),
       ),
     ),

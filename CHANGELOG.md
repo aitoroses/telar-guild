@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/aitoroses/telar-guild/compare/v0.10.0...v0.11.0) (2026-12-02)
+
+
+### Features
+
+* **protocols:** add executable escalation resolution on escalated outcomes ([#45](https://github.com/aitoroses/telar-guild/issues/45)) ([c2bc6f0](https://github.com/aitoroses/telar-guild/commit/c2bc6f0010dcf55cb22d99d1a5f6f9314558889b))
+* **world:** add target-seat transcript collector and native per-turn usage parsing ([#44](https://github.com/aitoroses/telar-guild/issues/44)) ([5d1a678](https://github.com/aitoroses/telar-guild/commit/5d1a678f767299e1c85d994624258f8579886349))
+* **world:** wire native-first and target-seat transcript usage into bbRunner ([#47](https://github.com/aitoroses/telar-guild/issues/47)) ([e2e7247](https://github.com/aitoroses/telar-guild/commit/e2e7247e2b941d9b66d9b154c5fc39881f7513a7))
+
 ## [0.10.0](https://github.com/aitoroses/telar-guild/compare/v0.9.0...v0.10.0) (2026-12-02)
 
 

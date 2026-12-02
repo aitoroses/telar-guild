@@ -29,6 +29,7 @@ export { buildJudgmentOverrideScenarios } from "./lib/judgments-override-pack.ts
 export { buildJudgmentScenarios } from "./lib/judgments-pack.ts";
 export { buildMessagesScenarios } from "./lib/messages-pack.ts";
 export { buildOutcomeCloseScenarios } from "./lib/outcome-close-pack.ts";
+export { buildOutcomeEscalationScenarios } from "./lib/outcome-escalation-pack.ts";
 export { buildOutcomeScenarios } from "./lib/outcome-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";

@@ -367,7 +367,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(
       { case: "$esc", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Rescoped" } },
-      { expect: { states: { $esc: "closed", $p1: "escalation-closed" } } },
+      { expect: { states: { $esc: "closed", $p1: "escalated" } } },
+    )
+    .answer(
+      { case: "$p1", seat: "$cos", payload: { _tag: "EndEscalation", reason: "Rescoped" } },
+      { expect: { states: { $p1: "escalation-closed" } } },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Close", prune: "Should fail" } },

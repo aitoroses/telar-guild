@@ -456,7 +456,20 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Split follow-up outcome" },
       },
-      { expect: { states: { $esc: "closed", $o1: "escalation-closed" } } },
+      { expect: { states: { $esc: "closed", $o1: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: { _tag: "EndEscalation", reason: "Split follow-up outcome" },
+      },
+      {
+        expect: {
+          states: { $o1: "escalation-closed" },
+          data: { $o1: { abandonedReason: "Split follow-up outcome" } },
+        },
+      },
     )
     .build();
 
@@ -547,7 +560,15 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Continue in fresh outcome" },
       },
-      { expect: { states: { $esc: "closed", $o1: "escalation-closed" } } },
+      { expect: { states: { $esc: "closed", $o1: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: { _tag: "EndEscalation", reason: "Continue in fresh outcome" },
+      },
+      { expect: { states: { $o1: "escalation-closed" } } },
     );
 
   const story15IndependentBounds = driveDesignReopen(
@@ -600,7 +621,15 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Reshape order" },
       },
-      { expect: { states: { $esc2: "closed", $o2: "escalation-closed" } } },
+      { expect: { states: { $esc2: "closed", $o2: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o2",
+        seat: "$cos",
+        payload: { _tag: "EndEscalation", reason: "Reshape order" },
+      },
+      { expect: { states: { $o2: "escalation-closed" } } },
     )
     .build();
 
@@ -1121,7 +1150,15 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Closed cleanly" },
       },
-      { expect: { states: { $esc2: "closed", $o1: "escalation-closed" } } },
+      { expect: { states: { $esc2: "closed", $o1: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: { _tag: "EndEscalation", reason: "Closed cleanly" },
+      },
+      { expect: { states: { $o1: "escalation-closed" } } },
     )
     .build();
 
@@ -1445,7 +1482,15 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: { _tag: "CloseRequest", reason: "Closed pending CI runner fix" },
       },
-      { expect: { states: { $esc2: "closed", $o1: "escalation-closed" } } },
+      { expect: { states: { $esc2: "closed", $o1: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: { _tag: "EndEscalation", reason: "Closed pending CI runner fix" },
+      },
+      { expect: { states: { $o1: "escalation-closed" } } },
     )
     .build();
 

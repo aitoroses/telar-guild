@@ -1,13 +1,26 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RunnerError, type WorldProcessRequest, type WorldProcessResult } from "telar/spec";
 import {
   MODEL_PRICING,
+  TRANSCRIPT_COLLECTOR_GRANT,
+  TRANSCRIPT_COLLECTOR_PY,
   attributeTranscriptUsage,
   calculateUsageUsd,
+  classifyBbProviderFamily,
+  collectSeatTranscriptUsage,
+  isValidProviderThreadId,
   lookupModelPricing,
   normalizeModelId,
   parseAntigravityTranscript,
+  parseBbCompletedTurns,
+  parseBbShow,
   parseClaudeTranscript,
   parseCodexTranscript,
+  resolveTranscriptHome,
   type TranscriptUsageEntry,
   type UsageTokens,
 } from "../index.ts";
@@ -365,5 +378,416 @@ describe("bb-transcripts: attributeTranscriptUsage", () => {
     });
     expect(result.readingsByTurn.get("t-unk")?.["usd"]).toBeUndefined();
     expect(result.holder).toEqual({ model: "custom-local-model" });
+  });
+});
+
+const writeJsonl = (file: string, ...items: readonly unknown[]): void => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, jsonl(...items));
+};
+const linkFile = (target: string, dest: string): void => {
+  mkdirSync(dirname(dest), { recursive: true });
+  symlinkSync(target, dest);
+};
+const procRes = (r: Partial<WorldProcessResult> = {}): WorldProcessResult => ({
+  exitCode: 0,
+  stdout: "",
+  stderr: "",
+  startedAt: ts("10:00:00"),
+  endedAt: ts("10:00:00"),
+  ...r,
+});
+const runRealProcess = (req: WorldProcessRequest): WorldProcessResult => {
+  const res = spawnSync(req.executable, [...(req.args ?? [])], {
+    input: req.stdin ?? "",
+    encoding: "utf8",
+  });
+  return procRes({ exitCode: res.status ?? 1, stdout: res.stdout ?? "", stderr: res.stderr ?? "" });
+};
+function withTempBox<T>(fn: (dir: string) => T): T {
+  const dir = mkdtempSync(join(tmpdir(), "guild-transcript-collect-"));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const mkShowReply = (thread: Record<string, unknown>, envPath?: string | null): string =>
+  JSON.stringify({
+    thread: { id: "thr_1", providerId: "acp-gpt6", updatedAt: 1_796_042_070_939, ...thread },
+    ...(envPath !== undefined ? { environment: { id: "env_1", path: envPath } } : {}),
+  });
+const showReply = (t: Record<string, unknown>, p?: string | null) =>
+  parseBbShow(mkShowReply(t, p), "fb");
+const collectReal = (
+  providerId: string,
+  providerThreadId: string,
+  transcriptHome?: string,
+  workspacePath?: string,
+  transcriptHomes?: Readonly<Partial<Record<"claude" | "codex" | "antigravity", string>>>,
+) =>
+  collectSeatTranscriptUsage(
+    {
+      providerId,
+      providerThreadId,
+      turns: [turn("t1", "10:00:00", "10:00:10")],
+      transcriptHome,
+      transcriptHomes,
+      workspacePath,
+    },
+    { process: runRealProcess },
+  );
+const logEv = (
+  seq: number,
+  type: string,
+  data?: Record<string, unknown>,
+  turnId?: string,
+  hms?: string,
+) => ({
+  seq,
+  type,
+  ...(turnId !== undefined ? { scope: { turnId } } : {}),
+  ...(hms !== undefined ? { createdAt: ts(hms) } : {}),
+  ...(data !== undefined ? { data } : {}),
+});
+const rd = (i: number, o: number, cr?: number, cw?: number, usd?: number) => ({
+  "tokens.input": i,
+  "tokens.output": o,
+  ...(cr !== undefined ? { "tokens.cacheRead": cr } : {}),
+  ...(cw !== undefined ? { "tokens.cacheWrite": cw } : {}),
+  ...(usd !== undefined ? { usd } : {}),
+});
+const pLog = (events: unknown, afterSeq?: number) =>
+  parseBbCompletedTurns(JSON.stringify(events), 0, afterSeq);
+const codexMeta = (id?: string) => ({
+  type: "session_meta",
+  timestamp: ts("10:00:00"),
+  payload: { model: "gpt-6.2-sol", ...(id !== undefined ? { id } : {}) },
+});
+const agyEv = (input_tokens: number, output_tokens: number, cache_read_tokens?: number) => ({
+  type: "PLANNER_RESPONSE",
+  created_at: ts("10:00:05"),
+  model: "gemini-4-neon-high",
+  input_tokens,
+  output_tokens,
+  ...(cache_read_tokens !== undefined ? { cache_read_tokens } : {}),
+});
+
+describe("bb-transcript-collect: classification, real python3 collection, containment, and fail-soft", () => {
+  it("classifies real provider IDs (including acp-gpt6) and validates providerThreadId", () => {
+    const groups: readonly (readonly [string, string])[] = [
+      ["claude", "claude|claude-code|claude-acp|acp-claude|custom-claude|  Anthropic-Code  "],
+      ["codex", "codex|codex-cli|acp-codex|acp-gpt6|  ACP-GPT6  |gpt-6.2-sol|openai-codex"],
+      ["antigravity", "antigravity|agy|agy-cli|acp-antigravity|acp-gemini|gemini-4-neon"],
+    ];
+    for (const [family, raw] of groups) {
+      for (const id of raw.split("|")) expect(classifyBbProviderFamily(id)).toBe(family);
+    }
+    for (const id of ["pi", "strategy", "unknown", "   ", undefined]) {
+      expect(classifyBbProviderFamily(id)).toBeUndefined();
+    }
+    expect(isValidProviderThreadId("sess-01_a.b")).toBe(true);
+    const badIds = [undefined, ...",.,..,../escape,a/b,a\\b,a b".split(","), "id\u0000x", "id\n"];
+    for (const bad of badIds) expect(isValidProviderThreadId(bad)).toBe(false);
+    const { executable, args } = TRANSCRIPT_COLLECTOR_GRANT;
+    expect([executable, args, Object.isFrozen(TRANSCRIPT_COLLECTOR_GRANT)]).toEqual([
+      "python3",
+      ["-c", TRANSCRIPT_COLLECTOR_PY],
+      true,
+    ]);
+  });
+
+  it("collects only target-seat fixture transcripts across Claude, Codex (acp-gpt6), and Antigravity", () => {
+    withTempBox((box) => {
+      const claudeHome = join(box, "claude-home");
+      const ws = join(box, "ws", "repo_one");
+      mkdirSync(ws, { recursive: true });
+      const projDir = join(claudeHome, "projects", ws.replace(/[^A-Za-z0-9-]/g, "-"));
+      const uOther = { input_tokens: 999_999, output_tokens: 99_999 };
+      const uSub = { input_tokens: 5_000, output_tokens: 1_000 };
+      const cRows: readonly (readonly [string, string, string, Record<string, unknown>])[] = [
+        ["sess-target.jsonl", "10:00:02", "m1", { input_tokens: 10_000, output_tokens: 2_000 }],
+        ["sess-target/subagents/a1.jsonl", "10:00:05", "m2", uSub],
+        ["sess-other.jsonl", "10:00:03", "m3", uOther],
+        ["sess-other/subagents/a2.jsonl", "10:00:04", "m4", uOther],
+      ];
+      for (const [rel, hms, id, u] of cRows)
+        writeJsonl(join(projDir, rel), claudeMsg(hms, id, "claude-opus-5-5", u));
+      const wsAlias = join(box, "ws-link");
+      symlinkSync(ws, wsAlias);
+      const wantC = [{ model: "claude-opus-5-5" }, rd(15_000, 3_000, undefined, undefined, 0.12)];
+      for (const wp of [ws, wsAlias, undefined]) {
+        const r = collectReal("claude-code", "sess-target", claudeHome, wp);
+        expect([r?.holder, r?.readingsByTurn.get("t1")]).toEqual(wantC);
+      }
+
+      const [codexHome, agyHome] = [join(box, "codex-home"), join(box, "agy-home")];
+      const codexDay = join(codexHome, "sessions/2026/12/02");
+      const x1 = codexCount("10:00:04", { total_token_usage: cu(20_000, 2_000, 10_000) });
+      const x2 = codexCount("10:00:04", { total_token_usage: cu(999_999, 99_999, 0) });
+      const cx = (hms: string, id: string) =>
+        join(codexDay, `rollout-2026-12-02T${hms}-${id}.jsonl`);
+      writeJsonl(cx("10-00-00", "tid-codex-1"), codexMeta("tid-codex-1"), x1);
+      writeJsonl(cx("10-00-00", "tid-other"), codexMeta("tid-other"), x2);
+      writeJsonl(cx("10-00-00", "foo-bar"), codexMeta("foo-bar"), x2);
+      const codexWant = rd(10_000, 2_000, 10_000, undefined, 0.041);
+      const c1 = collectReal("acp-gpt6", "tid-codex-1", codexHome);
+      expect([c1?.holder, c1?.readingsByTurn.get("t1")]).toEqual([
+        { model: "gpt-6.2-sol" },
+        codexWant,
+      ]);
+      // Overlapping hyphenated session IDs (`foo-bar` vs `bar`) and mismatched session_meta.payload.id
+      expect(collectReal("acp-gpt6", "bar", codexHome)).toBeUndefined();
+      writeJsonl(cx("10-00-01", "bar"), codexMeta("foo-bar"), x2);
+      expect(collectReal("acp-gpt6", "bar", codexHome)).toBeUndefined();
+      writeJsonl(cx("10-00-02", "bar"), codexMeta("bar"), x1);
+      expect(collectReal("acp-gpt6", "bar", codexHome)?.readingsByTurn.get("t1")).toEqual(
+        codexWant,
+      );
+      expect(
+        collectReal("acp-gpt6", "foo-bar", codexHome)?.readingsByTurn.get("t1")?.["tokens.input"],
+      ).toBe(999_999);
+
+      const agyLog = (id: string) =>
+        join(agyHome, "brain", id, ".system_generated/logs/transcript.jsonl");
+      writeJsonl(agyLog("conv-agy-1"), agyEv(10_000, 2_000, 100_000));
+      writeJsonl(agyLog("conv-other"), agyEv(500_000, 50_000));
+      const agyRes = collectReal("acp-antigravity", "conv-agy-1", agyHome);
+      expect([agyRes?.holder, agyRes?.readingsByTurn.get("t1")]).toEqual([
+        { model: "gemini-4-neon-high" },
+        rd(10_000, 2_000, 100_000, undefined, 0.075),
+      ]);
+
+      // Mixed env: CLAUDE_CONFIG_DIR + CODEX_HOME + ANTIGRAVITY_HOME selects Codex home for acp-gpt6
+      const homes = { claude: claudeHome, codex: codexHome, antigravity: agyHome };
+      const mixedLog = pLog([
+        logEv(1, "provider.env-resolved", {
+          entries: [
+            { name: "CLAUDE_CONFIG_DIR", value: claudeHome },
+            { name: "CODEX_HOME", value: codexHome },
+            { name: "ANTIGRAVITY_HOME", value: agyHome },
+          ],
+        }),
+      ]);
+      expect([mixedLog.transcriptHome, mixedLog.transcriptHomes]).toEqual([undefined, homes]);
+      expect(resolveTranscriptHome("codex", { claude: claudeHome }, claudeHome)).toBeUndefined();
+      expect(
+        collectReal(
+          "acp-gpt6",
+          "tid-codex-1",
+          undefined,
+          undefined,
+          mixedLog.transcriptHomes,
+        )?.readingsByTurn.get("t1"),
+      ).toEqual(codexWant);
+    });
+  });
+
+  it("rejects symlink escapes, in-root cross-seat aliases, and traversal across all three families", () => {
+    withTempBox((box) => {
+      const outside = join(box, "outside");
+      const secClaude = join(outside, "secret.jsonl");
+      const secCodex = join(outside, "rollout-2026-12-02T10-00-00-escape-id.jsonl");
+      const cRec = claudeMsg("10:00:02", "ms", "claude-opus-5-5", {
+        input_tokens: 999,
+        output_tokens: 99,
+      });
+      const xCnt = codexCount("10:00:04", { total_token_usage: cu(999, 99, 0) });
+      const [cH, xH, aH] = [join(box, "c-sec"), join(box, "x-sec"), join(box, "a-sec")];
+      const otherC = join(cH, "projects/-srv-ws/other-seat.jsonl");
+      const otherSub = join(cH, "projects/-srv-ws/other-seat/subagents/b.jsonl");
+      const otherX = join(xH, "sessions/2026/rollout-2026-12-02T10-00-00-other-seat.jsonl");
+      const otherA = join(aH, "brain/other-seat/.system_generated/logs/transcript.jsonl");
+      for (const f of [secClaude, otherC, otherSub]) writeJsonl(f, cRec);
+      for (const f of [secCodex, otherX]) writeJsonl(f, codexMeta(), xCnt);
+      writeJsonl(otherA, agyEv(999, 99));
+
+      const links: readonly (readonly [string, string])[] = [
+        [secClaude, join(cH, "projects/-srv-ws/escape-id.jsonl")],
+        [secClaude, join(cH, "projects/-srv-ws/escape-id/subagents/sub.jsonl")],
+        [outside, join(cH, "projects/-srv-dir-escape")],
+        [secCodex, join(xH, "sessions/2026/rollout-2026-12-02T10-00-00-escape-id.jsonl")],
+        [outside, join(xH, "sessions/2026/linked-outside")],
+        [secClaude, join(aH, "brain/escape-id/.system_generated/logs/transcript.jsonl")],
+        [outside, join(aH, "brain/agy-dir-esc")],
+        [otherC, join(cH, "projects/-srv-ws/seat-a.jsonl")],
+        [otherSub, join(cH, "projects/-srv-ws/seat-a/subagents/s.jsonl")],
+        [otherX, join(xH, "sessions/2026/rollout-2026-12-02T10-00-00-seat-a.jsonl")],
+        [otherA, join(aH, "brain/seat-a/.system_generated/logs/transcript.jsonl")],
+      ];
+      for (const [src, dst] of links) linkFile(src, dst);
+
+      for (const tid of ["escape-id", "seat-a"]) {
+        expect(collectReal("claude-code", tid, cH, "/srv/ws")).toBeUndefined();
+        expect(collectReal("acp-gpt6", tid, xH)).toBeUndefined();
+        expect(collectReal("acp-antigravity", tid, aH)).toBeUndefined();
+      }
+
+      for (const badId of ["..", "../outside/secret", "a/b", "a\\b", "id\u0000x", "id\n"]) {
+        const res = runRealProcess({
+          ...TRANSCRIPT_COLLECTOR_GRANT,
+          stdin: JSON.stringify({ family: "claude", providerThreadId: badId, transcriptHome: cH }),
+        });
+        expect([res.exitCode, JSON.parse(res.stdout)]).toEqual([0, { files: [] }]);
+      }
+    });
+  });
+
+  it("enforces exact process grant and fails soft on process errors, bad JSON, or empty files", () => {
+    const calls: WorldProcessRequest[] = [];
+    const base = {
+      providerId: "acp-gpt6",
+      providerThreadId: "tid-1",
+      turns: [turn("t1", "10:00:00", "10:00:10")],
+    };
+    const badRes = [
+      { exitCode: 1, stdout: "{}" },
+      { stdout: "not-json{" },
+      { stdout: '{"files":[]}' },
+    ];
+    for (const r of badRes) {
+      expect(
+        collectSeatTranscriptUsage(base, { process: (req) => (calls.push(req), procRes(r)) }),
+      ).toBeUndefined();
+    }
+    expect(
+      collectSeatTranscriptUsage(base, {
+        process: () => {
+          throw new Error("boom");
+        },
+      }),
+    ).toBeUndefined();
+    expect(calls).toHaveLength(3);
+    const grant = [TRANSCRIPT_COLLECTOR_GRANT.executable, TRANSCRIPT_COLLECTOR_GRANT.args];
+    for (const c of calls) expect([c.executable, c.args]).toEqual(grant);
+    let spawned = 0;
+    const countProc = () => ((spawned += 1), procRes({ stdout: "{}" }));
+    for (const bad of [{ providerId: "unknown" }, { providerThreadId: "../bad" }, { turns: [] }]) {
+      expect(
+        collectSeatTranscriptUsage({ ...base, ...bad }, { process: countProc }),
+      ).toBeUndefined();
+    }
+    expect(spawned).toBe(0);
+  });
+});
+
+describe("bb-cli: parseBbShow workspacePath", () => {
+  it("extracts environment.path across working, idle, and ended states and preserves errors", () => {
+    expect(showReply({ status: "active" }, "/srv/w1")).toEqual({
+      id: "thr_1",
+      state: "working",
+      providerId: "acp-gpt6",
+      updatedAt: 1_796_042_070_939,
+      workspacePath: "/srv/w1",
+    });
+    for (const [thread, state, ws] of [
+      [{ status: "idle" }, "idle", "/srv/w2"],
+      [{ status: "error" }, "idle", "/srv/w3"],
+      [{ status: "idle", archivedAt: 123 }, "ended", "/srv/w4"],
+    ] as const)
+      expect(showReply(thread, ws)).toMatchObject({ state, workspacePath: ws });
+    expect([undefined, ""].map((p) => showReply({ status: "idle" }, p).workspacePath)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    for (const [raw, err] of [
+      ["{bad", /^bb thread show returned invalid JSON:/],
+      ["[]", "bb thread show did not return a JSON object"],
+      [
+        mkShowReply({ status: "mystery" }, "/srv/ws"),
+        "bb thread show returned unexpected status: mystery",
+      ],
+    ] as const) {
+      expect(() => parseBbShow(raw, "fb")).toThrowError(RunnerError);
+      expect(() => parseBbShow(raw, "fb")).toThrowError(err);
+    }
+  });
+});
+
+describe("bb-log: thread metadata and forward-compatible native per-turn usage", () => {
+  it("extracts providerThreadId, transcriptHome, executionModel, and multi-shape native usage", () => {
+    const res = parseBbCompletedTurns(
+      `{"events":[${[
+        `{"seq":1,"type":"thread/identity","data":{"providerThreadId":"pt-thread-1"}}`,
+        `{"seq":2,"type":"provider.env-resolved","data":{"entries":[{"name":"PATH","value":"/usr/bin"},{"name":"CODEX_HOME","value":"/srv/codex-home"}]}}`,
+        `{"seq":3,"type":"client/turn/requested","data":{"execution":{"model":"gpt-6.2-sol"}}}`,
+        `{"seq":4,"type":"turn/started","scope":{"turnId":"t1"},"createdAt":"${ts("10:00:00")}"}`,
+        `{"seq":5,"type":"turn/completed","scope":{"turnId":"t1"},"createdAt":"${ts("10:00:05")}","data":{"usage":{"inputTokens":10000,"outputTokens":2000,"cacheReadTokens":5000,"cacheWriteTokens":1000,"costUsd":0.045,"model":"claude-opus-5-5","speed":"fast","account":"acct-a","runtime":"cli"}}}`,
+        `{"seq":6,"type":"turn/started","scope":{"turnId":"t2"},"createdAt":"${ts("10:01:00")}"}`,
+        `{"seq":7,"type":"turn/completed","scope":{"turnId":"t2"},"createdAt":"${ts("10:01:05")}","data":{"turnUsage":{"input_tokens":4000,"output_tokens":500,"cache_read_input_tokens":1000,"cache_creation_input_tokens":200,"cost":{"amount":0.012,"currency":"USD"},"model_id":"claude-sonnet-5-5"}}}`,
+        `{"seq":8,"type":"turn/started","scope":{"turnId":"t3"},"createdAt":"${ts("10:02:00")}"}`,
+        `{"seq":9,"type":"turn/usage","scope":{"turnId":"t3"},"data":{"tokens":{"input":3000,"output":600,"cacheWrite5m":300,"cacheWrite1h":200},"model":"gpt-6.2-sol","cost":{"amount":99,"currency":"EUR"}}}`,
+        `{"seq":10,"type":"turn/completed","scope":{"turnId":"t3"},"createdAt":"${ts("10:02:08")}","data":{"readings":{"tokens.cacheRead":700,"usd":0.015}}}`,
+      ].join(",")}]}`,
+    );
+    expect([res.providerThreadId, res.transcriptHome, res.executionModel]).toEqual([
+      "pt-thread-1",
+      "/srv/codex-home",
+      "gpt-6.2-sol",
+    ]);
+    expect(res.turns.map((t) => t.nativeUsage)).toEqual([
+      {
+        readings: rd(10_000, 2_000, 5_000, 1_000, 0.045),
+        model: "claude-opus-5-5",
+        speed: "fast",
+        account: "acct-a",
+        runtime: "cli",
+      },
+      { readings: rd(4_000, 500, 1_000, 200, 0.012), model: "claude-sonnet-5-5" },
+      { readings: rd(3_000, 600, 700, 500, 0.015), model: "gpt-6.2-sol" },
+    ]);
+
+    const envRes = pLog([
+      logEv(1, "turn/started", { sessionId: "sid-4" }, "t4", "10:03:00"),
+      logEv(2, "provider.env-resolved", { env: { CLAUDE_CONFIG_DIR: "/srv/claude-cfg" } }),
+      logEv(3, "turn/completed", undefined, "t4", "10:03:02"),
+    ]);
+    expect([envRes.providerThreadId, envRes.transcriptHome, envRes.transcriptHomes]).toEqual([
+      "sid-4",
+      "/srv/claude-cfg",
+      { claude: "/srv/claude-cfg" },
+    ]);
+    expect(envRes.turns[0]?.nativeUsage).toBeUndefined();
+
+    // Strict precedence: explicit providerThreadId > sessionId > generic threadId/id fallbacks
+    const idEv = (seq: number, d: Record<string, unknown> = { providerThreadId: "pt-1" }) =>
+      logEv(seq, "thread/identity", d);
+    const sEv = (seq: number) =>
+      logEv(seq, "turn/started", { sessionId: "rt-fallback" }, "t5", "10:03:00");
+    const doneT5 = logEv(4, "turn/completed", undefined, "t5", "10:03:02");
+    for (const [evs, want] of [
+      [[idEv(1), sEv(2), doneT5], "pt-1"],
+      [[sEv(1), idEv(2), doneT5], "pt-1"],
+      [[idEv(1), idEv(2, { threadId: "tid-g" }), idEv(3, { id: "id-g" }), doneT5], "pt-1"],
+      [[idEv(1, { threadId: "tid-g", sessionId: "sid-same" })], "sid-same"],
+      [[sEv(1), idEv(2, { threadId: "tid-g" }), doneT5], "rt-fallback"],
+      [[idEv(1, { threadId: "tid-only" })], "tid-only"],
+    ] as const)
+      expect(pLog(evs).providerThreadId).toBe(want);
+
+    // Late turn/usage after turn/completed: same-batch merges into turn; subsequent poll reports trailing
+    const lateEv = logEv(
+      3,
+      "turn/usage",
+      { inputTokens: 800, outputTokens: 120, costUsd: 0.009 },
+      "t-late",
+      "10:04:06",
+    );
+    const batch = [
+      logEv(1, "turn/started", undefined, "t-late", "10:04:00"),
+      logEv(2, "turn/completed", undefined, "t-late", "10:04:05"),
+      lateEv,
+    ];
+    const wantLate = { readings: rd(800, 120, undefined, undefined, 0.009) };
+    const same = pLog(batch);
+    expect([same.lastSeq, same.turns[0]?.nativeUsage, same.trailingNativeUsageEvents]).toEqual([
+      3,
+      wantLate,
+      undefined,
+    ]);
+    const trail = [{ turnId: "t-late", seq: 3, at: ts("10:04:06.000"), usage: wantLate }];
+    for (const r of [pLog([lateEv], 2), pLog([lateEv]), pLog(batch, 2)]) {
+      expect([r.turns, r.lastSeq, r.trailingNativeUsageEvents]).toEqual([[], 3, trail]);
+    }
   });
 });

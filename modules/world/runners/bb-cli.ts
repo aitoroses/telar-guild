@@ -24,6 +24,7 @@ export interface BbShowResult {
   readonly state: RunnerState;
   readonly providerId?: string | undefined;
   readonly updatedAt?: number | undefined;
+  readonly workspacePath?: string | undefined;
 }
 
 export type Rec = Readonly<Record<string, unknown>>;
@@ -138,7 +139,7 @@ export const bbSectionCreateArgs = (name: string): readonly string[] => [
   name,
 ];
 
-function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
+function parseJsonRoot(stdout: string, cmd: string): Rec {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -148,6 +149,11 @@ function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
   if (!isRec(parsed)) {
     throw new RunnerError("RUNNER_ERROR", `${cmd} did not return a JSON object`);
   }
+  return parsed;
+}
+
+function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
+  const parsed = parseJsonRoot(stdout, cmd);
   return isRec(parsed[wrapKey]) ? parsed[wrapKey] : parsed;
 }
 
@@ -204,7 +210,16 @@ export function parseBbSpawn(stdout: string): { readonly id: string } {
 }
 
 export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
-  const t = parseJsonObj(stdout, "bb thread show", "thread");
+  const root = parseJsonRoot(stdout, "bb thread show");
+  const t = isRec(root["thread"]) ? root["thread"] : root;
+  const env = isRec(root["environment"])
+    ? root["environment"]
+    : isRec(t["environment"])
+      ? t["environment"]
+      : undefined;
+  const rawWorkspace = env !== undefined ? optStr(env, "path") : undefined;
+  const workspacePath =
+    rawWorkspace !== undefined && rawWorkspace.trim().length > 0 ? rawWorkspace : undefined;
   const id = optStr(t, "id") ?? fallbackId;
   const providerId = optStr(t, "providerId");
   const updatedAt = optNum(t, "updatedAt");
@@ -217,6 +232,7 @@ export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
       state: "ended",
       ...(providerId !== undefined ? { providerId } : {}),
       ...(updatedAt !== undefined ? { updatedAt } : {}),
+      ...(workspacePath !== undefined ? { workspacePath } : {}),
     };
   }
   const status = optStr(t, "status");
@@ -236,5 +252,6 @@ export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
     state,
     ...(providerId !== undefined ? { providerId } : {}),
     ...(updatedAt !== undefined ? { updatedAt } : {}),
+    ...(workspacePath !== undefined ? { workspacePath } : {}),
   };
 }

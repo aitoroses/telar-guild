@@ -5765,10 +5765,55 @@ esac
       },
     ];
 
-    // 1. Verify telar check refuses __proto__ in providerOptions and allowedAreas routing violations.
+    // 1. Verify guild.config + install:admit (in-memory and across JSON round-trip) and telar check
+    // refuse non-enumerable and enumerable forbidden own keys in providerOptions and allowedAreas violations.
+    for (const badKey of ["__proto__", "constructor"] as const) {
+      const hiddenOpts: Record<string, string> = {};
+      Object.defineProperty(hiddenOpts, badKey, { value: "x" });
+      const badHostCfg = guild.config({
+        name: "acme",
+        accounts: [
+          {
+            id: "primary",
+            provider: "acp-claude-a",
+            cap: 0.8,
+            providerOptions: hiddenOpts,
+          },
+        ],
+      });
+      expect(
+        badHostCfg.spec,
+        `guild.config must omit spec for non-enumerable ${badKey}`,
+      ).toBeUndefined();
+      const roundTripped: unknown = JSON.parse(JSON.stringify(badHostCfg));
+      const wireVariants: readonly (readonly [string, unknown])[] = [
+        ["in-memory", badHostCfg],
+        ["json-roundtrip", roundTripped],
+      ];
+      for (const [mode, wireCfg] of wireVariants) {
+        const admitReply = call({
+          type: "call",
+          id: `hidden-${badKey}-${mode}`,
+          point: "install:admit",
+          args: { config: wireCfg },
+        });
+        expect(admitReply, `${badKey} (${mode})`).toMatchObject({
+          type: "answer",
+          value: [
+            expect.objectContaining({
+              path: "accounts[0].providerOptions",
+              message: `providerOptions key "${badKey}" is forbidden`,
+            }),
+          ],
+        });
+      }
+    }
+
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       `import { guild } from "../installation/installation.mjs";
+const hiddenProto: Record<string, string> = {};
+Object.defineProperty(hiddenProto, "__proto__", { value: "x" });
 export default guild.config({
   name: "acme",
   areas: [{ id: "web" }, { id: "infra" }],
@@ -5778,7 +5823,7 @@ export default guild.config({
       provider: "acp-claude-a",
       cap: 0.8,
       allowedAreas: ["infra"],
-      providerOptions: JSON.parse('{"__proto__":"evil"}'),
+      providerOptions: hiddenProto,
     },
   ],
   projects: ${JSON.stringify(baseProjects)},

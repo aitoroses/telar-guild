@@ -1017,9 +1017,19 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     const acct0 = base.accounts[0];
     if (acct0 === undefined) throw new Error("missing base account");
 
+    const nonEnumProto: Record<string, string> = {};
+    Object.defineProperty(nonEnumProto, "__proto__", { value: "x" });
+    const nonEnumCtor: Record<string, string> = {};
+    Object.defineProperty(nonEnumCtor, "constructor", { value: "x" });
+    const nonEnumPrototype: Record<string, string> = {};
+    Object.defineProperty(nonEnumPrototype, "prototype", { value: "x" });
+
     const cases: readonly (readonly [string, unknown])[] = [
       ["__proto__ via JSON.parse", JSON.parse('{"__proto__":"evil","mode":"ok"}')],
       ["__proto__ via computed key", { ["__proto__"]: "evil" }],
+      ["non-enumerable __proto__", nonEnumProto],
+      ["non-enumerable constructor", nonEnumCtor],
+      ["non-enumerable prototype", nonEnumPrototype],
       ["constructor", { constructor: "evil" }],
       ["prototype", { prototype: "evil" }],
       ["key with =", { "bad=key": "val" }],

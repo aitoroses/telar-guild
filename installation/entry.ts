@@ -40,6 +40,7 @@ import {
   STRICT_DECODE,
   admitGuildConfig,
   checkGuildConfig,
+  findInvalidProviderOptionKey,
   schemaIssueErrors,
   type AccountConfig,
   type AdmittedGuildConfig,
@@ -393,12 +394,53 @@ function telarOpenings(areas: readonly AreaConfig[], openings: unknown): Opening
   ];
 }
 
+function preserveHiddenInvalidProviderOptions(
+  accounts: readonly AccountConfig[] | undefined,
+): readonly AccountConfig[] | undefined {
+  if (accounts === undefined || !isArray(accounts)) return accounts;
+  let changed = false;
+  const next: AccountConfig[] = accounts.map((account: AccountConfig): AccountConfig => {
+    if (!Predicate.isObject(account) || !Object.hasOwn(account, "providerOptions")) return account;
+    const rawOpts: unknown = Reflect.get(account, "providerOptions");
+    if (!Predicate.isObject(rawOpts) || Array.isArray(rawOpts)) return account;
+    const badKey = findInvalidProviderOptionKey(rawOpts);
+    if (badKey === undefined || Object.prototype.propertyIsEnumerable.call(rawOpts, badKey)) {
+      return account;
+    }
+    changed = true;
+    const preserved: Record<string, string> = {};
+    for (const key of Object.keys(rawOpts)) {
+      const value: unknown = Reflect.get(rawOpts, key);
+      if (typeof value === "string") {
+        Object.defineProperty(preserved, key, {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
+    const badVal: unknown = Reflect.get(rawOpts, badKey);
+    Object.defineProperty(preserved, badKey, {
+      value: typeof badVal === "string" ? badVal : "",
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    return { ...account, providerOptions: preserved };
+  });
+  return changed ? next : accounts;
+}
+
 function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
   const openings: unknown = input.initialCases;
+  const accounts = preserveHiddenInvalidProviderOptions(input.accounts);
+  const normalizedInput =
+    accounts !== input.accounts && accounts !== undefined ? { ...input, accounts } : input;
   const inputs = telarOpenings(effectiveAreas(input.name, input.areas, input.projects), openings);
   return {
     name: input.name,
-    input,
+    input: normalizedInput,
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(input.seating !== undefined ? { seating: input.seating } : {}),
@@ -406,7 +448,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(input.checks !== undefined ? { checks: input.checks } : {}),
     ...(input.pollIntervalMs !== undefined ? { pollIntervalMs: input.pollIntervalMs } : {}),
     ...(input.defaults !== undefined ? { defaults: input.defaults } : {}),
-    ...(input.accounts !== undefined ? { accounts: input.accounts } : {}),
+    ...(accounts !== undefined ? { accounts } : {}),
     ...(input.routing !== undefined ? { routing: input.routing } : {}),
     ...(input.areas !== undefined ? { areas: input.areas } : {}),
     ...(input.projects !== undefined ? { projects: input.projects } : {}),

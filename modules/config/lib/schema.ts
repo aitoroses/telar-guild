@@ -1,6 +1,7 @@
 import type * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import {
   GuildRoleSchema,
   type GuildProjectProtocol,
@@ -190,30 +191,47 @@ const ProviderOptionValueSchema = NE.pipe(
   ),
 );
 
-export function providerOptionsSchema(
-  description?: string,
-): Schema.Decoder<Readonly<Record<string, string>>> {
-  const base = Schema.Record(Schema.String, ProviderOptionValueSchema);
-  const described = description !== undefined ? base.pipe(Schema.annotate({ description })) : base;
-  return described.pipe(
-    Schema.check(
-      Schema.makeFilter((record) => {
-        for (const key of Object.getOwnPropertyNames(record)) {
-          if (FORBIDDEN_PROVIDER_OPTION_KEYS.has(key)) {
-            return `providerOptions key ${JSON.stringify(key)} is forbidden`;
-          }
-          if (key.includes("\0") || !PROVIDER_OPTION_KEY_RE.test(key)) {
-            return `providerOptions key ${JSON.stringify(key)} must be non-empty and contain no whitespace, "=", or NUL`;
-          }
-        }
-        return undefined;
-      }),
-    ),
-  );
+const ProviderOptionsRecordSchema = Schema.Record(Schema.String, ProviderOptionValueSchema);
+
+export function findInvalidProviderOptionKey(raw: object): string | undefined {
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (
+      FORBIDDEN_PROVIDER_OPTION_KEYS.has(key) ||
+      key.includes("\0") ||
+      !PROVIDER_OPTION_KEY_RE.test(key)
+    ) {
+      return key;
+    }
+  }
+  return undefined;
 }
 
+const RawProviderOptionsSchema = Schema.declare<Readonly<Record<string, string>>>(
+  (value: unknown): value is Readonly<Record<string, string>> =>
+    Predicate.isObject(value) && !Array.isArray(value),
+  {
+    expected: "object",
+    toCodecJson: () =>
+      Schema.link<Readonly<Record<string, string>>>()(ProviderOptionsRecordSchema, {
+        decode: SchemaGetter.passthrough(),
+        encode: SchemaGetter.passthrough(),
+      }),
+  },
+).pipe(
+  Schema.check(
+    Schema.makeFilter((raw) => {
+      const badKey = findInvalidProviderOptionKey(raw);
+      if (badKey === undefined) return undefined;
+      if (FORBIDDEN_PROVIDER_OPTION_KEYS.has(badKey)) {
+        return `providerOptions key ${JSON.stringify(badKey)} is forbidden`;
+      }
+      return `providerOptions key ${JSON.stringify(badKey)} must be non-empty and contain no whitespace, "=", or NUL`;
+    }),
+  ),
+);
+
 export const ProviderOptionsSchema: Schema.Decoder<Readonly<Record<string, string>>> =
-  providerOptionsSchema();
+  RawProviderOptionsSchema.pipe(Schema.decodeTo(ProviderOptionsRecordSchema));
 
 export type Readers = "reviewer" | "full";
 export const ReadersSchema: Schema.Decoder<Readers> = Schema.Literals(["reviewer", "full"]);

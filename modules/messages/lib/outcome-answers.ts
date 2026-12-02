@@ -6,6 +6,7 @@ import type { Head } from "./refs.ts";
 export type ChangedLines = number;
 export type ChangeKind = "move" | "same-shape" | "new-shape";
 export type ReadingScope = "full" | "verifier-and-reviewer" | "reviewer";
+export type EscalationOrigin = "none" | "shaped" | "reading" | "ci-failed";
 
 export interface Finding {
   readonly title: string;
@@ -110,3 +111,22 @@ export type LeadAnswer =
   | { readonly _tag: "SplitDone" }
   | { readonly _tag: "AbandonParts"; readonly reason: string }
   | LeadEscalation;
+
+export type EscalationResolutionAnswer =
+  | {
+      readonly _tag: "AcceptWithWaiver";
+      readonly waivedFindings: readonly [Finding, ...Finding[]];
+      readonly followUp: string;
+      readonly reason: string;
+    }
+  | {
+      readonly _tag: "GrantExtraReopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly recheck: ReadingScope;
+    }
+  | {
+      readonly _tag: "GrantExtraDesignReopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+    }
+  | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
+  | { readonly _tag: "EndEscalation"; readonly reason: string };

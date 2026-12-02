@@ -37,6 +37,8 @@ import { guildObservers, type GuildObservers } from "../../world/index.ts";
 import type {
   ChangeKind,
   DesignPlanItem,
+  EscalationOrigin,
+  EscalationResolutionAnswer,
   Finding,
   LeadAnswer,
   OutcomeBuildResult,
@@ -229,6 +231,65 @@ export const leadAnswer: Contract<"outcome-lead-answer", AnyTypeDef, unknown, Le
     t.union(leadVariants, { description: "Lead decision on an outcome" }),
   );
 
+const escalationResolutionVariants = {
+  AcceptWithWaiver: {
+    waivedFindings: t.array(t.ref<Finding>("finding"), {
+      nonEmpty: true,
+      audience: "person",
+      description: "Blocking reading findings explicitly deferred/waived for this reviewed head",
+    }),
+    followUp: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Concrete follow-up outcome, split part, or reason no follow-up is needed",
+    ),
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why merging this reviewed head with these deferred findings is safe",
+    ),
+  },
+  GrantExtraReopen: {
+    findings: t.array(t.ref<Finding>("finding"), {
+      nonEmpty: true,
+      audience: "person",
+      description: "Blocking findings for one final builder fix round",
+    }),
+    recheck: t.enum(["reviewer", "verifier-and-reviewer", "full"], {
+      audience: "agent",
+      description: "Readings to run after the extra fix round",
+    }),
+  },
+  GrantExtraDesignReopen: {
+    findings: t.array(t.ref<Finding>("finding"), {
+      nonEmpty: true,
+      audience: "person",
+      description: "Blocking findings for one final architect redesign round",
+    }),
+  },
+  GrantExtraCiRetry: {
+    after: isoUtcTimestamp({
+      description: "UTC ISO-8601 timestamp captured right before triggering one final CI rerun",
+    }),
+  },
+  EndEscalation: {
+    reason: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why this outcome is closed unmerged after loop escalation",
+    ),
+  },
+};
+export const escalationResolutionAnswer: Contract<
+  "outcome-escalation-resolution",
+  AnyTypeDef,
+  unknown,
+  EscalationResolutionAnswer["_tag"]
+> = contract(
+  "outcome-escalation-resolution",
+  t.union(escalationResolutionVariants, {
+    description:
+      "User or chief-of-staff resolution for an escalated outcome after reaching a loop bound",
+  }),
+);
+
 type RegressionClass = "accept-regression" | "decide-as-user";
 
 export type MeasureBetterEntry = {
@@ -274,6 +335,15 @@ interface OutcomeFields extends FieldTable {
   readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
   readonly readingScope: FieldRef<"readingScope", ReadingScope>;
   readonly ciAfter: FieldRef<"ciAfter", string>;
+  readonly escalatedFrom: FieldRef<"escalatedFrom", EscalationOrigin>;
+  readonly waivedRound: FieldRef<"waivedRound", string>;
+  readonly waivedReason: FieldRef<"waivedReason", string | undefined>;
+  readonly waivedFollowUp: FieldRef<"waivedFollowUp", string | undefined>;
+  readonly waivedFindings: FieldRef<"waivedFindings", readonly Finding[] | undefined>;
+  readonly waiverUsed: FieldRef<"waiverUsed", string>;
+  readonly extraReopenUsed: FieldRef<"extraReopenUsed", string>;
+  readonly extraDesignReopenUsed: FieldRef<"extraDesignReopenUsed", string>;
+  readonly extraCiRetryUsed: FieldRef<"extraCiRetryUsed", string>;
   readonly summary: FieldRef<"summary", string | undefined>;
   readonly removes: FieldRef<"removes", string | undefined>;
   readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
@@ -340,6 +410,15 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: "full",
     }),
     ciAfter: engine(t.string(), { default: "" }),
+    escalatedFrom: engine(t.enum(["none", "shaped", "reading", "ci-failed"]), { default: "none" }),
+    waivedRound: engine(t.string(), { default: "none" }),
+    waivedReason: engine(t.optional(engineeringText())),
+    waivedFollowUp: engine(t.optional(engineeringText())),
+    waivedFindings: engine(t.optional(t.array(t.ref<Finding>("finding")))),
+    waiverUsed: engine(t.string(), { default: "none" }),
+    extraReopenUsed: engine(t.string(), { default: "none" }),
+    extraDesignReopenUsed: engine(t.string(), { default: "none" }),
+    extraCiRetryUsed: engine(t.string(), { default: "none" }),
     summary: engine(t.optional(design.summary)),
     removes: engine(t.optional(design.removes)),
     plan: engine(t.optional(design.plan)),

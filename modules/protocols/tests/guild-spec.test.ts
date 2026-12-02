@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("bfae17046e6e71a7653f2f6e2157291193a1fb74ee414c140c585e274ce58d3e");
+    expect(casesHash).toBe("471f3b729df31300023923d768db720fc394cfc94da7360ba9a0f13daa06477a");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1533,5 +1533,154 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`RetryCi`");
     expect(skillText).toContain("`ci-failed`");
     expect(skillText).toContain("gh run rerun <run> --failed --repo <repo>");
+  });
+
+  it("compiles executable escalation resolution steps, scoped waiver merge gate, one-shot guards, and updated guides", () => {
+    const spec = guildInstallation(testConfig());
+    const outcome = spec.protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+
+    for (const field of [
+      "escalatedFrom",
+      "waivedRound",
+      "waiverUsed",
+      "extraReopenUsed",
+      "extraDesignReopenUsed",
+      "extraCiRetryUsed",
+    ] as const) {
+      expect(outcome.engineManagedFields?.[field], field).toEqual({
+        default: "none",
+        allowFromParentEffect: false,
+      });
+    }
+    const outcomeData = spec.schemas["outcome-data"];
+    const outcomeOpenData = spec.schemas["outcome-open-data"];
+    expect([outcomeData?.kind, outcomeOpenData?.kind]).toEqual(["struct", "struct"]);
+    if (outcomeData?.kind === "struct" && outcomeOpenData?.kind === "struct") {
+      for (const field of ["waivedReason", "waivedFollowUp", "waivedFindings"] as const) {
+        expect(field in outcomeData.fields, field).toBe(true);
+        expect(field in outcomeOpenData.fields, field).toBe(false);
+      }
+    }
+
+    expect(outcome.steps.find((s) => s.name === "escalation-ended")).toBeUndefined();
+
+    for (const [stepName, origin] of [
+      ["design-loop-escalation", "shaped"],
+      ["loop-escalation", "reading"],
+      ["ci-loop-escalation", "ci-failed"],
+    ] as const) {
+      const loopStep = outcome.steps.find((s) => s.name === stepName);
+      expect(loopStep?.to, stepName).toBe("escalated");
+      expect(loopStep?.then, stepName).toContainEqual({
+        kind: "record-data",
+        mode: "set",
+        targetField: "escalatedFrom",
+        value: { $literal: origin },
+      });
+    }
+
+    const resSteps = outcome.steps.filter((s) => s.from === "escalated");
+    expect(resSteps.map((s) => s.name)).toEqual([
+      "accept-with-waiver",
+      "grant-extra-reopen",
+      "grant-extra-design-reopen",
+      "grant-extra-ci-retry",
+      "end-escalation",
+    ]);
+    for (const s of resSteps) {
+      const ansNeed = s.needs.find((n) => n.kind === "answer");
+      expect(ansNeed, s.name).toMatchObject({
+        kind: "answer",
+        roles: ["user", "chief-of-staff"],
+        shape: "outcome-escalation-resolution",
+      });
+      expect(s.needs, s.name).toContainEqual({
+        kind: "children",
+        condition: "ended",
+        protocol: "escalation",
+        allowEmpty: true,
+      });
+    }
+
+    for (const boundName of [
+      "waivers",
+      "extra-reopens",
+      "extra-design-reopens",
+      "extra-ci-retries",
+    ] as const) {
+      expect(outcome.bounds?.[boundName], boundName).toEqual({
+        max: 2,
+        onLimit: "chief-of-staff",
+      });
+    }
+
+    const acceptWaiver = outcome.steps.find((s) => s.name === "accept-with-waiver");
+    expect(acceptWaiver?.to).toBe("merging");
+    expect(acceptWaiver?.bound).toEqual({ ref: "waivers" });
+    expect(acceptWaiver?.then).toContainEqual({
+      kind: "record-data",
+      mode: "set",
+      targetField: "waivedRound",
+      value: { $field: "round" },
+    });
+
+    const mergeStep = outcome.steps.find((s) => s.name === "merge");
+    expect(mergeStep?.needs).toContainEqual({
+      kind: "any",
+      of: [
+        {
+          kind: "children",
+          condition: "ended-in",
+          protocol: "reading",
+          state: "ready",
+          where: { childField: "round", parentField: "round" },
+          allowEmpty: false,
+        },
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "waivedRound" },
+            op: { $literal: "eq" },
+            right: { $field: "round" },
+          },
+        },
+      ],
+    });
+    expect(mergeStep?.needs).toContainEqual({ kind: "authorization", class: "merge" });
+
+    const resSchema = spec.schemas["outcome-escalation-resolution"];
+    expect(resSchema?.kind).toBe("union");
+    if (resSchema?.kind === "union") {
+      expect(Object.keys(resSchema.variants)).toEqual([
+        "AcceptWithWaiver",
+        "GrantExtraReopen",
+        "GrantExtraDesignReopen",
+        "GrantExtraCiRetry",
+        "EndEscalation",
+      ]);
+      const ciRetryVariant = resSchema.variants["GrantExtraCiRetry"];
+      expect(ciRetryVariant?.kind).toBe("struct");
+      if (ciRetryVariant?.kind === "struct") {
+        expect(ciRetryVariant.fields["after"]?.schema).toMatchObject({
+          kind: "string",
+          nonEmpty: true,
+          validator: "telar.std/iso-utc/1",
+        });
+      }
+    }
+
+    expect(spec.roles["lead"]?.guide).toContain("AcceptWithWaiver");
+    expect(spec.roles["chief-of-staff"]?.guide).toContain("AcceptWithWaiver");
+    expect(spec.roles["chief-of-staff"]?.guide).toContain("GrantExtraReopen");
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain("`AcceptWithWaiver`");
+    expect(skillText).toContain("`GrantExtraReopen`");
+    expect(skillText).toContain("`GrantExtraDesignReopen`");
+    expect(skillText).toContain("`GrantExtraCiRetry`");
+    expect(skillText).toContain("`EndEscalation`");
   });
 });

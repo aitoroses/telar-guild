@@ -177,7 +177,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [childrenEnded({ protocol: escalation, allowEmpty: false })] }),
       step("merge", { from: "merging", to: "merge-requested",
         needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge)],
-        guide: guide`Verify PR head matches the reviewed commit, run the merge on GitHub yourself (e.g. gh pr merge <pr> --squash --delete-branch), and record Merge. telar only observes github.merged and does not merge PRs automatically.` }),
+        guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
       escalateFrom("merging"),
       step("merged", { from: "merge-requested", to: "released", needs: [mergedNeed] }),
       escalateFrom("merge-requested"),

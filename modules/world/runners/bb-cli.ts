@@ -18,6 +18,7 @@ export interface BbSpawnSpec {
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: string | undefined;
+  readonly providerOptions?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface BbSection {
@@ -121,6 +122,12 @@ export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
     ["--reasoning-level", spec.effort],
   ] as const;
   for (const [flag, val] of flags) if (val !== undefined) args.push(flag, val);
+  if (spec.providerOptions !== undefined) {
+    for (const key of Object.keys(spec.providerOptions).toSorted()) {
+      const val = spec.providerOptions[key];
+      if (val !== undefined) args.push("--option", `${key}=${val}`);
+    }
+  }
   return [...args, "--prompt-file", "-"];
 }
 

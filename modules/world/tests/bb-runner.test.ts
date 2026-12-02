@@ -2995,4 +2995,124 @@ describe("guild/runner/bb/1", () => {
       }
     }
   });
+
+  it("emits sorted repeatable --option flags for providerOptions, validates keys/values, and forwards them on wake", () => {
+    const withOptions = bbSpawnArgs({
+      title: "telar acme s-1 · lead",
+      project: "p1",
+      environment: "/state/roots/workspaces/s-1/app",
+      provider: "claude-acp",
+      providerOptions: {
+        zeta: "1",
+        mode: "bypassPermissions",
+        alpha: "two=three",
+      },
+    });
+    expect(withOptions).toEqual([
+      "thread",
+      "spawn",
+      "--json",
+      "--title",
+      "telar acme s-1 · lead",
+      "--parent-notifications",
+      "off",
+      "--project",
+      "p1",
+      "--environment",
+      "/state/roots/workspaces/s-1/app",
+      "--provider",
+      "claude-acp",
+      "--option",
+      "alpha=two=three",
+      "--option",
+      "mode=bypassPermissions",
+      "--option",
+      "zeta=1",
+      "--prompt-file",
+      "-",
+    ]);
+
+    expect(
+      bbSpawnArgs({
+        title: "telar acme s-1 · lead",
+        environment: "/state/roots/home",
+      }),
+    ).not.toContain("--option");
+    expect(
+      bbSpawnArgs({
+        title: "telar acme s-1 · lead",
+        environment: "/state/roots/home",
+        providerOptions: {},
+      }),
+    ).not.toContain("--option");
+
+    expect(
+      bbRunner.admitOptions({ providerOptions: { mode: "bypassPermissions", sandbox: "off" } }),
+    ).toEqual({
+      ok: true,
+      value: { providerOptions: { mode: "bypassPermissions", sandbox: "off" } },
+    });
+    expect(bbRunner.admitOptions({ providerOptions: { "": "bypassPermissions" } })).toMatchObject({
+      ok: false,
+    });
+    expect(bbRunner.admitOptions({ providerOptions: { mode: "" } })).toMatchObject({
+      ok: false,
+    });
+    expect(bbRunner.admitOptions({ providerOptions: { "a=b": "1" } })).toMatchObject({
+      ok: false,
+    });
+    expect(bbRunner.admitOptions({ providerOptions: { "a b": "1" } })).toMatchObject({
+      ok: false,
+    });
+
+    const box = createWorkspaceBox();
+    try {
+      const report = bbRunner.wake(
+        {
+          seat: {
+            installation: "acme",
+            seat: "s-opt",
+            role: "chief-of-staff",
+            binding: { kind: "all" },
+          },
+          prompt: "hello",
+          options: {
+            project: "p1",
+            provider: "claude-acp",
+            providerOptions: { z: "last", mode: "bypassPermissions" },
+          },
+        },
+        box.powers(),
+      );
+      expect(report.state).toBe("working");
+      const spawnCall = box.bbCalls.find(
+        (call) => call.args?.[0] === "thread" && call.args?.[1] === "spawn",
+      );
+      expect(spawnCall?.args).toEqual([
+        "thread",
+        "spawn",
+        "--json",
+        "--title",
+        "acme · chief-of-staff",
+        "--parent-notifications",
+        "off",
+        "--project",
+        "p1",
+        "--environment",
+        box.roots.home,
+        "--section",
+        "sec-auto-1",
+        "--provider",
+        "claude-acp",
+        "--option",
+        "mode=bypassPermissions",
+        "--option",
+        "z=last",
+        "--prompt-file",
+        "-",
+      ]);
+    } finally {
+      box.cleanup();
+    }
+  });
 });

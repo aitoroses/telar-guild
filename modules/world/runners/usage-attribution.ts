@@ -93,8 +93,8 @@ function matchWindow(
   requestedIds: ReadonlySet<string>,
   windows: readonly ResolvedWindow[],
 ): string | undefined {
-  if (ev.turnId !== undefined) {
-    return requestedIds.has(ev.turnId) ? ev.turnId : undefined;
+  if (ev.turnId !== undefined && requestedIds.has(ev.turnId)) {
+    return ev.turnId;
   }
   const ts = ev.timestampMs;
   if (ts === undefined) return undefined;

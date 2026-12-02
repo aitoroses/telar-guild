@@ -179,14 +179,47 @@ export function collectBbWork(
   }));
   const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
   const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
+  const updatedRecentById = new Map(recentById);
   const lastTurn = allRecentTurns?.at(-1);
+
+  for (const ev of parsed.trailingNativeUsageEvents ?? []) {
+    const readings = ev.readings;
+    if (readings === undefined || Object.keys(readings).length === 0) continue;
+    const usageSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
+    const matched = updatedRecentById.get(ev.turnId);
+    if (matched !== undefined) {
+      if (!matched.hasAdapterUsd) {
+        work.push({
+          id: `${matched.id}:cost:${usageSeq}`,
+          startedAt: matched.startedAt,
+          endedAt: matched.endedAt,
+          evidence: { readings },
+        });
+        if (readings.usd !== undefined) {
+          updatedRecentById.set(matched.id, { ...matched, hasAdapterUsd: true });
+        }
+      }
+    } else if (options.usageCommand === undefined) {
+      const at =
+        ev.at ??
+        (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
+      if (at !== undefined) {
+        work.push({
+          id: `${ev.turnId}:cost:${usageSeq}`,
+          startedAt: at,
+          endedAt: at,
+          evidence: { readings },
+        });
+      }
+    }
+  }
 
   let hasUnconsumedTrailing = false;
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
     if (ev.deltaUsd <= 0) continue;
     const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
     if (ev.turnId !== undefined) {
-      const matched = recentById.get(ev.turnId);
+      const matched = updatedRecentById.get(ev.turnId);
       if (matched !== undefined) {
         if (!matched.hasAdapterUsd) {
           work.push({
@@ -212,11 +245,12 @@ export function collectBbWork(
         }
       }
     } else if (lastTurn !== undefined) {
-      if (!lastTurn.hasAdapterUsd) {
+      const currentLast = updatedRecentById.get(lastTurn.id) ?? lastTurn;
+      if (!currentLast.hasAdapterUsd) {
         work.push({
-          id: `${lastTurn.id}:cost:${costSeq}`,
-          startedAt: lastTurn.startedAt,
-          endedAt: lastTurn.endedAt,
+          id: `${currentLast.id}:cost:${costSeq}`,
+          startedAt: currentLast.startedAt,
+          endedAt: currentLast.endedAt,
           evidence: { readings: { usd: ev.deltaUsd } },
         });
       }
@@ -240,7 +274,10 @@ export function collectBbWork(
         ? Math.max(cursor.lastUsd, candidateUsd)
         : candidateUsd
       : cursor.lastUsd;
-  const persistedRecentTurns = allRecentTurns?.slice(-MAX_RECENT_TURNS);
+  const persistedRecentTurns =
+    allRecentTurns !== undefined
+      ? allRecentTurns.map((t) => updatedRecentById.get(t.id) ?? t).slice(-MAX_RECENT_TURNS)
+      : undefined;
   const nextCursor: BbPollCursor = {
     ...(shown.updatedAt !== undefined
       ? { updatedAt: String(shown.updatedAt) }
@@ -251,7 +288,10 @@ export function collectBbWork(
     ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
     ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
   };
-  const nativeOverlay = mergeHolderOverlay(...parsed.turns.map((t) => t.nativeHolder));
+  const nativeOverlay = mergeHolderOverlay(
+    ...parsed.turns.map((t) => t.nativeHolder),
+    ...(parsed.trailingNativeUsageEvents ?? []).map((ev) => ev.holder),
+  );
   const overlay = mergeHolderOverlay(baseOverlay, usage?.holder, nativeOverlay);
   return {
     ...(work.length > 0 ? { work } : {}),

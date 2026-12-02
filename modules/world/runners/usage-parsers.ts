@@ -10,6 +10,34 @@ import {
   type JsonRecord,
   type ParsedUsageEvent,
 } from "./usage-attribution.ts";
+import type { UsageTokenCounts } from "./usage-pricing.ts";
+
+function mergeCounter(prev: number | undefined, next: number | undefined): number | undefined {
+  if (prev === undefined) return next;
+  if (next === undefined) return prev;
+  return Math.max(prev, next);
+}
+
+function mergeTokenCounts(
+  prev: UsageTokenCounts | undefined,
+  next: UsageTokenCounts,
+): UsageTokenCounts {
+  if (prev === undefined) return next;
+  const input = mergeCounter(prev.input, next.input);
+  const output = mergeCounter(prev.output, next.output);
+  const cacheRead = mergeCounter(prev.cacheRead, next.cacheRead);
+  const cacheWrite = mergeCounter(prev.cacheWrite, next.cacheWrite);
+  const cacheWrite5m = mergeCounter(prev.cacheWrite5m, next.cacheWrite5m);
+  const cacheWrite1h = mergeCounter(prev.cacheWrite1h, next.cacheWrite1h);
+  return {
+    ...(input !== undefined ? { input } : {}),
+    ...(output !== undefined ? { output } : {}),
+    ...(cacheRead !== undefined ? { cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+    ...(cacheWrite5m !== undefined ? { cacheWrite5m } : {}),
+    ...(cacheWrite1h !== undefined ? { cacheWrite1h } : {}),
+  };
+}
 
 export function parseClaudeTranscript(
   content: string,
@@ -62,14 +90,14 @@ export function parseClaudeTranscript(
       ...(turnId !== undefined ? { turnId } : {}),
       ...(model !== undefined ? { model } : {}),
       runtime: "claude-code",
-      tokens: {
+      tokens: mergeTokenCounts(prev?.tokens, {
         ...(input !== undefined ? { input } : {}),
         ...(output !== undefined ? { output } : {}),
         ...(cacheRead !== undefined ? { cacheRead } : {}),
         ...(cacheWrite !== undefined ? { cacheWrite } : {}),
         ...(cacheWrite5m !== undefined ? { cacheWrite5m } : {}),
         ...(cacheWrite1h !== undefined ? { cacheWrite1h } : {}),
-      },
+      }),
       ...(directUsd !== undefined ? { directUsd } : {}),
     });
   }
@@ -294,11 +322,11 @@ export function parseAntigravityTranscript(
       ...(turnId !== undefined ? { turnId } : {}),
       ...(model !== undefined ? { model } : {}),
       runtime: "antigravity",
-      tokens: {
+      tokens: mergeTokenCounts(prev?.tokens, {
         ...(input !== undefined ? { input } : {}),
         ...(output !== undefined ? { output } : {}),
         ...(cacheRead !== undefined ? { cacheRead } : {}),
-      },
+      }),
       ...(directUsd !== undefined ? { directUsd } : {}),
     });
   }

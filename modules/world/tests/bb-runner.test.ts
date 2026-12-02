@@ -3505,4 +3505,282 @@ describe("guild/runner/bb/1", () => {
       runtime: "codex",
     });
   });
+
+  it("joins same-poll turn/usage arriving after turn/completed, handles next-poll late turn/usage idempotently, and requires usd + input + output before short-circuiting usageCommand", () => {
+    const t1Start = 1796220000000;
+    const t1End = 1796220010000;
+
+    // 1. Same-poll ordering: started(1), completed(2), usage(3)
+    const samePollLog = JSON.stringify({
+      events: [
+        {
+          seq: 1,
+          type: "turn/started",
+          createdAt: t1Start,
+          scope: { turnId: "t-after" },
+          data: {},
+        },
+        {
+          seq: 2,
+          type: "turn/completed",
+          createdAt: t1End,
+          scope: { turnId: "t-after" },
+          data: { status: "completed" },
+        },
+        {
+          seq: 3,
+          type: "turn/usage",
+          createdAt: t1End + 500,
+          scope: { turnId: "t-after" },
+          data: {
+            model: "claude-sonnet-4-5",
+            runtime: "bb-native",
+            usage: { inputTokens: 1500, outputTokens: 350, costUsd: 0.09 },
+          },
+        },
+      ],
+    });
+    const samePollParsed = parseBbCompletedTurns(samePollLog, 0);
+    expect(samePollParsed.lastSeq).toBe(3);
+    expect(samePollParsed.turns).toEqual([
+      {
+        id: "t-after",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+        nativeReadings: { usd: 0.09, "tokens.input": 1500, "tokens.output": 350 },
+        nativeHolder: { model: "claude-sonnet-4-5", runtime: "bb-native" },
+      },
+    ]);
+
+    // 2. Next-poll ordering: Poll 1 sees started(1), completed(2); Poll 2 sees turn/usage(3); Poll 3 sees duplicate contextWindowUsage(4)
+    const storedHolder: Record<string, string> = { runner: "bb", thread: "thread-late-usage" };
+    const mergeStoredHolder = (
+      h: Readonly<Record<string, string | undefined>> | undefined,
+    ): void => {
+      if (h === undefined) return;
+      for (const [k, v] of Object.entries(h)) {
+        if (v !== undefined) storedHolder[k] = v;
+      }
+    };
+    let pollStep = 1;
+    const makeLatePowers = (): WorldPowers => ({
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-late",
+            role: "builder",
+            phase: "active",
+            binding: { kind: "case", case: "c-1" },
+            eligibleFor: ["c-1"],
+            labels: {},
+            holder: { ...storedHolder },
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-late-usage",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: t1End + pollStep * 1000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          if (pollStep === 1) {
+            return processResult(
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    seq: 1,
+                    type: "turn/started",
+                    createdAt: t1Start,
+                    scope: { turnId: "t-late" },
+                    data: {},
+                  },
+                  {
+                    seq: 2,
+                    type: "turn/completed",
+                    createdAt: t1End,
+                    scope: { turnId: "t-late" },
+                    data: { status: "completed" },
+                  },
+                ],
+              }),
+            );
+          }
+          if (pollStep === 2) {
+            return processResult(
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    seq: 3,
+                    type: "turn/usage",
+                    createdAt: t1End + 1000,
+                    scope: { turnId: "t-late" },
+                    data: {
+                      model: "claude-sonnet-4-5",
+                      runtime: "bb-native",
+                      usage: { inputTokens: 2000, outputTokens: 500, costUsd: 0.14 },
+                    },
+                  },
+                ],
+              }),
+            );
+          }
+          return processResult(
+            0,
+            JSON.stringify({
+              events: [
+                {
+                  seq: 4,
+                  type: "thread/contextWindowUsage/updated",
+                  createdAt: t1End + 2000,
+                  scope: { turnId: "t-late" },
+                  data: { contextWindowUsage: { cost: { amount: 0.14, currency: "USD" } } },
+                },
+                {
+                  seq: 5,
+                  type: "turn/usage",
+                  createdAt: t1End + 2100,
+                  scope: { turnId: "t-late" },
+                  data: { usage: { inputTokens: 2000, outputTokens: 500, costUsd: 0.14 } },
+                },
+              ],
+            }),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    });
+
+    const p1 = bbRunner.poll({ ref: "thread-late-usage", options: {} }, makeLatePowers());
+    mergeStoredHolder(p1.holder);
+    expect(p1.work).toEqual([
+      {
+        id: "t-late",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+      },
+    ]);
+
+    pollStep = 2;
+    const p2 = bbRunner.poll({ ref: "thread-late-usage", options: {} }, makeLatePowers());
+    mergeStoredHolder(p2.holder);
+    expect(p2.work).toEqual([
+      {
+        id: "t-late:cost:3",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+        evidence: { readings: { usd: 0.14, "tokens.input": 2000, "tokens.output": 500 } },
+      },
+    ]);
+    expect(p2.holder).toMatchObject({ model: "claude-sonnet-4-5", runtime: "bb-native" });
+
+    // Poll 3: duplicate contextWindowUsage and duplicate turn/usage are suppressed idempotently
+    pollStep = 3;
+    const p3 = bbRunner.poll({ ref: "thread-late-usage", options: {} }, makeLatePowers());
+    expect(p3.work).toBeUndefined();
+
+    // 3. Partial native readings (usd + input, missing output) must NOT short-circuit usageCommand
+    const partialUsageCalls: WorldProcessRequest[] = [];
+    const partialPowers: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "guild-bb-usage") {
+          partialUsageCalls.push(req);
+          return processResult(
+            0,
+            JSON.stringify({
+              turns: [
+                {
+                  id: "t-partial",
+                  readings: { usd: 0.2, "tokens.input": 999, "tokens.output": 420 },
+                },
+              ],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-partial",
+                status: "idle",
+                providerId: "acp-gpt6",
+                providerThreadId: "codex-partial-1",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: t1End,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(
+            0,
+            JSON.stringify({
+              events: [
+                {
+                  seq: 1,
+                  type: "turn/started",
+                  createdAt: t1Start,
+                  scope: { turnId: "t-partial" },
+                  data: {},
+                },
+                {
+                  seq: 2,
+                  type: "turn/completed",
+                  createdAt: t1End,
+                  scope: { turnId: "t-partial" },
+                  data: { usage: { inputTokens: 1000, costUsd: 0.12 } },
+                },
+              ],
+            }),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const partialReport = bbRunner.poll(
+      { ref: "thread-partial", options: { usageCommand: ["guild-bb-usage"] } },
+      partialPowers,
+    );
+    expect(partialUsageCalls).toHaveLength(1);
+    expect(partialReport.work).toEqual([
+      {
+        id: "t-partial",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+        evidence: {
+          readings: {
+            usd: 0.12,
+            "tokens.input": 1000,
+            "tokens.output": 420,
+          },
+        },
+      },
+    ]);
+  });
 });

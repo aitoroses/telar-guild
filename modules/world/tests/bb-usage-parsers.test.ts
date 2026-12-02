@@ -1,47 +1,67 @@
 import { describe, expect, it } from "vitest";
 import {
-  calculateUsageUsd,
-  normalizeModelId,
   parseAntigravityTranscript,
   parseClaudeTranscript,
   parseCodexTranscript,
-  resolveModelPricing,
-  roundUsd,
 } from "../index.ts";
 
-describe("usage-pricing", () => {
-  it("normalizes provider prefixes, date suffixes, and preview tags across model families", () => {
-    expect(normalizeModelId("anthropic/claude-sonnet-4-5-20250929")).toBe("claude-sonnet-4-5");
-    expect(normalizeModelId("google/models/gemini-2.5-pro-preview-06-05")).toBe(
-      "gemini-2.5-pro-preview",
+const roundUsd = (n: number): number => Number(n.toFixed(10));
+
+describe("usage-parsers pricing and normalization", () => {
+  it("normalizes provider prefixes, date suffixes, and preview tags, and applies >200k tiered pricing", () => {
+    const window = [
+      { id: "t1", startedAt: "2026-12-01T10:00:00.000Z", endedAt: "2026-12-01T10:00:10.000Z" },
+    ];
+
+    const claudePrefixed = parseClaudeTranscript(
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-12-01T10:00:05.000Z",
+        message: {
+          id: "m-prefixed",
+          model: "anthropic/claude-sonnet-4-5-20250929",
+          usage: { input_tokens: 1000, output_tokens: 500 },
+        },
+      }),
+      window,
     );
-    expect(normalizeModelId("openai/gpt-5.3-codex-20260115")).toBe("gpt-5.3-codex");
-    expect(normalizeModelId("bedrock/claude-opus-4-6@20260201")).toBe("claude-opus-4-6");
-
-    expect(resolveModelPricing("anthropic/claude-sonnet-4-5-20250929")).toBeDefined();
-    expect(resolveModelPricing("openai/gpt-5.3-codex")).toBeDefined();
-    expect(resolveModelPricing("google/models/gemini-2.5-pro-preview-06-05")).toBeDefined();
-    expect(resolveModelPricing("gemini-3.1-pro-preview")).toBeDefined();
-    expect(resolveModelPricing("custom/unknown-model-99")).toBeUndefined();
-    expect(calculateUsageUsd("custom/unknown-model-99", { input: 5000, output: 1000 })).toBe(
-      undefined,
+    expect(claudePrefixed.turns?.[0]?.readings.usd).toBe(
+      roundUsd((1000 * 3 + 500 * 15) / 1_000_000),
     );
-  });
 
-  it("applies exact >200k long-context tiered pricing on Gemini and Claude Sonnet", () => {
-    const standard = calculateUsageUsd("gemini-2.5-pro", {
-      input: 100_000,
-      cacheRead: 50_000,
-      output: 10_000,
-    });
-    expect(standard).toBe(roundUsd((100_000 * 1.25 + 50_000 * 0.125 + 10_000 * 10) / 1_000_000));
+    const geminiStandard = parseAntigravityTranscript(
+      JSON.stringify({
+        responseId: "r-std",
+        timestamp: "2026-12-01T10:00:05.000Z",
+        model: "google/models/gemini-2.5-pro-preview-06-05",
+        usageMetadata: {
+          promptTokenCount: 150_000,
+          cachedContentTokenCount: 50_000,
+          candidatesTokenCount: 10_000,
+        },
+      }),
+      window,
+    );
+    expect(geminiStandard.turns?.[0]?.readings.usd).toBe(
+      roundUsd((100_000 * 1.25 + 50_000 * 0.125 + 10_000 * 10) / 1_000_000),
+    );
 
-    const longContext = calculateUsageUsd("gemini-2.5-pro", {
-      input: 150_000,
-      cacheRead: 100_000,
-      output: 10_000,
-    });
-    expect(longContext).toBe(roundUsd((150_000 * 2.5 + 100_000 * 0.25 + 10_000 * 15) / 1_000_000));
+    const geminiLong = parseAntigravityTranscript(
+      JSON.stringify({
+        responseId: "r-long",
+        timestamp: "2026-12-01T10:00:05.000Z",
+        model: "gemini-2.5-pro",
+        usageMetadata: {
+          promptTokenCount: 250_000,
+          cachedContentTokenCount: 100_000,
+          candidatesTokenCount: 10_000,
+        },
+      }),
+      window,
+    );
+    expect(geminiLong.turns?.[0]?.readings.usd).toBe(
+      roundUsd((150_000 * 2.5 + 100_000 * 0.25 + 10_000 * 15) / 1_000_000),
+    );
   });
 });
 
@@ -53,7 +73,6 @@ describe("parseClaudeTranscript", () => {
     const t2End = "2026-12-01T10:00:30.000Z";
 
     const lines = [
-      // Streaming partial chunk for msg_1 (must be replaced by final chunk below)
       JSON.stringify({
         type: "assistant",
         timestamp: "2026-12-01T10:00:03.000Z",
@@ -72,7 +91,6 @@ describe("parseClaudeTranscript", () => {
           },
         },
       }),
-      // Final chunk for msg_1 (output_tokens grew to 800)
       JSON.stringify({
         type: "assistant",
         timestamp: "2026-12-01T10:00:08.000Z",
@@ -91,9 +109,7 @@ describe("parseClaudeTranscript", () => {
           },
         },
       }),
-      // Corrupted truncated JSONL line (must be skipped safely)
       '{"type":"assistant","message":{"id":"truncated',
-      // Turn 2 event with direct costUSD (arrives 1.5s after t2End, within +2000ms flush grace)
       JSON.stringify({
         type: "assistant",
         timestamp: "2026-12-01T10:00:31.500Z",
@@ -109,7 +125,6 @@ describe("parseClaudeTranscript", () => {
           },
         },
       }),
-      // Out-of-window event (must be ignored)
       JSON.stringify({
         type: "assistant",
         timestamp: "2026-12-01T10:05:00.000Z",
@@ -157,6 +172,53 @@ describe("parseClaudeTranscript", () => {
     });
   });
 
+  it("merges partial streaming snapshots monotonically without wiping prior billed counters", () => {
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-12-01T10:00:02.000Z",
+        message: {
+          id: "msg_partial",
+          model: "claude-sonnet-4-5",
+          usage: {
+            input_tokens: 100,
+            cache_read_input_tokens: 500,
+          },
+        },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-12-01T10:00:04.000Z",
+        message: {
+          id: "msg_partial",
+          model: "claude-sonnet-4-5",
+          usage: {
+            output_tokens: 8,
+          },
+        },
+      }),
+    ].join("\n");
+
+    const out = parseClaudeTranscript(lines, [
+      { id: "t1", startedAt: "2026-12-01T10:00:00.000Z", endedAt: "2026-12-01T10:00:10.000Z" },
+    ]);
+
+    expect(out).toEqual({
+      holder: { model: "claude-sonnet-4-5", runtime: "claude-code" },
+      turns: [
+        {
+          id: "t1",
+          readings: {
+            usd: roundUsd((100 * 3 + 500 * 0.3 + 8 * 15) / 1_000_000),
+            "tokens.input": 100,
+            "tokens.output": 8,
+            "tokens.cacheRead": 500,
+          },
+        },
+      ],
+    });
+  });
+
   it("omits usd for unknown models while preserving tokens and holder.model (ADR 0015)", () => {
     const lines = JSON.stringify({
       type: "assistant",
@@ -198,13 +260,11 @@ describe("parseCodexTranscript", () => {
         timestamp: "2026-12-01T10:59:59.000Z",
         payload: { id: "019a-codex-session", model: "gpt-5.3-codex" },
       }),
-      // Null info token_count (must be ignored safely)
       JSON.stringify({
         type: "event_msg",
         timestamp: "2026-12-01T11:00:01.000Z",
         payload: { type: "token_count", info: null },
       }),
-      // Turn 1: last_token_usage present (input_tokens=15000 includes cached=10000 -> non-cached=5000; output=1200 includes reasoning=400)
       JSON.stringify({
         type: "event_msg",
         timestamp: "2026-12-01T11:00:06.000Z",
@@ -228,7 +288,6 @@ describe("parseCodexTranscript", () => {
           },
         },
       }),
-      // Duplicate identical cumulative snapshot in Turn 1 (must be deduplicated)
       JSON.stringify({
         type: "event_msg",
         timestamp: "2026-12-01T11:00:07.000Z",
@@ -252,13 +311,11 @@ describe("parseCodexTranscript", () => {
           },
         },
       }),
-      // Turn 2 switches model via turn_context and uses total_token_usage delta fallback (no last_token_usage)
       JSON.stringify({
         type: "turn_context",
         timestamp: "2026-12-01T11:00:11.000Z",
         payload: { model: "gpt-5.4-codex" },
       }),
-      // Arrives at exact start of t2 (t1's +2000ms grace is clamped before t2Start -> attributed to t2 only)
       JSON.stringify({
         type: "event_msg",
         timestamp: "2026-12-01T11:00:11.000Z",
@@ -277,9 +334,7 @@ describe("parseCodexTranscript", () => {
       }),
     ].join("\n");
 
-    // Turn 1 (gpt-5.3-codex): input=5000 @ 1.75, cacheRead=10000 @ 0.175, output=1200 @ 14
     const expectedT1Usd = roundUsd((5_000 * 1.75 + 10_000 * 0.175 + 1_200 * 14) / 1_000_000);
-    // Turn 2 delta (gpt-5.4-codex): rawInput=20000, cached=16000 -> input=4000 @ 2.5, cacheRead=16000 @ 0.25, output=2000 @ 15
     const expectedT2Usd = roundUsd((4_000 * 2.5 + 16_000 * 0.25 + 2_000 * 15) / 1_000_000);
 
     const out = parseCodexTranscript(lines, [
@@ -313,6 +368,54 @@ describe("parseCodexTranscript", () => {
     expect(out.turns?.[0]?.readings["tokens.cacheWrite"]).toBeUndefined();
     expect(out.turns?.[1]?.readings["tokens.cacheWrite"]).toBeUndefined();
   });
+
+  it("falls back to timestamp bucketing when Codex payload.turn_id is in Codex namespace rather than BB turnId", () => {
+    const lines = [
+      JSON.stringify({
+        type: "session_meta",
+        timestamp: "2026-12-01T11:00:00.000Z",
+        payload: { model: "gpt-5.3-codex" },
+      }),
+      JSON.stringify({
+        type: "event_msg",
+        timestamp: "2026-12-01T11:00:05.000Z",
+        payload: {
+          type: "token_count",
+          turn_id: "codex-provider-turn-uuid-99",
+          info: {
+            last_token_usage: {
+              input_tokens: 9_000,
+              cached_input_tokens: 3_000,
+              output_tokens: 600,
+            },
+          },
+        },
+      }),
+    ].join("\n");
+
+    const out = parseCodexTranscript(lines, [
+      {
+        id: "bb-turn-1",
+        startedAt: "2026-12-01T11:00:00.000Z",
+        endedAt: "2026-12-01T11:00:10.000Z",
+      },
+    ]);
+
+    expect(out).toEqual({
+      holder: { model: "gpt-5.3-codex", runtime: "codex" },
+      turns: [
+        {
+          id: "bb-turn-1",
+          readings: {
+            usd: roundUsd((6_000 * 1.75 + 3_000 * 0.175 + 600 * 14) / 1_000_000),
+            "tokens.input": 6_000,
+            "tokens.output": 600,
+            "tokens.cacheRead": 3_000,
+          },
+        },
+      ],
+    });
+  });
 });
 
 describe("parseAntigravityTranscript", () => {
@@ -323,7 +426,6 @@ describe("parseAntigravityTranscript", () => {
     const t2End = "2026-12-01T12:00:50.000Z";
 
     const lines = [
-      // Partial chunk for resp_1 (replaced by final chunk below)
       JSON.stringify({
         responseId: "resp_1",
         timestamp: "2026-12-01T12:00:05.000Z",
@@ -335,7 +437,6 @@ describe("parseAntigravityTranscript", () => {
           thoughtsTokenCount: 500,
         },
       }),
-      // Final chunk for resp_1: prompt=250k (>200k tiered!), cached=100k -> input=150k; candidates=1500 + thoughts=3500 -> output=5000
       JSON.stringify({
         responseId: "resp_1",
         timestamp: "2026-12-01T12:00:15.000Z",
@@ -347,7 +448,6 @@ describe("parseAntigravityTranscript", () => {
           thoughtsTokenCount: 3_500,
         },
       }),
-      // Turn 2 attributed via direct turnId with explicit USD cost
       JSON.stringify({
         stepId: "step_2",
         turnId: "t2",
@@ -389,6 +489,48 @@ describe("parseAntigravityTranscript", () => {
             "tokens.input": 15_000,
             "tokens.output": 1_000,
             "tokens.cacheRead": 5_000,
+          },
+        },
+      ],
+    });
+  });
+
+  it("merges partial Antigravity responseId snapshots monotonically without dropping prior counters", () => {
+    const lines = [
+      JSON.stringify({
+        responseId: "resp_partial",
+        timestamp: "2026-12-01T12:00:02.000Z",
+        model: "gemini-3-flash",
+        usageMetadata: {
+          promptTokenCount: 1_200,
+          cachedContentTokenCount: 200,
+        },
+      }),
+      JSON.stringify({
+        responseId: "resp_partial",
+        timestamp: "2026-12-01T12:00:05.000Z",
+        model: "gemini-3-flash",
+        usageMetadata: {
+          candidatesTokenCount: 300,
+          thoughtsTokenCount: 100,
+        },
+      }),
+    ].join("\n");
+
+    const out = parseAntigravityTranscript(lines, [
+      { id: "t1", startedAt: "2026-12-01T12:00:00.000Z", endedAt: "2026-12-01T12:00:10.000Z" },
+    ]);
+
+    expect(out).toEqual({
+      holder: { model: "gemini-3-flash", runtime: "antigravity" },
+      turns: [
+        {
+          id: "t1",
+          readings: {
+            usd: roundUsd((1_000 * 0.5 + 200 * 0.05 + 400 * 3) / 1_000_000),
+            "tokens.input": 1_000,
+            "tokens.output": 400,
+            "tokens.cacheRead": 200,
           },
         },
       ],

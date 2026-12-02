@@ -1,20 +1,23 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  collectTranscriptUsage,
-  findTranscriptFile,
-  isSafeProviderThreadId,
-  resolveTranscriptProvider,
-  resolveTranscriptRoots,
-  roundUsd,
-} from "../index.ts";
+import { collectTranscriptUsage } from "../index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const USAGE_CLI_PATH = path.join(REPO_ROOT, "modules/world/runners/usage-cli.ts");
 const ROLLDOWN_BIN = path.join(REPO_ROOT, "node_modules/.bin/rolldown");
+
+const roundUsd = (n: number): number => Number(n.toFixed(10));
 
 function withTempDir<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(path.join(os.tmpdir(), "guild-bb-usage-test-"));
@@ -26,37 +29,126 @@ function withTempDir<T>(fn: (dir: string) => T): T {
 }
 
 describe("usage-transcripts discovery, safety, and CLI", () => {
-  it("maps providerId strings and rejects unsafe or path-traversal providerThreadId values", () => {
-    expect(resolveTranscriptProvider("acp-claude")).toBe("claude");
-    expect(resolveTranscriptProvider("claude-code")).toBe("claude");
-    expect(resolveTranscriptProvider("acp-codex")).toBe("codex");
-    expect(resolveTranscriptProvider("openai-codex")).toBe("codex");
-    expect(resolveTranscriptProvider("acp-antigravity")).toBe("antigravity");
-    expect(resolveTranscriptProvider("unknown-provider")).toBeUndefined();
-
-    expect(isSafeProviderThreadId("sess-123_abc.45:6")).toBe(true);
-    expect(isSafeProviderThreadId("")).toBe(false);
-    expect(isSafeProviderThreadId("../../etc/passwd")).toBe(false);
-    expect(isSafeProviderThreadId("../secret")).toBe(false);
-    expect(isSafeProviderThreadId("nested/path")).toBe(false);
-    expect(isSafeProviderThreadId("a..b")).toBe(false);
-
+  it("rejects unsafe or path-traversal providerThreadId values and symlink escapes outside canonical provider roots", () => {
     withTempDir((root) => {
-      const roots = { claudeDir: root, codexDir: root, antigravityDir: root };
-      expect(findTranscriptFile("claude", "../../etc/passwd", roots)).toBeUndefined();
+      const claudeDir = path.join(root, "claude");
+      const codexDir = path.join(root, "codex");
+      const agyDir = path.join(root, "antigravity");
+      const outsideDir = path.join(root, "outside");
+      mkdirSync(path.join(claudeDir, "projects", "-tmp-safe"), { recursive: true });
+      mkdirSync(path.join(codexDir, "sessions", "2026", "12", "01"), { recursive: true });
+      mkdirSync(path.join(agyDir, "brain", "evil-agy", ".system_generated", "logs"), {
+        recursive: true,
+      });
+      mkdirSync(outsideDir, { recursive: true });
+
+      const outsideClaude = path.join(outsideDir, "secret.jsonl");
+      writeFileSync(
+        outsideClaude,
+        JSON.stringify({
+          type: "assistant",
+          timestamp: "2026-12-01T10:00:05.000Z",
+          message: {
+            id: "leaked",
+            model: "claude-opus-4-6",
+            usage: { input_tokens: 1000, output_tokens: 200 },
+          },
+        }),
+      );
+      const outsideCodex = path.join(outsideDir, "secret-codex.jsonl");
+      writeFileSync(
+        outsideCodex,
+        [
+          JSON.stringify({ type: "session_meta", payload: { model: "gpt-5.3-codex" } }),
+          JSON.stringify({
+            type: "event_msg",
+            timestamp: "2026-12-01T10:00:05.000Z",
+            payload: {
+              type: "token_count",
+              info: { last_token_usage: { input_tokens: 1000, output_tokens: 200 } },
+            },
+          }),
+        ].join("\n"),
+      );
+      const outsideAgy = path.join(outsideDir, "transcript.jsonl");
+      writeFileSync(
+        outsideAgy,
+        JSON.stringify({
+          responseId: "leaked-agy",
+          timestamp: "2026-12-01T10:00:05.000Z",
+          model: "gemini-3-flash",
+          usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 200 },
+        }),
+      );
+
+      // Leaf symlinks and directory symlinks pointing outside canonical provider roots
+      symlinkSync(outsideClaude, path.join(claudeDir, "projects", "-tmp-safe", "evil-leaf.jsonl"));
+      symlinkSync(outsideDir, path.join(claudeDir, "projects", "evil-proj-link"));
+      symlinkSync(
+        outsideCodex,
+        path.join(codexDir, "sessions", "2026", "12", "01", "rollout-evil-codex.jsonl"),
+      );
+      symlinkSync(
+        outsideAgy,
+        path.join(agyDir, "brain", "evil-agy", ".system_generated", "logs", "transcript.jsonl"),
+      );
+      symlinkSync(outsideDir, path.join(agyDir, "brain", "evil-agy-dir"));
+
+      const roots = { claudeDir, codexDir, antigravityDir: agyDir };
+      const turns = [
+        {
+          id: "t1",
+          startedAt: "2026-12-01T10:00:00.000Z",
+          endedAt: "2026-12-01T10:00:10.000Z",
+        },
+      ];
+
+      for (const badId of ["", "../../etc/passwd", "../secret", "nested/path", "a..b"]) {
+        expect(
+          collectTranscriptUsage(
+            { thread: "thread-1", providerId: "acp-claude", providerThreadId: badId, turns },
+            roots,
+          ),
+        ).toEqual({});
+      }
+
+      // All symlink escapes must be rejected
+      expect(
+        collectTranscriptUsage(
+          { thread: "thread-2", providerId: "acp-claude", providerThreadId: "evil-leaf", turns },
+          roots,
+        ),
+      ).toEqual({});
+      expect(
+        collectTranscriptUsage(
+          { thread: "thread-3", providerId: "acp-claude", providerThreadId: "secret", turns },
+          roots,
+        ),
+      ).toEqual({});
+      expect(
+        collectTranscriptUsage(
+          { thread: "thread-4", providerId: "acp-gpt6", providerThreadId: "evil-codex", turns },
+          roots,
+        ),
+      ).toEqual({});
       expect(
         collectTranscriptUsage(
           {
-            thread: "thread-1",
-            providerId: "acp-claude",
-            providerThreadId: "../escape",
-            turns: [
-              {
-                id: "t1",
-                startedAt: "2026-12-01T10:00:00.000Z",
-                endedAt: "2026-12-01T10:00:10.000Z",
-              },
-            ],
+            thread: "thread-5",
+            providerId: "acp-antigravity",
+            providerThreadId: "evil-agy",
+            turns,
+          },
+          roots,
+        ),
+      ).toEqual({});
+      expect(
+        collectTranscriptUsage(
+          {
+            thread: "thread-6",
+            providerId: "acp-antigravity",
+            providerThreadId: "evil-agy-dir",
+            turns,
           },
           roots,
         ),
@@ -64,34 +156,7 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
     });
   });
 
-  it("resolves transcript roots from explicit overrides, env vars, and homeDir without hardcoding personal paths", () => {
-    const fakeHome = path.join(os.tmpdir(), "neutral-home");
-    expect(resolveTranscriptRoots(undefined, {}, fakeHome)).toEqual({
-      claudeDir: path.join(fakeHome, ".claude"),
-      codexDir: path.join(fakeHome, ".codex"),
-      antigravityDirs: [
-        path.join(fakeHome, ".gemini", "antigravity-cli"),
-        path.join(fakeHome, ".gemini", "antigravity"),
-      ],
-    });
-    expect(
-      resolveTranscriptRoots(
-        undefined,
-        {
-          CLAUDE_CONFIG_DIR: "/tmp/env-claude",
-          CODEX_HOME: "/tmp/env-codex",
-          ANTIGRAVITY_DIR: "/tmp/env-agy",
-        },
-        fakeHome,
-      ),
-    ).toEqual({
-      claudeDir: "/tmp/env-claude",
-      codexDir: "/tmp/env-codex",
-      antigravityDirs: ["/tmp/env-agy"],
-    });
-  });
-
-  it("reads only the target providerThreadId transcript across Claude, Codex, and Antigravity and ignores decoys", () => {
+  it("reads only the target providerThreadId transcript across real ACP provider IDs (acp-claude-*, acp-gpt6, acp-antigravity) and ignores decoys", () => {
     withTempDir((root) => {
       const claudeDir = path.join(root, "claude");
       const codexDir = path.join(root, "codex");
@@ -104,7 +169,6 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
         },
       ];
 
-      // Claude target + decoy in sibling project dir
       const claudeProjA = path.join(claudeDir, "projects", "-tmp-proj-a");
       const claudeProjB = path.join(claudeDir, "projects", "-tmp-proj-b");
       mkdirSync(claudeProjA, { recursive: true });
@@ -134,16 +198,12 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
         }),
       );
 
-      // Codex target in YYYY/MM/DD folder + decoy
       const codexDayDir = path.join(codexDir, "sessions", "2026", "12", "01");
       mkdirSync(codexDayDir, { recursive: true });
       writeFileSync(
         path.join(codexDayDir, "rollout-2026-12-01T10-00-00-decoy-codex.jsonl"),
-        JSON.stringify({
-          type: "session_meta",
-          payload: { model: "gpt-5.3-codex" },
-        }) +
-          "\n" +
+        [
+          JSON.stringify({ type: "session_meta", payload: { model: "gpt-5.3-codex" } }),
           JSON.stringify({
             type: "event_msg",
             timestamp: "2026-12-01T10:00:05.000Z",
@@ -152,6 +212,7 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
               info: { last_token_usage: { input_tokens: 888_888, output_tokens: 88_888 } },
             },
           }),
+        ].join("\n"),
       );
       writeFileSync(
         path.join(codexDayDir, "rollout-2026-12-01T10-00-00-target-codex-1.jsonl"),
@@ -162,6 +223,7 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
             timestamp: "2026-12-01T10:00:10.000Z",
             payload: {
               type: "token_count",
+              turn_id: "codex-native-turn-id",
               info: {
                 last_token_usage: {
                   input_tokens: 10_000,
@@ -174,7 +236,6 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
         ].join("\n"),
       );
 
-      // Antigravity target + decoy
       const agyTargetDir = path.join(agyDir, "brain", "target-agy-1", ".system_generated", "logs");
       const agyDecoyDir = path.join(agyDir, "brain", "decoy-agy", ".system_generated", "logs");
       mkdirSync(agyTargetDir, { recursive: true });
@@ -202,16 +263,21 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
         }),
       );
 
-      const roots = { claudeDir, codexDir, antigravityDir: agyDir };
+      const env = {
+        CLAUDE_CONFIG_DIR: claudeDir,
+        CODEX_HOME: codexDir,
+        ANTIGRAVITY_DIR: agyDir,
+      };
 
       const claudeOut = collectTranscriptUsage(
         {
           thread: "thread-c",
-          providerId: "acp-claude",
+          providerId: "acp-claude-opus",
           providerThreadId: "target-claude-1",
           turns,
         },
-        roots,
+        undefined,
+        env,
       );
       expect(claudeOut).toEqual({
         holder: { model: "claude-opus-4-6", runtime: "claude-code" },
@@ -228,11 +294,7 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
         ],
       });
 
-      const codexOut = collectTranscriptUsage(
-        { thread: "thread-x", providerId: "acp-codex", providerThreadId: "target-codex-1", turns },
-        roots,
-      );
-      expect(codexOut).toEqual({
+      const expectedCodex = {
         holder: { model: "gpt-5.3-codex", runtime: "codex" },
         turns: [
           {
@@ -245,7 +307,28 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
             },
           },
         ],
-      });
+      };
+
+      // Real ACP Codex provider ID (acp-gpt6) as well as fallback probing when providerId is omitted
+      expect(
+        collectTranscriptUsage(
+          {
+            thread: "thread-gpt6",
+            providerId: "acp-gpt6",
+            providerThreadId: "target-codex-1",
+            turns,
+          },
+          undefined,
+          env,
+        ),
+      ).toEqual(expectedCodex);
+      expect(
+        collectTranscriptUsage(
+          { thread: "thread-probe", providerThreadId: "target-codex-1", turns },
+          undefined,
+          env,
+        ),
+      ).toEqual(expectedCodex);
 
       const agyOut = collectTranscriptUsage(
         {
@@ -254,7 +337,8 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
           providerThreadId: "target-agy-1",
           turns,
         },
-        roots,
+        undefined,
+        env,
       );
       expect(agyOut).toEqual({
         holder: { model: "gemini-3-flash", runtime: "antigravity" },
@@ -275,27 +359,36 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
 
   it("runs usage-cli.ts via node and executes cleanly as a standalone zero-dependency rolldown bundle", () => {
     withTempDir((root) => {
-      const claudeDir = path.join(root, "claude");
-      const projDir = path.join(claudeDir, "projects", "-tmp-cli-test");
-      mkdirSync(projDir, { recursive: true });
+      const codexDir = path.join(root, "codex");
+      const dayDir = path.join(codexDir, "sessions", "2026", "12", "01");
+      mkdirSync(dayDir, { recursive: true });
       writeFileSync(
-        path.join(projDir, "cli-sess-1.jsonl"),
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2026-12-01T10:00:05.000Z",
-          message: {
-            id: "m-cli-1",
-            model: "claude-haiku-4-5",
-            usage: { input_tokens: 4_000, output_tokens: 1_000, cache_read_input_tokens: 5_000 },
-          },
-        }),
+        path.join(dayDir, "rollout-2026-12-01T10-00-00-cli-gpt6-1.jsonl"),
+        [
+          JSON.stringify({ type: "session_meta", payload: { model: "gpt-5.4-codex" } }),
+          JSON.stringify({
+            type: "event_msg",
+            timestamp: "2026-12-01T10:00:05.000Z",
+            payload: {
+              type: "token_count",
+              turn_id: "codex-internal-turn-1",
+              info: {
+                last_token_usage: {
+                  input_tokens: 9_000,
+                  cached_input_tokens: 5_000,
+                  output_tokens: 1_000,
+                },
+              },
+            },
+          }),
+        ].join("\n"),
       );
 
-      const env = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir };
+      const env = { ...process.env, CODEX_HOME: codexDir };
       const validStdin = JSON.stringify({
         thread: "thread-cli",
-        providerId: "acp-claude",
-        providerThreadId: "cli-sess-1",
+        providerId: "acp-gpt6",
+        providerThreadId: "cli-gpt6-1",
         turns: [
           {
             id: "t-cli",
@@ -306,12 +399,12 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
       });
 
       const expectedOutput = {
-        holder: { model: "claude-haiku-4-5", runtime: "claude-code" },
+        holder: { model: "gpt-5.4-codex", runtime: "codex" },
         turns: [
           {
             id: "t-cli",
             readings: {
-              usd: roundUsd((4_000 * 1 + 1_000 * 5 + 5_000 * 0.1) / 1_000_000),
+              usd: roundUsd((4_000 * 2.5 + 5_000 * 0.25 + 1_000 * 15) / 1_000_000),
               "tokens.input": 4_000,
               "tokens.output": 1_000,
               "tokens.cacheRead": 5_000,
@@ -320,7 +413,6 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
         ],
       };
 
-      // Direct node execution of usage-cli.ts
       const direct = spawnSync(process.execPath, [USAGE_CLI_PATH], {
         input: validStdin,
         encoding: "utf8",
@@ -329,7 +421,6 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
       expect(direct.status, direct.stderr).toBe(0);
       expect(JSON.parse(direct.stdout)).toEqual(expectedOutput);
 
-      // Fail-soft on invalid JSON stdin and missing transcript
       const badJson = spawnSync(process.execPath, [USAGE_CLI_PATH], {
         input: "not-json",
         encoding: "utf8",
@@ -341,7 +432,7 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
       const missing = spawnSync(process.execPath, [USAGE_CLI_PATH], {
         input: JSON.stringify({
           thread: "thread-missing",
-          providerId: "acp-claude",
+          providerId: "acp-gpt6",
           providerThreadId: "does-not-exist",
           turns: [
             {
@@ -357,7 +448,6 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
       expect(missing.status).toBe(0);
       expect(JSON.parse(missing.stdout)).toEqual({});
 
-      // Standalone zero-dependency rolldown bundle
       const bundlePath = path.join(root, "guild-bb-usage.mjs");
       const build = spawnSync(
         ROLLDOWN_BIN,

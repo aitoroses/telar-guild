@@ -30,11 +30,20 @@ export interface BbTrailingNativeUsd {
   readonly turnId?: string | undefined;
 }
 
+export interface BbTrailingNativeUsage {
+  readonly turnId: string;
+  readonly seq?: number | undefined;
+  readonly at?: string | undefined;
+  readonly readings?: BbUsageReadings | undefined;
+  readonly holder?: BbHolderOverlay | undefined;
+}
+
 export interface BbCompletedTurnsResult {
   readonly turns: readonly BbCompletedTurn[];
   readonly lastSeq?: number | undefined;
   readonly lastCumulativeUsd?: number | undefined;
   readonly trailingNativeUsdEvents?: readonly BbTrailingNativeUsd[] | undefined;
+  readonly trailingNativeUsageEvents?: readonly BbTrailingNativeUsage[] | undefined;
   readonly streamCumulativeUsd?: number | undefined;
 }
 
@@ -155,8 +164,16 @@ function extractNativeTurnUsage(event: Rec): {
 export function hasCompleteNativeReadings(readings: BbUsageReadings | undefined): boolean {
   return (
     readings?.usd !== undefined &&
-    (readings["tokens.input"] !== undefined || readings["tokens.output"] !== undefined)
+    readings["tokens.input"] !== undefined &&
+    readings["tokens.output"] !== undefined
   );
+}
+
+interface CompletedTurnDraft {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly turnDelta: number;
 }
 
 export function parseBbCompletedTurns(
@@ -220,7 +237,8 @@ export function parseBbCompletedTurns(
   const pendingByTurn = new Map<string, number>();
   const nativeReadingsByTurn = new Map<string, BbUsageReadings>();
   const nativeHolderByTurn = new Map<string, BbHolderOverlay>();
-  const turns: BbCompletedTurn[] = [];
+  const trailingUsageByTurn = new Map<string, BbTrailingNativeUsage>();
+  const completedDrafts: CompletedTurnDraft[] = [];
   const trailingNativeUsdEvents: BbTrailingNativeUsd[] = [];
   const seenCompleted = new Set<string>();
   let streamUsd = initialCumulativeUsd;
@@ -262,7 +280,37 @@ export function parseBbCompletedTurns(
         starts.set(turnId, at);
       }
     } else if (type === "turn/usage") {
-      if (turnId !== undefined) mergeNative(turnId, item);
+      if (turnId === undefined) continue;
+      if (batchCompletedIds.has(turnId)) {
+        mergeNative(turnId, item);
+      } else if (afterSeq === undefined || seq === undefined || seq > afterSeq) {
+        const extracted = extractNativeTurnUsage(item);
+        if (extracted.readings !== undefined || extracted.holder !== undefined) {
+          const prev = trailingUsageByTurn.get(turnId);
+          const at = toIsoUtc(item["createdAt"]) ?? prev?.at;
+          const nextSeq =
+            seq !== undefined
+              ? prev?.seq !== undefined
+                ? Math.max(prev.seq, seq)
+                : seq
+              : prev?.seq;
+          const mergedReadings: BbUsageReadings | undefined =
+            prev?.readings !== undefined || extracted.readings !== undefined
+              ? { ...prev?.readings, ...extracted.readings }
+              : undefined;
+          const mergedHolder: BbHolderOverlay | undefined =
+            prev?.holder !== undefined || extracted.holder !== undefined
+              ? { ...prev?.holder, ...extracted.holder }
+              : undefined;
+          trailingUsageByTurn.set(turnId, {
+            turnId,
+            ...(nextSeq !== undefined ? { seq: nextSeq } : {}),
+            ...(at !== undefined ? { at } : {}),
+            ...(mergedReadings !== undefined ? { readings: mergedReadings } : {}),
+            ...(mergedHolder !== undefined ? { holder: mergedHolder } : {}),
+          });
+        }
+      }
     } else if (type === "thread/contextWindowUsage/updated") {
       const usd = contextWindowUsd(item);
       if (usd !== undefined && usd > streamUsd) {
@@ -297,35 +345,44 @@ export function parseBbCompletedTurns(
       if (turnId !== undefined && endedAt !== undefined && !seenCompleted.has(turnId)) {
         seenCompleted.add(turnId);
         mergeNative(turnId, item);
-        const nativeReadings = nativeReadingsByTurn.get(turnId);
-        const nativeHolder = nativeHolderByTurn.get(turnId);
         const turnDelta = roundUsd((pendingByTurn.get(turnId) ?? 0) + pendingUnscoped);
         pendingByTurn.delete(turnId);
         pendingUnscoped = 0;
-        let nativeUsd: number | undefined;
         if (turnDelta > 0) {
           turnConsumedUsd = roundUsd(turnConsumedUsd + turnDelta);
-          if (nativeReadings?.usd === undefined) {
-            nativeUsd = turnDelta;
-          }
         }
-        turns.push({
+        completedDrafts.push({
           id: turnId,
           startedAt: starts.get(turnId) ?? endedAt,
           endedAt,
-          ...(nativeUsd !== undefined ? { nativeUsd } : {}),
-          ...(nativeReadings !== undefined ? { nativeReadings } : {}),
-          ...(nativeHolder !== undefined ? { nativeHolder } : {}),
+          turnDelta,
         });
       }
     }
   }
+
+  const turns: BbCompletedTurn[] = completedDrafts.map((draft) => {
+    const nativeReadings = nativeReadingsByTurn.get(draft.id);
+    const nativeHolder = nativeHolderByTurn.get(draft.id);
+    const nativeUsd =
+      draft.turnDelta > 0 && nativeReadings?.usd === undefined ? draft.turnDelta : undefined;
+    return {
+      id: draft.id,
+      startedAt: draft.startedAt,
+      endedAt: draft.endedAt,
+      ...(nativeUsd !== undefined ? { nativeUsd } : {}),
+      ...(nativeReadings !== undefined ? { nativeReadings } : {}),
+      ...(nativeHolder !== undefined ? { nativeHolder } : {}),
+    };
+  });
+  const trailingNativeUsageEvents = Array.from(trailingUsageByTurn.values());
 
   return {
     turns,
     ...(lastSeq !== undefined ? { lastSeq } : {}),
     ...(turnConsumedUsd > 0 ? { lastCumulativeUsd: turnConsumedUsd } : {}),
     ...(trailingNativeUsdEvents.length > 0 ? { trailingNativeUsdEvents } : {}),
+    ...(trailingNativeUsageEvents.length > 0 ? { trailingNativeUsageEvents } : {}),
     ...(streamUsd > 0 ? { streamCumulativeUsd: streamUsd } : {}),
   };
 }

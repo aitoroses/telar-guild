@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("03089481008969d5cce6cc47f3b0be4dda77dcd98deb3508bf0164b8e65a4b24");
+    expect(casesHash).toBe("bfae17046e6e71a7653f2f6e2157291193a1fb74ee414c140c585e274ce58d3e");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1513,9 +1513,16 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const leadSchema = spec.schemas["outcome-lead-answer"];
     expect(leadSchema?.kind).toBe("union");
     if (leadSchema?.kind === "union") {
-      expect(leadSchema.variants["RetryCi"]?.guide).toContain(
-        "gh run rerun <run> --failed --repo <repo>",
-      );
+      const retryVariant = leadSchema.variants["RetryCi"];
+      expect(retryVariant?.guide).toContain("gh run rerun <run> --failed --repo <repo>");
+      expect(retryVariant?.kind).toBe("struct");
+      if (retryVariant?.kind === "struct") {
+        expect(retryVariant.fields["after"]?.schema).toMatchObject({
+          kind: "string",
+          nonEmpty: true,
+          validator: "telar.std/iso-utc/1",
+        });
+      }
     }
     expect(spec.roles["lead"]?.guide).toContain("ci-failed");
     expect(spec.roles["lead"]?.guide).toContain("RetryCi");

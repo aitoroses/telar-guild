@@ -17,7 +17,13 @@ import {
   type StructContract,
   type TypeDef,
 } from "telar/spec";
-import { ENGINEERING_TEXT_MAX, engineeringText, typedRef, type StdTypedRef } from "telar/std";
+import {
+  ENGINEERING_TEXT_MAX,
+  engineeringText,
+  isoUtcTimestamp,
+  typedRef,
+  type StdTypedRef,
+} from "telar/std";
 import {
   isAdmittedGuildConfig,
   classifyRepoRemote,
@@ -165,9 +171,10 @@ const leadVariants = {
   ),
   RetryCi: t.struct(
     {
-      after: agentText(
-        "UTC ISO-8601 timestamp captured right before triggering the CI rerun (e.g. from date -u +%Y-%m-%dT%H:%M:%SZ); failed runs completed at or before this timestamp are treated as stale",
-      ),
+      after: isoUtcTimestamp({
+        description:
+          "UTC ISO-8601 timestamp ending in Z captured right before triggering the CI rerun (e.g. from date -u +%Y-%m-%dT%H:%M:%SZ); failed runs completed at or before this timestamp are treated as stale",
+      }),
     },
     {
       guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. \`date -u +%Y-%m-%dT%H:%M:%SZ\`). On a GitHub repo, rerun the failed workflow on the same head (e.g. \`gh run rerun <run> --failed --repo <repo>\`), then record RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.`,

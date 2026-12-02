@@ -1152,6 +1152,28 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       },
     })
     .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-12-02 14:00" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-02-30T00:00:00Z" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
       {
         expect: {
@@ -1304,6 +1326,28 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         debts: { $o1: { lead: leadOwes("RetryCi", "Reopen", "LeadEscalation") } },
       },
     })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-12-02 14:00" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-02-30T00:00:00Z" } },
+      {
+        expect: {
+          result: refusedAt("/after", "validator:telar.std/iso-utc/1"),
+          states: { $o1: "ci-failed" },
+          data: { $o1: { ciAfter: "" } },
+          trail: NO_FACTS,
+        },
+      },
+    )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "RetryCi", after: "2026-01-01T00:05:00Z" } },
       { expect: { states: { $o1: "merging" } } },

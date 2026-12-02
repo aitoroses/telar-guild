@@ -5177,6 +5177,39 @@ export default guild.config({
         waiting: true,
       });
 
+      // Malformed RetryCi.after values must be refused before transitioning, leaving ciAfter ""
+      // and retry count at 0 so the subsequent valid RetryCi still succeeds on attempt 1 of 3.
+      for (const [tag, badAfter] of [
+        ["bad-missing-z", "2026-12-02 14:00"],
+        ["bad-calendar", "2026-02-30T00:00:00Z"],
+      ] as const) {
+        const refused = await answerJson("c-000002", leadSeat, `s1-retry-${tag}`, {
+          _tag: "RetryCi",
+          after: badAfter,
+        });
+        expect(refused.status).not.toBe(0);
+        const refusalText = `${refused.stdout}${refused.stderr}`;
+        expect(refusalText).toContain("INVALID_ANSWER_SHAPE");
+        expect(refusalText).toContain("validator:telar.std/iso-utc/1");
+        expect(refusalText).toContain("/after");
+      }
+      const afterRefusals = await showSeat(leadSeat);
+      const c2AfterRefusals = afterRefusals.cases.find((c) => c.id === "c-000002");
+      expect(c2AfterRefusals?.state).toBe("ci-failed");
+      expect(c2AfterRefusals?.data["ciAfter"]).toBe("");
+      const trailPath = path.join(home, ".local", "share", "telar", "acme", "trail.sqlite");
+      const countRetries = () => {
+        const db = new DatabaseSync(trailPath, { readOnly: true });
+        const row = db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM facts WHERE case_id = 'c-000002' AND kind = 'step-taken' AND json_extract(payload, '$.from') = 'ci-failed' AND json_extract(payload, '$.to') = 'merging'",
+          )
+          .get();
+        db.close();
+        return row?.["n"];
+      };
+      expect(countRetries()).toBe(0);
+
       // Lead answers RetryCi { after: T2 } on both outcomes (T2 > T1).
       const retry1 = await answerJson("c-000002", leadSeat, "s1-retry", {
         _tag: "RetryCi",
@@ -5280,15 +5313,7 @@ export default guild.config({
       expect(afterMerge.cases.find((c) => c.id === "c-000002")?.state).toBe("merge-requested");
 
       // Confirm only 1 retry-ci step was taken on c-000002 and trail replays cleanly.
-      const trailPath = path.join(home, ".local", "share", "telar", "acme", "trail.sqlite");
-      const db = new DatabaseSync(trailPath, { readOnly: true });
-      const retryRow = db
-        .prepare(
-          "SELECT COUNT(*) AS n FROM facts WHERE case_id = 'c-000002' AND kind = 'step-taken' AND json_extract(payload, '$.from') = 'ci-failed' AND json_extract(payload, '$.to') = 'merging'",
-        )
-        .get();
-      db.close();
-      expect(retryRow?.["n"]).toBe(1);
+      expect(countRetries()).toBe(1);
 
       const replayed = await runTelar(binPath, ["replay"], teamDir, home);
       expect(replayed.status, replayed.stderr).toBe(0);

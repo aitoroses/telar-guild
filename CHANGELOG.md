@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/aitoroses/telar-guild/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+
+### Features
+
+* **guild:** add BbOptions.providerOptions and tighten architect/reviewer guides ([#27](https://github.com/aitoroses/telar-guild/issues/27)) ([ea96a97](https://github.com/aitoroses/telar-guild/commit/ea96a97f961d3b969cdf6c914121f8cb8e04a9f4))
+
 ## [0.7.0](https://github.com/aitoroses/telar-guild/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 

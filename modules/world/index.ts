@@ -59,11 +59,13 @@ export {
   parseBbShow,
   parseBbSpawn,
   type BbSection,
+  type BbShowResult,
 } from "./runners/bb-cli.ts";
 export {
   parseBbCompletedTurns,
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
+  type BbNativeTurnUsage,
   type BbTrailingNativeUsd,
 } from "./runners/bb-log.ts";
 export {
@@ -77,6 +79,15 @@ export {
   type UsagePricingOptions,
   type UsageTokens,
 } from "./runners/bb-pricing.ts";
+export {
+  TRANSCRIPT_COLLECTOR_GRANT,
+  TRANSCRIPT_COLLECTOR_PY,
+  classifyBbProviderFamily,
+  collectSeatTranscriptUsage,
+  isValidProviderThreadId,
+  type SeatTranscriptCollectInput,
+  type TranscriptProviderFamily,
+} from "./runners/bb-transcript-collect.ts";
 export {
   attributeTranscriptUsage,
   parseAntigravityTranscript,

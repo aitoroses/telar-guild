@@ -578,7 +578,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("a11e3c6a28888f005d7e66ea6e352507d4c6853cccb448267394245ee6e175a2");
+    expect(casesHash).toBe("3d4a060885b5ed3232716d4dde90d8b3f4797696044eebd45d16862c00b676c2");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1169,5 +1169,19 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         variants: ["OpenTopic"],
       },
     ]);
+  });
+
+  it("guides reviewers not to wait on pending CI and builders to keep command outputs concise", () => {
+    const spec = guildInstallation(testConfig());
+    const reviewerGuide = spec.roles["reviewer"]?.guide;
+    expect(reviewerGuide).toContain("pending");
+    expect(reviewerGuide).toContain("ci.green");
+    expect(reviewerGuide).toContain("completed or failed");
+    expect(reviewerGuide).toContain("Ready");
+
+    const builderGuide = spec.roles["builder"]?.guide;
+    expect(builderGuide).toContain("concise");
+    expect(builderGuide).toContain("tail");
+    expect(builderGuide).toContain("bloat context");
   });
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/aitoroses/telar-guild/compare/v0.8.1...v0.8.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **protocols:** refine reviewer and builder guides and preserve reviewer guide through rung labels ([#31](https://github.com/aitoroses/telar-guild/issues/31)) ([f55812f](https://github.com/aitoroses/telar-guild/commit/f55812f8d9da2ec2ccc9c0993a42cf52886388d5))
+
 ## [0.8.1](https://github.com/aitoroses/telar-guild/compare/v0.8.0...v0.8.1) (2026-12-02)
 
 

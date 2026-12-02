@@ -1,6 +1,6 @@
 import type { RunnerHolder, WorldPowers } from "telar/spec";
 import { isRec } from "./bb-cli.ts";
-import type { BbTranscriptHomes } from "./bb-log.ts";
+import type { BbProviderThreadIdRank, BbTranscriptHomes } from "./bb-log.ts";
 import type { BbOptions } from "./bb-options.ts";
 
 export interface BbHolderOverlay {
@@ -26,6 +26,7 @@ export interface BbPollCursor {
   readonly lastUsd?: number | undefined;
   readonly recentTurns?: readonly BbRecentTurn[] | undefined;
   readonly providerThreadId?: string | undefined;
+  readonly providerThreadIdRank?: BbProviderThreadIdRank | undefined;
   readonly transcriptHomes?: BbTranscriptHomes | undefined;
   readonly hasEvictedFixedUsd?: boolean | undefined;
 }
@@ -109,7 +110,7 @@ function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | un
       id,
       startedAt,
       endedAt,
-      hasFixedUsd: item["hasFixedUsd"] === true,
+      hasFixedUsd: item["hasFixedUsd"] === true || item["hasAdapterUsd"] === true,
       ...(recordedKeys.length > 0 ? { recordedKeys } : {}),
       ...(recordedUsd !== undefined ? { recordedUsd } : {}),
     });
@@ -152,6 +153,10 @@ export function mergeRecentTurns(
   return Array.from(byId.values());
 }
 
+function parseProviderThreadIdRank(raw: string | undefined): BbProviderThreadIdRank | undefined {
+  return raw === "provider" || raw === "session" || raw === "generic" ? raw : undefined;
+}
+
 export function readPollCursor(
   ref: string,
   holder: Readonly<Record<string, string>> | undefined,
@@ -164,6 +169,10 @@ export function readPollCursor(
   const lastUsd = parseNonNegNum(holder["pollLastUsd"]);
   const recentTurns = parseRecentTurns(holder["pollRecentTurns"]);
   const providerThreadId = nonEmptyStr(holder["pollProviderThreadId"]);
+  const providerThreadIdRank =
+    providerThreadId !== undefined
+      ? parseProviderThreadIdRank(holder["pollProviderThreadIdRank"])
+      : undefined;
   const transcriptHomes = parseTranscriptHomes(holder["pollTranscriptHomes"]);
   const hasEvictedFixedUsd = holder["pollEvictedFixedUsd"] === "1" ? true : undefined;
   return {
@@ -172,6 +181,7 @@ export function readPollCursor(
     ...(lastUsd !== undefined ? { lastUsd } : {}),
     ...(recentTurns !== undefined ? { recentTurns } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
+    ...(providerThreadIdRank !== undefined ? { providerThreadIdRank } : {}),
     ...(transcriptHomes !== undefined ? { transcriptHomes } : {}),
     ...(hasEvictedFixedUsd !== undefined ? { hasEvictedFixedUsd } : {}),
   };
@@ -217,6 +227,11 @@ export function cursorHolderFields(
       ? { pollProviderThreadId: cursor.providerThreadId }
       : resetFromOldThread
         ? { pollProviderThreadId: "" }
+        : {}),
+    ...(cursor.providerThreadId !== undefined && cursor.providerThreadIdRank !== undefined
+      ? { pollProviderThreadIdRank: cursor.providerThreadIdRank }
+      : resetFromOldThread
+        ? { pollProviderThreadIdRank: "" }
         : {}),
     ...(hasTranscriptHomes
       ? { pollTranscriptHomes: JSON.stringify(cursor.transcriptHomes) }

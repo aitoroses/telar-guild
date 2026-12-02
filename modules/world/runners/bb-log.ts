@@ -35,6 +35,8 @@ export type BbTranscriptHomes = Readonly<
   Partial<Record<"claude" | "codex" | "antigravity", string>>
 >;
 
+export type BbProviderThreadIdRank = "provider" | "session" | "generic";
+
 export interface BbCompletedTurnsResult {
   readonly turns: readonly BbCompletedTurn[];
   readonly lastSeq?: number | undefined;
@@ -43,6 +45,7 @@ export interface BbCompletedTurnsResult {
   readonly trailingNativeUsageEvents?: readonly BbTrailingNativeUsage[] | undefined;
   readonly streamCumulativeUsd?: number | undefined;
   readonly providerThreadId?: string | undefined;
+  readonly providerThreadIdRank?: BbProviderThreadIdRank | undefined;
   readonly transcriptHome?: string | undefined;
   readonly transcriptHomes?: BbTranscriptHomes | undefined;
   readonly executionModel?: string | undefined;
@@ -241,9 +244,8 @@ export function parseBbCompletedTurns(
     const item = rawEvents[i];
     if (!isRec(item) || optStr(item, "type") !== "turn/completed") continue;
     const seq = optNum(item, "seq");
-    if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq) {
+    if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq)
       continue;
-    }
     if (afterSeq !== undefined && seq !== undefined && seq <= afterSeq) continue;
     const turnId = scopeTurnId(item);
     const endedAt = toIsoUtc(item["createdAt"]);
@@ -253,37 +255,37 @@ export function parseBbCompletedTurns(
     }
   }
 
-  const starts = new Map<string, string>();
-  const pendingByTurn = new Map<string, number>();
+  const [starts, pendingByTurn, turnIndexById] = [
+    new Map<string, string>(),
+    new Map<string, number>(),
+    new Map<string, number>(),
+  ];
   const [nativeUsageByTurn, trailingUsageByTurn] = [
     new Map<string, BbNativeTurnUsage>(),
     new Map<string, BbTrailingNativeUsage>(),
   ];
-  const turnIndexById = new Map<string, number>();
-  const turns: BbCompletedTurn[] = [];
-  const trailingNativeUsdEvents: BbTrailingNativeUsd[] = [];
+  const [turns, trailingNativeUsdEvents]: [BbCompletedTurn[], BbTrailingNativeUsd[]] = [[], []];
   const seenCompleted = new Set<string>();
   const transcriptHomes: Record<string, string> = {};
-  let streamUsd = initialCumulativeUsd;
-  let turnConsumedUsd = initialCumulativeUsd;
-  let pendingUnscoped = 0;
+  let [streamUsd, turnConsumedUsd, pendingUnscoped] = [
+    initialCumulativeUsd,
+    initialCumulativeUsd,
+    0,
+  ];
   let lastSeq: number | undefined;
-  let explicitThreadId: string | undefined;
-  let sessionThreadId: string | undefined;
-  let fallbackThreadId: string | undefined;
-  let executionModel: string | undefined;
+  let [explicitThreadId, sessionThreadId, fallbackThreadId, executionModel]: (
+    | string
+    | undefined
+  )[] = [];
 
   for (let i = 0; i < rawEvents.length; i++) {
     const item = rawEvents[i];
     if (!isRec(item)) continue;
     const seq = optNum(item, "seq");
-    if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq) {
+    if (pendingStartMinSeq !== undefined && seq !== undefined && seq >= pendingStartMinSeq)
       continue;
-    }
     const type = optStr(item, "type");
-    if (seq !== undefined) {
-      lastSeq = lastSeq === undefined ? seq : Math.max(lastSeq, seq);
-    }
+    if (seq !== undefined) lastSeq = lastSeq === undefined ? seq : Math.max(lastSeq, seq);
     const data = optRec(item, "data");
     if (data !== undefined) {
       explicitThreadId = pickStr([data], ["providerThreadId"]) ?? explicitThreadId;
@@ -298,9 +300,7 @@ export function parseBbCompletedTurns(
     const turnId = scopeTurnId(item);
     if (type === "turn/started") {
       const at = toIsoUtc(item["createdAt"]);
-      if (turnId !== undefined && at !== undefined && !starts.has(turnId)) {
-        starts.set(turnId, at);
-      }
+      if (turnId !== undefined && at !== undefined && !starts.has(turnId)) starts.set(turnId, at);
     } else if (type === "turn/usage" && data !== undefined) {
       const tid = turnId ?? optStr(data, "turnId");
       const extracted = tid !== undefined ? extractNativeTurnUsage(data, true) : undefined;
@@ -326,19 +326,9 @@ export function parseBbCompletedTurns(
       if (usd !== undefined && usd > streamUsd) {
         const deltaUsd = roundUsd(usd - streamUsd);
         streamUsd = usd;
-        if (turnId !== undefined) {
-          if (batchCompletedIds.has(turnId) && !seenCompleted.has(turnId)) {
-            pendingByTurn.set(turnId, roundUsd((pendingByTurn.get(turnId) ?? 0) + deltaUsd));
-          } else {
-            const at = toIsoUtc(item["createdAt"]);
-            trailingNativeUsdEvents.push({
-              deltaUsd,
-              ...(seq !== undefined ? { seq } : {}),
-              ...(at !== undefined ? { at } : {}),
-              turnId,
-            });
-          }
-        } else if (i < lastCompletedIndex) {
+        if (turnId !== undefined && batchCompletedIds.has(turnId) && !seenCompleted.has(turnId)) {
+          pendingByTurn.set(turnId, roundUsd((pendingByTurn.get(turnId) ?? 0) + deltaUsd));
+        } else if (turnId === undefined && i < lastCompletedIndex) {
           pendingUnscoped = roundUsd(pendingUnscoped + deltaUsd);
         } else {
           const at = toIsoUtc(item["createdAt"]);
@@ -346,6 +336,7 @@ export function parseBbCompletedTurns(
             deltaUsd,
             ...(seq !== undefined ? { seq } : {}),
             ...(at !== undefined ? { at } : {}),
+            ...(turnId !== undefined ? { turnId } : {}),
           });
         }
       }
@@ -379,7 +370,14 @@ export function parseBbCompletedTurns(
     }
   }
 
-  const providerThreadId = explicitThreadId ?? sessionThreadId ?? fallbackThreadId;
+  const threadIdentity: readonly [string, BbProviderThreadIdRank] | undefined =
+    explicitThreadId !== undefined
+      ? [explicitThreadId, "provider"]
+      : sessionThreadId !== undefined
+        ? [sessionThreadId, "session"]
+        : fallbackThreadId !== undefined
+          ? [fallbackThreadId, "generic"]
+          : undefined;
   const trailingNativeUsageEvents = Array.from(trailingUsageByTurn.values());
   const homeEntries = Object.entries(transcriptHomes);
   const transcriptHome = homeEntries.length === 1 ? homeEntries[0]?.[1] : undefined;
@@ -390,7 +388,9 @@ export function parseBbCompletedTurns(
     ...(trailingNativeUsdEvents.length > 0 ? { trailingNativeUsdEvents } : {}),
     ...(trailingNativeUsageEvents.length > 0 ? { trailingNativeUsageEvents } : {}),
     ...(streamUsd > 0 ? { streamCumulativeUsd: streamUsd } : {}),
-    ...(providerThreadId !== undefined ? { providerThreadId } : {}),
+    ...(threadIdentity !== undefined
+      ? { providerThreadId: threadIdentity[0], providerThreadIdRank: threadIdentity[1] }
+      : {}),
     ...(transcriptHome !== undefined ? { transcriptHome } : {}),
     ...(homeEntries.length > 0 ? { transcriptHomes } : {}),
     ...(executionModel !== undefined ? { executionModel } : {}),

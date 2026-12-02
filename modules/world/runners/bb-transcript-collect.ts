@@ -153,10 +153,10 @@ main()`;
 
 export const TRANSCRIPT_COLLECTOR_GRANT: ProcessGrantDecl & {
   readonly executable: "python3";
-  readonly args: readonly ["-c", string];
+  readonly args: readonly ["-I", "-c", string];
 } = Object.freeze({
   executable: "python3",
-  args: Object.freeze(["-c", TRANSCRIPT_COLLECTOR_PY] as const),
+  args: Object.freeze(["-I", "-c", TRANSCRIPT_COLLECTOR_PY] as const),
 });
 
 function parseCollectorFiles(stdout: string): readonly string[] | undefined {

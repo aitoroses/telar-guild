@@ -11,12 +11,35 @@ import {
   parseBbCompletedTurns,
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
+  type BbProviderThreadIdRank,
   type BbTranscriptHomes,
 } from "./bb-log.ts";
 import { bbBin, type BbOptions } from "./bb-options.ts";
 import { collectSeatTranscriptUsage } from "./bb-transcript-collect.ts";
 
 const roundUsd = (n: number): number => Number(n.toFixed(10));
+
+const THREAD_ID_RANK: Readonly<Record<BbProviderThreadIdRank, number>> = {
+  generic: 1,
+  session: 2,
+  provider: 3,
+};
+
+function mergeProviderThreadId(
+  curId: string | undefined,
+  curRank: BbProviderThreadIdRank | undefined,
+  nextId: string | undefined,
+  nextRank: BbProviderThreadIdRank | undefined,
+): {
+  readonly id?: string | undefined;
+  readonly rank?: BbProviderThreadIdRank | undefined;
+} {
+  if (nextId === undefined) return { id: curId, rank: curRank };
+  const currentScore =
+    curId === undefined ? 0 : curRank !== undefined ? THREAD_ID_RANK[curRank] : 1.5;
+  const nextScore = nextRank !== undefined ? THREAD_ID_RANK[nextRank] : 1;
+  return nextScore >= currentScore ? { id: nextId, rank: nextRank } : { id: curId, rank: curRank };
+}
 
 function isCompleteNativeTurn(turn: BbCompletedTurn): boolean {
   const r = turn.nativeUsage?.readings;
@@ -79,7 +102,12 @@ export function collectBbWork(
     throw err;
   }
 
-  const providerThreadId = cursor.providerThreadId ?? parsed.providerThreadId;
+  const { id: providerThreadId, rank: providerThreadIdRank } = mergeProviderThreadId(
+    cursor.providerThreadId,
+    cursor.providerThreadIdRank,
+    parsed.providerThreadId,
+    parsed.providerThreadIdRank,
+  );
   const transcriptHomes: BbTranscriptHomes | undefined =
     cursor.transcriptHomes !== undefined || parsed.transcriptHomes !== undefined
       ? { ...cursor.transcriptHomes, ...parsed.transcriptHomes }
@@ -177,14 +205,19 @@ export function collectBbWork(
           evidence: { readings: deltaReadings },
         });
       }
-    } else if (!cursor.hasEvictedFixedUsd && Object.keys(ev.usage.readings).length > 0) {
+    } else {
+      const readings: Record<string, number> = {};
+      for (const [key, val] of Object.entries(ev.usage.readings)) {
+        if (key === "usd" && cursor.hasEvictedFixedUsd) continue;
+        readings[key] = val;
+      }
       const at = fallbackAt(ev.at);
-      if (at !== undefined) {
+      if (at !== undefined && Object.keys(readings).length > 0) {
         work.push({
           id: `${ev.turnId}:cost:usage:${usageSeq}`,
           startedAt: at,
           endedAt: at,
-          evidence: { readings: ev.usage.readings },
+          evidence: { readings },
         });
       }
     }
@@ -268,6 +301,9 @@ export function collectBbWork(
     ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
     ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
+    ...(providerThreadId !== undefined && providerThreadIdRank !== undefined
+      ? { providerThreadIdRank }
+      : {}),
     ...(transcriptHomes !== undefined ? { transcriptHomes } : {}),
     ...(nextHasEvictedFixedUsd ? { hasEvictedFixedUsd: true } : {}),
   };

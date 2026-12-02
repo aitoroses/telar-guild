@@ -2009,6 +2009,7 @@ describe("guild/runner/bb/1", () => {
         pollLastSeq: "10",
         pollLastUsd: "0.1",
         pollProviderThreadId: "conv-merge",
+        pollProviderThreadIdRank: "provider",
         pollRecentTurns: JSON.stringify([
           {
             id: "t-merge",
@@ -2129,6 +2130,7 @@ describe("guild/runner/bb/1", () => {
           pollLastSeq: "3",
           pollLastUsd: "0.18",
           pollProviderThreadId: "sess-soft",
+          pollProviderThreadIdRank: "provider",
           pollRecentTurns: JSON.stringify([
             {
               id: "t-soft",

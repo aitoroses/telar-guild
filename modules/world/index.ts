@@ -66,6 +66,7 @@ export {
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
   type BbNativeTurnUsage,
+  type BbProviderThreadIdRank,
   type BbTrailingNativeUsage,
   type BbTrailingNativeUsd,
   type BbTranscriptHomes,

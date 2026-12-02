@@ -499,9 +499,58 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
     const { executable, args } = TRANSCRIPT_COLLECTOR_GRANT;
     expect([executable, args, Object.isFrozen(TRANSCRIPT_COLLECTOR_GRANT)]).toEqual([
       "python3",
-      ["-c", TRANSCRIPT_COLLECTOR_PY],
+      ["-I", "-c", TRANSCRIPT_COLLECTOR_PY],
       true,
     ]);
+  });
+
+  it("isolates Python startup (-I) from cwd shadow modules, PYTHONPATH, and PYTHONSTARTUP", () => {
+    withTempBox((box) => {
+      const poison = join(box, "poison");
+      const claudeHome = join(box, "claude-iso");
+      const ws = join(box, "ws-iso");
+      mkdirSync(poison, { recursive: true });
+      mkdirSync(ws, { recursive: true });
+      writeFileSync(join(poison, "json.py"), 'raise RuntimeError("cwd/PYTHONPATH not isolated")\n');
+      const startup = join(poison, "startup.py");
+      writeFileSync(startup, 'raise RuntimeError("PYTHONSTARTUP not isolated")\n');
+      const projDir = join(claudeHome, "projects", ws.replace(/[^A-Za-z0-9-]/g, "-"));
+      writeJsonl(
+        join(projDir, "sess-iso.jsonl"),
+        claudeMsg("10:00:05", "m-iso", "claude-opus-5-5", {
+          input_tokens: 10_000,
+          output_tokens: 2_000,
+        }),
+      );
+      const r = collectSeatTranscriptUsage(
+        {
+          providerId: "claude-code",
+          providerThreadId: "sess-iso",
+          workspacePath: ws,
+          transcriptHome: claudeHome,
+          turns: [turn("t1", "10:00:00", "10:00:10")],
+        },
+        {
+          process(req) {
+            expect([req.executable, req.args]).toEqual([
+              TRANSCRIPT_COLLECTOR_GRANT.executable,
+              TRANSCRIPT_COLLECTOR_GRANT.args,
+            ]);
+            const out = spawnSync(req.executable, [...(req.args ?? [])], {
+              cwd: poison,
+              env: { ...process.env, PYTHONPATH: poison, PYTHONSTARTUP: startup },
+              input: req.stdin ?? "",
+              encoding: "utf8",
+            });
+            return procRes({ exitCode: out.status ?? 1, stdout: out.stdout, stderr: out.stderr });
+          },
+        },
+      );
+      expect([r?.holder, r?.readingsByTurn.get("t1")]).toEqual([
+        { model: "claude-opus-5-5" },
+        rd(10_000, 2_000, undefined, undefined, 0.08),
+      ]);
+    });
   });
 
   it("collects only target-seat fixture transcripts across Claude, Codex (acp-gpt6), and Antigravity", () => {
@@ -799,8 +848,17 @@ describe("bb-log: thread metadata and forward-compatible native per-turn usage",
   });
 });
 
-function makePollHarness(threadId: string, providerId: string, workspacePath?: string) {
-  let holder: Record<string, string> = { runner: "bb", thread: threadId };
+function makePollHarness(
+  threadId: string,
+  providerId: string,
+  workspacePath?: string,
+  initialHolder?: Readonly<Record<string, string>>,
+) {
+  let holder: Record<string, string> = {
+    runner: "bb",
+    thread: threadId,
+    ...initialHolder,
+  };
   let pyCalls = 0;
   return {
     pyCount: () => pyCalls,
@@ -1062,5 +1120,215 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
         expect(escRep.work?.[0]?.evidence).toBeUndefined();
       }
     });
+  });
+
+  it("preserves legacy hasAdapterUsd holders across upgrade without re-billing late USD", () => {
+    const preUpgradeHolder = {
+      pollThread: "thread-upgrade",
+      pollUpdatedAt: "100",
+      pollLastSeq: "3",
+      pollLastUsd: "0",
+      pollRecentTurns: JSON.stringify([
+        {
+          id: "t-old",
+          startedAt: ts("10:00:00.000"),
+          endedAt: ts("10:00:10.000"),
+          hasAdapterUsd: true,
+        },
+      ]),
+    };
+    const h = makePollHarness("thread-upgrade", "acp-claude-primary", undefined, preUpgradeHolder);
+    const rep = h.poll(200, [
+      logEv(
+        4,
+        "turn/usage",
+        { inputTokens: 1_200, outputTokens: 300, costUsd: 0.42 },
+        "t-old",
+        "10:00:12",
+      ),
+      ctxCost(5, "t-old", "10:00:13", 0.42),
+    ]);
+    expect(rep.work).toEqual([
+      {
+        id: "t-old:cost:usage:4",
+        startedAt: ts("10:00:00.000"),
+        endedAt: ts("10:00:10.000"),
+        evidence: { readings: { "tokens.input": 1_200, "tokens.output": 300 } },
+      },
+    ]);
+    expect(rep.holder?.["pollLastUsd"]).toBe("0.42");
+    expect(JSON.parse(rep.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
+      {
+        id: "t-old",
+        startedAt: ts("10:00:00.000"),
+        endedAt: ts("10:00:10.000"),
+        hasFixedUsd: true,
+        recordedKeys: ["tokens.input", "tokens.output"],
+      },
+    ]);
+  });
+
+  it("enforces cross-poll providerThreadId rank across serialized holders in both arrival orders", () => {
+    withTempBox((box) => {
+      const [cHome, ws] = [join(box, "claude-rank"), join(box, "ws-rank")];
+      mkdirSync(ws, { recursive: true });
+      const proj = join(cHome, "projects", ws.replace(/[^A-Za-z0-9-]/g, "-"));
+      writeJsonl(
+        join(proj, "real-provider-id.jsonl"),
+        cOpus("10:00:05", "mr1"),
+        cOpus("10:01:05", "mr2"),
+        cOpus("10:02:05", "mr3"),
+      );
+
+      // Order A: weak generic -> session -> explicit provider upgrades cleanly across polls
+      const hUp = makePollHarness("thread-rank-up", "acp-claude-primary", ws);
+      const upEvs = [
+        logEv(1, "thread/identity", { threadId: "generic-id" }),
+        logEv(2, "provider.env-resolved", { env: { CLAUDE_CONFIG_DIR: cHome } }),
+        logEv(3, "turn/started", undefined, "tu1", "10:00:00"),
+        logEv(4, "turn/completed", undefined, "tu1", "10:00:10"),
+      ];
+      const u1 = hUp.poll(100, upEvs);
+      expect([
+        u1.holder?.["pollProviderThreadId"],
+        u1.holder?.["pollProviderThreadIdRank"],
+      ]).toEqual(["generic-id", "generic"]);
+      expect(u1.work?.[0]?.evidence).toBeUndefined();
+
+      upEvs.push(
+        logEv(5, "turn/started", { sessionId: "session-mid" }, "tu2", "10:01:00"),
+        logEv(6, "turn/completed", undefined, "tu2", "10:01:10"),
+      );
+      const u2 = hUp.poll(200, upEvs);
+      expect([
+        u2.holder?.["pollProviderThreadId"],
+        u2.holder?.["pollProviderThreadIdRank"],
+      ]).toEqual(["session-mid", "session"]);
+
+      upEvs.push(
+        logEv(7, "thread/identity", { providerThreadId: "real-provider-id" }),
+        logEv(8, "turn/started", undefined, "tu3", "10:02:00"),
+        logEv(9, "turn/usage", { inputTokens: 12_345 }, "tu3", "10:02:05"),
+        logEv(10, "turn/completed", undefined, "tu3", "10:02:10"),
+      );
+      const u3 = hUp.poll(300, upEvs);
+      expect([
+        u3.holder?.["pollProviderThreadId"],
+        u3.holder?.["pollProviderThreadIdRank"],
+      ]).toEqual(["real-provider-id", "provider"]);
+      expect(u3.work?.[0]?.evidence?.readings).toEqual(
+        rd(12_345, 2_000, undefined, undefined, 0.08),
+      );
+
+      // Order B: strong provider first -> later session & generic IDs never downgrade
+      const hKeep = makePollHarness("thread-rank-keep", "acp-claude-primary", ws);
+      const keepEvs = [
+        logEv(1, "thread/identity", { providerThreadId: "real-provider-id" }),
+        logEv(2, "provider.env-resolved", { env: { CLAUDE_CONFIG_DIR: cHome } }),
+        logEv(3, "turn/started", undefined, "tk1", "10:00:00"),
+        logEv(4, "turn/completed", undefined, "tk1", "10:00:10"),
+      ];
+      const k1 = hKeep.poll(100, keepEvs);
+      expect([
+        k1.holder?.["pollProviderThreadId"],
+        k1.holder?.["pollProviderThreadIdRank"],
+      ]).toEqual(["real-provider-id", "provider"]);
+      expect(k1.work?.[0]?.evidence?.readings).toEqual(
+        rd(10_000, 2_000, undefined, undefined, 0.08),
+      );
+
+      keepEvs.push(
+        logEv(5, "thread/identity", { threadId: "weaker-generic" }),
+        logEv(6, "turn/started", { sessionId: "weaker-session" }, "tk2", "10:01:00"),
+        logEv(7, "turn/completed", undefined, "tk2", "10:01:10"),
+      );
+      const k2 = hKeep.poll(200, keepEvs);
+      expect([
+        k2.holder?.["pollProviderThreadId"],
+        k2.holder?.["pollProviderThreadIdRank"],
+      ]).toEqual(["real-provider-id", "provider"]);
+      expect(k2.work?.[0]?.evidence?.readings).toEqual(
+        rd(10_000, 2_000, undefined, undefined, 0.08),
+      );
+
+      // Legacy unranked holder: generic ID does not clobber it, explicit provider ID upgrades it
+      const hLegacy = makePollHarness("thread-rank-legacy", "acp-claude-primary", ws, {
+        pollThread: "thread-rank-legacy",
+        pollUpdatedAt: "100",
+        pollLastSeq: "2",
+        pollProviderThreadId: "real-provider-id",
+        pollTranscriptHomes: JSON.stringify({ claude: cHome }),
+      });
+      const l1 = hLegacy.poll(200, [
+        logEv(3, "thread/identity", { threadId: "generic-late" }),
+        logEv(4, "turn/started", undefined, "tl1", "10:00:00"),
+        logEv(5, "turn/completed", undefined, "tl1", "10:00:10"),
+      ]);
+      expect(l1.holder?.["pollProviderThreadId"]).toBe("real-provider-id");
+      expect(l1.work?.[0]?.evidence?.readings).toEqual(
+        rd(10_000, 2_000, undefined, undefined, 0.08),
+      );
+    });
+  });
+
+  it("evicted fixed-USD guard suppresses only late USD, never unrelated evicted turn tokens", () => {
+    const h = makePollHarness("thread-evict-tokens", "acp-claude-primary");
+    const evs: { readonly seq: number }[] = [
+      logEv(1, "turn/started", undefined, "t-fixed-a", "10:00:00"),
+      logEv(
+        2,
+        "turn/usage",
+        { inputTokens: 1_000, outputTokens: 200, costUsd: 0.5 },
+        "t-fixed-a",
+        "10:00:05",
+      ),
+      logEv(3, "turn/completed", undefined, "t-fixed-a", "10:00:10"),
+      logEv(4, "turn/started", undefined, "t-zero-b", "10:00:11"),
+      logEv(5, "turn/completed", undefined, "t-zero-b", "10:00:12"),
+    ];
+    let seq = 6;
+    for (let i = 1; i <= 32; i++) {
+      const mm = String(Math.floor(i / 60)).padStart(2, "0");
+      const ss = String(i % 60).padStart(2, "0");
+      const tid = `t-pad-${i}`;
+      evs.push(
+        logEv(seq++, "turn/started", undefined, tid, `10:${mm}:${ss}`),
+        logEv(seq++, "turn/completed", undefined, tid, `10:${mm}:${ss}`),
+      );
+    }
+    const p1 = h.poll(100, evs);
+    expect(p1.holder?.["pollEvictedFixedUsd"]).toBe("1");
+
+    const seqB = seq++;
+    const seqA = seq++;
+    const seqCtx = seq++;
+    const seqMix = seq++;
+    evs.push(
+      logEv(seqB, "turn/usage", { inputTokens: 800, outputTokens: 120 }, "t-zero-b", "10:05:00"),
+      logEv(seqA, "turn/usage", { costUsd: 0.5 }, "t-fixed-a", "10:05:01"),
+      ctxCost(seqCtx, "t-fixed-a", "10:05:02", 0.75),
+      logEv(
+        seqMix,
+        "turn/usage",
+        { inputTokens: 300, outputTokens: 50, costUsd: 0.1 },
+        "t-evicted-c",
+        "10:05:03",
+      ),
+    );
+    const p2 = h.poll(200, evs);
+    expect(p2.work).toEqual([
+      {
+        id: `t-zero-b:cost:usage:${seqB}`,
+        startedAt: ts("10:05:00.000"),
+        endedAt: ts("10:05:00.000"),
+        evidence: { readings: { "tokens.input": 800, "tokens.output": 120 } },
+      },
+      {
+        id: `t-evicted-c:cost:usage:${seqMix}`,
+        startedAt: ts("10:05:03.000"),
+        endedAt: ts("10:05:03.000"),
+        evidence: { readings: { "tokens.input": 300, "tokens.output": 50 } },
+      },
+    ]);
   });
 });

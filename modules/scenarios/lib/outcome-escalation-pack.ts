@@ -518,7 +518,41 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     )
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LoopEscalation",
+          question: "Cannot escalate before round 3 readings end",
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
+          trail: NO_FACTS,
+        },
+      },
+    )
     .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LoopEscalation",
+          question: "Cannot escalate while reviewer reading is open",
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "reading", $r3_ver: "ready", $r3_rev: "reading-reviewer" },
+          trail: NO_FACTS,
+        },
+      },
+    )
     .answer({ case: "$r3_rev", seat: "$rev3", payload: REOPEN_BREAK })
     .answer(
       {

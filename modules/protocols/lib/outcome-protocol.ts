@@ -47,6 +47,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const thisSize = { where: { childField: "subject", parentField: round }, allowEmpty: false };
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
+  const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
   const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
@@ -199,12 +200,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady, noOpenEscalation],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "building",
-        needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading }), noOpenEscalation],
+        needs: [leadAnswers("Reopen"), readingsEnded, noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck"))],
         bound: bound("reopens", reopen),
         guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), noOpenEscalation],
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
         then: [set(escalatedFrom, literal("reading")), escalateReopens],
         guide: guide`When the reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
       escalateFrom("reading", guide`When the reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.`),

@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("471f3b729df31300023923d768db720fc394cfc94da7360ba9a0f13daa06477a");
+    expect(casesHash).toBe("9de7cae4d8c075bcf478d4239f13e66b69b21bb03ad1e0505989da930523cbbb");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1580,6 +1580,14 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         value: { $literal: origin },
       });
     }
+    const readingLoopStep = outcome.steps.find((s) => s.name === "loop-escalation");
+    expect(readingLoopStep?.needs).toContainEqual({
+      kind: "children",
+      condition: "ended",
+      protocol: "reading",
+      where: { childField: "round", parentField: "round" },
+      allowEmpty: false,
+    });
 
     const resSteps = outcome.steps.filter((s) => s.from === "escalated");
     expect(resSteps.map((s) => s.name)).toEqual([

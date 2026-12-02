@@ -3959,6 +3959,7 @@ esac
       .map((line): unknown => JSON.parse(line));
     expect(usageLines).toContainEqual({
       thread: "thread-1",
+      providerId: "acp-test",
       turns: [{ id: "turn-2", startedAt: expectedT2Start, endedAt: expectedT2End }],
     });
   });

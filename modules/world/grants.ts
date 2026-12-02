@@ -9,8 +9,8 @@ import {
 import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, claudeCodeRunner } from "telar/std";
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
-import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
-import { BB_RUNNER_ID, bbRunner } from "./runners/bb.ts";
+import { BB_DEFAULT_BIN, BB_RUNNER_ID } from "./runners/bb-options.ts";
+import { bbRunner } from "./runners/bb.ts";
 
 export type GuildRunners = readonly [typeof bbRunner, typeof claudeCodeRunner];
 export const GUILD_RUNNERS: GuildRunners = Object.freeze([bbRunner, claudeCodeRunner] as const);

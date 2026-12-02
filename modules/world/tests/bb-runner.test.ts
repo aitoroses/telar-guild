@@ -1981,6 +1981,7 @@ describe("guild/runner/bb/1", () => {
     expect(usageRequests[0]?.args).toEqual(["/opt/tools/thread-usage.py"]);
     expect(JSON.parse(usageRequests[0]?.stdin ?? "")).toEqual({
       thread: "thread-usage-merge",
+      providerId: "acp-antigravity",
       turns: [
         {
           id: "t-merge",
@@ -2541,6 +2542,7 @@ describe("guild/runner/bb/1", () => {
     ]);
     expect(JSON.parse(usageStdins[1] ?? "")).toEqual({
       thread: "thread-f3-poll",
+      providerId: "acp-claude",
       turns: [
         {
           id: "t2",
@@ -3182,5 +3184,325 @@ describe("guild/runner/bb/1", () => {
     } finally {
       box.cleanup();
     }
+  });
+
+  it("extracts providerThreadId and model in parseBbShow from top-level and runtime fallback", () => {
+    const topLevel = parseBbShow(
+      JSON.stringify({
+        thread: {
+          id: "thread-top",
+          status: "idle",
+          providerId: "acp-claude",
+          providerThreadId: "sess-abc-123",
+          model: "claude-sonnet-4-5",
+          archivedAt: null,
+          deletedAt: null,
+          updatedAt: 1796200000000,
+        },
+      }),
+      "fallback",
+    );
+    expect(topLevel).toEqual({
+      id: "thread-top",
+      state: "idle",
+      providerId: "acp-claude",
+      providerThreadId: "sess-abc-123",
+      model: "claude-sonnet-4-5",
+      updatedAt: 1796200000000,
+    });
+
+    const fromRuntime = parseBbShow(
+      JSON.stringify({
+        thread: {
+          id: "thread-rt",
+          status: "idle",
+          providerId: "acp-codex",
+          archivedAt: 1796200001000,
+          deletedAt: null,
+          updatedAt: 1796200001000,
+          runtime: {
+            providerThreadId: "019a-codex-thread",
+            model: "gpt-5.3-codex",
+          },
+        },
+      }),
+      "fallback",
+    );
+    expect(fromRuntime).toEqual({
+      id: "thread-rt",
+      state: "ended",
+      providerId: "acp-codex",
+      providerThreadId: "019a-codex-thread",
+      model: "gpt-5.3-codex",
+      updatedAt: 1796200001000,
+    });
+  });
+
+  it("parses native bb per-turn usage from turn/usage and turn/completed, short-circuits usageCommand, and forwards providerThreadId on incomplete turns", () => {
+    const t1Start = 1796210000000;
+    const t1End = 1796210010000;
+    const t2Start = 1796210020000;
+    const t2End = 1796210035000;
+
+    const nativeLog = JSON.stringify({
+      events: [
+        {
+          seq: 1,
+          type: "turn/started",
+          createdAt: t1Start,
+          scope: { turnId: "t-native" },
+          data: {},
+        },
+        {
+          seq: 2,
+          type: "thread/contextWindowUsage/updated",
+          createdAt: t1Start + 5000,
+          scope: { turnId: "t-native" },
+          data: { contextWindowUsage: { cost: { amount: 0.12, currency: "USD" } } },
+        },
+        {
+          seq: 3,
+          type: "turn/usage",
+          createdAt: t1End - 1000,
+          scope: { turnId: "t-native" },
+          data: {
+            model: "claude-sonnet-4-5",
+            account: "team-acct",
+            runtime: "bb-native",
+            usage: {
+              input_tokens: 1000,
+              output_tokens: 500,
+              cache_read_input_tokens: 4000,
+              cache_creation_input_tokens: 200,
+              costUsd: 0.18,
+            },
+          },
+        },
+        {
+          seq: 4,
+          type: "turn/completed",
+          createdAt: t1End,
+          scope: { turnId: "t-native" },
+          data: {
+            status: "completed",
+            readings: { usd: 0.19 },
+          },
+        },
+      ],
+    });
+
+    const parsedNative = parseBbCompletedTurns(nativeLog, 0);
+    expect(parsedNative.turns).toEqual([
+      {
+        id: "t-native",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+        nativeReadings: {
+          usd: 0.19,
+          "tokens.input": 1000,
+          "tokens.output": 500,
+          "tokens.cacheRead": 4000,
+          "tokens.cacheWrite": 200,
+        },
+        nativeHolder: {
+          model: "claude-sonnet-4-5",
+          account: "team-acct",
+          runtime: "bb-native",
+        },
+      },
+    ]);
+    expect(parsedNative.lastCumulativeUsd).toBe(0.12);
+    expect(parsedNative.streamCumulativeUsd).toBe(0.12);
+
+    // 1. All turns complete natively -> usageCommand is NOT invoked at all
+    const usageCallsAllNative: WorldProcessRequest[] = [];
+    const powersAllNative: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "guild-bb-usage") {
+          usageCallsAllNative.push(req);
+          return processResult(0, "{}");
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-native-only",
+                status: "idle",
+                providerId: "acp-claude",
+                providerThreadId: "sess-native-1",
+                model: "claude-show-fallback",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: t1End,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(0, nativeLog);
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const nativeReport = bbRunner.poll(
+      { ref: "thread-native-only", options: { usageCommand: ["guild-bb-usage"] } },
+      powersAllNative,
+    );
+    expect(usageCallsAllNative).toHaveLength(0);
+    expect(nativeReport.holder).toMatchObject({
+      provider: "acp-claude",
+      model: "claude-sonnet-4-5",
+      account: "team-acct",
+      runtime: "bb-native",
+    });
+    expect(nativeReport.work).toEqual([
+      {
+        id: "t-native",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+        evidence: {
+          readings: {
+            usd: 0.19,
+            "tokens.input": 1000,
+            "tokens.output": 500,
+            "tokens.cacheRead": 4000,
+            "tokens.cacheWrite": 200,
+          },
+        },
+      },
+    ]);
+
+    // 2. Mixed batch: t-native is complete natively, t-fallback lacks native readings -> only t-fallback sent to usageCommand with providerId + providerThreadId
+    const mixedLog = JSON.stringify({
+      events: [
+        {
+          seq: 1,
+          type: "turn/started",
+          createdAt: t1Start,
+          scope: { turnId: "t-native" },
+          data: {},
+        },
+        {
+          seq: 2,
+          type: "turn/completed",
+          createdAt: t1End,
+          scope: { turnId: "t-native" },
+          data: {
+            cost: { amount: 0.15, currency: "USD" },
+            usage: { inputTokens: 2000, outputTokens: 400 },
+          },
+        },
+        {
+          seq: 3,
+          type: "turn/started",
+          createdAt: t2Start,
+          scope: { turnId: "t-fallback" },
+          data: {},
+        },
+        {
+          seq: 4,
+          type: "turn/completed",
+          createdAt: t2End,
+          scope: { turnId: "t-fallback" },
+          data: { status: "completed" },
+        },
+      ],
+    });
+
+    const mixedUsageCalls: WorldProcessRequest[] = [];
+    const powersMixed: WorldPowers = {
+      read: fakeRead(),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "guild-bb-usage") {
+          mixedUsageCalls.push(req);
+          return processResult(
+            0,
+            JSON.stringify({
+              holder: { model: "gpt-5.3-codex", runtime: "codex" },
+              turns: [
+                {
+                  id: "t-fallback",
+                  readings: { usd: 0.08, "tokens.input": 8000, "tokens.output": 1000 },
+                },
+              ],
+            }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-mixed",
+                status: "idle",
+                providerId: "acp-codex",
+                providerThreadId: "019a-codex-mixed",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: t2End,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          return processResult(0, mixedLog);
+        }
+        return processResult(0, "{}");
+      },
+    };
+
+    const mixedReport = bbRunner.poll(
+      { ref: "thread-mixed", options: { usageCommand: ["guild-bb-usage"] } },
+      powersMixed,
+    );
+    expect(mixedUsageCalls).toHaveLength(1);
+    expect(JSON.parse(mixedUsageCalls[0]?.stdin ?? "")).toEqual({
+      thread: "thread-mixed",
+      providerId: "acp-codex",
+      providerThreadId: "019a-codex-mixed",
+      turns: [
+        {
+          id: "t-fallback",
+          startedAt: new Date(t2Start).toISOString(),
+          endedAt: new Date(t2End).toISOString(),
+        },
+      ],
+    });
+    expect(mixedReport.work).toEqual([
+      {
+        id: "t-native",
+        startedAt: new Date(t1Start).toISOString(),
+        endedAt: new Date(t1End).toISOString(),
+        evidence: {
+          readings: { usd: 0.15, "tokens.input": 2000, "tokens.output": 400 },
+        },
+      },
+      {
+        id: "t-fallback",
+        startedAt: new Date(t2Start).toISOString(),
+        endedAt: new Date(t2End).toISOString(),
+        evidence: {
+          readings: { usd: 0.08, "tokens.input": 8000, "tokens.output": 1000 },
+        },
+      },
+    ]);
+    expect(mixedReport.holder).toMatchObject({
+      provider: "acp-codex",
+      model: "gpt-5.3-codex",
+      runtime: "codex",
+    });
   });
 });

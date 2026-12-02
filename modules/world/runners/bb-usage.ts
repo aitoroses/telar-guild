@@ -1,0 +1,261 @@
+import { RunnerError, formatIsoUtc, type RunnerWork, type WorldPowers } from "telar/spec";
+import { bbLogArgs, type BbShowResult } from "./bb-cli.ts";
+import {
+  MAX_RECENT_TURNS,
+  mergeHolderOverlay,
+  mergeRecentTurns,
+  type BbPollCursor,
+  type BbRecentTurn,
+} from "./bb-cursor.ts";
+import { BB_DEFAULT_BIN, type BbHolderOverlay, type BbOptions } from "./bb-options.ts";
+import {
+  USAGE_READING_KEYS,
+  hasCompleteNativeReadings,
+  parseBbCompletedTurns,
+  type BbCompletedTurnsResult,
+  type BbUsageReadings,
+  type UsageReadingKey,
+} from "./bb-turns.ts";
+
+export interface UsageTurnWindow {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+}
+
+export interface UsageCommandInput {
+  readonly thread: string;
+  readonly providerId?: string | undefined;
+  readonly providerThreadId?: string | undefined;
+  readonly turns: readonly UsageTurnWindow[];
+}
+
+export interface UsageCommandTurnOutput {
+  readonly id: string;
+  readonly readings: BbUsageReadings;
+}
+
+export interface UsageCommandOutput {
+  readonly holder?: BbHolderOverlay | undefined;
+  readonly turns?: readonly UsageCommandTurnOutput[] | undefined;
+}
+
+const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const nonEmptyStr = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim().length > 0 ? v : undefined;
+
+export function parseUsageReply(stdout: string):
+  | {
+      readonly holder?: BbHolderOverlay | undefined;
+      readonly readingsByTurn: ReadonlyMap<string, BbUsageReadings>;
+    }
+  | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  if (!isRec(parsed)) return undefined;
+
+  let holder: BbHolderOverlay | undefined;
+  if (isRec(parsed["holder"])) {
+    const h = parsed["holder"];
+    const model = nonEmptyStr(h["model"]);
+    const account = nonEmptyStr(h["account"]);
+    const runtime = nonEmptyStr(h["runtime"]);
+    if (model !== undefined || account !== undefined || runtime !== undefined) {
+      holder = {
+        ...(model !== undefined ? { model } : {}),
+        ...(account !== undefined ? { account } : {}),
+        ...(runtime !== undefined ? { runtime } : {}),
+      };
+    }
+  }
+
+  const readingsByTurn = new Map<string, BbUsageReadings>();
+  if (Array.isArray(parsed["turns"])) {
+    for (const item of parsed["turns"]) {
+      if (!isRec(item)) continue;
+      const id = nonEmptyStr(item["id"]);
+      const raw = item["readings"];
+      if (id === undefined || !isRec(raw)) continue;
+      const clean: Partial<Record<UsageReadingKey, number>> = {};
+      for (const key of USAGE_READING_KEYS) {
+        const val = raw[key];
+        if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+          clean[key] = val;
+        }
+      }
+      if (Object.keys(clean).length > 0) readingsByTurn.set(id, clean);
+    }
+  }
+
+  return { ...(holder !== undefined ? { holder } : {}), readingsByTurn };
+}
+
+export function collectBbWork(
+  shown: BbShowResult,
+  options: BbOptions,
+  powers: WorldPowers,
+  cursor: BbPollCursor,
+  existingOverlay: BbHolderOverlay | undefined,
+): {
+  readonly work?: readonly RunnerWork[] | undefined;
+  readonly overlay?: BbHolderOverlay | undefined;
+  readonly cursor?: BbPollCursor | undefined;
+} {
+  const logOut = powers.process({
+    executable: options.bin ?? BB_DEFAULT_BIN,
+    args: bbLogArgs(shown.id, cursor.lastSeq),
+  });
+  const baseOverlay = mergeHolderOverlay(
+    existingOverlay,
+    shown.model !== undefined ? { model: shown.model } : undefined,
+  );
+  if (logOut.exitCode !== 0 || logOut.stdout.trim().length === 0) {
+    return baseOverlay !== undefined ? { overlay: baseOverlay } : {};
+  }
+  let parsed: BbCompletedTurnsResult;
+  try {
+    parsed = parseBbCompletedTurns(logOut.stdout, cursor.lastUsd ?? 0, cursor.lastSeq);
+  } catch (err) {
+    if (err instanceof RunnerError) {
+      return baseOverlay !== undefined ? { overlay: baseOverlay } : {};
+    }
+    throw err;
+  }
+
+  const turnsNeedingCollector = parsed.turns.filter(
+    (t) => !hasCompleteNativeReadings(t.nativeReadings),
+  );
+  let usage: ReturnType<typeof parseUsageReply>;
+  if (options.usageCommand !== undefined && turnsNeedingCollector.length > 0) {
+    const [executable, ...args] = options.usageCommand;
+    const payload: UsageCommandInput = {
+      thread: shown.id,
+      ...(shown.providerId !== undefined ? { providerId: shown.providerId } : {}),
+      ...(shown.providerThreadId !== undefined ? { providerThreadId: shown.providerThreadId } : {}),
+      turns: turnsNeedingCollector.map(({ id, startedAt, endedAt }) => ({
+        id,
+        startedAt,
+        endedAt,
+      })),
+    };
+    const usageOut = powers.process({
+      executable,
+      args,
+      stdin: JSON.stringify(payload),
+    });
+    if (usageOut.exitCode === 0 && usageOut.stdout.trim().length > 0) {
+      usage = parseUsageReply(usageOut.stdout);
+    }
+  }
+
+  const work: RunnerWork[] = parsed.turns.map((turn) => {
+    const fromCmd = usage?.readingsByTurn.get(turn.id);
+    const readings: Record<string, number> = {
+      ...(turn.nativeUsd !== undefined ? { usd: turn.nativeUsd } : {}),
+      ...fromCmd,
+      ...turn.nativeReadings,
+    };
+    return {
+      id: turn.id,
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      ...(Object.keys(readings).length > 0 ? { evidence: { readings } } : {}),
+    };
+  });
+
+  const addedTurns: BbRecentTurn[] = parsed.turns.map((turn) => ({
+    id: turn.id,
+    startedAt: turn.startedAt,
+    endedAt: turn.endedAt,
+    hasAdapterUsd:
+      usage?.readingsByTurn.get(turn.id)?.usd !== undefined ||
+      turn.nativeReadings?.usd !== undefined,
+  }));
+  const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
+  const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
+  const lastTurn = allRecentTurns?.at(-1);
+
+  let hasUnconsumedTrailing = false;
+  for (const ev of parsed.trailingNativeUsdEvents ?? []) {
+    if (ev.deltaUsd <= 0) continue;
+    const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
+    if (ev.turnId !== undefined) {
+      const matched = recentById.get(ev.turnId);
+      if (matched !== undefined) {
+        if (!matched.hasAdapterUsd) {
+          work.push({
+            id: `${matched.id}:cost:${costSeq}`,
+            startedAt: matched.startedAt,
+            endedAt: matched.endedAt,
+            evidence: { readings: { usd: ev.deltaUsd } },
+          });
+        }
+      } else if (options.usageCommand === undefined) {
+        const at =
+          ev.at ??
+          (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
+        if (at !== undefined) {
+          work.push({
+            id: `${ev.turnId}:cost:${costSeq}`,
+            startedAt: at,
+            endedAt: at,
+            evidence: { readings: { usd: ev.deltaUsd } },
+          });
+        } else {
+          hasUnconsumedTrailing = true;
+        }
+      }
+    } else if (lastTurn !== undefined) {
+      if (!lastTurn.hasAdapterUsd) {
+        work.push({
+          id: `${lastTurn.id}:cost:${costSeq}`,
+          startedAt: lastTurn.startedAt,
+          endedAt: lastTurn.endedAt,
+          evidence: { readings: { usd: ev.deltaUsd } },
+        });
+      }
+    } else {
+      hasUnconsumedTrailing = true;
+    }
+  }
+
+  const nextSeq =
+    parsed.lastSeq !== undefined
+      ? cursor.lastSeq !== undefined
+        ? Math.max(cursor.lastSeq, parsed.lastSeq)
+        : parsed.lastSeq
+      : cursor.lastSeq;
+  const candidateUsd = !hasUnconsumedTrailing
+    ? (parsed.streamCumulativeUsd ?? parsed.lastCumulativeUsd)
+    : parsed.lastCumulativeUsd;
+  const nextUsd =
+    candidateUsd !== undefined
+      ? cursor.lastUsd !== undefined
+        ? Math.max(cursor.lastUsd, candidateUsd)
+        : candidateUsd
+      : cursor.lastUsd;
+  const persistedRecentTurns = allRecentTurns?.slice(-MAX_RECENT_TURNS);
+  const nextCursor: BbPollCursor = {
+    ...(shown.updatedAt !== undefined
+      ? { updatedAt: String(shown.updatedAt) }
+      : cursor.updatedAt !== undefined
+        ? { updatedAt: cursor.updatedAt }
+        : {}),
+    ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
+    ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
+    ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
+  };
+  const nativeOverlay = mergeHolderOverlay(...parsed.turns.map((t) => t.nativeHolder));
+  const overlay = mergeHolderOverlay(baseOverlay, usage?.holder, nativeOverlay);
+  return {
+    ...(work.length > 0 ? { work } : {}),
+    ...(overlay !== undefined ? { overlay } : {}),
+    cursor: nextCursor,
+  };
+}

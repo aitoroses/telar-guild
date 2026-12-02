@@ -17,12 +17,15 @@ import {
 } from "./grants.ts";
 import { guildObservers, type GuildObservers } from "./observers.ts";
 import {
+  BB_DEFAULT_BIN,
   BB_RUNNER_ID,
+  BbEffortSchema,
   BbOptionsSchema,
   bbRunner,
   resolveParentThread,
   resolveSectionName,
   type BbEffort,
+  type BbHolderOverlay,
   type BbOptions,
 } from "./runners/bb.ts";
 
@@ -53,24 +56,68 @@ export {
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
-  parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
-  type BbCompletedTurn,
-  type BbCompletedTurnsResult,
   type BbSection,
-  type BbTrailingNativeUsd,
+  type BbShowResult,
+  type BbSpawnSpec,
 } from "./runners/bb-cli.ts";
 export {
+  USAGE_READING_KEYS,
+  hasCompleteNativeReadings,
+  parseBbCompletedTurns,
+  type BbCompletedTurn,
+  type BbCompletedTurnsResult,
+  type BbTrailingNativeUsd,
+  type BbUsageReadings,
+  type UsageReadingKey,
+} from "./runners/bb-turns.ts";
+export type { BbPollCursor, BbRecentTurn } from "./runners/bb-cursor.ts";
+export {
+  parseUsageReply,
+  type UsageCommandInput,
+  type UsageCommandOutput,
+  type UsageCommandTurnOutput,
+  type UsageTurnWindow,
+} from "./runners/bb-usage.ts";
+export {
+  MODEL_PRICING_CATALOG,
+  calculateUsageUsd,
+  normalizeModelId,
+  resolveModelPricing,
+  roundUsd,
+  type ModelPricing,
+  type UsageTokenCounts,
+} from "./runners/usage-pricing.ts";
+export { attributeUsageEvents, type ParsedUsageEvent } from "./runners/usage-attribution.ts";
+export {
+  parseAntigravityTranscript,
+  parseClaudeTranscript,
+  parseCodexTranscript,
+} from "./runners/usage-parsers.ts";
+export {
+  collectTranscriptUsage,
+  findTranscriptFile,
+  isSafeProviderThreadId,
+  resolveTranscriptProvider,
+  resolveTranscriptRoots,
+  type ResolvedTranscriptRoots,
+  type TranscriptProvider,
+  type TranscriptRoots,
+} from "./runners/usage-transcripts.ts";
+export {
+  BB_DEFAULT_BIN,
   BB_RUNNER_ID,
+  BbEffortSchema,
   BbOptionsSchema,
   bbRunner,
   resolveParentThread,
   resolveSectionName,
   type BbEffort,
+  type BbHolderOverlay,
   type BbOptions,
 };
 export { renderRunnersReference } from "./runners-doc.ts";

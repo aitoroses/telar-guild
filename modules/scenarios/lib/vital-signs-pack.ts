@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "8682f45ea185a5efb366351c9c8d12253cf953a5ce3993f36f50bbd0fcb35064";
+const VITAL_SIGNS_SPEC = "1e17b5ed5c72096961ebbd4dd621546d542fbff8de9e614924842cd08d454721";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -239,7 +239,11 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$rev_b1", { binding: "case", role: "reviewer", case: "$rr1" })
     .answer({ case: "$rr1", seat: "$rev_b1", payload: REOPEN_BREAK })
-    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Reopen", findings: [FINDING] } })
+    .answer({
+      case: "$o2",
+      seat: "$lead_b",
+      payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+    })
     .answer(
       {
         case: "$o2",

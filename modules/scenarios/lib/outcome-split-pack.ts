@@ -2,6 +2,9 @@ import {
   FINDING,
   LARGE_DESIGN,
   PROOF_REF,
+  READY_BREAK,
+  READY_PROOF,
+  READY_SHAPE,
   REOPEN_BREAK,
   SMALL_DESIGN,
   bindChild,
@@ -11,7 +14,7 @@ import {
   driveOutcome,
   driveReadingRound,
   driveToBuilding,
-  driveToBuildingWithProof,
+  driveToFullReading,
   driveToReading,
   judgeAnswer,
   outcomeConfig,
@@ -83,6 +86,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     { id: "alpha" },
     { id: "beta", measureCommand: ["just", "measure"] },
     { id: "full", overrides: { readers: "full" } },
+    { id: "full-two", overrides: { readers: "full", maxReopenRounds: 2 } },
     { id: "tight", overrides: { maxReopenRounds: 1 } },
   ]);
 
@@ -342,7 +346,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     reviewerPayload: REOPEN_BREAK,
   })
     .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$p1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
       { expect: { result: { ok: false, code: "BOUND_REACHED" } } },
     )
     .answer(
@@ -431,7 +439,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [wrongDeclaration] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "ReopenDesign", findings: [wrongDeclaration] },
+      },
       { expect: { states: { $o1: "designing" } } },
     )
     .answer(
@@ -556,10 +568,10 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const moveSkipsSizeJudgments = driveToBuildingWithProof({
+  const moveSkipsSizeJudgments = driveToBuilding({
     id: "guild/story-16-move-skips-size-judgments",
     title:
-      "Story 16: changeKind move above 1000 lines skips design-size and result-size judgments and opens one reviewer reading",
+      "Story 16: changeKind move above 1000 lines skips design-size, proof, and result-size judgments and opens one reviewer reading",
     stories: ["story-16"],
     config: cfg,
     project: "full",
@@ -571,8 +583,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       changeKind: "move",
     },
   })
-    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
-    .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-move-1200", 1200) },
       {
@@ -584,6 +594,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
             scope: "all",
             counts: [
               { match: { kind: "case-opened", protocol: "design-size" }, equals: 0 },
+              { match: { kind: "case-opened", protocol: "proof" }, equals: 0 },
               { match: { kind: "case-opened", protocol: "result-size" }, equals: 0 },
               { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
             ],
@@ -806,6 +817,347 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const approvedDesignSizeReopen = storyScenario({
+    id: scenarioId("guild/story-16-approved-design-size-reopen"),
+    title:
+      "Story 16: settled-one design-size is remembered across ReopenDesign unless estimatedLines grows past approvedDesignSize",
+    stories: [storyId("story-16")],
+    origin: { kind: "compiled-from-config", config: cfg },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome",
+        scope: "full-two",
+        data: {
+          project: "full-two",
+          title: "Large design reopen stability",
+          doneWhen: "Approved size persists unless design grows",
+          subtraction: "Remove old wire parser",
+        },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "full-two" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "full-two",
+    })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$architect",
+        payload: {
+          ...LARGE_DESIGN,
+          plan: [
+            { title: "Slice 1", estLines: 800 },
+            { title: "Slice 2", estLines: 700 },
+          ],
+          estimatedLines: 1500,
+        },
+      },
+      {
+        bind: { $ds1: bindChild("design-size") },
+        expect: { states: { $o1: "design-size-judging" } },
+      },
+    )
+    .bindSeat("$ds1_cheap", cheapSeat("$ds1"))
+    .answer(
+      { case: "$ds1", seat: "$ds1_cheap", payload: judgeAnswer("one") },
+      {
+        expect: {
+          states: { $ds1: "settled-one", $o1: "shaped" },
+          data: { $o1: { approvedDesignSize: 1500 } },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "ReopenDesign", findings: [FINDING] } },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$architect",
+        payload: {
+          ...LARGE_DESIGN,
+          summary: "Revised design staying within approved 1500 lines",
+          plan: [
+            { title: "Slice 1", estLines: 800 },
+            { title: "Slice 2", estLines: 700 },
+          ],
+          estimatedLines: 1500,
+        },
+      },
+      {
+        expect: {
+          states: { $o1: "shaped" },
+          trail: {
+            scope: "all",
+            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 1 }],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "ReopenDesign", findings: [FINDING] } },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$architect",
+        payload: {
+          ...LARGE_DESIGN,
+          summary: "Expanded design strictly above approved 1500 lines",
+          plan: [
+            { title: "Slice 1", estLines: 900 },
+            { title: "Slice 2", estLines: 900 },
+          ],
+          estimatedLines: 1800,
+        },
+      },
+      {
+        bind: { $ds2: bindChild("design-size") },
+        expect: {
+          states: { $o1: "design-size-judging" },
+          trail: {
+            scope: "all",
+            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 2 }],
+          },
+        },
+      },
+    )
+    .bindSeat("$ds2_cheap", cheapSeat("$ds2"))
+    .answer(
+      { case: "$ds2", seat: "$ds2_cheap", payload: judgeAnswer("one") },
+      {
+        expect: {
+          states: { $ds2: "settled-one", $o1: "shaped" },
+          data: { $o1: { approvedDesignSize: 1800 } },
+        },
+      },
+    )
+    .build();
+
+  const splitPartSkipsRecursiveSize = startDesignSplit(
+    "guild/story-23-split-part-skips-recursive-size-judgments",
+    "Story 23: split child outcome (outcomeTier part) never enters design-size-judging or size-judging",
+    ["story-23"],
+    cfg,
+    "beta",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "SplitPart",
+          title: "Flat child slice",
+          doneWhen: "Slice shipped directly without recursive split",
+          after: [],
+        },
+      },
+      {
+        bind: { $p1: bindChild("outcome") },
+        expect: {
+          states: { $o1: "parts-open", $p1: "designing" },
+          data: { $p1: { outcomeTier: "part" } },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
+      { expect: { states: { $o1: "waiting-parts" } } },
+    )
+    .answer(
+      {
+        case: "$p1",
+        seat: "$architect",
+        payload: { ...LARGE_DESIGN, changeKind: "same-shape", estimatedLines: 1200 },
+      },
+      {
+        expect: {
+          states: { $p1: "shaped" },
+          trail: {
+            scope: "all",
+            counts: [{ match: { kind: "case-opened", protocol: "design-size" }, equals: 1 }],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$p1", seat: "$lead", payload: { _tag: "Go" } },
+      { expect: { states: { $p1: "building" } } },
+    )
+    .bindSeat("$p1_builder", { binding: "case", role: "builder", case: "$p1" })
+    .answer(
+      { case: "$p1", seat: "$p1_builder", payload: buildResult("beta-svc", "head-p1-1200", 1200) },
+      {
+        bind: { $p1_rev: bindChildOn("$p1", "reading", "reviewer") },
+        expect: {
+          states: { $p1: "reading", $p1_rev: "reading-reviewer" },
+          trail: {
+            scope: "all",
+            counts: [
+              { match: { kind: "case-opened", protocol: "design-size" }, equals: 1 },
+              { match: { kind: "case-opened", protocol: "result-size" }, equals: 0 },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const selectiveRecheckOnReopen = driveToFullReading({
+    id: "guild/story-21-selective-recheck-on-reopen",
+    title:
+      "Story 21: new-shape Round 1 opens 3 readings; Reopen recheck selects reviewer, verifier-and-reviewer, or full",
+    stories: ["story-21"],
+    config: cfg,
+    project: "full-two",
+    head: "head-r1",
+  })
+    .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
+    .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
+    .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF })
+    .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "reviewer" } } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r2") },
+      {
+        bind: { $r2_rev: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading", $r2_rev: "reading-reviewer" },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
+          },
+        },
+      },
+    )
+    .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
+    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "verifier-and-reviewer" },
+      },
+      {
+        expect: {
+          states: { $o1: "building" },
+          data: { $o1: { readingScope: "verifier-and-reviewer" } },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r3") },
+      {
+        bind: {
+          $r3_ver: bindChild("reading", "verifier"),
+          $r3_rev: bindChild("reading", "reviewer"),
+        },
+        expect: {
+          states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
+          },
+        },
+      },
+    )
+    .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
+    .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
+    .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF })
+    .answer({ case: "$r3_rev", seat: "$rev3", payload: READY_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { expect: { states: { $o1: "merging" } } },
+    )
+    .open(
+      "$o2",
+      {
+        protocol: "outcome",
+        scope: "full-two",
+        data: {
+          project: "full-two",
+          title: "Full recheck on reopen",
+          doneWhen: "All three readers run again on full recheck",
+          subtraction: "Drop legacy codec",
+        },
+      },
+      { expect: { states: { $o2: "designing" } } },
+    )
+    .answer({ case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN } })
+    .answer(
+      { case: "$o2", seat: "$lead", payload: { _tag: "Go" } },
+      { bind: { $p2: bindChildOn("$o2", "proof") }, expect: { states: { $o2: "building" } } },
+    )
+    .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
+    .bindSeat("$vp2", { binding: "case", role: "verifier", case: "$p2" })
+    .answer({ case: "$p2", seat: "$vp2", payload: { scenarios: [PROOF_REF] } })
+    .answer(
+      { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r1") },
+      {
+        bind: {
+          $o2_a1: bindChildOn("$o2", "reading", "architect"),
+          $o2_v1: bindChildOn("$o2", "reading", "verifier"),
+          $o2_r1: bindChildOn("$o2", "reading", "reviewer"),
+        },
+        expect: { states: { $o2: "reading" } },
+      },
+    )
+    .bindSeat("$s_o2_a1", { binding: "case", role: "architect", case: "$o2_a1" })
+    .bindSeat("$s_o2_v1", { binding: "case", role: "verifier", case: "$o2_v1" })
+    .bindSeat("$s_o2_r1", { binding: "case", role: "reviewer", case: "$o2_r1" })
+    .answer({ case: "$o2_a1", seat: "$s_o2_a1", payload: { _tag: "Reopen", findings: [FINDING] } })
+    .answer({ case: "$o2_v1", seat: "$s_o2_v1", payload: READY_PROOF })
+    .answer({ case: "$o2_r1", seat: "$s_o2_r1", payload: READY_BREAK })
+    .answer(
+      {
+        case: "$o2",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "full" },
+      },
+      { expect: { states: { $o2: "building" }, data: { $o2: { readingScope: "full" } } } },
+    )
+    .answer(
+      { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r2") },
+      {
+        bind: {
+          $o2_a2: bindChildOn("$o2", "reading", "architect"),
+          $o2_v2: bindChildOn("$o2", "reading", "verifier"),
+          $o2_r2: bindChildOn("$o2", "reading", "reviewer"),
+        },
+        expect: {
+          states: {
+            $o2: "reading",
+            $o2_a2: "reading-architect",
+            $o2_v2: "reading-verifier",
+            $o2_r2: "reading-reviewer",
+          },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "43-story-23-split-parts-end.scenario.json", scenario: splitPartsEnd },
     {
@@ -839,6 +1191,18 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "82-story-23-ordered-child-invalid-after-recovery.scenario.json",
       scenario: orderedChildInvalidAfterRecovery,
+    },
+    {
+      fileName: "83-story-16-approved-design-size-reopen.scenario.json",
+      scenario: approvedDesignSizeReopen,
+    },
+    {
+      fileName: "84-story-23-split-part-skips-recursive-size-judgments.scenario.json",
+      scenario: splitPartSkipsRecursiveSize,
+    },
+    {
+      fileName: "85-story-21-selective-recheck-on-reopen.scenario.json",
+      scenario: selectiveRecheckOnReopen,
     },
   ];
 }

@@ -4618,7 +4618,7 @@ esac
     expect(leadThread).toBeDefined();
 
     await answerJson("c-000002", leadSeat, "reopen-design", {
-      _tag: "Reopen",
+      _tag: "ReopenDesign",
       findings: [
         {
           title: "Include full migration",
@@ -4666,5 +4666,165 @@ esac
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
     expect(existsSync(revWorktree)).toBe(false);
+  });
+
+  it("clears lead debts and avoids stuckSeats while an escalation is open, then wakes lead cleanly on CloseRequest", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "esc-no-stuck-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
+
+    const outcome = {
+      project: "storefront",
+      title: "Escalation pause and wake",
+      doneWhen: "Escalation pauses lead debts without stuckSeats",
+      subtraction: "Remove duplicate escalation path.",
+    };
+    const world = openingWorld("host-escalation-no-stuck-seats", [], checkedRoot);
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "storefront",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+              },
+            ],
+            doneWhen: "storefront tests pass",
+            productionReady: false,
+          },
+        ],
+        initialCases: [outcome],
+        seating: {
+          runner: "guild/runner/bb/1",
+          roles: {
+            area: { manual: true },
+            "chief-of-staff": { manual: true },
+            architect: { manual: true },
+            builder: { manual: true },
+            reviewer: { manual: true },
+            user: { manual: true },
+          },
+        },
+      }),
+    );
+
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload));
+      return runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+    };
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const view1 = parseView(
+      (await runTelar(binPath, ["status"], world.config, world.home, world.env)).stdout,
+    );
+    const cosSeat = seatOf(view1, "chief-of-staff");
+    const archSeat = seatOf(view1, "architect");
+
+    const designed = await answerJson("c-000002", archSeat, "design", {
+      summary: "Small change",
+      removes: "Old helper",
+      plan: [{ title: "Clean up helper", estLines: 20 }],
+      estimatedLines: 20,
+      changeKind: "same-shape",
+    });
+    expect(designed.status, designed.stderr).toBe(0);
+
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const view2 = parseView(
+      (await runTelar(binPath, ["status"], world.config, world.home, world.env)).stdout,
+    );
+    const leadSeat = seatOf(view2, "lead");
+
+    const escalated = await answerJson("c-000002", leadSeat, "esc-1", {
+      _tag: "LeadEscalation",
+      title: "Proceed with cleanup?",
+      doneWhen: "Chief of staff confirms",
+      area: "web",
+      question: "Should we proceed with this cleanup now?",
+    });
+    expect(escalated.status, escalated.stderr).toBe(0);
+
+    const leadShowOpen = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${leadSeat}`,
+    });
+    expect(leadShowOpen.status, leadShowOpen.stderr).toBe(0);
+    expect(JSON.parse(leadShowOpen.stdout)).toMatchObject({ debts: [] });
+
+    const duplicate = await answerJson("c-000002", leadSeat, "esc-dup", {
+      _tag: "LeadEscalation",
+      title: "Duplicate escalation",
+      doneWhen: "Never opened",
+      area: "web",
+      question: "Duplicate question?",
+    });
+    expect(duplicate.status).not.toBe(0);
+    expect(duplicate.stderr).toContain("DEBT_NOT_OPEN");
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const logBeforePass3 = readFileSync(world.logFile, "utf8");
+    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass3.status, pass3.stderr).toBe(0);
+    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status3.status, status3.stderr).toBe(0);
+    const view3 = parseView(status3.stdout);
+    expect(view3.stuckSeats).toEqual([]);
+    const pass3Log = readFileSync(world.logFile, "utf8").slice(logBeforePass3.length);
+    expect(tellCalls(pass3Log)).toEqual([]);
+
+    const closedEsc = await answerJson("c-000003", cosSeat, "close-esc", {
+      _tag: "CloseRequest",
+      reason: "Yes, proceed now.",
+    });
+    expect(closedEsc.status, closedEsc.stderr).toBe(0);
+
+    const leadShowAfter = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${leadSeat}`,
+    });
+    expect(leadShowAfter.status, leadShowAfter.stderr).toBe(0);
+    expect(JSON.parse(leadShowAfter.stdout)).toMatchObject({
+      debts: [{ case: "c-000002", shape: "outcome-lead-answer", waiting: true }],
+    });
+
+    const logBeforePass4 = readFileSync(world.logFile, "utf8");
+    const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass4.status, pass4.stderr).toBe(0);
+    const status4 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status4.status, status4.stderr).toBe(0);
+    expect(parseView(status4.stdout).stuckSeats).toEqual([]);
+    const pass4Log = readFileSync(world.logFile, "utf8").slice(logBeforePass4.length);
+    const leadTells = tellCalls(pass4Log).filter((c) => c.header.includes(`env=acme/${leadSeat} `));
+    expect(leadTells, pass4Log).toHaveLength(1);
+    expect(leadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000002");
   });
 });

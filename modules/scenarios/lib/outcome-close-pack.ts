@@ -69,7 +69,7 @@ function driveDesignReopen<C extends Record<string, string>, S extends Record<st
       return o.reopen === false
         ? shaped
         : shaped.answer(
-            { case: "$c", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+            { case: "$c", seat: "$lead", payload: { _tag: "ReopenDesign", findings: [FINDING] } },
             { expect: { states: { $c: "designing" } } },
           );
     },
@@ -81,7 +81,11 @@ function reopenFirstRound(b: ScenarioBuilder<ReadingCases, OutcomeSeats>) {
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
       { expect: { states: { $o1: "building" } } },
     );
 }
@@ -418,7 +422,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   )
     .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
       {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },
@@ -505,7 +513,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const story15AfterResultEsc = driveOneReopen(story15DesignReady, "beta-svc", "head-r2")
     .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
       {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },
@@ -559,7 +571,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     { case: "$o2", lead: "$lead", architect: "$architect", prefix: "o2_dr2", reopen: false },
   )
     .answer(
-      { case: "$o2", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      { case: "$o2", seat: "$lead", payload: { _tag: "ReopenDesign", findings: [FINDING] } },
       {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },
@@ -995,6 +1007,124 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" }, { expect: { trail: NO_FACTS } })
     .build();
 
+  const openEscalationBlocksDuplicate = driveOneReopen(
+    driveToReading({
+      id: "guild/story-15-open-escalation-blocks-duplicate-and-wakes-on-close",
+      title:
+        "Story 15: an open escalation clears lead debts, blocks duplicate LeadEscalation and LoopEscalation, and wakes lead on CloseRequest",
+      stories: ["story-15"],
+      config: cfg,
+      project: "beta",
+      head: "head-esc-r1",
+    }),
+    "beta-svc",
+    "head-esc-r2",
+  )
+    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "BOUND_REACHED" },
+          states: { $o1: "reading" },
+          debts: { $o1: { lead: leadOwes("LoopEscalation", "LeadEscalation") } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Clarify boundary",
+          doneWhen: "Chief of staff clarifies",
+          area: "beta",
+          question: "Should we rescope before closing?",
+        },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "reading", $esc: "talking" },
+          seatDebts: { $lead: [] },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Duplicate escalation",
+          doneWhen: "Never opened",
+          area: "beta",
+          question: "Duplicate?",
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "reading", $esc: "talking" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LoopEscalation",
+          question: "Cannot open duplicate loop escalation while escalation is open",
+        },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "reading", $esc: "talking" },
+        },
+      },
+    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Escalate the loop to close this outcome" },
+      },
+      {
+        expect: {
+          states: { $esc: "closed", $o1: "reading" },
+          debts: { $o1: { lead: leadOwes("LoopEscalation", "LeadEscalation") } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Closing outcome after reopen limit" },
+      },
+      {
+        bind: { $esc2: bindChild("escalation") },
+        expect: { states: { $o1: "escalated", $esc2: "talking" } },
+      },
+    )
+    .answer(
+      {
+        case: "$esc2",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Closed cleanly" },
+      },
+      { expect: { states: { $esc2: "closed", $o1: "escalation-closed" } } },
+    )
+    .build();
+
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
     {
@@ -1025,6 +1155,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "61-story-19-health-bypass-without-measure-command.scenario.json",
       scenario: story19HealthBypass,
+    },
+    {
+      fileName: "86-story-15-open-escalation-blocks-duplicate-and-wakes-on-close.scenario.json",
+      scenario: openEscalationBlocksDuplicate,
     },
   ];
 }

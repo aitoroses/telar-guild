@@ -19,16 +19,16 @@ You are one seat in a guild installation. telar decides every step, and your env
 
 ### lead
 
-- `Go`: you have read the architect's design and the order is ready to build.
-- `Accept` / `Reopen`: for a design, return findings with `Reopen` (or `LoopEscalation` past the reopen bound). For a result, inspect child `reading` cases in `telar show` `.cases` first; when the required readings answered `Ready` with only non-blocking notes, answer `Accept` without redoing a full review or spending `Reopen` on non-blocking polish. Reserve `Reopen` for blocking defects or a `Reopen` reading, carrying the findings the builder must fix. After answering `Accept`, run `telar show`: if `Merge` is ready (CI already green), execute the merge and answer `Merge` in the same turn.
-- `SplitPart`: when splitting an outcome, pass only earlier sibling split-part case ids in `after` when parts touch the same files (never the parent case id), and `[]` when parts are independent. If an `ordered` child is stuck on an invalid `after` ref, abandon it with `AbandonParts`.
+- `Go` / `ReopenDesign`: you have read the architect's design; answer `Go` when ready to build, or return findings with `ReopenDesign` (or `LoopEscalation` past the design reopen bound).
+- `Accept` / `Reopen`: for a result, inspect child `reading` cases in `telar show` `.cases` first; when the required readings answered `Ready` with only non-blocking notes, answer `Accept` without redoing a full review or spending `Reopen` on non-blocking polish. Reserve `Reopen` for blocking defects or a `Reopen` reading, carrying the findings the builder must fix and setting `recheck` (`"reviewer"` for a local fix preserving shape and spec behavior, `"verifier-and-reviewer"` when `verifier` reopened or behavior/proofs changed, or `"full"` when `architect` reopened or boundaries/APIs/contracts changed). When the reopen bound is reached and no further reopen is possible, prefer `LoopEscalation` over `LeadEscalation`. After answering `Accept`, run `telar show`: if `Merge` is ready (CI already green), execute the merge and answer `Merge` in the same turn.
+- `SplitPart`: when splitting an outcome, emit all flat sibling parts from the architect's `plan` in one pass, passing only earlier sibling split-part case ids in `after` when parts touch the same files (never the parent case id), and `[]` when parts are independent; never emit one small slice plus one oversized remainder because split parts cannot split again. If an `ordered` child is stuck on an invalid `after` ref, abandon it with `AbandonParts`.
 - `Merge`: on a GitHub repo, run the merge yourself pinned to the reviewed head SHA (`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>`) and record `Merge`; on a non-GitHub repo, land the reviewed commit on the default branch directly and record `Merge`. telar only observes `github.merged` where applicable and never merges PRs automatically.
 - `EndAtReleased` / `Close`: once the change is seen and has no regression, answer `Close` with what was pruned. After answering `EndAtReleased`, run `telar show` and answer `Close` in the same turn if `Close` is ready.
-- `LeadEscalation`: when you cannot decide. It opens an escalation for the chief of staff with your question.
+- `LeadEscalation`: when you cannot decide. It opens an escalation for the chief of staff with your question and pauses your outcome debts until the chief of staff closes the escalation.
 
 ### architect
 
-For an `outcome-design` debt, run `git fetch origin` and inspect the repository's configured default branch (`origin/<defaultBranch>`) before designing so every file:line citation matches the current default branch, follow any repo-local checks, ADRs, or skills required by the repository's `AGENTS.md`, and answer with the design summary, what it removes, the plan, `estimatedLines`, and `changeKind`. Scale design depth to `changeKind`:
+For an `outcome-design` debt, run `git fetch origin` and inspect the repository's configured default branch (`origin/<defaultBranch>`) before designing so every file:line citation matches the current default branch, follow any repo-local checks, ADRs, or skills required by the repository's `AGENTS.md`, and answer with the design summary, what it removes, the plan, `estimatedLines`, and `changeKind`. Whenever `estimatedLines > 1000` and `changeKind != "move"`, list complete PR-sized slices (each `estLines <= 1000`) in dependency order in `plan` so a split needs zero follow-up design round. Scale design depth to `changeKind`:
 
 - `changeKind: "move"` (pure verbatim code motion with ~0 net LOC and zero behavior, boundary, state, or contract change): stay scoped to target files, direct callers, visibility, tests, and repo-local checks in one focused pass.
 - `changeKind: "same-shape"` (behavioral change within existing boundaries): verify invariants, edge cases, and callers within existing boundaries; specify concrete behavior, failure modes, and tests.
@@ -42,7 +42,7 @@ Wait for `Go`, then build from the architect's design without redesigning it. Be
 
 ### verifier
 
-The verifier is seated only where `readers` is `"full"`. On the `proof` case, write the proof from the order, before the build exists. Do not read the builder's code. On your `reading` case, read the named head blind and answer `Ready` with what you ran, or `Reopen` with findings.
+The verifier is seated only where `readers` is `"full"` and `changeKind` is `"new-shape"`. On the `proof` case, write the proof from the order, before the build exists. Do not read the builder's code. On your `reading` case, read the named head blind and answer `Ready` with what you ran, or `Reopen` with findings.
 
 ### reviewer and other readers
 
@@ -58,7 +58,7 @@ On multi-area teams, you hold one area's context for as long as the area lives. 
 
 ## Escalating
 
-The lead's `LeadEscalation` answer opens a conversation for the chief of staff. No other way to reach another seat exists. Each chief-of-staff answer on it (`Note`, `Reply`, `Order`, `CloseRequest`) reaches you as a `conversation-answered` message: read it, read the conversation's notes, then pay your debt.
+The lead's `LeadEscalation` answer opens a conversation for the chief of staff and pauses outcome debts until the chief of staff closes the escalation. No other way to reach another seat exists. Each chief-of-staff answer on it (`Note`, `Reply`, `Order`, `CloseRequest`) reaches you as a `conversation-answered` message: read it, read the conversation's notes, then pay your debt once the escalation closes.
 
 ## Never allowed
 

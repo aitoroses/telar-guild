@@ -38,12 +38,7 @@ import {
   readRotationCount,
   readSeatHolder,
 } from "./bb-cursor.ts";
-import {
-  extractBbLogErrorText,
-  isProviderLevelError,
-  recordFailedAccount,
-  serializeFailedAccounts,
-} from "./bb-failover.ts";
+import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
 import {
   BB_RUNNER_ID,
   BbEffortSchema,
@@ -59,6 +54,7 @@ import {
   buildRotatedPrompt,
   evaluateRotation,
   hasRotationPolicy,
+  parkIdleBb,
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
@@ -231,14 +227,6 @@ function wakeBb(
   return spawnFreshSeat(seat, prompt, options, powers);
 }
 
-function pollFailureKey(
-  threadId: string,
-  updatedAt: number | undefined,
-  lastSeq: number | undefined,
-): string {
-  return `${threadId}|${updatedAt !== undefined ? String(updatedAt) : ""}|${String(lastSeq ?? -1)}`;
-}
-
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
   const showOut = runBbRaw(options, bbShowArgs(ref), powers);
   if (showOut.exitCode !== 0) {
@@ -249,30 +237,68 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   const existingHolder = readSeatHolder(ref, powers);
   const existingOverlay = holderOverlayFrom(existingHolder);
   const prevFailedEvidence = nonEmptyStr(existingHolder?.["pollFailedEvidence"]);
+  const resetFromOldThread =
+    existingHolder !== undefined &&
+    nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
+    existingHolder["pollThread"] !== shown.id;
+  const prevParkedUpdatedAt = resetFromOldThread
+    ? undefined
+    : nonEmptyStr(existingHolder?.["parkedUpdatedAt"]);
   if (shown.state === "working") {
+    const clearFields =
+      prevFailedEvidence !== undefined || prevParkedUpdatedAt !== undefined
+        ? {
+            ...(prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : {}),
+            ...(prevParkedUpdatedAt !== undefined ? { parkedUpdatedAt: CURSOR_CLEARED } : {}),
+          }
+        : undefined;
     return {
       ref: shown.id,
       state: shown.state,
-      holder: buildHolder(
-        shown.id,
-        options,
-        shown.providerId,
-        existingOverlay,
-        prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined,
-      ),
+      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay, clearFields),
     };
   }
+  const showNowMs = parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt);
+  const shouldParkIdle =
+    options.parkIdleAfterMs !== undefined &&
+    shown.state === "idle" &&
+    !showFailure.isError &&
+    shown.updatedAt !== undefined &&
+    showNowMs !== undefined &&
+    showNowMs - shown.updatedAt >= options.parkIdleAfterMs &&
+    prevParkedUpdatedAt !== String(shown.updatedAt);
   const cursor = readPollCursor(ref, existingHolder);
   const preKey = pollFailureKey(shown.id, shown.updatedAt, cursor.lastSeq);
   const sameUpdatedAt =
     shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt;
   if (sameUpdatedAt && (!showFailure.isError || prevFailedEvidence === preKey)) {
+    if (shouldParkIdle && shown.updatedAt !== undefined) {
+      const parked = parkIdleBb({
+        shown,
+        updatedAt: shown.updatedAt,
+        options,
+        powers,
+        cursor,
+        overlay: existingOverlay,
+        resetFromOldThread,
+      });
+      if (parked !== undefined) {
+        return {
+          ref: shown.id,
+          state: shown.state,
+          holder: buildHolder(
+            shown.id,
+            options,
+            shown.providerId,
+            parked.overlay ?? existingOverlay,
+            parked.holderFields,
+          ),
+          ...(parked.work !== undefined && parked.work.length > 0 ? { work: parked.work } : {}),
+        };
+      }
+    }
     return { ref: shown.id, state: shown.state };
   }
-  const resetFromOldThread =
-    existingHolder !== undefined &&
-    nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
-    existingHolder["pollThread"] !== shown.id;
   const collected = collectBbWork(shown, options, powers, cursor, existingOverlay);
   const cursorFields =
     collected.cursor !== undefined
@@ -290,52 +316,51 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
         : {}),
     };
   }
-  const accountId =
-    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
-  const pollNowMs =
-    parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt) ?? shown.updatedAt;
-  const failureKey = pollFailureKey(
-    shown.id,
-    shown.updatedAt,
-    collected.cursor?.lastSeq ?? cursor.lastSeq,
-  );
-  let failedAccountsJson: string | undefined;
-  let nextFailedEvidence: string | undefined;
-  if (showFailure.isError) {
-    if (accountId !== undefined && pollNowMs !== undefined && failureKey !== prevFailedEvidence) {
-      const logErr = extractBbLogErrorText(collected.rawLog);
-      const combinedErr = [showFailure.errorText, logErr]
-        .filter((s): s is string => s !== undefined && s.length > 0)
-        .join(" | ");
-      if (isProviderLevelError(combinedErr)) {
-        const updated = recordFailedAccount(
-          existingHolder,
-          accountId,
-          pollNowMs,
-          failoverCooldownMs(options),
-        );
-        failedAccountsJson = serializeFailedAccounts(updated);
-        nextFailedEvidence = failureKey;
-      }
-    }
-  } else if (prevFailedEvidence !== undefined) {
-    nextFailedEvidence = CURSOR_CLEARED;
-  }
+  const failureFields = pollFailureFields({
+    showFailure,
+    existingHolder,
+    prevFailedEvidence,
+    failureKey: pollFailureKey(
+      shown.id,
+      shown.updatedAt,
+      collected.cursor?.lastSeq ?? cursor.lastSeq,
+    ),
+    pollNowMs: showNowMs ?? shown.updatedAt,
+    cooldownMs: failoverCooldownMs(options),
+    rawLog: collected.rawLog,
+  });
+  const parked =
+    shouldParkIdle && collected.cursor !== undefined && shown.updatedAt !== undefined
+      ? parkIdleBb({
+          shown,
+          updatedAt: shown.updatedAt,
+          options,
+          powers,
+          cursor: collected.cursor,
+          overlay: collected.overlay,
+          resetFromOldThread: false,
+        })
+      : undefined;
   const extraFields =
-    cursorFields !== undefined ||
-    failedAccountsJson !== undefined ||
-    nextFailedEvidence !== undefined
+    cursorFields !== undefined || failureFields !== undefined || parked !== undefined
       ? {
           ...cursorFields,
-          ...(failedAccountsJson !== undefined ? { failedAccounts: failedAccountsJson } : {}),
-          ...(nextFailedEvidence !== undefined ? { pollFailedEvidence: nextFailedEvidence } : {}),
+          ...failureFields,
+          ...parked?.holderFields,
         }
       : undefined;
+  const allWork = [...(collected.work ?? []), ...(parked?.work ?? [])];
   return {
     ref: shown.id,
     state: shown.state,
-    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, extraFields),
-    ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
+    holder: buildHolder(
+      shown.id,
+      options,
+      shown.providerId,
+      parked?.overlay ?? collected.overlay,
+      extraFields,
+    ),
+    ...(allWork.length > 0 ? { work: allWork } : {}),
   };
 }
 

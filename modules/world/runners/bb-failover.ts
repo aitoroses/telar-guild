@@ -1,8 +1,8 @@
 /** Provider-level failure classification and per-seat cooldown tracking (QuickJS-pure). */
 
 import { formatIsoUtc, parseIsoUtc } from "telar/spec";
-import { isRec, optStr, type Rec } from "./bb-cli.ts";
-import { nonEmptyStr } from "./bb-cursor.ts";
+import { isRec, optStr, type BbShowFailure, type Rec } from "./bb-cli.ts";
+import { CURSOR_CLEARED, nonEmptyStr } from "./bb-cursor.ts";
 
 const PROVIDER_ERROR_PATTERNS: readonly RegExp[] = [
   /\b(?:quota|insufficient_quota|resource_exhausted)\b/i,
@@ -128,4 +128,50 @@ export function extractBbLogErrorText(stdout: string | undefined): string | unde
     }
   }
   return latestError;
+}
+
+export function pollFailureKey(
+  threadId: string,
+  updatedAt: number | undefined,
+  lastSeq: number | undefined,
+): string {
+  return `${threadId}|${updatedAt !== undefined ? String(updatedAt) : ""}|${String(lastSeq ?? -1)}`;
+}
+
+export function pollFailureFields(input: {
+  readonly showFailure: BbShowFailure;
+  readonly existingHolder: Readonly<Record<string, string>> | undefined;
+  readonly prevFailedEvidence: string | undefined;
+  readonly failureKey: string;
+  readonly pollNowMs: number | undefined;
+  readonly cooldownMs: number;
+  readonly rawLog: string | undefined;
+}): Readonly<Record<string, string>> | undefined {
+  const {
+    showFailure,
+    existingHolder,
+    prevFailedEvidence,
+    failureKey,
+    pollNowMs,
+    cooldownMs,
+    rawLog,
+  } = input;
+  if (!showFailure.isError) {
+    return prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined;
+  }
+  const accountId =
+    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
+  if (accountId === undefined || pollNowMs === undefined || failureKey === prevFailedEvidence) {
+    return undefined;
+  }
+  const logErr = extractBbLogErrorText(rawLog);
+  const combinedErr = [showFailure.errorText, logErr]
+    .filter((s): s is string => s !== undefined && s.length > 0)
+    .join(" | ");
+  if (!isProviderLevelError(combinedErr)) return undefined;
+  const updated = recordFailedAccount(existingHolder, accountId, pollNowMs, cooldownMs);
+  return {
+    failedAccounts: serializeFailedAccounts(updated),
+    pollFailedEvidence: failureKey,
+  };
 }

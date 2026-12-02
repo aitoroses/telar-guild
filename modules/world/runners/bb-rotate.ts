@@ -1,7 +1,8 @@
-import type { RunnerReport, RunnerSeatRef, WorldPowers } from "telar/spec";
+import type { RunnerReport, RunnerSeatRef, RunnerWork, WorldPowers } from "telar/spec";
 import {
   bbArchiveArgs,
   bbProjectCreateArgs,
+  bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
   bbThreadListChildrenArgs,
@@ -9,10 +10,18 @@ import {
   bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
+  parseBbShow,
   parseBbSpawn,
   parseBbThreadListIds,
+  type BbShowResult,
 } from "./bb-cli.ts";
-import { buildHolder, resetCursorHolderFields, type BbPollCursor } from "./bb-cursor.ts";
+import {
+  buildHolder,
+  cursorHolderFields,
+  resetCursorHolderFields,
+  type BbHolderOverlay,
+  type BbPollCursor,
+} from "./bb-cursor.ts";
 import { bbBin, type BbEffort, type BbOptions } from "./bb-options.ts";
 import {
   BB_WORKTREE_PREFACE,
@@ -21,6 +30,7 @@ import {
   resolveParentThread,
   resolveSectionName,
 } from "./bb-routing.ts";
+import { collectBbWork } from "./bb-usage.ts";
 
 export interface BbSpawnOverrides {
   readonly provider?: string | undefined;
@@ -160,6 +170,65 @@ function tryBb(
   } catch {
     return undefined;
   }
+}
+
+export interface BbParkResult {
+  readonly work?: readonly RunnerWork[] | undefined;
+  readonly overlay?: BbHolderOverlay | undefined;
+  readonly holderFields: Readonly<Record<string, string>>;
+}
+
+export function parkIdleBb(input: {
+  readonly shown: BbShowResult;
+  readonly updatedAt: number;
+  readonly options: BbOptions;
+  readonly powers: WorldPowers;
+  readonly cursor: BbPollCursor;
+  readonly overlay: BbHolderOverlay | undefined;
+  readonly resetFromOldThread: boolean;
+}): BbParkResult | undefined {
+  const { shown, updatedAt, options, powers, cursor, overlay, resetFromOldThread } = input;
+  if (tryBb(options, bbStopArgs(shown.id), powers) === undefined) return undefined;
+  const afterStdout = tryBb(options, bbShowArgs(shown.id), powers);
+  let afterShown: BbShowResult | undefined;
+  if (afterStdout !== undefined) {
+    try {
+      afterShown = parseBbShow(afterStdout, shown.id);
+    } catch {
+      afterShown = undefined;
+    }
+  }
+  const postStopUpdatedAt = afterShown?.updatedAt;
+  const stamp = String(postStopUpdatedAt ?? updatedAt);
+  if (
+    afterShown !== undefined &&
+    postStopUpdatedAt !== undefined &&
+    postStopUpdatedAt !== updatedAt
+  ) {
+    const collected = collectBbWork(afterShown, options, powers, cursor, overlay);
+    if (collected.cursor !== undefined) {
+      return {
+        ...(collected.work !== undefined && collected.work.length > 0
+          ? { work: collected.work }
+          : {}),
+        ...(collected.overlay !== undefined ? { overlay: collected.overlay } : {}),
+        holderFields: {
+          ...cursorHolderFields(shown.id, collected.cursor, resetFromOldThread),
+          pollThread: shown.id,
+          pollUpdatedAt: stamp,
+          parkedUpdatedAt: stamp,
+        },
+      };
+    }
+    return {
+      ...(overlay !== undefined ? { overlay } : {}),
+      holderFields: { pollThread: shown.id, parkedUpdatedAt: stamp },
+    };
+  }
+  return {
+    ...(overlay !== undefined ? { overlay } : {}),
+    holderFields: { pollThread: shown.id, pollUpdatedAt: stamp, parkedUpdatedAt: stamp },
+  };
 }
 
 export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {

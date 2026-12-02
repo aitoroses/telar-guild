@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
 import { describe, expect, it } from "vitest";
@@ -5,12 +6,14 @@ import { GuildConfigInputSchema } from "../../config/index.ts";
 import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import {
   ACK_MEASURE_CATALOG,
+  DailyStatusRowSchema,
   MeasureCatalogEntrySchema,
   MeasureRowSchema,
   VITAL_SIGN_CATALOG,
   VITAL_SIGN_QUERIES,
   ackMeasures,
   ackRowToMeasureRow,
+  dailyStatusQuery,
   defineMeasureCatalog,
   renderMeasuresReference,
   vitalSigns,
@@ -244,5 +247,387 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
     expect(rendered).toContain("## Not ready yet");
     expect(rendered).toContain("`tokens-input`");
     expect(rendered).toContain("`tokens-output`");
+  });
+});
+
+describe("dailyStatusQuery", () => {
+  it("projects needs-user, open-outcome (with subtree USD rollup), and spend-by-project from facts", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(`
+        CREATE TABLE facts (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          batch_id TEXT NOT NULL,
+          id TEXT NOT NULL UNIQUE,
+          at_ms INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          case_id TEXT,
+          spec_version TEXT NOT NULL,
+          source TEXT NOT NULL,
+          ref TEXT,
+          method TEXT NOT NULL,
+          payload TEXT NOT NULL
+        ) STRICT;
+      `);
+      const insert = db.prepare(
+        `INSERT INTO facts (batch_id, id, at_ms, kind, case_id, spec_version, source, ref, method, payload)
+         VALUES ('b1', ?, ?, ?, ?, 'spec-1', 'telar', NULL, 'test', ?)`,
+      );
+      let factNum = 0;
+      const add = (
+        atMs: number,
+        kind: string,
+        caseId: string | null,
+        payload: Readonly<Record<string, unknown>>,
+      ): void => {
+        factNum += 1;
+        insert.run(
+          `f-${String(factNum).padStart(6, "0")}`,
+          atMs,
+          kind,
+          caseId,
+          JSON.stringify(payload),
+        );
+      };
+
+      // Area + seats (all-bound chief-of-staff, field-bound lead/architect, case-bound workers)
+      add(1_000, "case-opened", "c-000001", { protocol: "area", data: { area: "core" } });
+      add(1_010, "seat-bound", null, {
+        seat_id: "s-cos",
+        role: "chief-of-staff",
+        binding: { kind: "all" },
+        holder: { model: "m-cos" },
+      });
+      add(1_020, "seat-bound", null, {
+        seat_id: "s-lead-a",
+        role: "lead",
+        binding: { kind: "field", field: "project", value: "alpha" },
+        holder: { model: "m-lead" },
+      });
+      add(1_030, "seat-bound", null, {
+        seat_id: "s-arch-b",
+        role: "architect",
+        binding: { kind: "field", field: "project", value: "beta" },
+        holder: { model: "m-arch" },
+      });
+
+      // Conversations: one waiting-on-you (needs-user), one talking (excluded), one closed after waiting-on-you (excluded)
+      add(2_000, "case-opened", "c-000002", {
+        protocol: "conversation",
+        parent: "c-000001",
+        data: { kind: "subject", area: "core", title: "Approve budget" },
+      });
+      add(2_100, "step-taken", "c-000002", { from: "open", to: "waiting-on-you", step: "ask" });
+
+      add(2_200, "case-opened", "c-000003", {
+        protocol: "conversation",
+        parent: "c-000001",
+        data: { kind: "person", area: "core", title: "Weekly sync" },
+      });
+      add(2_300, "step-taken", "c-000003", { from: "open", to: "talking", step: "start" });
+
+      add(2_400, "case-opened", "c-000004", {
+        protocol: "conversation",
+        parent: "c-000001",
+        data: { kind: "ritual", area: "core", title: "Old brief" },
+      });
+      add(2_500, "step-taken", "c-000004", { from: "open", to: "waiting-on-you", step: "ask" });
+      add(2_600, "case-closed", "c-000004", { case_id: "c-000004", state: "closed" });
+
+      // Open outcome c-000005 (alpha) in building with reading + proof + design-size + escalation children
+      add(3_000, "case-opened", "c-000005", {
+        protocol: "outcome",
+        parent: "c-000003",
+        scope: "alpha",
+        data: { project: "alpha", title: "Ship daily status" },
+      });
+      add(3_100, "step-taken", "c-000005", { from: "ordered", to: "building", step: "go" });
+      add(3_110, "case-opened", "c-000006", {
+        protocol: "reading",
+        parent: "c-000005",
+        data: { project: "alpha" },
+      });
+      add(3_120, "case-opened", "c-000007", {
+        protocol: "proof",
+        parent: "c-000005",
+        data: { project: "alpha" },
+      });
+      add(3_130, "case-opened", "c-000008", {
+        protocol: "design-size",
+        parent: "c-000005",
+        data: {},
+      });
+      add(3_140, "case-opened", "c-000009", {
+        protocol: "escalation",
+        parent: "c-000005",
+        data: { project: "alpha", title: "Confirm API break" },
+      });
+      add(3_150, "step-taken", "c-000009", { from: "open", to: "waiting-on-you", step: "ask" });
+
+      // Open split-part child outcome c-000010 under c-000005 (still ordered, no step-taken yet) with a child reading
+      add(3_200, "case-opened", "c-000010", {
+        protocol: "outcome",
+        parent: "c-000005",
+        scope: "alpha",
+        data: { project: "alpha", title: "Follow-up slice" },
+      });
+      add(3_210, "case-opened", "c-000013", {
+        protocol: "reading",
+        parent: "c-000010",
+        data: { project: "alpha" },
+      });
+
+      // Closed split-part child outcome c-000014 under c-000005 with a child reading — excluded from open-outcome,
+      // but its full subtree spend MUST roll up into open parent c-000005 without duplicating alpha project total.
+      add(3_220, "case-opened", "c-000014", {
+        protocol: "outcome",
+        parent: "c-000005",
+        scope: "alpha",
+        data: { project: "alpha", title: "Merged first slice" },
+      });
+      add(3_230, "case-opened", "c-000015", {
+        protocol: "reading",
+        parent: "c-000014",
+        data: { project: "alpha" },
+      });
+      add(3_240, "step-taken", "c-000014", { from: "seen", to: "closed", step: "close" });
+      add(3_250, "case-closed", "c-000014", { case_id: "c-000014", state: "closed" });
+
+      // Open escalated outcome c-000011 (beta) — appears in BOTH needs-user and open-outcome
+      add(4_000, "case-opened", "c-000011", {
+        protocol: "outcome",
+        parent: "c-000003",
+        scope: "beta",
+        data: { project: "beta", title: "Fix flaky CI" },
+      });
+      add(4_100, "step-taken", "c-000011", {
+        from: "ci-failed",
+        to: "escalated",
+        step: "loop-escalate",
+      });
+
+      // Closed outcome c-000012 (beta) — excluded from open-outcome, spend still in spend-by-project
+      add(5_000, "case-opened", "c-000012", {
+        protocol: "outcome",
+        parent: "c-000003",
+        scope: "beta",
+        data: { project: "beta", title: "Completed cleanup" },
+      });
+      add(5_100, "step-taken", "c-000012", { from: "seen", to: "closed", step: "close" });
+      add(5_110, "case-closed", "c-000012", { case_id: "c-000012", state: "closed" });
+
+      // Case-bound seats + work-recorded USD across subtree and projects
+      add(6_000, "seat-bound", null, {
+        seat_id: "s-b5",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000005" },
+      });
+      add(6_010, "seat-bound", null, {
+        seat_id: "s-r6",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000006" },
+      });
+      add(6_020, "seat-bound", null, {
+        seat_id: "s-v7",
+        role: "verifier",
+        binding: { kind: "case", case_id: "c-000007" },
+      });
+      add(6_030, "seat-bound", null, {
+        seat_id: "s-j8",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000008" },
+      });
+      add(6_040, "seat-bound", null, {
+        seat_id: "s-e9",
+        role: "topic",
+        binding: { kind: "case", case_id: "c-000009" },
+      });
+      add(6_050, "seat-bound", null, {
+        seat_id: "s-b10",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000010" },
+      });
+      add(6_055, "seat-bound", null, {
+        seat_id: "s-r13",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000013" },
+      });
+      add(6_056, "seat-bound", null, {
+        seat_id: "s-b14",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000014" },
+      });
+      add(6_057, "seat-bound", null, {
+        seat_id: "s-r15",
+        role: "reviewer",
+        binding: { kind: "case", case_id: "c-000015" },
+      });
+      add(6_060, "seat-bound", null, {
+        seat_id: "s-b12",
+        role: "builder",
+        binding: { kind: "case", case_id: "c-000012" },
+      });
+
+      // Work rows
+      add(7_000, "work-recorded", null, {
+        seat_id: "s-cos",
+        evidence: { readings: { usd: 0.25 } },
+      });
+      add(7_100, "work-recorded", null, {
+        seat_id: "s-lead-a",
+        evidence: { readings: { usd: 1.0 } },
+      });
+      add(7_200, "work-recorded", null, { seat_id: "s-b5", evidence: { readings: { usd: 2.0 } } });
+      add(7_210, "work-recorded", null, { seat_id: "s-r6", evidence: { readings: { usd: 0.5 } } });
+      add(7_220, "work-recorded", null, { seat_id: "s-v7", evidence: { readings: { usd: 0.3 } } });
+      add(7_230, "work-recorded", null, { seat_id: "s-j8", evidence: { readings: { usd: 0.1 } } });
+      add(7_240, "work-recorded", null, { seat_id: "s-e9", evidence: { readings: { usd: 0.2 } } });
+      add(7_300, "work-recorded", null, { seat_id: "s-b10", evidence: { readings: { usd: 0.4 } } });
+      add(7_310, "work-recorded", null, {
+        seat_id: "s-r13",
+        evidence: { readings: { usd: 0.15 } },
+      });
+      add(7_320, "work-recorded", null, { seat_id: "s-b14", evidence: { readings: { usd: 0.6 } } });
+      add(7_330, "work-recorded", null, {
+        seat_id: "s-r15",
+        evidence: { readings: { usd: 0.25 } },
+      });
+      add(7_400, "work-recorded", null, {
+        seat_id: "s-arch-b",
+        evidence: { readings: { usd: 0.75 } },
+      });
+      add(7_500, "work-recorded", null, { seat_id: "s-b12", evidence: { readings: { usd: 1.5 } } });
+
+      expect(dailyStatusQuery.name).toBe("daily-status");
+      const rawRows = db.prepare(dailyStatusQuery.sql).all();
+      const decode = Schema.decodeUnknownSync(DailyStatusRowSchema);
+      const rows = rawRows.map((r) => {
+        const std = dailyStatusQuery.row["~standard"].validate(r);
+        expect("issues" in std && std.issues).toBeFalsy();
+        return decode(r);
+      });
+
+      expect(rows.filter((r) => r.section === "needs-user")).toEqual([
+        {
+          section: "needs-user",
+          case: "c-000011",
+          protocol: "outcome",
+          project: "beta",
+          state: "escalated",
+          title: "Fix flaky CI",
+          at: 4_100,
+          usd: null,
+        },
+        {
+          section: "needs-user",
+          case: "c-000009",
+          protocol: "escalation",
+          project: "alpha",
+          state: "waiting-on-you",
+          title: "Confirm API break",
+          at: 3_150,
+          usd: null,
+        },
+        {
+          section: "needs-user",
+          case: "c-000002",
+          protocol: "conversation",
+          project: null,
+          state: "waiting-on-you",
+          title: "Approve budget",
+          at: 2_100,
+          usd: null,
+        },
+      ]);
+
+      // c-000005 direct subtree = 2.0 + 0.5 + 0.3 + 0.1 + 0.2 = 3.1
+      // open split child c-000010 subtree = 0.4 + 0.15 = 0.55
+      // closed split child c-000014 subtree = 0.6 + 0.25 = 0.85 (excluded from open-outcome, rolled up into parent)
+      // open parent c-000005 full subtree USD = 3.1 + 0.55 + 0.85 = 4.5
+      // c-000012 is closed, so it is excluded from open-outcome
+      expect(rows.filter((r) => r.section === "open-outcome")).toEqual([
+        {
+          section: "open-outcome",
+          case: "c-000011",
+          protocol: "outcome",
+          project: "beta",
+          state: "escalated",
+          title: "Fix flaky CI",
+          at: 4_100,
+          usd: 0,
+        },
+        {
+          section: "open-outcome",
+          case: "c-000010",
+          protocol: "outcome",
+          project: "alpha",
+          state: "ordered",
+          title: "Follow-up slice",
+          at: 3_200,
+          usd: 0.55,
+        },
+        {
+          section: "open-outcome",
+          case: "c-000005",
+          protocol: "outcome",
+          project: "alpha",
+          state: "building",
+          title: "Ship daily status",
+          at: 3_100,
+          usd: 4.5,
+        },
+      ]);
+
+      // alpha = 1.0 (lead) + 3.1 (c-000005 direct) + 0.55 (c-000010) + 0.85 (c-000014) = 5.5 (NO duplication!)
+      // beta = 0.75 (architect) + 1.5 (closed c-000012) = 2.25
+      // null = 0.25 (chief-of-staff)
+      expect(rows.filter((r) => r.section === "spend-by-project")).toEqual([
+        {
+          section: "spend-by-project",
+          case: null,
+          protocol: null,
+          project: "beta",
+          state: null,
+          title: null,
+          at: 7_500,
+          usd: 2.25,
+        },
+        {
+          section: "spend-by-project",
+          case: null,
+          protocol: null,
+          project: "alpha",
+          state: null,
+          title: null,
+          at: 7_330,
+          usd: 5.5,
+        },
+        {
+          section: "spend-by-project",
+          case: null,
+          protocol: null,
+          project: null,
+          state: null,
+          title: null,
+          at: 7_000,
+          usd: 0.25,
+        },
+      ]);
+
+      expect(() =>
+        decode({
+          section: "unknown",
+          case: null,
+          protocol: null,
+          project: null,
+          state: null,
+          title: null,
+          at: null,
+          usd: null,
+        }),
+      ).toThrow();
+    } finally {
+      db.close();
+    }
   });
 });

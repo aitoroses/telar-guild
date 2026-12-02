@@ -74,7 +74,7 @@ jobs:
           mkdir -p dist
           "$bin" build installation/installation.mjs installation/installation.d.mts --out dist
           test "$(jq -r .name dist/guild.telar.json)" = guild
-          cp installation/installation.mjs installation/installation.d.mts dist/
+          cp installation/installation.mjs installation/installation.d.mts bin/guild-fed-status.mjs dist/
           bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -197,8 +197,8 @@ jobs:
           assets="$RUNNER_TEMP/assets"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets"
           bundles="$(find "$assets" -maxdepth 1 -name '*.telar.json' | wc -l)"
-          if [ "$bundles" -ne 1 ] || [ ! -f "$assets/installation.mjs" ] || [ ! -f "$assets/installation.d.mts" ]; then
-            echo "::error::release $TAG must carry exactly one *.telar.json, installation.mjs and installation.d.mts; it has: $(find "$assets" -maxdepth 1 -type f -exec basename {} \; | tr '\n' ' ')"
+          if [ "$bundles" -ne 1 ] || [ ! -f "$assets/installation.mjs" ] || [ ! -f "$assets/installation.d.mts" ] || [ ! -f "$assets/guild-fed-status.mjs" ]; then
+            echo "::error::release $TAG must carry exactly one *.telar.json, installation.mjs, installation.d.mts and guild-fed-status.mjs; it has: $(find "$assets" -maxdepth 1 -type f -exec basename {} \; | tr '\n' ' ')"
             exit 1
           fi
           for asset in "$assets"/*; do

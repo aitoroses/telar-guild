@@ -27,6 +27,11 @@ const openAnswer = contract(
   "area-answer",
   t.union({
     OpenTopic: {
+      kind: t.enum(["subject", "person", "ritual"], {
+        audience: "agent",
+        description:
+          "Topic kind: subject (workstream/subject), person (1:1 person thread), or ritual (recurring review/status)",
+      }),
       title: agentText("Short title of the topic"),
       doneWhen: agentText("Observable condition that closes the topic"),
       first: agentText("The User's first message on this topic, as they said it"),
@@ -56,7 +61,7 @@ export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }
           openChild(protocolRef(CONVERSATION_PROTOCOL_NAME), {
             for: topic,
             data: {
-              kind: "subject",
+              kind: fromAnswer("kind"),
               area: areaData.area,
               title: fromAnswer("title"),
               doneWhen: fromAnswer("doneWhen"),
@@ -66,7 +71,7 @@ export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }
           }),
         ],
         bound: bound("topics", { max: MAX_TOPICS_PER_AREA, onLimit: user }),
-        guide: guide`Open a topic when the User asks for one or a need has no home. Write the User's words as first, and name their message in heard when you relay it.`,
+        guide: guide`Open a topic when the User asks for one or a need has no home. Set kind to "subject" (workstream/subject), "person" (1:1 person thread), or "ritual" (recurring review/status), write the User's words as first, and name their message in heard when you relay it.`,
       }),
       step("begin-close", {
         from: "open",

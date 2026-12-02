@@ -157,7 +157,7 @@ export function bbThreadUpdateModelArgs(
   return args;
 }
 export const bbThreadOutputArgs = (id: string): readonly string[] => ["thread", "output", id];
-export const bbProviderListArgs = (): readonly string[] => ["provider", "list", "--json"];
+export const bbProviderListArgs = (): readonly string[] => ["provider", "list", "--all", "--json"];
 export const bbSectionListArgs = (): readonly string[] => ["thread", "section", "list", "--json"];
 export const bbSectionCreateArgs = (name: string): readonly string[] => [
   "thread",

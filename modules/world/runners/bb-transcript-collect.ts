@@ -34,6 +34,7 @@ export function resolveTranscriptHome(
 }
 
 const PROVIDER_THREAD_ID_RE = /^[A-Za-z0-9._-]+$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AGY_RE =
   /^(?:antigravity(?:$|[-_])|agy(?:$|-)|acp-(?:antigravity|gemini)|gemini(?:$|-))|antigravity/;
 const CLAUDE_RE = /claude|anthropic/;
@@ -239,7 +240,13 @@ export function collectSeatTranscriptUsage(
   if (first.status === "found") {
     return attributeTranscriptUsage(input.turns, first.files.flatMap(DECODERS[primary]));
   }
-  if (first.status === "error" || input.family !== undefined) return undefined;
+  if (
+    first.status === "error" ||
+    input.family !== undefined ||
+    !UUID_RE.test(input.providerThreadId)
+  ) {
+    return undefined;
+  }
   for (const fallback of ALL_TRANSCRIPT_FAMILIES) {
     if (fallback === primary) continue;
     const next = collectForFamily(fallback, input, powers);

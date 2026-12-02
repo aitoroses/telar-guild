@@ -29,6 +29,7 @@ import {
   parseBbSpawn,
 } from "./bb-cli.ts";
 import {
+  CURSOR_CLEARED,
   buildHolder,
   cursorHolderFields,
   holderOverlayFrom,
@@ -40,7 +41,6 @@ import {
 import {
   extractBbLogErrorText,
   isProviderLevelError,
-  parseFailedAccounts,
   recordFailedAccount,
   serializeFailedAccounts,
 } from "./bb-failover.ts";
@@ -231,6 +231,14 @@ function wakeBb(
   return spawnFreshSeat(seat, prompt, options, powers);
 }
 
+function pollFailureKey(
+  threadId: string,
+  updatedAt: number | undefined,
+  lastSeq: number | undefined,
+): string {
+  return `${threadId}|${updatedAt !== undefined ? String(updatedAt) : ""}|${String(lastSeq ?? -1)}`;
+}
+
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
   const showOut = runBbRaw(options, bbShowArgs(ref), powers);
   if (showOut.exitCode !== 0) {
@@ -240,27 +248,25 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
   const showFailure = parseBbShowFailure(showOut.stdout);
   const existingHolder = readSeatHolder(ref, powers);
   const existingOverlay = holderOverlayFrom(existingHolder);
+  const prevFailedEvidence = nonEmptyStr(existingHolder?.["pollFailedEvidence"]);
   if (shown.state === "working") {
     return {
       ref: shown.id,
       state: shown.state,
-      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay),
+      holder: buildHolder(
+        shown.id,
+        options,
+        shown.providerId,
+        existingOverlay,
+        prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined,
+      ),
     };
   }
   const cursor = readPollCursor(ref, existingHolder);
-  const accountId =
-    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
-  const pollNowMs =
-    parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt) ?? shown.updatedAt;
-  const alreadyInCooldown =
-    accountId !== undefined &&
-    pollNowMs !== undefined &&
-    parseFailedAccounts(existingHolder, pollNowMs)[accountId] !== undefined;
-  if (
-    shown.updatedAt !== undefined &&
-    String(shown.updatedAt) === cursor.updatedAt &&
-    (!showFailure.isError || alreadyInCooldown)
-  ) {
+  const preKey = pollFailureKey(shown.id, shown.updatedAt, cursor.lastSeq);
+  const sameUpdatedAt =
+    shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt;
+  if (sameUpdatedAt && (!showFailure.isError || prevFailedEvidence === preKey)) {
     return { ref: shown.id, state: shown.state };
   }
   const resetFromOldThread =
@@ -284,27 +290,45 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
         : {}),
     };
   }
+  const accountId =
+    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
+  const pollNowMs =
+    parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt) ?? shown.updatedAt;
+  const failureKey = pollFailureKey(
+    shown.id,
+    shown.updatedAt,
+    collected.cursor?.lastSeq ?? cursor.lastSeq,
+  );
   let failedAccountsJson: string | undefined;
-  if (showFailure.isError && accountId !== undefined && pollNowMs !== undefined) {
-    const logErr = extractBbLogErrorText(collected.rawLog);
-    const combinedErr = [showFailure.errorText, logErr]
-      .filter((s): s is string => s !== undefined && s.length > 0)
-      .join(" | ");
-    if (isProviderLevelError(combinedErr)) {
-      const updated = recordFailedAccount(
-        existingHolder,
-        accountId,
-        pollNowMs,
-        failoverCooldownMs(options),
-      );
-      failedAccountsJson = serializeFailedAccounts(updated);
+  let nextFailedEvidence: string | undefined;
+  if (showFailure.isError) {
+    if (accountId !== undefined && pollNowMs !== undefined && failureKey !== prevFailedEvidence) {
+      const logErr = extractBbLogErrorText(collected.rawLog);
+      const combinedErr = [showFailure.errorText, logErr]
+        .filter((s): s is string => s !== undefined && s.length > 0)
+        .join(" | ");
+      if (isProviderLevelError(combinedErr)) {
+        const updated = recordFailedAccount(
+          existingHolder,
+          accountId,
+          pollNowMs,
+          failoverCooldownMs(options),
+        );
+        failedAccountsJson = serializeFailedAccounts(updated);
+        nextFailedEvidence = failureKey;
+      }
     }
+  } else if (prevFailedEvidence !== undefined) {
+    nextFailedEvidence = CURSOR_CLEARED;
   }
   const extraFields =
-    cursorFields !== undefined || failedAccountsJson !== undefined
+    cursorFields !== undefined ||
+    failedAccountsJson !== undefined ||
+    nextFailedEvidence !== undefined
       ? {
           ...cursorFields,
           ...(failedAccountsJson !== undefined ? { failedAccounts: failedAccountsJson } : {}),
+          ...(nextFailedEvidence !== undefined ? { pollFailedEvidence: nextFailedEvidence } : {}),
         }
       : undefined;
   return {

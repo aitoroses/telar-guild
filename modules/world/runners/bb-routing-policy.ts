@@ -95,8 +95,7 @@ function parseRouteTarget(raw: unknown): AdoptedRouteTarget | undefined {
   if (!isRec(raw)) return undefined;
   const account = optStr(raw, "account");
   if (account === undefined) return undefined;
-  const model = optStr(raw, "model");
-  const effort = optEffort(raw, "effort");
+  const [model, effort] = [optStr(raw, "model"), optEffort(raw, "effort")];
   return {
     account,
     ...(model !== undefined ? { model } : {}),
@@ -104,11 +103,10 @@ function parseRouteTarget(raw: unknown): AdoptedRouteTarget | undefined {
   };
 }
 
-function parseStringList(val: unknown): readonly string[] | undefined {
-  if (!Array.isArray(val)) return undefined;
-  const list = val.filter((a): a is string => typeof a === "string" && a.length > 0);
-  return list.length > 0 ? list : undefined;
-}
+const filterNonEmptyStrings = (val: unknown): readonly string[] | undefined =>
+  Array.isArray(val)
+    ? val.filter((a): a is string => typeof a === "string" && a.length > 0)
+    : undefined;
 
 /** Reads `areas`, `projects[*].area`, `accounts[]`, and `routing[]` from unfiltered `powers.read.rules()`. */
 export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRoutingRules {
@@ -118,7 +116,8 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
   const routing: AdoptedRoutingRule[] = [];
   if (!isRec(raw)) return { projectAreas, accounts, routing };
 
-  const areas = parseStringList(raw["areas"]);
+  const rawAreas = filterNonEmptyStrings(raw["areas"]);
+  const areas = rawAreas !== undefined && rawAreas.length > 0 ? rawAreas : undefined;
   if (isRec(raw["projects"])) {
     for (const [projectId, entry] of Object.entries(raw["projects"])) {
       const area = isRec(entry) ? optStr(entry, "area") : undefined;
@@ -130,10 +129,12 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
       if (!isRec(item)) continue;
       const [id, provider] = [optStr(item, "id"), optStr(item, "provider")];
       if (id === undefined || provider === undefined) continue;
-      const defaultModel = optStr(item, "defaultModel");
-      const defaultEffort = optEffort(item, "defaultEffort");
-      const providerOptions = parseStringRecord(item["providerOptions"]);
-      const allowedAreas = parseStringList(item["allowedAreas"]);
+      const [defaultModel, defaultEffort, providerOptions, allowedAreas] = [
+        optStr(item, "defaultModel"),
+        optEffort(item, "defaultEffort"),
+        parseStringRecord(item["providerOptions"]),
+        filterNonEmptyStrings(item["allowedAreas"]),
+      ];
       accounts.set(id, {
         id,
         provider,
@@ -185,23 +186,16 @@ export function resolveSeatRouteContext(
   const project = seatProject(seat, powers);
   let area: string | undefined = project !== undefined ? rules.projectAreas[project] : undefined;
   let topicKind: string | undefined;
-
   if (seat.binding.kind === "case" || seat.binding.kind === "ancestor") {
     const boundCase = powers.read.case(seat.binding.case_id);
     if (boundCase !== undefined) {
-      if (area === undefined) {
-        const caseArea = boundCase.data["area"];
-        if (typeof caseArea === "string" && caseArea.length > 0) area = caseArea;
-      }
+      area ??= optStr(boundCase.data, "area");
       if (seat.binding.kind === "case" && boundCase.protocol === "conversation") {
-        const kind = boundCase.data["kind"];
-        if (typeof kind === "string" && kind.length > 0) topicKind = kind;
+        topicKind = optStr(boundCase.data, "kind");
       }
     }
   }
-  if (area === undefined && rules.areas !== undefined && rules.areas.length === 1) {
-    area = rules.areas[0];
-  }
+  if (area === undefined && rules.areas?.length === 1) area = rules.areas[0];
   return {
     role: seat.role,
     ...(project !== undefined ? { project } : {}),
@@ -219,11 +213,9 @@ export function resolveEligibleCandidates(input: {
   readonly providerAvailability?: ReadonlyMap<string, boolean> | undefined;
 }): { readonly eligible: readonly ResolvedRouteCandidate[]; readonly skipped: readonly string[] } {
   const { rule, rules, context, failedAccounts, nowMs, providerAvailability } = input;
-  const rawTargets = [rule.prefer, ...(rule.fallback ?? [])];
   const eligible: ResolvedRouteCandidate[] = [];
   const skipped: string[] = [];
-
-  for (const target of rawTargets) {
+  for (const target of [rule.prefer, ...(rule.fallback ?? [])]) {
     const acct = rules.accounts.get(target.account);
     if (acct === undefined) {
       skipped.push(`${target.account}(missing)`);
@@ -235,26 +227,25 @@ export function resolveEligibleCandidates(input: {
     }
     if (
       acct.allowedAreas !== undefined &&
-      context.area !== undefined &&
-      !acct.allowedAreas.includes(context.area)
+      (context.area === undefined || !acct.allowedAreas.includes(context.area))
     ) {
-      skipped.push(`${acct.id}(disallowed-area:${context.area})`);
+      skipped.push(`${acct.id}(disallowed-area:${context.area ?? "unresolved"})`);
       continue;
     }
     const failedUntil = failedAccounts[acct.id];
-    if (failedUntil !== undefined) {
-      const untilMs = parseIsoUtc(failedUntil);
-      if (untilMs !== undefined && (nowMs === undefined || nowMs < untilMs)) {
-        skipped.push(`${acct.id}(cooldown-until:${failedUntil})`);
-        continue;
-      }
+    const untilMs = failedUntil !== undefined ? parseIsoUtc(failedUntil) : undefined;
+    if (untilMs !== undefined && (nowMs === undefined || nowMs < untilMs)) {
+      skipped.push(`${acct.id}(cooldown-until:${failedUntil})`);
+      continue;
     }
-    if (providerAvailability !== undefined && providerAvailability.get(acct.provider) === false) {
+    if (providerAvailability !== undefined && providerAvailability.get(acct.provider) !== true) {
       skipped.push(`${acct.id}(provider-unavailable:${acct.provider})`);
       continue;
     }
-    const model = target.model ?? acct.defaultModel;
-    const effort = target.effort ?? acct.defaultEffort;
+    const [model, effort] = [
+      target.model ?? acct.defaultModel,
+      target.effort ?? acct.defaultEffort,
+    ];
     eligible.push({
       account: acct.id,
       provider: acct.provider,
@@ -349,10 +340,29 @@ export function decideRoutedFollowUp(input: {
       (previousPrefer !== undefined && preferAccount === previousPrefer));
 
   if (stickyHealthy) {
-    const currentModel =
-      nonEmptyStr(existingHolder?.["routedModel"]) ?? nonEmptyStr(existingHolder?.["model"]);
-    const currentEffort =
-      nonEmptyStr(existingHolder?.["routedEffort"]) ?? nonEmptyStr(existingHolder?.["effort"]);
+    const hasRoutedModel = existingHolder !== undefined && "routedModel" in existingHolder;
+    const hasRoutedEffort = existingHolder !== undefined && "routedEffort" in existingHolder;
+    const currentModel = hasRoutedModel
+      ? nonEmptyStr(existingHolder["routedModel"])
+      : nonEmptyStr(existingHolder?.["model"]);
+    const currentEffort = hasRoutedEffort
+      ? nonEmptyStr(existingHolder["routedEffort"])
+      : nonEmptyStr(existingHolder?.["effort"]);
+    const modelRemoved = currentModel !== undefined && currentCandidate.model === undefined;
+    const effortRemoved = currentEffort !== undefined && currentCandidate.effort === undefined;
+    if (modelRemoved || effortRemoved) {
+      const cleared = [
+        ...(modelRemoved ? ["model"] : []),
+        ...(effortRemoved ? ["effort"] : []),
+      ].join("+");
+      return {
+        kind: "migrate",
+        candidate: currentCandidate,
+        routedPrefer: preferAccount,
+        reason: `override-cleared:${cleared}`,
+        failedAccounts,
+      };
+    }
     const modelChanged =
       currentCandidate.model !== undefined && currentCandidate.model !== currentModel;
     const effortChanged =

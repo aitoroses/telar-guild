@@ -3536,6 +3536,7 @@ describe("guild/runner/bb/1", () => {
           pollThreadTurns: "0",
           pollThreadUsd: "0",
           pollThreadCacheRead: "0",
+          pollFailedEvidence: "(none)",
           rotationCount: "1",
         },
       });
@@ -4049,7 +4050,7 @@ describe("guild/runner/bb/1", () => {
       "--json",
     ]);
     expect(bbThreadOutputArgs("thr_1")).toEqual(["thread", "output", "thr_1"]);
-    expect(bbProviderListArgs()).toEqual(["provider", "list", "--json"]);
+    expect(bbProviderListArgs()).toEqual(["provider", "list", "--all", "--json"]);
     expect(
       parseBbProviderAvailability(
         '[{"id":"acp-a","available":true},{"id":"acp-b","available":false}]',
@@ -4660,7 +4661,7 @@ describe("guild/runner/bb/1", () => {
       expect(envArgOf(neonSpawn?.args)).toBe(worktreeDir);
       mergeHolder(woke2.holder);
 
-      // Step 3: wakeBb AFTER cooldown expires stays sticky on "neon" (0 bounce back to claude-1).
+      // Step 3: wakeBb AFTER cooldown expires stays sticky on "neon" with ZERO bb provider list calls and prunes expired cooldown.
       const t2 = "2026-12-01T10:05:00.000Z";
       const stickyCalls: WorldProcessRequest[] = [];
       const woke3 = bbRunner.wake(
@@ -4672,20 +4673,13 @@ describe("guild/runner/bb/1", () => {
         },
         makePowersAt(t2, makeRules(), (req) => {
           stickyCalls.push(req);
-          const [group, sub] = req.args ?? [];
-          if (group === "provider" && sub === "list") {
-            return timedResult(t2, 0, "[]");
-          }
           return timedResult(t2, 0, '{"ok":true}');
         }),
       );
       expect(woke3.ref).toBe("thread-neon-2");
       expect(woke3.state).toBe("working");
       expect(woke3.holder?.["failedAccounts"]).toBe("{}");
-      expect(stickyCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "provider list",
-        "thread tell",
-      ]);
+      expect(stickyCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread tell"]);
       mergeHolder(woke3.holder);
 
       // Step 4: Exhaustion (claude-1 in cooldown + neon disabled) throws NO_ELIGIBLE_ACCOUNT without deleting worktree.
@@ -4702,7 +4696,9 @@ describe("guild/runner/bb/1", () => {
           },
           makePowersAt(t3, makeRules(false), (req) => {
             const [group, sub] = req.args ?? [];
-            if (group === "provider" && sub === "list") return timedResult(t3, 0, "[]");
+            if (group === "provider" && sub === "list") {
+              return timedResult(t3, 0, '[{"id":"acp-claude-1","available":true}]');
+            }
             return timedResult(t3, 0, "{}");
           }),
         );
@@ -4718,7 +4714,7 @@ describe("guild/runner/bb/1", () => {
     }
   });
 
-  it("D2: skips unavailable providers from bb provider list --json and fails over immediately when bb thread tell returns a provider error", () => {
+  it("D2: skips unavailable or omitted providers from bb provider list --all --json, fails soft on probe error, and fails over immediately on tell error", () => {
     const rules = {
       areas: ["web"],
       projects: {},
@@ -4741,38 +4737,65 @@ describe("guild/runner/bb/1", () => {
       binding: { kind: "all" } as const,
     };
 
-    // 1. Initial spawn skips provider with available: false and picks fallback acct-b.
-    const spawnCalls: WorldProcessRequest[] = [];
-    const spawnPowers: WorldPowers = {
-      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-      read: fakeRead({ rules }),
-      network() {
-        throw new Error("no network");
-      },
-      process(req) {
-        spawnCalls.push(req);
-        const [g, s] = req.args ?? [];
-        if (g === "provider" && s === "list") {
-          return processResult(
-            0,
-            JSON.stringify([
-              { id: "acp-a", available: false },
-              { id: "acp-b", available: true },
-            ]),
-          );
-        }
-        if (g === "thread" && s === "section")
-          return processResult(0, '[{"id":"sec1","name":"web"}]');
-        if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-b"}');
-        return processResult(0, "{}");
-      },
+    const runSpawnWithProbe = (probeResult: WorldProcessResult) => {
+      const calls: WorldProcessRequest[] = [];
+      const powers: WorldPowers = {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({ rules }),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          calls.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "provider" && s === "list") return probeResult;
+          if (g === "thread" && s === "section")
+            return processResult(0, '[{"id":"sec1","name":"web"}]');
+          if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-b"}');
+          return processResult(0, "{}");
+        },
+      };
+      return {
+        calls,
+        report: bbRunner.wake({ seat, prompt: "Hello", options: { project: "p1" } }, powers),
+      };
     };
-    const woke = bbRunner.wake({ seat, prompt: "Hello", options: { project: "p1" } }, spawnPowers);
-    expect(woke.holder).toMatchObject({
+
+    // 1a. Explicit available: false skips acct-a and picks fallback acct-b (using --all --json).
+    const explicitFalse = runSpawnWithProbe(
+      processResult(
+        0,
+        JSON.stringify([
+          { id: "acp-a", available: false },
+          { id: "acp-b", available: true },
+        ]),
+      ),
+    );
+    expect(explicitFalse.calls[0]?.args).toEqual(["provider", "list", "--all", "--json"]);
+    expect(explicitFalse.report.holder).toMatchObject({
       account: "acct-b",
       routedPrefer: "acct-a",
       provider: "acp-b",
       model: "m-b",
+    });
+
+    // 1b. Preferred provider omitted from a successful inventory is treated as unavailable -> picks fallback acct-b.
+    const omittedFromInventory = runSpawnWithProbe(
+      processResult(0, JSON.stringify([{ id: "acp-b", available: true }])),
+    );
+    expect(omittedFromInventory.report.holder).toMatchObject({
+      account: "acct-b",
+      provider: "acp-b",
+    });
+
+    // 1c. Failed probe (non-zero exit or malformed JSON) fails soft and keeps preferred acct-a.
+    expect(runSpawnWithProbe(processResult(1, "", "bb daemon busy")).report.holder).toMatchObject({
+      account: "acct-a",
+      provider: "acp-a",
+    });
+    expect(runSpawnWithProbe(processResult(0, "not-json")).report.holder).toMatchObject({
+      account: "acct-a",
+      provider: "acp-a",
     });
 
     // 2. Reactive tell failure (HTTP 429) immediately rotates to fallback acct-b and records cooldown.
@@ -4811,7 +4834,15 @@ describe("guild/runner/bb/1", () => {
         if (g === "thread" && s === "tell") {
           return processResult(1, "", "HTTP 429 rate limit exceeded");
         }
-        if (g === "provider" && s === "list") return processResult(0, "[]");
+        if (g === "provider" && s === "list") {
+          return processResult(
+            0,
+            JSON.stringify([
+              { id: "acp-a", available: true },
+              { id: "acp-b", available: true },
+            ]),
+          );
+        }
         if (g === "thread" && s === "output") return processResult(0, "Prior summary.");
         if (g === "thread" && s === "section")
           return processResult(0, '[{"id":"sec1","name":"web"}]');
@@ -4840,6 +4871,302 @@ describe("guild/runner/bb/1", () => {
       "thread list",
       "thread stop",
       "thread archive",
+    ]);
+  });
+
+  it("D2 F1/F3/F4 regressions: fails closed on allowedAreas: [] or unresolved area, deduplicates unchanged poll errors after cooldown expiry, and rotates same-account when model/effort overrides are removed", () => {
+    // F1: allowedAreas: [] allows zero areas, and restricted account fails closed when seat area is unresolved (multi-area chief-of-staff).
+    const multiAreaRules = {
+      areas: ["web", "infra"],
+      projects: { storefront: { area: "web", repos: [] } },
+      accounts: [
+        { id: "zero-areas", provider: "acp-zero", enabled: true, allowedAreas: [] },
+        { id: "infra-only", provider: "acp-infra", enabled: true, allowedAreas: ["infra"] },
+        { id: "global-acct", provider: "acp-global", enabled: true },
+      ],
+      routing: [
+        {
+          match: { role: "chief-of-staff" },
+          prefer: { account: "zero-areas" },
+          fallback: [{ account: "infra-only" }, { account: "global-acct" }],
+        },
+        {
+          match: { project: "storefront", role: "architect" },
+          prefer: { account: "zero-areas" },
+        },
+      ],
+    };
+    const decodedMulti = readAdoptedRoutingRules(fakeRead({ rules: multiAreaRules }));
+    expect(decodedMulti.accounts.get("zero-areas")?.allowedAreas).toEqual([]);
+
+    const cosSeat = {
+      installation: "acme",
+      seat: "s-cos",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+    const multiAreaPowers: WorldPowers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({ rules: multiAreaRules }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req) {
+        const [g, s] = req.args ?? [];
+        if (g === "provider" && s === "list") {
+          return processResult(
+            0,
+            JSON.stringify([
+              { id: "acp-zero", available: true },
+              { id: "acp-infra", available: true },
+              { id: "acp-global", available: true },
+            ]),
+          );
+        }
+        if (g === "thread" && s === "section")
+          return processResult(0, '[{"id":"s1","name":"acme"}]');
+        if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-f1"}');
+        return processResult(0, '{"ok":true}');
+      },
+    };
+    // Chief-of-staff in 2-area installation has unresolved area -> skips both zero-areas and infra-only, selects global-acct.
+    const cosWoke = bbRunner.wake(
+      { seat: cosSeat, prompt: "Hi", options: { project: "p1" } },
+      multiAreaPowers,
+    );
+    expect(cosWoke.holder).toMatchObject({ account: "global-acct", provider: "acp-global" });
+
+    // Architect in area "web" routed only to zero-areas (allowedAreas: []) -> fails closed with NO_ELIGIBLE_ACCOUNT.
+    const archSeat = {
+      installation: "acme",
+      seat: "s-arch",
+      role: "architect",
+      binding: { kind: "field", field: "project", value: "storefront" } as const,
+    };
+    let f1Err: unknown;
+    try {
+      bbRunner.wake(
+        { seat: archSeat, prompt: "Design", options: { project: "p1" } },
+        multiAreaPowers,
+      );
+    } catch (err) {
+      f1Err = err;
+    }
+    expect(f1Err).toBeInstanceOf(RunnerError);
+    expect(f1Err instanceof RunnerError ? f1Err.code : undefined).toBe("NO_ELIGIBLE_ACCOUNT");
+    expect(f1Err instanceof Error ? f1Err.message : "").toContain(
+      "zero-areas(disallowed-area:web)",
+    );
+
+    // F3: Unchanged poll error after cooldown expires must NOT renew failedAccounts, while new failure evidence does.
+    let errHolder: Record<string, string> = {
+      runner: "bb",
+      thread: "thread-err",
+      account: "claude-1",
+      routedAccount: "claude-1",
+      provider: "acp-claude-1",
+    };
+    const mergeErr = (next: Readonly<Record<string, string | undefined>> | undefined) => {
+      if (next === undefined) return;
+      for (const [k, v] of Object.entries(next)) {
+        if (typeof v === "string" && v.length > 0) errHolder[k] = v;
+      }
+    };
+    const pollErrAt = (atIso: string, updatedAt: number, logCallsOut: WorldProcessRequest[]) =>
+      bbRunner.poll(
+        { ref: "thread-err", options: { project: "p1", failoverCooldownMs: 60_000 } },
+        {
+          roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+          read: fakeRead({
+            seats: [
+              {
+                id: "s-err",
+                role: "builder",
+                phase: "active",
+                binding: { kind: "all" },
+                eligibleFor: [],
+                labels: {},
+                holder: errHolder,
+              },
+            ],
+          }),
+          network() {
+            throw new Error("no network");
+          },
+          process(req) {
+            const [g, s] = req.args ?? [];
+            if (g === "thread" && s === "show") {
+              return timedResult(
+                atIso,
+                0,
+                JSON.stringify({
+                  thread: {
+                    id: "thread-err",
+                    status: "error",
+                    providerId: "acp-claude-1",
+                    archivedAt: null,
+                    deletedAt: null,
+                    updatedAt,
+                    error: "HTTP 429 quota exhausted",
+                  },
+                }),
+              );
+            }
+            if (g === "thread" && s === "log") {
+              logCallsOut.push(req);
+              return timedResult(atIso, 0, "[]");
+            }
+            return timedResult(atIso, 0, "{}");
+          },
+        },
+      );
+
+    const logCalls1: WorldProcessRequest[] = [];
+    const p1 = pollErrAt("2026-12-01T10:00:00.000Z", 1796119200000, logCalls1);
+    expect(p1.holder?.["failedAccounts"]).toBe(
+      JSON.stringify({ "claude-1": "2026-12-01T10:01:00.000Z" }),
+    );
+    expect(p1.holder?.["pollFailedEvidence"]).toBe("thread-err|1796119200000|-1");
+    mergeErr(p1.holder);
+
+    // 5 minutes later (AFTER cooldown expired!), same unchanged updatedAt=1796119200000 -> must NOT renew cooldown or call log.
+    const logCalls2: WorldProcessRequest[] = [];
+    const p2 = pollErrAt("2026-12-01T10:05:00.000Z", 1796119200000, logCalls2);
+    expect(p2.holder).toBeUndefined();
+    expect(logCalls2).toHaveLength(0);
+
+    // New failure evidence (updatedAt advanced) -> DOES record a fresh cooldown.
+    const logCalls3: WorldProcessRequest[] = [];
+    const p3 = pollErrAt("2026-12-01T10:06:00.000Z", 1796119560000, logCalls3);
+    expect(p3.holder?.["failedAccounts"]).toBe(
+      JSON.stringify({ "claude-1": "2026-12-01T10:07:00.000Z" }),
+    );
+    expect(p3.holder?.["pollFailedEvidence"]).toBe("thread-err|1796119560000|-1");
+
+    // F4: Removing a previously routed model/effort override triggers same-account rotation clearing the stale override;
+    // leaving routedModel: "(none)" with a transcript-discovered holder.model must NOT trigger rotation.
+    const clearOverrideRules = {
+      areas: ["web"],
+      projects: {},
+      accounts: [{ id: "claude-1", provider: "acp-claude-1", enabled: true }],
+      routing: [{ match: { role: "chief-of-staff" }, prefer: { account: "claude-1" } }],
+    };
+    const clearCalls: WorldProcessRequest[] = [];
+    const clearPowers: WorldPowers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({
+        rules: clearOverrideRules,
+        seats: [
+          {
+            id: "s-cos",
+            role: "chief-of-staff",
+            phase: "active",
+            binding: { kind: "all" },
+            eligibleFor: [],
+            labels: {},
+            holder: {
+              runner: "bb",
+              thread: "thread-old-override",
+              account: "claude-1",
+              routedAccount: "claude-1",
+              routedPrefer: "claude-1",
+              provider: "acp-claude-1",
+              model: "opus",
+              routedModel: "opus",
+              effort: "high",
+              routedEffort: "high",
+            },
+          },
+        ],
+      }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req) {
+        clearCalls.push(req);
+        const [g, s] = req.args ?? [];
+        if (g === "provider" && s === "list") {
+          return processResult(0, JSON.stringify([{ id: "acp-claude-1", available: true }]));
+        }
+        if (g === "thread" && s === "section")
+          return processResult(0, '[{"id":"s1","name":"web"}]');
+        if (g === "thread" && s === "spawn")
+          return processResult(0, '{"id":"thread-clean-override"}');
+        if (g === "thread" && s === "list") return processResult(0, "[]");
+        return processResult(0, '{"ok":true}');
+      },
+    };
+    const clearedReport = bbRunner.wake(
+      {
+        seat: cosSeat,
+        prompt: "No overrides now",
+        ref: "thread-old-override",
+        options: { project: "p1" },
+      },
+      clearPowers,
+    );
+    expect(clearedReport.ref).toBe("thread-clean-override");
+    expect(clearedReport.holder).toMatchObject({
+      account: "claude-1",
+      provider: "acp-claude-1",
+      model: "(none)",
+      routedModel: "(none)",
+      effort: "(none)",
+      routedEffort: "(none)",
+    });
+    const clearedSpawn = clearCalls.find((c) => c.args?.[1] === "spawn");
+    expect(clearedSpawn?.args).not.toContain("--model");
+    expect(clearedSpawn?.args).not.toContain("--reasoning-level");
+    expect(clearedSpawn?.stdin).toContain("override-cleared:model+effort");
+
+    // When routedModel/routedEffort are already "(none)" and transcript populated holder.model, stay in-place with 0 rotations.
+    const transcriptOnlyCalls: WorldProcessRequest[] = [];
+    const transcriptOnlyPowers: WorldPowers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({
+        rules: clearOverrideRules,
+        seats: [
+          {
+            id: "s-cos",
+            role: "chief-of-staff",
+            phase: "active",
+            binding: { kind: "all" },
+            eligibleFor: [],
+            labels: {},
+            holder: {
+              runner: "bb",
+              thread: "thread-clean-override",
+              account: "claude-1",
+              routedAccount: "claude-1",
+              routedPrefer: "claude-1",
+              provider: "acp-claude-1",
+              model: "claude-opus-4-6-20260101",
+              routedModel: "(none)",
+              routedEffort: "(none)",
+            },
+          },
+        ],
+      }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req) {
+        transcriptOnlyCalls.push(req);
+        return processResult(0, '{"ok":true}');
+      },
+    };
+    const stayReport = bbRunner.wake(
+      {
+        seat: cosSeat,
+        prompt: "Stay put",
+        ref: "thread-clean-override",
+        options: { project: "p1" },
+      },
+      transcriptOnlyPowers,
+    );
+    expect(stayReport).toEqual({ ref: "thread-clean-override", state: "working" });
+    expect(transcriptOnlyCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread tell",
     ]);
   });
 });

@@ -17,11 +17,13 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as Result from "effect/Result";
 import {
+  RunnerError,
   answer,
   bound,
   cause,
   compile,
   contract,
+  fakeRead,
   fields,
   fromAnswer,
   installation,
@@ -45,6 +47,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
+import { bbRunner } from "../modules/world/index.ts";
 import {
   REBUILD_INSTALLATION_CMD,
   renderInstallationModule,
@@ -6761,6 +6764,7 @@ esac
     const stickySlice = readFileSync(world.logFile, "utf8").slice(logBeforeSticky.length);
     expect(stickySlice).toContain("TELL id=thread-2");
     expect(stickySlice).not.toContain("SPAWN");
+    expect(stickySlice).not.toContain("PROVIDER_LIST");
 
     // Exhaust all candidates (disable both claude-1 and neon) before Round 3 wake -> surfaces NO_ELIGIBLE_ACCOUNT without deleting worktree!
     const built2 = await answerJson("c-000002", builderSeat, "built-r2", {
@@ -6806,4 +6810,165 @@ esac
     expect(replayed.status, replayed.stderr).toBe(0);
     expect(replayed.stdout).toContain("REPLAY_OK");
   }, 45_000);
+
+  it("D2 F1 projected-rules regression: preserves allowedAreas: [] through guild.config rules projection and fails closed when area is unresolved", () => {
+    const cfg = guild.config({
+      name: "acme",
+      areas: [{ id: "web" }, { id: "infra" }],
+      accounts: [
+        {
+          id: "zero-areas",
+          provider: "acp-zero",
+          cap: 0.8,
+          allowedAreas: [],
+        },
+        {
+          id: "infra-only",
+          provider: "acp-infra",
+          cap: 0.8,
+          allowedAreas: ["infra"],
+        },
+        {
+          id: "global-acct",
+          provider: "acp-global",
+          cap: 0.8,
+        },
+      ],
+      projects: [
+        {
+          id: "storefront",
+          area: "web",
+          kinds: ["service"],
+          repos: [
+            {
+              id: "storefront",
+              remote: "https://example.com/acme/storefront.git",
+              defaultBranch: "main",
+              idealPath: "storefront",
+              ci: { _tag: "NotApplicable", reason: "test fixture" },
+            },
+          ],
+          doneWhen: "tests pass",
+          productionReady: false,
+        },
+      ],
+      routing: [
+        {
+          match: { role: "chief-of-staff" },
+          prefer: { account: "zero-areas" },
+          fallback: [{ account: "infra-only" }, { account: "global-acct" }],
+        },
+        {
+          match: { role: "maintainer" },
+          prefer: { account: "zero-areas" },
+        },
+      ],
+    });
+    const projectedRules = cfg.spec?.rules;
+    expect(projectedRules).toBeDefined();
+    expect(projectedRules?.["accounts"]).toEqual([
+      {
+        id: "zero-areas",
+        provider: "acp-zero",
+        cap: 0.8,
+        enabled: true,
+        allowedAreas: [],
+      },
+      {
+        id: "infra-only",
+        provider: "acp-infra",
+        cap: 0.8,
+        enabled: true,
+        allowedAreas: ["infra"],
+      },
+      {
+        id: "global-acct",
+        provider: "acp-global",
+        cap: 0.8,
+        enabled: true,
+      },
+    ]);
+
+    const powers = {
+      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+      read: fakeRead({ rules: projectedRules }),
+      network() {
+        throw new Error("no network");
+      },
+      process(req: { readonly args?: readonly string[] }) {
+        const [g, s] = req.args ?? [];
+        const at = "2026-12-01T10:00:00.000Z";
+        if (g === "provider" && s === "list") {
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify([
+              { id: "acp-zero", available: true },
+              { id: "acp-infra", available: true },
+              { id: "acp-global", available: true },
+            ]),
+            stderr: "",
+            startedAt: at,
+            endedAt: at,
+          };
+        }
+        if (g === "thread" && s === "section") {
+          return {
+            exitCode: 0,
+            stdout: '[{"id":"s1","name":"acme"}]',
+            stderr: "",
+            startedAt: at,
+            endedAt: at,
+          };
+        }
+        if (g === "thread" && s === "spawn") {
+          return {
+            exitCode: 0,
+            stdout: '{"id":"thread-projected"}',
+            stderr: "",
+            startedAt: at,
+            endedAt: at,
+          };
+        }
+        return { exitCode: 0, stdout: "{}", stderr: "", startedAt: at, endedAt: at };
+      },
+    };
+
+    // Multi-area chief-of-staff has unresolved area -> rejects both zero-areas (allowedAreas: []) and infra-only (restricted), picks global-acct.
+    const cosWoke = bbRunner.wake(
+      {
+        seat: {
+          installation: "acme",
+          seat: "s-cos",
+          role: "chief-of-staff",
+          binding: { kind: "all" },
+        },
+        prompt: "Hello",
+        options: { project: "p1" },
+      },
+      powers,
+    );
+    expect(cosWoke.holder).toMatchObject({ account: "global-acct", provider: "acp-global" });
+
+    // Seat routed solely to allowedAreas: [] fails closed with NO_ELIGIBLE_ACCOUNT.
+    let err: unknown;
+    try {
+      bbRunner.wake(
+        {
+          seat: {
+            installation: "acme",
+            seat: "s-maint",
+            role: "maintainer",
+            binding: { kind: "all" },
+          },
+          prompt: "Audit",
+          options: { project: "p1" },
+        },
+        powers,
+      );
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(RunnerError);
+    expect(err instanceof RunnerError ? err.code : undefined).toBe("NO_ELIGIBLE_ACCOUNT");
+  });
 });

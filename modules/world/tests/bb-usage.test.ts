@@ -713,7 +713,7 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
         },
       }),
     ).toBeUndefined();
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(3);
     const grant = [TRANSCRIPT_COLLECTOR_GRANT.executable, TRANSCRIPT_COLLECTOR_GRANT.args];
     for (const c of calls) expect([c.executable, c.args]).toEqual(grant);
     let spawned = 0;
@@ -726,9 +726,10 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
     expect(spawned).toBe(0);
   });
 
-  it("falls back across transcript families by UUID when a custom ACP provider id maps to another family first", () => {
+  it("falls back across transcript families only for UUID providerThreadIds and never probes other stores for opaque non-UUID ids", () => {
     withTempBox((dir) => {
       const uuid = "11111111-2222-3333-4444-555555555555";
+      const opaqueId = "opaque-session-42";
       const ws = join(dir, "ws", "repo");
       const claudeHome = join(dir, "claude-home");
       const codexHome = join(dir, "codex-home");
@@ -745,6 +746,13 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
           cache_creation_input_tokens: 4_000,
         }),
       );
+      writeJsonl(
+        join(claudeHome, "projects", slug, `${opaqueId}.jsonl`),
+        claudeMsg("10:00:05", "m-opaque-claude", "claude-opus-5-5", {
+          input_tokens: 10_000,
+          output_tokens: 2_000,
+        }),
+      );
 
       const seenFamilies: string[] = [];
       const tracingPowers: Pick<WorldPowers, "process"> = {
@@ -757,7 +765,7 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
         },
       };
 
-      // acp-gpt6 matches CODEX_RE first, finds 0 files in codex, falls back to claude and parses tokens + USD.
+      // acp-gpt6 with UUID matches CODEX_RE first, finds 0 files in codex, falls back to claude and parses tokens + USD.
       const res = collectSeatTranscriptUsage(
         {
           providerId: "acp-gpt6",
@@ -778,7 +786,30 @@ describe("bb-transcript-collect: classification, real python3 collection, contai
       });
       expect(res?.holder).toEqual({ model: "claude-opus-5-5" });
 
-      // Explicitly pinning input.family disables cross-family fallback.
+      // Non-UUID opaque providerThreadId checks ONLY primary family (0 cross-family probes).
+      const opaqueFamilies: string[] = [];
+      const opaqueRes = collectSeatTranscriptUsage(
+        {
+          providerId: "acp-gpt6",
+          providerThreadId: opaqueId,
+          workspacePath: ws,
+          transcriptHomes: { codex: codexHome, claude: claudeHome },
+          turns: [turn("t1", "10:00:00", "10:00:10")],
+        },
+        {
+          process(req) {
+            const parsed: unknown = JSON.parse(req.stdin ?? "{}");
+            if (typeof parsed === "object" && parsed !== null && "family" in parsed) {
+              opaqueFamilies.push(String(parsed.family));
+            }
+            return runRealProcess(req);
+          },
+        },
+      );
+      expect(opaqueFamilies).toEqual(["codex"]);
+      expect(opaqueRes).toBeUndefined();
+
+      // Explicitly pinning input.family disables cross-family fallback even for UUIDs.
       const pinnedFamilies: string[] = [];
       const pinned = collectSeatTranscriptUsage(
         {

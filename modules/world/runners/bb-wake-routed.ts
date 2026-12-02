@@ -11,6 +11,7 @@ import {
 import type { RouteContext } from "../../config/index.ts";
 import {
   bbProviderListArgs,
+  bbShowArgs,
   bbTellArgs,
   bbThreadUpdateModelArgs,
   parseBbProviderAvailability,
@@ -27,6 +28,7 @@ import {
   isProviderLevelError,
   parseFailedAccounts,
   recordFailedAccount,
+  serializeFailedAccounts,
 } from "./bb-failover.ts";
 import { failoverCooldownMs, type BbOptions } from "./bb-options.ts";
 import {
@@ -92,6 +94,20 @@ function probeBbProviderList(
   }
 }
 
+function probeHostNowMs(
+  ref: string,
+  options: BbOptions,
+  powers: WorldPowers,
+  runBbRaw: RoutedWakeDeps["runBbRaw"],
+): number | undefined {
+  try {
+    const out = runBbRaw(options, bbShowArgs(ref), powers);
+    return parseIsoUtc(out.endedAt) ?? parseIsoUtc(out.startedAt);
+  } catch {
+    return undefined;
+  }
+}
+
 const toSpawnOverrides = (c: ResolvedRouteCandidate): BbSpawnOverrides => ({
   provider: c.provider,
   model: c.model,
@@ -145,14 +161,24 @@ export function wakeRoutedBb(input: {
   const existingHolder = readSeatHolder(ref, powers);
   const rawFailed = parseFailedAccounts(existingHolder);
   const rawFailedCount = Object.keys(rawFailed).length;
+  const currentAccount =
+    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
+
+  // Never call `bb provider list` just to prune cooldowns on a healthy sticky wake:
+  // only read host clock via `bb thread show` when the current account itself is listed in
+  // `failedAccounts` (so we can tell if its cooldown expired before deciding stay vs migrate).
+  let nowMs: number | undefined;
+  if (currentAccount !== undefined && rawFailed[currentAccount] !== undefined) {
+    nowMs = probeHostNowMs(ref, options, powers, runBbRaw);
+  }
+  const failedAccounts =
+    nowMs !== undefined ? parseFailedAccounts(existingHolder, nowMs) : rawFailed;
+
   let probe: ProviderProbe | undefined;
   const ensureProbe = (): ProviderProbe => {
     if (probe === undefined) probe = probeBbProviderList(options, powers, runBbRaw);
     return probe;
   };
-  if (rawFailedCount > 0) ensureProbe();
-  const failedAccounts =
-    probe?.nowMs !== undefined ? parseFailedAccounts(existingHolder, probe.nowMs) : rawFailed;
 
   const decision = decideRoutedFollowUp({
     seat,
@@ -162,8 +188,7 @@ export function wakeRoutedBb(input: {
     existingHolder,
     failedAccounts,
     rawFailedCount,
-    nowMs: probe?.nowMs,
-    providerAvailability: probe?.availability,
+    nowMs,
   });
 
   const rotateTo = (
@@ -189,16 +214,24 @@ export function wakeRoutedBb(input: {
 
   if (decision.kind === "migrate") {
     const probed = ensureProbe();
+    const effectiveNowMs = nowMs ?? probed.nowMs;
+    const prunedFailed =
+      effectiveNowMs !== undefined
+        ? parseFailedAccounts(existingHolder, effectiveNowMs)
+        : decision.failedAccounts;
     const reResolved = resolveEligibleCandidates({
       rule,
       rules: adoptedRules,
       context,
-      failedAccounts,
-      nowMs: probed.nowMs,
+      failedAccounts: prunedFailed,
+      nowMs: effectiveNowMs,
       providerAvailability: probed.availability,
     });
-    const target = requireEligibleCandidate(seat, reResolved);
-    return rotateTo(target, decision.reason, decision.routedPrefer, decision.failedAccounts);
+    const target = decision.reason.startsWith("override-cleared:")
+      ? (reResolved.eligible.find((c) => c.account === decision.candidate.account) ??
+        requireEligibleCandidate(seat, reResolved))
+      : requireEligibleCandidate(seat, reResolved);
+    return rotateTo(target, decision.reason, decision.routedPrefer, prunedFailed);
   }
 
   if (hasRotationPolicy(options)) {
@@ -206,17 +239,22 @@ export function wakeRoutedBb(input: {
     const trigger = evaluateRotation(cursor, options);
     if (trigger !== undefined) {
       const probed = ensureProbe();
+      const effectiveNowMs = nowMs ?? probed.nowMs;
+      const prunedFailed =
+        effectiveNowMs !== undefined
+          ? parseFailedAccounts(existingHolder, effectiveNowMs)
+          : decision.failedAccounts;
       const reResolved = resolveEligibleCandidates({
         rule,
         rules: adoptedRules,
         context,
-        failedAccounts: decision.failedAccounts,
-        nowMs: probed.nowMs,
+        failedAccounts: prunedFailed,
+        nowMs: effectiveNowMs,
         providerAvailability: probed.availability,
       });
       const sameAccount = reResolved.eligible.find((c) => c.account === decision.candidate.account);
       const target = sameAccount ?? requireEligibleCandidate(seat, reResolved);
-      return rotateTo(target, trigger.reason, decision.routedPrefer, decision.failedAccounts);
+      return rotateTo(target, trigger.reason, decision.routedPrefer, prunedFailed);
     }
   }
 
@@ -232,16 +270,16 @@ export function wakeRoutedBb(input: {
   }
 
   const tellOut = runBbRaw(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
+  const tellNowMs = parseIsoUtc(tellOut.endedAt) ?? parseIsoUtc(tellOut.startedAt);
   if (tellOut.exitCode !== 0) {
     const errText = `${tellOut.stderr.trim()}\n${tellOut.stdout.trim()}`.trim();
     if (isProviderLevelError(errText)) {
-      const nowMs = parseIsoUtc(tellOut.endedAt) ?? parseIsoUtc(tellOut.startedAt);
       const nextFailed =
-        nowMs !== undefined
+        tellNowMs !== undefined
           ? recordFailedAccount(
               existingHolder,
               decision.candidate.account,
-              nowMs,
+              tellNowMs,
               failoverCooldownMs(options),
             )
           : { ...decision.failedAccounts };
@@ -251,7 +289,7 @@ export function wakeRoutedBb(input: {
         rules: adoptedRules,
         context,
         failedAccounts: nextFailed,
-        nowMs: nowMs ?? probed.nowMs,
+        nowMs: tellNowMs ?? probed.nowMs,
         providerAvailability: probed.availability,
       });
       const fallback = requireEligibleCandidate(seat, reResolved);
@@ -265,10 +303,22 @@ export function wakeRoutedBb(input: {
     throw new RunnerError("RUNNER_ERROR", `bb thread tell failed: ${tellOut.stderr.trim()}`);
   }
 
+  // Prune any expired failedAccounts using `tellOut`'s host timestamp without any extra bb call.
+  const effectiveNowMs = tellNowMs ?? nowMs;
+  const finalFailed =
+    rawFailedCount > 0 && effectiveNowMs !== undefined
+      ? parseFailedAccounts(existingHolder, effectiveNowMs)
+      : decision.failedAccounts;
+  const failedPruned =
+    rawFailedCount > 0 &&
+    (Object.keys(finalFailed).length !== rawFailedCount ||
+      existingHolder?.["failedAccounts"] !== serializeFailedAccounts(finalFailed));
+
   const shouldUpdateHolder =
     decision.modelChanged ||
     decision.effortChanged ||
     decision.failedAccountsChanged ||
+    failedPruned ||
     nonEmptyStr(existingHolder?.["routedPrefer"]) !== decision.routedPrefer;
   if (!shouldUpdateHolder) return { ref, state: "working" };
 
@@ -283,9 +333,7 @@ export function wakeRoutedBb(input: {
       routedHolderFields(
         decision.candidate,
         decision.routedPrefer,
-        hasRecordedFailedAccounts(existingHolder) || decision.failedAccountsChanged
-          ? decision.failedAccounts
-          : undefined,
+        hasRecordedFailedAccounts(existingHolder) || failedPruned ? finalFailed : undefined,
       ),
     ),
   };

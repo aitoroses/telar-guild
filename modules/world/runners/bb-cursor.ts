@@ -230,6 +230,7 @@ export function resetCursorHolderFields(
     pollThreadTurns: "0",
     pollThreadUsd: "0",
     pollThreadCacheRead: "0",
+    pollFailedEvidence: CURSOR_CLEARED,
     rotationCount: String(rotationCount),
   };
 }

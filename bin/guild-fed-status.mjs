@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -280,7 +280,17 @@ export function resolveXdgDirs(env = process.env) {
 }
 
 export function probeHostLock(lockPath, options = {}) {
-  if (!existsSync(lockPath)) return { status: "stopped" };
+  try {
+    statSync(lockPath);
+  } catch (err) {
+    if (typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT") {
+      return { status: "stopped" };
+    }
+    return {
+      status: "unknown",
+      reason: `stat host.lock failed: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
   const pythonBin = options.pythonBin ?? "python3";
   try {
     execFileSync(pythonBin, ["-I", "-c", FLOCK_PROBE_PY, lockPath], {

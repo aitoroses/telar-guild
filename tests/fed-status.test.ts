@@ -594,6 +594,35 @@ describe("bin/guild-fed-status.mjs", () => {
       } finally {
         chmodSync(betaLockPath, 0o644);
       }
+
+      // F3: When host.lock sits inside a non-searchable state dir (mode 0000 -> EACCES on statSync),
+      // liveness reports "unknown" before spawning python3 and NEVER emits a stopped-host alert.
+      chmodSync(betaStateDir, 0o000);
+      try {
+        const inaccessibleRaw = execFileSync(process.execPath, [CLI_PATH, "--json"], {
+          env,
+          encoding: "utf8",
+        });
+        const inaccessibleParsed: unknown = JSON.parse(inaccessibleRaw);
+        const inaccessibleHosts: unknown =
+          typeof inaccessibleParsed === "object" && inaccessibleParsed !== null
+            ? Reflect.get(inaccessibleParsed, "hosts")
+            : null;
+        expect(Array.isArray(inaccessibleHosts)).toBe(true);
+        if (Array.isArray(inaccessibleHosts)) {
+          expect(inaccessibleHosts[1]).toMatchObject({
+            installation: "inst-beta",
+            status: "unknown",
+            waitingWorkCount: 1,
+            alert: null,
+          });
+          expect(String(readField(inaccessibleHosts[1], "livenessReason"))).toContain(
+            "stat host.lock failed",
+          );
+        }
+      } finally {
+        chmodSync(betaStateDir, 0o755);
+      }
     } finally {
       releaseLock?.();
       try {

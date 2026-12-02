@@ -578,7 +578,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("524fde3ed72b47775732edcaa363f3f74fdde106aaaa17b933348b04b80ddca8");
+    expect(casesHash).toBe("a11e3c6a28888f005d7e66ea6e352507d4c6853cccb448267394245ee6e175a2");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -837,6 +837,15 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const mergeStep = outcome?.steps.find((s) => s.name === "merge");
     expect(mergeStep?.from).toBe("merging");
     expect(mergeStep?.to).toBe("merge-requested");
+    const mergeCmd =
+      "gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>";
+    expect(mergeStep?.guide).toContain(mergeCmd);
+    expect(mergeStep?.guide).toContain("non-GitHub");
+    expect(mergeStep?.guide).toContain("github.merged");
+    expect(spec.roles["lead"]?.guide).toContain("telar show .cases");
+    expect(spec.roles["lead"]?.guide).toContain(mergeCmd);
+    expect(spec.roles["lead"]?.guide).toContain("non-GitHub");
+    expect(spec.roles["lead"]?.guide).toContain("github.merged");
     const mergedStep = outcome?.steps.find((s) => s.name === "merged");
     expect(mergedStep?.from).toBe("merge-requested");
     expect(mergedStep?.to).toBe("released");
@@ -867,9 +876,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const leadSchema = spec.schemas["outcome-lead-answer"];
     expect(leadSchema?.kind).toBe("union");
     if (leadSchema?.kind === "union") {
-      expect(leadSchema.variants["Merge"]?.guide).toContain(
-        "gh pr merge --repo <repo> --match-head-commit <head>",
-      );
+      expect(leadSchema.variants["Merge"]?.guide).toContain(mergeCmd);
+      expect(leadSchema.variants["Merge"]?.guide).toContain("non-GitHub");
+      expect(leadSchema.variants["Merge"]?.guide).toContain("github.merged");
     }
     expect(spec.roster.grants["telar.std"]?.network).toEqual([
       {

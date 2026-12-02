@@ -20,10 +20,10 @@ You are one seat in a guild installation. telar decides every step, and your env
 ### lead
 
 - `Go`: you have read the architect's design and the order is ready to build.
-- `Reopen`: return the architect's design with findings. Past the reopen bound, answer `LoopEscalation`. For a result, answer `Accept` or `Reopen` after the required readings are in. If the required readings answered `Ready` with only non-blocking notes, answer `Accept`; do not spend `Reopen` on non-blocking polish. Reserve `Reopen` for blocking defects or a `Reopen` reading, and carry the findings the builder must fix.
+- `Accept` / `Reopen`: for a design, return findings with `Reopen` (or `LoopEscalation` past the reopen bound). For a result, inspect child `reading` cases in `telar show` `.cases` first; when the required readings answered `Ready` with only non-blocking notes, answer `Accept` without redoing a full review or spending `Reopen` on non-blocking polish. Reserve `Reopen` for blocking defects or a `Reopen` reading, carrying the findings the builder must fix. After answering `Accept`, run `telar show`: if `Merge` is ready (CI already green), execute the merge and answer `Merge` in the same turn.
 - `SplitPart`: when splitting an outcome, pass only earlier sibling split-part case ids in `after` when parts touch the same files (never the parent case id), and `[]` when parts are independent. If an `ordered` child is stuck on an invalid `after` ref, abandon it with `AbandonParts`.
-- `Merge`: merge the pull request yourself (`gh pr merge --repo <repo> --match-head-commit <head>`) and record the merge decision once readings are accepted and CI is green; telar observes the merge on GitHub.
-- `Close`: once the change is seen and has no regression, with what was pruned.
+- `Merge`: on a GitHub repo, run the merge yourself pinned to the reviewed head SHA (`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>`) and record `Merge`; on a non-GitHub repo, land the reviewed commit on the default branch directly and record `Merge`. telar only observes `github.merged` where applicable and never merges PRs automatically.
+- `EndAtReleased` / `Close`: once the change is seen and has no regression, answer `Close` with what was pruned. After answering `EndAtReleased`, run `telar show` and answer `Close` in the same turn if `Close` is ready.
 - `LeadEscalation`: when you cannot decide. It opens an escalation for the chief of staff with your question.
 
 ### architect

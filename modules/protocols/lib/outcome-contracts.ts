@@ -146,7 +146,7 @@ const leadVariants = {
   Merge: t.struct(
     {},
     {
-      guide: guide`merge it yourself: \`gh pr merge --repo <repo> --match-head-commit <head>\`; telar sees the merge`,
+      guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.`,
     },
   ),
   EndAtReleased: {

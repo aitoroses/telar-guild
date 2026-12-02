@@ -16,6 +16,7 @@ import { GIT_WORKSPACE_GRANT } from "telar/std";
 import { testConfig } from "../../config/index.ts";
 import {
   BB_RUNNER_ID,
+  TRANSCRIPT_COLLECTOR_GRANT,
   bbArchiveArgs,
   bbProjectCreateArgs,
   bbRunner,
@@ -257,6 +258,10 @@ describe("guild/runner/bb/1", () => {
       ok: false,
       issues: [{ path: ["effort"] }],
     });
+    expect(bbRunner.admitOptions({ usageCommand: ["echo"] })).toMatchObject({
+      ok: false,
+      issues: [{ path: ["usageCommand"] }],
+    });
     expect(
       resolveParentThread(
         { installation: "acme", seat: "s-1", role: "lead", binding: { kind: "all" } },
@@ -269,6 +274,7 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
       std: [],
@@ -287,6 +293,7 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "custom-bb", argsPrefix: ["thread"] },
         { executable: "custom-bb", argsPrefix: ["project", "create"] },
+        TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
       std: [{ executable: "claude", argsPrefix: [] }],
@@ -299,6 +306,7 @@ describe("guild/runner/bb/1", () => {
       process: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
     });
@@ -1614,7 +1622,7 @@ describe("guild/runner/bb/1", () => {
     });
   });
 
-  it("skips bb thread log and usageCommand on unchanged idle updatedAt read from seat.holder", () => {
+  it("skips bb thread log and transcript collector on unchanged idle updatedAt read from seat.holder", () => {
     const calls: WorldProcessRequest[] = [];
     let seatHolder: Record<string, string> = { runner: "bb", thread: "thread-idle-cache" };
     const makePowers = (): WorldPowers => ({
@@ -1637,12 +1645,21 @@ describe("guild/runner/bb/1", () => {
       },
       process(req): WorldProcessResult {
         calls.push(req);
-        if (req.executable === "usage-probe") {
+        if (req.executable === "python3") {
           return processResult(
             0,
             JSON.stringify({
-              holder: { model: "probe-model", account: "probe-acct" },
-              turns: [{ id: "t1", readings: { usd: 0.12, "tokens.input": 1000 } }],
+              files: [
+                JSON.stringify({
+                  type: "assistant",
+                  timestamp: new Date(1796155950000).toISOString(),
+                  message: {
+                    id: "m1",
+                    model: "claude-opus-5-5",
+                    usage: { input_tokens: 1000, output_tokens: 200 },
+                  },
+                }),
+              ],
             }),
           );
         }
@@ -1667,6 +1684,13 @@ describe("guild/runner/bb/1", () => {
             0,
             JSON.stringify([
               {
+                id: "e0",
+                seq: 0,
+                type: "thread/identity",
+                threadId: "thread-idle-cache",
+                data: { providerThreadId: "s-idle" },
+              },
+              {
                 id: "e1",
                 seq: 1,
                 type: "turn/started",
@@ -1690,16 +1714,15 @@ describe("guild/runner/bb/1", () => {
         return processResult(0, "{}");
       },
     });
-    const options = { usageCommand: ["usage-probe", "--json"] as const };
 
-    const first = bbRunner.poll({ ref: "thread-idle-cache", options }, makePowers());
+    const first = bbRunner.poll({ ref: "thread-idle-cache", options: {} }, makePowers());
     expect(first.work).toHaveLength(1);
     for (const [k, v] of Object.entries(first.holder ?? {})) {
       if (v !== undefined) seatHolder = { ...seatHolder, [k]: v };
     }
     const countAfterFirst = calls.length;
 
-    const second = bbRunner.poll({ ref: "thread-idle-cache", options }, makePowers());
+    const second = bbRunner.poll({ ref: "thread-idle-cache", options: {} }, makePowers());
     expect(second).toEqual({ ref: "thread-idle-cache", state: "idle" });
     const secondCalls = calls.slice(countAfterFirst);
     expect(secondCalls).toHaveLength(1);
@@ -1875,7 +1898,7 @@ describe("guild/runner/bb/1", () => {
     ]);
   });
 
-  it("merges usageCommand readings and holder metadata, and derives its exact process grant", () => {
+  it("merges built-in transcript collector readings with native USD and sets holder model", () => {
     const usageRequests: WorldProcessRequest[] = [];
     const powers: WorldPowers = {
       read: fakeRead(),
@@ -1889,18 +1912,15 @@ describe("guild/runner/bb/1", () => {
           return processResult(
             0,
             JSON.stringify({
-              holder: { model: "model-x", account: "acct-y", runtime: "rt-z" },
-              turns: [
-                {
-                  id: "t-merge",
-                  readings: {
-                    usd: 0.4316,
-                    "tokens.input": 63112,
-                    "tokens.output": 11985,
-                    "tokens.cacheRead": 416586,
-                    "tokens.cacheWrite": null,
-                  },
-                },
+              files: [
+                JSON.stringify({
+                  type: "PLANNER_RESPONSE",
+                  created_at: new Date(1796156950000).toISOString(),
+                  model: "gemini-4-neon-high",
+                  input_tokens: 20_000,
+                  output_tokens: 4_000,
+                  cache_read_tokens: 100_000,
+                }),
               ],
             }),
           );
@@ -1926,6 +1946,13 @@ describe("guild/runner/bb/1", () => {
             0,
             JSON.stringify({
               events: [
+                {
+                  id: "e0",
+                  seq: 1,
+                  type: "thread/identity",
+                  threadId: "thread-usage-merge",
+                  data: { providerThreadId: "conv-merge" },
+                },
                 {
                   id: "e1",
                   seq: 5,
@@ -1966,28 +1993,12 @@ describe("guild/runner/bb/1", () => {
       },
     };
 
-    const usageCommand = ["python3", "/opt/tools/thread-usage.py"] as const;
-    expect(bbRunner.admitOptions({ usageCommand })).toEqual({
-      ok: true,
-      value: { usageCommand },
-    });
-    expect(bbRunner.admitOptions({ usageCommand: [] })).toMatchObject({
-      ok: false,
-      issues: [{ path: ["usageCommand", "0"] }],
-    });
-
-    const report = bbRunner.poll({ ref: "thread-usage-merge", options: { usageCommand } }, powers);
+    const report = bbRunner.poll({ ref: "thread-usage-merge", options: {} }, powers);
     expect(usageRequests).toHaveLength(1);
-    expect(usageRequests[0]?.args).toEqual(["/opt/tools/thread-usage.py"]);
+    expect(usageRequests[0]?.args).toEqual(TRANSCRIPT_COLLECTOR_GRANT.args);
     expect(JSON.parse(usageRequests[0]?.stdin ?? "")).toEqual({
-      thread: "thread-usage-merge",
-      turns: [
-        {
-          id: "t-merge",
-          startedAt: new Date(1796156900000).toISOString(),
-          endedAt: new Date(1796156990000).toISOString(),
-        },
-      ],
+      family: "antigravity",
+      providerThreadId: "conv-merge",
     });
     expect(report).toEqual({
       ref: "thread-usage-merge",
@@ -1997,20 +2008,22 @@ describe("guild/runner/bb/1", () => {
         pollUpdatedAt: "1796157000000",
         pollLastSeq: "10",
         pollLastUsd: "0.1",
+        pollProviderThreadId: "conv-merge",
+        pollProviderThreadIdRank: "provider",
         pollRecentTurns: JSON.stringify([
           {
             id: "t-merge",
             startedAt: new Date(1796156900000).toISOString(),
             endedAt: new Date(1796156990000).toISOString(),
-            hasAdapterUsd: true,
+            hasFixedUsd: false,
+            recordedKeys: ["tokens.input", "tokens.output", "tokens.cacheRead", "usd"],
+            recordedUsd: 0.1,
           },
         ]),
         runner: "bb",
         thread: "thread-usage-merge",
         provider: "acp-antigravity",
-        model: "model-x",
-        account: "acct-y",
-        runtime: "rt-z",
+        model: "gemini-4-neon-high",
       },
       work: [
         {
@@ -2019,37 +2032,18 @@ describe("guild/runner/bb/1", () => {
           endedAt: new Date(1796156990000).toISOString(),
           evidence: {
             readings: {
-              usd: 0.4316,
-              "tokens.input": 63112,
-              "tokens.output": 11985,
-              "tokens.cacheRead": 416586,
+              usd: 0.1,
+              "tokens.input": 20_000,
+              "tokens.output": 4_000,
+              "tokens.cacheRead": 100_000,
             },
           },
         },
       ],
     });
-
-    expect(
-      deriveRunnerProcessGrants({
-        runner: BB_RUNNER_ID,
-        options: { usageCommand },
-        roles: {
-          lead: { options: { model: "opus" } },
-          user: { manual: true },
-        },
-      }),
-    ).toEqual({
-      guild: [
-        { executable: "bb", argsPrefix: ["thread"] },
-        { executable: "bb", argsPrefix: ["project", "create"] },
-        { executable: "python3", argsPrefix: ["/opt/tools/thread-usage.py"] },
-        ...GIT_WORKSPACE_GRANT,
-      ],
-      std: [],
-    });
   });
 
-  it("fails soft to Layer 1 work when usageCommand exits non-zero or prints invalid JSON", () => {
+  it("fails soft to native bb work when transcript collector exits non-zero or prints invalid JSON", () => {
     for (const [ref, usageReply] of [
       ["thread-fail-exit", processResult(1, "", "boom")],
       ["thread-fail-json", processResult(0, "not-valid-json")],
@@ -2061,7 +2055,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
-          if (req.executable === "bad-usage") return usageReply;
+          if (req.executable === "python3") return usageReply;
           const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "show") {
             return processResult(
@@ -2082,6 +2076,13 @@ describe("guild/runner/bb/1", () => {
             return processResult(
               0,
               JSON.stringify([
+                {
+                  id: "e0",
+                  seq: 0,
+                  type: "thread/identity",
+                  threadId: ref,
+                  data: { providerThreadId: "sess-soft" },
+                },
                 {
                   id: "e1",
                   seq: 1,
@@ -2120,7 +2121,7 @@ describe("guild/runner/bb/1", () => {
           return processResult(0, "{}");
         },
       };
-      expect(bbRunner.poll({ ref, options: { usageCommand: ["bad-usage"] } }, powers)).toEqual({
+      expect(bbRunner.poll({ ref, options: {} }, powers)).toEqual({
         ref,
         state: "idle",
         holder: {
@@ -2128,12 +2129,16 @@ describe("guild/runner/bb/1", () => {
           pollUpdatedAt: "1796158000000",
           pollLastSeq: "3",
           pollLastUsd: "0.18",
+          pollProviderThreadId: "sess-soft",
+          pollProviderThreadIdRank: "provider",
           pollRecentTurns: JSON.stringify([
             {
               id: "t-soft",
               startedAt: new Date(1796157900000).toISOString(),
               endedAt: new Date(1796157990000).toISOString(),
-              hasAdapterUsd: false,
+              hasFixedUsd: false,
+              recordedKeys: ["usd"],
+              recordedUsd: 0.18,
             },
           ]),
           runner: "bb",
@@ -2152,7 +2157,7 @@ describe("guild/runner/bb/1", () => {
     }
   });
 
-  it("falls back to late native USD when usageCommand omits usd or fails, and suppresses it when usageCommand supplied usd", () => {
+  it("falls back to late native USD when transcript omits usd or fails, and suppresses it when transcript supplied usd", () => {
     for (const mode of ["omit-usd", "fail", "has-usd"] as const) {
       let showUpdatedAt = 1796160000000;
       let seatHolder: Record<string, string> = { runner: "bb", thread: `thread-f2-${mode}` };
@@ -2163,6 +2168,13 @@ describe("guild/runner/bb/1", () => {
         }
       };
       let logEvents: unknown[] = [
+        {
+          id: "e0",
+          seq: 5,
+          type: "thread/identity",
+          threadId: `thread-f2-${mode}`,
+          data: { providerThreadId: `s-${mode}` },
+        },
         {
           id: "e1",
           seq: 10,
@@ -2202,26 +2214,29 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
-          if (req.executable === "usage-adapter") {
+          if (req.executable === "python3") {
             usageCall += 1;
             if (usageCall === 1) {
-              if (mode === "fail") return processResult(1, "", "adapter unavailable");
-              if (mode === "omit-usd") {
-                return processResult(
-                  0,
-                  JSON.stringify({
-                    turns: [{ id: "t1", readings: { "tokens.input": 500 } }],
-                  }),
-                );
-              }
+              if (mode === "fail") return processResult(1, "", "collector unavailable");
+              const model = mode === "omit-usd" ? "unpriced-model" : "claude-opus-5-5";
               return processResult(
                 0,
                 JSON.stringify({
-                  turns: [{ id: "t1", readings: { usd: 0.4316, "tokens.input": 500 } }],
+                  files: [
+                    JSON.stringify({
+                      type: "assistant",
+                      timestamp: new Date(1796159950000).toISOString(),
+                      message: {
+                        id: "m1",
+                        model,
+                        usage: { input_tokens: 10_000, output_tokens: 2_000 },
+                      },
+                    }),
+                  ],
                 }),
               );
             }
-            return processResult(1, "", "adapter unavailable");
+            return processResult(1, "", "collector unavailable");
           }
           const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "show") {
@@ -2246,7 +2261,7 @@ describe("guild/runner/bb/1", () => {
         },
       });
 
-      const options = { usageCommand: ["usage-adapter"] as const };
+      const options = {};
       const pass1 = bbRunner.poll({ ref: `thread-f2-${mode}`, options }, makePowers());
       mergeHolder(pass1.holder);
 
@@ -2303,12 +2318,12 @@ describe("guild/runner/bb/1", () => {
 
       if (mode === "has-usd") {
         expect(JSON.parse(pass1.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
-          expect.objectContaining({ id: "t1", hasAdapterUsd: true }),
+          expect.objectContaining({ id: "t1", hasFixedUsd: true }),
         ]);
         expect(pass2.work).toBeUndefined();
       } else {
         expect(JSON.parse(pass1.holder?.["pollRecentTurns"] ?? "[]")).toEqual([
-          expect.objectContaining({ id: "t1", hasAdapterUsd: false }),
+          expect.objectContaining({ id: "t1", hasFixedUsd: false }),
         ]);
         expect(pass2.work).toEqual([
           {
@@ -2417,6 +2432,20 @@ describe("guild/runner/bb/1", () => {
     };
     const allEvents: { seq: number; [k: string]: unknown }[] = [
       {
+        id: "e0",
+        seq: 1,
+        type: "thread/identity",
+        threadId: "thread-f3-poll",
+        data: { providerThreadId: "s-f3" },
+      },
+      {
+        id: "e0b",
+        seq: 2,
+        type: "provider.env-resolved",
+        threadId: "thread-f3-poll",
+        data: { env: { CLAUDE_CONFIG_DIR: "/srv/c" } },
+      },
+      {
         id: "e1",
         seq: 10,
         type: "turn/started",
@@ -2476,9 +2505,9 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req): WorldProcessResult {
-        if (req.executable === "usage-f3") {
+        if (req.executable === "python3") {
           usageStdins.push(req.stdin ?? "");
-          return processResult(0, JSON.stringify({ turns: [] }));
+          return processResult(0, JSON.stringify({ files: [] }));
         }
         const [group, sub] = req.args ?? [];
         if (group === "thread" && sub === "show") {
@@ -2508,7 +2537,7 @@ describe("guild/runner/bb/1", () => {
       },
     });
 
-    const options = { usageCommand: ["usage-f3"] as const };
+    const options = {};
     const poll1 = bbRunner.poll({ ref: "thread-f3-poll", options }, makePowers());
     mergeHolder(poll1.holder);
     expect(poll1.work).toEqual([
@@ -2540,14 +2569,9 @@ describe("guild/runner/bb/1", () => {
       },
     ]);
     expect(JSON.parse(usageStdins[1] ?? "")).toEqual({
-      thread: "thread-f3-poll",
-      turns: [
-        {
-          id: "t2",
-          startedAt: new Date(t2Start).toISOString(),
-          endedAt: new Date(t2End).toISOString(),
-        },
-      ],
+      family: "claude",
+      providerThreadId: "s-f3",
+      transcriptHome: "/srv/c",
     });
   });
 
@@ -2589,7 +2613,10 @@ describe("guild/runner/bb/1", () => {
           threadId,
           createdAt: tAEnd,
           scope: { kind: "turn", turnId: "A" },
-          data: { status: "completed" },
+          data: {
+            status: "completed",
+            usage: mode === "a-has-adapter-usd" ? { costUsd: 0.3 } : { inputTokens: 100 },
+          },
         },
       ];
       const makePowers = (): WorldPowers => ({
@@ -2611,37 +2638,6 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
-          if (req.executable === "usage-f4") {
-            const parsed: unknown = JSON.parse(req.stdin ?? "{}");
-            const rawTurns =
-              typeof parsed === "object" &&
-              parsed !== null &&
-              "turns" in parsed &&
-              Array.isArray(parsed.turns)
-                ? parsed.turns
-                : [];
-            const ids = new Set(
-              rawTurns.flatMap((t: unknown) =>
-                typeof t === "object" && t !== null && "id" in t && typeof t.id === "string"
-                  ? [t.id]
-                  : [],
-              ),
-            );
-            if (ids.has("A")) {
-              return mode === "a-has-adapter-usd"
-                ? processResult(0, JSON.stringify({ turns: [{ id: "A", readings: { usd: 0.3 } }] }))
-                : processResult(
-                    0,
-                    JSON.stringify({ turns: [{ id: "A", readings: { "tokens.input": 100 } }] }),
-                  );
-            }
-            if (ids.has("B")) {
-              return mode === "b-has-adapter-usd"
-                ? processResult(0, JSON.stringify({ turns: [{ id: "B", readings: { usd: 0.5 } }] }))
-                : processResult(1, "", "adapter failed for B");
-            }
-            return processResult(0, JSON.stringify({ turns: [] }));
-          }
           const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "show") {
             return processResult(
@@ -2669,7 +2665,7 @@ describe("guild/runner/bb/1", () => {
         },
       });
 
-      const options = { usageCommand: ["usage-f4"] as const };
+      const options = {};
 
       const pass1 = bbRunner.poll({ ref: threadId, options }, makePowers());
       mergeHolder(pass1.holder);
@@ -2692,7 +2688,10 @@ describe("guild/runner/bb/1", () => {
           threadId,
           createdAt: tBEnd,
           scope: { kind: "turn", turnId: "B" },
-          data: { status: "completed" },
+          data: {
+            status: "completed",
+            ...(mode === "b-has-adapter-usd" ? { usage: { costUsd: 0.5 } } : {}),
+          },
         },
       );
       const pass2 = bbRunner.poll({ ref: threadId, options }, makePowers());
@@ -2755,7 +2754,14 @@ describe("guild/runner/bb/1", () => {
       withBAdapter.makePowers(),
     );
     withBAdapter.mergeHolder(pass4.holder);
-    expect(pass4.work).toBeUndefined();
+    expect(pass4.work).toEqual([
+      {
+        id: "turn-evicted:cost:50",
+        startedAt: new Date(tOldAt).toISOString(),
+        endedAt: new Date(tOldAt).toISOString(),
+        evidence: { readings: { usd: 0.1 } },
+      },
+    ]);
     expect(pass4.holder?.["pollLastUsd"]).toBe("0.35");
 
     const withoutBAdapter = runScenario("b-no-adapter-usd");
@@ -2840,9 +2846,9 @@ describe("guild/runner/bb/1", () => {
     ]);
   });
 
-  it("attributes trailing native USD across >32-turn batches before truncating persisted history and guards evicted turns when usageCommand is configured", () => {
+  it("attributes trailing native USD across >32-turn batches before truncating persisted history and guards evicted turns with fixed USD", () => {
     const baseMs = 1796163000000;
-    const makeBatchEvents = (threadId: string, count: number) => {
+    const makeBatchEvents = (threadId: string, count: number, turn1FixedUsd = false) => {
       const events: { seq: number; [k: string]: unknown }[] = [];
       let seq = 1;
       for (let i = 1; i <= count; i++) {
@@ -2865,7 +2871,10 @@ describe("guild/runner/bb/1", () => {
             threadId,
             createdAt: endedAt,
             scope: { kind: "turn", turnId: `turn-${i}` },
-            data: { status: "completed" },
+            data: {
+              status: "completed",
+              ...(i === 1 && turn1FixedUsd ? { usage: { costUsd: 0.5 } } : {}),
+            },
           },
         );
       }
@@ -2873,7 +2882,7 @@ describe("guild/runner/bb/1", () => {
     };
 
     const batchThreadId = "thread-f5-batch-33";
-    const batch = makeBatchEvents(batchThreadId, 33);
+    const batch = makeBatchEvents(batchThreadId, 33, true);
     const lateTurn1At = baseMs + 16_000;
     const lateTurn1Seq = batch.nextSeq;
     batch.events.push({
@@ -2907,14 +2916,6 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req): WorldProcessResult {
-        if (req.executable === "usage-f5") {
-          return processResult(
-            0,
-            JSON.stringify({
-              turns: [{ id: "turn-1", readings: { usd: 0.5 } }],
-            }),
-          );
-        }
         const [group, sub] = req.args ?? [];
         if (group === "thread" && sub === "show") {
           return processResult(
@@ -2938,10 +2939,7 @@ describe("guild/runner/bb/1", () => {
       },
     };
 
-    const batchPoll = bbRunner.poll(
-      { ref: batchThreadId, options: { usageCommand: ["usage-f5"] } },
-      batchPowers,
-    );
+    const batchPoll = bbRunner.poll({ ref: batchThreadId, options: {} }, batchPowers);
     expect(batchPoll.work).toHaveLength(33);
     expect(batchPoll.work?.filter((w) => w.id.startsWith("turn-1:cost:"))).toEqual([]);
     const turn1Usd = (batchPoll.work ?? [])
@@ -2956,9 +2954,9 @@ describe("guild/runner/bb/1", () => {
     expect(persistedTurns).toContainEqual(expect.objectContaining({ id: "turn-2" }));
     expect(persistedTurns).toContainEqual(expect.objectContaining({ id: "turn-33" }));
 
-    for (const withUsageCommand of [true, false] as const) {
-      const threadId = withUsageCommand ? "thread-f5-evicted-cmd" : "thread-f5-evicted-nocmd";
-      const seeded = makeBatchEvents(threadId, 33);
+    for (const withFixedUsd of [true, false] as const) {
+      const threadId = withFixedUsd ? "thread-f5-evicted-cmd" : "thread-f5-evicted-nocmd";
+      const seeded = makeBatchEvents(threadId, 33, withFixedUsd);
       let showUpdatedAt = baseMs + 500_000;
       let seatHolder: Record<string, string> = { runner: "bb", thread: threadId };
       const mergeHolder = (h?: Readonly<Record<string, string | undefined>>) => {
@@ -2986,14 +2984,6 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
-          if (req.executable === "usage-f5") {
-            return processResult(
-              0,
-              JSON.stringify({
-                turns: [{ id: "turn-1", readings: { usd: 0.5 } }],
-              }),
-            );
-          }
           const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "show") {
             return processResult(
@@ -3021,8 +3011,7 @@ describe("guild/runner/bb/1", () => {
         },
       });
 
-      const options = withUsageCommand ? { usageCommand: ["usage-f5"] as const } : {};
-      const pass1 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      const pass1 = bbRunner.poll({ ref: threadId, options: {} }, makePowers());
       mergeHolder(pass1.holder);
 
       const evictedLateAt = baseMs + 600_000;
@@ -3039,10 +3028,10 @@ describe("guild/runner/bb/1", () => {
           contextWindowUsage: { usedTokens: 60000, cost: { amount: 0.25, currency: "USD" } },
         },
       });
-      const pass2 = bbRunner.poll({ ref: threadId, options }, makePowers());
+      const pass2 = bbRunner.poll({ ref: threadId, options: {} }, makePowers());
       mergeHolder(pass2.holder);
 
-      if (withUsageCommand) {
+      if (withFixedUsd) {
         expect(pass2.work).toBeUndefined();
         expect(pass2.holder?.["pollLastUsd"]).toBe("0.25");
       } else {

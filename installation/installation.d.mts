@@ -18,7 +18,6 @@ export interface BbOptions {
   readonly model?: string;
   readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
   readonly providerOptions?: Readonly<Record<string, string>>;
-  readonly usageCommand?: NonEmpty<string>;
 }
 
 export type GuildRunnerChoice =

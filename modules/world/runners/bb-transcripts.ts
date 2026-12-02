@@ -3,6 +3,7 @@
  * attribution for bb-hosted seats. No filesystem, process, or network access.
  */
 
+import { parseIsoUtc } from "telar/spec";
 import { isRec, optStr, type Rec } from "./bb-cli.ts";
 import { calculateUsageUsd, type UsageTokens } from "./bb-pricing.ts";
 
@@ -30,7 +31,8 @@ export interface AttributedTranscriptUsage {
   readonly readingsByTurn: ReadonlyMap<string, Readonly<Record<string, number>>>;
 }
 
-const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/;
+const ISO_TS_RE =
+  /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(?:(Z)|([+-])(\d{2}):?(\d{2}))$/i;
 const TURN_SKEW_MS = 2_000;
 
 const optNonNegNum = (o: Rec, k: string): number | undefined => {
@@ -59,14 +61,14 @@ const mkEntry = (
 
 function parseTimestampMs(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (ISO_TIMESTAMP_RE.test(trimmed)) {
-      const ms = Date.parse(trimmed);
-      if (Number.isFinite(ms)) return ms;
-    }
-  }
-  return undefined;
+  if (typeof value !== "string") return undefined;
+  const m = ISO_TS_RE.exec(value.trim());
+  if (m === null) return undefined;
+  const frac = m[3] !== undefined ? `.${m[3].slice(0, 3).padEnd(3, "0")}` : "";
+  const base = parseIsoUtc(`${m[1]}T${m[2]}${frac}Z`);
+  if (base === undefined || m[4] !== undefined) return base;
+  const [oh, om] = [Number(m[6]), Number(m[7])];
+  return oh > 23 || om > 59 ? undefined : base - (m[5] === "-" ? -1 : 1) * (oh * 60 + om) * 60_000;
 }
 
 function parseJsonlRecords(jsonl: string): readonly Rec[] {

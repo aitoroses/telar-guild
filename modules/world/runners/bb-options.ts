@@ -17,7 +17,6 @@ export interface BbOptions {
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
-  readonly usageCommand?: readonly [string, ...string[]] | undefined;
 }
 
 export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
@@ -76,14 +75,6 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
             : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace, "=", or NUL`;
         }),
       ),
-    ),
-  ),
-  usageCommand: Schema.optionalKey(
-    Schema.NonEmptyArray(Schema.NonEmptyString).pipe(
-      Schema.annotate({
-        description:
-          "Optional command `[executable, ...args]` invoked on idle/ended polls with `{ thread, turns }` JSON on stdin to enrich per-turn `usd` and `tokens.*` readings and `holder.{model,account,runtime}`.",
-      }),
     ),
   ),
 });

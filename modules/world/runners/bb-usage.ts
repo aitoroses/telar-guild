@@ -3,13 +3,78 @@ import { bbLogArgs, type BbShowResult } from "./bb-cli.ts";
 import {
   MAX_RECENT_TURNS,
   mergeRecentTurns,
-  parseUsageReply,
   type BbHolderOverlay,
   type BbPollCursor,
   type BbRecentTurn,
 } from "./bb-cursor.ts";
-import { parseBbCompletedTurns, type BbCompletedTurnsResult } from "./bb-log.ts";
+import {
+  parseBbCompletedTurns,
+  type BbCompletedTurn,
+  type BbCompletedTurnsResult,
+  type BbProviderThreadIdRank,
+  type BbTranscriptHomes,
+} from "./bb-log.ts";
 import { bbBin, type BbOptions } from "./bb-options.ts";
+import { collectSeatTranscriptUsage } from "./bb-transcript-collect.ts";
+
+const roundUsd = (n: number): number => Number(n.toFixed(10));
+
+const THREAD_ID_RANK: Readonly<Record<BbProviderThreadIdRank, number>> = {
+  generic: 1,
+  session: 2,
+  provider: 3,
+};
+
+function mergeProviderThreadId(
+  curId: string | undefined,
+  curRank: BbProviderThreadIdRank | undefined,
+  nextId: string | undefined,
+  nextRank: BbProviderThreadIdRank | undefined,
+): {
+  readonly id?: string | undefined;
+  readonly rank?: BbProviderThreadIdRank | undefined;
+} {
+  if (nextId === undefined) return { id: curId, rank: curRank };
+  const currentScore =
+    curId === undefined ? 0 : curRank !== undefined ? THREAD_ID_RANK[curRank] : 1.5;
+  const nextScore = nextRank !== undefined ? THREAD_ID_RANK[nextRank] : 1;
+  return nextScore >= currentScore ? { id: nextId, rank: nextRank } : { id: curId, rank: curRank };
+}
+
+function isCompleteNativeTurn(turn: BbCompletedTurn): boolean {
+  const r = turn.nativeUsage?.readings;
+  return (
+    r !== undefined &&
+    (r["usd"] !== undefined || turn.nativeUsd !== undefined) &&
+    r["tokens.input"] !== undefined &&
+    r["tokens.output"] !== undefined
+  );
+}
+
+function buildOverlay(
+  parsed: BbCompletedTurnsResult,
+  transcriptModel: string | undefined,
+  existing: BbHolderOverlay | undefined,
+): BbHolderOverlay | undefined {
+  let [model, account, runtime] = [existing?.model, existing?.account, existing?.runtime];
+  model = transcriptModel ?? parsed.executionModel ?? model;
+  const usages = [
+    ...parsed.turns.map((t) => t.nativeUsage),
+    ...(parsed.trailingNativeUsageEvents ?? []).map((ev) => ev.usage),
+  ];
+  for (const u of usages) {
+    if (u === undefined) continue;
+    model = u.model ?? model;
+    account = u.account ?? account;
+    runtime = u.runtime ?? runtime;
+  }
+  if (model === undefined && account === undefined && runtime === undefined) return undefined;
+  return {
+    ...(model !== undefined ? { model } : {}),
+    ...(account !== undefined ? { account } : {}),
+    ...(runtime !== undefined ? { runtime } : {}),
+  };
+}
 
 export function collectBbWork(
   shown: BbShowResult,
@@ -37,45 +102,143 @@ export function collectBbWork(
     throw err;
   }
 
-  let usage: ReturnType<typeof parseUsageReply>;
-  if (options.usageCommand !== undefined && parsed.turns.length > 0) {
-    const [executable, ...args] = options.usageCommand;
-    const usageOut = powers.process({
-      executable,
-      args,
-      stdin: JSON.stringify({
-        thread: shown.id,
-        turns: parsed.turns.map(({ id, startedAt, endedAt }) => ({ id, startedAt, endedAt })),
-      }),
-    });
-    if (usageOut.exitCode === 0 && usageOut.stdout.trim().length > 0) {
-      usage = parseUsageReply(usageOut.stdout);
-    }
-  }
+  const { id: providerThreadId, rank: providerThreadIdRank } = mergeProviderThreadId(
+    cursor.providerThreadId,
+    cursor.providerThreadIdRank,
+    parsed.providerThreadId,
+    parsed.providerThreadIdRank,
+  );
+  const transcriptHomes: BbTranscriptHomes | undefined =
+    cursor.transcriptHomes !== undefined || parsed.transcriptHomes !== undefined
+      ? { ...cursor.transcriptHomes, ...parsed.transcriptHomes }
+      : undefined;
 
-  const work: RunnerWork[] = parsed.turns.map((turn) => {
-    const fromCmd = usage?.readingsByTurn.get(turn.id);
+  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn))
+    ? collectSeatTranscriptUsage(
+        {
+          providerId: shown.providerId ?? options.provider,
+          providerThreadId,
+          workspacePath: shown.workspacePath,
+          transcriptHome: transcriptHomes === undefined ? parsed.transcriptHome : undefined,
+          transcriptHomes,
+          turns: parsed.turns.map(({ id, startedAt, endedAt }) => ({ id, startedAt, endedAt })),
+        },
+        powers,
+      )
+    : undefined;
+
+  const work: RunnerWork[] = [];
+  const addedTurns: BbRecentTurn[] = [];
+  for (const turn of parsed.turns) {
+    const fromTranscript = isCompleteNativeTurn(turn)
+      ? undefined
+      : transcriptUsage?.readingsByTurn.get(turn.id);
+    const nativeReadings = turn.nativeUsage?.readings;
     const readings: Record<string, number> = {
+      ...fromTranscript,
       ...(turn.nativeUsd !== undefined ? { usd: turn.nativeUsd } : {}),
-      ...fromCmd,
+      ...nativeReadings,
     };
-    return {
+    const recordedKeys = Object.keys(readings);
+    const hasFixedUsd =
+      nativeReadings?.["usd"] !== undefined ||
+      (turn.nativeUsd === undefined && fromTranscript?.["usd"] !== undefined);
+    const recordedUsd = !hasFixedUsd && turn.nativeUsd !== undefined ? turn.nativeUsd : undefined;
+    work.push({
       id: turn.id,
       startedAt: turn.startedAt,
       endedAt: turn.endedAt,
-      ...(Object.keys(readings).length > 0 ? { evidence: { readings } } : {}),
-    };
-  });
+      ...(recordedKeys.length > 0 ? { evidence: { readings } } : {}),
+    });
+    addedTurns.push({
+      id: turn.id,
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      hasFixedUsd,
+      ...(recordedKeys.length > 0 ? { recordedKeys } : {}),
+      ...(recordedUsd !== undefined ? { recordedUsd } : {}),
+    });
+  }
 
-  const addedTurns: BbRecentTurn[] = parsed.turns.map((turn) => ({
-    id: turn.id,
-    startedAt: turn.startedAt,
-    endedAt: turn.endedAt,
-    hasAdapterUsd: usage?.readingsByTurn.get(turn.id)?.["usd"] !== undefined,
-  }));
   const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
   const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
-  const lastTurn = allRecentTurns?.at(-1);
+  const lastTurnId = allRecentTurns?.at(-1)?.id;
+  const fallbackAt = (at?: string): string | undefined =>
+    at ?? (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
+
+  for (const ev of parsed.trailingNativeUsageEvents ?? []) {
+    const usageSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
+    const matched = recentById.get(ev.turnId);
+    if (matched !== undefined) {
+      const seen = new Set(matched.recordedKeys ?? []);
+      const deltaReadings: Record<string, number> = {};
+      let nextHasFixedUsd = matched.hasFixedUsd;
+      let nextRecordedUsd = matched.recordedUsd;
+      for (const [key, val] of Object.entries(ev.usage.readings)) {
+        if (key === "usd") {
+          if (!matched.hasFixedUsd) {
+            const deltaUsd =
+              matched.recordedUsd === undefined ? val : roundUsd(val - matched.recordedUsd);
+            if (matched.recordedUsd === undefined || deltaUsd > 0) {
+              deltaReadings["usd"] = deltaUsd;
+              nextRecordedUsd = roundUsd((matched.recordedUsd ?? 0) + deltaUsd);
+            }
+            nextHasFixedUsd = true;
+            seen.add("usd");
+          }
+        } else if (!seen.has(key)) {
+          deltaReadings[key] = val;
+          seen.add(key);
+        }
+      }
+      recentById.set(matched.id, {
+        ...matched,
+        hasFixedUsd: nextHasFixedUsd,
+        ...(seen.size > 0 ? { recordedKeys: Array.from(seen) } : {}),
+        ...(nextRecordedUsd !== undefined ? { recordedUsd: nextRecordedUsd } : {}),
+      });
+      if (Object.keys(deltaReadings).length > 0) {
+        work.push({
+          id: `${matched.id}:cost:usage:${usageSeq}`,
+          startedAt: matched.startedAt,
+          endedAt: matched.endedAt,
+          evidence: { readings: deltaReadings },
+        });
+      }
+    } else {
+      const readings: Record<string, number> = {};
+      for (const [key, val] of Object.entries(ev.usage.readings)) {
+        if (key === "usd" && cursor.hasEvictedFixedUsd) continue;
+        readings[key] = val;
+      }
+      const at = fallbackAt(ev.at);
+      if (at !== undefined && Object.keys(readings).length > 0) {
+        work.push({
+          id: `${ev.turnId}:cost:usage:${usageSeq}`,
+          startedAt: at,
+          endedAt: at,
+          evidence: { readings },
+        });
+      }
+    }
+  }
+
+  const recordLateUsd = (turn: BbRecentTurn, costSeq: number, deltaUsd: number): void => {
+    if (turn.hasFixedUsd) return;
+    work.push({
+      id: `${turn.id}:cost:${costSeq}`,
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      evidence: { readings: { usd: deltaUsd } },
+    });
+    const seen = new Set(turn.recordedKeys ?? []);
+    seen.add("usd");
+    recentById.set(turn.id, {
+      ...turn,
+      recordedKeys: Array.from(seen),
+      recordedUsd: roundUsd((turn.recordedUsd ?? 0) + deltaUsd),
+    });
+  };
 
   let hasUnconsumedTrailing = false;
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
@@ -84,18 +247,9 @@ export function collectBbWork(
     if (ev.turnId !== undefined) {
       const matched = recentById.get(ev.turnId);
       if (matched !== undefined) {
-        if (!matched.hasAdapterUsd) {
-          work.push({
-            id: `${matched.id}:cost:${costSeq}`,
-            startedAt: matched.startedAt,
-            endedAt: matched.endedAt,
-            evidence: { readings: { usd: ev.deltaUsd } },
-          });
-        }
-      } else if (options.usageCommand === undefined) {
-        const at =
-          ev.at ??
-          (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
+        recordLateUsd(matched, costSeq, ev.deltaUsd);
+      } else if (!cursor.hasEvictedFixedUsd) {
+        const at = fallbackAt(ev.at);
         if (at !== undefined) {
           work.push({
             id: `${ev.turnId}:cost:${costSeq}`,
@@ -107,15 +261,9 @@ export function collectBbWork(
           hasUnconsumedTrailing = true;
         }
       }
-    } else if (lastTurn !== undefined) {
-      if (!lastTurn.hasAdapterUsd) {
-        work.push({
-          id: `${lastTurn.id}:cost:${costSeq}`,
-          startedAt: lastTurn.startedAt,
-          endedAt: lastTurn.endedAt,
-          evidence: { readings: { usd: ev.deltaUsd } },
-        });
-      }
+    } else if (lastTurnId !== undefined) {
+      const lastTurn = recentById.get(lastTurnId);
+      if (lastTurn !== undefined) recordLateUsd(lastTurn, costSeq, ev.deltaUsd);
     } else {
       hasUnconsumedTrailing = true;
     }
@@ -136,7 +284,13 @@ export function collectBbWork(
         ? Math.max(cursor.lastUsd, candidateUsd)
         : candidateUsd
       : cursor.lastUsd;
-  const persistedRecentTurns = allRecentTurns?.slice(-MAX_RECENT_TURNS);
+  const orderedRecent = Array.from(recentById.values());
+  const evictedCount = Math.max(0, orderedRecent.length - MAX_RECENT_TURNS);
+  const nextHasEvictedFixedUsd =
+    cursor.hasEvictedFixedUsd === true ||
+    (evictedCount > 0 && orderedRecent.slice(0, evictedCount).some((t) => t.hasFixedUsd));
+  const persistedRecentTurns =
+    orderedRecent.length > 0 ? orderedRecent.slice(-MAX_RECENT_TURNS) : undefined;
   const nextCursor: BbPollCursor = {
     ...(shown.updatedAt !== undefined
       ? { updatedAt: String(shown.updatedAt) }
@@ -146,9 +300,14 @@ export function collectBbWork(
     ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
     ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
     ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
+    ...(providerThreadId !== undefined ? { providerThreadId } : {}),
+    ...(providerThreadId !== undefined && providerThreadIdRank !== undefined
+      ? { providerThreadIdRank }
+      : {}),
+    ...(transcriptHomes !== undefined ? { transcriptHomes } : {}),
+    ...(nextHasEvictedFixedUsd ? { hasEvictedFixedUsd: true } : {}),
   };
-  const overlay: BbHolderOverlay | undefined =
-    usage?.holder !== undefined ? { ...existingOverlay, ...usage.holder } : existingOverlay;
+  const overlay = buildOverlay(parsed, transcriptUsage?.holder?.model, existingOverlay);
   return {
     ...(work.length > 0 ? { work } : {}),
     ...(overlay !== undefined ? { overlay } : {}),

@@ -95,10 +95,10 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const reviewerOnly = driveToBuildingWithProof({
+  const reviewerOnly = driveToBuilding({
     id: "guild/story-21-reviewer-only",
     title:
-      "Story 21: with readers full, a design with no shape change gets only the reviewer reading",
+      "Story 21: with readers full, a same-shape design opens no proof and gets only the reviewer reading",
     stories: ["story-21"],
     config: cfg,
     project: "full",
@@ -111,8 +111,6 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       changeKind: "same-shape",
     },
   })
-    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
-    .answer({ case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } })
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-no-shape", 20) },
       {
@@ -120,8 +118,11 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $o1: "reading", $review: "reading-reviewer" },
           trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
+            scope: "all",
+            counts: [
+              { match: { kind: "case-opened", protocol: "proof" }, equals: 0 },
+              { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
+            ],
           },
         },
       },
@@ -288,7 +289,11 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer({ case: "$r_rev", seat: "$rev_r", payload: REOPEN_BREAK })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
       { expect: { states: { $o1: "building" } } },
     )
     .answer(

@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("19aa2c9a1e0a0317249d6c86c581df63a72ddbdecb4f3e833c8ea16afb64b380");
+    expect(casesHash).toBe("a49d32c0e6378be3c67d35fe007ab5ee1051d92a527a5e6b1263e9bfb9033975");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1276,5 +1276,115 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain('`changeKind: "new-shape"`');
     expect(skillText).toContain("problem, constraints, and observable `doneWhen`");
     expect(skillText).toContain("pre-baked implementation recipe");
+  });
+
+  it("enforces bounded 1-level splits, remembered approvedDesignSize, proof parity, selective recheck, and noOpenEscalation", () => {
+    const spec = guildInstallation(testConfig());
+    const outcome = spec.protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+
+    expect(outcome.engineManagedFields?.["approvedDesignSize"]).toEqual({
+      default: 1000,
+      allowFromParentEffect: false,
+    });
+    expect(outcome.engineManagedFields?.["outcomeTier"]).toEqual({
+      default: "root",
+      allowFromParentEffect: true,
+    });
+    expect(outcome.engineManagedFields?.["readingScope"]).toEqual({
+      default: "full",
+      allowFromParentEffect: false,
+    });
+
+    const designOne = outcome.steps.find((s) => s.name === "design-one");
+    expect(designOne?.then).toContainEqual({
+      kind: "record-data",
+      mode: "set",
+      targetField: "approvedDesignSize",
+      value: { $field: "estimatedLines" },
+    });
+
+    const splitFirstPart = outcome.steps.find((s) => s.name === "split-first-part");
+    const splitOpenEffect = splitFirstPart?.then.find(
+      (eff) => eff.kind === "open-child" && eff.protocol === "outcome",
+    );
+    expect(splitOpenEffect).toMatchObject({
+      kind: "open-child",
+      protocol: "outcome",
+      dataMap: { outcomeTier: { $literal: "part" } },
+    });
+    expect(splitFirstPart?.guide).toContain("flat sibling SplitParts");
+
+    const buildWithProof = outcome.steps.find((s) => s.name === "build-with-proof");
+    expect(buildWithProof?.needs).toContainEqual({
+      kind: "check",
+      check: "guild.compare-string",
+      args: {
+        left: { $field: "changeKind" },
+        op: { $literal: "eq" },
+        right: { $literal: "new-shape" },
+      },
+    });
+
+    const reopenStep = outcome.steps.find((s) => s.name === "reopen");
+    expect(reopenStep?.then).toContainEqual({
+      kind: "record-data",
+      mode: "set",
+      targetField: "readingScope",
+      value: { $answer: "recheck" },
+    });
+    const designReopened = outcome.steps.find((s) => s.name === "design-reopened");
+    expect(designReopened?.needs).toContainEqual({
+      kind: "answer",
+      roles: ["lead"],
+      shape: "outcome-lead-answer",
+      variants: ["ReopenDesign"],
+    });
+
+    const resultSizedSteps = outcome.steps
+      .filter((s) => s.from === "result-sized")
+      .map((s) => s.name);
+    expect(resultSizedSteps).toEqual([
+      "open-reviewer-reading",
+      "open-verifier-reviewer-readings",
+      "open-full-readings",
+    ]);
+
+    const noOpenEscNeed = {
+      kind: "children",
+      condition: "ended",
+      protocol: "escalation",
+      allowEmpty: true,
+    };
+    const escalateSteps = outcome.steps.filter((s) => s.name.startsWith("escalate-"));
+    expect(escalateSteps.length).toBeGreaterThan(0);
+    for (const esc of escalateSteps) {
+      expect(esc.needs, esc.name).toContainEqual(noOpenEscNeed);
+    }
+    const escalatedStates = new Set(escalateSteps.map((s) => s.from));
+    for (const step of outcome.steps) {
+      if (!escalatedStates.has(step.from)) continue;
+      if (!step.needs.some((n) => n.kind === "answer")) continue;
+      const guarded = step.needs.some(
+        (n) =>
+          n.kind === "children" &&
+          n.condition === "ended" &&
+          n.allowEmpty &&
+          (n.protocol === undefined || n.protocol === "escalation"),
+      );
+      expect(guarded, `answer step ${step.name} from ${step.from} must guard escalations`).toBe(
+        true,
+      );
+    }
+
+    expect(spec.roles["architect"]?.guide).toContain("estLines <= 1000");
+    expect(spec.roles["lead"]?.guide).toContain("flat sibling parts");
+    expect(outcome.steps.find((s) => s.name === "loop-escalation")?.guide).toContain(
+      "LoopEscalation",
+    );
+    expect(outcome.steps.find((s) => s.name === "escalate-reading")?.guide).toContain(
+      "LoopEscalation",
+    );
   });
 });

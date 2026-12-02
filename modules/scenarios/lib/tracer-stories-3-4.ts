@@ -281,7 +281,9 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
             $c_esc: {
               user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
             },
-            $o1: { lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation"] } },
+          },
+          seatDebts: {
+            $lead: [],
           },
           trail: {
             scope: "step",
@@ -377,6 +379,30 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
               { kind: "message-delivered", message: "$answered", seat_id: "$lead", attempt: 1 },
             ],
           },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "reading", $esc: "talking" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: {
+          _tag: "CloseRequest",
+          reason: "Accept now and open the follow-up as its own outcome",
+        },
+      },
+      {
+        expect: {
+          states: { $esc: "closed", $o1: "reading" },
         },
       },
     )

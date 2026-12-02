@@ -34,6 +34,7 @@ import type {
   Finding,
   LeadAnswer,
   OutcomeBuildResult,
+  ReadingScope,
   RecordedDecision,
 } from "../../messages/index.ts";
 
@@ -63,7 +64,8 @@ export const designPlan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>
   {
     nonEmpty: true,
     audience: "person",
-    description: "Ordered plan of slices and line estimates for this design",
+    description:
+      'Ordered plan of slices and line estimates for this design; whenever estimatedLines > 1000 and changeKind != "move", list complete PR-sized slices (each estLines <= 1000) in dependency order so a split needs zero follow-up design round',
   },
 );
 
@@ -129,11 +131,23 @@ export const resultAnswer: Contract<
 
 const leadVariants = {
   Accept: {},
+  ReopenDesign: {
+    findings: t.array(t.ref<Finding>("finding"), {
+      nonEmpty: true,
+      audience: "person",
+      description: "Blocking findings explaining why the design must reopen",
+    }),
+  },
   Reopen: {
     findings: t.array(t.ref<Finding>("finding"), {
       nonEmpty: true,
       audience: "person",
       description: "Blocking findings explaining why the outcome must reopen",
+    }),
+    recheck: t.enum(["reviewer", "verifier-and-reviewer", "full"], {
+      audience: "agent",
+      description:
+        'Readings to reopen on the next round: "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, "full" when architect reopened or boundaries/APIs/contracts changed',
     }),
   },
   LoopEscalation: {
@@ -239,6 +253,9 @@ interface OutcomeFields extends FieldTable {
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
   readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
   readonly sizeLimit: FieldRef<"sizeLimit", number>;
+  readonly approvedDesignSize: FieldRef<"approvedDesignSize", number>;
+  readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
+  readonly readingScope: FieldRef<"readingScope", ReadingScope>;
   readonly summary: FieldRef<"summary", string | undefined>;
   readonly removes: FieldRef<"removes", string | undefined>;
   readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
@@ -296,6 +313,14 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       { field: "project", values: projection.measureBetterByProject, default: [] },
     ),
     sizeLimit: engine(lines, { default: 1000 }),
+    approvedDesignSize: engine(lines, { default: 1000 }),
+    outcomeTier: engine(t.enum(["root", "part"]), {
+      default: "root",
+      allowFromParentEffect: true,
+    }),
+    readingScope: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
+      default: "full",
+    }),
     summary: engine(t.optional(design.summary)),
     removes: engine(t.optional(design.removes)),
     plan: engine(t.optional(design.plan)),

@@ -1,8 +1,8 @@
 // oxfmt-ignore
 import {
   answer, anyOf, authorize, bound, boundReached, casesEnded, cause, childrenEnded, childrenEndedIn,
-  fromAnswer, guide, openChild, protocol, protocolRef, set, step, type AnyProtocol, type ArgInput,
-  type VariantsOf,
+  fromAnswer, guide, literal, openChild, protocol, protocolRef, set, step, type AnyProtocol,
+  type ArgInput, type Guide, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -33,7 +33,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
-    head, repo, changeKind, estimatedLines, changedLines, sizeLimit, seenBy, readers, regressionClass } = data;
+    head, repo, changeKind, estimatedLines, changedLines, sizeLimit, approvedDesignSize, outcomeTier,
+    readingScope, seenBy, readers, regressionClass } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const proof = protocolRef("proof");
@@ -44,6 +45,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const thisSeen = { where: { childField: "subject", parentField: seenAttempt }, allowEmpty: false };
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: true });
+  const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
@@ -64,9 +66,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
-  const escalateFrom = <const S extends string>(from: S) =>
+  const escalateFrom = <const S extends string>(from: S, stepGuide?: Guide) =>
     step(`escalate-${from}`, {
-      from, to: from, needs: [leadAnswers("LeadEscalation")], bound: escalations,
+      from, to: from, needs: [leadAnswers("LeadEscalation"), noOpenEscalation], bound: escalations,
+      ...(stepGuide !== undefined ? { guide: stepGuide } : {}),
       then: [openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
         kind: "subject", title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
         area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), project, notes: [],
@@ -75,12 +78,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const escalateReopens = openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
     kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), project, notes: [],
   } });
-  const splitPart = (name: string, from: "splitting" | "parts-open") =>
+  const splitPart = (name: string, from: "splitting" | "parts-open", stepGuide?: Guide) =>
     step(name, {
-      from, to: "parts-open", needs: [leadAnswers("SplitPart")], bound: splitParts,
+      from, to: "parts-open", needs: [leadAnswers("SplitPart"), noOpenEscalation], bound: splitParts,
+      ...(stepGuide !== undefined ? { guide: stepGuide } : {}),
       then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
         project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-        subtraction, governingDecisions, after: fromAnswer("after"),
+        subtraction, governingDecisions, after: fromAnswer("after"), outcomeTier: literal("part"),
       } })],
     });
 
@@ -119,23 +123,30 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           set(changeKind, fromAnswer("changeKind")), set(round, cause.fact)],
       }),
       step("design-fits", { from: "design-sizing", to: "shaped",
-        needs: [anyOf(compareNumber({ left: estimatedLines, op: "le", right: sizeLimit }),
-          compareString({ left: changeKind, op: "eq", right: "move" }))] }),
+        needs: [anyOf(compareNumber({ left: estimatedLines, op: "le", right: approvedDesignSize }),
+          compareString({ left: changeKind, op: "eq", right: "move" }),
+          compareString({ left: outcomeTier, op: "eq", right: "part" }))] }),
       step("design-too-big", { from: "design-sizing", to: "design-size-judging",
-        needs: [compareNumber({ left: estimatedLines, op: "gt", right: sizeLimit }),
-          compareString({ left: changeKind, op: "ne", right: "move" })],
+        needs: [compareNumber({ left: estimatedLines, op: "gt", right: approvedDesignSize }),
+          compareString({ left: changeKind, op: "ne", right: "move" }),
+          compareString({ left: outcomeTier, op: "eq", right: "root" })],
         then: [openJudgment(designSize, reviewer, data.plan, round, project)] }),
       step("design-one", { from: "design-size-judging", to: "shaped",
-        needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)] }),
+        needs: [childrenEndedIn(designSize.protocol, "settled-one", thisSize)],
+        then: [set(approvedDesignSize, estimatedLines)] }),
       step("design-split", { from: "design-size-judging", to: "splitting",
         needs: [childrenEndedIn(designSize.protocol, "settled-split", thisSize)] }),
-      step("design-reopened", { from: "shaped", to: "designing", needs: [leadAnswers("Reopen")],
+      step("design-reopened", { from: "shaped", to: "designing",
+        needs: [leadAnswers("ReopenDesign"), noOpenEscalation],
         bound: bound("design-reopens", reopen) }),
       step("design-loop-escalation", { from: "shaped", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened")], then: [escalateReopens] }),
-      step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go)] }),
-      step("build", { from: "going", to: "building", needs: [readersAre("reviewer")] }),
-      step("build-with-proof", { from: "going", to: "building", needs: [readersAre("full")],
+        needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened"), noOpenEscalation],
+        then: [escalateReopens] }),
+      step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation] }),
+      step("build", { from: "going", to: "building",
+        needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
+      step("build-with-proof", { from: "going", to: "building",
+        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })],
         then: [openChild(proof, { for: verifier, data: { project, title, doneWhen, subtraction } })] }),
       escalateFrom("shaped"),
 
@@ -149,34 +160,44 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           set(changedLines, 0), set(data.metBy, fromAnswer("metBy")), set(round, cause.fact)] }),
       step("fits", { from: "result-sizing", to: "result-sized",
         needs: [anyOf(compareNumber({ left: changedLines, op: "le", right: sizeLimit }),
-          compareString({ left: changeKind, op: "eq", right: "move" }))] }),
+          compareString({ left: changeKind, op: "eq", right: "move" }),
+          compareString({ left: outcomeTier, op: "eq", right: "part" }))] }),
       step("too-big", { from: "result-sizing", to: "size-judging",
         needs: [compareNumber({ left: changedLines, op: "gt", right: sizeLimit }),
-          compareString({ left: changeKind, op: "ne", right: "move" })],
+          compareString({ left: changeKind, op: "ne", right: "move" }),
+          compareString({ left: outcomeTier, op: "eq", right: "root" })],
         then: [openJudgment(resultSize, reviewer, head, round, project)] }),
       step("review-as-one", { from: "size-judging", to: "result-sized",
         needs: [childrenEndedIn(resultSize.protocol, "settled-one", thisSize)] }),
       step("split", { from: "size-judging", to: "splitting",
         needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
-        needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] ,
+        needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }),
+          compareString({ left: readingScope, op: "eq", right: "reviewer" }))],
         then: [resultReading(reviewer)] }),
+      step("open-verifier-reviewer-readings", { from: "result-sized", to: "reading",
+        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
+          compareString({ left: readingScope, op: "eq", right: "verifier-and-reviewer" })],
+        then: [resultReading(verifier), resultReading(reviewer)] }),
       step("open-full-readings", { from: "result-sized", to: "reading",
-        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })],
+        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
+          compareString({ left: readingScope, op: "eq", right: "full" })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
-      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady],
+      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady, noOpenEscalation],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "building",
-        needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading })],
+        needs: [leadAnswers("Reopen"), childrenEnded({ protocol: reading, ...thisReading }), noOpenEscalation],
+        then: [set(readingScope, fromAnswer("recheck"))],
         bound: bound("reopens", reopen),
-        guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish.` }),
+        guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("reopen")], then: [escalateReopens] }),
-      escalateFrom("reading"),
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), noOpenEscalation], then: [escalateReopens],
+        guide: guide`When the reopen bound is reached and no further reopen is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.` }),
+      escalateFrom("reading", guide`When the reopen bound is reached and no further reopen is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.`),
       step("escalation-ended", { from: "escalated", to: "escalation-closed",
         needs: [childrenEnded({ protocol: escalation, allowEmpty: false })] }),
       step("merge", { from: "merging", to: "merge-requested",
-        needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge)],
+        needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge), noOpenEscalation],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
       escalateFrom("merging"),
       step("merged", { from: "merge-requested", to: "released", needs: [mergedNeed] }),
@@ -189,17 +210,19 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("judge-seen", { from: "released", to: "seen-judging",
         needs: [compareString({ left: seenBy, op: "eq", right: "judgment" })], then: judgeSeen(round) }),
       step("end-at-released", { from: "released", to: "closing",
-        needs: [leadAnswers("EndAtReleased"), compareString({ left: seenBy, op: "eq", right: "none" })],
+        needs: [leadAnswers("EndAtReleased"), compareString({ left: seenBy, op: "eq", right: "none" }), noOpenEscalation],
         then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
       escalateFrom("released"),
       step("seen-by-judgment", { from: "seen-judging", to: "seen",
         needs: [childrenEndedIn(seen.protocol, "settled-yes", thisSeen)] }),
       step("seen-refused", { from: "seen-judging", to: "seen-waiting",
         needs: [childrenEndedIn(seen.protocol, "settled-no", thisSeen)] }),
-      step("retry-seen", { from: "seen-waiting", to: "seen-judging", needs: [leadAnswers("RetrySeen")],
+      step("retry-seen", { from: "seen-waiting", to: "seen-judging",
+        needs: [leadAnswers("RetrySeen"), noOpenEscalation],
         then: judgeSeen(cause.fact), bound: bound({ max: 5, onLimit: lead }) }),
       step("end-at-released-waiting", { from: "seen-waiting", to: "closing",
-        needs: [leadAnswers("EndAtReleased")], then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
+        needs: [leadAnswers("EndAtReleased"), noOpenEscalation],
+        then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
       escalateFrom("seen-waiting"),
       step("to-close", { from: "seen", to: "closing" }),
       step("close", { from: "closing", to: "closed",
@@ -211,9 +234,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(data.regressionMeasure, fromAnswer("measure")), set(data.regressionReason, fromAnswer("reason"))] }),
       escalateFrom("closing"),
 
-      splitPart("split-first-part", "splitting"),
+      splitPart("split-first-part", "splitting", guide`Emit all flat sibling SplitParts from the architect's plan in one pass with after edges for sequential dependencies; never emit one small slice plus one oversized remainder because split parts cannot split again.`),
       splitPart("split-part", "parts-open"),
-      step("split-done", { from: "parts-open", to: "waiting-parts", needs: [leadAnswers("SplitDone")] }),
+      step("split-done", { from: "parts-open", to: "waiting-parts", needs: [leadAnswers("SplitDone"), noOpenEscalation] }),
       escalateFrom("splitting"),
       escalateFrom("parts-open"),
       step("parts-done", { from: "waiting-parts", to: "closed",

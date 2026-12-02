@@ -1,5 +1,5 @@
 import type { ScenarioBuilder } from "telar/scenario";
-import type { ChangeKind } from "../../messages/index.ts";
+import type { ChangeKind, ReadingScope } from "../../messages/index.ts";
 import {
   areaId,
   kindId,
@@ -359,6 +359,7 @@ function runReadingRoundSteps(
     readonly head: string;
     readonly reviewerPayload?: Rec;
     readonly afterReading?: "accept" | "reopen";
+    readonly recheck?: ReadingScope;
     readonly expectReading?: boolean;
   },
 ) {
@@ -377,7 +378,11 @@ function runReadingRoundSteps(
   }
   if (o.afterReading === "reopen") {
     return done.answer(
-      { case: "$c", seat: "$lead", payload: { _tag: "Reopen", findings: [FINDING] } },
+      {
+        case: "$c",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: o.recheck ?? "reviewer" },
+      },
       o.expectReading ? { expect: { states: { $c: "building" } } } : {},
     );
   }
@@ -398,6 +403,7 @@ export function driveReadingRound<
     readonly head: string;
     readonly reviewerPayload?: Rec;
     readonly afterReading?: "accept" | "reopen";
+    readonly recheck?: ReadingScope;
     readonly expectReading?: boolean;
   },
 ): ScenarioBuilder<C, S> {

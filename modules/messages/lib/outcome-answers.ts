@@ -5,6 +5,7 @@ import type { Head } from "./refs.ts";
 
 export type ChangedLines = number;
 export type ChangeKind = "move" | "same-shape" | "new-shape";
+export type ReadingScope = "full" | "verifier-and-reviewer" | "reviewer";
 
 export interface Finding {
   readonly title: string;
@@ -82,7 +83,12 @@ export type OutcomeBuildResult =
 
 export type LeadAnswer =
   | { readonly _tag: "Accept" }
-  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] }
+  | { readonly _tag: "ReopenDesign"; readonly findings: readonly [Finding, ...Finding[]] }
+  | {
+      readonly _tag: "Reopen";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly recheck: ReadingScope;
+    }
   | { readonly _tag: "LoopEscalation"; readonly question: string }
   | { readonly _tag: "Go" }
   | { readonly _tag: "Merge" }

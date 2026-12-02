@@ -2004,6 +2004,12 @@ describe("guild/runner/bb/1", () => {
             startedAt: new Date(1796156900000).toISOString(),
             endedAt: new Date(1796156990000).toISOString(),
             hasAdapterUsd: true,
+            recorded: {
+              usd: 0.4316,
+              "tokens.input": 63112,
+              "tokens.output": 11985,
+              "tokens.cacheRead": 416586,
+            },
           },
         ]),
         runner: "bb",
@@ -2135,6 +2141,7 @@ describe("guild/runner/bb/1", () => {
               startedAt: new Date(1796157900000).toISOString(),
               endedAt: new Date(1796157990000).toISOString(),
               hasAdapterUsd: false,
+              recorded: { usd: 0.18 },
             },
           ]),
           runner: "bb",
@@ -2548,6 +2555,13 @@ describe("guild/runner/bb/1", () => {
           id: "t2",
           startedAt: new Date(t2Start).toISOString(),
           endedAt: new Date(t2End).toISOString(),
+        },
+      ],
+      contextTurns: [
+        {
+          id: "t1",
+          startedAt: new Date(t1Start).toISOString(),
+          endedAt: new Date(t1End).toISOString(),
         },
       ],
     });
@@ -3480,6 +3494,13 @@ describe("guild/runner/bb/1", () => {
           endedAt: new Date(t2End).toISOString(),
         },
       ],
+      contextTurns: [
+        {
+          id: "t-native",
+          startedAt: new Date(t1Start).toISOString(),
+          endedAt: new Date(t1End).toISOString(),
+        },
+      ],
     });
     expect(mixedReport.work).toEqual([
       {
@@ -3782,5 +3803,276 @@ describe("guild/runner/bb/1", () => {
         },
       },
     ]);
+  });
+
+  it("reconciles next-poll late turn/usage per measure without doubling cumulative USD or dropping missing tokens", () => {
+    const tStart = 1796230000000;
+    const tEnd = 1796230010000;
+
+    // Case A: Poll 1 records $0.10 via cumulative contextWindowUsage; Poll 2 gets explicit $0.10 (no extra USD); Poll 3 gets explicit $0.15 + tokens (only +$0.05 + tokens)
+    const holderA: Record<string, string> = { runner: "bb", thread: "thread-reconcile-a" };
+    const mergeA = (h: Readonly<Record<string, string | undefined>> | undefined): void => {
+      if (h === undefined) return;
+      for (const [k, v] of Object.entries(h)) {
+        if (v !== undefined) holderA[k] = v;
+      }
+    };
+    let stepA = 1;
+    const powersA = (): WorldPowers => ({
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-ra",
+            role: "builder",
+            phase: "active",
+            binding: { kind: "case", case: "c-1" },
+            eligibleFor: ["c-1"],
+            labels: {},
+            holder: { ...holderA },
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-reconcile-a",
+                status: "idle",
+                providerId: "acp-claude",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: tEnd + stepA * 1000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          if (stepA === 1) {
+            return processResult(
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    seq: 1,
+                    type: "turn/started",
+                    createdAt: tStart,
+                    scope: { turnId: "t-a" },
+                    data: {},
+                  },
+                  {
+                    seq: 2,
+                    type: "thread/contextWindowUsage/updated",
+                    createdAt: tStart + 5000,
+                    scope: { turnId: "t-a" },
+                    data: { contextWindowUsage: { cost: { amount: 0.1, currency: "USD" } } },
+                  },
+                  {
+                    seq: 3,
+                    type: "turn/completed",
+                    createdAt: tEnd,
+                    scope: { turnId: "t-a" },
+                    data: { status: "completed" },
+                  },
+                ],
+              }),
+            );
+          }
+          if (stepA === 2) {
+            return processResult(
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    seq: 4,
+                    type: "turn/usage",
+                    createdAt: tEnd + 1000,
+                    scope: { turnId: "t-a" },
+                    data: { usage: { costUsd: 0.1 } },
+                  },
+                ],
+              }),
+            );
+          }
+          return processResult(
+            0,
+            JSON.stringify({
+              events: [
+                {
+                  seq: 5,
+                  type: "turn/usage",
+                  createdAt: tEnd + 2000,
+                  scope: { turnId: "t-a" },
+                  data: { usage: { costUsd: 0.15, inputTokens: 1000, outputTokens: 500 } },
+                },
+              ],
+            }),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    });
+
+    const a1 = bbRunner.poll({ ref: "thread-reconcile-a", options: {} }, powersA());
+    mergeA(a1.holder);
+    expect(a1.work).toEqual([
+      {
+        id: "t-a",
+        startedAt: new Date(tStart).toISOString(),
+        endedAt: new Date(tEnd).toISOString(),
+        evidence: { readings: { usd: 0.1 } },
+      },
+    ]);
+
+    stepA = 2;
+    const a2 = bbRunner.poll({ ref: "thread-reconcile-a", options: {} }, powersA());
+    mergeA(a2.holder);
+    expect(a2.work).toBeUndefined();
+
+    stepA = 3;
+    const a3 = bbRunner.poll({ ref: "thread-reconcile-a", options: {} }, powersA());
+    expect(a3.work).toEqual([
+      {
+        id: "t-a:cost:5",
+        startedAt: new Date(tStart).toISOString(),
+        endedAt: new Date(tEnd).toISOString(),
+        evidence: { readings: { usd: 0.05, "tokens.input": 1000, "tokens.output": 500 } },
+      },
+    ]);
+
+    // Case B: Poll 1 adapter supplied USD only ($0.25); Poll 2 late turn/usage supplies $0.25 + tokens -> emits tokens ONLY without doubling USD; Poll 3 duplicate -> nothing
+    const holderB: Record<string, string> = { runner: "bb", thread: "thread-reconcile-b" };
+    const mergeB = (h: Readonly<Record<string, string | undefined>> | undefined): void => {
+      if (h === undefined) return;
+      for (const [k, v] of Object.entries(h)) {
+        if (v !== undefined) holderB[k] = v;
+      }
+    };
+    let stepB = 1;
+    const powersB = (): WorldPowers => ({
+      read: fakeRead({
+        seats: [
+          {
+            id: "s-rb",
+            role: "builder",
+            phase: "active",
+            binding: { kind: "case", case: "c-1" },
+            eligibleFor: ["c-1"],
+            labels: {},
+            holder: { ...holderB },
+          },
+        ],
+      }),
+      roots: {},
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "usd-only-adapter") {
+          return processResult(
+            0,
+            JSON.stringify({ turns: [{ id: "t-b", readings: { usd: 0.25 } }] }),
+          );
+        }
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "show") {
+          return processResult(
+            0,
+            JSON.stringify({
+              thread: {
+                id: "thread-reconcile-b",
+                status: "idle",
+                providerId: "acp-gpt6",
+                archivedAt: null,
+                deletedAt: null,
+                updatedAt: tEnd + stepB * 1000,
+              },
+            }),
+          );
+        }
+        if (group === "thread" && sub === "log") {
+          if (stepB === 1) {
+            return processResult(
+              0,
+              JSON.stringify({
+                events: [
+                  {
+                    seq: 1,
+                    type: "turn/started",
+                    createdAt: tStart,
+                    scope: { turnId: "t-b" },
+                    data: {},
+                  },
+                  {
+                    seq: 2,
+                    type: "turn/completed",
+                    createdAt: tEnd,
+                    scope: { turnId: "t-b" },
+                    data: { status: "completed" },
+                  },
+                ],
+              }),
+            );
+          }
+          return processResult(
+            0,
+            JSON.stringify({
+              events: [
+                {
+                  seq: stepB + 1,
+                  type: "turn/usage",
+                  createdAt: tEnd + stepB * 1000,
+                  scope: { turnId: "t-b" },
+                  data: { usage: { costUsd: 0.25, inputTokens: 1200, outputTokens: 300 } },
+                },
+              ],
+            }),
+          );
+        }
+        return processResult(0, "{}");
+      },
+    });
+
+    const b1 = bbRunner.poll(
+      { ref: "thread-reconcile-b", options: { usageCommand: ["usd-only-adapter"] } },
+      powersB(),
+    );
+    mergeB(b1.holder);
+    expect(b1.work).toEqual([
+      {
+        id: "t-b",
+        startedAt: new Date(tStart).toISOString(),
+        endedAt: new Date(tEnd).toISOString(),
+        evidence: { readings: { usd: 0.25 } },
+      },
+    ]);
+
+    stepB = 2;
+    const b2 = bbRunner.poll(
+      { ref: "thread-reconcile-b", options: { usageCommand: ["usd-only-adapter"] } },
+      powersB(),
+    );
+    mergeB(b2.holder);
+    expect(b2.work).toEqual([
+      {
+        id: "t-b:cost:3",
+        startedAt: new Date(tStart).toISOString(),
+        endedAt: new Date(tEnd).toISOString(),
+        evidence: { readings: { "tokens.input": 1200, "tokens.output": 300 } },
+      },
+    ]);
+
+    stepB = 3;
+    const b3 = bbRunner.poll(
+      { ref: "thread-reconcile-b", options: { usageCommand: ["usd-only-adapter"] } },
+      powersB(),
+    );
+    expect(b3.work).toBeUndefined();
   });
 });

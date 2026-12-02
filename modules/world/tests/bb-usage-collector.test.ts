@@ -153,6 +153,60 @@ describe("usage-transcripts discovery, safety, and CLI", () => {
           roots,
         ),
       ).toEqual({});
+
+      // Symlinked top-level discovery dirs (projects / sessions / brain) pointing outside configured roots
+      const symClaude = path.join(root, "sym-claude");
+      const symCodex = path.join(root, "sym-codex");
+      const symAgy = path.join(root, "sym-agy");
+      const outsideProjects = path.join(outsideDir, "escaped-projects", "-tmp-proj");
+      const outsideSessions = path.join(outsideDir, "escaped-sessions", "2026", "12", "01");
+      const outsideBrain = path.join(outsideDir, "escaped-brain", "escaped-agy");
+      mkdirSync(symClaude, { recursive: true });
+      mkdirSync(symCodex, { recursive: true });
+      mkdirSync(symAgy, { recursive: true });
+      mkdirSync(outsideProjects, { recursive: true });
+      mkdirSync(outsideSessions, { recursive: true });
+      mkdirSync(outsideBrain, { recursive: true });
+      writeFileSync(path.join(outsideProjects, "escaped-c.jsonl"), readFileSync(outsideClaude));
+      writeFileSync(
+        path.join(outsideSessions, "rollout-escaped-x.jsonl"),
+        readFileSync(outsideCodex),
+      );
+      writeFileSync(path.join(outsideBrain, "transcript.jsonl"), readFileSync(outsideAgy));
+
+      symlinkSync(path.join(outsideDir, "escaped-projects"), path.join(symClaude, "projects"));
+      symlinkSync(path.join(outsideDir, "escaped-sessions"), path.join(symCodex, "sessions"));
+      symlinkSync(path.join(outsideDir, "escaped-brain"), path.join(symAgy, "brain"));
+
+      const symRoots = { claudeDir: symClaude, codexDir: symCodex, antigravityDir: symAgy };
+      expect(
+        collectTranscriptUsage(
+          {
+            thread: "thread-sym-c",
+            providerId: "acp-claude",
+            providerThreadId: "escaped-c",
+            turns,
+          },
+          symRoots,
+        ),
+      ).toEqual({});
+      expect(
+        collectTranscriptUsage(
+          { thread: "thread-sym-x", providerId: "acp-gpt6", providerThreadId: "escaped-x", turns },
+          symRoots,
+        ),
+      ).toEqual({});
+      expect(
+        collectTranscriptUsage(
+          {
+            thread: "thread-sym-a",
+            providerId: "acp-antigravity",
+            providerThreadId: "escaped-agy",
+            turns,
+          },
+          symRoots,
+        ),
+      ).toEqual({});
     });
   });
 

@@ -6,6 +6,7 @@ import {
   optNonNegNum,
   parseJsonLines,
   parseTimestampMs,
+  recordTurnOrigin,
   usdFromCost,
   type JsonRecord,
   type ParsedUsageEvent,
@@ -42,13 +43,19 @@ function mergeTokenCounts(
 export function parseClaudeTranscript(
   content: string,
   turns: readonly UsageTurnWindow[],
+  contextTurns?: readonly UsageTurnWindow[],
 ): UsageCommandOutput {
   const records = parseJsonLines(content);
+  const providerTurnOrigins = new Map<string, number>();
   const byMessageId = new Map<string, ParsedUsageEvent>();
   const orderedKeys: string[] = [];
   let anonIndex = 0;
 
   for (const entry of records) {
+    const entryTurnId = optNonEmptyStr(entry, "turnId") ?? optNonEmptyStr(entry, "turn_id");
+    const entryTs = parseTimestampMs(entry["timestamp"]);
+    recordTurnOrigin(providerTurnOrigins, entryTurnId, entryTs);
+
     if (optNonEmptyStr(entry, "type") !== "assistant") continue;
     const message = entry["message"];
     if (!isJsonRecord(message) || !isJsonRecord(message["usage"])) continue;
@@ -81,9 +88,8 @@ export function parseClaudeTranscript(
     const directUsd =
       optNonNegNum(entry, "costUSD") ?? optNonNegNum(entry, "cost_usd") ?? prev?.directUsd;
     const model = optNonEmptyStr(message, "model") ?? optNonEmptyStr(entry, "model") ?? prev?.model;
-    const timestampMs = parseTimestampMs(entry["timestamp"]) ?? prev?.timestampMs;
-    const turnId =
-      optNonEmptyStr(entry, "turnId") ?? optNonEmptyStr(entry, "turn_id") ?? prev?.turnId;
+    const timestampMs = entryTs ?? prev?.timestampMs;
+    const turnId = entryTurnId ?? prev?.turnId;
 
     byMessageId.set(key, {
       ...(timestampMs !== undefined ? { timestampMs } : {}),
@@ -107,7 +113,11 @@ export function parseClaudeTranscript(
     const ev = byMessageId.get(key);
     if (ev !== undefined) events.push(ev);
   }
-  return attributeUsageEvents(events, turns, "claude-code");
+  return attributeUsageEvents(events, turns, {
+    defaultRuntime: "claude-code",
+    contextTurns,
+    providerTurnOrigins,
+  });
 }
 
 interface CodexCumulative {
@@ -142,8 +152,10 @@ function sameCodexSnapshot(a: CodexCumulative | undefined, b: CodexCumulative): 
 export function parseCodexTranscript(
   content: string,
   turns: readonly UsageTurnWindow[],
+  contextTurns?: readonly UsageTurnWindow[],
 ): UsageCommandOutput {
   const records = parseJsonLines(content);
+  const providerTurnOrigins = new Map<string, number>();
   const events: ParsedUsageEvent[] = [];
   let currentModel: string | undefined;
   let prevTotal: CodexCumulative | undefined;
@@ -152,6 +164,14 @@ export function parseCodexTranscript(
     const type = optNonEmptyStr(entry, "type");
     const payload = entry["payload"];
     if (!isJsonRecord(payload)) continue;
+
+    const timestampMs = parseTimestampMs(entry["timestamp"]);
+    const turnId =
+      optNonEmptyStr(payload, "turn_id") ??
+      optNonEmptyStr(payload, "turnId") ??
+      optNonEmptyStr(entry, "turn_id") ??
+      optNonEmptyStr(entry, "turnId");
+    recordTurnOrigin(providerTurnOrigins, turnId, timestampMs);
 
     if (type === "session_meta" || type === "turn_context") {
       const model = optNonEmptyStr(payload, "model");
@@ -208,11 +228,6 @@ export function parseCodexTranscript(
     const nonCachedInput =
       rawInput !== undefined ? Math.max(0, rawInput - (rawCached ?? 0)) : undefined;
     const model = optNonEmptyStr(payload, "model") ?? currentModel;
-    const timestampMs = parseTimestampMs(entry["timestamp"]);
-    const turnId =
-      optNonEmptyStr(payload, "turn_id") ??
-      optNonEmptyStr(payload, "turnId") ??
-      optNonEmptyStr(entry, "turnId");
 
     events.push({
       ...(timestampMs !== undefined ? { timestampMs } : {}),
@@ -227,7 +242,12 @@ export function parseCodexTranscript(
     });
   }
 
-  return attributeUsageEvents(events, turns, "codex", currentModel);
+  return attributeUsageEvents(events, turns, {
+    defaultRuntime: "codex",
+    fallbackModel: currentModel,
+    contextTurns,
+    providerTurnOrigins,
+  });
 }
 
 function findNestedRec(entry: JsonRecord, key: string): JsonRecord | undefined {
@@ -243,13 +263,21 @@ function findNestedRec(entry: JsonRecord, key: string): JsonRecord | undefined {
 export function parseAntigravityTranscript(
   content: string,
   turns: readonly UsageTurnWindow[],
+  contextTurns?: readonly UsageTurnWindow[],
 ): UsageCommandOutput {
   const records = parseJsonLines(content);
+  const providerTurnOrigins = new Map<string, number>();
   const byId = new Map<string, ParsedUsageEvent>();
   const orderedKeys: string[] = [];
   let anonIndex = 0;
 
   for (const entry of records) {
+    const entryTurnId = optNonEmptyStr(entry, "turnId") ?? optNonEmptyStr(entry, "turn_id");
+    const entryTs = parseTimestampMs(
+      entry["timestamp"] ?? entry["createdAt"] ?? entry["created_at"],
+    );
+    recordTurnOrigin(providerTurnOrigins, entryTurnId, entryTs);
+
     const um = findNestedRec(entry, "usageMetadata");
     const usage = um === undefined ? findNestedRec(entry, "usage") : undefined;
     if (um === undefined && usage === undefined) continue;
@@ -311,11 +339,8 @@ export function parseAntigravityTranscript(
       optNonNegNum(entry, "costUSD") ??
       optNonNegNum(entry, "usd") ??
       prev?.directUsd;
-    const timestampMs =
-      parseTimestampMs(entry["timestamp"] ?? entry["createdAt"] ?? entry["created_at"]) ??
-      prev?.timestampMs;
-    const turnId =
-      optNonEmptyStr(entry, "turnId") ?? optNonEmptyStr(entry, "turn_id") ?? prev?.turnId;
+    const timestampMs = entryTs ?? prev?.timestampMs;
+    const turnId = entryTurnId ?? prev?.turnId;
 
     byId.set(key, {
       ...(timestampMs !== undefined ? { timestampMs } : {}),
@@ -336,5 +361,9 @@ export function parseAntigravityTranscript(
     const ev = byId.get(key);
     if (ev !== undefined) events.push(ev);
   }
-  return attributeUsageEvents(events, turns, "antigravity");
+  return attributeUsageEvents(events, turns, {
+    defaultRuntime: "antigravity",
+    contextTurns,
+    providerTurnOrigins,
+  });
 }

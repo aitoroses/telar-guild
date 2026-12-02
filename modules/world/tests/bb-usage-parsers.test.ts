@@ -416,6 +416,122 @@ describe("parseCodexTranscript", () => {
       ],
     });
   });
+
+  it("does not charge a delayed flush from a prior providerTurnId arriving 50ms into the next BB turn", () => {
+    const lines = [
+      JSON.stringify({
+        type: "session_meta",
+        timestamp: "2026-12-01T11:00:00.000Z",
+        payload: { model: "gpt-5.3-codex" },
+      }),
+      // Prior provider turn originated at 11:00:01Z (before bb-turn-2 starts at 11:00:10Z)
+      JSON.stringify({
+        type: "turn_context",
+        timestamp: "2026-12-01T11:00:01.000Z",
+        payload: { model: "gpt-5.3-codex", turn_id: "codex-prev-turn" },
+      }),
+      // Delayed flush from codex-prev-turn arrives 50ms into bb-turn-2 (11:00:10.050Z)
+      JSON.stringify({
+        type: "event_msg",
+        timestamp: "2026-12-01T11:00:10.050Z",
+        payload: {
+          type: "token_count",
+          turn_id: "codex-prev-turn",
+          info: {
+            last_token_usage: {
+              input_tokens: 77,
+              cached_input_tokens: 0,
+              output_tokens: 20,
+            },
+          },
+        },
+      }),
+      // Actual bb-turn-2 event from a new provider turn_id
+      JSON.stringify({
+        type: "turn_context",
+        timestamp: "2026-12-01T11:00:10.200Z",
+        payload: { model: "gpt-5.3-codex", turn_id: "codex-next-turn" },
+      }),
+      JSON.stringify({
+        type: "event_msg",
+        timestamp: "2026-12-01T11:00:15.000Z",
+        payload: {
+          type: "token_count",
+          turn_id: "codex-next-turn",
+          info: {
+            last_token_usage: {
+              input_tokens: 2_000,
+              cached_input_tokens: 500,
+              output_tokens: 100,
+            },
+          },
+        },
+      }),
+    ].join("\n");
+
+    const out = parseCodexTranscript(
+      lines,
+      [
+        {
+          id: "bb-turn-2",
+          startedAt: "2026-12-01T11:00:10.000Z",
+          endedAt: "2026-12-01T11:00:20.000Z",
+        },
+      ],
+      [
+        {
+          id: "bb-turn-1",
+          startedAt: "2026-12-01T11:00:00.000Z",
+          endedAt: "2026-12-01T11:00:10.000Z",
+        },
+      ],
+    );
+
+    expect(out).toEqual({
+      holder: { model: "gpt-5.3-codex", runtime: "codex" },
+      turns: [
+        {
+          id: "bb-turn-2",
+          readings: {
+            usd: roundUsd((1_500 * 1.75 + 500 * 0.175 + 100 * 14) / 1_000_000),
+            "tokens.input": 1_500,
+            "tokens.output": 100,
+            "tokens.cacheRead": 500,
+          },
+        },
+      ],
+    });
+
+    // Also declines when delayed event directly names a contextTurn BB ID 50ms into bb-turn-2
+    const delayedContextId = JSON.stringify({
+      type: "assistant",
+      turnId: "bb-turn-1",
+      timestamp: "2026-12-01T11:00:10.050Z",
+      message: {
+        id: "m-delayed",
+        model: "claude-sonnet-4-5",
+        usage: { input_tokens: 77, output_tokens: 10 },
+      },
+    });
+    const claudeOut = parseClaudeTranscript(
+      delayedContextId,
+      [
+        {
+          id: "bb-turn-2",
+          startedAt: "2026-12-01T11:00:10.000Z",
+          endedAt: "2026-12-01T11:00:20.000Z",
+        },
+      ],
+      [
+        {
+          id: "bb-turn-1",
+          startedAt: "2026-12-01T11:00:00.000Z",
+          endedAt: "2026-12-01T11:00:10.000Z",
+        },
+      ],
+    );
+    expect(claudeOut.turns).toBeUndefined();
+  });
 });
 
 describe("parseAntigravityTranscript", () => {

@@ -16,6 +16,7 @@ import {
   type BbUsageReadings,
   type UsageReadingKey,
 } from "./bb-turns.ts";
+import { roundUsd } from "./usage-pricing.ts";
 
 export interface UsageTurnWindow {
   readonly id: string;
@@ -28,6 +29,7 @@ export interface UsageCommandInput {
   readonly providerId?: string | undefined;
   readonly providerThreadId?: string | undefined;
   readonly turns: readonly UsageTurnWindow[];
+  readonly contextTurns?: readonly UsageTurnWindow[] | undefined;
 }
 
 export interface UsageCommandTurnOutput {
@@ -96,6 +98,37 @@ export function parseUsageReply(stdout: string):
   return { ...(holder !== undefined ? { holder } : {}), readingsByTurn };
 }
 
+function reconcileLateReadings(
+  recorded: BbUsageReadings | undefined,
+  incoming: BbUsageReadings,
+): { readonly delta: BbUsageReadings; readonly nextRecorded: BbUsageReadings } {
+  const delta: Partial<Record<UsageReadingKey, number>> = {};
+  const nextRecorded: Partial<Record<UsageReadingKey, number>> = { ...recorded };
+  for (const key of USAGE_READING_KEYS) {
+    const incomingVal = incoming[key];
+    if (incomingVal === undefined) continue;
+    const prevVal = recorded?.[key];
+    if (prevVal === undefined) {
+      delta[key] = incomingVal;
+      nextRecorded[key] = incomingVal;
+    } else if (incomingVal > prevVal) {
+      const diff = key === "usd" ? roundUsd(incomingVal - prevVal) : incomingVal - prevVal;
+      if (diff > 0) {
+        delta[key] = diff;
+        nextRecorded[key] = incomingVal;
+      }
+    }
+  }
+  return { delta, nextRecorded };
+}
+
+function addRecordedUsd(recorded: BbUsageReadings | undefined, deltaUsd: number): BbUsageReadings {
+  return {
+    ...recorded,
+    usd: roundUsd((recorded?.usd ?? 0) + deltaUsd),
+  };
+}
+
 export function collectBbWork(
   shown: BbShowResult,
   options: BbOptions,
@@ -134,6 +167,19 @@ export function collectBbWork(
   let usage: ReturnType<typeof parseUsageReply>;
   if (options.usageCommand !== undefined && turnsNeedingCollector.length > 0) {
     const [executable, ...args] = options.usageCommand;
+    const requestedIds = new Set(turnsNeedingCollector.map((t) => t.id));
+    const contextMap = new Map<string, UsageTurnWindow>();
+    for (const prev of cursor.recentTurns ?? []) {
+      if (!requestedIds.has(prev.id)) {
+        contextMap.set(prev.id, { id: prev.id, startedAt: prev.startedAt, endedAt: prev.endedAt });
+      }
+    }
+    for (const t of parsed.turns) {
+      if (!requestedIds.has(t.id)) {
+        contextMap.set(t.id, { id: t.id, startedAt: t.startedAt, endedAt: t.endedAt });
+      }
+    }
+    const contextTurns = Array.from(contextMap.values());
     const payload: UsageCommandInput = {
       thread: shown.id,
       ...(shown.providerId !== undefined ? { providerId: shown.providerId } : {}),
@@ -143,6 +189,7 @@ export function collectBbWork(
         startedAt,
         endedAt,
       })),
+      ...(contextTurns.length > 0 ? { contextTurns } : {}),
     };
     const usageOut = powers.process({
       executable,
@@ -154,32 +201,33 @@ export function collectBbWork(
     }
   }
 
-  const work: RunnerWork[] = parsed.turns.map((turn) => {
+  const work: RunnerWork[] = [];
+  const addedTurns: BbRecentTurn[] = [];
+  for (const turn of parsed.turns) {
     const fromCmd = usage?.readingsByTurn.get(turn.id);
-    const readings: Record<string, number> = {
+    const readings: Partial<Record<UsageReadingKey, number>> = {
       ...(turn.nativeUsd !== undefined ? { usd: turn.nativeUsd } : {}),
       ...fromCmd,
       ...turn.nativeReadings,
     };
-    return {
+    const hasReadings = Object.keys(readings).length > 0;
+    work.push({
       id: turn.id,
       startedAt: turn.startedAt,
       endedAt: turn.endedAt,
-      ...(Object.keys(readings).length > 0 ? { evidence: { readings } } : {}),
-    };
-  });
+      ...(hasReadings ? { evidence: { readings } } : {}),
+    });
+    addedTurns.push({
+      id: turn.id,
+      startedAt: turn.startedAt,
+      endedAt: turn.endedAt,
+      hasAdapterUsd: fromCmd?.usd !== undefined || turn.nativeReadings?.usd !== undefined,
+      ...(hasReadings ? { recorded: readings } : {}),
+    });
+  }
 
-  const addedTurns: BbRecentTurn[] = parsed.turns.map((turn) => ({
-    id: turn.id,
-    startedAt: turn.startedAt,
-    endedAt: turn.endedAt,
-    hasAdapterUsd:
-      usage?.readingsByTurn.get(turn.id)?.usd !== undefined ||
-      turn.nativeReadings?.usd !== undefined,
-  }));
   const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
-  const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
-  const updatedRecentById = new Map(recentById);
+  const updatedRecentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
   const lastTurn = allRecentTurns?.at(-1);
 
   for (const ev of parsed.trailingNativeUsageEvents ?? []) {
@@ -188,17 +236,20 @@ export function collectBbWork(
     const usageSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
     const matched = updatedRecentById.get(ev.turnId);
     if (matched !== undefined) {
-      if (!matched.hasAdapterUsd) {
+      const { delta, nextRecorded } = reconcileLateReadings(matched.recorded, readings);
+      if (Object.keys(delta).length > 0) {
         work.push({
           id: `${matched.id}:cost:${usageSeq}`,
           startedAt: matched.startedAt,
           endedAt: matched.endedAt,
-          evidence: { readings },
+          evidence: { readings: delta },
         });
-        if (readings.usd !== undefined) {
-          updatedRecentById.set(matched.id, { ...matched, hasAdapterUsd: true });
-        }
       }
+      updatedRecentById.set(matched.id, {
+        ...matched,
+        hasAdapterUsd: matched.hasAdapterUsd || readings.usd !== undefined,
+        recorded: nextRecorded,
+      });
     } else if (options.usageCommand === undefined) {
       const at =
         ev.at ??
@@ -228,6 +279,10 @@ export function collectBbWork(
             endedAt: matched.endedAt,
             evidence: { readings: { usd: ev.deltaUsd } },
           });
+          updatedRecentById.set(matched.id, {
+            ...matched,
+            recorded: addRecordedUsd(matched.recorded, ev.deltaUsd),
+          });
         }
       } else if (options.usageCommand === undefined) {
         const at =
@@ -252,6 +307,10 @@ export function collectBbWork(
           startedAt: currentLast.startedAt,
           endedAt: currentLast.endedAt,
           evidence: { readings: { usd: ev.deltaUsd } },
+        });
+        updatedRecentById.set(currentLast.id, {
+          ...currentLast,
+          recorded: addRecordedUsd(currentLast.recorded, ev.deltaUsd),
         });
       }
     } else {

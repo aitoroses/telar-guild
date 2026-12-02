@@ -15,6 +15,13 @@ export interface ParsedUsageEvent {
   readonly directUsd?: number | undefined;
 }
 
+export interface AttributionContext {
+  readonly defaultRuntime?: string | undefined;
+  readonly fallbackModel?: string | undefined;
+  readonly contextTurns?: readonly UsageTurnWindow[] | undefined;
+  readonly providerTurnOrigins?: ReadonlyMap<string, number> | undefined;
+}
+
 export type JsonRecord = Readonly<Record<string, unknown>>;
 
 export const isJsonRecord = (v: unknown): v is JsonRecord =>
@@ -61,21 +68,45 @@ export function parseJsonLines(content: string): readonly JsonRecord[] {
   return records;
 }
 
+export function recordTurnOrigin(
+  origins: Map<string, number>,
+  turnId: string | undefined,
+  timestampMs: number | undefined,
+): void {
+  if (turnId === undefined || timestampMs === undefined) return;
+  const prev = origins.get(turnId);
+  if (prev === undefined || timestampMs < prev) origins.set(turnId, timestampMs);
+}
+
 interface ResolvedWindow {
   readonly id: string;
+  readonly requested: boolean;
   readonly startMs: number;
   readonly endMs: number;
   readonly effectiveEndMs: number;
 }
 
-function buildWindows(turns: readonly UsageTurnWindow[]): readonly ResolvedWindow[] {
-  const parsed: { readonly id: string; readonly startMs: number; readonly endMs: number }[] = [];
-  for (const t of turns) {
+function buildWindows(
+  turns: readonly UsageTurnWindow[],
+  contextTurns: readonly UsageTurnWindow[] | undefined,
+): readonly ResolvedWindow[] {
+  const seen = new Set<string>();
+  const parsed: {
+    readonly id: string;
+    readonly requested: boolean;
+    readonly startMs: number;
+    readonly endMs: number;
+  }[] = [];
+  const push = (t: UsageTurnWindow, requested: boolean): void => {
+    if (seen.has(t.id)) return;
     const startMs = parseTimestampMs(t.startedAt);
     const endMs = parseTimestampMs(t.endedAt);
-    if (startMs === undefined || endMs === undefined) continue;
-    parsed.push({ id: t.id, startMs, endMs: Math.max(startMs, endMs) });
-  }
+    if (startMs === undefined || endMs === undefined) return;
+    seen.add(t.id);
+    parsed.push({ id: t.id, requested, startMs, endMs: Math.max(startMs, endMs) });
+  };
+  for (const t of turns) push(t, true);
+  for (const t of contextTurns ?? []) push(t, false);
   parsed.sort((a, b) => a.startMs - b.startMs);
   return parsed.map((win, idx) => {
     const next = parsed[idx + 1];
@@ -91,15 +122,21 @@ function buildWindows(turns: readonly UsageTurnWindow[]): readonly ResolvedWindo
 function matchWindow(
   ev: ParsedUsageEvent,
   requestedIds: ReadonlySet<string>,
+  contextIds: ReadonlySet<string>,
   windows: readonly ResolvedWindow[],
+  turnOrigins: ReadonlyMap<string, number>,
 ): string | undefined {
-  if (ev.turnId !== undefined && requestedIds.has(ev.turnId)) {
-    return ev.turnId;
+  if (ev.turnId !== undefined) {
+    if (requestedIds.has(ev.turnId)) return ev.turnId;
+    if (contextIds.has(ev.turnId)) return undefined;
   }
-  const ts = ev.timestampMs;
-  if (ts === undefined) return undefined;
+  const anchorTs =
+    ev.turnId !== undefined ? (turnOrigins.get(ev.turnId) ?? ev.timestampMs) : ev.timestampMs;
+  if (anchorTs === undefined) return undefined;
   for (const win of windows) {
-    if (ts >= win.startMs && ts <= win.effectiveEndMs) return win.id;
+    if (anchorTs >= win.startMs && anchorTs <= win.effectiveEndMs) {
+      return win.requested ? win.id : undefined;
+    }
   }
   return undefined;
 }
@@ -122,24 +159,30 @@ function addToken(cur: number | undefined, delta: number | undefined): number | 
 export function attributeUsageEvents(
   events: readonly ParsedUsageEvent[],
   turns: readonly UsageTurnWindow[],
-  defaultRuntime?: string,
-  fallbackModel?: string,
+  ctx?: AttributionContext,
 ): UsageCommandOutput {
   if (turns.length === 0) return {};
   const requestedIds = new Set(turns.map((t) => t.id));
-  const windows = buildWindows(turns);
-  const byTurn = new Map<string, TurnAccumulator>();
+  const contextIds = new Set(
+    (ctx?.contextTurns ?? []).map((t) => t.id).filter((id) => !requestedIds.has(id)),
+  );
+  const windows = buildWindows(turns, ctx?.contextTurns);
+  const turnOrigins = new Map<string, number>(ctx?.providerTurnOrigins);
+  for (const ev of events) {
+    recordTurnOrigin(turnOrigins, ev.turnId, ev.timestampMs);
+  }
 
-  let holderModel: string | undefined = fallbackModel;
+  const byTurn = new Map<string, TurnAccumulator>();
+  let holderModel: string | undefined = ctx?.fallbackModel;
   let holderAccount: string | undefined;
-  let holderRuntime: string | undefined = defaultRuntime;
+  let holderRuntime: string | undefined = ctx?.defaultRuntime;
 
   for (const ev of events) {
     if (ev.model !== undefined) holderModel = ev.model;
     if (ev.account !== undefined) holderAccount = ev.account;
     if (ev.runtime !== undefined) holderRuntime = ev.runtime;
 
-    const turnId = matchWindow(ev, requestedIds, windows);
+    const turnId = matchWindow(ev, requestedIds, contextIds, windows, turnOrigins);
     if (turnId === undefined) continue;
 
     let acc = byTurn.get(turnId);

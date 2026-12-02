@@ -1,4 +1,5 @@
 import {
+  closeSync,
   constants,
   fstatSync,
   lstatSync,
@@ -6,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  closeSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -92,14 +92,10 @@ interface VerifiedTranscriptTarget {
   readonly ino: number;
 }
 
-function canonicalDir(dirPath: string): string | undefined {
+function canonicalConfiguredRoot(rootPath: string): string | undefined {
   try {
-    const st = lstatSync(dirPath);
-    if (!st.isDirectory()) {
-      const real = realpathSync(dirPath);
-      return lstatSync(real).isDirectory() ? real : undefined;
-    }
-    return realpathSync(dirPath);
+    const real = realpathSync(rootPath);
+    return lstatSync(real).isDirectory() ? real : undefined;
   } catch {
     return undefined;
   }
@@ -108,6 +104,17 @@ function canonicalDir(dirPath: string): string | undefined {
 function isInsideCanonicalRoot(canonicalRoot: string, canonicalTarget: string): boolean {
   const rel = path.relative(canonicalRoot, canonicalTarget);
   return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function verifyContainedSubdir(canonicalRoot: string, subPath: string): string | undefined {
+  try {
+    const lst = lstatSync(subPath);
+    if (lst.isSymbolicLink() || !lst.isDirectory()) return undefined;
+    const canonicalSub = realpathSync(subPath);
+    return isInsideCanonicalRoot(canonicalRoot, canonicalSub) ? canonicalSub : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function verifyContainedRegularFile(
@@ -150,20 +157,22 @@ function findClaudeTarget(
   claudeDir: string,
   threadId: string,
 ): VerifiedTranscriptTarget | undefined {
-  const projectsDir = path.join(claudeDir, "projects");
-  const canonicalProjects = canonicalDir(projectsDir);
-  if (canonicalProjects === undefined) return undefined;
+  const canonicalRoot = canonicalConfiguredRoot(claudeDir);
+  if (canonicalRoot === undefined) return undefined;
+  const projectsDir = verifyContainedSubdir(canonicalRoot, path.join(canonicalRoot, "projects"));
+  if (projectsDir === undefined) return undefined;
   let entries;
   try {
-    entries = readdirSync(canonicalProjects, { withFileTypes: true });
+    entries = readdirSync(projectsDir, { withFileTypes: true });
   } catch {
     return undefined;
   }
   const targetName = `${threadId}.jsonl`;
   for (const entry of entries) {
     if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
-    const candidate = path.join(canonicalProjects, entry.name, targetName);
-    const verified = verifyContainedRegularFile(canonicalProjects, candidate);
+    const projDir = verifyContainedSubdir(canonicalRoot, path.join(projectsDir, entry.name));
+    if (projDir === undefined) continue;
+    const verified = verifyContainedRegularFile(canonicalRoot, path.join(projDir, targetName));
     if (verified !== undefined) return verified;
   }
   return undefined;
@@ -192,17 +201,9 @@ function walkCodexSessions(
         if (verified !== undefined) return verified;
       }
     } else if (entry.isDirectory()) {
-      const canonicalSub = canonicalDir(candidate);
-      if (canonicalSub === undefined || !isInsideCanonicalRoot(canonicalRoot, canonicalSub)) {
-        continue;
-      }
-      const found = walkCodexSessions(
-        canonicalSub,
-        canonicalRoot,
-        exactName,
-        suffixName,
-        depth + 1,
-      );
+      const subDir = verifyContainedSubdir(canonicalRoot, candidate);
+      if (subDir === undefined) continue;
+      const found = walkCodexSessions(subDir, canonicalRoot, exactName, suffixName, depth + 1);
       if (found !== undefined) return found;
     }
   }
@@ -210,12 +211,13 @@ function walkCodexSessions(
 }
 
 function findCodexTarget(codexDir: string, threadId: string): VerifiedTranscriptTarget | undefined {
-  const sessionsDir = path.join(codexDir, "sessions");
-  const canonicalSessions = canonicalDir(sessionsDir);
-  if (canonicalSessions === undefined) return undefined;
+  const canonicalRoot = canonicalConfiguredRoot(codexDir);
+  if (canonicalRoot === undefined) return undefined;
+  const sessionsDir = verifyContainedSubdir(canonicalRoot, path.join(canonicalRoot, "sessions"));
+  if (sessionsDir === undefined) return undefined;
   return walkCodexSessions(
-    canonicalSessions,
-    canonicalSessions,
+    sessionsDir,
+    canonicalRoot,
     `${threadId}.jsonl`,
     `-${threadId}.jsonl`,
     0,
@@ -227,15 +229,15 @@ function findAntigravityTarget(
   threadId: string,
 ): VerifiedTranscriptTarget | undefined {
   for (const dir of antigravityDirs) {
-    const canonicalBase = canonicalDir(dir);
-    if (canonicalBase === undefined) continue;
+    const canonicalRoot = canonicalConfiguredRoot(dir);
+    if (canonicalRoot === undefined) continue;
     const candidates = [
-      path.join(canonicalBase, "brain", threadId, ".system_generated", "logs", "transcript.jsonl"),
-      path.join(canonicalBase, "brain", threadId, "transcript.jsonl"),
-      path.join(canonicalBase, threadId, "transcript.jsonl"),
+      path.join(canonicalRoot, "brain", threadId, ".system_generated", "logs", "transcript.jsonl"),
+      path.join(canonicalRoot, "brain", threadId, "transcript.jsonl"),
+      path.join(canonicalRoot, threadId, "transcript.jsonl"),
     ];
     for (const candidate of candidates) {
-      const verified = verifyContainedRegularFile(canonicalBase, candidate);
+      const verified = verifyContainedRegularFile(canonicalRoot, candidate);
       if (verified !== undefined) return verified;
     }
   }
@@ -256,10 +258,11 @@ function parseForProvider(
   provider: TranscriptProvider,
   content: string,
   turns: UsageCommandInput["turns"],
+  contextTurns?: UsageCommandInput["contextTurns"],
 ): UsageCommandOutput {
-  if (provider === "claude") return parseClaudeTranscript(content, turns);
-  if (provider === "codex") return parseCodexTranscript(content, turns);
-  return parseAntigravityTranscript(content, turns);
+  if (provider === "claude") return parseClaudeTranscript(content, turns, contextTurns);
+  if (provider === "codex") return parseCodexTranscript(content, turns, contextTurns);
+  return parseAntigravityTranscript(content, turns, contextTurns);
 }
 
 export function collectTranscriptUsage(
@@ -280,7 +283,7 @@ export function collectTranscriptUsage(
     if (target === undefined) continue;
     const content = readVerifiedFile(target);
     if (content === undefined) return {};
-    return parseForProvider(provider, content, input.turns);
+    return parseForProvider(provider, content, input.turns, input.contextTurns);
   }
   return {};
 }

@@ -1,5 +1,6 @@
 import type { RunnerHolder, WorldPowers } from "telar/spec";
 import type { BbHolderOverlay, BbOptions } from "./bb-options.ts";
+import { USAGE_READING_KEYS, type BbUsageReadings, type UsageReadingKey } from "./bb-turns.ts";
 
 export const MAX_RECENT_TURNS = 32;
 
@@ -8,6 +9,7 @@ export interface BbRecentTurn {
   readonly startedAt: string;
   readonly endedAt: string;
   readonly hasAdapterUsd: boolean;
+  readonly recorded?: BbUsageReadings | undefined;
 }
 
 export interface BbPollCursor {
@@ -33,6 +35,18 @@ function parseNonNegNum(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.length === 0) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function parseRecordedReadings(raw: unknown): BbUsageReadings | undefined {
+  if (!isRec(raw)) return undefined;
+  const clean: Partial<Record<UsageReadingKey, number>> = {};
+  for (const key of USAGE_READING_KEYS) {
+    const val = raw[key];
+    if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+      clean[key] = val;
+    }
+  }
+  return Object.keys(clean).length > 0 ? clean : undefined;
 }
 
 export function readSeatHolder(
@@ -98,11 +112,13 @@ function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | un
     const startedAt = nonEmptyStr(item["startedAt"]);
     const endedAt = nonEmptyStr(item["endedAt"]);
     if (id === undefined || startedAt === undefined || endedAt === undefined) continue;
+    const recorded = parseRecordedReadings(item["recorded"]);
     turns.push({
       id,
       startedAt,
       endedAt,
       hasAdapterUsd: item["hasAdapterUsd"] === true,
+      ...(recorded !== undefined ? { recorded } : {}),
     });
   }
   return turns.length > 0 ? turns.slice(-MAX_RECENT_TURNS) : undefined;

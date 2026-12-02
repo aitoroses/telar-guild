@@ -9,6 +9,21 @@ const optStr = (o: Rec, k: string): string | undefined => {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
 };
 
+function parseTurnWindows(raw: unknown): readonly UsageTurnWindow[] {
+  if (!Array.isArray(raw)) return [];
+  const turns: UsageTurnWindow[] = [];
+  for (const item of raw) {
+    if (!isRec(item)) continue;
+    const id = optStr(item, "id");
+    const startedAt = optStr(item, "startedAt");
+    const endedAt = optStr(item, "endedAt");
+    if (id !== undefined && startedAt !== undefined && endedAt !== undefined) {
+      turns.push({ id, startedAt, endedAt });
+    }
+  }
+  return turns;
+}
+
 function parseUsageInput(raw: string): UsageCommandInput | undefined {
   let parsed: unknown;
   try {
@@ -19,16 +34,8 @@ function parseUsageInput(raw: string): UsageCommandInput | undefined {
   if (!isRec(parsed)) return undefined;
   const thread = optStr(parsed, "thread");
   if (thread === undefined || !Array.isArray(parsed["turns"])) return undefined;
-  const turns: UsageTurnWindow[] = [];
-  for (const item of parsed["turns"]) {
-    if (!isRec(item)) continue;
-    const id = optStr(item, "id");
-    const startedAt = optStr(item, "startedAt");
-    const endedAt = optStr(item, "endedAt");
-    if (id !== undefined && startedAt !== undefined && endedAt !== undefined) {
-      turns.push({ id, startedAt, endedAt });
-    }
-  }
+  const turns = parseTurnWindows(parsed["turns"]);
+  const contextTurns = parseTurnWindows(parsed["contextTurns"]);
   const providerId = optStr(parsed, "providerId");
   const providerThreadId = optStr(parsed, "providerThreadId");
   return {
@@ -36,6 +43,7 @@ function parseUsageInput(raw: string): UsageCommandInput | undefined {
     ...(providerId !== undefined ? { providerId } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
     turns,
+    ...(contextTurns.length > 0 ? { contextTurns } : {}),
   };
 }
 

@@ -287,6 +287,7 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -306,6 +307,7 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "custom-bb", argsPrefix: ["thread"] },
         { executable: "custom-bb", argsPrefix: ["project", "create"] },
+        { executable: "custom-bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -319,6 +321,7 @@ describe("guild/runner/bb/1", () => {
       process: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],

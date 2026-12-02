@@ -33,7 +33,7 @@
  * world:
  *   World checks: ci.green, production.seen, and health.no-regression. Send hook: guild.send.
  *   Each team supplies areas, projects, repos, recipes, CI checks, production checks, health
- *   measures, seating, and account pools through an admitted configuration.
+ *   measures, and provider pools through an admitted configuration.
  *
  * trail:
  *   telar's append-only trail (SQLite in the installation home at runtime, or in-memory during
@@ -56,6 +56,7 @@ import {
   type AnyProtocol,
   type AnyRole,
   type JsonObject,
+  type JsonValue,
   type SeatLabelsDecl,
   type TelarSpecV1,
 } from "telar/spec";
@@ -65,6 +66,8 @@ import {
   projectRoster,
   resolveSettings,
   type AdmittedGuildConfig,
+  type ProviderCandidate,
+  type ProviderPoolConfig,
 } from "../../config/index.ts";
 import {
   AskBriefMessageKind,
@@ -72,7 +75,7 @@ import {
   ConversationAnsweredMessageKind,
   MISSED_ACK,
 } from "../../messages/index.ts";
-import type { GuildRole } from "../../primitives/index.ts";
+import { GUILD_ROLE_NAMES, type GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
 import { buildAreaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
@@ -108,6 +111,40 @@ export interface GuildInstallationOptions {
   readonly world?: GuildWorld;
 }
 
+function projectProviderCandidateRule(candidate: ProviderCandidate): JsonObject {
+  return {
+    provider: candidate.provider,
+    ...(candidate.model !== undefined ? { model: candidate.model } : {}),
+    ...(candidate.effort !== undefined ? { effort: candidate.effort } : {}),
+    ...(candidate.providerOptions !== undefined
+      ? { providerOptions: { ...candidate.providerOptions } }
+      : {}),
+    ...(candidate.cap !== undefined ? { cap: candidate.cap } : {}),
+    ...(candidate.allowedAreas !== undefined ? { allowedAreas: [...candidate.allowedAreas] } : {}),
+    ...(candidate.enabled !== undefined ? { enabled: candidate.enabled } : {}),
+  };
+}
+
+function projectProviderPoolRule(pool: ProviderPoolConfig): JsonObject {
+  let roles: Record<string, JsonValue> | undefined;
+  if (pool.roles !== undefined) {
+    roles = {};
+    for (const role of GUILD_ROLE_NAMES) {
+      const candidates = pool.roles[role];
+      if (candidates !== undefined) {
+        roles[role] = candidates.map(projectProviderCandidateRule);
+      }
+    }
+  }
+  return {
+    ...(pool.default !== undefined
+      ? { default: pool.default.map(projectProviderCandidateRule) }
+      : {}),
+    ...(roles !== undefined ? { roles } : {}),
+    ...(pool.cooldownSeconds !== undefined ? { cooldownSeconds: pool.cooldownSeconds } : {}),
+  };
+}
+
 function guildRules(config: AdmittedGuildConfig): JsonObject {
   const projects: Record<string, JsonObject> = {};
   for (const project of config.projects) {
@@ -123,6 +160,9 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
   return {
     areas: config.data.areas.map((a) => a.id),
     projects,
+    ...(config.data.providerPool !== undefined
+      ? { providerPool: projectProviderPoolRule(config.data.providerPool) }
+      : {}),
   };
 }
 

@@ -10,7 +10,7 @@ import { VITAL_SIGN_CATALOG, type MeasureCatalogEntry } from "../modules/queries
 export const REBUILD_CONFIG_DOC_CMD: string = "bash scripts/build-config-doc.sh";
 
 type Json = Readonly<Record<string, unknown>>;
-type Section = "top" | "defaults" | "accounts" | "areas" | "projects" | "repos" | "openings";
+type Section = "top" | "defaults" | "providerPool" | "areas" | "projects" | "repos" | "openings";
 
 interface FieldMeta {
   readonly path: string;
@@ -32,7 +32,7 @@ interface ExtractedField {
 const SECTION_TITLES: Readonly<Record<Section, string>> = {
   top: "Top-level settings",
   defaults: "Defaults and scoped settings",
-  accounts: "Accounts",
+  providerPool: "Provider pool",
   areas: "Areas",
   projects: "Projects",
   repos: "Repositories",
@@ -42,7 +42,7 @@ const SECTION_TITLES: Readonly<Record<Section, string>> = {
 const SECTION_ORDER: readonly Section[] = [
   "top",
   "defaults",
-  "accounts",
+  "providerPool",
   "areas",
   "projects",
   "repos",
@@ -53,6 +53,8 @@ const OPAQUE = new Set([
   "seating",
   "grants.githubApi",
   "grants.extraProcess",
+  "providerPool.roles",
+  "providerPool.default[].providerOptions",
   "areas[].overrides",
   "projects[].overrides",
   "projects[].repos[].recipes",
@@ -79,11 +81,16 @@ defaults.readers | defaults | \`"reviewer"\` | \`InvalidValue\` when not \`"revi
 defaults.maxExchangesPerConversation | defaults | \`50\` | \`InvalidValue\` when not an integer \`>= 1\` | Exchange bound in \`conversation\` and \`escalation\`, and escalation bound in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
 defaults.allowNoRegressionOverride | defaults | \`false\` | \`InvalidType\` when not a boolean | Class for \`CloseDespiteRegression\` (\`accept-regression\` vs \`decide-as-user\`) | \`authorization-recorded\`, \`step-taken\` | |
 defaults.spendCapUsd | defaults | \`100\` | \`InvalidValue\` when not a finite number \`> 0\` | \`roster.spendCapUsd\` | Spec roster hash | |
-accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\` | None | |
-accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | None | |
-accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
-accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
-areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. Omitting \`areas\` defaults to \`[{ id: name }]\`; \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
+providerPool.default[].provider | providerPool | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Ordered fallback provider candidate for roles without an explicit \`providerPool.roles\` entry | Spec rules (\`providerPool\`) | |
+providerPool.default[].model | providerPool | \`"claude-opus-4-6"\` | \`InvalidValue\` when empty | Model override for this provider candidate | Spec rules (\`providerPool\`) | |
+providerPool.default[].effort | providerPool | \`"high"\` | \`InvalidValue\` when not \`"low"\`, \`"medium"\`, \`"high"\`, \`"xhigh"\`, or \`"max"\` | Reasoning effort for this provider candidate | Spec rules (\`providerPool\`) | |
+providerPool.default[].providerOptions | providerPool | \`{ mode: "bypassPermissions" }\` | \`InvalidValue\` on empty, whitespace, \`=\`, or NUL keys/values | Provider-specific options passed as \`--option key=value\` | Spec rules (\`providerPool\`) | |
+providerPool.default[].cap | providerPool | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Provider utilization cap in \`roster.caps\` | Spec roster hash | |
+providerPool.default[].allowedAreas | providerPool | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may use this candidate | Spec rules (\`providerPool\`) | |
+providerPool.default[].enabled | providerPool | \`true\` | \`InvalidType\` when not a boolean | Disables a candidate without removing it from the pool | Spec rules (\`providerPool\`) | |
+providerPool.roles | providerPool | \`{ builder: [{ provider: "openai", model: "gpt-5" }] }\` | \`UnexpectedField\` on unknown role, candidate schema errors, or \`UnknownArea\` | Per-role candidate list overriding \`providerPool.default\` | Spec rules (\`providerPool\`) | |
+providerPool.cooldownSeconds | providerPool | \`300\` | \`InvalidValue\` when not a positive integer | Cooldown duration in seconds after a provider-level failure | Spec rules (\`providerPool\`) | |
+areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, provider pool candidates, conversations, and exchange bounds. Omitting \`areas\` defaults to \`[{ id: name }]\`; \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
 areas[].overrides | areas | \`{ maxExchangesPerConversation: 20 }\` | Same rules as \`defaults.*\` | Area-level overrides for scoped settings | Protocol bounds and authorization classes | |
 projects[].id | projects | \`"storefront"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateProjectId\` | Project scope for \`outcome\` cases and scoped seats | \`case-opened\` (\`data.project\`, \`scope\`) | |
 projects[].area | projects | \`"web"\` | \`MissingField\` when \`areas\` has 2+ entries, or \`UnknownArea\` when absent from \`areas\` | Links project to its area and area overrides (defaults to the sole area when 0 or 1 areas are configured) | \`case-opened\` | |

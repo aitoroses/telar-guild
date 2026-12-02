@@ -30,23 +30,23 @@ import {
   judgmentAccuracy,
 } from "telar/std";
 import {
-  AccountConfigSchema,
   AreaConfigSchema,
   AreaId,
   GuildOpeningSchema,
   ProjectDraftSchema,
+  ProviderPoolConfigSchema,
   ScopedSettingsSchema,
   STRICT_DECODE,
   admitGuildConfig,
   checkGuildConfig,
   schemaIssueErrors,
-  type AccountConfig,
   type AdmittedGuildConfig,
   type AreaConfig,
   type ConfigPathSegment,
   type ConfigValidationError,
   type GuildOpening,
   type ProjectDraft,
+  type ProviderPoolConfig,
   type ScopedSettings,
   type SendHook,
   type SendHookInput,
@@ -98,7 +98,7 @@ export interface GuildHostConfigInput {
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
   readonly defaults?: ScopedSettings;
-  readonly accounts?: readonly AccountConfig[];
+  readonly providerPool?: ProviderPoolConfig;
   readonly areas?: readonly AreaConfig[];
   readonly projects?: readonly ProjectDraft[];
 }
@@ -147,7 +147,7 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   checks: opt(Schema.Struct({ command: opt(Schema.Array(Schema.String)) })),
   pollIntervalMs: opt(Schema.Int),
   defaults: opt(ScopedSettingsSchema),
-  accounts: opt(Schema.Array(AccountConfigSchema)),
+  providerPool: opt(ProviderPoolConfigSchema),
   areas: opt(Schema.Array(AreaConfigSchema)),
   projects: opt(Schema.Array(ProjectDraftSchema)),
 });
@@ -402,7 +402,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(input.checks !== undefined ? { checks: input.checks } : {}),
     ...(input.pollIntervalMs !== undefined ? { pollIntervalMs: input.pollIntervalMs } : {}),
     ...(input.defaults !== undefined ? { defaults: input.defaults } : {}),
-    ...(input.accounts !== undefined ? { accounts: input.accounts } : {}),
+    ...(input.providerPool !== undefined ? { providerPool: input.providerPool } : {}),
     ...(input.areas !== undefined ? { areas: input.areas } : {}),
     ...(input.projects !== undefined ? { projects: input.projects } : {}),
   };
@@ -415,7 +415,7 @@ const COPIED_KEYS = [
   "checks",
   "pollIntervalMs",
   "defaults",
-  "accounts",
+  "providerPool",
   "areas",
   "projects",
 ] as const;
@@ -474,9 +474,8 @@ function admitTeam(
 ): Result.Result<AdmittedGuildConfig, readonly ConfigValidationError[]> {
   return admitGuildConfig({
     format: "telar-guild.config/1",
-    seating: {},
     ...(config.defaults !== undefined ? { defaults: config.defaults } : {}),
-    accounts: config.accounts ?? [],
+    ...(config.providerPool !== undefined ? { providerPool: config.providerPool } : {}),
     areas: effectiveAreas(config.name, config.areas, config.projects),
     projects: config.projects ?? [],
     ...(config.openings !== undefined ? { initialCases: config.openings } : {}),

@@ -19,9 +19,6 @@ function fakeGithubConfig(remote = "git@github.com:acme/api.git"): AdmittedGuild
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
   return testConfig({
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
-    ),
     areas: [{ id: areaId("core") }],
     projects: [
       {
@@ -49,9 +46,6 @@ function nonGithubConfig(remote = "/local/path/local-svc"): AdmittedGuildConfig 
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
   return testConfig({
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
-    ),
     areas: [{ id: areaId("core") }],
     projects: [
       {
@@ -79,9 +73,6 @@ function fakeGithubSeenConfig(): AdmittedGuildConfig {
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
   return testConfig({
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
-    ),
     areas: [{ id: areaId("core") }],
     projects: [
       {

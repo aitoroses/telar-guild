@@ -102,15 +102,15 @@ function unknownProtocolRefused(): TelarScenarioV1 {
     .build();
 }
 
-function missingAccount(role: string) {
-  return { stage: "semantic", path: ["seating", role, "provider"], code: "MissingProviderAccount" };
-}
-
 function invalidAccountCapRefused(): TelarScenarioV1 {
   const base = testConfigInput();
+  const basePool = base.providerPool;
+  if (basePool?.default === undefined) {
+    throw new Error("testConfigInput missing base providerPool.default");
+  }
   return storyScenario({
     id: scenarioId("config/invalid-account-cap-refused"),
-    title: "Story 46: admission refuses an account cap above 1 and the seats it leaves unserved",
+    title: "Story 46: admission refuses a provider pool candidate cap above 1",
     stories: [storyId("story-46")],
     origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
   })
@@ -119,21 +119,25 @@ function invalidAccountCapRefused(): TelarScenarioV1 {
         kind: "guild.config-check",
         rawConfig: {
           ...base,
-          accounts: base.accounts.map((account, i) =>
-            i === 0 ? { ...account, cap: 1.5 } : account,
-          ),
+          providerPool: {
+            ...basePool,
+            default: basePool.default.map((candidate, i) =>
+              i === 0 ? { ...candidate, cap: 1.5 } : candidate,
+            ),
+          },
         },
       },
       {
         id: "refuse-cap-above-one",
-        note: "a cap outside (0, 1] fails the schema stage and its provider's seats lose their account",
+        note: "a candidate cap outside (0, 1] fails the schema stage",
         expect: {
           extensions: {
             "guild.config-errors": [
-              { stage: "schema", path: ["accounts", 0, "cap"], code: "InvalidValue" },
-              missingAccount("chief-of-staff"),
-              missingAccount("lead"),
-              missingAccount("builder"),
+              {
+                stage: "schema",
+                path: ["providerPool", "default", 0, "cap"],
+                code: "InvalidValue",
+              },
             ],
           },
         },

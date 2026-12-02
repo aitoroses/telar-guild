@@ -130,10 +130,11 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
       }),
     );
 
+    const admittedBase = testConfig(base);
     expect(original.rules).toEqual({
-      areas: testConfig(base).data.areas.map((a) => a.id),
+      areas: admittedBase.data.areas.map((a) => a.id),
       projects: Object.fromEntries(
-        testConfig(base).projects.map((p) => [
+        admittedBase.projects.map((p) => [
           p.data.id,
           {
             area: p.data.area,
@@ -145,6 +146,7 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
           },
         ]),
       ),
+      providerPool: admittedBase.data.providerPool,
     });
     expect(rebased.rules).not.toEqual(original.rules);
     const { roster: _r1, rules: _u1, ...cases1 } = original;

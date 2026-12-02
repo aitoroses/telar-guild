@@ -1,12 +1,17 @@
 import * as Schema from "effect/Schema";
+import {
+  EffortSchema,
+  ProviderOptionsSchema,
+  type Effort,
+  type ProviderOptions,
+} from "../../config/index.ts";
 import { BB_DEFAULT_BIN } from "./bb-cli.ts";
 
 export const BB_RUNNER_ID = "guild/runner/bb/1" as const;
 
-export const BbEffortSchema: Schema.Literals<readonly ["low", "medium", "high", "xhigh", "max"]> =
-  Schema.Literals(["low", "medium", "high", "xhigh", "max"]);
+export const BbEffortSchema: typeof EffortSchema = EffortSchema;
 
-export type BbEffort = Schema.Schema.Type<typeof BbEffortSchema>;
+export type BbEffort = Effort;
 
 export interface BbOptions {
   readonly bin?: string | undefined;
@@ -16,7 +21,7 @@ export interface BbOptions {
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
-  readonly providerOptions?: Readonly<Record<string, string>> | undefined;
+  readonly providerOptions?: ProviderOptions | undefined;
   readonly rotateAfterTurns?: number | undefined;
   readonly rotateAfterUsd?: number | undefined;
   readonly rotateAfterCacheRead?: number | undefined;
@@ -26,16 +31,6 @@ export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_B
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 const PositiveFinite = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
-
-const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
-
-const ProviderOptionValueSchema = Schema.NonEmptyString.pipe(
-  Schema.check(
-    Schema.makeFilter((value) =>
-      value.includes("\0") ? "providerOptions value must not contain NUL" : undefined,
-    ),
-  ),
-);
 
 const optStr = (description: string, def?: string) =>
   Schema.optionalKey(
@@ -66,21 +61,11 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
     ),
   ),
   providerOptions: Schema.optionalKey(
-    Schema.Record(Schema.String, ProviderOptionValueSchema).pipe(
+    ProviderOptionsSchema.pipe(
       Schema.annotate({
         description:
           'Optional provider-specific options passed as repeatable `--option <key>=<value>` flags on `bb thread spawn` (for example `{ mode: "bypassPermissions" }` on Claude/Sol ACP providers so `telar answer` is not blocked by auto-mode classifiers).',
       }),
-      Schema.check(
-        Schema.makeFilter((record) => {
-          const invalidKey = Object.keys(record).find(
-            (k) => k.includes("\0") || !PROVIDER_OPTION_KEY_RE.test(k),
-          );
-          return invalidKey === undefined
-            ? undefined
-            : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace, "=", or NUL`;
-        }),
-      ),
     ),
   ),
   rotateAfterTurns: Schema.optionalKey(

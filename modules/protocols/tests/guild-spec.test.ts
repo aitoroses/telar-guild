@@ -42,9 +42,6 @@ const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lan
 
 const twoAreaInput = (alphaMax: number) =>
   testConfigInput({
-    accounts: testConfigInput().accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
-    ),
     areas: [
       {
         id: areaId("alpha"),
@@ -98,23 +95,59 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       onLimit: "chief-of-staff",
     });
 
-    const modelEdited = splitParts(
+    const poolEdited = splitParts(
       guildInstallation(
         testConfig({
           ...baseInput,
-          seating: {
-            ...baseInput.seating,
-            "chief-of-staff": {
-              provider: providerId("provider-a"),
-              model: "model-v2",
-              effort: "high",
+          providerPool: {
+            default: [
+              {
+                provider: providerId("provider-a"),
+                model: "model-v2",
+                effort: "xhigh",
+                providerOptions: { mode: "bypassPermissions" },
+                cap: 0.75,
+                allowedAreas: [areaId("alpha"), areaId("beta")],
+              },
+            ],
+            roles: {
+              "chief-of-staff": [
+                {
+                  provider: providerId("provider-a"),
+                  model: "model-v2",
+                  effort: "high",
+                },
+              ],
             },
+            cooldownSeconds: 180,
           },
         }),
       ),
     );
-    expect(modelEdited.cases).toEqual(baseParts.cases);
-    expect(modelEdited.roster).not.toEqual(baseParts.roster);
+    expect(poolEdited.cases).toEqual(baseParts.cases);
+    expect(poolEdited.roster).not.toEqual(baseParts.roster);
+    expect(poolEdited.rules?.["providerPool"]).toEqual({
+      default: [
+        {
+          provider: "provider-a",
+          model: "model-v2",
+          effort: "xhigh",
+          providerOptions: { mode: "bypassPermissions" },
+          cap: 0.75,
+          allowedAreas: ["alpha", "beta"],
+        },
+      ],
+      roles: {
+        "chief-of-staff": [
+          {
+            provider: "provider-a",
+            model: "model-v2",
+            effort: "high",
+          },
+        ],
+      },
+      cooldownSeconds: 180,
+    });
 
     const boundEdited = splitParts(guildInstallation(testConfig(twoAreaInput(4))));
     expect(boundEdited.cases).not.toEqual(baseParts.cases);
@@ -570,14 +603,13 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     };
     const admitted = admitGuildConfig({
       format: "telar-guild.config/1",
-      seating: {},
-      accounts: [],
       areas: [],
       projects: [],
     });
     expect(Result.isSuccess(admitted)).toBe(true);
     if (Result.isFailure(admitted)) return;
     const spec = guildInstallation(admitted.success);
+    expect(spec.rules?.["providerPool"]).toBeUndefined();
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
     expect(casesHash).toBe("9de7cae4d8c075bcf478d4239f13e66b69b21bb03ad1e0505989da930523cbbb");
@@ -649,8 +681,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(epSpec.checks["ci.green"]?.guide).toContain("CI checks");
     const defaultAdmitted = admitGuildConfig({
       format: "telar-guild.config/1",
-      seating: {},
-      accounts: [],
       areas: [],
       projects: [],
     });
@@ -1150,7 +1180,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
   it("omits the area role from area.open-topic on single-area configs and keeps it on multi-area configs", () => {
     const singleSpec = guildInstallation(
       testConfig({
-        accounts: testConfigInput().accounts.map(({ allowedAreas: _a, ...rest }) => rest),
         areas: [{ id: areaId("acme") }],
         projects: [],
       }),

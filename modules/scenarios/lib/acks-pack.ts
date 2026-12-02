@@ -837,9 +837,6 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       module: repoRelativePath("scenarios/config/lead-only-send-hook.ts"),
       export: "restrictBetaToLead",
     },
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("beta")] } : a,
-    ),
     areas: [{ id: areaId("beta") }],
     projects: [
       { ...baseProj, id: projectId("beta"), area: areaId("beta"), doneWhen: "Beta passes checks" },

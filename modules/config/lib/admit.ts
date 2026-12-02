@@ -10,7 +10,6 @@ import {
 } from "../../primitives/index.ts";
 import { composeProjectDraft } from "./kinds.ts";
 import {
-  AccountConfigSchema,
   AreaConfigSchema,
   GuildOpeningSchema,
   AreaId,
@@ -21,18 +20,17 @@ import {
   ProductionCheckSchema,
   ProjectDraftSchema,
   ProjectId,
+  ProviderPoolConfigSchema,
   RepoCiConfigSchema,
   RepoId,
   RepoRecipesSchema,
   ResolvedSettingsSchema,
   ScopedSettingsSchema,
-  SeatingConfigSchema,
   SendHookRefSchema,
   deepFreeze,
   isLiveProductionCheck,
   parseHttpEndpointUrl,
   classifyRepoRemote,
-  type AccountConfig,
   type AdmittedProjectData,
   type AreaConfig,
   type ConfigPathSegment,
@@ -43,10 +41,10 @@ import {
   type ProjectConfigData,
   type GuildOpening,
   type ProjectDraft,
+  type ProviderCandidate,
   type RepoConfigData,
   type ResolvedSettings,
   type ScopedSettings,
-  type SeatingConfig,
 } from "./schema.ts";
 
 class AdmittedRepo {
@@ -117,8 +115,7 @@ const ROOT_KEYS = new Set([
   "format",
   "defaults",
   "sendHook",
-  "seating",
-  "accounts",
+  "providerPool",
   "areas",
   "projects",
   "initialCases",
@@ -155,8 +152,7 @@ const ProjectConfigDataSchema = Schema.Struct({
 const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
 const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
 const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
-const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
-const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
+const decProviderPool = Schema.decodeUnknownResult(ProviderPoolConfigSchema);
 const decArea = Schema.decodeUnknownResult(AreaConfigSchema);
 const decOpening = Schema.decodeUnknownResult(GuildOpeningSchema);
 const decProject = Schema.decodeUnknownResult(ProjectDraftSchema);
@@ -194,13 +190,16 @@ function fixForSchemaIssue(
     return `Add required field "${String(leaf ?? "value")}"`;
   }
   if (code === "UnexpectedField") {
-    if (path[0] === "seating" && path.length === 2) {
+    if (path[0] === "providerPool" && path[1] === "roles" && path.length === 3) {
       return `Remove unknown or retired role "${String(leaf ?? "")}"; allowed roles are ${GUILD_ROLE_NAMES.join(", ")}`;
     }
     return `Remove unsupported field "${String(leaf ?? "value")}"`;
   }
   if (leaf === "better") return BETTER_FIX;
-  if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
+  if (leaf === "cap") return "Set cap to a finite number in (0, 1]";
+  if (leaf === "cooldownSeconds") {
+    return "Set cooldownSeconds to a positive integer number of seconds";
+  }
   if (leaf === "maxReopenRounds") return "Set maxReopenRounds to an integer between 1 and 2";
   if (leaf === "readers") return 'Set readers to "reviewer" or "full"';
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
@@ -330,7 +329,7 @@ export function admitGuildConfig(
         path: [],
         code: "InvalidRoot",
         reason: "Configuration root must be a plain JSON object",
-        fix: 'Pass an object with { format: "telar-guild.config/1", seating, accounts, areas, projects }',
+        fix: 'Pass an object with { format: "telar-guild.config/1", areas, projects }',
       },
     ]);
   }
@@ -343,7 +342,7 @@ export function admitGuildConfig(
         path: [key],
         code: "UnexpectedField",
         reason: `Unknown top-level configuration field "${key}"`,
-        fix: `Remove "${key}"; allowed top-level fields are format, defaults, seating, accounts, areas, projects`,
+        fix: `Remove "${key}"; allowed top-level fields are format, defaults, sendHook, providerPool, areas, projects, initialCases`,
       });
     }
   }
@@ -355,20 +354,10 @@ export function admitGuildConfig(
   const sendHook = Object.hasOwn(raw, "sendHook")
     ? decodeSection(decSendHook, raw["sendHook"], ["sendHook"], errors)
     : undefined;
-  let seating: SeatingConfig | undefined;
-  if (!Object.hasOwn(raw, "seating")) {
-    errors.push({
-      stage: "schema",
-      path: ["seating"],
-      code: "MissingField",
-      reason: 'Missing required top-level object "seating"',
-      fix: "Add seating mapping each role to { provider, model, effort }",
-    });
-  } else {
-    seating = decodeSection(decSeating, raw["seating"], ["seating"], errors);
-  }
+  const providerPool = Object.hasOwn(raw, "providerPool")
+    ? decodeSection(decProviderPool, raw["providerPool"], ["providerPool"], errors)
+    : undefined;
 
-  const accounts = decodeArrayItems<AccountConfig>(raw, "accounts", decAccount, errors);
   const areas = decodeArrayItems<AreaConfig>(raw, "areas", decArea, errors);
   const projectDrafts = decodeArrayItems<ProjectDraft>(raw, "projects", decProject, errors);
   const openings = Object.hasOwn(raw, "initialCases")
@@ -424,50 +413,33 @@ export function admitGuildConfig(
     else errors.push(...composed.failure);
   }
 
-  const seenAccounts = new Set<string>();
-  const accountProviders = new Set<string>();
-  for (const [idx, acct] of accounts) {
-    trackDup(
-      seenAccounts,
-      acct.id,
-      ["accounts", idx, "id"],
-      "DuplicateAccountId",
-      `Duplicate account id "${acct.id}"`,
-      `Rename account at accounts[${idx}] to a unique AccountId`,
-    );
-    accountProviders.add(acct.provider);
-    acct.allowedAreas?.forEach((aId, aIdx) => {
-      if (!seenAreas.has(aId)) {
-        addSem(
-          ["accounts", idx, "allowedAreas", aIdx],
-          "UnknownArea",
-          `Account "${acct.id}" references undeclared area "${aId}"`,
-          `Use one of the declared areas: ${declaredAreasList}`,
-        );
-      }
-    });
-  }
-
-  const providerList = [...accountProviders].toSorted().join(", ") || "(none configured)";
-  if (seating !== undefined) {
-    for (const role of GUILD_ROLE_NAMES) {
-      const entry = seating[role];
-      if (entry === undefined) continue;
-      if (!accountProviders.has(entry.provider)) {
-        addSem(
-          ["seating", role, "provider"],
-          "MissingProviderAccount",
-          `Role "${role}" uses provider "${entry.provider}" which has no configured account`,
-          `Add an account for "${entry.provider}" or use a configured provider: ${providerList}`,
-        );
-      }
-      if (entry.fallback !== undefined && !accountProviders.has(entry.fallback.provider)) {
-        addSem(
-          ["seating", role, "fallback", "provider"],
-          "MissingProviderAccount",
-          `Role "${role}" fallback uses provider "${entry.fallback.provider}" which has no configured account`,
-          `Add an account for "${entry.fallback.provider}" or use a configured provider: ${providerList}`,
-        );
+  if (providerPool !== undefined) {
+    const checkCandidates = (
+      candidates: readonly ProviderCandidate[],
+      prefix: readonly ConfigPathSegment[],
+    ): void => {
+      candidates.forEach((candidate, idx) => {
+        candidate.allowedAreas?.forEach((aId, aIdx) => {
+          if (!seenAreas.has(aId)) {
+            addSem(
+              [...prefix, idx, "allowedAreas", aIdx],
+              "UnknownArea",
+              `Provider candidate "${candidate.provider}" references undeclared area "${aId}"`,
+              `Use one of the declared areas: ${declaredAreasList}`,
+            );
+          }
+        });
+      });
+    };
+    if (providerPool.default !== undefined) {
+      checkCandidates(providerPool.default, ["providerPool", "default"]);
+    }
+    if (providerPool.roles !== undefined) {
+      for (const role of GUILD_ROLE_NAMES) {
+        const candidates = providerPool.roles[role];
+        if (candidates !== undefined) {
+          checkCandidates(candidates, ["providerPool", "roles", role]);
+        }
       }
     }
   }
@@ -642,7 +614,7 @@ export function admitGuildConfig(
     }
   }
 
-  if (errors.length > 0 || format === undefined || seating === undefined) {
+  if (errors.length > 0 || format === undefined) {
     return Result.fail(errors);
   }
 
@@ -664,8 +636,7 @@ export function admitGuildConfig(
     format,
     defaults: resolvedDefaults,
     ...(sendHook !== undefined ? { sendHook } : {}),
-    seating,
-    accounts: accounts.map(([, a]) => a),
+    ...(providerPool !== undefined ? { providerPool } : {}),
     areas: areas.map(([, a]) => a),
     projects: checkedProjects,
     ...(openings !== undefined ? { initialCases: openings.map(([, o]) => o) } : {}),
@@ -686,8 +657,7 @@ export function admitGuildConfig(
     format,
     ...(defaultsOverrides !== undefined ? { defaults: defaultsOverrides } : {}),
     ...(sendHook !== undefined ? { sendHook } : {}),
-    seating,
-    accounts: accounts.map(([, a]) => a),
+    ...(providerPool !== undefined ? { providerPool } : {}),
     areas: areas.map(([, a]) => a),
     projects: projectDrafts.map(([, d]) => d),
     ...(openings !== undefined ? { initialCases: openings.map(([, o]) => o) } : {}),

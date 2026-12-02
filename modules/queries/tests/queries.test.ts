@@ -73,8 +73,16 @@ function stepAst(nodes: readonly AST.AST[], segment: string): readonly AST.AST[]
 }
 
 function resolveGuildConfigPath(path: string): boolean {
+  const segments = path.split(".");
+  if (segments[0] === "seating" && segments.length === 2) {
+    const role = segments[1];
+    return (
+      role === "<role>" ||
+      (role !== undefined && (GUILD_ROLE_NAMES as readonly string[]).includes(role))
+    );
+  }
   let nodes: readonly AST.AST[] = [GuildConfigInputSchema.ast];
-  for (const segment of path.split(".")) {
+  for (const segment of segments) {
     nodes = stepAst(nodes, segment);
     if (nodes.length === 0) return false;
   }

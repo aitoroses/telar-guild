@@ -376,8 +376,6 @@ describe("guild installation for telar host", () => {
 
     const admitted = admitGuildConfig({
       format: "telar-guild.config/1",
-      seating: {},
-      accounts: [],
       areas: [{ id: "guild" }],
       projects: [],
     });
@@ -543,6 +541,34 @@ describe("guild installation for telar host", () => {
     expect(
       call({ type: "call", id: "ia1", point: "install:admit", args: { config: cfg } }),
     ).toEqual({ type: "answer", id: "ia1", value: [] });
+
+    const pooledCfg = guild.config({
+      name: "guild",
+      providerPool: {
+        default: [{ provider: "provider-a", effort: "xhigh", cap: 0.8 }],
+        cooldownSeconds: 180,
+      },
+    });
+    expect(
+      call({ type: "call", id: "ia1b", point: "install:admit", args: { config: pooledCfg } }),
+    ).toEqual({ type: "answer", id: "ia1b", value: [] });
+    expect(pooledCfg.spec?.rules?.["providerPool"]).toEqual({
+      default: [{ provider: "provider-a", effort: "xhigh", cap: 0.8 }],
+      cooldownSeconds: 180,
+    });
+    expect(pooledCfg.spec?.roster.caps).toEqual({ "provider-a": 0.8 });
+
+    const removedAccountsAdmit = call({
+      type: "call",
+      id: "ia1c",
+      point: "install:admit",
+      args: { config: { name: "guild", accounts: [] } },
+    });
+    expect(removedAccountsAdmit).toMatchObject({
+      type: "answer",
+      id: "ia1c",
+      value: [expect.objectContaining({ path: "accounts" })],
+    });
 
     const badAdmit = call({
       type: "call",

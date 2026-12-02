@@ -1,16 +1,12 @@
 import * as Result from "effect/Result";
 import { admitGuildConfig, type AdmittedGuildConfig } from "./admit.ts";
-import {
-  accountId,
-  areaId,
-  kindId,
-  projectId,
-  providerId,
-  repoId,
-  type GuildConfigInput,
-} from "./schema.ts";
+import { areaId, kindId, projectId, providerId, repoId, type GuildConfigInput } from "./schema.ts";
 
 export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildConfigInput {
+  const areas = overrides?.areas ?? [
+    { id: areaId("core") },
+    { id: areaId("platform"), overrides: { maxReopenRounds: 1 } },
+  ];
   return {
     format: "telar-guild.config/1",
     defaults: {
@@ -19,30 +15,34 @@ export function testConfigInput(overrides?: Partial<GuildConfigInput>): GuildCon
       allowNoRegressionOverride: false,
       spendCapUsd: 100,
     },
-    seating: {
-      "chief-of-staff": { provider: providerId("provider-a"), model: "model-v1", effort: "medium" },
-      lead: { provider: providerId("provider-a"), model: "model-v1", effort: "high" },
-      builder: {
-        provider: providerId("provider-a"),
-        model: "model-v1",
-        effort: "medium",
-        fallback: { provider: providerId("provider-b"), model: "model-v2", effort: "low" },
+    providerPool: {
+      default: [
+        {
+          provider: providerId("provider-a"),
+          model: "model-v1",
+          effort: "medium",
+          cap: 0.9,
+          allowedAreas: areas.map((a) => a.id),
+        },
+        {
+          provider: providerId("provider-b"),
+          model: "model-v2",
+          effort: "low",
+          cap: 0.5,
+        },
+      ],
+      roles: {
+        lead: [
+          {
+            provider: providerId("provider-a"),
+            model: "model-v1",
+            effort: "high",
+          },
+        ],
       },
+      cooldownSeconds: 300,
     },
-    accounts: [
-      {
-        id: accountId("account-primary"),
-        provider: providerId("provider-a"),
-        cap: 0.9,
-        allowedAreas: [areaId("core"), areaId("platform")],
-      },
-      {
-        id: accountId("account-backup"),
-        provider: providerId("provider-b"),
-        cap: 0.5,
-      },
-    ],
-    areas: [{ id: areaId("core") }, { id: areaId("platform"), overrides: { maxReopenRounds: 1 } }],
+    areas,
     projects: [
       {
         id: projectId("demo-app"),

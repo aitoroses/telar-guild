@@ -34,17 +34,16 @@ function toJsonObj(obj: object): JsonObject {
   return out;
 }
 
-const LEAD_SEATING = {
-  lead: { provider: "provider-a", model: "model-v1", effort: "high" },
+const DEFAULT_PROVIDER_POOL = {
+  default: [{ provider: "provider-a", model: "model-v1", effort: "high", cap: 0.9 }],
 } as const;
-const ONE_ACCOUNT = [{ id: "acct-a", provider: "provider-a", cap: 0.9 }] as const;
 
 function baseCfg(
   areas: readonly Record<string, unknown>[],
   projects: readonly Record<string, unknown>[],
-  accounts: readonly Record<string, unknown>[] = ONE_ACCOUNT,
+  providerPool: Readonly<Record<string, unknown>> = DEFAULT_PROVIDER_POOL,
 ): Readonly<Record<string, unknown>> {
-  return { format: "telar-guild.config/1", seating: LEAD_SEATING, accounts, areas, projects };
+  return { format: "telar-guild.config/1", providerPool, areas, projects };
 }
 
 function repoEntry(id: string, extra?: Readonly<Record<string, unknown>>): Record<string, unknown> {
@@ -474,10 +473,12 @@ function invalidMultiErrorScenario(): TelarScenarioV1 {
               repos: [repoEntry("only-lib")],
             },
           ],
-          [
-            { id: "acct-bad", provider: "provider-a", cap: 1.5 },
-            { id: "acct-ok", provider: "provider-a", cap: 0.8 },
-          ],
+          {
+            default: [
+              { provider: "provider-a", cap: 1.5 },
+              { provider: "provider-a", cap: 0.8 },
+            ],
+          },
         ),
       ),
     )
@@ -488,7 +489,7 @@ function invalidMultiErrorScenario(): TelarScenarioV1 {
         expect: {
           extensions: {
             "guild.config-errors": [
-              { stage: "schema", path: ["accounts", 0, "cap"] },
+              { stage: "schema", path: ["providerPool", "default", 0, "cap"] },
               { stage: "semantic", path: ["projects", 0, "area"], code: "UnknownArea" },
               {
                 stage: "semantic",

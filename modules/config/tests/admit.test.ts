@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { GuildProjectProtocol } from "../../primitives/index.ts";
 import * as configApi from "../index.ts";
 import {
+  EffortSchema,
   GuildConfigInputSchema,
+  ProviderOptionsSchema,
   admitGuildConfig,
   areaId,
   composeProjectDraft,
@@ -15,11 +17,13 @@ import {
   kindId,
   measureId,
   projectId,
+  projectRoster,
+  providerId,
   repoId,
   testConfig,
   testConfigInput,
   type MeasureDecl,
-  type SeatingConfig,
+  type ProviderPoolConfig,
 } from "../index.ts";
 
 function constructSameClass(target: object, args: readonly unknown[]): unknown {
@@ -247,16 +251,25 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       [
         {
           ...base,
-          seating: {
-            ...base.seating,
-            hub: { provider: "provider-a", model: "model-v1", effort: "medium" },
+          providerPool: {
+            ...base.providerPool,
+            roles: {
+              ...base.providerPool?.roles,
+              hub: [{ provider: "provider-a", model: "model-v1", effort: "medium" }],
+            },
           },
         },
-        ["seating", "hub"],
+        ["providerPool", "roles", "hub"],
       ],
       [
-        { ...base, accounts: [{ ...base.accounts[0], extraAcct: 1 }] },
-        ["accounts", 0, "extraAcct"],
+        {
+          ...base,
+          providerPool: {
+            ...base.providerPool,
+            default: [{ ...base.providerPool?.default?.[0], extraCand: 1 }],
+          },
+        },
+        ["providerPool", "default", 0, "extraCand"],
       ],
       [
         { ...base, projects: [{ ...base.projects[0], extraProj: 1 }] },
@@ -281,34 +294,38 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       }
     }
 
-    const retiredSeating = admitGuildConfig({
+    const retiredRolePool = admitGuildConfig({
       ...base,
-      seating: {
-        ...base.seating,
-        hub: { provider: "provider-a", model: "model-v1", effort: "medium" },
+      providerPool: {
+        ...base.providerPool,
+        roles: {
+          ...base.providerPool?.roles,
+          hub: [{ provider: "provider-a", model: "model-v1", effort: "medium" }],
+        },
       },
     });
-    expect(Result.isFailure(retiredSeating)).toBe(true);
-    if (Result.isFailure(retiredSeating)) {
-      expect(retiredSeating.failure[0]?.fix).toContain("chief-of-staff");
+    expect(Result.isFailure(retiredRolePool)).toBe(true);
+    if (Result.isFailure(retiredRolePool)) {
+      expect(retiredRolePool.failure[0]?.fix).toContain("chief-of-staff");
     }
-    const invalidSeating: SeatingConfig = {
-      // @ts-expect-error retired role names are rejected by SeatingConfig
-      hub: { provider: "provider-a", model: "model-v1", effort: "medium" },
+    const invalidPool: ProviderPoolConfig = {
+      roles: {
+        // @ts-expect-error retired role names are rejected by ProviderPoolConfig
+        hub: [{ provider: providerId("provider-a"), model: "model-v1", effort: "medium" }],
+      },
     };
-    expect(invalidSeating).toBeDefined();
+    expect(invalidPool).toBeDefined();
   });
 
   it("collects Stage 1 schema errors and Stage 2 semantic errors simultaneously in one pass", () => {
     const raw = {
       format: "telar-guild.config/1",
-      seating: {
-        lead: { provider: "provider-a", model: "m1", effort: "high" },
+      providerPool: {
+        default: [
+          { provider: "provider-a", cap: 1.5 },
+          { provider: "provider-a", cap: 0.8 },
+        ],
       },
-      accounts: [
-        { id: "acct-bad", provider: "provider-a", cap: 1.5 },
-        { id: "acct-ok", provider: "provider-a", cap: 0.8 },
-      ],
       areas: [{ id: "core" }],
       projects: [
         {
@@ -333,15 +350,16 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (Result.isSuccess(res)) return;
     expect(res.failure).toHaveLength(3);
     expect(res.failure.map((e) => e.path)).toEqual([
-      ["accounts", 0, "cap"],
+      ["providerPool", "default", 0, "cap"],
       ["projects", 0, "area"],
       ["projects", 0, "productionReady"],
     ]);
+    expect(res.failure[0]?.fix).toContain("(0, 1]");
     expect(res.failure[1]?.fix).toContain("core");
     expect(res.failure[2]?.code).toBe("MissingLiveProductionCheck");
   });
 
-  it("rejects duplicate IDs, missing provider accounts, and unknown account allowedAreas", () => {
+  it("rejects duplicate IDs and unknown allowedAreas in providerPool default and roles", () => {
     const base = testConfigInput();
     const firstProj = base.projects[0];
     const firstRepo = firstProj?.repos[0];
@@ -353,19 +371,24 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     } as const;
     const bad = {
       ...base,
-      seating: {
-        ...base.seating,
-        reviewer: { provider: "provider-missing", model: "m", effort: "low" },
-      },
-      accounts: [
-        ...base.accounts,
-        {
-          id: "account-primary",
-          provider: "provider-a",
-          cap: 0.5,
-          allowedAreas: ["ghost-area"],
+      providerPool: {
+        default: [
+          {
+            provider: "provider-a",
+            cap: 0.5,
+            allowedAreas: ["ghost-area"],
+          },
+        ],
+        roles: {
+          reviewer: [
+            {
+              provider: "provider-b",
+              effort: "xhigh",
+              allowedAreas: ["ghost-role-area"],
+            },
+          ],
         },
-      ],
+      },
       areas: [...base.areas, { id: "core" }],
       projects: [
         {
@@ -379,11 +402,81 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (Result.isSuccess(res)) return;
     const codes = res.failure.map((e) => e.code);
     expect(codes).toContain("DuplicateAreaId");
-    expect(codes).toContain("DuplicateAccountId");
     expect(codes).toContain("UnknownArea");
-    expect(codes).toContain("MissingProviderAccount");
     expect(codes).toContain("DuplicateRepoId");
     expect(codes).toContain("DuplicateMeasureId");
+    expect(res.failure.map((e) => e.path)).toContainEqual([
+      "providerPool",
+      "default",
+      0,
+      "allowedAreas",
+      0,
+    ]);
+    expect(res.failure.map((e) => e.path)).toContainEqual([
+      "providerPool",
+      "roles",
+      "reviewer",
+      0,
+      "allowedAreas",
+      0,
+    ]);
+  });
+
+  it("unifies 5-level EffortSchema, ProviderOptionsSchema, deletes retired config exports, and maps caps in projectRoster", () => {
+    for (const removed of [
+      "AccountConfigSchema",
+      "AccountId",
+      "accountId",
+      "RoleSeatingSchema",
+      "SeatingConfigSchema",
+    ]) {
+      expect(removed in configApi).toBe(false);
+    }
+
+    for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
+      expect(Schema.decodeUnknownSync(EffortSchema)(level)).toBe(level);
+    }
+    expect(() => Schema.decodeUnknownSync(ProviderOptionsSchema)({ mode: "bypass" })).not.toThrow();
+    expect(() => Schema.decodeUnknownSync(ProviderOptionsSchema)({ "bad=key": "x" })).toThrow();
+    expect(() => Schema.decodeUnknownSync(ProviderOptionsSchema)({ mode: "x\0y" })).toThrow();
+
+    const badCooldown = admitGuildConfig({
+      ...testConfigInput(),
+      providerPool: { cooldownSeconds: 0 },
+    });
+    expect(Result.isFailure(badCooldown)).toBe(true);
+    if (Result.isFailure(badCooldown)) {
+      expect(badCooldown.failure[0]?.path).toEqual(["providerPool", "cooldownSeconds"]);
+      expect(badCooldown.failure[0]?.fix).toContain("positive integer");
+    }
+
+    const admitted = testConfig({
+      providerPool: {
+        default: [
+          { provider: providerId("provider-a"), effort: "xhigh", cap: 0.7 },
+          { provider: providerId("provider-a"), effort: "max", cap: 0.2 },
+          { provider: providerId("provider-b"), enabled: false },
+        ],
+        roles: {
+          lead: [{ provider: providerId("provider-a"), cap: 0.3 }],
+          builder: [
+            { provider: providerId("provider-b"), cap: 0.6 },
+            { provider: providerId("provider-c"), cap: 0.4 },
+          ],
+          reviewer: [{ provider: providerId("provider-c"), cap: 0.9 }],
+        },
+        cooldownSeconds: 120,
+      },
+    });
+    expect(projectRoster(admitted)).toEqual({
+      seating: {},
+      caps: {
+        "provider-a": 0.7,
+        "provider-b": 0.6,
+        "provider-c": 0.4,
+      },
+      spendCapUsd: 100,
+    });
   });
 
   it("deeply freezes admitted handles and isolates them from raw input mutation (F4)", () => {
@@ -925,23 +1018,23 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (baseProj === undefined) throw new Error("missing base project");
     const { area: _omitted, ...projWithoutArea } = baseProj;
 
-    const singleArea = admitGuildConfig({
-      ...base,
-      accounts: base.accounts.map(({ allowedAreas: _a, ...rest }) => rest),
-      areas: [{ id: areaId("acme") }],
-      projects: [projWithoutArea],
-    });
+    const singleArea = admitGuildConfig(
+      testConfigInput({
+        areas: [{ id: areaId("acme") }],
+        projects: [projWithoutArea],
+      }),
+    );
     expect(Result.isSuccess(singleArea)).toBe(true);
     if (Result.isSuccess(singleArea)) {
       expect(singleArea.success.projects[0]?.data.area).toBe("acme");
     }
 
-    const multiArea = admitGuildConfig({
-      ...base,
-      accounts: base.accounts.map(({ allowedAreas: _a, ...rest }) => rest),
-      areas: [{ id: areaId("web") }, { id: areaId("infra") }],
-      projects: [projWithoutArea],
-    });
+    const multiArea = admitGuildConfig(
+      testConfigInput({
+        areas: [{ id: areaId("web") }, { id: areaId("infra") }],
+        projects: [projWithoutArea],
+      }),
+    );
     expect(Result.isFailure(multiArea)).toBe(true);
     if (Result.isFailure(multiArea)) {
       expect(multiArea.failure).toContainEqual(

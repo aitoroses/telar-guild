@@ -34,9 +34,6 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
   if (baseRepo === undefined) throw new Error("base config missing repo");
   const areas = [...new Set(projects.map((p) => p.area ?? p.id))];
   return testConfig({
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: areas.map(areaId) } : a,
-    ),
     areas: areas.map((a) => ({ id: areaId(a) })),
     projects: projects.map((p) => {
       const repo = p.repo ?? `${p.id}-svc`;

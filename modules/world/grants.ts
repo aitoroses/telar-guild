@@ -131,6 +131,7 @@ export function deriveRunnerProcessGrants(
     .flatMap((executable) => [
       Object.freeze({ executable, argsPrefix: Object.freeze(["thread"] as const) }),
       Object.freeze({ executable, argsPrefix: Object.freeze(["project", "create"] as const) }),
+      Object.freeze({ executable, argsPrefix: Object.freeze(["provider", "list"] as const) }),
     ]);
   const guild =
     bbProcess.length > 0

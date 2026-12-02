@@ -8,7 +8,7 @@ describe("renderConfigReference", () => {
     expect(rendered).toContain("# Team configuration");
     expect(rendered).toContain("## Top-level settings");
     expect(rendered).toContain("## Defaults and scoped settings");
-    expect(rendered).toContain("## Accounts");
+    expect(rendered).toContain("## Provider pool");
     expect(rendered).toContain("## Areas");
     expect(rendered).toContain("## Projects");
     expect(rendered).toContain("## Repositories");

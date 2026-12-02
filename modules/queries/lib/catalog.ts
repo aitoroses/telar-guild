@@ -269,7 +269,7 @@ const COST_FROM =
   "`work-recorded` readings, under the seat's key as of the work (`keyKind`, `key`); `case` is set only for a case key";
 const COST_LEVERS: readonly [ConfigLever, ...ConfigLever[]] = [
   field("seating.<role>"),
-  field("accounts[].cap"),
+  field("providerPool.default[].cap"),
   field("defaults.spendCapUsd"),
 ];
 const ACK_LEVERS: readonly [ConfigLever, ...ConfigLever[]] = [

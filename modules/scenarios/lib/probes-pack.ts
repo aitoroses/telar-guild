@@ -15,7 +15,7 @@ import {
 import { ENGINEERING_TEXT_MAX, defaultMissPolicy, engineeringText } from "telar/std";
 import type { TelarScenarioV1 } from "telar/scenario";
 import { scenario } from "telar/scenario";
-import { areaId, testConfig, testConfigInput } from "../../config/index.ts";
+import { areaId, testConfig } from "../../config/index.ts";
 import { MISSED_ACK } from "../../messages/index.ts";
 import * as P from "../../protocols/index.ts";
 import { guildInstallation, reviewer } from "../../protocols/index.ts";
@@ -24,11 +24,7 @@ import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 function sharedBoundsProbe(): TelarScenarioV1 {
-  const base = testConfigInput();
   const admitted = testConfig({
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
-    ),
     areas: [
       {
         id: areaId("alpha"),

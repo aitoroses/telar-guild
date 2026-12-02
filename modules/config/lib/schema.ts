@@ -26,8 +26,6 @@ export const KindId: BId<"KindId"> = IdentifierString.pipe(Schema.brand("KindId"
 export type KindId = typeof KindId.Type;
 export const ProviderId: BId<"ProviderId"> = IdentifierString.pipe(Schema.brand("ProviderId"));
 export type ProviderId = typeof ProviderId.Type;
-export const AccountId: BId<"AccountId"> = IdentifierString.pipe(Schema.brand("AccountId"));
-export type AccountId = typeof AccountId.Type;
 export const MeasureId: BId<"MeasureId"> = IdentifierString.pipe(Schema.brand("MeasureId"));
 export type MeasureId = typeof MeasureId.Type;
 
@@ -121,7 +119,6 @@ export const projectId: (v: string) => ProjectId = dec(ProjectId);
 export const repoId: (v: string) => RepoId = dec(RepoId);
 export const kindId: (v: string) => KindId = dec(KindId);
 export const providerId: (v: string) => ProviderId = dec(ProviderId);
-export const accountId: (v: string) => AccountId = dec(AccountId);
 export const repoRelativePath: (v: string) => RepoRelativePath = dec(RepoRelativePath);
 export const measureId: (v: string) => MeasureId = dec(MeasureId);
 
@@ -171,8 +168,37 @@ export const MeasureEvaluationErrorSchema: Schema.Decoder<MeasureEvaluationError
   message: NE,
 });
 
-export type Effort = "low" | "medium" | "high";
-export const EffortSchema: Schema.Decoder<Effort> = Schema.Literals(["low", "medium", "high"]);
+export const EffortSchema: Schema.Literals<readonly ["low", "medium", "high", "xhigh", "max"]> =
+  Schema.Literals(["low", "medium", "high", "xhigh", "max"]);
+export type Effort = typeof EffortSchema.Type;
+
+const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
+const ProviderOptionValueSchema = NE.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      value.includes("\0") ? "providerOptions value must not contain NUL" : undefined,
+    ),
+  ),
+);
+export type ProviderOptions = Readonly<Record<string, string>>;
+export const ProviderOptionsSchema: Schema.Top & Schema.Decoder<ProviderOptions> = Schema.Record(
+  Schema.String,
+  ProviderOptionValueSchema,
+).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (record) => {
+        const invalidKey = Object.keys(record).find(
+          (k) => k.includes("\0") || !PROVIDER_OPTION_KEY_RE.test(k),
+        );
+        return invalidKey === undefined
+          ? undefined
+          : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace, "=", or NUL`;
+      },
+      { toJsonSchema: () => [{}, true] },
+    ),
+  ),
+);
 
 export type Readers = "reviewer" | "full";
 export const ReadersSchema: Schema.Decoder<Readers> = Schema.Literals(["reviewer", "full"]);
@@ -343,42 +369,34 @@ export const ProjectDraftSchema: Schema.Decoder<ProjectDraft> = Schema.Struct({
   overrides: opt(ScopedSettingsSchema),
 });
 
-export interface FallbackSeating {
+export interface ProviderCandidate {
   readonly provider: ProviderId;
-  readonly model: string;
-  readonly effort: Effort;
-}
-export interface RoleSeating extends FallbackSeating {
-  readonly fallback?: FallbackSeating;
-}
-const FallbackSeatingSchema = Schema.Struct({
-  provider: ProviderId,
-  model: NE,
-  effort: EffortSchema,
-});
-export const RoleSeatingSchema: Schema.Decoder<RoleSeating> = Schema.Struct({
-  provider: ProviderId,
-  model: NE,
-  effort: EffortSchema,
-  fallback: opt(FallbackSeatingSchema),
-});
-export type SeatingConfig = Readonly<Partial<Record<GuildRole, RoleSeating>>>;
-export const SeatingConfigSchema: Schema.Decoder<SeatingConfig> = Schema.Record(
-  GuildRoleSchema,
-  opt(RoleSeatingSchema),
-);
-
-export interface AccountConfig {
-  readonly id: AccountId;
-  readonly provider: ProviderId;
-  readonly cap: number;
+  readonly model?: string;
+  readonly effort?: Effort;
+  readonly providerOptions?: ProviderOptions;
+  readonly cap?: number;
   readonly allowedAreas?: readonly AreaId[];
+  readonly enabled?: boolean;
 }
-export const AccountConfigSchema: Schema.Decoder<AccountConfig> = Schema.Struct({
-  id: AccountId,
+export const ProviderCandidateSchema: Schema.Decoder<ProviderCandidate> = Schema.Struct({
   provider: ProviderId,
-  cap: AccountCap,
+  model: opt(NE),
+  effort: opt(EffortSchema),
+  providerOptions: opt(ProviderOptionsSchema),
+  cap: opt(AccountCap),
   allowedAreas: opt(Schema.Array(AreaId)),
+  enabled: opt(Schema.Boolean),
+});
+
+export interface ProviderPoolConfig {
+  readonly default?: readonly ProviderCandidate[];
+  readonly roles?: Readonly<Partial<Record<GuildRole, readonly ProviderCandidate[]>>>;
+  readonly cooldownSeconds?: number;
+}
+export const ProviderPoolConfigSchema: Schema.Decoder<ProviderPoolConfig> = Schema.Struct({
+  default: opt(Schema.Array(ProviderCandidateSchema)),
+  roles: opt(Schema.Record(GuildRoleSchema, opt(Schema.Array(ProviderCandidateSchema)))),
+  cooldownSeconds: opt(PositiveInt),
 });
 
 export interface AreaConfig {
@@ -415,8 +433,7 @@ export interface GuildConfigInput {
   readonly format: "telar-guild.config/1";
   readonly defaults?: ScopedSettings;
   readonly sendHook?: SendHookRef;
-  readonly seating: SeatingConfig;
-  readonly accounts: readonly AccountConfig[];
+  readonly providerPool?: ProviderPoolConfig;
   readonly areas: readonly AreaConfig[];
   readonly projects: readonly ProjectDraft[];
   readonly initialCases?: readonly GuildOpening[];
@@ -425,8 +442,7 @@ export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.S
   format: GuildConfigFormatSchema,
   defaults: opt(ScopedSettingsSchema),
   sendHook: opt(SendHookRefSchema),
-  seating: SeatingConfigSchema,
-  accounts: Schema.Array(AccountConfigSchema),
+  providerPool: opt(ProviderPoolConfigSchema),
   areas: Schema.Array(AreaConfigSchema),
   projects: Schema.Array(ProjectDraftSchema),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
@@ -443,9 +459,7 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "MissingResolvedField",
   "UnknownProjectKind",
   "DuplicateAreaId",
-  "DuplicateAccountId",
   "UnknownArea",
-  "MissingProviderAccount",
   "DuplicateProjectId",
   "MissingLiveProductionCheck",
   "MissingOutcomeProtocol",

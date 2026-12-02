@@ -64,12 +64,119 @@ export interface GuildHostConfigInput {
     readonly allowNoRegressionOverride?: boolean;
     readonly spendCapUsd?: number;
   };
-  readonly accounts?: readonly {
-    readonly id: string;
-    readonly provider: string;
-    readonly cap: number;
-    readonly allowedAreas?: readonly string[];
-  }[];
+  readonly providerPool?: {
+    readonly default?: readonly {
+      readonly provider: string;
+      readonly model?: string;
+      readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+      readonly providerOptions?: Readonly<Record<string, string>>;
+      readonly cap?: number;
+      readonly allowedAreas?: readonly string[];
+      readonly enabled?: boolean;
+    }[];
+    readonly roles?: {
+      readonly user?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly "chief-of-staff"?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly area?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly "area-architect"?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly topic?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly lead?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly builder?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly verifier?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly reviewer?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly architect?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+      readonly maintainer?: readonly {
+        readonly provider: string;
+        readonly model?: string;
+        readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
+        readonly providerOptions?: Readonly<Record<string, string>>;
+        readonly cap?: number;
+        readonly allowedAreas?: readonly string[];
+        readonly enabled?: boolean;
+      }[];
+    };
+    readonly cooldownSeconds?: number;
+  };
   readonly areas?: readonly {
     readonly id: string;
     readonly overrides?: {

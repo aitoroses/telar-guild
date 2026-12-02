@@ -5,7 +5,6 @@ import {
   projectId,
   repoId,
   testConfig,
-  testConfigInput,
   type AdmittedGuildConfig,
   type ProjectDraft,
 } from "../../config/index.ts";
@@ -49,11 +48,7 @@ function mkTracerProject(name: "alpha" | "beta", maxEx?: number): ProjectDraft {
 }
 
 function tracerConfig(): AdmittedGuildConfig {
-  const base = testConfigInput();
   return testConfig({
-    accounts: base.accounts.map((a) =>
-      a.allowedAreas ? { ...a, allowedAreas: [areaId("alpha"), areaId("beta")] } : a,
-    ),
     areas: [
       { id: areaId("alpha"), overrides: { maxExchangesPerConversation: 2 } },
       { id: areaId("beta"), overrides: { maxExchangesPerConversation: 50 } },

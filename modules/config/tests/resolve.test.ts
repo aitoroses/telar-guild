@@ -160,19 +160,12 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
       const proj = base.projects[0];
       const r0 = proj?.repos[0];
       if (proj === undefined || r0 === undefined) throw new Error("missing fixture");
-      const { defaults: _omitted, ...baseNoDefaults } = base;
-      const raw = {
-        ...baseNoDefaults,
-        ...(row.hasDefault ? { defaults: { maxExchangesPerConversation: 10 } } : {}),
+      const { defaults: _omitted, ...raw } = testConfigInput({
         areas: [
           {
             id: areaId("core"),
             ...(row.hasArea ? { overrides: { maxExchangesPerConversation: 20 } } : {}),
           },
-        ],
-        accounts: [
-          { ...base.accounts[0], allowedAreas: [areaId("core")] },
-          ...base.accounts.slice(1),
         ],
         projects: [
           {
@@ -187,8 +180,10 @@ describe("resolveSettings exhaustive 16-row specificity table (ADR 0007)", () =>
             ],
           },
         ],
-      };
-      const admitted = admitGuildConfig(raw);
+      });
+      const admitted = admitGuildConfig(
+        row.hasDefault ? { ...raw, defaults: { maxExchangesPerConversation: 10 } } : raw,
+      );
       expect(Result.isSuccess(admitted)).toBe(true);
       if (Result.isFailure(admitted)) return;
       const resolved = resolveSettings(admitted.success, {

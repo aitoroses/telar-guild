@@ -60,7 +60,7 @@ export function renderRunnersReference(): string {
     "",
     "### Grants",
     "",
-    'Guild derives `roster.grants["guild"]` automatically from effective seating whenever any non-manual role uses `guild/runner/bb/1`: `process` gets `{ executable: options.bin ?? "bb", argsPrefix: ["thread"] }` and `{ executable: options.bin ?? "bb", argsPrefix: ["project", "create"] }` for each distinct `bb` executable, the exact read-only `TRANSCRIPT_COLLECTOR_GRANT` (`python3 -I -c <embedded collector>`), plus `GIT_WORKSPACE_GRANT`, `roots` gets `home`, `repos`, and `workspaces`, and `read` is `true` (and `telar.std` gets `{ executable: "claude", argsPrefix: [] }` if any role selects `telar.std/runner/claude-code/1`).',
+    'Guild derives `roster.grants["guild"]` automatically from effective seating whenever any non-manual role uses `guild/runner/bb/1`: `process` gets `{ executable: options.bin ?? "bb", argsPrefix: ["thread"] }`, `{ executable: options.bin ?? "bb", argsPrefix: ["project", "create"] }`, and `{ executable: options.bin ?? "bb", argsPrefix: ["provider", "list"] }` for each distinct `bb` executable, the exact read-only `TRANSCRIPT_COLLECTOR_GRANT` (`python3 -I -c <embedded collector>`), plus `GIT_WORKSPACE_GRANT`, `roots` gets `home`, `repos`, and `workspaces`, and `read` is `true` (and `telar.std` gets `{ executable: "claude", argsPrefix: [] }` if any role selects `telar.std/runner/claude-code/1`).',
     "",
   ].join("\n");
 }

@@ -23,4 +23,10 @@ On 2026-11-28 the maintainer, on the User's order to learn from the build, chose
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0078](0078-scoped-routing-and-account-definitions-live-in-team-configuration.md).
+
+The successor separates declared accounts (`accounts[]`) from scoped routing preferences (`routing[]`) in `telar.config.ts` and projects both into adopted `rules`.

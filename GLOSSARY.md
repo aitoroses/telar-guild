@@ -67,8 +67,12 @@ The configuration of which model and effort sit in each role, kept apart from th
 _Avoid_: roster (in guild's prose), assignment.
 
 **Account pool**:
-The accounts of one provider, with their caps and constraints, from which seats are given accounts (the User, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)).
+The declared accounts (`accounts[]`) of a team's configuration, with their provider, cap, optional default model and effort, provider options, area boundaries (`allowedAreas`), and enabled state (the User, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md); amended by the User, 2026-12-02, [ADR 0078](docs/adr/0078-scoped-routing-and-account-definitions-live-in-team-configuration.md)).
 _Avoid_: account list, quota.
+
+**Routing rule**:
+An entry in `routing[]` pairing a `match` scope (`area`, `project`, `topicKind`, `role`) with a preferred account/model/effort target (`prefer`) and an ordered `fallback` chain, resolved deterministically by specificity (`project` > `area` > `topicKind` > `role`) and projected into adopted `rules` (the User, 2026-12-02, [ADR 0078](docs/adr/0078-scoped-routing-and-account-definitions-live-in-team-configuration.md)).
+_Avoid_: pool (for routing preferences), triage (which picks a protocol).
 
 **Priority role**:
 The machine's role that leases an account to a seat, moves it when quota runs out, and picks between requests when two want the last of something (the User, 2026-11-27, decision 7; [telar ADR 0015](https://github.com/aitoroses/telar/blob/main/docs/adr/0015-the-machine-is-an-installation-of-std.md)).

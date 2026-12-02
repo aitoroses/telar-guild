@@ -10,7 +10,15 @@ import { VITAL_SIGN_CATALOG, type MeasureCatalogEntry } from "../modules/queries
 export const REBUILD_CONFIG_DOC_CMD: string = "bash scripts/build-config-doc.sh";
 
 type Json = Readonly<Record<string, unknown>>;
-type Section = "top" | "defaults" | "accounts" | "areas" | "projects" | "repos" | "openings";
+type Section =
+  | "top"
+  | "defaults"
+  | "accounts"
+  | "routing"
+  | "areas"
+  | "projects"
+  | "repos"
+  | "openings";
 
 interface FieldMeta {
   readonly path: string;
@@ -33,6 +41,7 @@ const SECTION_TITLES: Readonly<Record<Section, string>> = {
   top: "Top-level settings",
   defaults: "Defaults and scoped settings",
   accounts: "Accounts",
+  routing: "Routing",
   areas: "Areas",
   projects: "Projects",
   repos: "Repositories",
@@ -43,6 +52,7 @@ const SECTION_ORDER: readonly Section[] = [
   "top",
   "defaults",
   "accounts",
+  "routing",
   "areas",
   "projects",
   "repos",
@@ -79,10 +89,24 @@ defaults.readers | defaults | \`"reviewer"\` | \`InvalidValue\` when not \`"revi
 defaults.maxExchangesPerConversation | defaults | \`50\` | \`InvalidValue\` when not an integer \`>= 1\` | Exchange bound in \`conversation\` and \`escalation\`, and escalation bound in \`outcome\` | \`bound-limit-reached\`, \`bound-resolved\`, \`step-taken\` | |
 defaults.allowNoRegressionOverride | defaults | \`false\` | \`InvalidType\` when not a boolean | Class for \`CloseDespiteRegression\` (\`accept-regression\` vs \`decide-as-user\`) | \`authorization-recorded\`, \`step-taken\` | |
 defaults.spendCapUsd | defaults | \`100\` | \`InvalidValue\` when not a finite number \`> 0\` | \`roster.spendCapUsd\` | Spec roster hash | |
-accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\` | None | |
-accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider pool checked against role seating | None | |
-accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` | Spec roster hash | |
-accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may draw from the account | None | |
+accounts[].id | accounts | \`"primary"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAccountId\` | Account key in \`roster.caps\`, \`rules.accounts\`, and \`routing[]\` targets | \`rules-adopted\` | |
+accounts[].provider | accounts | \`"anthropic"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) | Provider id checked against seating and projected into \`rules.accounts\` | \`rules-adopted\` | |
+accounts[].defaultModel | accounts | \`"claude-opus-4-6"\` | \`InvalidValue\` when empty | Default model when a matching routing target omits \`model\` | \`rules-adopted\` | |
+accounts[].defaultEffort | accounts | \`"high"\` | \`InvalidValue\` when not \`"low"\`, \`"medium"\`, \`"high"\`, \`"xhigh"\`, or \`"max"\` | Default reasoning effort when a matching routing target omits \`effort\` | \`rules-adopted\` | |
+accounts[].providerOptions | accounts | \`{ mode: "bypassPermissions" }\` | \`InvalidValue\` on empty/NUL values, invalid keys, or reserved keys (\`__proto__\`, \`constructor\`, \`prototype\`) | Provider-specific key/value options projected into \`rules.accounts\` | \`rules-adopted\` | |
+accounts[].cap | accounts | \`0.8\` | \`InvalidValue\` when outside \`(0, 1]\` | Account utilization cap in \`roster.caps\` and \`rules.accounts\` | Spec roster hash, \`rules-adopted\` | |
+accounts[].allowedAreas | accounts | \`["web"]\` | \`UnknownArea\` when any id is absent from \`areas\` | Restricts which areas may use the account (enforced on \`routing[]\` at admission) | \`rules-adopted\` | |
+accounts[].enabled | accounts | \`true\` | \`InvalidType\` when not a boolean | Whether the account is eligible for routing (defaults to \`true\` in \`rules.accounts\`) | \`rules-adopted\` | |
+routing[].match.area | routing | \`"web"\` | \`UnknownArea\` when absent from \`areas\`, or \`DuplicateRoutingScope\` on duplicate \`match\` | Area scope (+4 specificity weight) and \`allowedAreas\` boundary check | \`rules-adopted\` | |
+routing[].match.project | routing | \`"storefront"\` | \`UnknownProject\` when absent from \`projects\`, or \`DuplicateRoutingScope\` on duplicate \`match\` | Project scope (+8 specificity weight) and inferred area \`allowedAreas\` check | \`rules-adopted\` | |
+routing[].match.topicKind | routing | \`"subject"\` | \`InvalidValue\` when not \`"subject"\`, \`"person"\`, or \`"ritual"\`, or \`DuplicateRoutingScope\` | Conversation kind scope (+2 specificity weight) | \`rules-adopted\` | |
+routing[].match.role | routing | \`"architect"\` | \`InvalidValue\` when not a guild role, or \`DuplicateRoutingScope\` | Role scope (+1 specificity weight) | \`rules-adopted\` | |
+routing[].prefer.account | routing | \`"primary"\` | \`UnknownAccount\` when absent from \`accounts\`, or \`DisallowedAccountArea\` outside \`allowedAreas\` | Preferred account id for matching seats | \`rules-adopted\` | |
+routing[].prefer.model | routing | \`"claude-opus-4-6"\` | \`InvalidValue\` when empty | Preferred model override for matching seats | \`rules-adopted\` | |
+routing[].prefer.effort | routing | \`"high"\` | \`InvalidValue\` when not \`"low"\`, \`"medium"\`, \`"high"\`, \`"xhigh"\`, or \`"max"\` | Preferred effort override for matching seats | \`rules-adopted\` | |
+routing[].fallback[].account | routing | \`"backup"\` | \`UnknownAccount\` when absent from \`accounts\`, or \`DisallowedAccountArea\` outside \`allowedAreas\` | Ordered failover account id for matching seats | \`rules-adopted\` | |
+routing[].fallback[].model | routing | \`"claude-sonnet-4-6"\` | \`InvalidValue\` when empty | Failover model override for matching seats | \`rules-adopted\` | |
+routing[].fallback[].effort | routing | \`"medium"\` | \`InvalidValue\` when not \`"low"\`, \`"medium"\`, \`"high"\`, \`"xhigh"\`, or \`"max"\` | Failover effort override for matching seats | \`rules-adopted\` | |
 areas[].id | areas | \`"web"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateAreaId\` | Area id referenced by projects, accounts, conversations, and exchange bounds. Omitting \`areas\` defaults to \`[{ id: name }]\`; \`telar host\` opens one \`area\` case per entry | \`case-opened\` (\`data.area\`) | |
 areas[].overrides | areas | \`{ maxExchangesPerConversation: 20 }\` | Same rules as \`defaults.*\` | Area-level overrides for scoped settings | Protocol bounds and authorization classes | |
 projects[].id | projects | \`"storefront"\` | \`InvalidValue\` (\`[a-z][a-z0-9-]*\`) or \`DuplicateProjectId\` | Project scope for \`outcome\` cases and scoped seats | \`case-opened\` (\`data.project\`, \`scope\`) | |

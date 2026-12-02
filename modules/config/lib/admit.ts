@@ -25,6 +25,7 @@ import {
   RepoId,
   RepoRecipesSchema,
   ResolvedSettingsSchema,
+  RoutingRuleSchema,
   ScopedSettingsSchema,
   SeatingConfigSchema,
   SendHookRefSchema,
@@ -45,6 +46,8 @@ import {
   type ProjectDraft,
   type RepoConfigData,
   type ResolvedSettings,
+  type RouteTarget,
+  type RoutingRule,
   type ScopedSettings,
   type SeatingConfig,
 } from "./schema.ts";
@@ -119,6 +122,7 @@ const ROOT_KEYS = new Set([
   "sendHook",
   "seating",
   "accounts",
+  "routing",
   "areas",
   "projects",
   "initialCases",
@@ -157,6 +161,7 @@ const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
 const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
 const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
 const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
+const decRoutingRule = Schema.decodeUnknownResult(RoutingRuleSchema);
 const decArea = Schema.decodeUnknownResult(AreaConfigSchema);
 const decOpening = Schema.decodeUnknownResult(GuildOpeningSchema);
 const decProject = Schema.decodeUnknownResult(ProjectDraftSchema);
@@ -201,6 +206,12 @@ function fixForSchemaIssue(
   }
   if (leaf === "better") return BETTER_FIX;
   if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
+  if (leaf === "defaultEffort" || leaf === "effort") {
+    return 'Set effort to one of "low", "medium", "high", "xhigh", "max"';
+  }
+  if (leaf === "providerOptions") {
+    return 'Use non-empty string keys without whitespace, "=", NUL, or reserved names (__proto__, constructor, prototype), and non-empty string values without NUL';
+  }
   if (leaf === "maxReopenRounds") return "Set maxReopenRounds to an integer between 1 and 2";
   if (leaf === "readers") return 'Set readers to "reviewer" or "full"';
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
@@ -369,6 +380,9 @@ export function admitGuildConfig(
   }
 
   const accounts = decodeArrayItems<AccountConfig>(raw, "accounts", decAccount, errors);
+  const routing = Object.hasOwn(raw, "routing")
+    ? decodeArrayItems<RoutingRule>(raw, "routing", decRoutingRule, errors)
+    : undefined;
   const areas = decodeArrayItems<AreaConfig>(raw, "areas", decArea, errors);
   const projectDrafts = decodeArrayItems<ProjectDraft>(raw, "projects", decProject, errors);
   const openings = Object.hasOwn(raw, "initialCases")
@@ -425,6 +439,7 @@ export function admitGuildConfig(
   }
 
   const seenAccounts = new Set<string>();
+  const accountsById = new Map<string, AccountConfig>();
   const accountProviders = new Set<string>();
   for (const [idx, acct] of accounts) {
     trackDup(
@@ -435,6 +450,7 @@ export function admitGuildConfig(
       `Duplicate account id "${acct.id}"`,
       `Rename account at accounts[${idx}] to a unique AccountId`,
     );
+    if (!accountsById.has(acct.id)) accountsById.set(acct.id, acct);
     accountProviders.add(acct.provider);
     acct.allowedAreas?.forEach((aId, aIdx) => {
       if (!seenAreas.has(aId)) {
@@ -474,6 +490,7 @@ export function admitGuildConfig(
 
   const definedProtocolsList = GUILD_PROJECT_PROTOCOL_NAMES.join(", ");
   const seenProjects = new Set<string>();
+  const projectAreaById = new Map<string, AreaId>();
   const seenRepoRemotes = new Map<
     string,
     { readonly remote: string; readonly projectId: string }
@@ -495,6 +512,7 @@ export function admitGuildConfig(
       `Duplicate project id "${proj.id}"`,
       `Rename project at projects[${idx}] to a unique ProjectId`,
     );
+    if (!projectAreaById.has(proj.id)) projectAreaById.set(proj.id, proj.area);
     if (!seenAreas.has(proj.area)) {
       addSem(
         ["projects", idx, "area"],
@@ -622,6 +640,93 @@ export function admitGuildConfig(
   }
 
   const declaredProjectsList = [...seenProjects].toSorted().join(", ") || "(none declared)";
+  const declaredAccountsList = [...seenAccounts].toSorted().join(", ") || "(none declared)";
+  const seenRoutingScopes = new Map<string, number>();
+  for (const [idx, rule] of routing ?? []) {
+    const { match, prefer, fallback } = rule;
+    const scopeKey = JSON.stringify([
+      match.area ?? null,
+      match.project ?? null,
+      match.topicKind ?? null,
+      match.role ?? null,
+    ]);
+    const priorIdx = seenRoutingScopes.get(scopeKey);
+    if (priorIdx !== undefined) {
+      addSem(
+        ["routing", idx, "match"],
+        "DuplicateRoutingScope",
+        `Duplicate routing match scope at routing[${idx}] (already declared at routing[${priorIdx}])`,
+        `Remove or narrow the duplicate routing rule at routing[${idx}] so every rule has a unique match scope`,
+      );
+    } else {
+      seenRoutingScopes.set(scopeKey, idx);
+    }
+
+    const targetAreas: AreaId[] = [];
+    if (match.area !== undefined) {
+      if (!seenAreas.has(match.area)) {
+        addSem(
+          ["routing", idx, "match", "area"],
+          "UnknownArea",
+          `Routing rule at routing[${idx}] references undeclared area "${match.area}"`,
+          `Use one of the declared areas: ${declaredAreasList}`,
+        );
+      } else {
+        targetAreas.push(match.area);
+      }
+    }
+    if (match.project !== undefined) {
+      const projectArea = projectAreaById.get(match.project);
+      if (projectArea === undefined) {
+        addSem(
+          ["routing", idx, "match", "project"],
+          "UnknownProject",
+          `Routing rule at routing[${idx}] references undeclared project "${match.project}"`,
+          `Use one of the declared projects: ${declaredProjectsList}`,
+        );
+      } else if (seenAreas.has(projectArea) && !targetAreas.includes(projectArea)) {
+        targetAreas.push(projectArea);
+      }
+    }
+
+    const checkTarget = (
+      target: RouteTarget,
+      path: readonly ConfigPathSegment[],
+      label: string,
+    ): void => {
+      const acct = accountsById.get(target.account);
+      if (acct === undefined) {
+        addSem(
+          path,
+          "UnknownAccount",
+          `${label} references undeclared account "${target.account}"`,
+          `Use one of the declared accounts: ${declaredAccountsList}`,
+        );
+        return;
+      }
+      if (acct.allowedAreas === undefined) return;
+      for (const area of targetAreas) {
+        if (!acct.allowedAreas.includes(area)) {
+          addSem(
+            path,
+            "DisallowedAccountArea",
+            `Account "${acct.id}" is not allowed in area "${area}" (allowedAreas: ${acct.allowedAreas.join(", ") || "(none)"})`,
+            `Add "${area}" to accounts["${acct.id}"].allowedAreas or route to an account permitted in area "${area}"`,
+          );
+        }
+      }
+    };
+
+    checkTarget(prefer, ["routing", idx, "prefer", "account"], `Routing rule at routing[${idx}]`);
+    fallback?.forEach((fb, fbIdx) => {
+      checkTarget(
+        fb,
+        ["routing", idx, "fallback", fbIdx, "account"],
+        `Routing rule at routing[${idx}] fallback[${fbIdx}]`,
+      );
+    });
+  }
+
   for (const [idx, opening] of openings ?? []) {
     if ("area" in opening) {
       if (!seenAreas.has(opening.area)) {
@@ -666,6 +771,7 @@ export function admitGuildConfig(
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
     accounts: accounts.map(([, a]) => a),
+    ...(routing !== undefined ? { routing: routing.map(([, r]) => r) } : {}),
     areas: areas.map(([, a]) => a),
     projects: checkedProjects,
     ...(openings !== undefined ? { initialCases: openings.map(([, o]) => o) } : {}),
@@ -688,6 +794,7 @@ export function admitGuildConfig(
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
     accounts: accounts.map(([, a]) => a),
+    ...(routing !== undefined ? { routing: routing.map(([, r]) => r) } : {}),
     areas: areas.map(([, a]) => a),
     projects: projectDrafts.map(([, d]) => d),
     ...(openings !== undefined ? { initialCases: openings.map(([, o]) => o) } : {}),

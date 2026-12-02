@@ -1,12 +1,13 @@
 import * as Schema from "effect/Schema";
+import { EffortSchema, type Effort } from "../../config/index.ts";
 import { BB_DEFAULT_BIN } from "./bb-cli.ts";
 
 export const BB_RUNNER_ID = "guild/runner/bb/1" as const;
 
 export const BbEffortSchema: Schema.Literals<readonly ["low", "medium", "high", "xhigh", "max"]> =
-  Schema.Literals(["low", "medium", "high", "xhigh", "max"]);
+  EffortSchema;
 
-export type BbEffort = Schema.Schema.Type<typeof BbEffortSchema>;
+export type BbEffort = Effort;
 
 export interface BbOptions {
   readonly bin?: string | undefined;

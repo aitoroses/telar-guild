@@ -13,7 +13,15 @@ import {
   type TelarSpecV1,
 } from "telar/spec";
 import { describe, expect, it } from "vitest";
-import { testConfig, testConfigInput, type AdmittedGuildConfig } from "../../config/index.ts";
+import {
+  accountId,
+  areaId,
+  projectId,
+  providerId,
+  testConfig,
+  testConfigInput,
+  type AdmittedGuildConfig,
+} from "../../config/index.ts";
 import * as P from "../index.ts";
 
 const leadDone = contract("lead-done", {});
@@ -145,10 +153,90 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
           },
         ]),
       ),
+      accounts: testConfig(base).data.accounts.map((a) => ({
+        id: a.id,
+        provider: a.provider,
+        cap: a.cap,
+        enabled: a.enabled ?? true,
+        ...(a.allowedAreas !== undefined ? { allowedAreas: [...a.allowedAreas] } : {}),
+      })),
+      routing: [],
     });
     expect(rebased.rules).not.toEqual(original.rules);
     const { roster: _r1, rules: _u1, ...cases1 } = original;
     const { roster: _r2, rules: _u2, ...cases2 } = rebased;
     expect(cases2).toEqual(cases1);
+  });
+
+  it("projects extended accounts (including providerOptions) and routing into rules without changing cases", () => {
+    const base = testConfigInput();
+    const baseline = P.guildInstallation(testConfig(base));
+    const routed = P.guildInstallation(
+      testConfig({
+        ...base,
+        accounts: [
+          {
+            id: accountId("account-primary"),
+            provider: providerId("provider-a"),
+            defaultModel: "claude-opus-4-6",
+            defaultEffort: "xhigh",
+            providerOptions: { mode: "bypassPermissions", tier: "priority" },
+            cap: 0.9,
+            allowedAreas: [areaId("core"), areaId("platform")],
+            enabled: true,
+          },
+          {
+            id: accountId("account-backup"),
+            provider: providerId("provider-b"),
+            defaultModel: "claude-sonnet-4-6",
+            defaultEffort: "medium",
+            cap: 0.5,
+            enabled: false,
+          },
+        ],
+        routing: [
+          {
+            match: { project: projectId("demo-app"), role: "architect" },
+            prefer: {
+              account: accountId("account-primary"),
+              model: "claude-opus-4-6",
+              effort: "max",
+            },
+            fallback: [{ account: accountId("account-backup") }],
+          },
+        ],
+      }),
+    );
+
+    expect(routed.rules?.["accounts"]).toEqual([
+      {
+        id: "account-primary",
+        provider: "provider-a",
+        cap: 0.9,
+        enabled: true,
+        defaultModel: "claude-opus-4-6",
+        defaultEffort: "xhigh",
+        providerOptions: { mode: "bypassPermissions", tier: "priority" },
+        allowedAreas: ["core", "platform"],
+      },
+      {
+        id: "account-backup",
+        provider: "provider-b",
+        cap: 0.5,
+        enabled: false,
+        defaultModel: "claude-sonnet-4-6",
+        defaultEffort: "medium",
+      },
+    ]);
+    expect(routed.rules?.["routing"]).toEqual([
+      {
+        match: { project: "demo-app", role: "architect" },
+        prefer: { account: "account-primary", model: "claude-opus-4-6", effort: "max" },
+        fallback: [{ account: "account-backup" }],
+      },
+    ]);
+    const { roster: _r1, rules: _u1, ...casesBase } = baseline;
+    const { roster: _r2, rules: _u2, ...casesRouted } = routed;
+    expect(casesRouted).toEqual(casesBase);
   });
 });

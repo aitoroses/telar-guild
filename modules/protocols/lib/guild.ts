@@ -65,6 +65,7 @@ import {
   projectRoster,
   resolveSettings,
   type AdmittedGuildConfig,
+  type RouteTarget,
 } from "../../config/index.ts";
 import {
   AskBriefMessageKind,
@@ -108,6 +109,14 @@ export interface GuildInstallationOptions {
   readonly world?: GuildWorld;
 }
 
+function projectRouteTarget(target: RouteTarget): JsonObject {
+  return {
+    account: target.account,
+    ...(target.model !== undefined ? { model: target.model } : {}),
+    ...(target.effort !== undefined ? { effort: target.effort } : {}),
+  };
+}
+
 function guildRules(config: AdmittedGuildConfig): JsonObject {
   const projects: Record<string, JsonObject> = {};
   for (const project of config.projects) {
@@ -120,9 +129,33 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
       })),
     };
   }
+  const accounts: readonly JsonObject[] = config.data.accounts.map((account) => ({
+    id: account.id,
+    provider: account.provider,
+    cap: account.cap,
+    enabled: account.enabled ?? true,
+    ...(account.defaultModel !== undefined ? { defaultModel: account.defaultModel } : {}),
+    ...(account.defaultEffort !== undefined ? { defaultEffort: account.defaultEffort } : {}),
+    ...(account.providerOptions !== undefined
+      ? { providerOptions: { ...account.providerOptions } }
+      : {}),
+    ...(account.allowedAreas !== undefined ? { allowedAreas: [...account.allowedAreas] } : {}),
+  }));
+  const routing: readonly JsonObject[] = (config.data.routing ?? []).map((rule) => ({
+    match: {
+      ...(rule.match.area !== undefined ? { area: rule.match.area } : {}),
+      ...(rule.match.project !== undefined ? { project: rule.match.project } : {}),
+      ...(rule.match.topicKind !== undefined ? { topicKind: rule.match.topicKind } : {}),
+      ...(rule.match.role !== undefined ? { role: rule.match.role } : {}),
+    },
+    prefer: projectRouteTarget(rule.prefer),
+    ...(rule.fallback !== undefined ? { fallback: rule.fallback.map(projectRouteTarget) } : {}),
+  }));
   return {
     areas: config.data.areas.map((a) => a.id),
     projects,
+    accounts,
+    routing,
   };
 }
 

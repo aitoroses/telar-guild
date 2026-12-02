@@ -3121,6 +3121,14 @@ describe("guild/runner/bb/1", () => {
       ok: true,
       value: { providerOptions: { mode: "bypassPermissions", sandbox: "off" } },
     });
+    expect(
+      bbRunner.admitOptions({
+        providerOptions: { constructor: "custom", prototype: "v1" },
+      }),
+    ).toEqual({
+      ok: true,
+      value: { providerOptions: { constructor: "custom", prototype: "v1" } },
+    });
     expect(bbRunner.admitOptions({ providerOptions: { "": "bypassPermissions" } })).toMatchObject({
       ok: false,
     });

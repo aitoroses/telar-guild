@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("9de7cae4d8c075bcf478d4239f13e66b69b21bb03ad1e0505989da930523cbbb");
+    expect(casesHash).toBe("7c500207ac9d87582c5c1236ff80812934f4e36933d0491f8fc8cf9d8ec29c19");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1274,6 +1274,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(cosGuide).toContain("problem, constraints, and observable doneWhen");
     expect(cosGuide).toContain("pre-baked implementation recipe");
     expect(cosGuide).toContain("design discretion");
+    expect(cosGuide).toContain("telar.config.ts");
+    expect(cosGuide).toContain("telar check");
 
     const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
     const skillText = readFileSync(skillPath, "utf8");
@@ -1282,6 +1284,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain('`changeKind: "new-shape"`');
     expect(skillText).toContain("problem, constraints, and observable `doneWhen`");
     expect(skillText).toContain("pre-baked implementation recipe");
+    expect(skillText).toContain("`telar.config.ts`");
+    expect(skillText).toContain("`telar check`");
   });
 
   it("enforces bounded 1-level splits, remembered approvedDesignSize, proof parity, selective recheck, and noOpenEscalation", () => {

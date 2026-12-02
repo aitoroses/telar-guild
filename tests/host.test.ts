@@ -3121,24 +3121,55 @@ esac
     });
   });
 
-  it("records bb turn readings via usageCommand into trail.sqlite and serves them from telar query vital-signs-costs", async () => {
+  it("records bb turn readings via self-contained transcript fallback into trail.sqlite and serves them from telar query vital-signs-costs", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-vital-signs-costs", [], checkedRoot);
-    const usageBin = path.join(world.binDir, "fake-usage.sh");
+    const codexHome = path.join(world.root, "codex-home");
+    const codexDir = path.join(codexHome, "sessions", "2026", "12", "01");
+    mkdirSync(codexDir, { recursive: true });
     writeFileSync(
-      usageBin,
-      `#!/bin/sh
-set -eu
-cat >/dev/null
-printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"turn-1","readings":{"usd":0.4316,"tokens.input":63112,"tokens.output":11985,"tokens.cacheRead":416586}}]}\\n'
-`,
+      path.join(codexDir, "rollout-2026-12-01T19-59-43-codex-host-1.jsonl"),
+      [
+        JSON.stringify({
+          type: "session_meta",
+          timestamp: new Date(1796155183598).toISOString(),
+          payload: { id: "codex-host-1", model: "gpt-6.2-sol" },
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          timestamp: new Date(1796155195000).toISOString(),
+          payload: {
+            type: "token_count",
+            info: {
+              total_token_usage: {
+                input_tokens: 30_000,
+                cached_input_tokens: 10_000,
+                output_tokens: 2_000,
+              },
+            },
+          },
+        }),
+      ].join("\n"),
     );
-    chmodSync(usageBin, 0o755);
 
     const logJsonPath = path.join(world.root, "bb-thread-log.json");
     writeFileSync(
       logJsonPath,
       JSON.stringify([
+        {
+          id: "evt_0",
+          seq: 1,
+          type: "thread/identity",
+          threadId: "thread-1",
+          data: { providerThreadId: "codex-host-1" },
+        },
+        {
+          id: "evt_0b",
+          seq: 2,
+          type: "provider.env-resolved",
+          threadId: "thread-1",
+          data: { entries: [{ name: "CODEX_HOME", value: codexHome }] },
+        },
         {
           id: "evt_1",
           seq: 10,
@@ -3147,20 +3178,6 @@ printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"t
           createdAt: 1796155183598,
           scope: { kind: "turn", turnId: "turn-1" },
           data: {},
-        },
-        {
-          id: "evt_2",
-          seq: 20,
-          type: "thread/contextWindowUsage/updated",
-          threadId: "thread-1",
-          createdAt: 1796155195000,
-          scope: { kind: "turn", turnId: "turn-1" },
-          data: {
-            contextWindowUsage: {
-              usedTokens: 50000,
-              cost: { amount: 0.25, currency: "USD" },
-            },
-          },
         },
         {
           id: "evt_3",
@@ -3198,7 +3215,7 @@ case "\${1:-} \${2:-}" in
     ;;
   "thread show")
     st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":1796155209000,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-gpt6","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":1796155209000,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
     ;;
   "thread log")
     cat "$LOG_JSON"
@@ -3217,9 +3234,6 @@ esac
         initialCases: [KICKOFF],
         seating: {
           runner: "guild/runner/bb/1",
-          options: {
-            usageCommand: [usageBin],
-          },
           roles: {
             area: { manual: true },
             user: { manual: true },
@@ -3254,29 +3268,13 @@ esac
         : [];
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          measure: "usd",
-          value: 0.4316,
-          model: "test-model",
-          account: "test-acct",
-        }),
-        expect.objectContaining({
-          measure: "tokens-input",
-          value: 63112,
-          model: "test-model",
-          account: "test-acct",
-        }),
-        expect.objectContaining({
-          measure: "tokens-output",
-          value: 11985,
-          model: "test-model",
-          account: "test-acct",
-        }),
+        expect.objectContaining({ measure: "usd", value: 0.061, model: "gpt-6.2-sol" }),
+        expect.objectContaining({ measure: "tokens-input", value: 20_000, model: "gpt-6.2-sol" }),
+        expect.objectContaining({ measure: "tokens-output", value: 2_000, model: "gpt-6.2-sol" }),
         expect.objectContaining({
           measure: "tokens-cache-read",
-          value: 416586,
-          model: "test-model",
-          account: "test-acct",
+          value: 10_000,
+          model: "gpt-6.2-sol",
         }),
       ]),
     );
@@ -3285,19 +3283,8 @@ esac
   it("caches idle bb poll cursor durably in seat.holder across separate telar host --once passes", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-f1-durable-cursor", [], checkedRoot);
-    const usageBin = path.join(world.binDir, "fake-usage.sh");
     const callLog = path.join(world.root, "calls.log");
     writeFileSync(callLog, "", "utf8");
-    writeFileSync(
-      usageBin,
-      `#!/bin/sh
-set -eu
-cat >/dev/null
-printf 'USAGE_CMD\\n' >> ${JSON.stringify(callLog)}
-printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"turn-1","readings":{"usd":0.4316,"tokens.input":1000}}]}\\n'
-`,
-    );
-    chmodSync(usageBin, 0o755);
 
     const logJsonPath = path.join(world.root, "bb-thread-log.json");
     writeFileSync(
@@ -3319,7 +3306,16 @@ printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"t
           threadId: "thread-1",
           createdAt: 1796155208840,
           scope: { kind: "turn", turnId: "turn-1" },
-          data: { status: "completed" },
+          data: {
+            status: "completed",
+            usage: {
+              inputTokens: 1000,
+              outputTokens: 200,
+              costUsd: 0.4316,
+              model: "test-model",
+              account: "test-acct",
+            },
+          },
         },
       ]),
       "utf8",
@@ -3369,7 +3365,6 @@ esac
         initialCases: [KICKOFF],
         seating: {
           runner: "guild/runner/bb/1",
-          options: { usageCommand: [usageBin] },
           roles: {
             area: { manual: true },
             user: { manual: true },
@@ -3398,7 +3393,6 @@ esac
     expect(idlePass1.status, idlePass1.stderr).toBe(0);
     const afterPass1 = readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean);
     expect(afterPass1.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(1);
-    expect(afterPass1.filter((l) => l === "USAGE_CMD")).toHaveLength(1);
 
     const idlePass2 = await runTelar(
       binPath,
@@ -3410,7 +3404,6 @@ esac
     expect(idlePass2.status, idlePass2.stderr).toBe(0);
     const afterPass2 = readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean);
     expect(afterPass2.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(1);
-    expect(afterPass2.filter((l) => l === "USAGE_CMD")).toHaveLength(1);
 
     const queried = await runTelar(
       binPath,
@@ -3612,19 +3605,9 @@ esac
     expect(logLines.filter((l) => l.startsWith("THREAD_LOG "))).toHaveLength(2);
   });
 
-  it("records late native bb USD when usageCommand fails on turn completion without double-counting idle-wakes", async () => {
+  it("records late native bb USD when transcript fallback yields nothing on turn completion without double-counting idle-wakes", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-f2-adapter-fallback", [], checkedRoot);
-    const usageBin = path.join(world.binDir, "failing-usage.sh");
-    writeFileSync(
-      usageBin,
-      `#!/bin/sh
-set -eu
-cat >/dev/null
-exit 1
-`,
-    );
-    chmodSync(usageBin, 0o755);
 
     const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
     const logPassFile = path.join(world.root, "bb-thread-log.json");
@@ -3698,7 +3681,6 @@ esac
         initialCases: [KICKOFF],
         seating: {
           runner: "guild/runner/bb/1",
-          options: { usageCommand: [usageBin] },
           roles: {
             area: { manual: true },
             user: { manual: true },
@@ -3779,32 +3761,60 @@ esac
     expect(idleWakeRows).toHaveLength(1);
   });
 
-  it("preserves pending turn/started across split idle bb host passes for both trail work-recorded and usageCommand window", async () => {
+  it("preserves pending turn/started across split idle bb host passes for both trail work-recorded and transcript window", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-f3-pending-turn-start", [], checkedRoot);
-    const usageBin = path.join(world.binDir, "record-usage.sh");
-    const usageStdinLog = path.join(world.root, "usage-stdin.jsonl");
-    writeFileSync(usageStdinLog, "", "utf8");
-    writeFileSync(
-      usageBin,
-      `#!/bin/sh
-set -eu
-cat >> ${JSON.stringify(usageStdinLog)}
-printf '\\n' >> ${JSON.stringify(usageStdinLog)}
-printf '{"turns":[]}\\n'
-`,
-    );
-    chmodSync(usageBin, 0o755);
 
     const t1Start = 1796155183000;
     const t1End = 1796155208000;
     const t2Start = 1796155220000;
     const t2End = 1796155245000;
+    const codexHome = path.join(world.root, "codex-home");
+    const codexDir = path.join(codexHome, "sessions", "2026", "12", "01");
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(
+      path.join(codexDir, "rollout-2026-12-01T19-59-43-split-sess.jsonl"),
+      [
+        JSON.stringify({
+          type: "session_meta",
+          timestamp: new Date(t1Start).toISOString(),
+          payload: { id: "split-sess", model: "gpt-6.2-sol" },
+        }),
+        JSON.stringify({
+          type: "event_msg",
+          timestamp: new Date(t2Start + 5_000).toISOString(),
+          payload: {
+            type: "token_count",
+            info: {
+              total_token_usage: {
+                input_tokens: 10_000,
+                cached_input_tokens: 0,
+                output_tokens: 1_000,
+              },
+            },
+          },
+        }),
+      ].join("\n"),
+    );
 
     const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
     const logPassFile = path.join(world.root, "bb-thread-log.json");
     writeFileSync(updatedAtFile, "1796155209000", "utf8");
     const events: Record<string, unknown>[] = [
+      {
+        id: "evt_0",
+        seq: 1,
+        type: "thread/identity",
+        threadId: "thread-1",
+        data: { providerThreadId: "split-sess" },
+      },
+      {
+        id: "evt_0b",
+        seq: 2,
+        type: "provider.env-resolved",
+        threadId: "thread-1",
+        data: { entries: [{ name: "CODEX_HOME", value: codexHome }] },
+      },
       {
         id: "evt_1",
         seq: 10,
@@ -3861,7 +3871,7 @@ case "\${1:-} \${2:-}" in
   "thread show")
     st="$(cat "$STATE")"
     upd="$(cat "$UPDATED_AT")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$upd" "$st"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-gpt6","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$upd" "$st"
     ;;
   "thread log")
     after=""
@@ -3895,7 +3905,6 @@ esac
         initialCases: [KICKOFF],
         seating: {
           runner: "guild/runner/bb/1",
-          options: { usageCommand: [usageBin] },
           roles: {
             area: { manual: true },
             user: { manual: true },
@@ -3955,41 +3964,13 @@ esac
       work_id: "turn-2",
       started_at: expectedT2Start,
       ended_at: expectedT2End,
-    });
-
-    const usageLines = readFileSync(usageStdinLog, "utf8")
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((line): unknown => JSON.parse(line));
-    expect(usageLines).toContainEqual({
-      thread: "thread-1",
-      turns: [{ id: "turn-2", startedAt: expectedT2Start, endedAt: expectedT2End }],
+      evidence: { readings: { "tokens.input": 10_000, "tokens.output": 1_000, usd: 0.03 } },
     });
   });
 
-  it("attributes a late scoped native bb USD event to turn A after turn B receives adapter USD without inflating idle-wakes", async () => {
+  it("attributes a late scoped native bb USD event to turn A after turn B receives fixed USD without inflating idle-wakes", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-f4-late-scoped-turn", [], checkedRoot);
-    const usageBin = path.join(world.binDir, "selective-usage.sh");
-    writeFileSync(
-      usageBin,
-      `#!/bin/sh
-set -eu
-NODE_BIN=${JSON.stringify(process.execPath)}
-"$NODE_BIN" -e '
-  const fs = require("node:fs");
-  const input = JSON.parse(fs.readFileSync(0, "utf8"));
-  const turns = (input.turns ?? []).flatMap((t) => {
-    if (t.id === "turn-A") return [{ id: "turn-A", readings: { "tokens.input": 100 } }];
-    if (t.id === "turn-B") return [{ id: "turn-B", readings: { usd: 0.5 } }];
-    return [];
-  });
-  process.stdout.write(JSON.stringify({ turns }) + "\\n");
-'
-`,
-    );
-    chmodSync(usageBin, 0o755);
 
     const tAStart = 1796155183000;
     const tAEnd = 1796155208000;
@@ -4017,7 +3998,7 @@ NODE_BIN=${JSON.stringify(process.execPath)}
         threadId: "thread-1",
         createdAt: tAEnd,
         scope: { kind: "turn", turnId: "turn-A" },
-        data: { status: "completed" },
+        data: { status: "completed", usage: { inputTokens: 100 } },
       },
     ];
     writeFileSync(logPassFile, JSON.stringify(events), "utf8");
@@ -4082,7 +4063,6 @@ esac
         initialCases: [KICKOFF],
         seating: {
           runner: "guild/runner/bb/1",
-          options: { usageCommand: [usageBin] },
           roles: {
             area: { manual: true },
             user: { manual: true },
@@ -4122,7 +4102,7 @@ esac
         threadId: "thread-1",
         createdAt: tBEnd,
         scope: { kind: "turn", turnId: "turn-B" },
-        data: { status: "completed" },
+        data: { status: "completed", usage: { inputTokens: 200, outputTokens: 50, costUsd: 0.5 } },
       },
     );
     writeFileSync(logPassFile, JSON.stringify(events), "utf8");
@@ -4228,25 +4208,47 @@ esac
       subtraction: "Remove legacy adapter.",
     };
     const world = openingWorld("b2a-single-turn-working-at-close", [], checkedRoot);
-    const usageBin = path.join(world.binDir, "usage-b2a.sh");
+    const claudeHome = path.join(world.root, "claude-home");
+    const claudeProj = path.join(claudeHome, "projects", "-srv-b2a");
+    mkdirSync(claudeProj, { recursive: true });
     writeFileSync(
-      usageBin,
-      `#!/bin/sh
-set -eu
-cat >/dev/null
-printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"turn-1","readings":{"usd":0.3812,"tokens.input":42000,"tokens.output":5100,"tokens.cacheRead":190000}}]}\\n'
-`,
+      path.join(claudeProj, "b2a-sess.jsonl"),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: new Date(1796155195000).toISOString(),
+        message: {
+          id: "m-b2a",
+          model: "claude-opus-5-5",
+          usage: { input_tokens: 42_000, output_tokens: 5_100, cache_read_input_tokens: 190_000 },
+        },
+      }),
     );
-    chmodSync(usageBin, 0o755);
 
     const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
     const archivedAtFile = path.join(world.root, "bb-archived-at.txt");
     const logJsonPath = path.join(world.root, "bb-thread-log.json");
     writeFileSync(updatedAtFile, "1796155190000", "utf8");
     writeFileSync(archivedAtFile, "null", "utf8");
+    const b2aHdr = [
+      {
+        id: "evt_0",
+        seq: 1,
+        type: "thread/identity",
+        threadId: "thread-1",
+        data: { providerThreadId: "b2a-sess" },
+      },
+      {
+        id: "evt_0b",
+        seq: 2,
+        type: "provider.env-resolved",
+        threadId: "thread-1",
+        data: { env: { CLAUDE_CONFIG_DIR: claudeHome } },
+      },
+    ];
     writeFileSync(
       logJsonPath,
       JSON.stringify([
+        ...b2aHdr,
         {
           id: "evt_1",
           seq: 10,
@@ -4261,6 +4263,7 @@ printf '{"holder":{"model":"test-model","account":"test-acct"},"turns":[{"id":"t
     );
 
     const stoppedLogJson = JSON.stringify([
+      ...b2aHdr,
       {
         id: "evt_1",
         seq: 10,
@@ -4313,7 +4316,7 @@ case "\${1:-} \${2:-}" in
     st="$(cat "$STATE")"
     upd="$(cat "$UPDATED_AT")"
     arch="$(cat "$ARCHIVED_AT")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":%s,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$arch" "$upd" "$st"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-claude-primary","title":"acme","status":"%s","parentThreadId":null,"archivedAt":%s,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$arch" "$upd" "$st"
     ;;
   "thread log")
     cat "$LOG_JSON"
@@ -4364,7 +4367,6 @@ esac
         initialCases: [outcome],
         seating: {
           runner: "guild/runner/bb/1",
-          options: { usageCommand: [usageBin] },
           roles: {
             area: { manual: true },
             "chief-of-staff": { manual: true },
@@ -4464,9 +4466,8 @@ esac
       expect.arrayContaining([
         expect.objectContaining({
           measure: "usd",
-          value: 0.3812,
-          model: "test-model",
-          account: "test-acct",
+          value: 0.308,
+          model: "claude-opus-5-5",
         }),
         expect.objectContaining({ measure: "tokens-input", value: 42000 }),
         expect.objectContaining({ measure: "tokens-output", value: 5100 }),

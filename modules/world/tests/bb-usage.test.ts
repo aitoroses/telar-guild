@@ -3,12 +3,19 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RunnerError, type WorldProcessRequest, type WorldProcessResult } from "telar/spec";
+import {
+  RunnerError,
+  fakeRead,
+  type WorldPowers,
+  type WorldProcessRequest,
+  type WorldProcessResult,
+} from "telar/spec";
 import {
   MODEL_PRICING,
   TRANSCRIPT_COLLECTOR_GRANT,
   TRANSCRIPT_COLLECTOR_PY,
   attributeTranscriptUsage,
+  bbRunner,
   calculateUsageUsd,
   classifyBbProviderFamily,
   collectSeatTranscriptUsage,
@@ -789,5 +796,271 @@ describe("bb-log: thread metadata and forward-compatible native per-turn usage",
     for (const r of [pLog([lateEv], 2), pLog([lateEv]), pLog(batch, 2)]) {
       expect([r.turns, r.lastSeq, r.trailingNativeUsageEvents]).toEqual([[], 3, trail]);
     }
+  });
+});
+
+function makePollHarness(threadId: string, providerId: string, workspacePath?: string) {
+  let holder: Record<string, string> = { runner: "bb", thread: threadId };
+  let pyCalls = 0;
+  return {
+    pyCount: () => pyCalls,
+    poll: (updatedAt: number, events: readonly { readonly seq: number }[]) => {
+      const seat = {
+        id: `s-${threadId}`,
+        role: "builder",
+        binding: { kind: "all" as const },
+        labels: {},
+        phase: "active" as const,
+        holder,
+        eligibleFor: [],
+      };
+      const powers: WorldPowers = {
+        read: fakeRead({ seats: [seat] }),
+        roots: {},
+        network: () => {
+          throw new Error("no network");
+        },
+        process(req): WorldProcessResult {
+          if (req.executable === "python3") return ((pyCalls += 1), runRealProcess(req));
+          const [group, sub] = req.args ?? [];
+          if (group === "thread" && sub === "show") {
+            return procRes({
+              stdout: mkShowReply(
+                { id: threadId, status: "idle", providerId, updatedAt },
+                workspacePath,
+              ),
+            });
+          }
+          if (group === "thread" && sub === "log") {
+            const idx = req.args?.indexOf("--after-seq") ?? -1;
+            const after = idx >= 0 ? Number(req.args?.[idx + 1]) : undefined;
+            const filtered = after !== undefined ? events.filter((e) => e.seq > after) : events;
+            return procRes({ stdout: JSON.stringify({ events: filtered }) });
+          }
+          return procRes({ stdout: "{}" });
+        },
+      };
+      const rep = bbRunner.poll({ ref: threadId, options: {} }, powers);
+      for (const [k, v] of Object.entries(rep.holder ?? {}))
+        if (v !== undefined) holder = { ...holder, [k]: v };
+      return rep;
+    },
+  };
+}
+
+const cOpus = (hms: string, id: string, input_tokens = 10_000, output_tokens = 2_000) =>
+  claudeMsg(hms, id, "claude-opus-5-5", { input_tokens, output_tokens });
+const ctxCost = (seq: number, tid: string, hms: string, amount: number) =>
+  logEv(
+    seq,
+    "thread/contextWindowUsage/updated",
+    { contextWindowUsage: { cost: { amount, currency: "USD" } } },
+    tid,
+    hms,
+  );
+const idHdr = (providerThreadId: string, env: Record<string, string>) => [
+  logEv(1, "thread/identity", { providerThreadId }),
+  logEv(2, "provider.env-resolved", { env }),
+];
+const pollOne = (
+  h: ReturnType<typeof makePollHarness>,
+  providerThreadId: string,
+  env: Record<string, string>,
+  tid: string,
+) =>
+  h.poll(100, [
+    ...idHdr(providerThreadId, env),
+    logEv(3, "turn/started", undefined, tid, "10:00:00"),
+    logEv(4, "turn/completed", undefined, tid, "10:00:10"),
+  ]);
+
+describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and late turn/usage", () => {
+  it("short-circuits on complete native usage, merges partial native cleanly, and reconciles late turn/usage per measure", () => {
+    withTempBox((box) => {
+      const [cHome, ws] = [join(box, "claude"), join(box, "ws")];
+      mkdirSync(ws, { recursive: true });
+      const proj = join(cHome, "projects", ws.replace(/[^A-Za-z0-9-]/g, "-"));
+      writeJsonl(
+        join(proj, "sess-mix.jsonl"),
+        cOpus("10:00:05", "m1"),
+        cOpus("10:01:05", "m2"),
+        cOpus("10:02:05", "m3"),
+      );
+      const hdr = idHdr("sess-mix", { CLAUDE_CONFIG_DIR: cHome });
+
+      // 1) Complete native usage short-circuits python3 collector (0 spawns)
+      const hNat = makePollHarness("thread-nat", "acp-claude-primary", ws);
+      const natU = {
+        inputTokens: 9_000,
+        outputTokens: 1_500,
+        costUsd: 0.066,
+        model: "claude-sonnet-5-5",
+        account: "acct-nat",
+      };
+      const rNat = hNat.poll(100, [
+        ...hdr,
+        logEv(3, "turn/started", undefined, "t1", "10:00:00"),
+        logEv(4, "turn/completed", { usage: natU }, "t1", "10:00:10"),
+      ]);
+      expect(hNat.pyCount()).toBe(0);
+      expect(rNat.work?.[0]?.evidence?.readings).toEqual(
+        rd(9_000, 1_500, undefined, undefined, 0.066),
+      );
+      expect(rNat.holder).toMatchObject({ model: "claude-sonnet-5-5", account: "acct-nat" });
+
+      // 2) Partial native tokens + native-only contextWindowUsage merge cleanly without double USD
+      const hPart = makePollHarness("thread-part", "acp-claude-primary", ws);
+      const rPart = hPart.poll(100, [
+        ...hdr,
+        logEv(3, "turn/started", undefined, "t2", "10:01:00"),
+        logEv(4, "turn/usage", { inputTokens: 12_345 }, "t2", "10:01:05"),
+        logEv(5, "turn/completed", undefined, "t2", "10:01:10"),
+        logEv(6, "turn/started", undefined, "t3", "10:02:00"),
+        ctxCost(7, "t3", "10:02:05", 0.05),
+        logEv(8, "turn/completed", undefined, "t3", "10:02:10"),
+      ]);
+      expect(hPart.pyCount()).toBe(1);
+      expect(rPart.work?.map((w) => w.evidence?.readings)).toEqual([
+        rd(12_345, 2_000, undefined, undefined, 0.08),
+        rd(10_000, 2_000, undefined, undefined, 0.05),
+      ]);
+
+      // 3) Late turn/usage across polls reconciles per measure (no double USD or tokens)
+      const hLate = makePollHarness("thread-late", "acp-claude-primary");
+      const evs = [
+        logEv(1, "turn/started", undefined, "t-late", "10:04:00"),
+        ctxCost(2, "t-late", "10:04:03", 0.1),
+        logEv(3, "turn/completed", undefined, "t-late", "10:04:05"),
+      ];
+      expect(hLate.poll(100, evs).work?.[0]?.evidence?.readings).toEqual({ usd: 0.1 });
+      const u1 = { inputTokens: 800, outputTokens: 120, costUsd: 0.15, model: "claude-opus-5-5" };
+      evs.push(
+        logEv(4, "turn/usage", u1, "t-late", "10:04:06"),
+        ctxCost(5, "t-late", "10:04:07", 0.15),
+      );
+      const p2 = hLate.poll(200, evs);
+      expect([p2.holder?.["model"], p2.work]).toEqual([
+        "claude-opus-5-5",
+        [
+          {
+            id: "t-late:cost:usage:4",
+            startedAt: ts("10:04:00.000"),
+            endedAt: ts("10:04:05.000"),
+            evidence: { readings: rd(800, 120, undefined, undefined, 0.05) },
+          },
+        ],
+      ]);
+      const u2 = { inputTokens: 800, outputTokens: 120, cacheReadTokens: 400, costUsd: 0.2 };
+      evs.push(logEv(6, "turn/usage", u2, "t-late", "10:04:08"));
+      expect(hLate.poll(300, evs).work).toEqual([
+        {
+          id: "t-late:cost:usage:6",
+          startedAt: ts("10:04:00.000"),
+          endedAt: ts("10:04:05.000"),
+          evidence: { readings: { "tokens.cacheRead": 400 } },
+        },
+      ]);
+    });
+  });
+
+  it("works end-to-end through bbRunner.poll for acp-claude-primary, acp-gpt6, acp-antigravity, overlapping ids, and symlink escapes", () => {
+    withTempBox((box) => {
+      const [cHome, xHome, aHome, outside] = [
+        join(box, "c"),
+        join(box, "x"),
+        join(box, "a"),
+        join(box, "outside"),
+      ];
+      const ws = join(box, "ws", "app");
+      mkdirSync(ws, { recursive: true });
+      const cProj = join(cHome, "projects", ws.replace(/[^A-Za-z0-9-]/g, "-"));
+      writeJsonl(
+        join(cProj, "claude-1.jsonl"),
+        cOpus("10:00:05", "c1", 10_000, 2_000),
+        cOpus("10:01:05", "c2", 5_000, 1_000),
+      );
+      writeJsonl(
+        join(cProj, "claude-1/subagents/s1.jsonl"),
+        cOpus("10:00:06", "cs1", 5_000, 1_000),
+      );
+
+      // Multi-poll acp-claude-primary persists providerThreadId + transcriptHomes across --after-seq
+      const hClaude = makePollHarness("thread-c", "acp-claude-primary", ws);
+      const cEvs = [
+        ...idHdr("claude-1", { CLAUDE_CONFIG_DIR: cHome }),
+        logEv(3, "turn/started", undefined, "tc1", "10:00:00"),
+        logEv(4, "turn/completed", undefined, "tc1", "10:00:10"),
+      ];
+      const c1 = hClaude.poll(100, cEvs);
+      expect([c1.holder?.["model"], c1.work?.[0]?.evidence?.readings]).toEqual([
+        "claude-opus-5-5",
+        rd(15_000, 3_000, undefined, undefined, 0.12),
+      ]);
+      cEvs.push(
+        logEv(5, "turn/started", undefined, "tc2", "10:01:00"),
+        logEv(6, "turn/completed", undefined, "tc2", "10:01:10"),
+      );
+      expect(hClaude.poll(200, cEvs).work?.[0]?.evidence?.readings).toEqual(
+        rd(5_000, 1_000, undefined, undefined, 0.04),
+      );
+
+      // acp-gpt6 with overlapping hyphenated IDs (`foo-bar` vs `bar`) + mismatched session_meta
+      const xDay = join(xHome, "sessions/2026/12/02");
+      const xGood = codexCount("10:00:04", { total_token_usage: cu(20_000, 2_000, 10_000) });
+      const xBad = codexCount("10:00:04", { total_token_usage: cu(999_999, 99_999, 0) });
+      writeJsonl(
+        join(xDay, "rollout-2026-12-02T10-00-00-foo-bar.jsonl"),
+        codexMeta("foo-bar"),
+        xBad,
+      );
+      writeJsonl(join(xDay, "rollout-2026-12-02T10-00-01-bar.jsonl"), codexMeta("foo-bar"), xBad);
+      writeJsonl(join(xDay, "rollout-2026-12-02T10-00-02-bar.jsonl"), codexMeta("bar"), xGood);
+      const xRep = pollOne(
+        makePollHarness("thread-x", "acp-gpt6"),
+        "bar",
+        { CODEX_HOME: xHome },
+        "tx1",
+      );
+      expect([xRep.holder?.["model"], xRep.work?.[0]?.evidence?.readings]).toEqual([
+        "gpt-6.2-sol",
+        rd(10_000, 2_000, 10_000, undefined, 0.041),
+      ]);
+
+      // acp-antigravity + offset/microsecond ISO timestamps
+      writeJsonl(join(aHome, "brain/agy-1/.system_generated/logs/transcript.jsonl"), {
+        ...agyEv(10_000, 2_000, 100_000),
+        created_at: "2026-12-02T11:00:05.123456+01:00",
+      });
+      const aRep = pollOne(
+        makePollHarness("thread-a", "acp-antigravity"),
+        "agy-1",
+        { ANTIGRAVITY_HOME: aHome },
+        "ta1",
+      );
+      expect([aRep.holder?.["model"], aRep.work?.[0]?.evidence?.readings]).toEqual([
+        "gemini-4-neon-high",
+        rd(10_000, 2_000, 100_000, undefined, 0.075),
+      ]);
+
+      // Symlink escape rejection through bbRunner.poll across all three providers
+      const sec = join(outside, "secret.jsonl");
+      writeJsonl(sec, cOpus("10:00:05", "ms", 999, 99));
+      linkFile(sec, join(cProj, "esc.jsonl"));
+      linkFile(sec, join(xDay, "rollout-2026-12-02T10-00-03-esc.jsonl"));
+      linkFile(sec, join(aHome, "brain/esc/.system_generated/logs/transcript.jsonl"));
+      for (const [prov, envMap] of [
+        ["acp-claude-primary", { CLAUDE_CONFIG_DIR: cHome }],
+        ["acp-gpt6", { CODEX_HOME: xHome }],
+        ["acp-antigravity", { ANTIGRAVITY_HOME: aHome }],
+      ] as const) {
+        const escRep = pollOne(
+          makePollHarness(`thread-esc-${prov}`, prov, ws),
+          "esc",
+          envMap,
+          "te1",
+        );
+        expect(escRep.work?.[0]?.evidence).toBeUndefined();
+      }
+    });
   });
 });

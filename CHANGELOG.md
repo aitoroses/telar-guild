@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/aitoroses/telar-guild/compare/v0.11.0...v0.12.0) (2026-12-02)
+
+
+### Features
+
+* **config:** add extended accounts[] and scoped routing[] with admission and rules projection (D2 Part 1) ([#50](https://github.com/aitoroses/telar-guild/issues/50)) ([06f7278](https://github.com/aitoroses/telar-guild/commit/06f72781bc89f777a49361c570671c4750be5d09))
+* **world:** runtime bbRunner routing, hot provider migration, failover, and transcript UUID fallback (D2 Part 2) ([#52](https://github.com/aitoroses/telar-guild/issues/52)) ([36237c7](https://github.com/aitoroses/telar-guild/commit/36237c7fb75face934efe940ccca1f55e4153ddd))
+
 ## [0.11.0](https://github.com/aitoroses/telar-guild/compare/v0.10.0...v0.11.0) (2026-12-02)
 
 

@@ -9,7 +9,7 @@ import {
 } from "../../config/index.ts";
 import { ciDuration } from "../../queries/index.ts";
 import { measureTable } from "./measure-table.ts";
-import { bindChild, driveToMerging } from "./outcome-template.ts";
+import { READY_BREAK, bindChild, driveToMerging, driveToReading } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const HEAD = "abc1234";
@@ -196,9 +196,10 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const failed = driveToMerging({
+  const failed = driveToReading({
     id: "guild/w46-ci-green-fake-github-failed",
-    title: "ci.green from a fake GitHub: failed test check records false and refuses Merge",
+    title:
+      "ci.green from a fake GitHub: failed test check transitions merging to ci-failed and wakes lead",
     stories: ["story-17"],
     config: cfg,
     project: "api-proj",
@@ -211,12 +212,25 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         { name: "test", status: "completed", conclusion: "failure" },
       ]),
     })
+    .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$r_rev", seat: "$rev_r", payload: READY_BREAK },
+      { expect: { states: { $r_rev: "ready" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       {
         expect: {
-          result: { ok: false, code: "UNSATISFIED_NEED" },
-          states: { $o1: "merging" },
+          states: { $o1: "ci-failed" },
+          debts: {
+            $o1: {
+              lead: {
+                shape: "outcome-lead-answer",
+                variants: ["RetryCi", "Reopen", "LeadEscalation"],
+              },
+            },
+          },
+          world: { awaitedChecks: [] },
           trail: {
             scope: "all",
             contains: [
@@ -225,6 +239,74 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
                 check: "ci.green",
                 args: { repo: "api", head: HEAD },
                 ok: false,
+              },
+              {
+                kind: "step-taken",
+                case: "$o1",
+                from: "merging",
+                to: "ci-failed",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
+          states: { $o1: "ci-failed" },
+        },
+      },
+    )
+    .build();
+
+  const failedThenRerun = driveToMerging({
+    id: "guild/story-17-ci-green-fake-github-latest-rerun-succeeds",
+    title:
+      "ci.green from a fake GitHub: a newer green rerun supersedes an earlier cancelled attempt on the same head",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          { id: 101, name: "build", status: "completed", conclusion: "success" },
+          { id: 102, name: "test", status: "completed", conclusion: "cancelled" },
+          { id: 103, name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub([
+          {
+            number: 9,
+            state: "open",
+            head: { sha: HEAD },
+            html_url: "https://github.com/acme/api/pull/9",
+            merged_at: null,
+            merge_commit_sha: null,
+          },
+        ]),
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      {
+        expect: {
+          states: { $o1: "merge-requested" },
+          world: {
+            awaitedChecks: [{ check: "github.merged", args: { repo: "api", head: HEAD } }],
+          },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "ci.green",
+                args: { repo: "api", head: HEAD },
+                ok: true,
               },
             ],
           },
@@ -661,6 +743,10 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
   return [
     { fileName: "65-w46-ci-green-fake-github-green.scenario.json", scenario: green },
     { fileName: "66-w46-ci-green-fake-github-failed.scenario.json", scenario: failed },
+    {
+      fileName: "90-story-17-ci-green-fake-github-latest-rerun-succeeds.scenario.json",
+      scenario: failedThenRerun,
+    },
     { fileName: "67-w46-ci-green-fake-github-pending.scenario.json", scenario: pending },
     {
       fileName: "68-w54-f3-observer-evidence-fake-github.scenario.json",
@@ -669,7 +755,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "b506cc2ae939172e9b4163cf6b96711bde962c890c971495e43f325f1b605532",
+            "fb160a0f443130948a220fb9c27324b4ad59913fcfd216cf57dc54d756791f8a",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

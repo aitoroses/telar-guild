@@ -9,6 +9,7 @@ import {
   testConfigInput,
   type AdmittedGuildConfig,
   type ProductionCheck,
+  type RepoCiConfig,
   type ScopedSettings,
 } from "../../config/index.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -20,6 +21,7 @@ export interface OutcomeProjectSpec {
   readonly id: string;
   readonly area?: string;
   readonly repo?: string;
+  readonly ci?: RepoCiConfig;
   readonly productionReady?: boolean;
   readonly productionCheck?: ProductionCheck;
   readonly measureCommand?: readonly [string, ...string[]];
@@ -47,6 +49,7 @@ export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): Admitted
             ...baseRepo,
             id: repoId(repo),
             remote: `git@github.com:team/${repo}.git`,
+            ...(p.ci !== undefined ? { ci: p.ci } : {}),
             ...(p.productionCheck !== undefined ? { productionCheck: p.productionCheck } : {}),
             ...(p.measureCommand !== undefined ? { measureCommand: p.measureCommand } : {}),
           },

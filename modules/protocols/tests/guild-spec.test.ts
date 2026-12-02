@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("a49d32c0e6378be3c67d35fe007ab5ee1051d92a527a5e6b1263e9bfb9033975");
+    expect(casesHash).toBe("4c7654d616b04e5583cfae66eb1b7f53c8c28a56f40fc6572b75e07394216783");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1386,5 +1386,118 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(outcome.steps.find((s) => s.name === "escalate-reading")?.guide).toContain(
       "LoopEscalation",
     );
+  });
+
+  it("compiles merging -> ci-failed recovery loop with expect: false, ciNotApplicableRepos exclusion, bounds, and guides", () => {
+    const base = testConfigInput();
+    const baseRepo = base.projects[0]?.repos[0];
+    if (baseRepo === undefined) throw new Error("missing fixture repo");
+
+    const cfg = testConfig({
+      projects: [
+        {
+          id: projectId("ci-recovery"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "CI recovery verified",
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("api"),
+              remote: "git@github.com:acme/api.git",
+              ci: { _tag: "Checks", requiredChecks: ["build", "test"] },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("batch"),
+              remote: "git@github.com:acme/batch.git",
+              ci: { _tag: "NotApplicable", reason: "no ci" },
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+      ],
+    });
+
+    const spec = guildInstallation(cfg);
+    const outcome = spec.protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+
+    expect(outcome.states).toContain("ci-failed");
+
+    const ciFailedStep = outcome.steps.find((s) => s.name === "ci-failed");
+    expect(ciFailedStep?.from).toBe("merging");
+    expect(ciFailedStep?.to).toBe("ci-failed");
+    expect(ciFailedStep?.needs).toEqual([
+      {
+        kind: "check",
+        check: "ci.green",
+        args: { repo: { $field: "repo" }, head: { $field: "head" } },
+        expect: false,
+      },
+      {
+        kind: "check",
+        check: "guild.compare-string",
+        args: {
+          left: { $field: "repo" },
+          op: { $literal: "ne" },
+          right: { $literal: "batch" },
+        },
+      },
+    ]);
+
+    const retryCiStep = outcome.steps.find((s) => s.name === "retry-ci");
+    expect(retryCiStep?.from).toBe("ci-failed");
+    expect(retryCiStep?.to).toBe("merging");
+    expect(retryCiStep?.bound).toEqual({ ref: "ci-retries" });
+    expect(outcome.bounds?.["ci-retries"]).toEqual({ max: 3, onLimit: "lead" });
+    expect(retryCiStep?.guide).toContain("gh run rerun <run> --failed --repo <repo>");
+    expect(retryCiStep?.guide).toContain("GitHub");
+
+    const reopenCiStep = outcome.steps.find((s) => s.name === "reopen-ci-failed");
+    expect(reopenCiStep?.from).toBe("ci-failed");
+    expect(reopenCiStep?.to).toBe("building");
+    expect(reopenCiStep?.bound).toEqual({ ref: "reopens" });
+    expect(reopenCiStep?.then).toContainEqual({
+      kind: "record-data",
+      mode: "set",
+      targetField: "readingScope",
+      value: { $answer: "recheck" },
+    });
+
+    const ciLoopEscStep = outcome.steps.find((s) => s.name === "ci-loop-escalation");
+    expect(ciLoopEscStep?.from).toBe("ci-failed");
+    expect(ciLoopEscStep?.to).toBe("escalated");
+    expect(ciLoopEscStep?.needs).toContainEqual({
+      kind: "any",
+      of: [
+        { kind: "bound-reached", step: "retry-ci" },
+        { kind: "bound-reached", step: "reopen-ci-failed" },
+      ],
+    });
+
+    const escalateCiStep = outcome.steps.find((s) => s.name === "escalate-ci-failed");
+    expect(escalateCiStep?.from).toBe("ci-failed");
+    expect(escalateCiStep?.to).toBe("ci-failed");
+
+    const leadSchema = spec.schemas["outcome-lead-answer"];
+    expect(leadSchema?.kind).toBe("union");
+    if (leadSchema?.kind === "union") {
+      expect(leadSchema.variants["RetryCi"]?.guide).toContain(
+        "gh run rerun <run> --failed --repo <repo>",
+      );
+    }
+    expect(spec.roles["lead"]?.guide).toContain("ci-failed");
+    expect(spec.roles["lead"]?.guide).toContain("RetryCi");
+    expect(spec.roles["lead"]?.guide).toContain("gh run rerun <run> --failed --repo <repo>");
+
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain("`RetryCi`");
+    expect(skillText).toContain("`ci-failed`");
+    expect(skillText).toContain("gh run rerun <run> --failed --repo <repo>");
   });
 });

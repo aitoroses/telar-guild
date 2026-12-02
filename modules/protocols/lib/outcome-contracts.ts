@@ -163,6 +163,12 @@ const leadVariants = {
       guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.`,
     },
   ),
+  RetryCi: t.struct(
+    {},
+    {
+      guide: guide`On a GitHub repo, after re-running a transient CI timeout or flake on the same head (e.g. \`gh run rerun <run> --failed --repo <repo>\`), record RetryCi to return to merging and observe the fresh run.`,
+    },
+  ),
   EndAtReleased: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,

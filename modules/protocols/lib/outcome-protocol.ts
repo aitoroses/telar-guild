@@ -1,8 +1,8 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, childrenEnded, childrenEndedIn,
-  fromAnswer, guide, literal, openChild, protocol, protocolRef, set, step, type AnyProtocol,
-  type ArgInput, type Guide, type VariantsOf,
+  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed, childrenEnded,
+  childrenEndedIn, fromAnswer, guide, literal, openChild, protocol, protocolRef, set, step,
+  type AnyProtocol, type ArgInput, type Guide, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -99,6 +99,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         );
   };
   const mergeCiNeed = repoCheckNeed(ciGreen({ repo, head }), ciNotApplicableRepos);
+  const ciFailedNeed = [
+    checkFailed(ciGreen({ repo, head })),
+    ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+  ];
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
   const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
 
@@ -106,7 +110,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "merge-requested",
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
       "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
@@ -199,7 +203,22 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("merge", { from: "merging", to: "merge-requested",
         needs: [leadAnswers("Merge"), mergeCiNeed, readingReady, authorize(merge), noOpenEscalation],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
+      step("ci-failed", { from: "merging", to: "ci-failed", needs: ciFailedNeed }),
       escalateFrom("merging"),
+      step("retry-ci", { from: "ci-failed", to: "merging",
+        needs: [leadAnswers("RetryCi"), noOpenEscalation],
+        bound: bound("ci-retries", { max: 3, onLimit: lead }),
+        guide: guide`On a GitHub repo, after re-running a transient CI timeout or flake on the same head (e.g. gh run rerun <run> --failed --repo <repo>), answer RetryCi to return to merging and observe the fresh run.` }),
+      step("reopen-ci-failed", { from: "ci-failed", to: "building",
+        needs: [leadAnswers("Reopen"), noOpenEscalation],
+        then: [set(readingScope, fromAnswer("recheck"))],
+        bound: bound("reopens", reopen),
+        guide: guide`When CI failed on a genuine defect rather than transient infrastructure, answer Reopen with findings and recheck so the builder fixes the failure and pushes a new head.` }),
+      step("ci-loop-escalation", { from: "ci-failed", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-ci"), boundReached("reopen-ci-failed")), noOpenEscalation],
+        then: [escalateReopens],
+        guide: guide`When the retry or reopen bound is reached and no further recovery is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.` }),
+      escalateFrom("ci-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, prefer LoopEscalation (which closes the outcome cleanly once answered) over LeadEscalation.`),
       step("merged", { from: "merge-requested", to: "released", needs: [mergedNeed] }),
       escalateFrom("merge-requested"),
 

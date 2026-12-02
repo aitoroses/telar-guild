@@ -3,7 +3,8 @@
  * bb-hosted seat transcripts (Claude, Codex, and Antigravity).
  *
  * Pure module: no filesystem, process, or network access. Rates verified
- * 2026-12-02 from published provider pricing; unknown models return `undefined`.
+ * 2026-12-02 against primary provider pricing pages; unknown models or nonzero
+ * usage categories lacking a published rate return `undefined` (never guessed).
  */
 
 export interface ModelRateTier {
@@ -33,9 +34,14 @@ export interface UsageTokens {
   readonly cacheWrite1h?: number | undefined;
 }
 
-const ANTHROPIC_SOURCE = "Anthropic (claude.com / anthropic.com, 2026-12-02)";
-const OPENAI_SOURCE = "OpenAI (openai.com, 2026-12-02)";
-const GEMINI_SOURCE = "Google Gemini (google.com / blog.google, 2026-12-02)";
+const ANTHROPIC_SOURCE =
+  "https://platform.claude.com/docs/en/about-claude/pricing ; https://platform.claude.com/docs/en/build-with-claude/prompt-caching (verified 2026-12-02)";
+const OPENAI_GPT_62_SOURCE =
+  "https://developers.openai.com/api/docs/pricing ; https://developers.openai.com/api/docs/models/gpt-6.2-sol (verified 2026-12-02)";
+const OPENAI_GPT_61_SOURCE =
+  "https://developers.openai.com/api/docs/pricing ; https://developers.openai.com/api/docs/models/gpt-6.1-sol (verified 2026-12-02)";
+const GEMINI_NEON_SOURCE =
+  "https://aistudio.google.com/docs/pricing#gemini-4-neon (verified 2026-12-02; implicit caching only, explicit cache writes unsupported)";
 
 const tier = (
   inputPerMillion: number,
@@ -74,15 +80,15 @@ export const MODEL_PRICING: Readonly<Record<string, ModelPricingEntry>> = Object
     standard: tier(8, 40, 0.2, 10, 16),
   }),
   "gpt-6.2-sol": Object.freeze({
-    source: OPENAI_SOURCE,
+    source: OPENAI_GPT_62_SOURCE,
     standard: tier(2, 10, 0.1),
   }),
   "gpt-6.1-sol": Object.freeze({
-    source: OPENAI_SOURCE,
+    source: OPENAI_GPT_61_SOURCE,
     standard: tier(2, 10, 0.1),
   }),
   "gemini-4-neon": Object.freeze({
-    source: GEMINI_SOURCE,
+    source: GEMINI_NEON_SOURCE,
     standard: tier(3, 15, 0.15),
   }),
 });
@@ -108,7 +114,8 @@ export function lookupModelPricing(rawModel: string): ModelPricingEntry | undefi
 /**
  * Computes USD cost for one call, rounded to 10 decimals. Selects long-context
  * tier when `input + cacheRead + cacheWrite5m + cacheWrite1h > threshold`.
- * Returns `undefined` when the model is unknown or any token count is invalid.
+ * Returns `undefined` when the model is unknown, any token count is invalid,
+ * or nonzero cache-write tokens lack a published write rate for that model.
  */
 export function calculateUsageUsd(model: string, tokens: UsageTokens): number | undefined {
   const entry = lookupModelPricing(model);
@@ -132,6 +139,8 @@ export function calculateUsageUsd(model: string, tokens: UsageTokens): number | 
     entry.longContext !== undefined && promptTokens > entry.longContext.promptTokenThreshold
       ? entry.longContext.tier
       : entry.standard;
+  if (cacheWrite5m > 0 && active.cacheWrite5mPerMillion === undefined) return undefined;
+  if (cacheWrite1h > 0 && active.cacheWrite1hPerMillion === undefined) return undefined;
   const usd =
     (input * active.inputPerMillion +
       output * active.outputPerMillion +

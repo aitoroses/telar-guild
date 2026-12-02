@@ -113,20 +113,17 @@ export function parseClaudeTranscript(jsonl: string): readonly TranscriptUsageEn
       cacheWrite5m = rawWriteTotal ?? 0;
     }
 
+    const input = rawIn ?? 0;
+    const output = rawOut ?? 0;
+    const cacheRead = rawRead ?? 0;
+    if (input + output + cacheRead + cacheWrite5m + cacheWrite1h === 0) continue;
+
     const messageId = optStr(msg, "id");
     const key = messageId !== undefined ? `id:${messageId}` : `anon:${i}`;
     byKey.delete(key);
     byKey.set(
       key,
-      mkEntry(
-        timestampMs,
-        model,
-        rawIn ?? 0,
-        rawOut ?? 0,
-        rawRead ?? 0,
-        cacheWrite5m,
-        cacheWrite1h,
-      ),
+      mkEntry(timestampMs, model, input, output, cacheRead, cacheWrite5m, cacheWrite1h),
     );
   }
   return Array.from(byKey.values());
@@ -157,13 +154,21 @@ function extractCodexTurnModel(payload: Rec): string | undefined {
   return settings !== undefined ? optStr(settings, "model") : undefined;
 }
 
+const addCounters = (a: CodexCounters, b: CodexCounters): CodexCounters => ({
+  input: a.input + b.input,
+  cached: a.cached + b.cached,
+  output: a.output + b.output,
+});
+
 function codexDelta(
   prev: CodexCounters | undefined,
   total: CodexCounters | undefined,
   last: CodexCounters | undefined,
 ): { readonly delta?: CodexCounters | undefined; readonly nextPrev?: CodexCounters | undefined } {
-  if (total === undefined)
-    return { ...(last !== undefined ? { delta: last } : {}), nextPrev: prev };
+  if (total === undefined) {
+    if (last === undefined) return { nextPrev: prev };
+    return { delta: last, nextPrev: prev === undefined ? last : addCounters(prev, last) };
+  }
   if (prev === undefined) return { delta: total, nextPrev: total };
   if (total.input === prev.input && total.cached === prev.cached && total.output === prev.output) {
     return { nextPrev: total };
@@ -257,8 +262,12 @@ export function parseAntigravityTranscript(jsonl: string): readonly TranscriptUs
     const rawOut = optNonNegNum(usage, "output_tokens");
     const rawRead = optNonNegNum(usage, "cache_read_tokens");
     const rawWrite = optNonNegNum(usage, "cache_write_tokens");
-    if (!hasAny(rawIn, rawOut, rawRead, rawWrite)) continue;
-    entries.push(mkEntry(timestampMs, model, rawIn ?? 0, rawOut ?? 0, rawRead ?? 0, rawWrite ?? 0));
+    const input = rawIn ?? 0;
+    const output = rawOut ?? 0;
+    const cacheRead = rawRead ?? 0;
+    const cacheWrite = rawWrite ?? 0;
+    if (input + output + cacheRead + cacheWrite === 0) continue;
+    entries.push(mkEntry(timestampMs, model, input, output, cacheRead, cacheWrite));
   }
   return entries;
 }
@@ -333,6 +342,7 @@ export function attributeTranscriptUsage(
       );
       curr.winEnd = split;
       next.winStart = split;
+      next.winEnd = Math.max(next.winEnd, split);
     }
   }
 

@@ -16,7 +16,6 @@ import {
   isAdmittedRepo,
   kindId,
   measureId,
-  pnpmStoreCache,
   projectId,
   providerId,
   repoId,
@@ -1255,22 +1254,20 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     }
   });
 
-  it("admits workspaceCacheFiles presets, rejects unsafe paths, and detects cross-repo/intra-repo conflicts", () => {
+  it("admits workspaceCacheFiles presets, rejects unsafe paths, seat-dir overlaps, and prefix/content conflicts", () => {
     expect(cargoTargetCache()).toEqual({
       path: ".cargo/config.toml",
       content: '[build]\ntarget-dir = "{{cache}}/cargo-target"\n',
     });
-    expect(pnpmStoreCache()).toEqual({
-      path: ".npmrc",
-      content: "store-dir={{cache}}/pnpm-store\n",
-    });
+    expect("pnpmStoreCache" in configApi).toBe(false);
 
     const base = testConfigInput();
     const baseProj = base.projects[0];
     const baseRepo = baseProj?.repos[0];
     if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
 
-    // Valid presets on one repo
+    // Valid preset + custom file on one repo
+    const customCache = { path: ".tool-cache.json", content: '{"dir":"{{cache}}/tool"}\n' };
     const valid = admitGuildConfig({
       ...base,
       projects: [
@@ -1279,7 +1276,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           repos: [
             {
               ...baseRepo,
-              workspaceCacheFiles: [cargoTargetCache(), pnpmStoreCache()],
+              workspaceCacheFiles: [cargoTargetCache(), customCache],
             },
           ],
         },
@@ -1289,7 +1286,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     if (Result.isSuccess(valid)) {
       expect(valid.success.projects[0]?.repos[0]?.data.workspaceCacheFiles).toEqual([
         cargoTargetCache(),
-        pnpmStoreCache(),
+        customCache,
       ]);
     }
 
@@ -1333,6 +1330,34 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       }
     }
 
+    // Managed seat directory paths refused at semantic stage
+    for (const seatPath of ["s-000001", "s-000001/repo/.cargo/config.toml"]) {
+      const seatOverlap = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                workspaceCacheFiles: [{ path: seatPath, content: "x=1\n" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(seatOverlap), seatPath).toBe(true);
+      if (Result.isFailure(seatOverlap)) {
+        expect(seatOverlap.failure, seatPath).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 0, "workspaceCacheFiles", 0, "path"],
+            code: "InvalidValue",
+          }),
+        );
+      }
+    }
+
     // Conflict within the same repo (same path, different content)
     const intraConflict = admitGuildConfig({
       ...base,
@@ -1343,8 +1368,8 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
             {
               ...baseRepo,
               workspaceCacheFiles: [
-                { path: ".npmrc", content: "store-dir=/a\n" },
-                { path: ".npmrc", content: "store-dir=/b\n" },
+                { path: ".tool-cache.json", content: '{"dir":"/a"}\n' },
+                { path: ".tool-cache.json", content: '{"dir":"/b"}\n' },
               ],
             },
           ],
@@ -1361,6 +1386,93 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         }),
       );
     }
+
+    // Structural file/directory prefix conflicts in both orders (intra-repo and cross-repo)
+    for (const pair of [
+      [".cargo", ".cargo/config.toml"],
+      [".cargo/config.toml", ".cargo"],
+    ] as const) {
+      const intraPrefix = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                workspaceCacheFiles: [
+                  { path: pair[0], content: "a\n" },
+                  { path: pair[1], content: "b\n" },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(intraPrefix), `intra ${pair.join(" -> ")}`).toBe(true);
+      if (Result.isFailure(intraPrefix)) {
+        expect(intraPrefix.failure).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 0, "workspaceCacheFiles", 1, "path"],
+            code: "ConflictingWorkspaceCacheFile",
+          }),
+        );
+      }
+
+      const crossPrefix = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                id: repoId("repo-a"),
+                remote: "git@github.com:org/repo-a.git",
+                workspaceCacheFiles: [{ path: pair[0], content: "a\n" }],
+              },
+              {
+                ...baseRepo,
+                id: repoId("repo-b"),
+                remote: "git@github.com:org/repo-b.git",
+                workspaceCacheFiles: [{ path: pair[1], content: "b\n" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(crossPrefix), `cross ${pair.join(" -> ")}`).toBe(true);
+      if (Result.isFailure(crossPrefix)) {
+        expect(crossPrefix.failure).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 1, "workspaceCacheFiles", 0, "path"],
+            code: "ConflictingWorkspaceCacheFile",
+          }),
+        );
+      }
+    }
+
+    // Non-segment prefix (.cargo vs .cargo-other/config.toml) is allowed
+    const nonSegmentPrefix = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              workspaceCacheFiles: [
+                { path: ".cargo", content: "a\n" },
+                { path: ".cargo-other/config.toml", content: "b\n" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(nonSegmentPrefix)).toBe(true);
 
     // Conflict across two distinct repos both using {{cache}} for the same path
     const crossRepoCacheConflict = admitGuildConfig({
@@ -1407,13 +1519,13 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               ...baseRepo,
               id: repoId("web-a"),
               remote: "git@github.com:org/web-a.git",
-              workspaceCacheFiles: [{ path: ".npmrc", content: "prefer-offline=true\n" }],
+              workspaceCacheFiles: [{ path: ".tool-cache.json", content: '{"offline":true}\n' }],
             },
             {
               ...baseRepo,
               id: repoId("web-b"),
               remote: "git@github.com:org/web-b.git",
-              workspaceCacheFiles: [{ path: ".npmrc", content: "prefer-offline=true\n" }],
+              workspaceCacheFiles: [{ path: ".tool-cache.json", content: '{"offline":true}\n' }],
             },
           ],
         },

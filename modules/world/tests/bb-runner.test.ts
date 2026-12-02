@@ -5890,7 +5890,7 @@ describe("guild/runner/bb/1", () => {
     expect(badFloat && "issues" in badFloat && badFloat.issues).toBeTruthy();
   });
 
-  it("materializes workspaceCacheFiles idempotently via powers.files with {{cache}} expansion and TOML escaping", () => {
+  it("materializes workspaceCacheFiles idempotently via powers.files with {{cache}} expansion, TOML/JSON control-char escaping, and unquoted control-char refusal", () => {
     const backing = fakeFiles({ roots: { workspaces: {}, cache: {} } });
     const writes: Array<{
       readonly root: string;
@@ -5906,33 +5906,21 @@ describe("guild/runner/bb/1", () => {
       remove: (root: string, filePath: string) => backing.remove(root, filePath),
     };
 
-    const rules = {
-      areas: ["core"],
-      projects: {
-        telar: {
-          area: "core",
-          repos: [
-            {
-              id: "telar",
-              remote: "git@github.com:acme/telar.git",
-              defaultBranch: "main",
-              workspaceCacheFiles: [
-                {
-                  path: ".cargo/config.toml",
-                  content: '[build]\ntarget-dir = "{{cache}}/cargo-target"\n',
-                },
-                {
-                  path: ".npmrc",
-                  content: "store-dir={{cache}}/pnpm-store\n",
-                },
-              ],
-            },
-          ],
-        },
+    const defaultFiles = [
+      {
+        path: ".cargo/config.toml",
+        content: '[build]\ntarget-dir = "{{cache}}/cargo-target"\n',
       },
-    };
+      {
+        path: ".tool-cache.json",
+        content: '{"cacheDir":"{{cache}}/tool-store"}\n',
+      },
+    ];
 
-    const makePowers = (cacheRoot: string): WorldPowers => ({
+    const makePowers = (
+      cacheRoot: string,
+      files: readonly { readonly path: string; readonly content: string }[] = defaultFiles,
+    ): WorldPowers => ({
       roots: {
         config: "/r/config",
         home: "/r/home",
@@ -5940,7 +5928,24 @@ describe("guild/runner/bb/1", () => {
         workspaces: "/r/workspaces",
         cache: cacheRoot,
       },
-      read: fakeRead({ rules }),
+      read: fakeRead({
+        rules: {
+          areas: ["core"],
+          projects: {
+            telar: {
+              area: "core",
+              repos: [
+                {
+                  id: "telar",
+                  remote: "git@github.com:acme/telar.git",
+                  defaultBranch: "main",
+                  workspaceCacheFiles: files,
+                },
+              ],
+            },
+          },
+        },
+      }),
       files: trackedFiles,
       network() {
         throw new Error("no network");
@@ -5998,14 +6003,16 @@ describe("guild/runner/bb/1", () => {
       },
       {
         root: "workspaces",
-        path: ".npmrc",
-        content: "store-dir=/r/cache/telar/pnpm-store\n",
+        path: ".tool-cache.json",
+        content: '{"cacheDir":"/r/cache/telar/tool-store"}\n',
       },
     ]);
     expect(backing.read("workspaces", ".cargo/config.toml")).toBe(
       '[build]\ntarget-dir = "/r/cache/telar/cargo-target"\n',
     );
-    expect(backing.read("workspaces", ".npmrc")).toBe("store-dir=/r/cache/telar/pnpm-store\n");
+    expect(backing.read("workspaces", ".tool-cache.json")).toBe(
+      '{"cacheDir":"/r/cache/telar/tool-store"}\n',
+    );
 
     // Second wake for another seat in the same project performs zero redundant writes
     const seat2 = {
@@ -6020,17 +6027,53 @@ describe("guild/runner/bb/1", () => {
     );
     expect(writes).toHaveLength(2);
 
-    // Changing cache root re-writes with TOML escaping for backslashes and quotes
+    // Cache root containing \n, \t, ", \, and control chars renders valid JSON and TOML basic strings
+    const trickyRoot = '/r/cache\nline2\t"quoted"\\slash\u0001';
     bbRunner.wake(
       { seat: seat2, prompt: "Build third feature", options: { project: "p1" } },
-      makePowers('/r/cache\\"special'),
+      makePowers(trickyRoot),
     );
     expect(writes).toHaveLength(4);
-    expect(backing.read("workspaces", ".cargo/config.toml")).toBe(
-      '[build]\ntarget-dir = "/r/cache\\\\\\"special/telar/cargo-target"\n',
+    const renderedJson = backing.read("workspaces", ".tool-cache.json");
+    expect(renderedJson).toBeDefined();
+    expect(JSON.parse(renderedJson ?? "")).toEqual({
+      cacheDir: `${trickyRoot}/telar/tool-store`,
+    });
+
+    const renderedToml = backing.read("workspaces", ".cargo/config.toml");
+    expect(renderedToml).toBe(
+      `[build]\ntarget-dir = "${JSON.stringify(`${trickyRoot}/telar`).slice(1, -1)}/cargo-target"\n`,
     );
-    expect(backing.read("workspaces", ".npmrc")).toBe(
-      'store-dir=/r/cache\\"special/telar/pnpm-store\n',
+    const parsedToml = spawnSync(
+      "python3",
+      ["-I", "-c", "import json, sys, tomllib; print(json.dumps(tomllib.load(sys.stdin.buffer)))"],
+      { input: renderedToml ?? "", encoding: "utf8" },
     );
+    expect(parsedToml.status, parsedToml.stderr).toBe(0);
+    expect(JSON.parse(parsedToml.stdout)).toEqual({
+      build: { "target-dir": `${trickyRoot}/telar/cargo-target` },
+    });
+
+    // Unquoted {{cache}} template accepts normal paths and refuses CR, LF, or NUL in cache root
+    const unquotedFile = [{ path: ".cache.env", content: "CACHE_DIR={{cache}}/store\n" }];
+    bbRunner.wake(
+      { seat: seat2, prompt: "Build unquoted", options: { project: "p1" } },
+      makePowers("/r/cache", unquotedFile),
+    );
+    expect(backing.read("workspaces", ".cache.env")).toBe("CACHE_DIR=/r/cache/telar/store\n");
+
+    for (const badRoot of ["/r/cache\ninjected", "/r/cache\rinjected", "/r/cache\0injected"]) {
+      let err: unknown;
+      try {
+        bbRunner.wake(
+          { seat: seat2, prompt: "Build bad unquoted", options: { project: "p1" } },
+          makePowers(badRoot, unquotedFile),
+        );
+      } catch (e) {
+        err = e;
+      }
+      expect(err, JSON.stringify(badRoot)).toBeInstanceOf(RunnerError);
+      expect(err instanceof RunnerError ? err.code : undefined).toBe("RUNNER_ERROR");
+    }
   });
 });

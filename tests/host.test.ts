@@ -7023,7 +7023,7 @@ esac
     expect(err instanceof RunnerError ? err.code : undefined).toBe("NO_ELIGIBLE_ACCOUNT");
   });
 
-  it("D4: materializes workspaceCacheFiles via cargoTargetCache/pnpmStoreCache with clean git worktree and survives seat end", async () => {
+  it("D4: materializes cargoTargetCache() as valid TOML above the clean git worktree and survives seat end", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "d4-cache-origin");
     mkdirSync(originDir, { recursive: true });
@@ -7046,7 +7046,7 @@ esac
     const world = openingWorld("d4-workspace-cache", [], checkedRoot);
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
-      `import { guild, cargoTargetCache, pnpmStoreCache } from "../installation/installation.mjs";
+      `import { guild, cargoTargetCache } from "../installation/installation.mjs";
 
 export default guild.config({
   name: "acme",
@@ -7063,7 +7063,7 @@ export default guild.config({
           defaultBranch: "main",
           idealPath: "README.md",
           ci: { _tag: "NotApplicable", reason: "local test repo" },
-          workspaceCacheFiles: [cargoTargetCache(), pnpmStoreCache()],
+          workspaceCacheFiles: [cargoTargetCache()],
         },
       ],
       doneWhen: "Workspace cache files are materialized outside the git worktree",
@@ -7101,19 +7101,31 @@ export default guild.config({
     const archSeat = seatOf(view1, "architect");
 
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
-    const archWorktree = path.join(stateRoots, "workspaces", archSeat, "storefront");
-    const cargoConfigPath = path.join(stateRoots, "workspaces", ".cargo", "config.toml");
-    const npmrcPath = path.join(stateRoots, "workspaces", ".npmrc");
-    const expectedCacheDir = path.join(stateRoots, "cache", "storefront");
+    const workspacesRoot = path.join(stateRoots, "workspaces");
+    const archWorktree = path.join(workspacesRoot, archSeat, "storefront");
+    const cargoConfigPath = path.join(workspacesRoot, ".cargo", "config.toml");
+    const expectedTargetDir = path.join(stateRoots, "cache", "storefront", "cargo-target");
 
     expect(existsSync(archWorktree)).toBe(true);
     expect(git(archWorktree, "status", "--porcelain")).toBe("");
-    expect(readFileSync(cargoConfigPath, "utf8")).toBe(
-      `[build]\ntarget-dir = "${expectedCacheDir}/cargo-target"\n`,
+    // .cargo/config.toml sits directly in the ancestor workspaces root above <seat>/<repo>
+    expect(path.relative(workspacesRoot, archWorktree)).toBe(path.join(archSeat, "storefront"));
+    const renderedToml = readFileSync(cargoConfigPath, "utf8");
+    expect(renderedToml).toBe(`[build]\ntarget-dir = "${expectedTargetDir}"\n`);
+    const parsedToml: unknown = JSON.parse(
+      execFileSync(
+        "python3",
+        [
+          "-I",
+          "-c",
+          "import json, sys, tomllib; print(json.dumps(tomllib.load(sys.stdin.buffer)))",
+        ],
+        { input: renderedToml, encoding: "utf8" },
+      ),
     );
-    expect(readFileSync(npmrcPath, "utf8")).toBe(`store-dir=${expectedCacheDir}/pnpm-store\n`);
+    expect(parsedToml).toEqual({ build: { "target-dir": expectedTargetDir } });
 
-    // End the seat and verify worktree is removed while workspace cache files survive
+    // End the seat and verify worktree is removed while workspace cache file survives
     writeFileSync(
       path.join(world.binDir, "bb"),
       readFileSync(path.join(world.binDir, "bb"), "utf8").replace(
@@ -7125,7 +7137,6 @@ export default guild.config({
     expect(pass2.status, pass2.stderr).toBe(0);
     expect(existsSync(archWorktree)).toBe(false);
     expect(existsSync(cargoConfigPath)).toBe(true);
-    expect(existsSync(npmrcPath)).toBe(true);
   });
 
   it("D4: passes roots.repos on stdin to measureCommand during health.no-regression", async () => {

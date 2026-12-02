@@ -42,7 +42,6 @@ import {
   cargoTargetCache,
   checkGuildConfig,
   findInvalidProviderOptionKey,
-  pnpmStoreCache,
   schemaIssueErrors,
   type AccountConfig,
   type AdmittedGuildConfig,
@@ -661,7 +660,7 @@ export interface GuildInstallation {
   readonly call: (frame: unknown) => InstallationCallReply;
 }
 
-export { cargoTargetCache, pnpmStoreCache, type WorkspaceCacheFile };
+export { cargoTargetCache, type WorkspaceCacheFile };
 
 /** `config` compiles the team's spec only once its configuration admits, so `install:admit` can refuse it. */
 export const guild: GuildInstallation = Object.freeze({

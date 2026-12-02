@@ -198,14 +198,30 @@ export function projectGitRepos(
 }
 
 function escapeQuotedPath(value: string): string {
-  return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+  return JSON.stringify(value).slice(1, -1).replaceAll("\u007f", "\\u007f");
+}
+
+function hasUnquotedUnsafeControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code === 0x00 || code === 0x0a || code === 0x0d) return true;
+  }
+  return false;
 }
 
 function renderWorkspaceCacheContent(path: string, content: string, cacheDir: string): string {
   if (!content.includes("{{cache}}")) return content;
-  const replacement =
-    path.endsWith(".toml") || path.endsWith(".json") ? escapeQuotedPath(cacheDir) : cacheDir;
-  return content.replaceAll("{{cache}}", () => replacement);
+  if (path.endsWith(".toml") || path.endsWith(".json")) {
+    const escaped = escapeQuotedPath(cacheDir);
+    return content.replaceAll("{{cache}}", () => escaped);
+  }
+  if (hasUnquotedUnsafeControlChar(cacheDir)) {
+    throw new RunnerError(
+      "RUNNER_ERROR",
+      `cache root path for workspaceCacheFiles "${path}" contains unsafe control characters (CR, LF, or NUL)`,
+    );
+  }
+  return content.replaceAll("{{cache}}", () => cacheDir);
 }
 
 function materializeWorkspaceCacheFiles(

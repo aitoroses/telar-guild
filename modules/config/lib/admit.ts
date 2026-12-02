@@ -628,30 +628,61 @@ export function admitGuildConfig(
         }
       }
       repo.workspaceCacheFiles?.forEach((file, fIdx) => {
+        const firstSeg = file.path.split("/")[0] ?? "";
+        if (/^s-\d+$/.test(firstSeg)) {
+          addSem(
+            ["projects", idx, "repos", rIdx, "workspaceCacheFiles", fIdx, "path"],
+            "InvalidValue",
+            `Repo "${repo.id}" workspaceCacheFiles path "${file.path}" overlaps managed seat directory "${firstSeg}"`,
+            'Place workspaceCacheFiles outside managed seat directories (s-<digits>), for example ".cargo/config.toml"',
+          );
+          return;
+        }
         const existing = seenWorkspaceCacheFiles.get(file.path);
-        if (existing === undefined) {
+        if (existing !== undefined) {
+          const identicalRendered =
+            existing.content === file.content &&
+            (existing.repoId === repo.id || !file.content.includes("{{cache}}"));
+          if (!identicalRendered) {
+            const sameRepo = existing.repoId === repo.id && existing.projectId === proj.id;
+            addSem(
+              ["projects", idx, "repos", rIdx, "workspaceCacheFiles", fIdx, "path"],
+              "ConflictingWorkspaceCacheFile",
+              sameRepo
+                ? `Repo "${repo.id}" declares conflicting workspaceCacheFiles entries for path "${file.path}"`
+                : `Repo "${repo.id}" in project "${proj.id}" declares workspaceCacheFiles path "${file.path}", which conflicts with repo "${existing.repoId}" in project "${existing.projectId}" (both write roots/workspaces/${file.path} with different rendered content)`,
+              sameRepo
+                ? `Keep only one workspaceCacheFiles entry for "${file.path}" on repo "${repo.id}"`
+                : `Use distinct paths under roots/workspaces, remove one duplicate cache file entry for "${file.path}", or use an identical repo-independent template without "{{cache}}"`,
+            );
+          }
+          return;
+        }
+        let prefixConflict = false;
+        for (const [existingPath, prior] of seenWorkspaceCacheFiles) {
+          if (
+            file.path.startsWith(`${existingPath}/`) ||
+            existingPath.startsWith(`${file.path}/`)
+          ) {
+            prefixConflict = true;
+            const sameRepo = prior.repoId === repo.id && prior.projectId === proj.id;
+            addSem(
+              ["projects", idx, "repos", rIdx, "workspaceCacheFiles", fIdx, "path"],
+              "ConflictingWorkspaceCacheFile",
+              sameRepo
+                ? `Repo "${repo.id}" declares overlapping workspaceCacheFiles paths "${existingPath}" and "${file.path}" (a path cannot be both a file and a parent directory)`
+                : `Repo "${repo.id}" in project "${proj.id}" declares workspaceCacheFiles path "${file.path}", which overlaps "${existingPath}" declared by repo "${prior.repoId}" in project "${prior.projectId}" (a path cannot be both a file and a parent directory)`,
+              `Remove or rename one of "${existingPath}" and "${file.path}" so neither path is a directory prefix of the other`,
+            );
+            break;
+          }
+        }
+        if (!prefixConflict) {
           seenWorkspaceCacheFiles.set(file.path, {
             repoId: repo.id,
             projectId: proj.id,
             content: file.content,
           });
-          return;
-        }
-        const identicalRendered =
-          existing.content === file.content &&
-          (existing.repoId === repo.id || !file.content.includes("{{cache}}"));
-        if (!identicalRendered) {
-          const sameRepo = existing.repoId === repo.id && existing.projectId === proj.id;
-          addSem(
-            ["projects", idx, "repos", rIdx, "workspaceCacheFiles", fIdx, "path"],
-            "ConflictingWorkspaceCacheFile",
-            sameRepo
-              ? `Repo "${repo.id}" declares conflicting workspaceCacheFiles entries for path "${file.path}"`
-              : `Repo "${repo.id}" in project "${proj.id}" declares workspaceCacheFiles path "${file.path}", which conflicts with repo "${existing.repoId}" in project "${existing.projectId}" (both write roots/workspaces/${file.path} with different rendered content)`,
-            sameRepo
-              ? `Keep only one workspaceCacheFiles entry for "${file.path}" on repo "${repo.id}"`
-              : `Use distinct paths under roots/workspaces, remove one duplicate cache file entry for "${file.path}", or use an identical repo-independent template without "{{cache}}"`,
-          );
         }
       });
       if (

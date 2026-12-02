@@ -231,7 +231,6 @@ export interface WorkspaceCacheFile {
 }
 
 export declare function cargoTargetCache(): WorkspaceCacheFile;
-export declare function pnpmStoreCache(): WorkspaceCacheFile;
 
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;

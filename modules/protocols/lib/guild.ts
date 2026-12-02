@@ -155,7 +155,7 @@ export function guildInstallation(
     options?.seatLabels ?? {};
   const roles: readonly AnyRole[] = guildRoles.map((base) => {
     const rungs = rungLabels[base.name];
-    const withRungs = rungs === undefined ? base : withRungLabels(base, rungs);
+    const withRungs = rungs === undefined ? base : { ...base, ...withRungLabels(base, rungs) };
     const extra = extraSeatLabels[base.name];
     if (extra === undefined) return withRungs;
     const merged: Record<string, readonly [string, ...string[]]> = { ...withRungs.seatLabels };

@@ -321,15 +321,66 @@ export function isLiveProductionCheck(check: ProductionCheck): check is LiveProd
   return check["_tag"] !== "NotProductionReady";
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function isSafeWorkspaceCachePath(value: string): boolean {
+  if (
+    value.length === 0 ||
+    value.trim() !== value ||
+    value.startsWith("/") ||
+    value.includes("\\") ||
+    hasControlChar(value)
+  ) {
+    return false;
+  }
+  const segments = value.split("/");
+  return segments.every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+}
+
+export interface WorkspaceCacheFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+export const WorkspaceCacheFileSchema: Schema.Decoder<WorkspaceCacheFile> = Schema.Struct({
+  path: Schema.String.pipe(
+    Schema.check(
+      Schema.makeFilter<string>((v) =>
+        isSafeWorkspaceCachePath(v)
+          ? undefined
+          : "must be a clean relative path under roots/workspaces without leading '/', trailing '/', '.', '..', backslashes, or control characters",
+      ),
+    ),
+  ),
+  content: Schema.String,
+});
+
 export type RepoCiConfig =
   | {
       readonly _tag: "Checks";
-      readonly requiredChecks: readonly [string, ...string[]];
+      readonly requiredChecks?: readonly [string, ...string[]];
+      readonly requiredPrefixes?: readonly [string, ...string[]];
+      readonly allReported?: boolean;
+      readonly minChecks?: number;
+      readonly exclude?: readonly string[];
       readonly workflowRef?: string;
     }
   | { readonly _tag: "NotApplicable"; readonly reason: string };
 export const RepoCiConfigSchema: Schema.Decoder<RepoCiConfig> = Schema.Union([
-  tag("Checks", { requiredChecks: Schema.NonEmptyArray(NE), workflowRef: opt(NE) }),
+  tag("Checks", {
+    requiredChecks: opt(Schema.NonEmptyArray(NE)),
+    requiredPrefixes: opt(Schema.NonEmptyArray(NE)),
+    allReported: opt(Schema.Boolean),
+    minChecks: opt(PositiveInt),
+    exclude: opt(Schema.Array(NE)),
+    workflowRef: opt(NE),
+  }),
   tag("NotApplicable", { reason: NE }),
 ]);
 
@@ -366,6 +417,7 @@ export interface RepoDraft {
   readonly productionCheck?: ProductionCheck;
   readonly measures?: readonly MeasureDecl[];
   readonly measureCommand?: readonly [string, ...string[]];
+  readonly workspaceCacheFiles?: readonly WorkspaceCacheFile[];
   readonly overrides?: ScopedSettings;
 }
 export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
@@ -378,6 +430,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   productionCheck: opt(ProductionCheckSchema),
   measures: opt(Schema.Array(MeasureDeclSchema)),
   measureCommand: opt(Schema.NonEmptyArray(NE)),
+  workspaceCacheFiles: opt(Schema.Array(WorkspaceCacheFileSchema)),
   overrides: opt(ScopedSettingsSchema),
 });
 
@@ -567,6 +620,7 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "InvalidRepoRemote",
   "InvalidEndpointUrl",
   "MixedProductionCheckObservers",
+  "ConflictingWorkspaceCacheFile",
 ] as const;
 export const ConfigValidationErrorCodeSchema: Schema.Literals<
   typeof CONFIG_VALIDATION_ERROR_CODES

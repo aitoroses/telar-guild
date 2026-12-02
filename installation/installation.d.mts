@@ -152,7 +152,11 @@ export interface GuildHostConfigInput {
       };
       readonly ci?: {
         readonly _tag: "Checks";
-        readonly requiredChecks: NonEmpty<string>;
+        readonly requiredChecks?: NonEmpty<string>;
+        readonly requiredPrefixes?: NonEmpty<string>;
+        readonly allReported?: boolean;
+        readonly minChecks?: number;
+        readonly exclude?: readonly string[];
         readonly workflowRef?: string;
       } | {
         readonly _tag: "NotApplicable";
@@ -181,6 +185,10 @@ export interface GuildHostConfigInput {
         readonly better: "lower" | "higher";
       }[];
       readonly measureCommand?: NonEmpty<string>;
+      readonly workspaceCacheFiles?: readonly {
+        readonly path: string;
+        readonly content: string;
+      }[];
       readonly overrides?: {
         readonly maxReopenRounds?: number;
         readonly readers?: "reviewer" | "full";
@@ -216,6 +224,13 @@ export type GuildHostConfig = Omit<GuildHostConfigInput, "initialCases"> & {
   readonly initialCases?: readonly OpeningInput[];
   readonly spec?: TelarSpecV1;
 };
+
+export interface WorkspaceCacheFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+export declare function cargoTargetCache(): WorkspaceCacheFile;
 
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;

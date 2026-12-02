@@ -61,7 +61,7 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     ).toBe(false);
   });
 
-  it("composes built-in project kinds with union-deduped protocols, ci.requiredChecks, and measures", () => {
+  it("composes built-in project kinds with union-deduped protocols, non-brittle default ci, and measures", () => {
     expect(BUILT_IN_KIND_IDS).toEqual(["service", "library", "cli", "docs", "monorepo"]);
     const composed = composeProjectDraft(makeBaseDraft());
     expect(Result.isSuccess(composed)).toBe(true);
@@ -70,7 +70,8 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     const repo = composed.success.repos[0];
     expect(repo.ci).toEqual({
       _tag: "Checks",
-      requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+      allReported: true,
+      minChecks: 1,
     });
     expect(repo.measures.map((m) => m.id)).toEqual([
       "lint-warnings",
@@ -140,7 +141,8 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     expect(composed.success.repos[0].productionCheck).toEqual(customProd);
     expect(composed.success.repos[1]?.ci).toEqual({
       _tag: "Checks",
-      requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+      allReported: true,
+      minChecks: 1,
     });
   });
 
@@ -239,5 +241,62 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     expect(Result.isSuccess(customRes)).toBe(true);
     if (Result.isFailure(customRes)) return;
     expect(customRes.success.protocols).toEqual(["outcome"]);
+  });
+
+  it("uses allReported: true, minChecks: 1 for every built-in kind with zero fake ci/check defaults and merges custom Checks selectors", () => {
+    for (const id of BUILT_IN_KIND_IDS) {
+      const composed = composeProjectDraft(makeBaseDraft({ kinds: [id] }));
+      expect(Result.isSuccess(composed), id).toBe(true);
+      if (Result.isSuccess(composed)) {
+        expect(composed.success.repos[0].ci, id).toEqual({
+          _tag: "Checks",
+          allReported: true,
+          minChecks: 1,
+        });
+      }
+    }
+
+    const baseRecipes = composeProjectDraft(makeBaseDraft({ kinds: [kindId("service")] }));
+    if (Result.isFailure(baseRecipes)) throw new Error("expected service composition");
+    const recipes = baseRecipes.success.repos[0].recipes;
+    const prod = { _tag: "NotProductionReady", reason: "test" } as const;
+
+    const k1 = defineProjectKind({
+      protocols: ["outcome"],
+      recipes,
+      productionCheck: prod,
+      ci: {
+        _tag: "Checks",
+        requiredChecks: ["lint"],
+        requiredPrefixes: ["test / "],
+        allReported: true,
+        minChecks: 1,
+        exclude: ["flaky-a"],
+      },
+    });
+    const k2 = defineProjectKind({
+      ci: {
+        _tag: "Checks",
+        requiredChecks: ["lint", "typecheck"],
+        requiredPrefixes: ["build / "],
+        allReported: true,
+        minChecks: 3,
+        exclude: ["flaky-b"],
+      },
+    });
+    const merged = composeProjectDraft(makeBaseDraft({ kinds: [kindId("k1"), kindId("k2")] }), {
+      presets: { k1, k2 },
+    });
+    expect(Result.isSuccess(merged)).toBe(true);
+    if (Result.isSuccess(merged)) {
+      expect(merged.success.repos[0].ci).toEqual({
+        _tag: "Checks",
+        requiredChecks: ["lint", "typecheck"],
+        requiredPrefixes: ["test / ", "build / "],
+        allReported: true,
+        minChecks: 3,
+        exclude: ["flaky-a", "flaky-b"],
+      });
+    }
   });
 });

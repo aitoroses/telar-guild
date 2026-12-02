@@ -39,6 +39,7 @@ import {
   ScopedSettingsSchema,
   STRICT_DECODE,
   admitGuildConfig,
+  cargoTargetCache,
   checkGuildConfig,
   findInvalidProviderOptionKey,
   schemaIssueErrors,
@@ -54,6 +55,7 @@ import {
   type SendHook,
   type SendHookInput,
   type SendVerdict,
+  type WorkspaceCacheFile,
 } from "../modules/config/index.ts";
 import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
@@ -615,7 +617,7 @@ type GuildDef = DefinedInstallation<"guild", GuildHostConfigInput, GuildHostConf
 
 const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
-  capabilities: ["process", "network", "read"],
+  capabilities: ["process", "network", "read", "files"],
   runners: GUILD_RUNNERS,
   observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
   config: normalizeHostConfig,
@@ -657,6 +659,8 @@ export interface GuildInstallation {
   readonly config: (options: GuildHostConfigInput) => GuildHostConfig;
   readonly call: (frame: unknown) => InstallationCallReply;
 }
+
+export { cargoTargetCache, type WorkspaceCacheFile };
 
 /** `config` compiles the team's spec only once its configuration admits, so `install:admit` can refuse it. */
 export const guild: GuildInstallation = Object.freeze({

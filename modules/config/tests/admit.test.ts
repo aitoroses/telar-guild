@@ -8,6 +8,7 @@ import {
   accountId,
   admitGuildConfig,
   areaId,
+  cargoTargetCache,
   composeProjectDraft,
   getAdmittedProject,
   getAdmittedRepo,
@@ -151,7 +152,8 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     );
     expect(toolRepo?.data.ci).toEqual({
       _tag: "Checks",
-      requiredChecks: ["ci/check", "ci/library-pack", "ci/cli-smoke"],
+      allReported: true,
+      minChecks: 1,
     });
     expect(
       getAdmittedRepo(admitted.success, projectId("explicit-zero-kind"), repoId("standalone"))?.data
@@ -1250,5 +1252,370 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
         }),
       );
     }
+  });
+
+  it("admits workspaceCacheFiles presets, rejects unsafe paths, seat-dir overlaps, and prefix/content conflicts", () => {
+    expect(cargoTargetCache()).toEqual({
+      path: ".cargo/config.toml",
+      content: '[build]\ntarget-dir = "{{cache}}/cargo-target"\n',
+    });
+    expect("pnpmStoreCache" in configApi).toBe(false);
+
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
+
+    // Valid preset + custom file on one repo
+    const customCache = { path: ".tool-cache.json", content: '{"dir":"{{cache}}/tool"}\n' };
+    const valid = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              workspaceCacheFiles: [cargoTargetCache(), customCache],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(valid)).toBe(true);
+    if (Result.isSuccess(valid)) {
+      expect(valid.success.projects[0]?.repos[0]?.data.workspaceCacheFiles).toEqual([
+        cargoTargetCache(),
+        customCache,
+      ]);
+    }
+
+    // Unsafe paths refused at schema stage
+    for (const badPath of [
+      "",
+      ".",
+      "./foo",
+      "../outside.toml",
+      "a/../b",
+      "/etc/passwd",
+      ".cargo/",
+      ".cargo\\config.toml",
+      ".cargo/\0config.toml",
+      ".cargo/\nconfig.toml",
+      " .cargo/config.toml",
+    ]) {
+      const bad = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                workspaceCacheFiles: [{ path: badPath, content: "x=1\n" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(bad), JSON.stringify(badPath)).toBe(true);
+      if (Result.isFailure(bad)) {
+        expect(bad.failure, JSON.stringify(badPath)).toContainEqual(
+          expect.objectContaining({
+            stage: "schema",
+            path: ["projects", 0, "repos", 0, "workspaceCacheFiles", 0, "path"],
+            code: "InvalidValue",
+          }),
+        );
+      }
+    }
+
+    // Managed seat directory paths refused at semantic stage
+    for (const seatPath of ["s-000001", "s-000001/repo/.cargo/config.toml"]) {
+      const seatOverlap = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                workspaceCacheFiles: [{ path: seatPath, content: "x=1\n" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(seatOverlap), seatPath).toBe(true);
+      if (Result.isFailure(seatOverlap)) {
+        expect(seatOverlap.failure, seatPath).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 0, "workspaceCacheFiles", 0, "path"],
+            code: "InvalidValue",
+          }),
+        );
+      }
+    }
+
+    // Conflict within the same repo (same path, different content)
+    const intraConflict = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              workspaceCacheFiles: [
+                { path: ".tool-cache.json", content: '{"dir":"/a"}\n' },
+                { path: ".tool-cache.json", content: '{"dir":"/b"}\n' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(intraConflict)).toBe(true);
+    if (Result.isFailure(intraConflict)) {
+      expect(intraConflict.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "workspaceCacheFiles", 1, "path"],
+          code: "ConflictingWorkspaceCacheFile",
+        }),
+      );
+    }
+
+    // Structural file/directory prefix conflicts in both orders (intra-repo and cross-repo)
+    for (const pair of [
+      [".cargo", ".cargo/config.toml"],
+      [".cargo/config.toml", ".cargo"],
+    ] as const) {
+      const intraPrefix = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                workspaceCacheFiles: [
+                  { path: pair[0], content: "a\n" },
+                  { path: pair[1], content: "b\n" },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(intraPrefix), `intra ${pair.join(" -> ")}`).toBe(true);
+      if (Result.isFailure(intraPrefix)) {
+        expect(intraPrefix.failure).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 0, "workspaceCacheFiles", 1, "path"],
+            code: "ConflictingWorkspaceCacheFile",
+          }),
+        );
+      }
+
+      const crossPrefix = admitGuildConfig({
+        ...base,
+        projects: [
+          {
+            ...baseProj,
+            repos: [
+              {
+                ...baseRepo,
+                id: repoId("repo-a"),
+                remote: "git@github.com:org/repo-a.git",
+                workspaceCacheFiles: [{ path: pair[0], content: "a\n" }],
+              },
+              {
+                ...baseRepo,
+                id: repoId("repo-b"),
+                remote: "git@github.com:org/repo-b.git",
+                workspaceCacheFiles: [{ path: pair[1], content: "b\n" }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(Result.isFailure(crossPrefix), `cross ${pair.join(" -> ")}`).toBe(true);
+      if (Result.isFailure(crossPrefix)) {
+        expect(crossPrefix.failure).toContainEqual(
+          expect.objectContaining({
+            stage: "semantic",
+            path: ["projects", 0, "repos", 1, "workspaceCacheFiles", 0, "path"],
+            code: "ConflictingWorkspaceCacheFile",
+          }),
+        );
+      }
+    }
+
+    // Non-segment prefix (.cargo vs .cargo-other/config.toml) is allowed
+    const nonSegmentPrefix = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              workspaceCacheFiles: [
+                { path: ".cargo", content: "a\n" },
+                { path: ".cargo-other/config.toml", content: "b\n" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(nonSegmentPrefix)).toBe(true);
+
+    // Conflict across two distinct repos both using {{cache}} for the same path
+    const crossRepoCacheConflict = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("rust-a"),
+              remote: "git@github.com:org/rust-a.git",
+              workspaceCacheFiles: [cargoTargetCache()],
+            },
+            {
+              ...baseRepo,
+              id: repoId("rust-b"),
+              remote: "git@github.com:org/rust-b.git",
+              workspaceCacheFiles: [cargoTargetCache()],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isFailure(crossRepoCacheConflict)).toBe(true);
+    if (Result.isFailure(crossRepoCacheConflict)) {
+      expect(crossRepoCacheConflict.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 1, "workspaceCacheFiles", 0, "path"],
+          code: "ConflictingWorkspaceCacheFile",
+        }),
+      );
+    }
+
+    // Allowed: two distinct repos with identical repo-independent template (no {{cache}})
+    const sharedStatic = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("web-a"),
+              remote: "git@github.com:org/web-a.git",
+              workspaceCacheFiles: [{ path: ".tool-cache.json", content: '{"offline":true}\n' }],
+            },
+            {
+              ...baseRepo,
+              id: repoId("web-b"),
+              remote: "git@github.com:org/web-b.git",
+              workspaceCacheFiles: [{ path: ".tool-cache.json", content: '{"offline":true}\n' }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(sharedStatic)).toBe(true);
+
+    // Allowed: same repo.id shared across two projects with identical cargoTargetCache()
+    const sharedSameRepo = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          id: projectId("proj-a"),
+          repos: [{ ...baseRepo, workspaceCacheFiles: [cargoTargetCache()] }],
+        },
+        {
+          ...baseProj,
+          id: projectId("proj-b"),
+          repos: [{ ...baseRepo, workspaceCacheFiles: [cargoTargetCache()] }],
+        },
+      ],
+    });
+    expect(Result.isSuccess(sharedSameRepo)).toBe(true);
+  });
+
+  it("admits flexible RepoCiConfig selectors and refuses empty selectors or minChecks without allReported", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
+
+    const withCi = (ci: unknown) =>
+      admitGuildConfig({
+        ...base,
+        projects: [{ ...baseProj, repos: [{ ...baseRepo, ci }] }],
+      });
+
+    // Valid forms
+    expect(Result.isSuccess(withCi({ _tag: "Checks", requiredPrefixes: ["test / "] }))).toBe(true);
+    expect(Result.isSuccess(withCi({ _tag: "Checks", allReported: true }))).toBe(true);
+    expect(
+      Result.isSuccess(
+        withCi({
+          _tag: "Checks",
+          requiredChecks: ["lint"],
+          requiredPrefixes: ["build / "],
+          allReported: true,
+          minChecks: 2,
+          exclude: ["flaky-job"],
+        }),
+      ),
+    ).toBe(true);
+
+    // Invalid: no selector at all
+    const emptyChecks = withCi({ _tag: "Checks" });
+    expect(Result.isFailure(emptyChecks)).toBe(true);
+    if (Result.isFailure(emptyChecks)) {
+      expect(emptyChecks.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "ci"],
+          code: "InvalidValue",
+        }),
+      );
+    }
+
+    // Invalid: allReported: false with no other selector
+    expect(Result.isFailure(withCi({ _tag: "Checks", allReported: false }))).toBe(true);
+
+    // Invalid: minChecks without allReported: true
+    const badMinChecks = withCi({ _tag: "Checks", requiredChecks: ["ci"], minChecks: 2 });
+    expect(Result.isFailure(badMinChecks)).toBe(true);
+    if (Result.isFailure(badMinChecks)) {
+      expect(badMinChecks.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "semantic",
+          path: ["projects", 0, "repos", 0, "ci", "minChecks"],
+          code: "InvalidValue",
+        }),
+      );
+    }
+
+    // Invalid: minChecks < 1, empty requiredPrefixes, empty exclude entry
+    expect(Result.isFailure(withCi({ _tag: "Checks", allReported: true, minChecks: 0 }))).toBe(
+      true,
+    );
+    expect(Result.isFailure(withCi({ _tag: "Checks", requiredPrefixes: [] }))).toBe(true);
+    expect(Result.isFailure(withCi({ _tag: "Checks", allReported: true, exclude: [""] }))).toBe(
+      true,
+    );
   });
 });

@@ -61,18 +61,39 @@ function unionMeasures(
   return out;
 }
 
+function nonEmptyStrings(list: readonly string[]): readonly [string, ...string[]] | undefined {
+  const [first, ...rest] = list;
+  return first === undefined ? undefined : [first, ...rest];
+}
+
 function mergeCi(
   base: RepoCiConfig | undefined,
   next: RepoCiConfig | undefined,
 ): RepoCiConfig | undefined {
   if (next === undefined) return base;
   if (base !== undefined && base["_tag"] === "Checks" && next["_tag"] === "Checks") {
-    const [first, ...rest] = unionStrings(base.requiredChecks, next.requiredChecks);
-    if (first === undefined) return next;
+    const requiredChecks = nonEmptyStrings(
+      unionStrings(base.requiredChecks ?? [], next.requiredChecks ?? []),
+    );
+    const requiredPrefixes = nonEmptyStrings(
+      unionStrings(base.requiredPrefixes ?? [], next.requiredPrefixes ?? []),
+    );
+    const allReported = next.allReported ?? base.allReported;
+    const minChecks =
+      allReported === true
+        ? base.minChecks !== undefined && next.minChecks !== undefined
+          ? Math.max(base.minChecks, next.minChecks)
+          : (next.minChecks ?? base.minChecks)
+        : undefined;
+    const exclude = unionStrings(base.exclude ?? [], next.exclude ?? []);
     const workflowRef = next.workflowRef ?? base.workflowRef;
     return {
       _tag: "Checks",
-      requiredChecks: [first, ...rest],
+      ...(requiredChecks !== undefined ? { requiredChecks } : {}),
+      ...(requiredPrefixes !== undefined ? { requiredPrefixes } : {}),
+      ...(allReported !== undefined ? { allReported } : {}),
+      ...(minChecks !== undefined ? { minChecks } : {}),
+      ...(exclude.length > 0 ? { exclude } : {}),
       ...(workflowRef !== undefined ? { workflowRef } : {}),
     };
   }
@@ -117,9 +138,10 @@ const TYPECHECK_MS = lower("typecheck-duration", "ms");
 const CLI_BIN_SIZE = lower("cli-binary-size", "bytes");
 const BUILD_MS = lower("build-duration", "ms");
 const notProd = (reason: string): ProductionCheck => ({ _tag: "NotProductionReady", reason });
-const ciChecks = (requiredChecks: readonly [string, ...string[]]): RepoCiConfig => ({
+const DEFAULT_ALL_REPORTED_CI: RepoCiConfig = deepFreeze({
   _tag: "Checks",
-  requiredChecks,
+  allReported: true,
+  minChecks: 1,
 });
 
 // Built-in kinds list only protocols defined today; health and release return in Phase 3.
@@ -128,7 +150,7 @@ export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKin
     service: defineProjectKind({
       protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
-      ci: ciChecks(["ci/check", "ci/service-smoke"]),
+      ci: DEFAULT_ALL_REPORTED_CI,
       productionCheck: {
         _tag: "AgentJudgment",
         instructions: "Verify service health and deployed version in production",
@@ -138,14 +160,14 @@ export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKin
     library: defineProjectKind({
       protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
-      ci: ciChecks(["ci/check", "ci/library-pack"]),
+      ci: DEFAULT_ALL_REPORTED_CI,
       productionCheck: notProd("library repo has no standalone deployment"),
       measures: [LINT_WARNINGS, TYPECHECK_MS],
     }),
     cli: defineProjectKind({
       protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
-      ci: ciChecks(["ci/check", "ci/cli-smoke"]),
+      ci: DEFAULT_ALL_REPORTED_CI,
       productionCheck: notProd("cli repo is distributed as a binary"),
       measures: [LINT_WARNINGS, CLI_BIN_SIZE],
     }),
@@ -158,14 +180,14 @@ export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKin
         typecheck: na("docs repo has no typechecker"),
         test: na("docs repo has no unit test suite"),
       },
-      ci: ciChecks(["ci/docs-links"]),
+      ci: DEFAULT_ALL_REPORTED_CI,
       productionCheck: notProd("docs repo does not run as a service"),
       measures: [],
     }),
     monorepo: defineProjectKind({
       protocols: ["outcome"],
       recipes: STANDARD_RECIPES,
-      ci: ciChecks(["ci/check", "ci/workspace-affected"]),
+      ci: DEFAULT_ALL_REPORTED_CI,
       productionCheck: notProd("monorepo packages declare per-repo production checks"),
       measures: [BUILD_MS, TEST_DURATION],
     }),
@@ -274,6 +296,9 @@ export function composeProjectDraft(
         productionCheck,
         measures: [...measures],
         ...(repo.measureCommand !== undefined ? { measureCommand: [...repo.measureCommand] } : {}),
+        ...(repo.workspaceCacheFiles !== undefined
+          ? { workspaceCacheFiles: [...repo.workspaceCacheFiles] }
+          : {}),
         ...(repo.overrides !== undefined ? { overrides: repo.overrides } : {}),
       });
     }

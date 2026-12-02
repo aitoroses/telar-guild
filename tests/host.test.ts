@@ -23,6 +23,7 @@ import {
   cause,
   compile,
   contract,
+  fakeFiles,
   fakeRead,
   fields,
   fromAnswer,
@@ -394,7 +395,7 @@ describe("guild installation for telar host", () => {
       type: "declare",
       v: 1,
       name: "guild",
-      capabilities: ["process", "network", "read"],
+      capabilities: ["process", "network", "read", "files"],
       fills: [
         "input:guild.config-check",
         "hook:guild.send",
@@ -6941,6 +6942,7 @@ esac
     const powers = {
       roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
       read: fakeRead({ rules: projectedRules }),
+      files: fakeFiles(),
       network() {
         throw new Error("no network");
       },
@@ -7019,5 +7021,325 @@ esac
     }
     expect(err).toBeInstanceOf(RunnerError);
     expect(err instanceof RunnerError ? err.code : undefined).toBe("NO_ELIGIBLE_ACCOUNT");
+  });
+
+  it("D4: materializes cargoTargetCache() as valid TOML above the clean git worktree and survives seat end", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "d4-cache-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    writeFileSync(path.join(originDir, "README.md"), "# D4 cache repo\n", "utf8");
+    git(originDir, "add", "README.md");
+    git(originDir, "commit", "-q", "-m", "initial");
+
+    const world = openingWorld("d4-workspace-cache", [], checkedRoot);
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      `import { guild, cargoTargetCache } from "../installation/installation.mjs";
+
+export default guild.config({
+  name: "acme",
+  areas: [{ id: "web" }],
+  projects: [
+    {
+      id: "storefront",
+      area: "web",
+      kinds: ["service"],
+      repos: [
+        {
+          id: "storefront",
+          remote: ${JSON.stringify(originDir)},
+          defaultBranch: "main",
+          idealPath: "README.md",
+          ci: { _tag: "NotApplicable", reason: "local test repo" },
+          workspaceCacheFiles: [cargoTargetCache()],
+        },
+      ],
+      doneWhen: "Workspace cache files are materialized outside the git worktree",
+      productionReady: false,
+    },
+  ],
+  initialCases: [
+    {
+      project: "storefront",
+      title: "Verify declarative workspace cache",
+      doneWhen: "Cache files live in roots/workspaces and worktree stays clean",
+      subtraction: "Remove manual host cache setup.",
+    },
+  ],
+  seating: {
+    runner: "guild/runner/bb/1",
+    roles: {
+      area: { manual: true },
+      user: { manual: true },
+    },
+  },
+});
+`,
+      "utf8",
+    );
+
+    const checked = await runTelar(binPath, ["check"], world.config, world.home, world.env);
+    expect(checked.status, checked.stderr).toBe(0);
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const archSeat = seatOf(view1, "architect");
+
+    const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
+    const workspacesRoot = path.join(stateRoots, "workspaces");
+    const archWorktree = path.join(workspacesRoot, archSeat, "storefront");
+    const cargoConfigPath = path.join(workspacesRoot, ".cargo", "config.toml");
+    const expectedTargetDir = path.join(stateRoots, "cache", "storefront", "cargo-target");
+
+    expect(existsSync(archWorktree)).toBe(true);
+    expect(git(archWorktree, "status", "--porcelain")).toBe("");
+    // .cargo/config.toml sits directly in the ancestor workspaces root above <seat>/<repo>
+    expect(path.relative(workspacesRoot, archWorktree)).toBe(path.join(archSeat, "storefront"));
+    const renderedToml = readFileSync(cargoConfigPath, "utf8");
+    expect(renderedToml).toBe(`[build]\ntarget-dir = "${expectedTargetDir}"\n`);
+    const parsedToml: unknown = JSON.parse(
+      execFileSync(
+        "python3",
+        [
+          "-I",
+          "-c",
+          "import json, sys, tomllib; print(json.dumps(tomllib.load(sys.stdin.buffer)))",
+        ],
+        { input: renderedToml, encoding: "utf8" },
+      ),
+    );
+    expect(parsedToml).toEqual({ build: { "target-dir": expectedTargetDir } });
+
+    // End the seat and verify worktree is removed while workspace cache file survives
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      readFileSync(path.join(world.binDir, "bb"), "utf8").replace(
+        '"archivedAt":null',
+        '"archivedAt":1796042075000',
+      ),
+    );
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    expect(existsSync(archWorktree)).toBe(false);
+    expect(existsSync(cargoConfigPath)).toBe(true);
+  });
+
+  it("D4: passes roots.repos on stdin to measureCommand during health.no-regression", async () => {
+    const binPath = inject("telarBin");
+    const originDir = path.join(scratch, "d4-measure-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
+    git(originDir, "init", "-q", "-b", "main");
+    writeFileSync(path.join(originDir, "README.md"), "# D4 measure repo\n", "utf8");
+    git(originDir, "add", "README.md");
+    git(originDir, "commit", "-q", "-m", "initial");
+    const headSha = git(originDir, "rev-parse", "HEAD");
+
+    const world = openingWorld("d4-measure-roots", [], checkedRoot);
+    const stdinCapture = path.join(world.root, "measure-stdin.json");
+    const measureScript = path.join(world.binDir, "measure-health.sh");
+    writeFileSync(
+      measureScript,
+      `#!/bin/sh
+set -eu
+cat > ${JSON.stringify(stdinCapture)}
+printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
+`,
+      "utf8",
+    );
+    chmodSync(measureScript, 0o755);
+
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: originDir,
+                defaultBranch: "main",
+                idealPath: "README.md",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+                measureCommand: [measureScript],
+              },
+            ],
+            doneWhen: "Health measure command observes roots.repos",
+            productionReady: false,
+          },
+        ],
+        initialCases: [
+          {
+            project: "storefront",
+            title: "Verify measureCommand repos root",
+            doneWhen: "health.no-regression receives roots.repos on stdin",
+            subtraction: "Remove ad-hoc checkout inside measure scripts.",
+          },
+        ],
+        seating: {
+          roles: {
+            area: { manual: true },
+            "chief-of-staff": { manual: true },
+            user: { manual: true },
+            lead: { manual: true },
+            architect: { manual: true },
+            builder: { manual: true },
+            reviewer: { manual: true },
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+    };
+    const statusJson = async () => {
+      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+      return parseView(res.stdout);
+    };
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(world.root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      return runTelar(binPath, ["answer", caseId, p], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+    };
+    const showSeat = async (seat: string) => {
+      const res = await runTelar(binPath, ["show"], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seat}`,
+      });
+      expect(res.status, res.stderr).toBe(0);
+      const parsed: unknown = JSON.parse(res.stdout);
+      if (!isJsonRecord(parsed)) throw new Error(`not a seat view: ${res.stdout}`);
+      const rawCases = Array.isArray(parsed["cases"]) ? parsed["cases"] : [];
+      return rawCases.filter(isJsonRecord).map((c) => ({
+        id: String(c["id"]),
+        protocol: String(c["protocol"]),
+        state: String(c["state"]),
+      }));
+    };
+
+    // Drive outcome c-000002 through designing -> shaped -> building -> reading -> merging -> released -> seen
+    await hostOnce();
+    const st1 = await statusJson();
+    const archSeat = seatOf(st1, "architect");
+    expect(
+      (
+        await answerJson("c-000002", archSeat, "design", {
+          summary: "Wire repos root to measureCommand",
+          removes: "Extra checkout in measure script",
+          plan: [{ title: "Run measure against bare mirror", estLines: 15 }],
+          estimatedLines: 15,
+          changeKind: "same-shape",
+        })
+      ).status,
+    ).toBe(0);
+
+    await hostOnce();
+    const st2 = await statusJson();
+    const leadSeat = seatOf(st2, "lead");
+    expect((await answerJson("c-000002", leadSeat, "go", { _tag: "Go" })).status).toBe(0);
+
+    await hostOnce();
+    const st3 = await statusJson();
+    const builderSeat = seatOf(st3, "builder");
+    expect(
+      (
+        await answerJson("c-000002", builderSeat, "built", {
+          _tag: "Built",
+          repo: "storefront",
+          head: headSha,
+          changedLines: 15,
+          removedLines: 5,
+        })
+      ).status,
+    ).toBe(0);
+
+    await hostOnce();
+    const leadCases = await showSeat(leadSeat);
+    const readingCaseId = leadCases.find((c) => c.protocol === "reading")?.id ?? "";
+    expect(readingCaseId).not.toBe("");
+    const st4 = await statusJson();
+    const reviewerSeat = seatOf(st4, "reviewer");
+    expect(
+      (
+        await answerJson(readingCaseId, reviewerSeat, "ready", {
+          _tag: "Ready",
+          findings: [],
+          testFindings: [],
+        })
+      ).status,
+    ).toBe(0);
+    expect((await answerJson("c-000002", leadSeat, "accept", { _tag: "Accept" })).status).toBe(0);
+    expect((await answerJson("c-000002", leadSeat, "merge", { _tag: "Merge" })).status).toBe(0);
+    expect(
+      (
+        await answerJson("c-000002", leadSeat, "end-at-released", {
+          _tag: "EndAtReleased",
+          reason: "Local non-production repo",
+        })
+      ).status,
+    ).toBe(0);
+
+    // Host pass observes health.no-regression via commandObserver and forwards roots.repos on stdin
+    await hostOnce();
+    expect(existsSync(stdinCapture)).toBe(true);
+    const captured: unknown = JSON.parse(readFileSync(stdinCapture, "utf8"));
+    const expectedReposRoot = path.join(
+      world.home,
+      ".local",
+      "state",
+      "telar",
+      "acme",
+      "roots",
+      "repos",
+    );
+    expect(captured).toMatchObject({
+      check: "health.no-regression",
+      args: { repo: "storefront", head: headSha },
+      roots: { repos: expectedReposRoot },
+    });
+
+    // Close succeeds cleanly once health.no-regression passed
+    const closed = await answerJson("c-000002", leadSeat, "close", {
+      _tag: "Close",
+      prune: "Measured without regression",
+    });
+    expect(closed.status, closed.stderr).toBe(0);
   });
 });

@@ -43,11 +43,13 @@ export {
   SendHookRefSchema,
   SettingOriginSchema,
   TopicKindSchema,
+  WorkspaceCacheFileSchema,
   accountId,
   areaId,
   classifyRepoRemote,
   findInvalidProviderOptionKey,
   isLiveProductionCheck,
+  isSafeWorkspaceCachePath,
   kindId,
   measureId,
   parseHttpEndpointUrl,
@@ -100,7 +102,9 @@ export {
   type SendVerdict,
   type SettingOrigin,
   type TopicKind,
+  type WorkspaceCacheFile,
 } from "./lib/schema.ts";
+export * from "./lib/cache-presets.ts";
 export * from "./lib/kinds.ts";
 export * from "./lib/admit.ts";
 export * from "./lib/config-check.ts";

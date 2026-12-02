@@ -214,25 +214,49 @@ function readingProofLowering(): TelarScenarioV1 {
       protocol: "reading",
       parent: "$p",
       forRole: "architect",
-      data: { project: "demo-app", reader: "architect", round: "r1", head: "h1" },
+      data: {
+        project: "demo-app",
+        reader: "architect",
+        round: "r1",
+        head: "h1",
+        changeKind: "new-shape",
+      },
     })
     .open("$r_arch", {
       protocol: "reading",
       parent: "$p",
       forRole: "architect",
-      data: { project: "demo-app", reader: "architect", round: "r2", head: "h2" },
+      data: {
+        project: "demo-app",
+        reader: "architect",
+        round: "r2",
+        head: "h2",
+        changeKind: "new-shape",
+      },
     })
     .open("$r_ver", {
       protocol: "reading",
       parent: "$p",
       forRole: "verifier",
-      data: { project: "demo-app", reader: "verifier", round: "r2", head: "h2" },
+      data: {
+        project: "demo-app",
+        reader: "verifier",
+        round: "r2",
+        head: "h2",
+        changeKind: "new-shape",
+      },
     })
     .open("$r_rev", {
       protocol: "reading",
       parent: "$p",
       forRole: "reviewer",
-      data: { project: "demo-app", reader: "reviewer", round: "r2", head: "h2" },
+      data: {
+        project: "demo-app",
+        reader: "reviewer",
+        round: "r2",
+        head: "h2",
+        changeKind: "new-shape",
+      },
     })
     .bindSeat("$s_proof", { binding: "case", role: "verifier", case: "$pr" })
     .bindSeat("$s_old", { binding: "case", role: "architect", case: "$r_old" })

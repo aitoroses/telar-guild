@@ -49,7 +49,7 @@ export const topic: Role<"topic"> = role("topic", {
 });
 export const lead: Role<"lead"> = role("lead", {
   view: "lineage",
-  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen. If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish. Reserve Reopen for blocking defects or a Reopen reading. When splitting an outcome with SplitPart, pass prerequisite part case ids in after when parts touch the same files, and [] when parts are independent.`,
+  guide: guide`Read the architect's design, then give the go, or reopen it with findings. Read the reviewer's reading of the result, then accept or reopen. If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish. Reserve Reopen for blocking defects or a Reopen reading. When splitting an outcome with SplitPart, pass only earlier sibling split-part case ids in after when parts touch the same files (never the parent case id), and [] when parts are independent. If an ordered child is stuck on an invalid after ref, abandon it with AbandonParts.`,
 });
 export const builder: Role<"builder"> = role("builder", {
   view: "lineage",
@@ -58,7 +58,7 @@ export const builder: Role<"builder"> = role("builder", {
 export const verifier: Role<"verifier"> = role("verifier", { view: "blind" });
 export const reviewer: Role<"reviewer"> = role("reviewer", {
   view: "blind",
-  guide: guide`Read the named head cold and try to break it. Focus on diff correctness, API, type, and invariant craft, and repo-local checks not covered by CI (such as formal or mutation checks and repo ADRs or skills). When CI is already green on the exact head commit, trust CI for standard build, format, lint, and comment gates instead of cold-recompiling the full suite or spawning redundant lint or comment subagents. If the design declares changeKind "move", reopen if the diff introduces behavioral drift or net LOC bloat. Answer Ready with non-blocking notes, or Reopen with concrete blocking findings.`,
+  guide: guide`Read the named head cold and try to break it. Focus on diff correctness, API, type, and invariant craft, and repo-local checks not covered by CI (such as formal or mutation checks and repo ADRs or skills). When CI is already green on the exact head commit, trust CI for standard build, format, lint, and comment gates instead of cold-recompiling the full suite or spawning redundant lint or comment subagents. If the reading's changeKind is "move", reopen if the diff introduces behavioral drift or net LOC bloat. Answer Ready with non-blocking notes, or Reopen with concrete blocking findings.`,
 });
 export const architect: Role<"architect"> = role("architect", {
   view: "lineage",

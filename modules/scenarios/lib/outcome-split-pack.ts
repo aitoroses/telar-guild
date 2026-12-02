@@ -579,6 +579,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         bind: { $r_rev: bindChild("reading", "reviewer") },
         expect: {
           states: { $o1: "reading", $r_rev: "reading-reviewer" },
+          data: { $r_rev: { changeKind: "move" } },
           trail: {
             scope: "all",
             counts: [
@@ -587,6 +588,16 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
               { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
             ],
           },
+        },
+      },
+    )
+    .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer(
+      { case: "$r_rev", seat: "$rev", payload: { _tag: "Ready", findings: [], testFindings: [] } },
+      {
+        expect: {
+          states: { $r_rev: "ready" },
+          views: { $rev: { caseData: { $r_rev: { changeKind: "move" } } } },
         },
       },
     )
@@ -670,13 +681,22 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         bind: { $p2: bindChild("outcome") },
         expect: {
           states: { $o1: "parts-open", $p1: "designing", $p2: "ordered" },
-          debts: { $p2: {} },
+          debts: {
+            $p2: { lead: { shape: "outcome-lead-answer", variants: ["AbandonParts"] } },
+          },
         },
       },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
-      { expect: { states: { $o1: "waiting-parts", $p2: "ordered" }, debts: { $p2: {} } } },
+      {
+        expect: {
+          states: { $o1: "waiting-parts", $p2: "ordered" },
+          debts: {
+            $p2: { lead: { shape: "outcome-lead-answer", variants: ["AbandonParts"] } },
+          },
+        },
+      },
     );
 
   const splitPartAfterP1Closing = driveOutcome(splitPartAfterP1, {
@@ -713,6 +733,79 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const orderedChildInvalidAfterRecovery = startDesignSplit(
+    "guild/story-23-ordered-child-invalid-after-recovery",
+    "Story 23: SplitPart naming parent in after deadlocks ordered until lead abandons the child, unblocking parent AbandonParts",
+    ["story-23"],
+    cfg,
+    "beta",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "SplitPart",
+          title: "Deadlocked child referencing parent",
+          doneWhen: "Never starts because after names parent",
+          after: ["$o1"],
+        },
+      },
+      {
+        bind: { $p1: bindChild("outcome") },
+        expect: {
+          states: { $o1: "parts-open", $p1: "ordered" },
+          debts: {
+            $p1: { lead: { shape: "outcome-lead-answer", variants: ["AbandonParts"] } },
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
+      { expect: { states: { $o1: "waiting-parts", $p1: "ordered" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "AbandonParts", reason: "Blocked while ordered child is still open" },
+      },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "waiting-parts", $p1: "ordered" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$p1",
+        seat: "$lead",
+        payload: { _tag: "AbandonParts", reason: "Invalid after ref named parent case" },
+      },
+      {
+        expect: {
+          states: { $p1: "abandoned", $o1: "waiting-parts" },
+          data: { $p1: { abandonedReason: "Invalid after ref named parent case" } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "AbandonParts", reason: "Deadlocked split child abandoned" },
+      },
+      {
+        expect: {
+          states: { $o1: "abandoned" },
+          data: { $o1: { abandonedReason: "Deadlocked split child abandoned" } },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "43-story-23-split-parts-end.scenario.json", scenario: splitPartsEnd },
     {
@@ -742,6 +835,10 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "81-story-23-split-part-after-ordering.scenario.json",
       scenario: splitPartAfterOrdering,
+    },
+    {
+      fileName: "82-story-23-ordered-child-invalid-after-recovery.scenario.json",
+      scenario: orderedChildInvalidAfterRecovery,
     },
   ];
 }

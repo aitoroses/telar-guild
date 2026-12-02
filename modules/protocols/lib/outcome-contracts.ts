@@ -175,7 +175,7 @@ const leadVariants = {
     after: t.array(caseRef, {
       audience: "agent",
       description:
-        "Prerequisite split-part case ids that must end before this part starts designing (pass [] for independent parts)",
+        "Prerequisite earlier sibling split-part case ids that must end before this part starts designing (pass [] for independent parts; never pass the parent case id)",
     }),
   },
   SplitDone: {},

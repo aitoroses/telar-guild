@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/aitoroses/telar-guild/compare/v0.13.0...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* declarative workspace caches, non-brittle CI checks, and measureCommand repos root (D4) ([#55](https://github.com/aitoroses/telar-guild/issues/55)) ([7284595](https://github.com/aitoroses/telar-guild/commit/7284595d816def3438cba7e31848ce7bcabe515a))
+
 ## [0.13.0](https://github.com/aitoroses/telar-guild/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 

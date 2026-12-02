@@ -53,17 +53,19 @@ export {
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
-  parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbSectionCreate,
   parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
+  type BbSection,
+} from "./runners/bb-cli.ts";
+export {
+  parseBbCompletedTurns,
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
-  type BbSection,
   type BbTrailingNativeUsd,
-} from "./runners/bb-cli.ts";
+} from "./runners/bb-log.ts";
 export {
   BB_RUNNER_ID,
   BbOptionsSchema,

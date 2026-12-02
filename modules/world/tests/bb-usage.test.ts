@@ -14,29 +14,32 @@ import {
 
 const jsonl = (...items: readonly unknown[]): string =>
   items.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("\n");
-
-const tok = (
-  input: number,
-  output: number,
-  cacheRead = 0,
-  cacheWrite5m = 0,
-  cacheWrite1h = 0,
-): UsageTokens => ({ input, output, cacheRead, cacheWrite5m, cacheWrite1h });
-
-const claudeMsg = (ts: string, id: string, model: string, usage: Record<string, unknown>) => ({
+const ts = (hms: string): string => `2026-12-02T${hms}Z`;
+const turn = (id: string, s: string, e: string) => ({ id, startedAt: ts(s), endedAt: ts(e) });
+const tok = (i: number, o: number, r = 0, w5 = 0, w1 = 0): UsageTokens => ({
+  input: i,
+  output: o,
+  cacheRead: r,
+  cacheWrite5m: w5,
+  cacheWrite1h: w1,
+});
+const claudeMsg = (hms: string, id: string, model: string, usage: Record<string, unknown>) => ({
   type: "assistant",
-  timestamp: ts,
+  timestamp: ts(hms),
   message: { id, model, usage },
 });
-
-const codexCount = (ts: string, info: Record<string, unknown> | null) => ({
+const codexCount = (hms: string, info: Record<string, unknown> | null) => ({
   type: "event_msg",
-  timestamp: ts,
+  timestamp: ts(hms),
   payload: { type: "token_count", info },
 });
-
-const mkEntry = (iso: string, model: string, t: UsageTokens): TranscriptUsageEntry => ({
-  timestampMs: Date.parse(iso),
+const cu = (input_tokens: number, output_tokens: number, cached_input_tokens = 0) => ({
+  input_tokens,
+  cached_input_tokens,
+  output_tokens,
+});
+const mkEntry = (hms: string, model: string, t: UsageTokens): TranscriptUsageEntry => ({
+  timestampMs: Date.parse(ts(hms)),
   model,
   tokens: {
     input: t.input,
@@ -108,28 +111,25 @@ describe("bb-pricing: normalization, published rates, and exact USD", () => {
 });
 
 describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
-  it("decodes Claude JSONL with message.id dedup, 5m/1h writes, zero-token skip, and exact USD", () => {
+  it("decodes Claude JSONL with message.id dedup, 5m/1h writes, fast mode, and zero-token skip", () => {
     const entries = parseClaudeTranscript(
       jsonl(
         "not-valid-json{",
-        { type: "user", timestamp: "2026-12-02T10:00:00Z", message: { role: "user" } },
-        claudeMsg("2026-12-02T10:00:01Z", "m-syn", "<synthetic>", {
-          input_tokens: 0,
-          output_tokens: 0,
-        }),
-        claudeMsg("2026-12-02T10:00:02.100Z", "m1", "claude-opus-5-5", {
+        { type: "user", timestamp: ts("10:00:00"), message: { role: "user" } },
+        claudeMsg("10:00:01", "m-syn", "<synthetic>", { input_tokens: 0, output_tokens: 0 }),
+        claudeMsg("10:00:02.100", "m1", "claude-opus-5-5", {
           input_tokens: 10_000,
           output_tokens: 5,
           cache_read_input_tokens: 50_000,
         }),
-        claudeMsg("2026-12-02T10:00:04.500Z", "m1", "claude-opus-5-5", {
+        claudeMsg("10:00:04.500", "m1", "claude-opus-5-5", {
           input_tokens: 10_000,
           output_tokens: 2_000,
           cache_read_input_tokens: 50_000,
           cache_creation_input_tokens: 15_000,
           cache_creation: { ephemeral_5m_input_tokens: 10_000, ephemeral_1h_input_tokens: 5_000 },
         }),
-        claudeMsg("2026-12-02T10:00:08.000Z", "m2", "claude-sonnet-5-5-20261101", {
+        claudeMsg("10:00:08.000", "m2", "claude-sonnet-5-5-20261101", {
           input_tokens: 20_000,
           output_tokens: 5_000,
           cache_creation_input_tokens: 8_000,
@@ -142,56 +142,62 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
     expect(e0.tokens).toEqual(tok(10_000, 2_000, 50_000, 10_000, 5_000));
     expect(calculateUsageUsd(e0.model, e0.tokens)).toBe(0.18);
     expect(calculateUsageUsd(e1.model, e1.tokens)).toBe(0.11);
+
+    // Fast-mode usage.speed flows through attribution at 2x published rates; unsupported modes omit usd
+    const fastAttr = attributeTranscriptUsage(
+      [turn("t-fast", "10:00:00", "10:00:10"), turn("t-unsup", "10:01:00", "10:01:10")],
+      parseClaudeTranscript(
+        jsonl(
+          claudeMsg("10:00:05", "mf", "claude-opus-5-5", {
+            input_tokens: 100_000,
+            output_tokens: 20_000,
+            speed: "fast",
+          }),
+          claudeMsg("10:01:05", "mu", "claude-sonnet-5-5", {
+            input_tokens: 10_000,
+            output_tokens: 1_000,
+            speed: "fast",
+          }),
+        ),
+      ),
+    );
+    expect(fastAttr.readingsByTurn.get("t-fast")).toEqual({
+      "tokens.input": 100_000,
+      "tokens.output": 20_000,
+      usd: 1.6,
+    });
+    expect(fastAttr.readingsByTurn.get("t-unsup")).toEqual({
+      "tokens.input": 10_000,
+      "tokens.output": 1_000,
+    });
+    expect(
+      calculateUsageUsd("claude-opus-5-5", tok(100_000, 20_000, 500_000, 40_000, 10_000), {
+        speed: "fast",
+      }),
+    ).toBe(2.36);
+    expect(
+      calculateUsageUsd("claude-opus-5-5", tok(1_000, 100), { speed: "priority" }),
+    ).toBeUndefined();
   });
 
-  it("decodes Codex JSONL with deltas, dedup, info:null skip, reset fallback, and last-only resume", () => {
+  it("decodes Codex JSONL with deltas, dedup, reset, last-only resume, and model-less baseline", () => {
     const entries = parseCodexTranscript(
       jsonl(
         "{corrupt",
-        {
-          type: "session_meta",
-          timestamp: "2026-12-02T10:00:00Z",
-          payload: { model: "gpt-6.1-sol" },
-        },
-        codexCount("2026-12-02T10:00:01Z", null),
-        codexCount("2026-12-02T10:00:03Z", {
-          total_token_usage: {
-            input_tokens: 20_000,
-            cached_input_tokens: 15_000,
-            output_tokens: 1_000,
-          },
-        }),
-        codexCount("2026-12-02T10:00:04Z", {
-          total_token_usage: {
-            input_tokens: 20_000,
-            cached_input_tokens: 15_000,
-            output_tokens: 1_000,
-          },
-        }),
+        { type: "session_meta", timestamp: ts("10:00:00"), payload: { model: "gpt-6.1-sol" } },
+        codexCount("10:00:01", null),
+        codexCount("10:00:03", { total_token_usage: cu(20_000, 1_000, 15_000) }),
+        codexCount("10:00:04", { total_token_usage: cu(20_000, 1_000, 15_000) }),
         {
           type: "turn_context",
-          timestamp: "2026-12-02T10:00:05Z",
+          timestamp: ts("10:00:05"),
           payload: { collaboration_mode: { settings: { model: "gpt-6.2-sol" } } },
         },
-        codexCount("2026-12-02T10:00:08Z", {
-          total_token_usage: {
-            input_tokens: 50_000,
-            cached_input_tokens: 35_000,
-            output_tokens: 3_000,
-          },
-        }),
-        {
-          type: "turn_context",
-          timestamp: "2026-12-02T10:00:10Z",
-          payload: { model: "gpt-6.2-sol" },
-        },
-        codexCount("2026-12-02T10:00:12Z", {
-          total_token_usage: {
-            input_tokens: 12_000,
-            cached_input_tokens: 8_000,
-            output_tokens: 500,
-          },
-          last_token_usage: { input_tokens: 6_000, cached_input_tokens: 4_000, output_tokens: 500 },
+        codexCount("10:00:08", { total_token_usage: cu(50_000, 3_000, 35_000) }),
+        { type: "turn_context", timestamp: ts("10:00:10"), payload: { model: "gpt-6.2-sol" } },
+        codexCount("10:00:12", {
+          total_token_usage: cu(12_000, 500, 8_000),
+          last_token_usage: cu(6_000, 500, 4_000),
         }),
       ),
     );
@@ -205,30 +211,38 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
     expect(calculateUsageUsd(e1.model, e1.tokens)).toBe(0.042);
     expect(calculateUsageUsd(e2.model, e2.tokens)).toBe(0.0094);
 
-    // Reconciles last_token_usage-only row when cumulative total_token_usage resumes (no double-count)
-    const resumed = parseCodexTranscript(
-      jsonl(
-        {
-          type: "session_meta",
-          timestamp: "2026-12-02T10:00:00Z",
-          payload: { model: "gpt-6.2-sol" },
-        },
-        codexCount("2026-12-02T10:00:02Z", {
-          last_token_usage: { input_tokens: 100, output_tokens: 10 },
-        }),
-        codexCount("2026-12-02T10:00:04Z", {
-          total_token_usage: { input_tokens: 200, output_tokens: 20 },
-        }),
-      ),
-    );
+    // Reconciles last_token_usage-only row when cumulative total_token_usage resumes
     const resumedAttr = attributeTranscriptUsage(
-      [{ id: "t-resume", startedAt: "2026-12-02T10:00:00Z", endedAt: "2026-12-02T10:00:10Z" }],
-      resumed,
+      [turn("t-resume", "10:00:00", "10:00:10")],
+      parseCodexTranscript(
+        jsonl(
+          { type: "session_meta", timestamp: ts("10:00:00"), payload: { model: "gpt-6.2-sol" } },
+          codexCount("10:00:02", { last_token_usage: cu(100, 10) }),
+          codexCount("10:00:04", { total_token_usage: cu(200, 20) }),
+        ),
+      ),
     );
     expect(resumedAttr.readingsByTurn.get("t-resume")).toEqual({
       "tokens.input": 200,
       "tokens.output": 20,
       usd: 0.0006,
+    });
+
+    // Advances cumulative baseline on model-less rows so prior tokens do not leak into next turn
+    const lateAttr = attributeTranscriptUsage(
+      [turn("t-late", "10:00:10", "10:00:20")],
+      parseCodexTranscript(
+        jsonl(
+          codexCount("10:00:02", { total_token_usage: cu(20_000, 1_000) }),
+          { type: "turn_context", timestamp: ts("10:00:10"), payload: { model: "gpt-6.2-sol" } },
+          codexCount("10:00:12", { total_token_usage: cu(25_000, 1_100) }),
+        ),
+      ),
+    );
+    expect(lateAttr.readingsByTurn.get("t-late")).toEqual({
+      "tokens.input": 5_000,
+      "tokens.output": 100,
+      usd: 0.011,
     });
   });
 
@@ -236,10 +250,10 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
     const entries = parseAntigravityTranscript(
       jsonl(
         "bad-line",
-        { type: "TOOL_CALL", created_at: "2026-12-02T10:00:01Z" },
+        { type: "TOOL_CALL", created_at: ts("10:00:01") },
         {
           type: "PLANNER_RESPONSE",
-          created_at: "2026-12-02T10:00:05.000Z",
+          created_at: ts("10:00:05.000"),
           model: "gemini-4-neon-high",
           input_tokens: 20_000,
           cache_read_tokens: 100_000,
@@ -247,7 +261,7 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
         },
         {
           type: "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
-          metadata: { created_at: "2026-12-02T10:00:10.000Z" },
+          metadata: { created_at: ts("10:00:10.000") },
           planner_response: {
             model: "gemini-4-neon-medium",
             usage: { input_tokens: 10_000, cache_read_tokens: 200_000, output_tokens: 2_000 },
@@ -255,7 +269,7 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
         },
         {
           type: "PLANNER_RESPONSE",
-          created_at: "2026-12-02T10:00:15.000Z",
+          created_at: ts("10:00:15.000"),
           model: "claude-opus-5-5",
           input_tokens: 5_000,
           cache_read_tokens: 50_000,
@@ -271,20 +285,18 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
     expect(calculateUsageUsd(e1.model, e1.tokens)).toBe(0.09);
     expect(calculateUsageUsd(e2.model, e2.tokens)).toBe(0.1);
 
-    // Nonzero explicit cache_write_tokens on Gemini Neon omits usd (implicit caching only)
-    const unpriced = parseAntigravityTranscript(
-      jsonl({
-        type: "PLANNER_RESPONSE",
-        created_at: "2026-12-02T10:00:05.000Z",
-        model: "gemini-4-neon-high",
-        input_tokens: 100,
-        output_tokens: 10,
-        cache_write_tokens: 1_000,
-      }),
-    );
     const unpricedAttr = attributeTranscriptUsage(
-      [{ id: "t-gem", startedAt: "2026-12-02T10:00:00Z", endedAt: "2026-12-02T10:00:10Z" }],
-      unpriced,
+      [turn("t-gem", "10:00:00", "10:00:10")],
+      parseAntigravityTranscript(
+        jsonl({
+          type: "PLANNER_RESPONSE",
+          created_at: ts("10:00:05.000"),
+          model: "gemini-4-neon-high",
+          input_tokens: 100,
+          output_tokens: 10,
+          cache_write_tokens: 1_000,
+        }),
+      ),
     );
     expect(unpricedAttr.readingsByTurn.get("t-gem")).toEqual({
       "tokens.input": 100,
@@ -298,16 +310,15 @@ describe("bb-transcripts: Claude, Codex, and Antigravity decoders", () => {
 describe("bb-transcripts: attributeTranscriptUsage", () => {
   it("sorts turns, applies +-2s skew, midpoint-splits overlaps, ignores out-of-window, and sets holder", () => {
     const turns = [
-      { id: "t2", startedAt: "2026-12-02T10:00:21.000Z", endedAt: "2026-12-02T10:00:30.000Z" },
-      { id: "t1", startedAt: "2026-12-02T10:00:10.000Z", endedAt: "2026-12-02T10:00:20.000Z" },
+      turn("t2", "10:00:21.000", "10:00:30.000"),
+      turn("t1", "10:00:10.000", "10:00:20.000"),
     ];
-    // t1 skewed [08s, 22s), t2 skewed [19s, 32s) -> midpoint split at 20.500s
     const result = attributeTranscriptUsage(turns, [
-      mkEntry("2026-12-02T10:00:05.000Z", "gpt-6.2-sol", tok(9_999, 999)),
-      mkEntry("2026-12-02T10:00:08.500Z", "gpt-6.2-sol", tok(10_000, 1_000)),
-      mkEntry("2026-12-02T10:00:20.499Z", "gpt-6.2-sol", tok(5_000, 500)),
-      mkEntry("2026-12-02T10:00:20.500Z", "gpt-6.2-sol", tok(20_000, 2_000, 10_000)),
-      mkEntry("2026-12-02T10:00:35.000Z", "gpt-6.2-sol", tok(8_888, 888)),
+      mkEntry("10:00:05.000", "gpt-6.2-sol", tok(9_999, 999)),
+      mkEntry("10:00:08.500", "gpt-6.2-sol", tok(10_000, 1_000)),
+      mkEntry("10:00:20.499", "gpt-6.2-sol", tok(5_000, 500)),
+      mkEntry("10:00:20.500", "gpt-6.2-sol", tok(20_000, 2_000, 10_000)),
+      mkEntry("10:00:35.000", "gpt-6.2-sol", tok(8_888, 888)),
     ]);
     expect(result.holder).toEqual({ model: "gpt-6.2-sol" });
     expect(result.readingsByTurn.get("t1")).toEqual({
@@ -326,20 +337,17 @@ describe("bb-transcripts: attributeTranscriptUsage", () => {
 
   it("prices per-call haiku-5-5 tiering and mixed models before summing, and omits usd on unknown models", () => {
     const turns = [
-      { id: "t-haiku", startedAt: "2026-12-02T10:00:00.000Z", endedAt: "2026-12-02T10:00:10.000Z" },
-      { id: "t-mixed", startedAt: "2026-12-02T10:01:00.000Z", endedAt: "2026-12-02T10:01:10.000Z" },
-      { id: "t-unk", startedAt: "2026-12-02T10:02:00.000Z", endedAt: "2026-12-02T10:02:10.000Z" },
+      turn("t-haiku", "10:00:00.000", "10:00:10.000"),
+      turn("t-mixed", "10:01:00.000", "10:01:10.000"),
+      turn("t-unk", "10:02:00.000", "10:02:10.000"),
     ];
     const result = attributeTranscriptUsage(turns, [
-      // Two 60K haiku calls in one turn (120K summed, each <=100K -> 2 * 0.0065 = 0.013)
-      mkEntry("2026-12-02T10:00:02.000Z", "claude-haiku-5-5", tok(60_000, 1_000)),
-      mkEntry("2026-12-02T10:00:06.000Z", "claude-haiku-5-5", tok(60_000, 1_000)),
-      // Mixed turn: >100K haiku (0.06) + fable (0.12) = 0.18
-      mkEntry("2026-12-02T10:01:02.000Z", "claude-haiku-5-5", tok(110_000, 2_000)),
-      mkEntry("2026-12-02T10:01:06.000Z", "claude-fable-5-2", tok(10_000, 1_000)),
-      // Mixed known + unknown model -> tokens kept, usd omitted (never guessed)
-      mkEntry("2026-12-02T10:02:02.000Z", "claude-sonnet-5-5", tok(2_000, 500)),
-      mkEntry("2026-12-02T10:02:04.000Z", "custom-local-model", tok(5_000, 1_000)),
+      mkEntry("10:00:02.000", "claude-haiku-5-5", tok(60_000, 1_000)),
+      mkEntry("10:00:06.000", "claude-haiku-5-5", tok(60_000, 1_000)),
+      mkEntry("10:01:02.000", "claude-haiku-5-5", tok(110_000, 2_000)),
+      mkEntry("10:01:06.000", "claude-fable-5-2", tok(10_000, 1_000)),
+      mkEntry("10:02:02.000", "claude-sonnet-5-5", tok(2_000, 500)),
+      mkEntry("10:02:04.000", "custom-local-model", tok(5_000, 1_000)),
     ]);
     expect(result.readingsByTurn.get("t-haiku")).toEqual({
       "tokens.input": 120_000,

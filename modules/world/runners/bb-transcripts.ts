@@ -9,6 +9,7 @@ import { calculateUsageUsd, type UsageTokens } from "./bb-pricing.ts";
 export interface TranscriptUsageEntry {
   readonly timestampMs: number;
   readonly model: string;
+  readonly speed?: string | undefined;
   readonly tokens: {
     readonly input: number;
     readonly output: number;
@@ -48,9 +49,11 @@ const mkEntry = (
   cacheRead = 0,
   cacheWrite5m = 0,
   cacheWrite1h = 0,
+  speed?: string,
 ): TranscriptUsageEntry => ({
   timestampMs,
   model,
+  ...(speed !== undefined ? { speed } : {}),
   tokens: { input, output, cacheRead, cacheWrite5m, cacheWrite1h },
 });
 
@@ -118,12 +121,13 @@ export function parseClaudeTranscript(jsonl: string): readonly TranscriptUsageEn
     const cacheRead = rawRead ?? 0;
     if (input + output + cacheRead + cacheWrite5m + cacheWrite1h === 0) continue;
 
+    const speed = optStr(usage, "speed");
     const messageId = optStr(msg, "id");
     const key = messageId !== undefined ? `id:${messageId}` : `anon:${i}`;
     byKey.delete(key);
     byKey.set(
       key,
-      mkEntry(timestampMs, model, input, output, cacheRead, cacheWrite5m, cacheWrite1h),
+      mkEntry(timestampMs, model, input, output, cacheRead, cacheWrite5m, cacheWrite1h, speed),
     );
   }
   return Array.from(byKey.values());
@@ -191,7 +195,7 @@ export function parseCodexTranscript(jsonl: string): readonly TranscriptUsageEnt
   const rawEvents: {
     readonly timestampMs: number;
     readonly idx: number;
-    readonly model: string;
+    readonly model?: string | undefined;
     readonly total?: CodexCounters | undefined;
     readonly last?: CodexCounters | undefined;
   }[] = [];
@@ -211,7 +215,6 @@ export function parseCodexTranscript(jsonl: string): readonly TranscriptUsageEnt
       const timestampMs = parseTimestampMs(rec["timestamp"]);
       if (!isRec(info) || timestampMs === undefined) continue;
       const model = optStr(payload, "model") ?? optStr(info, "model") ?? currentModel;
-      if (model === undefined) continue;
       const total = readCodexCounters(info["total_token_usage"]);
       const last = readCodexCounters(info["last_token_usage"]);
       if (total !== undefined || last !== undefined) {
@@ -227,7 +230,13 @@ export function parseCodexTranscript(jsonl: string): readonly TranscriptUsageEnt
     const step = codexDelta(prev, ev.total, ev.last);
     prev = step.nextPrev;
     const d = step.delta;
-    if (d === undefined || (d.input === 0 && d.cached === 0 && d.output === 0)) continue;
+    if (
+      ev.model === undefined ||
+      d === undefined ||
+      (d.input === 0 && d.cached === 0 && d.output === 0)
+    ) {
+      continue;
+    }
     entries.push(
       mkEntry(ev.timestampMs, ev.model, Math.max(0, d.input - d.cached), d.output, d.cached),
     );
@@ -357,7 +366,11 @@ export function attributeTranscriptUsage(
     w.output += t.output;
     w.cacheRead += t.cacheRead ?? 0;
     w.cacheWrite += (t.cacheWrite5m ?? 0) + (t.cacheWrite1h ?? 0);
-    const usd = calculateUsageUsd(entry.model, t);
+    const usd = calculateUsageUsd(
+      entry.model,
+      t,
+      entry.speed !== undefined ? { speed: entry.speed } : undefined,
+    );
     if (usd === undefined) w.allPriced = false;
     else w.usd += usd;
     if (latestMs === undefined || entry.timestampMs >= latestMs) {

@@ -74,6 +74,7 @@ export {
   type LongContextTier,
   type ModelPricingEntry,
   type ModelRateTier,
+  type UsagePricingOptions,
   type UsageTokens,
 } from "./runners/bb-pricing.ts";
 export {

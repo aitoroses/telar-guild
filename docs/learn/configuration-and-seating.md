@@ -48,6 +48,10 @@ Teams with multiple model accounts need hard area boundaries and automatic failo
 - An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas`, and `enabled` flag.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
 
+## Federation
+
+Product installations stay isolated by default (`federation: false`). Setting `federation: true` in [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) opts a hub installation into cross-instance oversight: it grants read-only `instances: ["*"]` on `telar.std`, wires `telar.std/observe/instance-case/1`, and enables `Delegate` (`delegation` child cases) on [conversations](work-and-roles.md#conversations-and-topics). See [Team configuration](../reference/config.md#top-level-settings) for field details.
+
 ## Workspaces and caches
 
 Running several project seats in one checkout corrupts branches and build artifacts. Rebuilding large dependency trees from scratch on every seat worktree wastes time.

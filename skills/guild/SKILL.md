@@ -53,9 +53,12 @@ Read the named head cold inside your isolated workspace and try to break it. Foc
 
 When the User asks for work in plain language, inspect your debts with `telar show`. If no matching conversation is open, answer `OpenTopic` on the area case supplying `kind` (`"subject"` for a workstream/subject, `"person"` for a 1:1 person thread, or `"ritual"` for a recurring review/status), then immediately answer `Order` on the newly opened conversation to start the outcome. When opening an `Order`, state the problem, constraints, and observable `doneWhen` rather than a pre-baked implementation recipe so the `architect` exercises genuine design discretion. Bring each user debt to the User as a Brief and record the User's answer. Answer lead escalations with `CloseRequest` (putting the final answer in `reason` to notify the lead and close the escalation in one step), reserving `Reply` for interim updates. After answering `CloseRequest` on a `LoopEscalation` child conversation, run `telar show` in the same turn and resolve the parent escalated `outcome` directly with `AcceptWithWaiver`, `GrantExtraReopen`, `GrantExtraDesignReopen`, `GrantExtraCiRetry`, or `EndEscalation`. When updating team configuration (`telar.config.ts`) to change accounts or routing, validate a copy with `telar check` before replacing the live file so a syntax-broken configuration never stops the host.
 
-- For cross-instance status across the machine, run `telar status --all` and `telar query --all daily-status`.
-- To pause or resume a dormant instance, run `telar pause <instance>` / `telar resume <instance>`.
-- To delegate work to another instance's `chief-of-staff`, read its active `holder` from `telar status --all` JSON or inspect/update shared account config cleanly (validating with `telar check`).
+When acting as a federated Chief of Chiefs (`federation: true`):
+
+1. Run `telar status --all` and `telar query --all daily-status` for global visibility and spend.
+2. Delegate product requests to the target instance's `chief-of-staff` (`holder.thread` from `telar status --all` JSON), opening a `Delegate` child whenever the User wants completion wake-up or cross-project chaining.
+3. Validate `~/.config/telar/accounts.ts` edits with `telar check --all`; use `telar pause <instance>` / `telar resume <instance>` for dormant products.
+4. Never approve the 4 reserved classes (`money`, `credentials`, `people`, `irreversible`) on the User's behalf; surface the exact instance, case, and Brief for explicit User approval.
 
 ### area
 

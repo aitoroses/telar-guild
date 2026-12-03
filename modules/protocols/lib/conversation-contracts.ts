@@ -189,6 +189,21 @@ const sharedConversationFields: SharedConversationFields = {
 export const conversationData: FieldTable<SharedConversationFields> =
   fields(sharedConversationFields);
 
+export const federatedConversationData: FieldTable<
+  SharedConversationFields & {
+    readonly pendingTargetInstance: ManagedOptional<string>;
+    readonly pendingTargetCase: ManagedOptional<string>;
+    readonly pendingDelegationTitle: ManagedOptional<string>;
+    readonly pendingDelegationSummary: ManagedOptional<string>;
+  }
+> = fields({
+  ...sharedConversationFields,
+  pendingTargetInstance: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  pendingTargetCase: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  pendingDelegationTitle: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  pendingDelegationSummary: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+});
+
 export const escalationData: FieldTable<
   SharedConversationFields & {
     readonly project: TypeDef<string>;
@@ -209,12 +224,10 @@ const decide = <C extends AnyContract>(operation: C, rationale: string) => ({
 
 const orderProject = "Project id that owns this outcome";
 
-export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
-  "talking-answer",
-  AnyUnionType,
-  unknown,
-  TalkingAnswer["_tag"]
-> {
+export function talkingAnswer(
+  [first, ...rest]: readonly string[],
+  includeDelegate = false,
+): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
   return contract(
     "talking-answer",
     t.union({
@@ -243,6 +256,21 @@ export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
           "What this outcome removes or simplifies",
         ),
       },
+      ...(includeDelegate
+        ? {
+            Delegate: {
+              targetInstance: agentText(
+                "Target registered telar instance name matching ^[a-z][a-z0-9-]*$",
+                ["telar"],
+              ),
+              targetCase: agentText("Target canonical telar case id matching ^c-[0-9]+$", [
+                "c-000012",
+              ]),
+              title: agentText("Short title for the delegated work"),
+              summary: agentText("What was delegated and what follow-up happens on completion"),
+            },
+          }
+        : {}),
       AskNonReserved: ask(nonReservedOp),
       AskSpend: ask(approveSpendOp),
       AskCredential: ask(grantCredentialOp),
@@ -302,6 +330,7 @@ export {
   AskBriefMessageKind as askBrief,
   BriefReturnedMessageKind as briefReturned,
   ConversationAnsweredMessageKind as conversationAnswered,
+  DelegationRejectedMessageKind as delegationRejected,
 } from "../../messages/index.ts";
 
 type Decisions = Extract<TalkingAnswer, { readonly _tag: `Decide${string}` }>;

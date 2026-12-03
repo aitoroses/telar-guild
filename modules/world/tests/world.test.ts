@@ -249,3 +249,35 @@ describe("admitRunnerSurfaces", () => {
     expect(idMatchesRunners).toBe(true);
   });
 });
+
+describe("federation opt-in", () => {
+  it("omits instances grant and instanceCaseObserve by default and grants instances: ['*'] when federation: true", () => {
+    const isolated = admitGuildConfig(testConfigInput());
+    expect(Result.isSuccess(isolated)).toBe(true);
+    if (Result.isFailure(isolated)) return;
+    expect(isolated.success.data.federation).toBe(false);
+    expect(guildRosterGrants(isolated.success)["telar.std"]?.instances).toBeUndefined();
+    expect(guildObservers(isolated.success).instanceCaseObserve).toBeUndefined();
+
+    const explicitFalse = admitGuildConfig(testConfigInput({ federation: false }));
+    expect(Result.isSuccess(explicitFalse)).toBe(true);
+    if (Result.isFailure(explicitFalse)) return;
+    expect(explicitFalse.success.data.federation).toBe(false);
+    expect(guildRosterGrants(explicitFalse.success)["telar.std"]?.instances).toBeUndefined();
+    expect(guildObservers(explicitFalse.success).instanceCaseObserve).toBeUndefined();
+
+    const federated = admitGuildConfig(testConfigInput({ federation: true }));
+    expect(Result.isSuccess(federated)).toBe(true);
+    if (Result.isFailure(federated)) return;
+    expect(federated.success.data.federation).toBe(true);
+    expect(guildRosterGrants(federated.success)["telar.std"]?.instances).toEqual(["*"]);
+    expect(guildObservers(federated.success).instanceCaseObserve).toEqual({
+      observer: "telar.std/observe/instance-case/1",
+      params: {
+        instance: { $check: "instance" },
+        case: { $check: "case" },
+        failStates: { $check: "failStates" },
+      },
+    });
+  });
+});

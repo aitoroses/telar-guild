@@ -71,6 +71,8 @@ import {
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
+  DelegationCompletedMessageKind,
+  DelegationRejectedMessageKind,
   MISSED_ACK,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
@@ -78,6 +80,7 @@ import { guildWorld, type GuildWorld } from "../../world/index.ts";
 import { buildAreaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { conversationProtocol, escalationProtocol } from "./conversation.ts";
+import { delegationProtocol } from "./delegation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { proofProtocol, readingProtocol } from "./reading.ts";
@@ -219,9 +222,19 @@ export function guildInstallation(
     defaultMaxExchanges,
     areaMaxExchanges,
     projectIds: Object.keys(projection.areaByProject),
+    federation: config.data.federation,
   };
   const conversation = conversationProtocol(dialogOptions);
   const escalation = escalationProtocol(dialogOptions);
+  const delegation = config.data.federation
+    ? [
+        delegationProtocol(
+          world.observers.instanceCaseObserve !== undefined
+            ? { instanceCaseObserve: world.observers.instanceCaseObserve }
+            : undefined,
+        ),
+      ]
+    : [];
   const outcome = outcomeProtocol({ defaultMaxExchanges, projectMaxExchanges, projection });
   const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
     m.ack.kind === "none"
@@ -239,6 +252,10 @@ export function guildInstallation(
   });
 
   const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
+  if (config.data.federation) {
+    mergedMessages.set(DelegationCompletedMessageKind.name, DelegationCompletedMessageKind);
+    mergedMessages.set(DelegationRejectedMessageKind.name, DelegationRejectedMessageKind);
+  }
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
   const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
@@ -253,6 +270,7 @@ export function guildInstallation(
         areaProto,
         conversation,
         escalation,
+        ...delegation,
         clarityJudgment.protocol,
         clarityOverride,
         outcome,

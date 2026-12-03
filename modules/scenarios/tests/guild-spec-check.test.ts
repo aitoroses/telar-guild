@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
 import { scenario, scenarioId } from "../index.ts";
-import { invalidLines, telarTest } from "./telar.ts";
+import { invalidLines, isolatedTelarEnv, telarTest } from "./telar.ts";
 
 function checkSpecInTelar(spec: unknown, id: string) {
   const doc = {
@@ -155,5 +155,28 @@ describe("guildInstallation pinned telar test", () => {
     const resShort = checkSpecInTelar(shortIdField, "short-id");
     expect(invalidLines(resShort)).not.toEqual([]);
     expect(resShort.stderr).toContain("22");
+  });
+
+  it("strips TELAR_SEAT and isolates all four XDG dirs in telarTest", () => {
+    const env = isolatedTelarEnv("/tmp/scratch-dir", {
+      PATH: "/usr/bin",
+      TELAR_SEAT: "live-inst/s-000001",
+    });
+    expect("TELAR_SEAT" in env).toBe(false);
+    expect(env["XDG_CONFIG_HOME"]).toBe("/tmp/scratch-dir/.xdg-config");
+    expect(env["XDG_DATA_HOME"]).toBe("/tmp/scratch-dir/.xdg-data");
+    expect(env["XDG_STATE_HOME"]).toBe("/tmp/scratch-dir/.xdg-state");
+    expect(env["XDG_CACHE_HOME"]).toBe("/tmp/scratch-dir/.xdg-cache");
+
+    const prevSeat = process.env["TELAR_SEAT"];
+    process.env["TELAR_SEAT"] = "live-inst/s-000099";
+    try {
+      expect(
+        invalidLines(checkSpecInTelar(guildInstallation(testConfig()), "seat-isolated")),
+      ).toEqual([]);
+    } finally {
+      if (prevSeat === undefined) delete process.env["TELAR_SEAT"];
+      else process.env["TELAR_SEAT"] = prevSeat;
+    }
   });
 });

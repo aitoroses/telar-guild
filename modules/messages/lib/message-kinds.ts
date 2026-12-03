@@ -5,6 +5,7 @@ import {
   message,
   protocolRef,
   role,
+  t,
   type MessageKind,
   type ProtocolRef,
   type StructContract,
@@ -58,4 +59,42 @@ export const BriefReturnedMessageKind: MessageKind<
   }),
   template: (payload) => guide`${payload.missing}`,
   ack: ack.answer({ shape: "ack", within: HOUR_MS, onMiss: followUp }),
+});
+
+const agentString = (description: string): TypeDef<string> =>
+  t.string({ nonEmpty: true, audience: "agent", description });
+
+type DelegationTargetPayload = {
+  readonly targetInstance: TypeDef<string>;
+  readonly targetCase: TypeDef<string>;
+  readonly title: TypeDef<string>;
+};
+
+export const DelegationCompletedMessageKind: MessageKind<
+  "delegation-completed",
+  StructContract<string, DelegationTargetPayload & { readonly summary: TypeDef<string> }>
+> = message("delegation-completed", {
+  payload: contract("delegation-completed-payload", {
+    targetInstance: agentString("Target registered telar instance name"),
+    targetCase: agentString("Target case id in the remote instance"),
+    title: agentString("Short title of the completed delegation"),
+    summary: agentString("What was delegated and what follow-up happens on completion"),
+  }),
+  template: (p) =>
+    guide`Delegation "${p.title}" (${p.targetInstance}/${p.targetCase}) completed: ${p.summary}`,
+  ack: ack.none(),
+});
+
+export const DelegationRejectedMessageKind: MessageKind<
+  "delegation-rejected",
+  StructContract<string, DelegationTargetPayload>
+> = message("delegation-rejected", {
+  payload: contract("delegation-rejected-payload", {
+    targetInstance: agentString("Rejected target instance value"),
+    targetCase: agentString("Rejected target case value"),
+    title: agentString("Title of the rejected delegation"),
+  }),
+  template: (p) =>
+    guide`Delegation "${p.title}" was not opened: invalid target ${p.targetInstance}/${p.targetCase} (targetInstance must match ^[a-z][a-z0-9-]*$ and targetCase must match ^c-[0-9]+$)`,
+  ack: ack.none(),
 });

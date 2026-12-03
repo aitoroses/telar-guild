@@ -4,6 +4,7 @@ import {
   authorize,
   bound,
   cause,
+  checkFailed,
   childrenEnded,
   childrenEndedIn,
   emit,
@@ -18,12 +19,15 @@ import {
   type AnyProtocol,
 } from "telar/spec";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
+import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
 import {
   askBrief,
   conversationAnswered,
   conversationData,
   decisionRoutes,
+  delegationRejected,
   escalationData,
+  federatedConversationData,
   reopenRequest,
   talkingAnswer,
   waitingAnswer,
@@ -35,19 +39,22 @@ export const ESCALATION_PROTOCOL_NAME = "escalation";
 export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
 const outcomeRef = protocolRef("outcome");
+const delegationRef = protocolRef(DELEGATION_PROTOCOL_NAME);
 
 export interface ConversationProtocolOptions {
   readonly defaultMaxExchanges: number;
   readonly areaMaxExchanges: Readonly<Record<string, number>>;
   readonly projectIds: readonly string[];
+  readonly federation?: boolean;
 }
 
 function buildDialogProtocol(
   name: typeof CONVERSATION_PROTOCOL_NAME | typeof ESCALATION_PROTOCOL_NAME,
-  data: typeof conversationData | typeof escalationData,
+  data: typeof conversationData | typeof federatedConversationData | typeof escalationData,
   opts: ConversationProtocolOptions & { readonly notifyLead: boolean },
 ): AnyProtocol {
-  const talking = talkingAnswer(opts.projectIds);
+  const allowDelegation = !opts.notifyLead && opts.federation === true;
+  const talking = talkingAnswer(opts.projectIds, opts.federation === true);
   const exchanges = bound("exchanges", {
     max: opts.defaultMaxExchanges,
     ...(Object.keys(opts.areaMaxExchanges).length > 0
@@ -65,15 +72,80 @@ function buildDialogProtocol(
         ]
       : [];
 
+  const fed = federatedConversationData;
+  const targetValid = delegationTargetValid({
+    targetInstance: fed.pendingTargetInstance,
+    targetCase: fed.pendingTargetCase,
+  });
+  const delegationSteps = allowDelegation
+    ? [
+        step("delegate", {
+          from: "talking",
+          to: "checking-delegation",
+          needs: [answer([user, chiefOfStaff], talking, ["Delegate"])],
+          then: [
+            set(fed.pendingTargetInstance, fromAnswer("targetInstance")),
+            set(fed.pendingTargetCase, fromAnswer("targetCase")),
+            set(fed.pendingDelegationTitle, fromAnswer("title")),
+            set(fed.pendingDelegationSummary, fromAnswer("summary")),
+          ],
+          bound: exchanges,
+        }),
+        step("delegation-valid", {
+          from: "checking-delegation",
+          to: "talking",
+          needs: [targetValid],
+          then: [
+            openChild(delegationRef, {
+              for: chiefOfStaff,
+              data: {
+                targetInstance: fed.pendingTargetInstance,
+                targetCase: fed.pendingTargetCase,
+                title: fed.pendingDelegationTitle,
+                summary: fed.pendingDelegationSummary,
+              },
+            }),
+          ],
+        }),
+        step("delegation-invalid", {
+          from: "checking-delegation",
+          to: "talking",
+          needs: [checkFailed(targetValid)],
+          then: [
+            emit(delegationRejected, {
+              to: chiefOfStaff,
+              payload: {
+                targetInstance: fed.pendingTargetInstance,
+                targetCase: fed.pendingTargetCase,
+                title: fed.pendingDelegationTitle,
+              },
+            }),
+          ],
+        }),
+      ]
+    : [];
+
   return protocol(name, {
-    states: ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
+    states: allowDelegation
+      ? [
+          "open",
+          "talking",
+          "checking-delegation",
+          "checking-brief",
+          "waiting-on-you",
+          "closing",
+          "closed",
+        ]
+      : ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
     start: "open",
     final: ["closed"],
     ...(opts.notifyLead ? {} : { standing: ["talking"] }),
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
-    children: [outcomeRef, clarityJudgment.protocol],
+    children: allowDelegation
+      ? [outcomeRef, delegationRef, clarityJudgment.protocol]
+      : [outcomeRef, clarityJudgment.protocol],
     steps: [
       step("start", { from: "open", to: "talking" }),
       step("exchange", {
@@ -124,6 +196,7 @@ function buildDialogProtocol(
         ],
         bound: exchanges,
       }),
+      ...delegationSteps,
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",
@@ -218,10 +291,14 @@ function buildDialogProtocol(
 }
 
 export function conversationProtocol(opts: ConversationProtocolOptions): AnyProtocol {
-  return buildDialogProtocol(CONVERSATION_PROTOCOL_NAME, conversationData, {
-    ...opts,
-    notifyLead: false,
-  });
+  return buildDialogProtocol(
+    CONVERSATION_PROTOCOL_NAME,
+    opts.federation === true ? federatedConversationData : conversationData,
+    {
+      ...opts,
+      notifyLead: false,
+    },
+  );
 }
 
 export function escalationProtocol(opts: ConversationProtocolOptions): AnyProtocol {

@@ -584,6 +584,7 @@ export const GuildOpeningSchema: Schema.Decoder<GuildOpening> = Schema.Union([
 
 export interface GuildConfigInput {
   readonly format: "telar-guild.config/1";
+  readonly federation?: boolean;
   readonly defaults?: ScopedSettings;
   readonly sendHook?: SendHookRef;
   readonly seating: SeatingConfig;
@@ -595,6 +596,7 @@ export interface GuildConfigInput {
 }
 export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.Struct({
   format: GuildConfigFormatSchema,
+  federation: opt(Schema.Boolean),
   defaults: opt(ScopedSettingsSchema),
   sendHook: opt(SendHookRefSchema),
   seating: SeatingConfigSchema,
@@ -667,7 +669,11 @@ export interface ProjectConfigData extends Omit<ProjectDraft, "area" | "repos" |
 export interface AdmittedProjectData extends Omit<ProjectConfigData, "protocols"> {
   readonly protocols: readonly [GuildProjectProtocol, ...GuildProjectProtocol[]];
 }
-export interface GuildConfigData extends Omit<GuildConfigInput, "defaults" | "projects"> {
+export interface GuildConfigData extends Omit<
+  GuildConfigInput,
+  "defaults" | "projects" | "federation"
+> {
+  readonly federation: boolean;
   readonly defaults: ResolvedSettings;
   readonly projects: readonly AdmittedProjectData[];
 }

@@ -405,6 +405,7 @@ describe("guild installation for telar host", () => {
         "runner:end",
         "evaluator:guild/evaluator/majority/1",
         "evaluator:guild/evaluator/score/1",
+        "evaluator:guild/evaluator/delegation-target/1",
         "observer:observe",
       ],
     });
@@ -7767,5 +7768,114 @@ esac
       expect(rep.status, rep.stderr).toBe(0);
       expect(rep.stdout).toContain(`REPLAY_OK ${inst}`);
     }
+  });
+
+  it("wakes federated hub chief-of-staff on remote completion with zero wakes during quiet tracking and rejects malformed Delegate targets", async () => {
+    const binPath = inject("telarBin");
+    const root = path.join(scratch, "federated-wake");
+    const home = path.join(root, "home");
+    const [hubDir, workerDir] = [path.join(root, "hub"), path.join(root, "worker")];
+    for (const d of [home, hubDir, workerDir]) mkdirSync(d, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+    const seating = { roles: { user: { manual: true }, "chief-of-staff": { manual: true } } };
+    for (const [dir, name, federation] of [
+      [hubDir, "hub", true],
+      [workerDir, "worker", false],
+    ] as const) {
+      writeFileSync(
+        path.join(dir, "telar.config.ts"),
+        teamConfigSource({
+          name,
+          ...(federation ? { federation: true } : {}),
+          areas: [{ id: name }],
+          initialCases: [{ area: name, title: `${name} topic`, question: "Track" }],
+          seating,
+        }),
+      );
+      for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {
+        const res = await runTelar(binPath, cmd, dir, home);
+        expect(res.status, res.stderr).toBe(0);
+      }
+    }
+
+    const hubCosSeat = seatOf(
+      parseView((await runTelar(binPath, ["status"], hubDir, home)).stdout),
+      "chief-of-staff",
+    );
+    const workerCosSeat = seatOf(
+      parseView((await runTelar(binPath, ["status"], workerDir, home)).stdout),
+      "chief-of-staff",
+    );
+    const hubCos = { TELAR_SEAT: `hub/${hubCosSeat}` };
+    const workerCos = { TELAR_SEAT: `worker/${workerCosSeat}` };
+    let ansN = 0;
+    const submit = (dir: string, env: Record<string, string>, caseId: string, payload: object) => {
+      const f = path.join(root, `ans-${String(++ansN)}.json`);
+      writeFileSync(f, JSON.stringify(payload));
+      return runTelar(binPath, ["answer", caseId, f], dir, home, env);
+    };
+    const showJson = async (dir: string, env: Record<string, string>): Promise<unknown> =>
+      JSON.parse((await runTelar(binPath, ["show"], dir, home, env)).stdout);
+
+    // Malformed Delegate creates 0 delegation children and delivers delegation-rejected
+    const badDel = await submit(hubDir, hubCos, "c-000002", {
+      _tag: "Delegate",
+      targetInstance: "Bad_Name",
+      targetCase: "not-a-case",
+      title: "Bad",
+      summary: "Should not open tracker",
+    });
+    expect(badDel.status, badDel.stderr).toBe(0);
+    const badShow = await showJson(hubDir, hubCos);
+    expect(badShow).toMatchObject({ messages: [{ kind: "delegation-rejected" }] });
+    const badMsgs =
+      isJsonRecord(badShow) && Array.isArray(badShow["messages"]) ? badShow["messages"] : [];
+    const badCases =
+      isJsonRecord(badShow) && Array.isArray(badShow["cases"]) ? badShow["cases"] : [];
+    expect(badCases.filter((c) => isJsonRecord(c) && c["protocol"] === "delegation")).toHaveLength(
+      0,
+    );
+    const rejId = isJsonRecord(badMsgs[0]) ? String(badMsgs[0]["message"]) : "";
+    const readRej = await runTelar(binPath, ["read", rejId], hubDir, home, hubCos);
+    expect(readRej.status, readRej.stderr).toBe(0);
+
+    // Valid Delegate stays quiet while worker/c-000002 is open (0 unread messages, 0 wakes)
+    const okDel = await submit(hubDir, hubCos, "c-000002", {
+      _tag: "Delegate",
+      targetInstance: "worker",
+      targetCase: "c-000002",
+      title: "Worker task",
+      summary: "Continue next phase",
+    });
+    expect(okDel.status, okDel.stderr).toBe(0);
+    expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
+    expect(await showJson(hubDir, hubCos)).toMatchObject({
+      messages: [{ kind: "delegation-rejected", read: true }],
+    });
+    expect(JSON.parse((await runTelar(binPath, ["status"], hubDir, home)).stdout)).toMatchObject({
+      unreadSeats: [],
+    });
+
+    // Closing worker/c-000002 completes tracker and delivers 1 durable delegation-completed wake
+    const closed = await submit(workerDir, workerCos, "c-000002", {
+      _tag: "CloseRequest",
+      reason: "Done",
+    });
+    expect(closed.status, closed.stderr).toBe(0);
+    expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
+    expect(JSON.parse((await runTelar(binPath, ["status"], hubDir, home)).stdout)).toMatchObject({
+      unreadSeats: [{ seat: hubCosSeat, messages: [{ case: "c-000003" }] }],
+    });
+    expect(await showJson(hubDir, hubCos)).toMatchObject({
+      messages: [
+        { kind: "delegation-rejected", read: true },
+        {
+          kind: "delegation-completed",
+          read: false,
+          text: 'Delegation "Worker task" (worker/c-000002) completed: Continue next phase',
+        },
+      ],
+    });
+    expect((await runTelar(binPath, ["replay"], hubDir, home)).stdout).toContain("REPLAY_OK hub");
   });
 });

@@ -13,9 +13,27 @@ export interface TelarRun {
   readonly stderr: string;
 }
 
-export function telar(args: readonly string[], cwd: string = INSTALL_DIR): TelarRun {
-  const run = spawnSync(inject("telarBin"), [...args], { cwd, encoding: "utf8" });
+export function telar(
+  args: readonly string[],
+  cwd: string = INSTALL_DIR,
+  env: NodeJS.ProcessEnv = process.env,
+): TelarRun {
+  const run = spawnSync(inject("telarBin"), [...args], { cwd, env, encoding: "utf8" });
   return { exitCode: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
+}
+
+export function isolatedTelarEnv(
+  dir: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const { TELAR_SEAT: _droppedSeat, ...rest } = baseEnv;
+  return {
+    ...rest,
+    XDG_CONFIG_HOME: path.join(dir, ".xdg-config"),
+    XDG_DATA_HOME: path.join(dir, ".xdg-data"),
+    XDG_STATE_HOME: path.join(dir, ".xdg-state"),
+    XDG_CACHE_HOME: path.join(dir, ".xdg-cache"),
+  };
 }
 
 /** Runs `scenarios` (specs inline) with `telar test` in a scratch `defineInstallation` whose `test` returns them. */
@@ -29,12 +47,12 @@ export function telarTest(scenarios: readonly unknown[]): TelarRun {
     writeFileSync(
       path.join(dir, "installation.ts"),
       `import { defineInstallation } from "telar/spec";
-import { commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver } from "telar/std";
+import { commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver, instanceCaseObserver } from "telar/std";
 
 export const fixture = defineInstallation({
   name: "fixture",
-  capabilities: ["process", "network"],
-  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
+  capabilities: ["process", "network", "read"],
+  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver, instanceCaseObserver],
   spec: () => (${JSON.stringify(spec)}),
   test: () => ${JSON.stringify(tests)},
 });
@@ -43,9 +61,10 @@ export const call = fixture.call;
 `,
       "utf8",
     );
-    const init = telar(["init", "./installation.ts"], dir);
+    const xdgEnv = isolatedTelarEnv(dir);
+    const init = telar(["init", "./installation.ts"], dir, xdgEnv);
     if (init.exitCode !== 0) return init;
-    return telar(["test"], dir);
+    return telar(["test"], dir, xdgEnv);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

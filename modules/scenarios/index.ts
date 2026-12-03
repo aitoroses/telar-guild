@@ -24,6 +24,7 @@ export type { NamedScenarioFile } from "./lib/tracer-fixtures.ts";
 export { buildAckScenarios } from "./lib/acks-pack.ts";
 export { buildAreaScenarios } from "./lib/area-pack.ts";
 export { buildConfigAdmissionScenarios } from "./lib/config-admission-pack.ts";
+export { buildDelegationScenarios } from "./lib/delegation-pack.ts";
 export { buildJudgmentConfigScenarios } from "./lib/judgments-config-pack.ts";
 export { buildJudgmentOverrideScenarios } from "./lib/judgments-override-pack.ts";
 export { buildJudgmentScenarios } from "./lib/judgments-pack.ts";

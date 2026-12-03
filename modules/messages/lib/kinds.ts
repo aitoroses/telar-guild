@@ -103,6 +103,13 @@ export type TalkingAnswer =
       readonly subtraction: string;
     }
   | {
+      readonly _tag: "Delegate";
+      readonly targetInstance: string;
+      readonly targetCase: string;
+      readonly title: string;
+      readonly summary: string;
+    }
+  | {
       readonly _tag: "AskNonReserved";
       readonly brief: StdBrief;
       readonly operation: NonReservedOperation;
@@ -154,6 +161,10 @@ export type TalkingAnswer =
       readonly rationale: string;
     }
   | { readonly _tag: "CloseRequest"; readonly summary: string };
+
+export type DelegationAnswer =
+  | { readonly _tag: "ResumeTracking" }
+  | { readonly _tag: "CloseDelegation"; readonly resolution: string };
 
 export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
 export type ResolveDecision = {

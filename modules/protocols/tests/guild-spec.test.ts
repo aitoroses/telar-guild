@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("b21c0dc9fdb748e1067270601c63d446ed5efac70abbaeb4345910985d4f7233");
+    expect(casesHash).toBe("d1cc58e945ccce740930f1fe2fdd34845dd4c37de953e2d73b1d24a19a976aa8");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1844,5 +1844,37 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`docsPath`");
     expect(skillText).toContain("`cases[].data.docsPaths`");
     expect(skillText).not.toContain("repo-local skills only");
+  });
+
+  it("wires delegation protocol, Delegate variant, and instance.case observer only when federation: true", () => {
+    const isolatedSpec = guildInstallation(testConfig());
+    expect(isolatedSpec.protocols["delegation"]).toBeUndefined();
+    expect(isolatedSpec.checks["instance.case"]).toBeUndefined();
+    expect(isolatedSpec.roster.grants["telar.std"]?.instances).toBeUndefined();
+    expect(isolatedSpec.protocols["conversation"]?.children).not.toContain("delegation");
+
+    const fedSpec = guildInstallation(testConfig({ federation: true }));
+    expect(fedSpec.roster.grants["telar.std"]?.instances).toEqual(["*"]);
+    expect(fedSpec.protocols["conversation"]?.children).toContain("delegation");
+    expect(fedSpec.protocols["escalation"]?.children).not.toContain("delegation");
+    expect(fedSpec.checks["instance.case"]?.observe).toEqual({
+      observer: "telar.std/observe/instance-case/1",
+      params: {
+        instance: { $check: "instance" },
+        case: { $check: "case" },
+        failStates: { $check: "failStates" },
+      },
+    });
+    const delegation = fedSpec.protocols["delegation"];
+    expect(delegation).toBeDefined();
+    expect(delegation?.states).toEqual(["tracking", "attention", "done"]);
+    expect(delegation?.start).toBe("tracking");
+    expect(delegation?.final).toEqual(["done"]);
+    expect(delegation?.bounds?.["resume-tracking"]).toEqual({
+      max: 5,
+      onLimit: "chief-of-staff",
+    });
+    expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("telar check --all");
+    expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("holder.thread");
   });
 });

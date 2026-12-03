@@ -27,6 +27,7 @@ import {
   githubChecksObserver,
   githubPullObserver,
   httpStatusObserver,
+  instanceCaseObserver,
   judgmentAccuracy,
 } from "telar/std";
 import {
@@ -69,6 +70,7 @@ import {
   buildAreaScenarios,
   buildConfigAdmissionScenarios,
   buildConfigScenarios,
+  buildDelegationScenarios,
   buildJudgmentConfigScenarios,
   buildJudgmentOverrideScenarios,
   buildJudgmentScenarios,
@@ -97,6 +99,7 @@ import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 export interface GuildHostConfigInput {
   readonly name: string;
+  readonly federation?: boolean;
   readonly seating?: GuildSeating;
   readonly initialCases?: readonly GuildOpening[];
   readonly grants?: GuildGrantOptions;
@@ -142,6 +145,7 @@ function telarType<T>(name: string): Schema.Decoder<T> {
 /** What a team writes in `guild.config(...)`. `installation.d.mts` is generated from it. */
 export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = Schema.Struct({
   name: Schema.String,
+  federation: opt(Schema.Boolean),
   seating: opt(telarType<GuildSeating>("Seating")),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
@@ -259,6 +263,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildAreaScenarios,
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
+  buildDelegationScenarios,
   buildProbeScenarios,
   buildVitalSignsScenarios,
   buildWorldObserverScenarios,
@@ -445,6 +450,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     input: normalizedInput,
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
+    ...(input.federation !== undefined ? { federation: input.federation } : {}),
     ...(input.seating !== undefined ? { seating: input.seating } : {}),
     ...(input.grants !== undefined ? { grants: input.grants } : {}),
     ...(input.checks !== undefined ? { checks: input.checks } : {}),
@@ -460,6 +466,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
 /** Keys guild copies unchanged from the team's input. telar replaces `seating` with its merge. */
 const COPIED_KEYS = [
   "name",
+  "federation",
   "grants",
   "checks",
   "pollIntervalMs",
@@ -524,6 +531,7 @@ function admitTeam(
 ): Result.Result<AdmittedGuildConfig, readonly ConfigValidationError[]> {
   return admitGuildConfig({
     format: "telar-guild.config/1",
+    ...(config.federation !== undefined ? { federation: config.federation } : {}),
     seating: {},
     ...(config.defaults !== undefined ? { defaults: config.defaults } : {}),
     accounts: config.accounts ?? [],
@@ -619,7 +627,13 @@ const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process", "network", "read", "files"],
   runners: GUILD_RUNNERS,
-  observers: [commandObserver, githubChecksObserver, githubPullObserver, httpStatusObserver],
+  observers: [
+    commandObserver,
+    githubChecksObserver,
+    githubPullObserver,
+    httpStatusObserver,
+    instanceCaseObserver,
+  ],
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,

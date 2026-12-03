@@ -6,7 +6,7 @@ Work in guild runs as cases inside [areas, projects, and repos](why-guild.md#are
 
 Unstructured chat mixes unrelated goals until nothing closes cleanly. A team needs a bounded place to talk through one goal and track the work it starts.
 
-A **topic** is a **conversation** case opened inside an [area](why-guild.md#areas-projects-and-repos). Each conversation has a `kind` (`subject`, `person`, or `ritual`) and a `doneWhen`. A **ritual** is a recurring conversation on a cadence, such as a weekly review, where each case follows the previous one. A conversation stays open until all of its child cases close.
+A **topic** is a **conversation** case opened inside an [area](why-guild.md#areas-projects-and-repos). Each conversation has a `kind` (`subject`, `person`, or `ritual`) and a `doneWhen`. A **ritual** is a recurring conversation on a cadence, such as a weekly review, where each case follows the previous one. A conversation stays open until all of its child cases close, including any `delegation` child opened when [federation](configuration-and-seating.md#federation) is enabled to track a case in another registered instance.
 
 This structure isolates one goal per conversation and connects every change back to the discussion that started it.
 

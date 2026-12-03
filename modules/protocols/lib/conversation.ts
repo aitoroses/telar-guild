@@ -18,6 +18,7 @@ import {
   type AnyProtocol,
 } from "telar/spec";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
+import { DELEGATION_PROTOCOL_NAME } from "./delegation.ts";
 import {
   askBrief,
   conversationAnswered,
@@ -35,11 +36,13 @@ export const ESCALATION_PROTOCOL_NAME = "escalation";
 export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
 const outcomeRef = protocolRef("outcome");
+const delegationRef = protocolRef(DELEGATION_PROTOCOL_NAME);
 
 export interface ConversationProtocolOptions {
   readonly defaultMaxExchanges: number;
   readonly areaMaxExchanges: Readonly<Record<string, number>>;
   readonly projectIds: readonly string[];
+  readonly federation?: boolean;
 }
 
 function buildDialogProtocol(
@@ -47,7 +50,8 @@ function buildDialogProtocol(
   data: typeof conversationData | typeof escalationData,
   opts: ConversationProtocolOptions & { readonly notifyLead: boolean },
 ): AnyProtocol {
-  const talking = talkingAnswer(opts.projectIds);
+  const allowDelegation = !opts.notifyLead && opts.federation === true;
+  const talking = talkingAnswer(opts.projectIds, opts.federation === true);
   const exchanges = bound("exchanges", {
     max: opts.defaultMaxExchanges,
     ...(Object.keys(opts.areaMaxExchanges).length > 0
@@ -73,7 +77,9 @@ function buildDialogProtocol(
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
-    children: [outcomeRef, clarityJudgment.protocol],
+    children: allowDelegation
+      ? [outcomeRef, delegationRef, clarityJudgment.protocol]
+      : [outcomeRef, clarityJudgment.protocol],
     steps: [
       step("start", { from: "open", to: "talking" }),
       step("exchange", {
@@ -124,6 +130,27 @@ function buildDialogProtocol(
         ],
         bound: exchanges,
       }),
+      ...(allowDelegation
+        ? [
+            step("delegate", {
+              from: "talking",
+              to: "talking",
+              needs: [answer([user, chiefOfStaff], talking, ["Delegate"])],
+              then: [
+                openChild(delegationRef, {
+                  for: chiefOfStaff,
+                  data: {
+                    targetInstance: fromAnswer("targetInstance"),
+                    targetCase: fromAnswer("targetCase"),
+                    title: fromAnswer("title"),
+                    summary: fromAnswer("summary"),
+                  },
+                }),
+              ],
+              bound: exchanges,
+            }),
+          ]
+        : []),
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",

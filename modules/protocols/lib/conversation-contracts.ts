@@ -209,12 +209,10 @@ const decide = <C extends AnyContract>(operation: C, rationale: string) => ({
 
 const orderProject = "Project id that owns this outcome";
 
-export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
-  "talking-answer",
-  AnyUnionType,
-  unknown,
-  TalkingAnswer["_tag"]
-> {
+export function talkingAnswer(
+  [first, ...rest]: readonly string[],
+  includeDelegate = false,
+): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
   return contract(
     "talking-answer",
     t.union({
@@ -243,6 +241,16 @@ export function talkingAnswer([first, ...rest]: readonly string[]): Contract<
           "What this outcome removes or simplifies",
         ),
       },
+      ...(includeDelegate
+        ? {
+            Delegate: {
+              targetInstance: agentText("Target registered telar instance name", ["telar"]),
+              targetCase: agentText("Target case id in the remote instance", ["c-000012"]),
+              title: agentText("Short title for the delegated work"),
+              summary: agentText("What was delegated and what follow-up happens on completion"),
+            },
+          }
+        : {}),
       AskNonReserved: ask(nonReservedOp),
       AskSpend: ask(approveSpendOp),
       AskCredential: ask(grantCredentialOp),

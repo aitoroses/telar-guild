@@ -10,6 +10,7 @@ export interface GuildObservers {
   readonly mergedObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
+  readonly instanceCaseObserve?: CheckObserveDecl;
 }
 
 /** Derives check observer declarations (`ci.green`, `github.merged`, `production.seen`, `health.no-regression`) from team config. */
@@ -152,10 +153,22 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
         })
       : undefined;
 
+  const instanceCaseObserve: CheckObserveDecl | undefined = config.data.federation
+    ? Object.freeze({
+        observer: "telar.std/observe/instance-case/1",
+        params: Object.freeze({
+          instance: Object.freeze({ $check: "instance" }),
+          case: Object.freeze({ $check: "case" }),
+          failStates: Object.freeze({ $check: "failStates" }),
+        }),
+      })
+    : undefined;
+
   return Object.freeze({
     ...(ciObserve !== undefined ? { ciObserve } : {}),
     ...(mergedObserve !== undefined ? { mergedObserve } : {}),
     ...(productionObserve !== undefined ? { productionObserve } : {}),
     ...(healthObserve !== undefined ? { healthObserve } : {}),
+    ...(instanceCaseObserve !== undefined ? { instanceCaseObserve } : {}),
   });
 }

@@ -270,6 +270,7 @@ export function guildRosterGrants(
       process: Object.freeze(stdProcess),
       network: Object.freeze(stdNetwork),
       ...(hasMeasureCommand ? { roots: Object.freeze([Object.freeze({ root: "repos" })]) } : {}),
+      ...(config.data.federation ? { instances: Object.freeze(["*"] as const) } : {}),
       clock: true,
     }),
   });

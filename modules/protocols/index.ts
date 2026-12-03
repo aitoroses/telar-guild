@@ -12,6 +12,7 @@ export type {
 export * from "./lib/roles.ts";
 export * from "./lib/classes.ts";
 export * from "./lib/conversation.ts";
+export * from "./lib/delegation.ts";
 export type { DecisionRoutes } from "./lib/conversation-contracts.ts";
 export {
   CLARITY_QUESTION_ID,

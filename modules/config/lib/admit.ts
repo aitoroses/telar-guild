@@ -120,6 +120,7 @@ export const isAdmittedRepo = (v: unknown): v is AdmittedRepo =>
 
 const ROOT_KEYS = new Set([
   "format",
+  "federation",
   "defaults",
   "sendHook",
   "seating",
@@ -161,6 +162,7 @@ const ProjectConfigDataSchema = Schema.Struct({
 });
 
 const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
+const decFederation = Schema.decodeUnknownResult(Schema.Boolean);
 const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
 const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
 const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
@@ -371,6 +373,9 @@ export function admitGuildConfig(
   }
 
   const format = decodeSection(decFormat, ownProp(raw, "format"), ["format"], errors);
+  const federation = Object.hasOwn(raw, "federation")
+    ? decodeSection(decFederation, raw["federation"], ["federation"], errors)
+    : undefined;
   const defaultsOverrides = Object.hasOwn(raw, "defaults")
     ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
     : undefined;
@@ -863,6 +868,7 @@ export function admitGuildConfig(
   }
   const resolvedData: GuildConfigData = {
     format,
+    federation: federation ?? false,
     defaults: resolvedDefaults,
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
@@ -886,6 +892,7 @@ export function admitGuildConfig(
   });
   const rawInput: GuildConfigInput = {
     format,
+    ...(federation !== undefined ? { federation } : {}),
     ...(defaultsOverrides !== undefined ? { defaults: defaultsOverrides } : {}),
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,

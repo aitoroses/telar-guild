@@ -61,6 +61,7 @@ import {
 import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
   composeGuildSendPolicy,
+  delegationTargetEvaluator,
   guildInstallation,
   majorityEvaluator,
   scoreEvaluator,
@@ -648,7 +649,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     dailyStatusQuery,
     ...VITAL_SIGN_QUERIES,
   ],
-  evaluators: [majorityEvaluator, scoreEvaluator],
+  evaluators: [majorityEvaluator, scoreEvaluator, delegationTargetEvaluator],
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);

@@ -189,6 +189,21 @@ const sharedConversationFields: SharedConversationFields = {
 export const conversationData: FieldTable<SharedConversationFields> =
   fields(sharedConversationFields);
 
+export const federatedConversationData: FieldTable<
+  SharedConversationFields & {
+    readonly pendingTargetInstance: ManagedOptional<string>;
+    readonly pendingTargetCase: ManagedOptional<string>;
+    readonly pendingDelegationTitle: ManagedOptional<string>;
+    readonly pendingDelegationSummary: ManagedOptional<string>;
+  }
+> = fields({
+  ...sharedConversationFields,
+  pendingTargetInstance: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  pendingTargetCase: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  pendingDelegationTitle: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  pendingDelegationSummary: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+});
+
 export const escalationData: FieldTable<
   SharedConversationFields & {
     readonly project: TypeDef<string>;
@@ -244,8 +259,13 @@ export function talkingAnswer(
       ...(includeDelegate
         ? {
             Delegate: {
-              targetInstance: agentText("Target registered telar instance name", ["telar"]),
-              targetCase: agentText("Target case id in the remote instance", ["c-000012"]),
+              targetInstance: agentText(
+                "Target registered telar instance name matching ^[a-z][a-z0-9-]*$",
+                ["telar"],
+              ),
+              targetCase: agentText("Target canonical telar case id matching ^c-[0-9]+$", [
+                "c-000012",
+              ]),
               title: agentText("Short title for the delegated work"),
               summary: agentText("What was delegated and what follow-up happens on completion"),
             },
@@ -310,6 +330,7 @@ export {
   AskBriefMessageKind as askBrief,
   BriefReturnedMessageKind as briefReturned,
   ConversationAnsweredMessageKind as conversationAnswered,
+  DelegationRejectedMessageKind as delegationRejected,
 } from "../../messages/index.ts";
 
 type Decisions = Extract<TalkingAnswer, { readonly _tag: `Decide${string}` }>;

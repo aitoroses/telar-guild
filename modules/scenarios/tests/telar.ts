@@ -22,6 +22,20 @@ export function telar(
   return { exitCode: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
 }
 
+export function isolatedTelarEnv(
+  dir: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const { TELAR_SEAT: _droppedSeat, ...rest } = baseEnv;
+  return {
+    ...rest,
+    XDG_CONFIG_HOME: path.join(dir, ".xdg-config"),
+    XDG_DATA_HOME: path.join(dir, ".xdg-data"),
+    XDG_STATE_HOME: path.join(dir, ".xdg-state"),
+    XDG_CACHE_HOME: path.join(dir, ".xdg-cache"),
+  };
+}
+
 /** Runs `scenarios` (specs inline) with `telar test` in a scratch `defineInstallation` whose `test` returns them. */
 export function telarTest(scenarios: readonly unknown[]): TelarRun {
   const dir = mkdtempSync(path.join(tmpdir(), "guild-telar-test-"));
@@ -47,12 +61,7 @@ export const call = fixture.call;
 `,
       "utf8",
     );
-    const xdgEnv: NodeJS.ProcessEnv = {
-      ...process.env,
-      XDG_CONFIG_HOME: path.join(dir, ".xdg-config"),
-      XDG_DATA_HOME: path.join(dir, ".xdg-data"),
-      XDG_STATE_HOME: path.join(dir, ".xdg-state"),
-    };
+    const xdgEnv = isolatedTelarEnv(dir);
     const init = telar(["init", "./installation.ts"], dir, xdgEnv);
     if (init.exitCode !== 0) return init;
     return telar(["test"], dir, xdgEnv);

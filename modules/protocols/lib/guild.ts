@@ -71,6 +71,8 @@ import {
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
+  DelegationCompletedMessageKind,
+  DelegationRejectedMessageKind,
   MISSED_ACK,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
@@ -250,6 +252,10 @@ export function guildInstallation(
   });
 
   const mergedMessages = new Map<string, AnyMessageKind>(defaultMessages.map((m) => [m.name, m]));
+  if (config.data.federation) {
+    mergedMessages.set(DelegationCompletedMessageKind.name, DelegationCompletedMessageKind);
+    mergedMessages.set(DelegationRejectedMessageKind.name, DelegationRejectedMessageKind);
+  }
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
   const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });

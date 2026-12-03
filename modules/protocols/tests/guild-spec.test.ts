@@ -27,6 +27,7 @@ import {
   caseHead,
   composeGuildSendPolicy,
   defineReservedClass,
+  delegationTargetEvaluator,
   evaluateGuildSendPolicy,
   guildInstallation,
   type DecisionRoutes,
@@ -1876,5 +1877,20 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("telar check --all");
     expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("holder.thread");
+    expect(
+      delegationTargetEvaluator.evaluate({ targetInstance: "telar", targetCase: "c-000001" }),
+    ).toEqual({ holds: true });
+    expect(
+      delegationTargetEvaluator.evaluate({ targetInstance: "home", targetCase: "c-9999999" }),
+    ).toEqual({ holds: true });
+    expect(
+      delegationTargetEvaluator.evaluate({ targetInstance: "../foo", targetCase: "c-000001" }),
+    ).toEqual({ holds: false });
+    expect(
+      delegationTargetEvaluator.evaluate({ targetInstance: "Bad_Name", targetCase: "c-000001" }),
+    ).toEqual({ holds: false });
+    expect(
+      delegationTargetEvaluator.evaluate({ targetInstance: "telar", targetCase: "not-a-case" }),
+    ).toEqual({ holds: false });
   });
 });

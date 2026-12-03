@@ -25,204 +25,292 @@ export interface CheckDocsOptions {
   readonly docsBase?: string;
   readonly tsrsBin?: string;
 }
-
+type StrMap = Readonly<Record<string, string>>;
+type Link = [string, number, boolean];
 interface ParsedMd {
-  fences: { lang: string; content: string; startLine: number }[];
-  headings: { level: number; raw: string; line: number }[];
-  explicitAliases: Set<string>;
+  fences: [string, string, number, boolean][];
+  headings: [number, string, number][];
+  aliases: Set<string>;
   anchors: Set<string>;
-  links: { target: string; line: number; labelStart: number; labelEnd: number }[];
-  inlineCodes: { code: string; line: number; linkTarget: string | undefined }[];
-  releasePins: { version: string; line: number; inMarker: boolean }[];
-  unclosedMarkerLine: number | undefined;
+  links: Link[];
+  codes: [string, number, string | undefined][];
+  pins: [string, number, boolean][];
+  unclosedMarker: number | undefined;
 }
 
-const DEFAULT_ROOT = path.resolve(import.meta.dirname, "..");
-const EXPORTS_DTS = "installation/installation.d.mts";
+const ROOT = path.resolve(import.meta.dirname, "..");
+const DTS = "installation/installation.d.mts";
 const EXPORTS_DOC = "docs/reference/exports.md";
 const URLS_FILE = "docs/urls.json";
 const REDIRECTS_FILE = "docs/redirects.json";
+const KINDS = ["pages", "anchors"] as const;
 const TS_LANGS = new Set(["ts", "typescript"]);
-const NON_CODE_LANGS = new Set(
+const NON_CODE = new Set(
   "sh bash text json sql yaml toml console output pseudo mermaid".split(" "),
 );
-const RELEASE_RE = /github:aitoroses\/telar-guild@v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g;
+const PIN_RE = /github:aitoroses\/telar-guild@v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g;
 const EXPORT_RE = /^([A-Za-z_$][A-Za-z0-9_$]*)(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*(?:\([^)]*\))?$/;
-
+const PUNCT_RE = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
+const TITLE_RE = /^(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\))/;
+const REF_HEAD_RE = /^ {0,3}\[((?:\\[[\\\]]|[^[\]])+)\]:[ \t]*(?:\n[ \t]*)?/;
+const CODE_RE = /^(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)/;
+const TOK_SRC =
+  String.raw`\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_` +
+  "`{|}~])|(`+)(?!`)([\\s\\S]+?)(?<!`)\\2(?!`)|(`+)|<!--[\\s\\S]*?-->|<a\\s+[^>]*\\bid=[\"']([^\"']+)[\"'][^>]*>|<\\/?[A-Za-z][A-Za-z0-9-]*(?:\\s[^>]*)?\\/?>|!?\\[";
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const toPosix = (p: string): string => p.split(path.sep).join("/");
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
+const posix = (p: string): string => p.split(path.sep).join("/");
+const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const resolveToolPath = (rootDir: string, rel: string): string =>
-  fs.existsSync(path.join(rootDir, rel)) ? path.join(rootDir, rel) : path.join(DEFAULT_ROOT, rel);
+const tool = (r: string, p: string): string =>
+  fs.existsSync(path.join(r, p)) ? path.join(r, p) : path.join(ROOT, p);
 const gitOut = (cwd: string, args: readonly string[]): string =>
   execFileSync("git", [...args], { cwd, encoding: "utf8", stdio: "pipe" });
-const tryOr = <T>(fn: () => T, fallback: T): T => {
+const tryOr = <T>(fn: () => T, fb: T): T => {
   try {
     return fn();
   } catch {
-    return fallback;
+    return fb;
   }
 };
-const decodeSafe = (s: string): string => tryOr(() => decodeURIComponent(s), s);
-const readJsonSafe = (p: string): unknown =>
+const dec = (s: string): string => tryOr(() => decodeURIComponent(s), s);
+const readJson = (p: string): unknown =>
   tryOr(() => JSON.parse(fs.readFileSync(p, "utf8")) as unknown, undefined);
-
-function withTempDir<T>(prefix: string, run: (dir: string) => T): T {
+const isEsc = (s: string, i: number): boolean => s[i] === "\\" && PUNCT_RE.test(s[i + 1] ?? "");
+const unesc = (s: string): string => s.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, "$1");
+const normRef = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
+const ws = (s: string, i: number, re: RegExp): number =>
+  i + (s.slice(i).match(re)?.[0].length ?? 0);
+const nls = (s: string, end: number): number => s.slice(0, end).split("\n").length - 1;
+const withTmp = <T>(prefix: string, run: (dir: string) => T): T => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), prefix));
   try {
     return run(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-}
-
-function makeCollector(check: DocsCheckName): {
-  out: DocsFinding[];
-  fail: (file: string, message: string, line?: number) => void;
-} {
-  const out: DocsFinding[] = [];
-  return {
-    out,
-    fail: (file, message, line) => {
-      out.push(line === undefined ? { check, file, message } : { check, file, line, message });
-    },
-  };
-}
-
-function listMd(
-  rootDir: string,
-  relDir: string,
-  exclude: readonly string[] = [],
-): readonly string[] {
-  const absDir = path.join(rootDir, relDir);
-  if (!fs.existsSync(absDir)) return [];
+};
+const listMd = (root: string, rel: string, ex: readonly string[] = []): readonly string[] => {
+  const abs = path.join(root, rel);
+  if (!fs.existsSync(abs)) return [];
   return fs
-    .readdirSync(absDir, { recursive: true, withFileTypes: true })
+    .readdirSync(abs, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith(".md"))
-    .map((e) => toPosix(path.relative(rootDir, path.join(e.parentPath, e.name))))
-    .filter((rel) => !exclude.some((p) => rel === p || rel.startsWith(`${p}/`)))
+    .map((e) => posix(path.relative(root, path.join(e.parentPath, e.name))))
+    .filter((f) => !ex.some((p) => f === p || f.startsWith(`${p}/`)))
     .toSorted(cmp);
+};
+const titleEnd = (s: string, p: number): number => {
+  const m = s.slice(p).match(TITLE_RE);
+  return m !== null && !/\n[ \t]*\n/.test(m[0]) ? p + m[0].length : -1;
+};
+function parseDest(src: string, pos: number): [string, number] | undefined {
+  if (src[pos] === "<") {
+    const m = src.slice(pos).match(/^<((?:\\[^\n]|[^<>\\\n])*)>/);
+    return m?.[1] === undefined ? undefined : [unesc(m[1]), pos + m[0].length];
+  }
+  let j = pos;
+  let d = 0;
+  for (; j < src.length; j++) {
+    if (isEsc(src, j)) j++;
+    else if (src.charCodeAt(j) <= 0x20 || src.charCodeAt(j) === 0x7f) break;
+    else if (src[j] === "(") d++;
+    else if (src[j] === ")" && --d < 0) return j > pos ? [unesc(src.slice(pos, j)), j] : undefined;
+  }
+  return d === 0 && j > pos ? [unesc(src.slice(pos, j)), j] : undefined;
 }
-
-export function slugifyHeading(text: string): string {
-  return text
-    .trim()
-    .replace(
-      /`([^`]*)`|\[([^\]]+)\]\([^)]+\)|<[^>]+>/g,
-      (_, a?: string, b?: string) => a ?? b ?? "",
-    )
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/ /g, "-");
+function closeBr(src: string, open: number, nested: boolean): number {
+  let d = 0;
+  for (let j = open + 1; j < src.length; j++) {
+    if (isEsc(src, j)) j++;
+    else if (nested && src[j] === "`") {
+      const m = src.slice(j).match(CODE_RE);
+      if (m !== null) j += m[0].length - 1;
+      else while (src[j + 1] === "`") j++;
+    } else if (src[j] === "[") {
+      if (!nested) return -1;
+      d++;
+    } else if (src[j] === "]" && --d < 0) return j;
+  }
+  return -1;
 }
-
-function parseMarkdown(content: string): ParsedMd {
-  const md: ParsedMd = {
-    fences: [],
-    headings: [],
-    explicitAliases: new Set(),
-    anchors: new Set(),
-    links: [],
-    inlineCodes: [],
-    releasePins: [],
-    unclosedMarkerLine: undefined,
-  };
-  const slugCounts = new Map<string, number>();
-  let fence: { char: string; len: number; lang: string; startLine: number; body: string[] } | null =
-    null;
-  let markerLine: number | undefined;
-
-  for (const [idx, line] of content.split(/\r?\n/).entries()) {
-    const ln = idx + 1;
-    if (line.includes("x-release-please-start-version")) markerLine = ln;
-    else if (line.includes("x-release-please-end")) markerLine = undefined;
-    for (const m of line.matchAll(RELEASE_RE)) {
-      if (m[1] !== undefined)
-        md.releasePins.push({ version: m[1], line: ln, inMarker: markerLine !== undefined });
+function parseRefDef(
+  lines: readonly string[],
+  start: number,
+): [string, string, number] | undefined {
+  if (!/^ {0,3}\[/.test(lines[start] ?? "")) return undefined;
+  let k = start + 1;
+  while (k < lines.length && k - start < 8 && /\S/.test(lines[k] ?? "")) k++;
+  const chunk = lines.slice(start, k).join("\n");
+  const head = chunk.match(REF_HEAD_RE);
+  if (head?.[1] === undefined || head[1].length > 999 || !/\S/.test(head[1])) return undefined;
+  const dest = parseDest(chunk, head[0].length);
+  if (dest === undefined) return undefined;
+  const after = ws(chunk, dest[1], /^[ \t]*/);
+  const eol = (x: number): boolean => x === chunk.length || chunk[x] === "\n";
+  const tp = after > dest[1] ? after : chunk[after] === "\n" ? ws(chunk, after + 1, /^[ \t]*/) : -1;
+  const te = tp === -1 ? -1 : titleEnd(chunk, tp);
+  const ta = te === -1 ? -1 : ws(chunk, te, /^[ \t]*/);
+  const end = ta !== -1 && eol(ta) ? ta : eol(after) ? after : -1;
+  return end === -1 ? undefined : [normRef(head[1]), dest[0], start + nls(chunk, end) + 1];
+}
+function parseInlines(
+  src: string,
+  ln0: number,
+  refs: ReadonlyMap<string, string>,
+  md?: ParsedMd,
+  link?: string,
+): string {
+  const re = new RegExp(TOK_SRC, "gi");
+  let pos = 0;
+  let plain = "";
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) {
+    plain += src.slice(pos, m.index);
+    const line = ln0 + nls(src, m.index);
+    pos = re.lastIndex;
+    if (m[1] !== undefined || m[4] !== undefined) plain += m[1] ?? m[4] ?? "";
+    else if (m[3] !== undefined) {
+      const r = m[3].replace(/\n/g, " ");
+      const trim = r.length >= 2 && r[0] === " " && r.endsWith(" ") && /[^ ]/.test(r);
+      const code = trim ? r.slice(1, -1) : r;
+      md?.codes.push([code, line, link]);
+      plain += code;
+    } else if (m[5] !== undefined) {
+      md?.aliases.add(m[5]);
+      md?.anchors.add(m[5]);
+    } else if (m[0].endsWith("[")) {
+      const isImg = m[0].length === 2;
+      const open = m.index + (isImg ? 1 : 0);
+      const close = closeBr(src, open, true);
+      const label = close !== -1 ? src.slice(open + 1, close) : "";
+      let res: [string, number] | undefined;
+      if (close !== -1 && src[close + 1] === "(") {
+        const p0 = ws(src, close + 2, /^[ \t\n]*/);
+        const dest = src[p0] === ")" ? (["", p0] as const) : parseDest(src, p0);
+        if (dest !== undefined) {
+          const p1 = ws(src, dest[1], /^[ \t\n]*/);
+          const t = src[p1] === ")" ? p1 : p1 > dest[1] ? titleEnd(src, p1) : -1;
+          const p2 = t === -1 ? -1 : ws(src, t, /^[ \t\n]*/);
+          if (p2 !== -1 && src[p2] === ")") res = [dest[0], p2 + 1];
+        }
+      }
+      if (close !== -1 && res === undefined) {
+        const rc = src[close + 1] === "[" ? closeBr(src, close + 1, false) : -1;
+        const key = rc === -1 || rc === close + 2 ? label : src.slice(close + 2, rc);
+        const t = rc === -1 || rc - close - 2 <= 999 ? refs.get(normRef(key)) : undefined;
+        if (t !== undefined) res = [t, (rc !== -1 ? rc : close) + 1];
+      }
+      if (res !== undefined) {
+        md?.links.push([res[0], line, isImg]);
+        plain += parseInlines(label, line, refs, md, isImg ? link : res[0]);
+        pos = re.lastIndex = res[1];
+      } else plain += m[0];
     }
+  }
+  return plain + src.slice(pos);
+}
+const slugPlain = (s: string): string => {
+  const low = s.replace(/\r?\n/g, " ").trim().toLowerCase();
+  return low.replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/ /g, "-");
+};
+export function slugifyHeading(text: string): string {
+  return slugPlain(parseInlines(text, 1, new Map()));
+}
+function parseMarkdown(content: string): ParsedMd {
+  const fences: [string, string, number, boolean][] = [];
+  const headings: [number, string, number][] = [];
+  const aliases = new Set<string>();
+  const anchors = new Set<string>();
+  const links: Link[] = [];
+  const codes: [string, number, string | undefined][] = [];
+  const pins: [string, number, boolean][] = [];
+  const lines = content.split(/\r?\n/);
+  let unclosedMarker: number | undefined;
+  for (const [i, l] of lines.entries()) {
+    if (l.includes("x-release-please-start-version")) unclosedMarker = i + 1;
+    else if (l.includes("x-release-please-end")) unclosedMarker = undefined;
+    for (const m of l.matchAll(PIN_RE))
+      if (m[1] !== undefined) pins.push([m[1], i + 1, unclosedMarker !== undefined]);
+  }
+  const md: ParsedMd = { fences, headings, aliases, anchors, links, codes, pins, unclosedMarker };
+  const refs = new Map<string, string>();
+  const blocks: [string, number, number, string][] = [];
+  let para: [string, number][] = [];
+  let canSetext = false;
+  const flush = (lvl = 0): void => {
+    if (para.length > 0) {
+      const raw = lvl > 0 ? para.map((p) => p[0].trim()).join(" ") : "";
+      blocks.push([para.map((p) => p[0]).join("\n"), para[0]?.[1] ?? 1, lvl, raw]);
+    }
+    para = [];
+    canSetext = false;
+  };
+  let fence: [string, number, string, number, string[]] | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const ln = i + 1;
     if (fence !== null) {
-      const close = line.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
-      if (close !== undefined && close[0] === fence.char && close.length >= fence.len) {
-        md.fences.push({
-          lang: fence.lang,
-          content: fence.body.join("\n"),
-          startLine: fence.startLine,
-        });
+      const c = line.match(/^\s*(`{3,}|~{3,})\s*$/)?.[1];
+      if (c !== undefined && c[0] === fence[0] && c.length >= fence[1]) {
+        md.fences.push([fence[2], fence[4].join("\n"), fence[3], false]);
         fence = null;
-      } else fence.body.push(line);
+      } else fence[4].push(line);
       continue;
     }
     const open = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
-    if (open?.[1]?.[0] !== undefined) {
+    const setext = para.length > 0 && canSetext ? line.match(/^ {0,3}(=+|-+)[ \t]*$/) : null;
+    const atx = line.match(/^ {0,3}(#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/);
+    const ref = para.length === 0 ? parseRefDef(lines, i) : undefined;
+    if (open?.[1]?.[0] !== undefined && !(open[1][0] === "`" && (open[2] ?? "").includes("`"))) {
+      flush();
       const lang = (open[2] ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-      fence = { char: open[1][0], len: open[1].length, lang, startLine: ln, body: [] };
-      continue;
-    }
-    for (const m of line.matchAll(/<a\s+id=["']([^"']+)["']\s*>/g)) {
-      if (m[1] !== undefined) {
-        md.explicitAliases.add(m[1]);
-        md.anchors.add(m[1]);
-      }
-    }
-    const h = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (h?.[1] !== undefined && h[2] !== undefined) {
-      const base = slugifyHeading(h[2]);
-      const n = slugCounts.get(base) ?? 0;
-      slugCounts.set(base, n + 1);
-      md.headings.push({ level: h[1].length, raw: h[2], line: ln });
-      md.anchors.add(n === 0 ? base : `${base}-${String(n)}`);
-    }
-
-    const spans: { start: number; end: number; code: string }[] = [];
-    const masked = line.replace(
-      /(?<!\\)(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g,
-      (full, _t, code: string, offset: number) => {
-        spans.push({ start: offset, end: offset + full.length, code });
-        return " ".repeat(full.length);
-      },
-    );
-    const lineLinks: { target: string; line: number; labelStart: number; labelEnd: number }[] = [];
-    for (const m of masked.matchAll(/!?\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+[^)]*)?\)/g)) {
-      const target = m[2] ?? m[3];
-      if (target === undefined) continue;
-      const labelStart = m.index + (m[0].startsWith("!") ? 2 : 1);
-      lineLinks.push({ target, line: ln, labelStart, labelEnd: labelStart + (m[1]?.length ?? 0) });
-    }
-    const refMatch = masked.match(/^\s*\[[^\]]+\]:\s*(?:<([^>]+)>|([^\s]+))/);
-    const refTarget = refMatch?.[1] ?? refMatch?.[2];
-    if (refTarget !== undefined)
-      lineLinks.push({ target: refTarget, line: ln, labelStart: -1, labelEnd: -1 });
-    md.links.push(...lineLinks);
-    for (const s of spans) {
-      const hit = lineLinks.find(
-        (l) => l.labelStart >= 0 && s.start >= l.labelStart && s.end <= l.labelEnd,
-      );
-      md.inlineCodes.push({ code: s.code, line: ln, linkTarget: hit?.target });
+      fence = [open[1][0], open[1].length, lang, ln, []];
+    } else if (setext?.[1] !== undefined) flush(setext[1][0] === "=" ? 1 : 2);
+    else if (/^\s*$|^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/.test(line)) flush();
+    else if (atx?.[1] !== undefined) {
+      flush();
+      const raw = (atx[2] ?? "").trim();
+      blocks.push([raw, ln, atx[1].length, raw]);
+    } else if (ref !== undefined) {
+      if (!refs.has(ref[0])) refs.set(ref[0], ref[1]);
+      i = ref[2] - 1;
+    } else {
+      if (/^ {0,3}(?:>|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|<!--)/.test(line)) flush();
+      else if (para.length === 0) canSetext = true;
+      para.push([line, ln]);
     }
   }
-  md.unclosedMarkerLine = markerLine;
+  flush();
+  if (fence !== null) md.fences.push([fence[2], fence[4].join("\n"), fence[3], true]);
+  const counts = new Map<string, number>();
+  for (const [text, line, level, raw] of blocks) {
+    const plain = parseInlines(text, line, refs, md);
+    if (level === 0) continue;
+    const base = slugPlain(plain);
+    const n = counts.get(base) ?? 0;
+    counts.set(base, n + 1);
+    md.headings.push([level, raw, line]);
+    md.anchors.add(n === 0 ? base : `${base}-${String(n)}`);
+  }
   return md;
 }
-
-const missingFile = (check: DocsCheckName, file: string): readonly DocsFinding[] => [
-  { check, file, message: `Missing ${file}.` },
-];
-const parseFile = (rootDir: string, rel: string): ParsedMd =>
-  parseMarkdown(fs.readFileSync(path.join(rootDir, rel), "utf8"));
-const checkList = (rootDir: string): readonly string[] => [
-  ...["README.md", "docs/README.md"].filter((f) => fs.existsSync(path.join(rootDir, f))),
-  ...["docs/learn", "docs/how-to", "docs/reference"].flatMap((d) => listMd(rootDir, d)),
-];
-
+const parseFile = (r: string, rel: string): ParsedMd =>
+  parseMarkdown(fs.readFileSync(path.join(r, rel), "utf8"));
+function mkOut(check: DocsCheckName): [DocsFinding[], (f: string, m: string, l?: number) => void] {
+  const out: DocsFinding[] = [];
+  return [
+    out,
+    (file, message, line) => {
+      out.push(line === undefined ? { check, file, message } : { check, file, line, message });
+    },
+  ];
+}
 export function extractExportNames(dtsPath: string): readonly string[] {
   const abs = path.resolve(dtsPath);
-  return withTempDir("guild-docs-exports-", (dir) => {
+  return withTmp("guild-docs-exports-", (dir) => {
     const cfg = path.join(dir, "tsconfig.json");
-    fs.writeFileSync(
-      cfg,
-      `{"compilerOptions":{"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","skipLibCheck":true},"files":[${JSON.stringify(abs)}]}`,
-    );
+    const json = `{"compilerOptions":{"noEmit":true,"module":"NodeNext","moduleResolution":"NodeNext","skipLibCheck":true},"files":[${JSON.stringify(abs)}]}`;
+    fs.writeFileSync(cfg, json);
     const api = new API({ cwd: dir });
     let snap: ReturnType<API["updateSnapshot"]> | undefined;
     try {
@@ -231,81 +319,66 @@ export function extractExportNames(dtsPath: string): readonly string[] {
       const sf = proj?.program.getSourceFile(abs);
       if (proj === undefined || sf === undefined) throw new Error(`TS API failed to load ${abs}`);
       const mod = proj.checker.getSymbolAtLocation(sf);
-      return mod === undefined
-        ? []
-        : proj.checker
-            .getExportsOfModule(mod)
-            .map((s) => s.name)
-            .toSorted(cmp);
+      const syms = mod === undefined ? [] : proj.checker.getExportsOfModule(mod);
+      return syms.map((s) => s.name).toSorted(cmp);
     } finally {
       snap?.dispose();
       api.close();
     }
   });
 }
-
 export function checkExamples(
   rootDir: string,
   options?: { readonly tsrsBin?: string },
 ): readonly DocsFinding[] {
-  const { out, fail } = makeCollector("examples");
-  const manifest = readJsonSafe(path.join(rootDir, ".release-please-manifest.json"));
-  const version =
-    isRecord(manifest) && typeof manifest["."] === "string" && manifest["."].length > 0
-      ? manifest["."]
-      : undefined;
-  if (version === undefined) fail(".release-please-manifest.json", 'Missing version at ".".');
-
-  const rp = readJsonSafe(path.join(rootDir, "release-please-config.json"));
-  const pkgs = isRecord(rp) ? rp["packages"] : undefined;
-  const extraFiles = isRecord(pkgs) && isRecord(pkgs["."]) ? pkgs["."]["extra-files"] : undefined;
+  const [out, fail] = mkOut("examples");
+  const mf = readJson(path.join(rootDir, ".release-please-manifest.json"));
+  const ver = isRec(mf) && typeof mf["."] === "string" && mf["."].length > 0 ? mf["."] : undefined;
+  if (ver === undefined) fail(".release-please-manifest.json", 'Missing version at ".".');
+  const rp = readJson(path.join(rootDir, "release-please-config.json"));
+  const pkgs = isRec(rp) ? rp["packages"] : undefined;
+  const extras = isRec(pkgs) && isRec(pkgs["."]) ? pkgs["."]["extra-files"] : undefined;
   const tracked = new Set<string>();
-  if (Array.isArray(extraFiles)) {
-    for (const e of extraFiles) {
+  if (Array.isArray(extras)) {
+    for (const e of extras) {
       if (typeof e === "string") tracked.add(e);
-      else if (isRecord(e) && e["type"] === "generic" && typeof e["path"] === "string")
+      else if (isRec(e) && e["type"] === "generic" && typeof e["path"] === "string")
         tracked.add(e["path"]);
     }
   } else fail("release-please-config.json", "Missing extra-files.");
-
-  const files = checkList(rootDir);
-  const blocks: { name: string; file: string; startLine: number; content: string }[] = [];
-
-  for (const rel of files) {
-    const parsed = parseFile(rootDir, rel);
-    if (parsed.unclosedMarkerLine !== undefined)
-      fail(rel, "Unclosed release-please marker.", parsed.unclosedMarkerLine);
+  const roots = ["README.md", "docs/README.md"].filter((f) => fs.existsSync(path.join(rootDir, f)));
+  const dirs = ["docs/learn", "docs/how-to", "docs/reference"];
+  const blocks: [string, string, number, string][] = [];
+  for (const rel of [...roots, ...dirs.flatMap((d) => listMd(rootDir, d))]) {
+    const p = parseFile(rootDir, rel);
+    if (p.unclosedMarker !== undefined)
+      fail(rel, "Unclosed release-please marker.", p.unclosedMarker);
     let warned = false;
-    for (const pin of parsed.releasePins) {
-      if (version !== undefined && pin.version !== version)
-        fail(rel, `Pin @v${pin.version} != manifest @v${version}.`, pin.line);
-      if (!pin.inMarker) fail(rel, "Release pin outside x-release-please markers.", pin.line);
-      if (!tracked.has(rel) && !warned) {
-        warned = true;
-        fail(rel, `Add ${rel} to release-please-config.json extra-files.`, pin.line);
-      }
+    for (const [v, ln, inM] of p.pins) {
+      if (ver !== undefined && v !== ver) fail(rel, `Pin @v${v} != manifest @v${ver}.`, ln);
+      if (!inM) fail(rel, "Release pin outside x-release-please markers.", ln);
+      if (!tracked.has(rel) && !warned && (warned = true))
+        fail(rel, `Add ${rel} to release-please-config.json extra-files.`, ln);
     }
-    for (const f of parsed.fences) {
-      if (f.lang.length === 0) fail(rel, "Unlabeled code fence.", f.startLine);
-      else if (TS_LANGS.has(f.lang)) {
-        const name = `ex-${String(blocks.length + 1).padStart(3, "0")}.ts`;
-        blocks.push({ name, file: rel, startLine: f.startLine, content: f.content });
-      } else if (!NON_CODE_LANGS.has(f.lang))
-        fail(rel, `Unchecked fence language "${f.lang}".`, f.startLine);
+    for (const [lang, body, ln, unclosed] of p.fences) {
+      if (unclosed) fail(rel, "Unclosed code fence.", ln);
+      if (lang.length === 0) fail(rel, "Unlabeled code fence.", ln);
+      else if (TS_LANGS.has(lang))
+        blocks.push([`ex-${String(blocks.length + 1).padStart(3, "0")}.ts`, rel, ln, body]);
+      else if (!NON_CODE.has(lang)) fail(rel, `Unchecked fence language "${lang}".`, ln);
     }
   }
-
   if (blocks.length === 0) return out;
-  const dtsPath = path.join(rootDir, EXPORTS_DTS);
-  if (!fs.existsSync(dtsPath)) return [...out, ...missingFile("examples", EXPORTS_DTS)];
-
-  withTempDir("guild-docs-examples-", (dir) => {
-    fs.symlinkSync(resolveToolPath(rootDir, "node_modules"), path.join(dir, "node_modules"), "dir");
+  const dts = path.join(rootDir, DTS);
+  if (!fs.existsSync(dts)) {
+    fail(DTS, `Missing ${DTS}.`);
+    return out;
+  }
+  withTmp("guild-docs-examples-", (dir) => {
+    fs.symlinkSync(tool(rootDir, "node_modules"), path.join(dir, "node_modules"), "dir");
     fs.writeFileSync(path.join(dir, "package.json"), '{"type":"module"}');
     const paths =
-      version === undefined
-        ? {}
-        : { [`github:aitoroses/telar-guild@v${version}`]: [path.resolve(dtsPath)] };
+      ver === undefined ? {} : { [`github:aitoroses/telar-guild@v${ver}`]: [path.resolve(dts)] };
     const cfg = path.join(dir, "tsconfig.json");
     const co =
       '{"target":"ES2024","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"noUncheckedIndexedAccess":true,"exactOptionalPropertyTypes":true,"moduleDetection":"force","noEmit":true,"skipLibCheck":true';
@@ -313,227 +386,180 @@ export function checkExamples(
       cfg,
       `{"compilerOptions":${co},"paths":${JSON.stringify(paths)}},"include":["./*.ts"]}`,
     );
-    const byName = new Map(blocks.map((b) => [b.name, b]));
-    for (const b of blocks) fs.writeFileSync(path.join(dir, b.name), `${b.content}\n`);
-    const tsrs = options?.tsrsBin ?? resolveToolPath(rootDir, "node_modules/.bin/tsrs");
+    const byName = new Map(blocks.map((b) => [b[0], b]));
+    for (const b of blocks) fs.writeFileSync(path.join(dir, b[0]), `${b[3]}\n`);
+    const bin = options?.tsrsBin ?? tool(rootDir, "node_modules/.bin/tsrs");
     try {
-      execFileSync(tsrs, ["--noEmit", "-p", cfg], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+      execFileSync(bin, ["--noEmit", "-p", cfg], { cwd: dir, encoding: "utf8", stdio: "pipe" });
     } catch (err: unknown) {
-      const text = isRecord(err)
-        ? `${typeof err["stdout"] === "string" ? err["stdout"] : ""}\n${typeof err["stderr"] === "string" ? err["stderr"] : ""}`.trim()
-        : "";
+      const s = (k: string): string => (isRec(err) && typeof err[k] === "string" ? err[k] : "");
+      const text = `${s("stdout")}\n${s("stderr")}`.trim();
       let matched = false;
       for (const diag of text.split(/\r?\n/)) {
         const m = diag.match(/^([^(\s]+)\((\d+),(\d+)\):\s*(.*)$/);
         const b = m?.[1] === undefined ? undefined : byName.get(path.basename(m[1]));
-        if (b !== undefined && m?.[2] !== undefined && m[4] !== undefined) {
-          matched = true;
-          fail(b.file, m[4], b.startLine + Number(m[2]));
-        }
+        if (b !== undefined && m?.[2] !== undefined && m[4] !== undefined && (matched = true))
+          fail(b[1], m[4], b[2] + Number(m[2]));
       }
-      if (!matched) fail(EXPORTS_DTS, text || "tsrs typecheck failed.");
+      if (!matched) fail(DTS, text || "tsrs typecheck failed.");
     }
   });
   return out;
 }
-
 export function checkCoverage(rootDir: string): readonly DocsFinding[] {
-  const { out, fail } = makeCollector("coverage");
-  const dtsPath = path.join(rootDir, EXPORTS_DTS);
-  if (!fs.existsSync(dtsPath)) return missingFile("coverage", EXPORTS_DTS);
-  if (!fs.existsSync(path.join(rootDir, EXPORTS_DOC))) return missingFile("coverage", EXPORTS_DOC);
-  const exports = new Set(extractExportNames(dtsPath));
+  const [out, fail] = mkOut("coverage");
+  const dts = path.join(rootDir, DTS);
+  if (!fs.existsSync(dts)) return [{ check: "coverage", file: DTS, message: `Missing ${DTS}.` }];
+  if (!fs.existsSync(path.join(rootDir, EXPORTS_DOC)))
+    return [{ check: "coverage", file: EXPORTS_DOC, message: `Missing ${EXPORTS_DOC}.` }];
+  const exps = new Set(extractExportNames(dts));
   const seen = new Set<string>();
-  for (const h of parseFile(rootDir, EXPORTS_DOC).headings) {
-    if (h.level !== 2) continue;
-    const name = h.raw.trim();
-    if (seen.has(name)) fail(EXPORTS_DOC, `Duplicate entry "## ${name}".`, h.line);
-    else if (seen.add(name) && !exports.has(name))
-      fail(EXPORTS_DOC, `"${name}" not in ${EXPORTS_DTS}.`, h.line);
+  for (const [lvl, raw, ln] of parseFile(rootDir, EXPORTS_DOC).headings) {
+    if (lvl !== 2) continue;
+    const n = raw.trim();
+    if (seen.has(n)) fail(EXPORTS_DOC, `Duplicate entry "## ${n}".`, ln);
+    else if (seen.add(n) && !exps.has(n)) fail(EXPORTS_DOC, `"${n}" not in ${DTS}.`, ln);
   }
-  for (const name of exports) if (!seen.has(name)) fail(EXPORTS_DOC, `Missing "## ${name}" entry.`);
+  for (const n of exps) if (!seen.has(n)) fail(EXPORTS_DOC, `Missing "## ${n}" entry.`);
   return out;
 }
-
-function resolveDocLink(
-  rootDir: string,
-  fromRel: string,
-  rawTarget: string,
-): { relPath: string; anchor: string | undefined } | undefined {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(rawTarget)) return undefined;
-  const hash = rawTarget.indexOf("#");
-  const filePart = decodeSafe(hash === -1 ? rawTarget : rawTarget.slice(0, hash));
-  const anchor = hash === -1 ? undefined : decodeSafe(rawTarget.slice(hash + 1));
-  const absFrom = path.join(rootDir, fromRel);
-  const absTarget = filePart.length === 0 ? absFrom : path.resolve(path.dirname(absFrom), filePart);
-  return { relPath: toPosix(path.relative(rootDir, absTarget)), anchor };
-}
-
-const hasLearnLink = (
-  rootDir: string,
-  rel: string,
-  links: readonly { target: string }[],
-): boolean =>
-  links.some(
-    (l) => resolveDocLink(rootDir, rel, l.target)?.relPath.startsWith("docs/learn/") === true,
-  );
-
+const resLink = (
+  r: string,
+  from: string,
+  raw: string,
+): [string, string | undefined] | undefined => {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return undefined;
+  const h = raw.indexOf("#");
+  const f = dec(h === -1 ? raw : raw.slice(0, h));
+  const abs =
+    f.length === 0 ? path.join(r, from) : path.resolve(path.dirname(path.join(r, from)), f);
+  return [posix(path.relative(r, abs)), h === -1 ? undefined : dec(raw.slice(h + 1))];
+};
+const hasLearn = (r: string, rel: string, links: readonly Link[]): boolean =>
+  links.some(([t, , img]) => !img && resLink(r, rel, t)?.[0].startsWith("docs/learn/") === true);
 export function checkCrossLinks(rootDir: string): readonly DocsFinding[] {
-  const { out, fail } = makeCollector("cross-links");
-  const dtsPath = path.join(rootDir, EXPORTS_DTS);
-  if (!fs.existsSync(dtsPath)) return missingFile("cross-links", EXPORTS_DTS);
-  const exportSet = new Set(extractExportNames(dtsPath));
-
+  const [out, fail] = mkOut("cross-links");
+  const dts = path.join(rootDir, DTS);
+  if (!fs.existsSync(dts)) return [{ check: "cross-links", file: DTS, message: `Missing ${DTS}.` }];
+  const exps = new Set(extractExportNames(dts));
   for (const rel of [...listMd(rootDir, "docs/learn"), ...listMd(rootDir, "docs/how-to")]) {
-    const parsed = parseFile(rootDir, rel);
-    for (const s of parsed.inlineCodes) {
-      const name = s.code.match(EXPORT_RE)?.[1];
-      if (name === undefined || !exportSet.has(name)) continue;
-      const expected = name.toLowerCase();
-      const res =
-        s.linkTarget === undefined ? undefined : resolveDocLink(rootDir, rel, s.linkTarget);
-      if (res?.relPath !== EXPORTS_DOC || res.anchor !== expected) {
-        fail(rel, `\`${s.code}\` must link to ${EXPORTS_DOC}#${expected}.`, s.line);
-      }
+    const p = parseFile(rootDir, rel);
+    for (const [code, ln, target] of p.codes) {
+      const name = code.match(EXPORT_RE)?.[1];
+      if (name === undefined || !exps.has(name)) continue;
+      const exp = name.toLowerCase();
+      const res = target === undefined ? undefined : resLink(rootDir, rel, target);
+      if (res?.[0] !== EXPORTS_DOC || res[1] !== exp)
+        fail(rel, `\`${code}\` must link to ${EXPORTS_DOC}#${exp}.`, ln);
     }
-    if (rel.startsWith("docs/how-to/") && !hasLearnLink(rootDir, rel, parsed.links))
+    if (rel.startsWith("docs/how-to/") && !hasLearn(rootDir, rel, p.links))
       fail(rel, "Guide must link to docs/learn/.");
   }
-
   for (const rel of listMd(rootDir, "docs/reference")) {
-    const parsed = parseFile(rootDir, rel);
+    const p = parseFile(rootDir, rel);
     if (rel === EXPORTS_DOC) {
-      const h2s = parsed.headings.filter((h) => h.level === 2);
-      for (const [i, cur] of h2s.entries()) {
-        const nextLine = h2s[i + 1]?.line ?? Number.POSITIVE_INFINITY;
-        const secLinks = parsed.links.filter((l) => l.line >= cur.line && l.line < nextLine);
-        if (!hasLearnLink(rootDir, rel, secLinks))
-          fail(rel, `Entry "## ${cur.raw}" must link to docs/learn/.`, cur.line);
+      const h2s = p.headings.filter(([lvl]) => lvl === 2);
+      for (const [i, [, raw, ln]] of h2s.entries()) {
+        const next = h2s[i + 1]?.[2] ?? Number.POSITIVE_INFINITY;
+        const sec = p.links.filter(([, l]) => l >= ln && l < next);
+        if (!hasLearn(rootDir, rel, sec))
+          fail(rel, `Entry "## ${raw}" must link to docs/learn/.`, ln);
       }
-    } else if (!hasLearnLink(rootDir, rel, parsed.links))
+    } else if (!hasLearn(rootDir, rel, p.links))
       fail(rel, "Reference page must link to docs/learn/.");
   }
   return out;
 }
-
 export function checkLinks(rootDir: string): readonly DocsFinding[] {
-  const { out, fail } = makeCollector("links");
-  const files = [
-    ...["README.md", "GLOSSARY.md"].filter((f) => fs.existsSync(path.join(rootDir, f))),
-    ...listMd(rootDir, "docs"),
-  ];
+  const [out, fail] = mkOut("links");
+  const top = ["README.md", "GLOSSARY.md"].filter((f) => fs.existsSync(path.join(rootDir, f)));
   const cache = new Map<string, ParsedMd>();
   const get = (rel: string): ParsedMd => {
     const p = cache.get(rel) ?? parseFile(rootDir, rel);
     cache.set(rel, p);
     return p;
   };
-  for (const rel of files) {
-    for (const { target, line } of get(rel).links) {
-      const res = resolveDocLink(rootDir, rel, target);
+  for (const rel of [...top, ...listMd(rootDir, "docs")]) {
+    for (const [target, ln] of get(rel).links) {
+      const res = resLink(rootDir, rel, target);
       if (res === undefined) continue;
-      const abs = path.join(rootDir, res.relPath);
-      if (res.relPath.startsWith("..") || path.isAbsolute(res.relPath))
-        fail(rel, `Link "${target}" escapes repo.`, line);
-      else if (!fs.existsSync(abs)) fail(rel, `Broken link "${target}".`, line);
-      else if (res.anchor !== undefined && res.anchor.length > 0) {
-        if (fs.statSync(abs).isDirectory()) fail(rel, `Anchor on directory "${target}".`, line);
-        else if (res.relPath.endsWith(".md") && !get(res.relPath).anchors.has(res.anchor))
-          fail(rel, `Broken anchor "${target}".`, line);
+      const [relPath, anchor] = res;
+      const abs = path.join(rootDir, relPath);
+      if (relPath.startsWith("..") || path.isAbsolute(relPath))
+        fail(rel, `Link "${target}" escapes repo.`, ln);
+      else if (!fs.existsSync(abs)) fail(rel, `Broken link "${target}".`, ln);
+      else if (anchor !== undefined && anchor.length > 0) {
+        if (fs.statSync(abs).isDirectory()) fail(rel, `Anchor on directory "${target}".`, ln);
+        else if (relPath.endsWith(".md") && !get(relPath).anchors.has(anchor))
+          fail(rel, `Broken anchor "${target}".`, ln);
       }
     }
   }
   return out;
 }
-
 export function generateUrlManifest(rootDir: string): DocsUrlsManifest {
   const pages = listMd(rootDir, "docs", ["docs/adr"]);
-  const anchors = pages.flatMap((page) =>
-    [...parseFile(rootDir, page).anchors].map((a) => `${page}#${a}`),
-  );
+  const anchors = pages.flatMap((p) => [...parseFile(rootDir, p).anchors].map((a) => `${p}#${a}`));
   return { pages, anchors: anchors.toSorted(cmp) };
 }
-
 export function writeUrlManifest(rootDir: string): void {
-  fs.writeFileSync(
-    path.join(rootDir, URLS_FILE),
-    `${JSON.stringify(generateUrlManifest(rootDir), null, 2)}\n`,
-  );
+  const body = `${JSON.stringify(generateUrlManifest(rootDir), null, 2)}\n`;
+  fs.writeFileSync(path.join(rootDir, URLS_FILE), body);
 }
-
-const isStringList = (v: unknown): v is readonly string[] =>
+const isStrs = (v: unknown): v is readonly string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
-const isStringMap = (v: unknown): v is Readonly<Record<string, string>> =>
-  isRecord(v) && Object.values(v).every((x) => typeof x === "string");
-const asUrls = (v: unknown): DocsUrlsManifest | undefined =>
-  isRecord(v) && isStringList(v["pages"]) && isStringList(v["anchors"])
+const isMap = (v: unknown): v is StrMap =>
+  isRec(v) && Object.values(v).every((x) => typeof x === "string");
+function asPair<T>(v: unknown, g: (x: unknown) => x is T): { pages: T; anchors: T } | undefined {
+  return isRec(v) && g(v["pages"]) && g(v["anchors"])
     ? { pages: v["pages"], anchors: v["anchors"] }
     : undefined;
-const asRedirects = (v: unknown): DocsRedirectsManifest | undefined =>
-  isRecord(v) && isStringMap(v["pages"]) && isStringMap(v["anchors"])
-    ? { pages: v["pages"], anchors: v["anchors"] }
-    : undefined;
-function followChain(
-  start: string,
-  map: Readonly<Record<string, string>>,
-): { target: string; loop: boolean } {
-  const seen = new Set<string>([start]);
-  let cur = start;
-  while (Object.hasOwn(map, cur)) {
-    const next = map[cur];
-    if (next === undefined) break;
-    if (seen.has(next)) return { target: next, loop: true };
-    seen.add(next);
-    cur = next;
-  }
-  return { target: cur, loop: false };
 }
-const readGitJson = (rootDir: string, commit: string, relPath: string): unknown =>
-  tryOr(() => JSON.parse(gitOut(rootDir, ["show", `${commit}:${relPath}`])) as unknown, undefined);
-
-export function checkRedirects(rootDir: string, docsBase?: string): readonly DocsFinding[] {
-  const { out, fail } = makeCollector("redirects");
-  const generated = generateUrlManifest(rootDir);
-  const pages = new Set(generated.pages);
-  const anchors = new Set(generated.anchors);
-  const exists = (t: string): boolean => (t.includes("#") ? anchors.has(t) : pages.has(t));
-
-  const committed = asUrls(readJsonSafe(path.join(rootDir, URLS_FILE)));
-  if (committed === undefined || JSON.stringify(committed) !== JSON.stringify(generated)) {
-    fail(URLS_FILE, `${URLS_FILE} out of date; run --write-urls.`);
+function follow(start: string, map: StrMap): [string, boolean] {
+  const seen = new Set<string>([start]);
+  for (
+    let cur = start, next = map[cur];
+    Object.hasOwn(map, cur) && next !== undefined;
+    cur = next, next = map[cur]
+  ) {
+    if (seen.has(next)) return [next, true];
+    seen.add(next);
   }
-  const redirects = asRedirects(readJsonSafe(path.join(rootDir, REDIRECTS_FILE)));
-  if (redirects === undefined) {
-    fail(REDIRECTS_FILE, `${REDIRECTS_FILE} missing or invalid.`);
+  return [[...seen].at(-1) ?? start, false];
+}
+export function checkRedirects(rootDir: string, docsBase?: string): readonly DocsFinding[] {
+  const [out, fail] = mkOut("redirects");
+  const rfail = (m: string): void => fail(REDIRECTS_FILE, m);
+  const gen = generateUrlManifest(rootDir);
+  const pages = new Set(gen.pages);
+  const anchors = new Set(gen.anchors);
+  const exists = (t: string): boolean => (t.includes("#") ? anchors.has(t) : pages.has(t));
+  const committed = asPair(readJson(path.join(rootDir, URLS_FILE)), isStrs);
+  if (committed === undefined || JSON.stringify(committed) !== JSON.stringify(gen))
+    fail(URLS_FILE, `${URLS_FILE} out of date; run --write-urls.`);
+  const redir = asPair(readJson(path.join(rootDir, REDIRECTS_FILE)), isMap);
+  if (redir === undefined) {
+    rfail(`${REDIRECTS_FILE} missing or invalid.`);
     return out;
   }
-
-  for (const kind of ["pages", "anchors"] as const) {
-    for (const [from, to] of Object.entries(redirects[kind])) {
+  for (const kind of KINDS) {
+    for (const [from, to] of Object.entries(redir[kind])) {
       const hash = from.indexOf("#");
       if (kind === "anchors" && (hash === -1 || hash === from.length - 1)) {
-        fail(REDIRECTS_FILE, `Anchor key "${from}" needs #anchor.`);
+        rfail(`Anchor key "${from}" needs #anchor.`);
         continue;
       }
-      const { target, loop } = followChain(from, redirects[kind]);
-      if (loop) fail(REDIRECTS_FILE, `${kind} redirect loop: "${from}" -> "${to}".`);
-      else if (!exists(target))
-        fail(REDIRECTS_FILE, `Dangling ${kind} redirect: "${from}" -> "${to}".`);
+      const [target, loop] = follow(from, redir[kind]);
+      if (loop) rfail(`${kind} redirect loop: "${from}" -> "${to}".`);
+      else if (!exists(target)) rfail(`Dangling ${kind} redirect: "${from}" -> "${to}".`);
       else if (kind === "anchors") {
-        const [fromPage = "", fromAnchor = ""] = from.split("#");
-        const [tPage = "", tAnchor] = target.split("#");
-        if (
-          tAnchor !== undefined &&
-          fromPage === tPage &&
-          pages.has(fromPage) &&
-          !parseFile(rootDir, fromPage).explicitAliases.has(fromAnchor)
-        ) {
-          fail(fromPage, `Same-page redirect "${from}" needs <a id="${fromAnchor}"></a>.`);
-        }
+        const [fp = "", fa = ""] = from.split("#");
+        const [tp = ""] = target.split("#");
+        if (fp === tp && pages.has(fp) && !parseFile(rootDir, fp).aliases.has(fa))
+          fail(fp, `Same-page redirect "${from}" needs <a id="${fa}"></a>.`);
       }
     }
   }
-
   const base = docsBase ?? process.env["DOCS_BASE"];
   if (base === undefined || base.length === 0) return out;
   const commit = tryOr(
@@ -541,78 +567,62 @@ export function checkRedirects(rootDir: string, docsBase?: string): readonly Doc
     "",
   );
   if (commit.length === 0) {
-    fail(REDIRECTS_FILE, `Invalid DOCS_BASE "${base}".`);
+    rfail(`Invalid DOCS_BASE "${base}".`);
     return out;
   }
-
-  const baseUrls = asUrls(readGitJson(rootDir, commit, URLS_FILE));
+  const gitJ = (rel: string): unknown =>
+    tryOr(() => JSON.parse(gitOut(rootDir, ["show", `${commit}:${rel}`])) as unknown, undefined);
+  const baseUrls = asPair(gitJ(URLS_FILE), isStrs);
   if (baseUrls !== undefined) {
     for (const p of baseUrls.pages)
-      if (!pages.has(p) && !Object.hasOwn(redirects.pages, p))
-        fail(REDIRECTS_FILE, `Removed page "${p}" needs a redirect.`);
+      if (!pages.has(p) && !Object.hasOwn(redir.pages, p))
+        rfail(`Removed page "${p}" needs a redirect.`);
     for (const entry of baseUrls.anchors) {
-      if (anchors.has(entry) || Object.hasOwn(redirects.anchors, entry)) continue;
+      if (anchors.has(entry) || Object.hasOwn(redir.anchors, entry)) continue;
       const [page = "", frag = ""] = entry.split("#");
-      const r = Object.hasOwn(redirects.pages, page)
-        ? followChain(page, redirects.pages)
-        : undefined;
-      if (
-        r === undefined ||
-        r.loop ||
-        r.target.includes("#") ||
-        !anchors.has(`${r.target}#${frag}`)
-      ) {
-        fail(REDIRECTS_FILE, `Removed anchor "${entry}" needs a redirect or <a id="${frag}"></a>.`);
-      }
+      const r = Object.hasOwn(redir.pages, page) ? follow(page, redir.pages) : undefined;
+      if (r === undefined || r[1] || r[0].includes("#") || !anchors.has(`${r[0]}#${frag}`))
+        rfail(`Removed anchor "${entry}" needs a redirect or <a id="${frag}"></a>.`);
     }
   }
-  const baseRedir = asRedirects(readGitJson(rootDir, commit, REDIRECTS_FILE));
+  const baseRedir = asPair(gitJ(REDIRECTS_FILE), isMap);
   if (baseRedir !== undefined) {
-    for (const k of ["pages", "anchors"] as const) {
+    for (const k of KINDS)
       for (const key of Object.keys(baseRedir[k]))
-        if (!Object.hasOwn(redirects[k], key))
-          fail(REDIRECTS_FILE, `Deleted prior ${k} redirect "${key}".`);
-    }
+        if (!Object.hasOwn(redir[k], key)) rfail(`Deleted prior ${k} redirect "${key}".`);
   }
   return out;
 }
-
 export function checkDocs(options?: CheckDocsOptions): readonly DocsFinding[] {
-  const dir = path.resolve(options?.rootDir ?? DEFAULT_ROOT);
-  const ex = options?.tsrsBin === undefined ? undefined : { tsrsBin: options.tsrsBin };
+  const d = path.resolve(options?.rootDir ?? ROOT);
   return [
-    ...checkExamples(dir, ex),
-    ...checkCoverage(dir),
-    ...checkCrossLinks(dir),
-    ...checkLinks(dir),
-    ...checkRedirects(dir, options?.docsBase),
+    ...checkExamples(d, options),
+    ...checkCoverage(d),
+    ...checkCrossLinks(d),
+    ...checkLinks(d),
+    ...checkRedirects(d, options?.docsBase),
   ];
 }
-
-function runCli(argv: readonly string[]): number {
-  const mode = argv.length === 1 ? argv[0] : undefined;
+const mainArg = process.argv[1];
+if (mainArg !== undefined && path.resolve(mainArg) === fileURLToPath(import.meta.url)) {
+  const mode = process.argv.length === 3 ? process.argv[2] : undefined;
   if (mode !== "--write-urls" && mode !== "--check") {
     process.stderr.write("Usage: node lint/check-docs.ts (--check | --write-urls)\n");
-    return 2;
-  }
-  if (mode === "--write-urls") writeUrlManifest(DEFAULT_ROOT);
-  else {
-    const findings = checkDocs({ rootDir: DEFAULT_ROOT });
-    if (findings.length > 0) {
-      for (const f of findings)
-        process.stderr.write(
-          `docs[${f.check}] ${f.file}${f.line === undefined ? "" : `:${String(f.line)}`}: ${f.message}\n`,
-        );
-      return 1;
+    process.exitCode = 2;
+  } else {
+    const out =
+      mode === "--write-urls" ? (writeUrlManifest(ROOT), []) : checkDocs({ rootDir: ROOT });
+    for (const f of out)
+      process.stderr.write(
+        `docs[${f.check}] ${f.file}${f.line === undefined ? "" : `:${String(f.line)}`}: ${f.message}\n`,
+      );
+    if (out.length > 0) process.exitCode = 1;
+    else {
+      const m = generateUrlManifest(ROOT);
+      const lbl = mode === "--write-urls" ? `wrote ${URLS_FILE}` : "ok";
+      process.stdout.write(
+        `check-docs: ${lbl} (${String(m.pages.length)} pages, ${String(m.anchors.length)} anchors)\n`,
+      );
     }
   }
-  const m = generateUrlManifest(DEFAULT_ROOT);
-  process.stdout.write(
-    `check-docs: ${mode === "--write-urls" ? `wrote ${URLS_FILE}` : "ok"} (${String(m.pages.length)} pages, ${String(m.anchors.length)} anchors)\n`,
-  );
-  return 0;
 }
-
-const isMain =
-  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) process.exitCode = runCli(process.argv.slice(2));

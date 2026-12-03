@@ -52,9 +52,9 @@ When the lead gives go on an outcome, guild verifies the result through blind ch
 - A **proof** is the evidence that an outcome satisfies its order. When both `readers: "full"` and `changeKind: "new-shape"` hold, the `verifier` writes the proof blindly from the order before the build submits, and guild opens blind readings for `architect`, `verifier`, and `reviewer`. With `readers: "full"` on a `same-shape` or `move` design, the build proceeds without a proof and only the `reviewer` reads the result.
 
 <details>
-<summary>Findings and reproductions</summary>
+<summary>Findings</summary>
 
-When a reader answers `Reopen`, each finding records a title, detail, and evidence. A proposed **reproduction** stores a runnable form of a finding with the outcome so the next round reruns it before anyone reads again.
+When a reader answers `Reopen`, each finding records a title, detail, and supporting evidence. Storing runnable reproductions with findings is an undecided proposal and is not implemented; see **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
 
 </details>
 

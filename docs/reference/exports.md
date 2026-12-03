@@ -120,14 +120,15 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Openings](../learn/c
 ```ts
 import type { OpeningInput } from "github:aitoroses/telar-guild@v0.15.0";
 
-export const checkOpeningInput = (
-  opening: OpeningInput,
-): {
+type OpeningInputShape = {
   readonly kind: "open";
   readonly protocol: "area" | "conversation" | "outcome";
   readonly scope?: string;
   readonly data: Readonly<Record<string, unknown>>;
-} => opening;
+};
+
+export const checkOpeningInput = (opening: OpeningInput): OpeningInputShape => opening;
+export const checkOpeningInputFromShape = (opening: OpeningInputShape): OpeningInput => opening;
 ```
 
 Normalized `open` instruction in [`GuildHostConfig`](#guildhostconfig)`.initialCases` (`protocol` is `"area"` for effective areas, or `"conversation"` or `"outcome"` for scripted openings). `telar host` opens each entry once, keyed by its content hash; unknown areas or projects fail admission before any case opens.

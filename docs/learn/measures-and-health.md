@@ -25,10 +25,10 @@ Raw SQL facts are hard to read one table at a time. A team needs standard questi
 
 A **query** is a named, versioned, read-only SQL query over the trail whose rows are decoded by an Effect Schema. **Vital signs** are guild's named queries grouped into four goal families:
 
-- **Works**: `first-pass-rate`, `reopen-rate`, `estimate-ratio`, `escaped-defects`, `lines-pruned`, `measures-regressed`, `distance-to-ideal`.
-- **Converges**: `review-rounds`, `idle-wakes`.
-- **Arrives**: `order-to-seen`, `seen-share`, `wait-by-role`, `time-to-read`, `time-to-ack`, `user-touches`.
-- **Costs little**: `usd`, `tokens-input`, `tokens-output`, `tokens-cache-read`, `tokens-cache-write`, `ci-duration`.
+- **Works**: whether outcomes pass readings on the first try, stay close to design estimates, and avoid escaped defects.
+- **Converges**: whether outcomes remove code and keep declared repo measures from regressing.
+- **Arrives**: how fast outcomes move from order to seen in production, how long seats take to answer, read, and acknowledge messages, and how often the User must step in.
+- **Costs little**: how much spend, tokens, reading passes, idle wakes, and CI time each outcome consumes.
 
 Run all ready vital signs from a team configuration directory:
 
@@ -36,7 +36,7 @@ Run all ready vital signs from a team configuration directory:
 telar query vital-signs
 ```
 
-A **target** is a programmable value a measure may be steered toward. See [Vital-sign measures](../reference/measures.md) for every ready query and row field, and [Improve with measures](../how-to/improve-with-measures.md) to tune one configuration field against them.
+A **target** is a programmable value a measure may be steered toward. See [Vital-sign measures](../reference/measures.md#ready-measures) for every ready query, waiting measure, and row field, and [Improve with measures](../how-to/improve-with-measures.md) to tune one configuration field against them.
 
 <details>
 <summary>Chart views and the Desk</summary>

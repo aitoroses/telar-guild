@@ -1,10 +1,13 @@
 # Improve with measures
 
-This guide shows how to read a vital sign from the trail, change one field in `telar.config.ts`, check and run the host to adopt the new spec, and read the same query again to see whether the measure moved ([ADR 0013](../adr/0013-the-garden-is-a-measured-loop-of-bounded-proposals.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md)).
+Read a [vital sign](../learn/measures-and-health.md#queries-and-vital-signs) from [the trail](../learn/why-guild.md#three-layers), change one field in `telar.config.ts`, adopt the updated spec, and verify whether the [measure](../learn/measures-and-health.md#facts-provenance-and-measures) moved.
 
-## Prerequisites
+<a id="prerequisites"></a>
 
-- A checked team configuration directory with an initialized installation home (see [Configure your team](configure-your-team.md)).
+## What it assumes
+
+- A checked team [configuration](../learn/configuration-and-seating.md) with an initialized installation home (see [Configure your team](configure-your-team.md)).
+- Familiarity with [Measures and health](../learn/measures-and-health.md#queries-and-vital-signs) and [Project kinds and specificity](../learn/configuration-and-seating.md#project-kinds-and-specificity).
 - `telar` on your `PATH`.
 
 ## 1. Read the current vital signs
@@ -37,7 +40,7 @@ telar query vital-signs
 }
 ```
 
-To read one measure on its own, pass its query name instead:
+To read one measure on its own, pass its [query](../learn/measures-and-health.md#queries-and-vital-signs) name instead:
 
 ```sh
 telar query first-pass-rate
@@ -47,21 +50,17 @@ telar query first-pass-rate
 { "query": "first-pass-rate", "rows": [] }
 ```
 
-Every row carries `specVersion` plus the dimensions `project`, `repo`, `role`, `seat`, `model`, `account`, and `runtime`. Unknown dimensions appear as `null`, never `0`. See [Vital-sign measures](../reference/measures.md) for every ready query and row field.
+See [Vital-sign measures](../reference/measures.md) for every ready query and row column.
 
 ## 2. Find the configuration lever
 
 Look up the measure you want to move in [Team configuration](../reference/config.md). The **Measured by** column maps each configuration field to the vital signs that read it.
 
-For example, `defaults.maxReopenRounds` drives the design and build reopen bounds in `outcome` and is read by `first-pass-rate`, `reopen-rate`, and `review-rounds`.
+For example, `defaults.maxReopenRounds` drives the design and build reopen bounds in [outcome](../learn/work-and-roles.md#outcomes-and-orders) and is read by `first-pass-rate`, `reopen-rate`, and `review-rounds`.
 
 ## 3. Change one configuration field and check it
 
-Edit one field in `telar.config.ts`. For example, loosen `defaults.maxReopenRounds` from `1` to `2`:
-
-```ts
-  defaults: { maxReopenRounds: 2 },
-```
+Edit one field in the [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) passed to [`guild.config`](../reference/exports.md#guild) in `telar.config.ts`. For example, set `defaults.maxReopenRounds` to `2` as shown in [Complete result](#complete-result).
 
 Run `telar check` to verify admission, inspect the version delta against the trail, and compute the new `cases` hash:
 
@@ -93,4 +92,39 @@ After new cases run on the adopted configuration, run `telar query vital-signs` 
 telar query vital-signs
 ```
 
-Compare rows from the previous `specVersion` (`8afd89c9...`) against rows from the new `specVersion` (`cccfb6f3...`), or group by `model`, `account`, or `runtime` when your runner reports who holds the seat (`seat-bound.holder`). Keep the change only when the target measure moves without regressing the other vital signs.
+Compare rows from the previous `specVersion` (`8afd89c9...`) against rows from the new `specVersion` (`cccfb6f3...`), or group by `model`, `account`, or `runtime` when your [seating](../learn/configuration-and-seating.md#seating-and-runners) runner reports who holds the seat (`seat-bound.holder`). Keep the change only when the target measure moves without regressing the other vital signs.
+
+## Complete result
+
+Here is the full `telar.config.ts` after setting `defaults.maxReopenRounds` to `2` via [`guild.config`](../reference/exports.md#guild):
+
+```ts
+import { guild } from "github:aitoroses/telar-guild@v0.15.0";
+
+export default guild.config({
+  name: "acme",
+  defaults: { maxReopenRounds: 2 },
+  projects: [
+    {
+      id: "storefront",
+      kinds: ["service"],
+      repos: [
+        {
+          id: "storefront",
+          remote: "https://github.com/acme/storefront.git",
+          defaultBranch: "main",
+          idealPath: "docs/ideal.md",
+        },
+      ],
+      doneWhen: "Checkout tests pass in CI",
+      productionReady: false,
+    },
+  ],
+  seating: {
+    roles: {
+      user: { manual: true },
+      "chief-of-staff": { manual: true },
+    },
+  },
+});
+```

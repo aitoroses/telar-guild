@@ -1,0 +1,77 @@
+# Needs and messages
+
+Steps in [conversations and outcomes](work-and-roles.md#conversations-and-topics) do not advance on trust alone. Every transition states what must hold, who may authorize it, and how messages cross between seats and the User.
+
+## Needs and authorization classes
+
+Ad-hoc checklists fail when an agent skips CI or takes an irreversible action without asking the User. Rules must be checked by the engine before a step moves.
+
+A **need** is what must hold for a protocol step to move. Every need has one of three kinds:
+
+1. A **check** observed from the world (such as `ci.green`, `production.seen`, or `health.no-regression`).
+2. An **answer** of a declared typed schema submitted by an eligible role.
+3. An **authorization** by a named class.
+
+guild defines nine authorization classes:
+
+- `decide-as-user`: authorized by `user`, and delegated to `chief-of-staff` when the User is away.
+- **Reserved classes** (`money`, `credentials`, `people`, `irreversible`): authorized only by `user`. No agent seat may decide them in the User's name.
+- Operational classes: `work` (`user`, `chief-of-staff`, `lead`, `maintainer`), `go` (`lead`, `user`), `merge` (`lead`, `user`), and `accept-regression` (`lead`, `user`).
+
+Typed needs and reserved classes keep routine delivery moving while guaranteeing that high-risk acts block on the User.
+
+## Judgments, questions, and ladders
+
+Some calls cannot be checked by a script, such as whether an ask is clear or whether a large change should split. Escalating every such call to the User stalls the team.
+
+A **judgment** is an answer of a closed shape: one option from a fixed list. It is a kind of answer, not a fourth kind of need. Each judgment asks a versioned **question** and runs along a cost-ordered **ladder** of seats.
+
+guild ships four judgments and their override protocols:
+
+- `clarity`: checks whether an ask for the User is clear (`yes` or `missing`). Its ladder runs `reviewer` (`cheap`, threshold `0.9`) then `reviewer` (`strong`).
+- `design-size` and `result-size`: decide whether a change above the size limit stays `one` or must `split`.
+- `seen`: judges with evidence whether a change arrived in production (`yes` or `no`).
+
+`design-size`, `result-size`, and `seen` share one ladder: `reviewer` (`cheap`, threshold `0.9`), `reviewer` (`strong`, threshold `0.8`), then `user`. When a rung's confidence meets its threshold, the judgment settles. Otherwise it climbs to the next rung. A higher rung can open an override case to correct a settled judgment.
+
+<details>
+<summary>Plugging in a decision engine with Jev</summary>
+
+**Jev** is a decision-engine plugin in guild's world that can sit as a seat on a ladder. It is not a role in the core specification, and guild's protocols do not know about it.
+
+</details>
+
+Ladders reserve expensive models and the User's attention for uncertain calls.
+
+## Briefs, typed refs, and acks
+
+Long prose dumps with raw IDs force the User to hunt for context and obscure what decision is being asked. Unacknowledged messages also vanish silently when a seat misses them.
+
+guild enforces three rules on messages:
+
+- Every text a person reads is a **Brief**: headline, context, the ask, options with consequences, a recommendation with its reason, evidence, and urgency. Before an `ask-brief` reaches the User, `clarity` checks it; a `missing` judgment emits `brief-returned` back to `chief-of-staff`.
+- A **typed ref** (`{ kind, id, title }`) is the only way an ID appears in person-facing text. Renderers turn it into a titled link, and guild's send hook (`hook:guild.send`, dispatched through [`call`](../reference/exports.md#call)) rejects bare IDs.
+- Each message kind declares an **ack** policy (`none`, `read`, or a typed `answer`) with a `within` deadline and an `onMiss` handler. `ask-brief` requires a `read` ack within four hours, and `brief-returned` requires an `ack` answer within one hour. Missing a deadline opens a `missed-ack` case for `chief-of-staff`.
+- A **notification** goes out to the User through a channel plugin only for something that blocks on the User, such as an `ask-brief` or a reserved-class approval.
+
+<details>
+<summary>Threat model for guild checks</summary>
+
+guild's **threat model** protects against honest mistakes in guild and team configuration, such as bare IDs or missing fields. It does not defend against code written to bypass checks.
+
+</details>
+
+Structured Briefs, typed refs, and acks keep human communication brief and auditable.
+
+## Reactions, alerts, and sources
+
+Waiting for a person to spot every CI failure, schedule, or query condition defeats autonomous operation. Uncontrolled background loops open duplicate work.
+
+guild models self-starting work with four concepts:
+
+- A **source** is a world plugin with granted powers that turns outside system activity (such as CI, GitHub, chat, or cron) into typed facts at the boundary.
+- A **reaction** is a bounded protocol for work that starts on its own: trigger, judgment, and route, with a dedupe key.
+- An **automation** uses the reaction protocol, or a protocol of its own, to start work automatically.
+- An **alert** pairs a query, a condition, a cadence, and an owning role. When it fires, it opens at most one case for that role while that case remains open.
+
+Needs, judgments, messages, and reactions define how cases move. Next, [Configuration and seating](configuration-and-seating.md) shows how a team configures presets, openings, runners, accounts, and workspaces in `telar.config.ts`.

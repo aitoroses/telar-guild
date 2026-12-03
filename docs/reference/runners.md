@@ -2,7 +2,7 @@
 
 # Guild seat runners
 
-Guild ships adapters for tools `telar/std` does not ship ([ADR 0072](../adr/0072-guild-ships-adapters-for-tools-std-does-not-ship.md)). Teams pick a runner per role in `telar.config.ts` using either `guild/runner/bb/1` or `telar.std/runner/claude-code/1`.
+Guild ships adapters for tools `telar/std` does not ship ([ADR 0072](../adr/0072-guild-ships-adapters-for-tools-std-does-not-ship.md)). Teams pick a runner per role in `telar.config.ts` using either `guild/runner/bb/1` or `telar.std/runner/claude-code/1`. Learn how seating and routing work in [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners) and [Account pools and routing rules](../learn/configuration-and-seating.md#account-pools-and-routing-rules), and inspect the TypeScript types in [`Seating`](exports.md#seating), [`GuildRunnerChoice`](exports.md#guildrunnerchoice), and [`BbOptions`](exports.md#bboptions).
 
 ## `guild/runner/bb/1`
 

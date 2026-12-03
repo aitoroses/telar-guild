@@ -203,6 +203,37 @@ describe("config schemas, opaque handle boundary, and project kind composition",
     if (Result.isFailure(docsResult)) return;
     expect(docsResult.success.repos[0].recipes.build["_tag"]).toBe("NotApplicable");
     expect(docsResult.success.repos[0].measures).toEqual([]);
+    expect(docsResult.success.repos[0].docsPath).toBe("docs");
+
+    const docsOverride = composeProjectDraft(
+      makeBaseDraft({
+        kinds: [kindId("docs")],
+        repos: [
+          {
+            id: repoId("main-repo"),
+            remote: "git@github.com:org/main-repo.git",
+            defaultBranch: "main",
+            idealPath: "docs/ideal.md",
+            docsPath: "website/docs",
+          },
+        ],
+      }),
+      { presets: BUILT_IN_PROJECT_KINDS },
+    );
+    expect(Result.isSuccess(docsOverride)).toBe(true);
+    if (Result.isSuccess(docsOverride)) {
+      expect(docsOverride.success.repos[0].docsPath).toBe("website/docs");
+    }
+
+    for (const nonDocsKind of ["service", "library", "cli", "monorepo"] as const) {
+      const res = composeProjectDraft(makeBaseDraft({ kinds: [kindId(nonDocsKind)] }), {
+        presets: BUILT_IN_PROJECT_KINDS,
+      });
+      expect(Result.isSuccess(res), nonDocsKind).toBe(true);
+      if (Result.isSuccess(res)) {
+        expect(res.success.repos[0].docsPath, nonDocsKind).toBeUndefined();
+      }
+    }
   });
 
   it("deeply freezes composed results and presets so mutations cannot poison later compositions (F4)", () => {

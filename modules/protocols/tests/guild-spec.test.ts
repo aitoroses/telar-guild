@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("2782307d6494b8837566e39b76353390940026b531711ba522d7a71cf8692553");
+    expect(casesHash).toBe("4343378978e2fe2c57ba285073590784a7867b905ae32658feff1ae39dcc677f");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1725,5 +1725,94 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(spec.roles["area"]?.guide).toContain('"subject"');
     expect(spec.roles["area"]?.guide).toContain('"person"');
     expect(spec.roles["area"]?.guide).toContain('"ritual"');
+  });
+
+  it("projects repo docsPath into rules and carries multi-instance and perfect-docs guidance in roles and skill", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
+
+    const specWithDocs = guildInstallation(
+      testConfig({
+        projects: [
+          {
+            ...baseProj,
+            id: projectId("lib-proj"),
+            kinds: [kindId("library")],
+            productionReady: false,
+            repos: [
+              { ...baseRepo, id: repoId("with-docs"), docsPath: "docs" },
+              {
+                ...baseRepo,
+                id: repoId("no-docs"),
+                remote: "git@github.com:org/no-docs.git",
+              },
+            ],
+          },
+          {
+            ...baseProj,
+            id: projectId("docs-proj"),
+            kinds: [kindId("docs")],
+            productionReady: false,
+            repos: [
+              {
+                id: repoId("site-docs"),
+                remote: "git@github.com:org/site-docs.git",
+                defaultBranch: "main",
+                idealPath: "docs/ideal.md",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(specWithDocs.rules).toMatchObject({
+      projects: {
+        "lib-proj": {
+          repos: [{ id: "with-docs", docsPath: "docs" }, { id: "no-docs" }],
+        },
+        "docs-proj": {
+          repos: [{ id: "site-docs", docsPath: "docs" }],
+        },
+      },
+    });
+    const projectsRule: unknown =
+      specWithDocs.rules !== undefined ? Reflect.get(specWithDocs.rules, "projects") : undefined;
+    const libProjRule: unknown =
+      typeof projectsRule === "object" && projectsRule !== null
+        ? Reflect.get(projectsRule, "lib-proj")
+        : undefined;
+    const libRepos: unknown =
+      typeof libProjRule === "object" && libProjRule !== null
+        ? Reflect.get(libProjRule, "repos")
+        : undefined;
+    expect(Array.isArray(libRepos)).toBe(true);
+    if (Array.isArray(libRepos)) {
+      expect(libRepos[1]).not.toHaveProperty("docsPath");
+    }
+
+    // Multi-instance chief-of-staff guidance
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar status --all");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar query --all daily-status");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar pause <instance>");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar resume <instance>");
+
+    // perfect-docs guidance on architect, builder, reviewer (exempt on move)
+    for (const roleName of ["architect", "builder", "reviewer"] as const) {
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("docsPath");
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("perfect-docs");
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain('"move"');
+    }
+
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain("`telar status --all`");
+    expect(skillText).toContain("`telar query --all daily-status`");
+    expect(skillText).toContain("`telar pause <instance>`");
+    expect(skillText).toContain("`telar resume <instance>`");
+    expect(skillText).toContain("`perfect-docs`");
+    expect(skillText).toContain("`docsPath`");
   });
 });

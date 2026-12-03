@@ -14,6 +14,7 @@ import {
   AreaConfigSchema,
   GuildOpeningSchema,
   AreaId,
+  DocsPathSchema,
   GUILD_DEFAULT_SETTINGS,
   GuildConfigFormatSchema,
   KindId,
@@ -143,6 +144,7 @@ const ProjectConfigDataSchema = Schema.Struct({
       remote: NE,
       defaultBranch: NE,
       idealPath: NE,
+      docsPath: opt(DocsPathSchema),
       recipes: RepoRecipesSchema,
       ci: RepoCiConfigSchema,
       productionCheck: ProductionCheckSchema,
@@ -220,6 +222,9 @@ function fixForSchemaIssue(
   if (leaf === "minChecks") return "Set minChecks to a positive safe integer (>= 1)";
   if (leaf === "path" && path.includes("workspaceCacheFiles")) {
     return "Use a relative path under roots/workspaces without leading '/', trailing '/', '.', '..', backslashes, or control characters (for example \".cargo/config.toml\")";
+  }
+  if (leaf === "docsPath") {
+    return "Use a repo-relative path without leading '/', trailing '/', '.', '..', backslashes, or control characters (for example \"docs\")";
   }
   if (leaf === "format") return 'Set format to "telar-guild.config/1"';
   return `Provide a valid value for "${path.join(".") || "root"}" matching the configuration schema`;

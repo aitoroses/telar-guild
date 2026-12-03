@@ -35,7 +35,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
-    head, repo, changeKind, estimatedLines, changedLines, sizeLimit, approvedDesignSize, outcomeTier,
+    head, repo, docsPaths, changeKind, estimatedLines, changedLines, sizeLimit, approvedDesignSize, outcomeTier,
     readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
@@ -60,7 +60,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
-      data: { project, reader: reader.name, round, head, changeKind },
+      data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),

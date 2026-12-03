@@ -1302,6 +1302,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       ".cargo\\config.toml",
       ".cargo/\0config.toml",
       ".cargo/\nconfig.toml",
+      ".cargo/\u0085config.toml",
       " .cargo/config.toml",
     ]) {
       const bad = admitGuildConfig({
@@ -1689,6 +1690,8 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       "docs\napi",
       "docs\tapi",
       "docs\x7fapi",
+      "docs\u0085api",
+      "docs\u009fapi",
     ]) {
       const bad = admitGuildConfig({
         ...base,

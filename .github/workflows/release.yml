@@ -196,9 +196,10 @@ jobs:
         run: |
           assets="$RUNNER_TEMP/assets"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets"
+          total="$(find "$assets" -maxdepth 1 -type f | wc -l)"
           bundles="$(find "$assets" -maxdepth 1 -name '*.telar.json' | wc -l)"
-          if [ "$bundles" -ne 1 ] || [ ! -f "$assets/installation.mjs" ] || [ ! -f "$assets/installation.d.mts" ]; then
-            echo "::error::release $TAG must carry exactly one *.telar.json, installation.mjs and installation.d.mts; it has: $(find "$assets" -maxdepth 1 -type f -exec basename {} \; | tr '\n' ' ')"
+          if [ "$total" -ne 3 ] || [ "$bundles" -ne 1 ] || [ ! -f "$assets/installation.mjs" ] || [ ! -f "$assets/installation.d.mts" ]; then
+            echo "::error::release $TAG must carry exactly 3 files (one *.telar.json, installation.mjs and installation.d.mts); it has: $(find "$assets" -maxdepth 1 -type f -exec basename {} \; | tr '\n' ' ')"
             exit 1
           fi
           for asset in "$assets"/*; do

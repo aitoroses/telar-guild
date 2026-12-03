@@ -298,6 +298,11 @@ export type MeasureBetterEntry = {
   readonly better: "lower" | "higher";
 };
 
+export type RepoDocsPathEntry = {
+  readonly repo: string;
+  readonly docsPath: string;
+};
+
 export interface OutcomeConfigProjection {
   readonly defaultMaxReopenRounds: number;
   readonly maxReopenRounds: Readonly<Record<string, number>>;
@@ -309,6 +314,7 @@ export interface OutcomeConfigProjection {
   readonly defaultRegressionClass: RegressionClass;
   readonly regressionClassByProject: Readonly<Record<string, RegressionClass>>;
   readonly measureBetterByProject: Readonly<Record<string, readonly MeasureBetterEntry[]>>;
+  readonly docsPathsByProject: Readonly<Record<string, readonly RepoDocsPathEntry[]>>;
   readonly ciNotApplicableRepos: readonly string[];
   readonly mergeNotApplicableRepos: readonly string[];
   readonly healthNotApplicableRepos: readonly string[];
@@ -330,6 +336,7 @@ interface OutcomeFields extends FieldTable {
   readonly readers: FieldRef<"readers", Readers>;
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
   readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
+  readonly docsPaths: FieldRef<"docsPaths", readonly RepoDocsPathEntry[]>;
   readonly sizeLimit: FieldRef<"sizeLimit", number>;
   readonly approvedDesignSize: FieldRef<"approvedDesignSize", number>;
   readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
@@ -400,6 +407,11 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       t.array(t.struct({ repo: text, measure: text, better: t.enum(["lower", "higher"]) })),
       { field: "project", values: projection.measureBetterByProject, default: [] },
     ),
+    docsPaths: engine.byField(t.array(t.struct({ repo: text, docsPath: text })), {
+      field: "project",
+      values: projection.docsPathsByProject,
+      default: [],
+    }),
     sizeLimit: engine(lines, { default: 1000 }),
     approvedDesignSize: engine(lines, { default: 1000 }),
     outcomeTier: engine(t.enum(["root", "part"]), {
@@ -523,6 +535,7 @@ export function projectOutcomeConfig(
   const areaByProject: Record<string, string> = {};
   const regressionClassByProject: Record<string, RegressionClass> = {};
   const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
+  const docsPathsByProject: Record<string, readonly RepoDocsPathEntry[]> = {};
   const ciNotApplicableRepos: string[] = [];
   const mergeNotApplicableRepos: string[] = [];
   const healthNotApplicableRepos: string[] = [];
@@ -537,6 +550,11 @@ export function projectOutcomeConfig(
     areaByProject[project.data.id] = project.data.area;
     measureBetterByProject[project.data.id] = project.repos.flatMap((repo) =>
       repo.data.measures.map((m) => ({ repo: repo.data.id, measure: m.id, better: m.better })),
+    );
+    docsPathsByProject[project.data.id] = project.repos.flatMap((repo) =>
+      repo.data.docsPath !== undefined
+        ? [{ repo: repo.data.id, docsPath: repo.data.docsPath }]
+        : [],
     );
     regressionClassByProject[project.data.id] = settings.allowNoRegressionOverride.value
       ? "accept-regression"
@@ -573,6 +591,7 @@ export function projectOutcomeConfig(
       : "decide-as-user",
     regressionClassByProject: Object.freeze(regressionClassByProject),
     measureBetterByProject: Object.freeze(measureBetterByProject),
+    docsPathsByProject: Object.freeze(docsPathsByProject),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
     mergeNotApplicableRepos: Object.freeze([...mergeNotApplicableRepos].toSorted()),
     healthNotApplicableRepos: Object.freeze([...healthNotApplicableRepos].toSorted()),

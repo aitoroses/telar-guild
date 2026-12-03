@@ -7722,6 +7722,19 @@ esac
     expect(cosQueryAll.status, cosQueryAll.stderr).toBe(0);
 
     const archEnv = { ...env, TELAR_SEAT: `alpha/${alphaArchSeat}` };
+    const archShow = await runTelar(binPath, ["show"], root, home, archEnv);
+    expect(archShow.status, archShow.stderr).toBe(0);
+    expect(JSON.parse(archShow.stdout)).toMatchObject({
+      cases: [
+        {
+          protocol: "outcome",
+          data: {
+            project: "storefront",
+            docsPaths: [{ repo: "storefront", docsPath: "docs" }],
+          },
+        },
+      ],
+    });
     const archDenied = await runTelar(
       binPath,
       ["query", "--all", "daily-status"],

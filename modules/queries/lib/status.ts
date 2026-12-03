@@ -111,7 +111,8 @@ export const DAILY_STATUS_SQL: string = compactSql(`
       )
     ),
     utc_day AS (
-      SELECT CAST(strftime('%s', 'now', 'start of day') AS INTEGER) * 1000 AS start_ms
+      SELECT CAST(strftime('%s', 'now', 'start of day') AS INTEGER) * 1000 AS start_ms,
+             CAST(strftime('%s', 'now', 'start of day', '+1 day') AS INTEGER) * 1000 AS end_ms
     ),
     work_usd AS (
       SELECT w.seq,
@@ -167,7 +168,13 @@ export const DAILY_STATUS_SQL: string = compactSql(`
              MAX(wa.at_ms) AS at_ms,
              ROUND(SUM(wa.usd), 10) AS usd,
              ROUND(
-               SUM(CASE WHEN wa.work_at_ms >= utc_day.start_ms THEN wa.usd ELSE 0.0 END),
+               SUM(
+                 CASE
+                   WHEN wa.work_at_ms >= utc_day.start_ms AND wa.work_at_ms < utc_day.end_ms
+                     THEN wa.usd
+                   ELSE 0.0
+                 END
+               ),
                10
              ) AS todayUsd
       FROM work_attributed wa

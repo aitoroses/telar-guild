@@ -642,7 +642,7 @@ describe("dailyStatusQuery", () => {
     }
   });
 
-  it("separates todayUsd from yesterday UTC work using ended_at with at_ms fallback", () => {
+  it("separates todayUsd from yesterday and next-day UTC work using a half-open [start, nextStart) UTC day interval", () => {
     const db = new DatabaseSync(":memory:");
     try {
       db.exec(`
@@ -683,10 +683,14 @@ describe("dailyStatusQuery", () => {
 
       const now = new Date();
       const utcDayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const utcNextDayStartMs = utcDayStartMs + 86_400_000;
       const yesterdayEndMs = utcDayStartMs - 1;
       const yesterdayIso = new Date(yesterdayEndMs).toISOString();
       const todayBoundaryIso = new Date(utcDayStartMs).toISOString();
       const todayLaterMs = utcDayStartMs + 60_000;
+      // Next UTC day boundary represented with a +02:00 offset (02:00:00+02:00 == 00:00:00Z of next day)
+      const nextUtcDayDate = new Date(utcNextDayStartMs).toISOString().slice(0, 10);
+      const nextDayBoundaryOffsetIso = `${nextUtcDayDate}T02:00:00+02:00`;
 
       add(yesterdayEndMs - 1_000, "seat-bound", null, {
         seat_id: "s-cos",
@@ -704,8 +708,11 @@ describe("dailyStatusQuery", () => {
         binding: { kind: "field", field: "project", value: "beta" },
       });
 
-      // alpha: $1.50 yesterday (ended_at 1ms before UTC midnight, even though recorded today),
-      // $0.75 right at UTC midnight boundary (ended_at), $0.25 today via at_ms fallback (no ended_at)
+      // alpha:
+      // - $1.50 yesterday (ended_at 1ms before UTC midnight, even though recorded today) -> excluded from todayUsd
+      // - $0.75 right at UTC midnight start boundary (ended_at) -> included in todayUsd
+      // - $0.25 today via at_ms fallback (no ended_at) -> included in todayUsd
+      // - $0.60 right at next UTC day start boundary via +02:00 offset -> included in total usd, excluded from todayUsd
       add(todayLaterMs, "work-recorded", null, {
         seat_id: "s-lead-a",
         ended_at: yesterdayIso,
@@ -720,6 +727,11 @@ describe("dailyStatusQuery", () => {
         seat_id: "s-lead-a",
         evidence: { readings: { usd: 0.25 } },
       });
+      add(todayLaterMs + 4, "work-recorded", null, {
+        seat_id: "s-lead-a",
+        ended_at: nextDayBoundaryOffsetIso,
+        evidence: { readings: { usd: 0.6 } },
+      });
 
       // beta: only yesterday work (no ended_at -> falls back to at_ms before UTC midnight)
       add(yesterdayEndMs, "work-recorded", null, {
@@ -727,10 +739,14 @@ describe("dailyStatusQuery", () => {
         evidence: { readings: { usd: 0.8 } },
       });
 
-      // installation-level (project: null): $0.20 today without ended_at
+      // installation-level (project: null): $0.20 today without ended_at + $0.30 tomorrow via at_ms fallback
       add(todayLaterMs + 3, "work-recorded", null, {
         seat_id: "s-cos",
         evidence: { readings: { usd: 0.2 } },
+      });
+      add(utcNextDayStartMs, "work-recorded", null, {
+        seat_id: "s-cos",
+        evidence: { readings: { usd: 0.3 } },
       });
 
       const decode = Schema.decodeUnknownSync(DailyStatusRowSchema);
@@ -748,8 +764,8 @@ describe("dailyStatusQuery", () => {
           project: null,
           state: null,
           title: null,
-          at: todayLaterMs + 3,
-          usd: 0.2,
+          at: utcNextDayStartMs,
+          usd: 0.5,
           todayUsd: 0.2,
         },
         {
@@ -759,8 +775,8 @@ describe("dailyStatusQuery", () => {
           project: "alpha",
           state: null,
           title: null,
-          at: todayLaterMs + 2,
-          usd: 2.5,
+          at: todayLaterMs + 4,
+          usd: 3.1,
           todayUsd: 1.0,
         },
         {

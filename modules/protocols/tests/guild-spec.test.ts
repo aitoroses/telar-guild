@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4343378978e2fe2c57ba285073590784a7867b905ae32658feff1ae39dcc677f");
+    expect(casesHash).toBe("b21c0dc9fdb748e1067270601c63d446ed5efac70abbaeb4345910985d4f7233");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1799,11 +1799,39 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar pause <instance>");
     expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar resume <instance>");
 
-    // perfect-docs guidance on architect, builder, reviewer (exempt on move)
+    // perfect-docs guidance on architect, builder, reviewer (exempt on move, explicit docsPaths lookup, no contradiction on reviewer)
     for (const roleName of ["architect", "builder", "reviewer"] as const) {
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("docsPaths");
       expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("docsPath");
       expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("perfect-docs");
       expect(specWithDocs.roles[roleName]?.guide, roleName).toContain('"move"');
+    }
+    expect(specWithDocs.roles["reviewer"]?.guide).toContain("cases[].data.repo");
+    expect(specWithDocs.roles["reviewer"]?.guide).toContain("ignore unrelated global skill packs");
+    expect(specWithDocs.roles["reviewer"]?.guide).not.toContain("repo-local skills only");
+
+    // outcome engine-managed docsPaths by project + reading forwarding of repo and docsPaths
+    expect(specWithDocs.protocols["outcome"]?.engineManagedFields?.["docsPaths"]).toEqual({
+      allowFromParentEffect: false,
+      byField: {
+        field: "project",
+        values: {
+          "lib-proj": [{ repo: "with-docs", docsPath: "docs" }],
+          "docs-proj": [{ repo: "site-docs", docsPath: "docs" }],
+        },
+      },
+      default: [],
+    });
+    const openRevReading = specWithDocs.protocols["outcome"]?.steps.find(
+      (s) => s.name === "open-reviewer-reading",
+    );
+    const readingChildEffect = openRevReading?.then?.find(
+      (e) => e.kind === "open-child" && e.protocol === "reading",
+    );
+    expect(readingChildEffect?.kind).toBe("open-child");
+    if (readingChildEffect?.kind === "open-child") {
+      expect(readingChildEffect.dataMap["repo"]).toEqual({ $field: "repo" });
+      expect(readingChildEffect.dataMap["docsPaths"]).toEqual({ $field: "docsPaths" });
     }
 
     const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
@@ -1814,5 +1842,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`telar resume <instance>`");
     expect(skillText).toContain("`perfect-docs`");
     expect(skillText).toContain("`docsPath`");
+    expect(skillText).toContain("`cases[].data.docsPaths`");
+    expect(skillText).not.toContain("repo-local skills only");
   });
 });

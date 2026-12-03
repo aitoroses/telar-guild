@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/aitoroses/telar-guild/compare/v0.15.0...v0.16.0) (2026-12-03)
+
+
+### Features
+
+* add delegation protocol and federation opt-in for Chief of Chiefs ([#62](https://github.com/aitoroses/telar-guild/issues/62)) ([a9a3573](https://github.com/aitoroses/telar-guild/commit/a9a3573f7721d26f2906f9850cb8b9a7019a7aaf))
+* **docs:** enforce perfect-docs checks in lint and CI ([#60](https://github.com/aitoroses/telar-guild/issues/60)) ([7a138fc](https://github.com/aitoroses/telar-guild/commit/7a138fc37eebe89b45b59f8070bec20622dd67ce))
+
 ## [0.15.0](https://github.com/aitoroses/telar-guild/compare/v0.14.0...v0.15.0) (2026-12-03)
 
 

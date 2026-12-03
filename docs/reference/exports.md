@@ -124,13 +124,13 @@ export const checkOpeningInput = (
   opening: OpeningInput,
 ): {
   readonly kind: "open";
-  readonly protocol: "conversation" | "outcome";
+  readonly protocol: "area" | "conversation" | "outcome";
   readonly scope?: string;
   readonly data: Readonly<Record<string, unknown>>;
 } => opening;
 ```
 
-Normalized `open` instruction in [`GuildHostConfig`](#guildhostconfig)`.initialCases`. `telar host` opens each entry once, keyed by its content hash; unknown areas or projects fail admission before any case opens.
+Normalized `open` instruction in [`GuildHostConfig`](#guildhostconfig)`.initialCases` (`protocol` is `"area"` for effective areas, or `"conversation"` or `"outcome"` for scripted openings). `telar host` opens each entry once, keyed by its content hash; unknown areas or projects fail admission before any case opens.
 
 Learn: [Openings](../learn/configuration-and-seating.md#openings).
 

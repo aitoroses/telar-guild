@@ -48,8 +48,8 @@ Tests written only by the builder confirm what the builder remembered to check. 
 
 When the lead gives go on an outcome, guild verifies the result through blind child cases:
 
-- A **reading** is a blind evaluation of the built commit head. By default (`readers: "reviewer"`), guild opens one reading for the `reviewer`, who tries to break the change, audits unjustified tests, and answers `Ready` or `Reopen`.
-- A **proof** is the evidence that an outcome satisfies its order. When a team or project sets `readers: "full"`, the `verifier` writes the proof blindly from the order before the build submits. On shape-changing designs (`changeKind: "new-shape"`), guild opens blind readings for `architect`, `verifier`, and `reviewer`.
+- A **reading** is a blind evaluation of the built commit head. By default (`readers: "reviewer"`), or whenever a design is `same-shape` or `move`, guild opens one reading for the `reviewer`, who tries to break the change, audits unjustified tests, and answers `Ready` or `Reopen`.
+- A **proof** is the evidence that an outcome satisfies its order. When both `readers: "full"` and `changeKind: "new-shape"` hold, the `verifier` writes the proof blindly from the order before the build submits, and guild opens blind readings for `architect`, `verifier`, and `reviewer`. With `readers: "full"` on a `same-shape` or `move` design, the build proceeds without a proof and only the `reviewer` reads the result.
 
 <details>
 <summary>Findings and reproductions</summary>

@@ -54,7 +54,7 @@ Running several project seats in one checkout corrupts branches and build artifa
 
 Each project seat runs inside its own **workspace**: an isolated git worktree prepared by guild with `telar/std` `gitWorkspace` under a telar-granted root and deleted when the seat ends.
 
-To share build caches across worktrees without dirtying git status, configure `workspaceCacheFiles` with [`WorkspaceCacheFile`](../reference/exports.md#workspacecachefile) entries such as [`cargoTargetCache`](../reference/exports.md#cargotargetcache). Guild writes each file under `roots/workspaces/<path>` and expands `{{cache}}` to `<roots/cache>/<repo.id>`:
+To share build caches across worktrees without dirtying git status, configure `workspaceCacheFiles` with [`WorkspaceCacheFile`](../reference/exports.md#workspacecachefile) entries such as [`cargoTargetCache`](../reference/exports.md#cargotargetcache). guild writes each file under `roots/workspaces/<path>` and expands `{{cache}}` to `<roots/cache>/<repo.id>`:
 
 ```ts
 import { cargoTargetCache, guild } from "github:aitoroses/telar-guild@v0.15.0";

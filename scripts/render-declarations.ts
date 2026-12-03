@@ -138,7 +138,7 @@ export interface GuildHostConfigInput ${input}
 /** telar's \`open\` input for one opening; \`telar host\` opens each once, keyed by its content. */
 export interface OpeningInput {
   readonly kind: "open";
-  readonly protocol: "conversation" | "outcome";
+  readonly protocol: "area" | "conversation" | "outcome";
   readonly scope?: string;
   readonly data: Readonly<Record<string, unknown>>;
 }

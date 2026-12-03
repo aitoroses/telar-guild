@@ -27,6 +27,9 @@ To verify changes in this repository, run `just check`.
 
 `just check` runs the telar release that `telar-pin.json` pins. On first use it downloads the asset for your machine with `gh`, checks its sha256 and verifies its build attestation. To develop against a telar checkout instead, build it there: `cargo build` gives `<checkout>/target/debug/telar`, and `pnpm --dir packages/telar build` builds the SDK. Then, in guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN=<checkout>/target/debug/telar`. guild has no build step for telar, and CI refuses `TELAR_BIN`.
 
+<a id="how-to-read-guild"></a>
+<a id="reading-order"></a>
+
 ## Documentation
 
 Start from [docs/README.md](docs/README.md):
@@ -36,6 +39,18 @@ Start from [docs/README.md](docs/README.md):
 - **Guides**: [Improve with measures](docs/how-to/improve-with-measures.md).
 - **Reference**: [Exports](docs/reference/exports.md), [Team configuration](docs/reference/config.md), [Vital-sign measures](docs/reference/measures.md), and [Guild seat runners](docs/reference/runners.md).
 - **Glossary and ADRs**: [GLOSSARY.md](GLOSSARY.md) (with [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md)) and [docs/adr/](docs/adr/).
+
+<a id="protocols-who-does-what"></a>
+
+### Protocols
+
+Protocol walkthroughs live in [Learn](docs/learn/work-and-roles.md):
+
+- <a id="conversation-conversationts"></a>`conversation`: [Conversations and topics](docs/learn/work-and-roles.md#conversations-and-topics)
+- <a id="outcome-outcome-protocolts"></a>`outcome`: [Outcomes and orders](docs/learn/work-and-roles.md#outcomes-and-orders)
+- <a id="proof-readingts"></a>`proof` and <a id="reading-readingts"></a>`reading`: [Proofs and readings](docs/learn/work-and-roles.md#proofs-and-readings)
+- <a id="judgments-clarity-design-size-result-size-seen-and-overrides--override-clarityts-sizingts"></a>Judgments and overrides: [Judgments, questions, and ladders](docs/learn/needs-and-messages.md#judgments-questions-and-ladders)
+- <a id="missed-ack-telarstds-missedackprotocol-added-in-guildts"></a>`missed-ack`: [Briefs, typed refs, and acks](docs/learn/needs-and-messages.md#briefs-typed-refs-and-acks)
 
 ## Source layout
 

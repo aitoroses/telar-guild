@@ -2,6 +2,8 @@
 
 Read a [vital sign](../learn/measures-and-health.md#queries-and-vital-signs) from [the trail](../learn/why-guild.md#three-layers), change one field in `telar.config.ts`, adopt the updated spec, and verify whether the [measure](../learn/measures-and-health.md#facts-provenance-and-measures) moved.
 
+<a id="prerequisites"></a>
+
 ## What it assumes
 
 - A checked team [configuration](../learn/configuration-and-seating.md) with an initialized installation home (see [Configure your team](configure-your-team.md)).

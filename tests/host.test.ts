@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -7341,5 +7342,430 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
       prune: "Measured without regression",
     });
     expect(closed.status, closed.stderr).toBe(0);
+  });
+
+  it("runs telar status --all, pause/resume, and telar query --all daily-status (with todayUsd) natively across 2 installations", async () => {
+    const binPath = inject("telarBin");
+    const root = path.join(scratch, "multi-instance-native");
+    const home = path.join(root, "home");
+    const alphaDir = path.join(root, "alpha");
+    const betaDir = path.join(root, "beta");
+    const binDir = path.join(root, "bin");
+    const stateFile = path.join(root, "bb-state.txt");
+    mkdirSync(home, { recursive: true });
+    mkdirSync(alphaDir, { recursive: true });
+    mkdirSync(betaDir, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+
+    const now = new Date();
+    const utcDayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const yesterdayStart = utcDayStartMs - 3_605_000;
+    const yesterdayEnd = utcDayStartMs - 3_600_000;
+    const todayStart = utcDayStartMs + 55_000;
+    const todayEnd = utcDayStartMs + 60_000;
+
+    const alphaLogFile = path.join(root, "alpha-log.json");
+    const betaLogFile = path.join(root, "beta-log.json");
+    writeFileSync(
+      alphaLogFile,
+      JSON.stringify([
+        {
+          id: "a1",
+          seq: 1,
+          type: "turn/started",
+          threadId: "thread-alpha",
+          createdAt: yesterdayStart,
+          scope: { kind: "turn", turnId: "turn-yest" },
+        },
+        {
+          id: "a2",
+          seq: 2,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-alpha",
+          createdAt: yesterdayEnd - 100,
+          scope: { kind: "turn", turnId: "turn-yest" },
+          data: {
+            contextWindowUsage: {
+              usedTokens: 10000,
+              cost: { amount: 1.5, currency: "USD" },
+            },
+          },
+        },
+        {
+          id: "a3",
+          seq: 3,
+          type: "turn/completed",
+          threadId: "thread-alpha",
+          createdAt: yesterdayEnd,
+          scope: { kind: "turn", turnId: "turn-yest" },
+        },
+        {
+          id: "a4",
+          seq: 4,
+          type: "turn/started",
+          threadId: "thread-alpha",
+          createdAt: todayStart,
+          scope: { kind: "turn", turnId: "turn-today" },
+        },
+        {
+          id: "a5",
+          seq: 5,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-alpha",
+          createdAt: todayEnd - 100,
+          scope: { kind: "turn", turnId: "turn-today" },
+          data: {
+            contextWindowUsage: {
+              usedTokens: 15000,
+              cost: { amount: 2.25, currency: "USD" },
+            },
+          },
+        },
+        {
+          id: "a6",
+          seq: 6,
+          type: "turn/completed",
+          threadId: "thread-alpha",
+          createdAt: todayEnd,
+          scope: { kind: "turn", turnId: "turn-today" },
+        },
+      ]),
+      "utf8",
+    );
+    writeFileSync(
+      betaLogFile,
+      JSON.stringify([
+        {
+          id: "b1",
+          seq: 1,
+          type: "turn/started",
+          threadId: "thread-beta",
+          createdAt: todayStart,
+          scope: { kind: "turn", turnId: "turn-b-today" },
+        },
+        {
+          id: "b2",
+          seq: 2,
+          type: "thread/contextWindowUsage/updated",
+          threadId: "thread-beta",
+          createdAt: todayEnd - 100,
+          scope: { kind: "turn", turnId: "turn-b-today" },
+          data: {
+            contextWindowUsage: {
+              usedTokens: 4000,
+              cost: { amount: 0.4, currency: "USD" },
+            },
+          },
+        },
+        {
+          id: "b3",
+          seq: 3,
+          type: "turn/completed",
+          threadId: "thread-beta",
+          createdAt: todayEnd,
+          scope: { kind: "turn", turnId: "turn-b-today" },
+        },
+      ]),
+      "utf8",
+    );
+    writeFileSync(stateFile, "active", "utf8");
+
+    const fakeBb = path.join(binDir, "bb");
+    writeFileSync(
+      fakeBb,
+      `#!/bin/sh
+set -eu
+STATE=${JSON.stringify(stateFile)}
+ALPHA_LOG=${JSON.stringify(alphaLogFile)}
+BETA_LOG=${JSON.stringify(betaLogFile)}
+case "\${1:-} \${2:-}" in
+  "project create")
+    printf '{"id":"proj_multi_1"}\\n'
+    ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[]\\n' ;;
+      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-sec}" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "thread spawn")
+    cat >/dev/null
+    case "\${TELAR_SEAT:-}" in
+      alpha/*) printf '{"id":"thread-alpha"}\\n' ;;
+      beta/*) printf '{"id":"thread-beta"}\\n' ;;
+      *) printf '{"id":"thread-other"}\\n' ;;
+    esac
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_multi_1","environmentId":"env_1","providerId":"acp-antigravity","title":"seat","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":%s,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" ${String(yesterdayStart)} ${String(todayEnd)} "$st"
+    ;;
+  "thread log")
+    if [ "\${3:-}" = "thread-alpha" ]; then
+      cat "$ALPHA_LOG"
+    else
+      cat "$BETA_LOG"
+    fi
+    printf '\\n'
+    ;;
+  "thread tell"|"thread archive"|"thread stop")
+    printf '{"ok":true}\\n'
+    ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    chmodSync(fakeBb, 0o755);
+    const env = { PATH: `${binDir}:/usr/bin:/bin` };
+
+    const seating = {
+      runner: "guild/runner/bb/1",
+      roles: {
+        user: { manual: true },
+        architect: { manual: true },
+        lead: { manual: true },
+        builder: { manual: true },
+        reviewer: { manual: true },
+      },
+    } as const;
+
+    writeFileSync(
+      path.join(alphaDir, "telar.config.ts"),
+      teamConfigSource({
+        name: "alpha",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: "https://example.com/acme/storefront.git",
+                defaultBranch: "main",
+                idealPath: "docs/ideal.md",
+                docsPath: "docs",
+                ci: { _tag: "NotApplicable", reason: "test fixture" },
+              },
+            ],
+            doneWhen: "Storefront tests pass",
+            productionReady: false,
+          },
+        ],
+        initialCases: [
+          {
+            project: "storefront",
+            title: "Ship storefront",
+            doneWhen: "Storefront passes",
+            subtraction: "Remove old route",
+          },
+        ],
+        seating,
+      }),
+    );
+
+    writeFileSync(
+      path.join(betaDir, "telar.config.ts"),
+      teamConfigSource({
+        name: "beta",
+        areas: [{ id: "ops" }],
+        projects: [
+          {
+            id: "api",
+            area: "ops",
+            kinds: ["docs"],
+            repos: [
+              {
+                id: "api",
+                remote: "https://example.com/acme/api.git",
+                defaultBranch: "main",
+                idealPath: "docs/ideal.md",
+                ci: { _tag: "NotApplicable", reason: "test fixture" },
+              },
+            ],
+            doneWhen: "API docs pass",
+            productionReady: false,
+          },
+        ],
+        initialCases: [
+          {
+            project: "api",
+            title: "Ship API docs",
+            doneWhen: "Docs pass",
+            subtraction: "Remove stale guide",
+          },
+        ],
+        seating,
+      }),
+    );
+
+    for (const dir of [alphaDir, betaDir]) {
+      const upd = await runTelar(binPath, ["update"], dir, home, env);
+      expect(upd.status, upd.stderr).toBe(0);
+      const chk = await runTelar(binPath, ["check"], dir, home, env);
+      expect(chk.status, chk.stderr).toBe(0);
+    }
+
+    // Pass 1: spawn chief-of-staff on both registered installations via telar host --all --once
+    const hostAll1 = await runTelar(binPath, ["host", "--all", "--once"], root, home, env);
+    expect(hostAll1.status, hostAll1.stderr).toBe(0);
+
+    // Pass 2: both threads go idle and record genuine work-recorded facts (yesterday + today UTC)
+    writeFileSync(stateFile, "idle", "utf8");
+    const hostAll2 = await runTelar(binPath, ["host", "--all", "--once"], root, home, env);
+    expect(hostAll2.status, hostAll2.stderr).toBe(0);
+
+    // telar status --all returns both installations natively as JSON with holder.thread
+    const statusAll = await runTelar(binPath, ["status", "--all"], root, home, env);
+    expect(statusAll.status, statusAll.stderr).toBe(0);
+    const statusParsed: unknown = JSON.parse(statusAll.stdout);
+    expect(statusParsed).toMatchObject({
+      instances: [
+        {
+          instance: "alpha",
+          configDir: realpathSync(alphaDir),
+          hostStatus: "stopped",
+        },
+        {
+          instance: "beta",
+          configDir: realpathSync(betaDir),
+          hostStatus: "stopped",
+        },
+      ],
+    });
+    const instancesRaw: unknown = isJsonRecord(statusParsed)
+      ? statusParsed["instances"]
+      : undefined;
+    expect(Array.isArray(instancesRaw)).toBe(true);
+    if (Array.isArray(instancesRaw)) {
+      const cosThreadOf = (idx: number): unknown => {
+        const inst: unknown = instancesRaw[idx];
+        const seats: unknown = isJsonRecord(inst) ? inst["seats"] : undefined;
+        if (!Array.isArray(seats)) return undefined;
+        const cos: unknown = seats.find((s) => isJsonRecord(s) && s["role"] === "chief-of-staff");
+        const holder: unknown = isJsonRecord(cos) ? cos["holder"] : undefined;
+        return isJsonRecord(holder) ? holder["thread"] : undefined;
+      };
+      expect(cosThreadOf(0)).toBe("thread-alpha");
+      expect(cosThreadOf(1)).toBe("thread-beta");
+    }
+
+    // telar query --all daily-status returns open-outcome and spend-by-project rows with todayUsd
+    const queryAll = await runTelar(binPath, ["query", "--all", "daily-status"], root, home, env);
+    expect(queryAll.status, queryAll.stderr).toBe(0);
+    const queryParsed: unknown = JSON.parse(queryAll.stdout);
+    expect(queryParsed).toMatchObject({
+      query: "daily-status",
+      skipped: [],
+    });
+    const rows: unknown = isJsonRecord(queryParsed) ? queryParsed["rows"] : undefined;
+    expect(Array.isArray(rows)).toBe(true);
+    if (Array.isArray(rows)) {
+      expect(rows).toContainEqual(
+        expect.objectContaining({
+          instance: "alpha",
+          section: "open-outcome",
+          project: "storefront",
+          title: "Ship storefront",
+          todayUsd: null,
+        }),
+      );
+      expect(rows).toContainEqual(
+        expect.objectContaining({
+          instance: "beta",
+          section: "open-outcome",
+          project: "api",
+          title: "Ship API docs",
+          todayUsd: null,
+        }),
+      );
+      expect(rows).toContainEqual(
+        expect.objectContaining({
+          instance: "alpha",
+          section: "spend-by-project",
+          project: null,
+          usd: 2.25,
+          todayUsd: 0.75,
+        }),
+      );
+      expect(rows).toContainEqual(
+        expect.objectContaining({
+          instance: "beta",
+          section: "spend-by-project",
+          project: null,
+          usd: 0.4,
+          todayUsd: 0.4,
+        }),
+      );
+    }
+
+    // Cross-instance seat guard: chief-of-staff (view: "all") allowed, architect (view: "lineage") refused
+    const alphaStatus = await runTelar(binPath, ["-i", "alpha", "status"], root, home, env);
+    expect(alphaStatus.status, alphaStatus.stderr).toBe(0);
+    const alphaView = parseView(alphaStatus.stdout);
+    const alphaCosSeat = seatOf(alphaView, "chief-of-staff");
+    const alphaArchSeat = seatOf(alphaView, "architect");
+
+    const cosEnv = { ...env, TELAR_SEAT: `alpha/${alphaCosSeat}` };
+    const cosStatusAll = await runTelar(binPath, ["status", "--all"], root, home, cosEnv);
+    expect(cosStatusAll.status, cosStatusAll.stderr).toBe(0);
+    const cosQueryAll = await runTelar(
+      binPath,
+      ["query", "--all", "daily-status"],
+      root,
+      home,
+      cosEnv,
+    );
+    expect(cosQueryAll.status, cosQueryAll.stderr).toBe(0);
+
+    const archEnv = { ...env, TELAR_SEAT: `alpha/${alphaArchSeat}` };
+    const archShow = await runTelar(binPath, ["show"], root, home, archEnv);
+    expect(archShow.status, archShow.stderr).toBe(0);
+    expect(JSON.parse(archShow.stdout)).toMatchObject({
+      cases: [
+        {
+          protocol: "outcome",
+          data: {
+            project: "storefront",
+            docsPaths: [{ repo: "storefront", docsPath: "docs" }],
+          },
+        },
+      ],
+    });
+    const archDenied = await runTelar(
+      binPath,
+      ["query", "--all", "daily-status"],
+      root,
+      home,
+      archEnv,
+    );
+    expect(archDenied.status).not.toBe(0);
+    expect(archDenied.stderr).toContain("SEAT_VIEW_REFUSED");
+
+    // pause / resume from chief-of-staff reflects in telar status --all
+    const paused = await runTelar(binPath, ["pause", "beta"], root, home, cosEnv);
+    expect(paused.status, paused.stderr).toBe(0);
+    expect(paused.stdout.trim()).toBe("PAUSED beta");
+    const statusPaused = await runTelar(binPath, ["status", "--all"], root, home, env);
+    expect(statusPaused.status, statusPaused.stderr).toBe(0);
+    expect(JSON.parse(statusPaused.stdout)).toMatchObject({
+      instances: [
+        { instance: "alpha", hostStatus: "stopped" },
+        { instance: "beta", hostStatus: "paused" },
+      ],
+    });
+    const resumed = await runTelar(binPath, ["resume", "beta"], root, home, cosEnv);
+    expect(resumed.status, resumed.stderr).toBe(0);
+    expect(resumed.stdout.trim()).toBe("RESUMED beta");
+
+    // Both trails replay cleanly with zero hand-written facts
+    for (const inst of ["alpha", "beta"]) {
+      const rep = await runTelar(binPath, ["-i", inst, "replay"], root, home, env);
+      expect(rep.status, rep.stderr).toBe(0);
+      expect(rep.stdout).toContain(`REPLAY_OK ${inst}`);
+    }
   });
 });

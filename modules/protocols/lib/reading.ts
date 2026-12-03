@@ -114,6 +114,11 @@ const readingData = fields({
   round: nonEmpty,
   head,
   changeKind: t.enum(["move", "same-shape", "new-shape"]),
+  repo: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  docsPaths: engine(t.array(t.struct({ repo: nonEmpty, docsPath: nonEmpty })), {
+    default: [],
+    allowFromParentEffect: true,
+  }),
   findings: engine(t.array(finding), { default: [] }),
   ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),

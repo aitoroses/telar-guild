@@ -113,6 +113,7 @@ export interface GuildHostConfigInput {
       readonly remote: string;
       readonly defaultBranch: string;
       readonly idealPath: string;
+      readonly docsPath?: string;
       readonly recipes?: {
         readonly check: {
           readonly _tag: "Command";

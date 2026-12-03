@@ -324,7 +324,7 @@ export function isLiveProductionCheck(check: ProductionCheck): check is LiveProd
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
   }
   return false;
 }
@@ -407,11 +407,22 @@ export const RepoRecipesSchema: Schema.Decoder<RepoRecipes> = Schema.Struct({
   test: RecipeCommandSchema,
 });
 
+export const DocsPathSchema: Schema.Decoder<string> = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter<string>((v) =>
+      isSafeWorkspaceCachePath(v)
+        ? undefined
+        : "must be a clean repo-relative path without leading '/', trailing '/', '.', '..', backslashes, or control characters",
+    ),
+  ),
+);
+
 export interface RepoDraft {
   readonly id: RepoId;
   readonly remote: string;
   readonly defaultBranch: string;
   readonly idealPath: string;
+  readonly docsPath?: string;
   readonly recipes?: RepoRecipes;
   readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
@@ -425,6 +436,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   remote: NE,
   defaultBranch: NE,
   idealPath: NE,
+  docsPath: opt(DocsPathSchema),
   recipes: opt(RepoRecipesSchema),
   ci: opt(RepoCiConfigSchema),
   productionCheck: opt(ProductionCheckSchema),

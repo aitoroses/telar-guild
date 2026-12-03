@@ -517,6 +517,7 @@ describe("dailyStatusQuery", () => {
           title: "Fix flaky CI",
           at: 4_100,
           usd: null,
+          todayUsd: null,
         },
         {
           section: "needs-user",
@@ -527,6 +528,7 @@ describe("dailyStatusQuery", () => {
           title: "Confirm API break",
           at: 3_150,
           usd: null,
+          todayUsd: null,
         },
         {
           section: "needs-user",
@@ -537,6 +539,7 @@ describe("dailyStatusQuery", () => {
           title: "Approve budget",
           at: 2_100,
           usd: null,
+          todayUsd: null,
         },
       ]);
 
@@ -555,6 +558,7 @@ describe("dailyStatusQuery", () => {
           title: "Fix flaky CI",
           at: 4_100,
           usd: 0,
+          todayUsd: null,
         },
         {
           section: "open-outcome",
@@ -565,6 +569,7 @@ describe("dailyStatusQuery", () => {
           title: "Follow-up slice",
           at: 3_200,
           usd: 0.55,
+          todayUsd: null,
         },
         {
           section: "open-outcome",
@@ -575,12 +580,14 @@ describe("dailyStatusQuery", () => {
           title: "Ship daily status",
           at: 3_100,
           usd: 4.5,
+          todayUsd: null,
         },
       ]);
 
       // alpha = 1.0 (lead) + 3.1 (c-000005 direct) + 0.55 (c-000010) + 0.85 (c-000014) = 5.5 (NO duplication!)
       // beta = 0.75 (architect) + 1.5 (closed c-000012) = 2.25
       // null = 0.25 (chief-of-staff)
+      // All fixture facts above are at epoch ms 7_000..7_500 (1970-01-01), so todayUsd is 0 for all projects.
       expect(rows.filter((r) => r.section === "spend-by-project")).toEqual([
         {
           section: "spend-by-project",
@@ -591,6 +598,7 @@ describe("dailyStatusQuery", () => {
           title: null,
           at: 7_500,
           usd: 2.25,
+          todayUsd: 0,
         },
         {
           section: "spend-by-project",
@@ -601,6 +609,7 @@ describe("dailyStatusQuery", () => {
           title: null,
           at: 7_330,
           usd: 5.5,
+          todayUsd: 0,
         },
         {
           section: "spend-by-project",
@@ -611,6 +620,7 @@ describe("dailyStatusQuery", () => {
           title: null,
           at: 7_000,
           usd: 0.25,
+          todayUsd: 0,
         },
       ]);
 
@@ -624,8 +634,163 @@ describe("dailyStatusQuery", () => {
           title: null,
           at: null,
           usd: null,
+          todayUsd: null,
         }),
       ).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("separates todayUsd from yesterday and next-day UTC work using a half-open [start, nextStart) UTC day interval", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(`
+        CREATE TABLE facts (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          batch_id TEXT NOT NULL,
+          id TEXT NOT NULL UNIQUE,
+          at_ms INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          case_id TEXT,
+          spec_version TEXT NOT NULL,
+          source TEXT NOT NULL,
+          ref TEXT,
+          method TEXT NOT NULL,
+          payload TEXT NOT NULL
+        ) STRICT;
+      `);
+      const insert = db.prepare(
+        `INSERT INTO facts (batch_id, id, at_ms, kind, case_id, spec_version, source, ref, method, payload)
+         VALUES ('b1', ?, ?, ?, ?, 'spec-1', 'telar', NULL, 'test', ?)`,
+      );
+      let factNum = 0;
+      const add = (
+        atMs: number,
+        kind: string,
+        caseId: string | null,
+        payload: Readonly<Record<string, unknown>>,
+      ): void => {
+        factNum += 1;
+        insert.run(
+          `f-${String(factNum).padStart(6, "0")}`,
+          atMs,
+          kind,
+          caseId,
+          JSON.stringify(payload),
+        );
+      };
+
+      const now = new Date();
+      const utcDayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const utcNextDayStartMs = utcDayStartMs + 86_400_000;
+      const yesterdayEndMs = utcDayStartMs - 1;
+      const yesterdayIso = new Date(yesterdayEndMs).toISOString();
+      const todayBoundaryIso = new Date(utcDayStartMs).toISOString();
+      const todayLaterMs = utcDayStartMs + 60_000;
+      // Next UTC day boundary represented with a +02:00 offset (02:00:00+02:00 == 00:00:00Z of next day)
+      const nextUtcDayDate = new Date(utcNextDayStartMs).toISOString().slice(0, 10);
+      const nextDayBoundaryOffsetIso = `${nextUtcDayDate}T02:00:00+02:00`;
+
+      add(yesterdayEndMs - 1_000, "seat-bound", null, {
+        seat_id: "s-cos",
+        role: "chief-of-staff",
+        binding: { kind: "all" },
+      });
+      add(yesterdayEndMs - 900, "seat-bound", null, {
+        seat_id: "s-lead-a",
+        role: "lead",
+        binding: { kind: "field", field: "project", value: "alpha" },
+      });
+      add(yesterdayEndMs - 800, "seat-bound", null, {
+        seat_id: "s-lead-b",
+        role: "lead",
+        binding: { kind: "field", field: "project", value: "beta" },
+      });
+
+      // alpha:
+      // - $1.50 yesterday (ended_at 1ms before UTC midnight, even though recorded today) -> excluded from todayUsd
+      // - $0.75 right at UTC midnight start boundary (ended_at) -> included in todayUsd
+      // - $0.25 today via at_ms fallback (no ended_at) -> included in todayUsd
+      // - $0.60 right at next UTC day start boundary via +02:00 offset -> included in total usd, excluded from todayUsd
+      add(todayLaterMs, "work-recorded", null, {
+        seat_id: "s-lead-a",
+        ended_at: yesterdayIso,
+        evidence: { readings: { usd: 1.5 } },
+      });
+      add(todayLaterMs + 1, "work-recorded", null, {
+        seat_id: "s-lead-a",
+        ended_at: todayBoundaryIso,
+        evidence: { readings: { usd: 0.75 } },
+      });
+      add(todayLaterMs + 2, "work-recorded", null, {
+        seat_id: "s-lead-a",
+        evidence: { readings: { usd: 0.25 } },
+      });
+      add(todayLaterMs + 4, "work-recorded", null, {
+        seat_id: "s-lead-a",
+        ended_at: nextDayBoundaryOffsetIso,
+        evidence: { readings: { usd: 0.6 } },
+      });
+
+      // beta: only yesterday work (no ended_at -> falls back to at_ms before UTC midnight)
+      add(yesterdayEndMs, "work-recorded", null, {
+        seat_id: "s-lead-b",
+        evidence: { readings: { usd: 0.8 } },
+      });
+
+      // installation-level (project: null): $0.20 today without ended_at + $0.30 tomorrow via at_ms fallback
+      add(todayLaterMs + 3, "work-recorded", null, {
+        seat_id: "s-cos",
+        evidence: { readings: { usd: 0.2 } },
+      });
+      add(utcNextDayStartMs, "work-recorded", null, {
+        seat_id: "s-cos",
+        evidence: { readings: { usd: 0.3 } },
+      });
+
+      const decode = Schema.decodeUnknownSync(DailyStatusRowSchema);
+      const rows = db
+        .prepare(dailyStatusQuery.sql)
+        .all()
+        .map((r) => decode(r))
+        .filter((r) => r.section === "spend-by-project");
+
+      expect(rows).toEqual([
+        {
+          section: "spend-by-project",
+          case: null,
+          protocol: null,
+          project: null,
+          state: null,
+          title: null,
+          at: utcNextDayStartMs,
+          usd: 0.5,
+          todayUsd: 0.2,
+        },
+        {
+          section: "spend-by-project",
+          case: null,
+          protocol: null,
+          project: "alpha",
+          state: null,
+          title: null,
+          at: todayLaterMs + 4,
+          usd: 3.1,
+          todayUsd: 1.0,
+        },
+        {
+          section: "spend-by-project",
+          case: null,
+          protocol: null,
+          project: "beta",
+          state: null,
+          title: null,
+          at: yesterdayEndMs,
+          usd: 0.8,
+          todayUsd: 0,
+        },
+      ]);
     } finally {
       db.close();
     }

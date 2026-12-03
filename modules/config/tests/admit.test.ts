@@ -1302,6 +1302,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       ".cargo\\config.toml",
       ".cargo/\0config.toml",
       ".cargo/\nconfig.toml",
+      ".cargo/\u0085config.toml",
       " .cargo/config.toml",
     ]) {
       const bad = admitGuildConfig({
@@ -1617,5 +1618,95 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     expect(Result.isFailure(withCi({ _tag: "Checks", allReported: true, exclude: [""] }))).toBe(
       true,
     );
+  });
+
+  it("admits valid repo docsPath, defaults docs kind to 'docs', and rejects unsafe paths", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
+
+    // Opt-in docsPath on a service repo
+    const explicit = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, repos: [{ ...baseRepo, docsPath: "docs" }] }],
+    });
+    expect(Result.isSuccess(explicit)).toBe(true);
+    if (Result.isSuccess(explicit)) {
+      expect(explicit.success.projects[0]?.repos[0]?.data.docsPath).toBe("docs");
+    }
+
+    // Nested docsPath
+    const nested = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, repos: [{ ...baseRepo, docsPath: "packages/site/docs" }] }],
+    });
+    expect(Result.isSuccess(nested)).toBe(true);
+    if (Result.isSuccess(nested)) {
+      expect(nested.success.projects[0]?.repos[0]?.data.docsPath).toBe("packages/site/docs");
+    }
+
+    // docs project kind defaults docsPath to "docs"
+    const docsKind = admitGuildConfig({
+      ...base,
+      projects: [
+        {
+          ...baseProj,
+          kinds: [kindId("docs")],
+          productionReady: false,
+          repos: [
+            {
+              id: baseRepo.id,
+              remote: baseRepo.remote,
+              defaultBranch: baseRepo.defaultBranch,
+              idealPath: baseRepo.idealPath,
+            },
+          ],
+        },
+      ],
+    });
+    expect(Result.isSuccess(docsKind)).toBe(true);
+    if (Result.isSuccess(docsKind)) {
+      expect(docsKind.success.projects[0]?.repos[0]?.data.docsPath).toBe("docs");
+    }
+
+    // Unsafe paths rejected at schema stage
+    for (const badPath of [
+      "",
+      "   ",
+      " docs",
+      "docs ",
+      ".",
+      "./docs",
+      "docs/.",
+      "..",
+      "../docs",
+      "docs/../other",
+      "/docs",
+      "docs/",
+      "docs//api",
+      "docs\\api",
+      "docs\0api",
+      "docs\napi",
+      "docs\tapi",
+      "docs\x7fapi",
+      "docs\u0085api",
+      "docs\u009fapi",
+    ]) {
+      const bad = admitGuildConfig({
+        ...base,
+        projects: [{ ...baseProj, repos: [{ ...baseRepo, docsPath: badPath }] }],
+      });
+      expect(Result.isFailure(bad), JSON.stringify(badPath)).toBe(true);
+      if (Result.isFailure(bad)) {
+        expect(bad.failure, JSON.stringify(badPath)).toContainEqual(
+          expect.objectContaining({
+            stage: "schema",
+            path: ["projects", 0, "repos", 0, "docsPath"],
+            code: "InvalidValue",
+          }),
+        );
+      }
+    }
   });
 });

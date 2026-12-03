@@ -13,6 +13,7 @@ const ProjectRepoRuleSchema = Schema.Struct({
   id: Schema.NonEmptyString,
   remote: Schema.NonEmptyString,
   defaultBranch: Schema.NonEmptyString,
+  docsPath: Schema.optionalKey(Schema.NonEmptyString),
   workspaceCacheFiles: Schema.optionalKey(Schema.Array(WorkspaceCacheFileRuleSchema)),
 });
 

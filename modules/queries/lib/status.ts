@@ -18,6 +18,7 @@ export const DailyStatusRowSchema: Schema.Struct<{
   readonly title: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly at: Schema.NullOr<typeof Schema.Int>;
   readonly usd: Schema.NullOr<typeof Schema.Finite>;
+  readonly todayUsd: Schema.NullOr<typeof Schema.Finite>;
 }> = Schema.Struct({
   section: DailyStatusSectionSchema,
   case: Schema.NullOr(NE),
@@ -27,6 +28,7 @@ export const DailyStatusRowSchema: Schema.Struct<{
   title: Schema.NullOr(NE),
   at: Schema.NullOr(Schema.Int),
   usd: Schema.NullOr(Schema.Finite),
+  todayUsd: Schema.NullOr(Schema.Finite),
 });
 export type DailyStatusRow = typeof DailyStatusRowSchema.Type;
 
@@ -108,9 +110,20 @@ export const DAILY_STATUS_SQL: string = compactSql(`
         WHERE cl.case_id = co.case_id AND cl.kind IN ('case-closed', 'case-cancelled')
       )
     ),
+    utc_day AS (
+      SELECT CAST(strftime('%s', 'now', 'start of day') AS INTEGER) * 1000 AS start_ms,
+             CAST(strftime('%s', 'now', 'start of day', '+1 day') AS INTEGER) * 1000 AS end_ms
+    ),
     work_usd AS (
       SELECT w.seq,
              w.at_ms,
+             COALESCE(
+               CAST(
+                 ROUND((julianday(json_extract(w.payload, '$.ended_at')) - 2440587.5) * 86400000)
+                 AS INTEGER
+               ),
+               w.at_ms
+             ) AS work_at_ms,
              json_extract(w.payload, '$.seat_id') AS seat_id,
              CAST(
                COALESCE(
@@ -129,6 +142,7 @@ export const DAILY_STATUS_SQL: string = compactSql(`
     ),
     work_attributed AS (
       SELECT wu.at_ms,
+             wu.work_at_ms,
              wu.usd,
              CASE WHEN s.key_kind = 'case' THEN s.seat_key ELSE NULL END AS case_id,
              CASE
@@ -150,11 +164,24 @@ export const DAILY_STATUS_SQL: string = compactSql(`
       GROUP BY od.outcome_id
     ),
     project_usd AS (
-      SELECT project, MAX(at_ms) AS at_ms, ROUND(SUM(usd), 10) AS usd
-      FROM work_attributed
-      GROUP BY project
+      SELECT wa.project,
+             MAX(wa.at_ms) AS at_ms,
+             ROUND(SUM(wa.usd), 10) AS usd,
+             ROUND(
+               SUM(
+                 CASE
+                   WHEN wa.work_at_ms >= utc_day.start_ms AND wa.work_at_ms < utc_day.end_ms
+                     THEN wa.usd
+                   ELSE 0.0
+                 END
+               ),
+               10
+             ) AS todayUsd
+      FROM work_attributed wa
+      CROSS JOIN utc_day
+      GROUP BY wa.project
     )
-  SELECT section, "case", protocol, project, state, title, at, usd
+  SELECT section, "case", protocol, project, state, title, at, usd, todayUsd
   FROM (
     SELECT 1 AS ord,
            'needs-user' AS section,
@@ -164,7 +191,8 @@ export const DAILY_STATUS_SQL: string = compactSql(`
            oc.state,
            oc.title,
            oc.state_at AS at,
-           NULL AS usd
+           NULL AS usd,
+           NULL AS todayUsd
     FROM open_cases oc
     WHERE (oc.protocol IN ('conversation', 'escalation') AND oc.state = 'waiting-on-you')
        OR (oc.protocol = 'outcome' AND oc.state = 'escalated')
@@ -177,7 +205,8 @@ export const DAILY_STATUS_SQL: string = compactSql(`
            oc.state,
            oc.title,
            oc.state_at AS at,
-           ROUND(COALESCE(ou.usd, 0.0), 10) AS usd
+           ROUND(COALESCE(ou.usd, 0.0), 10) AS usd,
+           NULL AS todayUsd
     FROM open_cases oc
     LEFT JOIN outcome_usd ou ON ou.outcome_id = oc.case_id
     WHERE oc.protocol = 'outcome'
@@ -190,7 +219,8 @@ export const DAILY_STATUS_SQL: string = compactSql(`
            NULL AS state,
            NULL AS title,
            pu.at_ms AS at,
-           pu.usd
+           pu.usd,
+           pu.todayUsd
     FROM project_usd pu
   )
   ORDER BY ord, COALESCE(at, 0) DESC, COALESCE("case", ''), COALESCE(project, '')

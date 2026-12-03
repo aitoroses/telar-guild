@@ -580,7 +580,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("2782307d6494b8837566e39b76353390940026b531711ba522d7a71cf8692553");
+    expect(casesHash).toBe("b21c0dc9fdb748e1067270601c63d446ed5efac70abbaeb4345910985d4f7233");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1725,5 +1725,124 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(spec.roles["area"]?.guide).toContain('"subject"');
     expect(spec.roles["area"]?.guide).toContain('"person"');
     expect(spec.roles["area"]?.guide).toContain('"ritual"');
+  });
+
+  it("projects repo docsPath into rules and carries multi-instance and perfect-docs guidance in roles and skill", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
+
+    const specWithDocs = guildInstallation(
+      testConfig({
+        projects: [
+          {
+            ...baseProj,
+            id: projectId("lib-proj"),
+            kinds: [kindId("library")],
+            productionReady: false,
+            repos: [
+              { ...baseRepo, id: repoId("with-docs"), docsPath: "docs" },
+              {
+                ...baseRepo,
+                id: repoId("no-docs"),
+                remote: "git@github.com:org/no-docs.git",
+              },
+            ],
+          },
+          {
+            ...baseProj,
+            id: projectId("docs-proj"),
+            kinds: [kindId("docs")],
+            productionReady: false,
+            repos: [
+              {
+                id: repoId("site-docs"),
+                remote: "git@github.com:org/site-docs.git",
+                defaultBranch: "main",
+                idealPath: "docs/ideal.md",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(specWithDocs.rules).toMatchObject({
+      projects: {
+        "lib-proj": {
+          repos: [{ id: "with-docs", docsPath: "docs" }, { id: "no-docs" }],
+        },
+        "docs-proj": {
+          repos: [{ id: "site-docs", docsPath: "docs" }],
+        },
+      },
+    });
+    const projectsRule: unknown =
+      specWithDocs.rules !== undefined ? Reflect.get(specWithDocs.rules, "projects") : undefined;
+    const libProjRule: unknown =
+      typeof projectsRule === "object" && projectsRule !== null
+        ? Reflect.get(projectsRule, "lib-proj")
+        : undefined;
+    const libRepos: unknown =
+      typeof libProjRule === "object" && libProjRule !== null
+        ? Reflect.get(libProjRule, "repos")
+        : undefined;
+    expect(Array.isArray(libRepos)).toBe(true);
+    if (Array.isArray(libRepos)) {
+      expect(libRepos[1]).not.toHaveProperty("docsPath");
+    }
+
+    // Multi-instance chief-of-staff guidance
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar status --all");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar query --all daily-status");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar pause <instance>");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar resume <instance>");
+
+    // perfect-docs guidance on architect, builder, reviewer (exempt on move, explicit docsPaths lookup, no contradiction on reviewer)
+    for (const roleName of ["architect", "builder", "reviewer"] as const) {
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("docsPaths");
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("docsPath");
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("perfect-docs");
+      expect(specWithDocs.roles[roleName]?.guide, roleName).toContain('"move"');
+    }
+    expect(specWithDocs.roles["reviewer"]?.guide).toContain("cases[].data.repo");
+    expect(specWithDocs.roles["reviewer"]?.guide).toContain("ignore unrelated global skill packs");
+    expect(specWithDocs.roles["reviewer"]?.guide).not.toContain("repo-local skills only");
+
+    // outcome engine-managed docsPaths by project + reading forwarding of repo and docsPaths
+    expect(specWithDocs.protocols["outcome"]?.engineManagedFields?.["docsPaths"]).toEqual({
+      allowFromParentEffect: false,
+      byField: {
+        field: "project",
+        values: {
+          "lib-proj": [{ repo: "with-docs", docsPath: "docs" }],
+          "docs-proj": [{ repo: "site-docs", docsPath: "docs" }],
+        },
+      },
+      default: [],
+    });
+    const openRevReading = specWithDocs.protocols["outcome"]?.steps.find(
+      (s) => s.name === "open-reviewer-reading",
+    );
+    const readingChildEffect = openRevReading?.then?.find(
+      (e) => e.kind === "open-child" && e.protocol === "reading",
+    );
+    expect(readingChildEffect?.kind).toBe("open-child");
+    if (readingChildEffect?.kind === "open-child") {
+      expect(readingChildEffect.dataMap["repo"]).toEqual({ $field: "repo" });
+      expect(readingChildEffect.dataMap["docsPaths"]).toEqual({ $field: "docsPaths" });
+    }
+
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain("`telar status --all`");
+    expect(skillText).toContain("`telar query --all daily-status`");
+    expect(skillText).toContain("`telar pause <instance>`");
+    expect(skillText).toContain("`telar resume <instance>`");
+    expect(skillText).toContain("`perfect-docs`");
+    expect(skillText).toContain("`docsPath`");
+    expect(skillText).toContain("`cases[].data.docsPaths`");
+    expect(skillText).not.toContain("repo-local skills only");
   });
 });

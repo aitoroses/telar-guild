@@ -19,6 +19,7 @@ import {
 
 export interface ComposedKindDefaults {
   readonly protocols: readonly string[];
+  readonly docsPath?: string;
   readonly recipes?: RepoRecipes;
   readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
@@ -26,6 +27,7 @@ export interface ComposedKindDefaults {
 }
 export interface ProjectKindContribution {
   readonly protocols?: readonly string[];
+  readonly docsPath?: string;
   readonly recipes?: RepoRecipes;
   readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
@@ -103,6 +105,7 @@ function mergeCi(
 export function defineProjectKind(c: ProjectKindContribution): ProjectKindPreset {
   const frozen = deepFreeze(c);
   return (cur: ComposedKindDefaults): ComposedKindDefaults => {
+    const docsPath = frozen.docsPath ?? cur.docsPath;
     const recipes = frozen.recipes ?? cur.recipes;
     const ci = mergeCi(cur.ci, frozen.ci);
     const productionCheck = frozen.productionCheck ?? cur.productionCheck;
@@ -113,6 +116,7 @@ export function defineProjectKind(c: ProjectKindContribution): ProjectKindPreset
           : cur.protocols,
       measures:
         frozen.measures !== undefined ? unionMeasures(cur.measures, frozen.measures) : cur.measures,
+      ...(docsPath !== undefined ? { docsPath } : {}),
       ...(recipes !== undefined ? { recipes } : {}),
       ...(ci !== undefined ? { ci } : {}),
       ...(productionCheck !== undefined ? { productionCheck } : {}),
@@ -173,6 +177,7 @@ export const BUILT_IN_PROJECT_KINDS: Readonly<Record<BuiltInKindName, ProjectKin
     }),
     docs: defineProjectKind({
       protocols: ["outcome"],
+      docsPath: "docs",
       recipes: {
         check: cmd("just check"),
         build: na("docs repo has no compiled build artifact"),
@@ -266,6 +271,7 @@ export function composeProjectDraft(
   for (let r = 0; r < draft.repos.length; r += 1) {
     const repo = draft.repos[r];
     if (repo === undefined) continue;
+    const docsPath = repo.docsPath ?? composed.docsPath;
     const recipes = repo.recipes ?? composed.recipes;
     const ci = repo.ci ?? composed.ci;
     const productionCheck = repo.productionCheck ?? composed.productionCheck;
@@ -291,6 +297,7 @@ export function composeProjectDraft(
         remote: repo.remote,
         defaultBranch: repo.defaultBranch,
         idealPath: repo.idealPath,
+        ...(docsPath !== undefined ? { docsPath } : {}),
         recipes,
         ci,
         productionCheck,

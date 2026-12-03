@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/aitoroses/telar-guild/compare/v0.14.0...v0.15.0) (2026-12-03)
+
+
+### Features
+
+* retire guild-fed-status CLI, pin telar 0.12.0, add daily-status todayUsd and perfect-docs ([#57](https://github.com/aitoroses/telar-guild/issues/57)) ([5bb2905](https://github.com/aitoroses/telar-guild/commit/5bb2905c3521846c1f37f179c390dab9d5d8427c))
+
 ## [0.14.0](https://github.com/aitoroses/telar-guild/compare/v0.13.0...v0.14.0) (2026-12-02)
 
 

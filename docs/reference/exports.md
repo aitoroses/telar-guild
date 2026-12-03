@@ -2,6 +2,8 @@
 
 Public TypeScript surface exported by `installation/installation.d.mts` and published with every `telar-guild` release (`github:aitoroses/telar-guild@<tag>`).
 
+<!-- x-release-please-start-version -->
+
 ## guild
 
 ```ts
@@ -228,3 +230,5 @@ export const checkWorkspaceCacheFile = (
 One declarative cache file entry in `projects[].repos[].workspaceCacheFiles`. `path` must be a safe relative path (no `..`, `.`, leading/trailing `/`, `\`, control chars, or managed `s-<digits>` seat directories), and `content` may use `{{cache}}` which expands to `<roots/cache>/<repo.id>`. Unsafe paths fail with `InvalidValue`; conflicting content or overlapping prefixes fail with `ConflictingWorkspaceCacheFile`.
 
 Learn: [Workspaces and caches](../learn/configuration-and-seating.md#workspaces-and-caches).
+
+<!-- x-release-please-end -->

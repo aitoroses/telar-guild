@@ -56,6 +56,8 @@ Each project seat runs inside its own **workspace**: an isolated git worktree pr
 
 To share build caches across worktrees without dirtying git status, configure `workspaceCacheFiles` with [`WorkspaceCacheFile`](../reference/exports.md#workspacecachefile) entries such as [`cargoTargetCache`](../reference/exports.md#cargotargetcache). guild writes each file under `roots/workspaces/<path>` and expands `{{cache}}` to `<roots/cache>/<repo.id>`:
 
+<!-- x-release-please-start-version -->
+
 ```ts
 import { cargoTargetCache, guild } from "github:aitoroses/telar-guild@v0.15.0";
 
@@ -100,5 +102,7 @@ export default guild.config({
   },
 });
 ```
+
+<!-- x-release-please-end -->
 
 Configuration and seating put a team into motion. Next, [Measures and health](measures-and-health.md) explains how guild measures every run from the trail and keeps repositories healthy.

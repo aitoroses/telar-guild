@@ -55,6 +55,8 @@ Shipping fast while tests slow down or lint warnings climb quietly degrades a re
 - **Health** measures how far a repo is from its ideal. Closing an [outcome](work-and-roles.md#outcomes-and-orders) checks `health.no-regression` against the repo's declared `measures` and `measureCommand`, so nothing measured gets worse unless explicitly overridden.
 - The **garden** is a repo's code seen as a whole that is measured and tended. **Gardening** turns health-round observations into bounded, ranked proposals for the lead, kept separate from product outcomes.
 
+<!-- x-release-please-start-version -->
+
 ```ts
 import { guild } from "github:aitoroses/telar-guild@v0.15.0";
 
@@ -83,6 +85,8 @@ export default guild.config({
   ],
 });
 ```
+
+<!-- x-release-please-end -->
 
 Measuring repository health prevents drift across outcomes.
 

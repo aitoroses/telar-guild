@@ -26,6 +26,7 @@
   "include": [
     ".claude/**/*.ts",
     "installation/entry.ts",
+    "lint/**/*.ts",
     "modules/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",

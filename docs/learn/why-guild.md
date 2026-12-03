@@ -14,6 +14,8 @@ guild separates those concerns into three layers:
 2. **Configuration** is one team's private `telar.config.ts`. It imports [`guild`](../reference/exports.md#guild) and declares only that team's areas, projects, accounts, machines, and preferences.
 3. **The trail** is telar's append-only SQLite record in the installation home. Nobody writes state by hand. Every live state derives by replaying the trail.
 
+<!-- x-release-please-start-version -->
+
 ```ts
 import { guild } from "github:aitoroses/telar-guild@v0.15.0";
 
@@ -38,6 +40,8 @@ export default guild.config({
 });
 ```
 
+<!-- x-release-please-end -->
+
 Passing a [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) to [`guild.config`](../reference/exports.md#guild) produces a [`GuildHostConfig`](../reference/exports.md#guildhostconfig) that `telar check` admits before the host runs. Separating the three layers lets one team upgrade guild without touching its private configuration or losing its history.
 
 ## Areas, projects, and repos
@@ -49,6 +53,8 @@ guild organizes a team's configuration into three nested scopes:
 - An **area** is a long-lived root case that groups related projects. Single-area teams omit `areas` and default to one area named after the configuration's `name`.
 - A **project** belongs to one area. It declares its repos, its `doneWhen` criteria, and its limits.
 - A **repo** is a first-class part of a project. Each repo carries its own `id`, `remote`, `defaultBranch`, and `idealPath`. A project has one or more repos.
+
+<!-- x-release-please-start-version -->
 
 ```ts
 import { guild } from "github:aitoroses/telar-guild@v0.15.0";
@@ -81,6 +87,8 @@ export default guild.config({
   ],
 });
 ```
+
+<!-- x-release-please-end -->
 
 <details>
 <summary>When a team declares more than one area</summary>

@@ -98,6 +98,8 @@ Compare rows from the previous `specVersion` (`8afd89c9...`) against rows from t
 
 Here is the full `telar.config.ts` after setting `defaults.maxReopenRounds` to `2` via [`guild.config`](../reference/exports.md#guild):
 
+<!-- x-release-please-start-version -->
+
 ```ts
 import { guild } from "github:aitoroses/telar-guild@v0.15.0";
 
@@ -128,3 +130,5 @@ export default guild.config({
   },
 });
 ```
+
+<!-- x-release-please-end -->

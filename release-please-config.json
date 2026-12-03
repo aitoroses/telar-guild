@@ -18,6 +18,26 @@
         {
           "type": "generic",
           "path": "docs/how-to/configure-your-team.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/how-to/improve-with-measures.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/learn/why-guild.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/learn/configuration-and-seating.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/learn/measures-and-health.md"
+        },
+        {
+          "type": "generic",
+          "path": "docs/reference/exports.md"
         }
       ]
     }

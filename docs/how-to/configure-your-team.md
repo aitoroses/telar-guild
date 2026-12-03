@@ -1,6 +1,6 @@
 # Configure your team
 
-This guide walks you through creating a team configuration repository for guild, validating it with `telar check`, and running your first host pass.
+Initialize a team [configuration](../learn/why-guild.md#three-layers) directory, admit it with `telar check`, and run one host pass that opens your team's [area](../learn/why-guild.md#areas-projects-and-repos) case.
 
 ## Prerequisites
 
@@ -9,7 +9,7 @@ This guide walks you through creating a team configuration repository for guild,
 
 ## 1. Initialize the team directory
 
-Create an empty directory for your team configuration and initialize it against guild's installation bundle:
+Create an empty directory for your team [configuration](../learn/why-guild.md#three-layers) and initialize it against guild's installation bundle:
 
 ```sh
 mkdir acme-team
@@ -23,13 +23,13 @@ INITIALIZED telar.config.ts
 
 For a published release, run `telar init github:aitoroses/telar-guild@<tag>` instead.
 
-`telar init` writes three files in the directory: `telar.config.ts`, `telar.lock`, and `tsconfig.json` (plus `.telar/types/` for editor type-checking).
+`telar init` writes `telar.config.ts`, `telar.lock`, and `tsconfig.json` (plus `.telar/types/` for editor type-checking).
 
 ## 2. Write `telar.config.ts`
 
-Replace `telar.config.ts` with your team name, a project, and your role seating. Keep the import path that `telar init` wrote. Single-area teams omit `areas` (which defaults to `[{ id: name }]`), omit `project.area`, and omit `initialCases` — talking directly to `chief-of-staff` in `bb`. Add `areas` (and `project.area` on each project) when splitting a team into multiple areas, or `initialCases` for scripted demos and automated benchmarks.
+Replace `telar.config.ts` with your team name, one [project](../learn/why-guild.md#areas-projects-and-repos), and your [seating](../learn/configuration-and-seating.md#seating-and-runners) by passing a [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) to [`guild.config`](../reference/exports.md#guild). Keep the import path that `telar init` wrote. Single-area teams omit `areas`, `project.area`, and [openings](../learn/configuration-and-seating.md#openings) (`initialCases`).
 
-The walkthrough below sets `manual: true` on `user` and `chief-of-staff` so you can run a host pass and inspect the opened area case without an external runner installed. To run seats automatically with `bb` or Claude Code, configure `seating` for your runner instead (see [Team configuration](../reference/config.md)).
+This example sets `manual: true` on `user` and `chief-of-staff` so `telar host --once` runs without an external runner installed. To run seats automatically with `bb` or Claude Code, configure [`Seating`](../reference/exports.md#seating) for your runner instead (see [Team configuration](../reference/config.md) and [Guild seat runners](../reference/runners.md)).
 
 <!-- x-release-please-start-version -->
 
@@ -92,7 +92,7 @@ If a field breaks admission, `telar check` prints the field path, the reason, an
 
 ## 4. Run the first host pass
 
-Run one host pass to create the installation home (`~/.local/share/telar/acme/trail.sqlite` and `~/.config/telar/acme/host.json`) and open the team's area case:
+Run one host pass to create the installation home (`~/.local/share/telar/acme/trail.sqlite` and `~/.config/telar/acme/host.json`) and open the team's [area](../learn/why-guild.md#areas-projects-and-repos) case:
 
 ```sh
 telar host --once
@@ -110,7 +110,7 @@ If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` r
 }
 ```
 
-Running `telar host --once` again does not duplicate cases. The area case and any `initialCases` entries each open once, keyed by their content.
+Running `telar host --once` again does not duplicate cases. The area case and any [openings](../learn/configuration-and-seating.md#openings) (`initialCases`) each open once, keyed by their content.
 
 ## 5. Inspect the host view and replay the trail
 
@@ -141,7 +141,7 @@ telar status
 }
 ```
 
-Replay the trail from the installation home to confirm every stored fact is valid:
+Replay [the trail](../learn/why-guild.md#three-layers) from the installation home to confirm every stored fact is valid:
 
 ```sh
 telar replay
@@ -153,7 +153,7 @@ REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 7 ent
 
 ## 6. Inspect a seat view
 
-`telar host --once` binds a seat for each owing manual role, so `telar status` lists `chief-of-staff` (`s-000001`) and `user` (`s-000002`) under `seats`.
+`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles), so `telar status` lists `chief-of-staff` (`s-000001`) and `user` (`s-000002`) under `seats`.
 
 Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's debts, cases, messages, and brief:
 
@@ -191,6 +191,7 @@ Subsequent `v0.5.x` upgrades auto-adopt in place using the three commands at the
 
 ## Next steps
 
-- Look up every configuration field, its refusal, and the measures that read it in [Team configuration](../reference/config.md).
+- Learn how guild works from the beginning in [Why guild](../learn/why-guild.md).
+- Look up every exported symbol in [Exports](../reference/exports.md) and every configuration field in [Team configuration](../reference/config.md).
 - Read vital signs and tune a configuration field in [Improve with measures](improve-with-measures.md).
 - Inspect the vital-sign catalog in [Vital-sign measures](../reference/measures.md).

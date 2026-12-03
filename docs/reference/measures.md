@@ -2,7 +2,7 @@
 
 # Vital-sign measures
 
-Every vital sign is a named read-only SQL query over `telar.trail/1` decoded with `MeasureRowSchema` ([ADR 0015](../adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md), [ADR 0065](../adr/0065-guild-declares-queries-and-telar-runs-them.md)).
+Every vital sign is a named read-only SQL query over `telar.trail/1` decoded with `MeasureRowSchema` ([ADR 0015](../adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md), [ADR 0065](../adr/0065-guild-declares-queries-and-telar-runs-them.md)). Learn the model in [Facts, provenance, and measures](../learn/measures-and-health.md#facts-provenance-and-measures) and [Queries and vital signs](../learn/measures-and-health.md#queries-and-vital-signs). See [Exports](exports.md#guild) for the installation surface, [Team configuration](config.md) for config levers, and [Improve with measures](../how-to/improve-with-measures.md) for the measure loop.
 
 Run all ready vital signs together from a team configuration directory:
 

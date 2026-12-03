@@ -345,9 +345,9 @@ export function renderConfigReference(
     "",
     "# Team configuration",
     "",
-    "A team configures guild through `guild.config(...)` in `telar.config.ts` ([ADR 0002](../adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md), [ADR 0068](../adr/0068-a-team-writes-telar-config-ts.md)). Admission runs through `admitHostConfig` and `admitGuildConfig` on every `telar check`.",
+    "A team configures guild by passing a [`GuildHostConfigInput`](exports.md#guildhostconfiginput) to [`guild.config`](exports.md#guild) in `telar.config.ts` ([ADR 0002](../adr/0002-the-way-of-working-a-teams-configuration-and-the-trail-are-three-layers.md), [ADR 0068](../adr/0068-a-team-writes-telar-config-ts.md)). Admission runs through `admitHostConfig` and `admitGuildConfig` on every `telar check`.",
     "",
-    "See [Configure your team](../how-to/configure-your-team.md) for setup steps, [Improve with measures](../how-to/improve-with-measures.md) for the measure loop, and [Vital-sign measures](measures.md) for the measure catalog.",
+    "Learn the concepts behind these fields in [Configuration and seating](../learn/configuration-and-seating.md) and [Three layers](../learn/why-guild.md#three-layers). See [Exports](exports.md) for the TypeScript surface, [Configure your team](../how-to/configure-your-team.md) for setup steps, [Improve with measures](../how-to/improve-with-measures.md) for the measure loop, [Vital-sign measures](measures.md) for the measure catalog, and [Guild seat runners](runners.md) for runner options.",
     "",
   ];
 

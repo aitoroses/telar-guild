@@ -6,7 +6,7 @@ On 2026-12-04 the User approved the First-Pass Quality and Low-Cost Wave, which 
 
 - **Reopens record their findings.** Every step that reopens an outcome into `building` (`reopen`, `reopen-merging`, `reopen-ci-failed` and `grant-extra-reopen`) sets the outcome's `priorFindings` to the findings of that answer. The first round has `priorFindings: []`.
 - **Readings carry them.** Each result reading carries the outcome's `priorFindings`, `invariants`, `outOfScope` and `proofChecks`.
-- **The reviewer answers each one.** The reviewer's `break-reading` requires `priorResolutions`, one entry per prior finding with its `title`, a `status` of `"fixed"` or `"still-open"`, and a `note`. It is `[]` on the first round.
+- **The reviewer answers each one.** The reviewer's `break-reading` requires `priorResolutions`, one entry per prior finding with its `title`, a `status` of `"fixed"` or `"still-open"`, and a `note`. It is `[]` on the first round. telar 0.15.0 checks a step against case data, not the pending answer, so the reading cannot refuse the answer itself. Instead the verdict waits in `resolving-ready` or `resolving-reopen` until the `guild.prior-resolutions-cover` check confirms one resolution per prior finding, matched by title. A verdict that misses one returns the reading to the reviewer, at most 3 times.
 - **Blockers are real.** On the first round the reviewer reopens only on real blockers: a miss on `doneWhen` or an invariant, a correctness, security or contract defect, or a failing required check. On later rounds it reopens only on still-open findings or defects the fix introduced, with no new findings on unchanged code. The blanket rule that made duplicate fact homes a blocker is gone.
 
 ## Why

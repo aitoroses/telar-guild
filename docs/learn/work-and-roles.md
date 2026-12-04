@@ -54,7 +54,7 @@ When the lead gives go on an outcome, guild proves and reads the result blindly:
 <details>
 <summary>Findings</summary>
 
-When a reader answers `Reopen`, each finding records a title, detail, and supporting evidence. When the lead reopens the outcome, those findings become its `priorFindings`, and the next round's readings carry them. The reviewer answers `priorResolutions` with one entry per prior finding, `fixed` or `still-open`, and reopens only on still-open findings or defects the fix introduced, so later rounds converge instead of reviewing the change from scratch ([ADR 0082](../adr/0082-later-readings-converge-on-prior-findings.md)). Storing runnable reproductions with findings is an undecided proposal and is not implemented; see **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
+When a reader answers `Reopen`, each finding records a title, detail, and supporting evidence. When the lead reopens the outcome, those findings become its `priorFindings`, and the next round's readings carry them. The reviewer answers `priorResolutions` with one entry per prior finding, `fixed` or `still-open`. A verdict that misses a prior finding returns the reading to the reviewer. The reviewer reopens only on still-open findings or defects the fix introduced, so later rounds converge instead of reviewing the change from scratch ([ADR 0082](../adr/0082-later-readings-converge-on-prior-findings.md)). Storing runnable reproductions with findings is an undecided proposal and is not implemented; see **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
 
 </details>
 

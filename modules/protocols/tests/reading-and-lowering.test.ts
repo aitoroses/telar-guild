@@ -25,6 +25,11 @@ import {
 import * as P from "../index.ts";
 
 const leadDone = contract("lead-done", {});
+const covers = (prior: readonly string[], resolved: readonly string[]) =>
+  P.priorResolutionsEvaluator.evaluate({
+    priorFindings: prior.map((title) => ({ title, detail: "d", evidence: [] })),
+    priorResolutions: resolved.map((title) => ({ title, status: "fixed", note: "n" })),
+  });
 
 function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
   const proj = P.projectOutcomeConfig(cfg);
@@ -112,6 +117,14 @@ describe("T8.1 reading protocol, classes, and config projection", () => {
         project: { schema: { kind: "string", nonEmpty: true } },
       },
     });
+  });
+
+  it("holds prior resolutions only when they answer every prior finding once by title", () => {
+    expect(covers([], [])).toEqual({ holds: true });
+    expect(covers(["a", "b"], ["b", "a"])).toEqual({ holds: true });
+    expect(covers(["a"], [])).toEqual({ holds: false });
+    expect(covers(["a"], ["b"])).toEqual({ holds: false });
+    expect(covers(["a"], ["a", "a"])).toEqual({ holds: false });
   });
 
   it("compiles projects into rules.projects so repo changes do not change the cases part", () => {

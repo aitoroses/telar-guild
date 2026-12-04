@@ -240,6 +240,18 @@ export const REOPEN_BREAK: Rec = Object.freeze({
   testFindings: [],
   priorResolutions: [],
 });
+export const FIXED: Rec = Object.freeze({
+  title: FINDING.title,
+  status: "fixed",
+  note: "Empty input now returns a typed error",
+});
+/** A later-round Ready that resolves the lead's reopen on FINDING. */
+export const READY_BREAK_FIXED: Rec = Object.freeze({ ...READY_BREAK, priorResolutions: [FIXED] });
+/** A later-round Reopen that keeps FINDING open. */
+export const REOPEN_BREAK_STILL_OPEN: Rec = Object.freeze({
+  ...REOPEN_BREAK,
+  priorResolutions: [{ ...FIXED, status: "still-open", note: "Empty input still throws" }],
+});
 
 export const cheapSeat = <C extends string>(
   c: C,

@@ -5,9 +5,11 @@ import {
   PROOF_ANSWER,
   READING_BIND,
   READY_BREAK,
+  READY_BREAK_FIXED,
   READY_PROOF,
   READY_SHAPE,
   REOPEN_BREAK,
+  REOPEN_BREAK_STILL_OPEN,
   SEEN_EVIDENCE,
   SMALL_DESIGN,
   bindChild,
@@ -123,7 +125,7 @@ function driveTwoReopens(
     prefix: "r2",
     repo,
     head: head2,
-    reviewerPayload: REOPEN_BREAK,
+    reviewerPayload: REOPEN_BREAK_STILL_OPEN,
     afterReading: "reopen",
     expectReading: true,
   });
@@ -424,7 +426,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     "beta-svc",
     "head-r2",
   )
-    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
+    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -528,7 +530,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     );
 
   const story15AfterResultEsc = driveOneReopen(story15DesignReady, "beta-svc", "head-r2")
-    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
+    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -726,7 +728,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     "head-b",
     "head-a",
   )
-    .answer({ case: "$rl_rev", seat: "$revl", payload: READY_BREAK })
+    .answer({ case: "$rl_rev", seat: "$revl", payload: READY_BREAK_FIXED })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       { expect: { states: { $o1: "merging" } } },
@@ -1053,7 +1055,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     "beta-svc",
     "head-esc-r2",
   )
-    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK })
+    .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -1292,6 +1294,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       prefix: "ci_fix",
       repo: "alpha-svc",
       head: "head-ci-fixed",
+      reviewerPayload: READY_BREAK_FIXED,
       afterReading: "accept",
     },
   )

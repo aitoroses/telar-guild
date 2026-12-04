@@ -4,9 +4,11 @@ import {
   PROOF_ANSWER,
   PROOF_REF,
   READY_BREAK,
+  READY_BREAK_FIXED,
   READY_PROOF,
   READY_SHAPE,
   REOPEN_BREAK,
+  REOPEN_BREAK_STILL_OPEN,
   SMALL_DESIGN,
   bindChild,
   bindChildOn,
@@ -349,7 +351,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     prefix: "t2",
     repo: "tight-svc",
     head: "head-t2",
-    reviewerPayload: REOPEN_BREAK,
+    reviewerPayload: REOPEN_BREAK_STILL_OPEN,
   })
     .answer(
       {
@@ -1060,7 +1062,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
-    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK })
+    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -1093,7 +1095,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
     .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF })
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: READY_BREAK })
+    .answer({ case: "$r3_rev", seat: "$rev3", payload: READY_BREAK_FIXED })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       { expect: { states: { $o1: "merging" } } },

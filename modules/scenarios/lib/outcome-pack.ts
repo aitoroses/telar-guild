@@ -8,6 +8,8 @@ import {
   READY_SHAPE,
   REOPEN_BREAK,
   FINDING,
+  FIXED,
+  READY_BREAK_FIXED,
   SMALL_DESIGN,
   bindChild,
   buildResult,
@@ -21,12 +23,6 @@ import { NO_REAL_START_CHECK } from "../../protocols/index.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
-
-const FIXED = {
-  title: FINDING.title,
-  status: "fixed",
-  note: "Empty input now returns a typed error",
-};
 
 const check = (name: string, args: Readonly<Record<string, string>>) =>
   ({ kind: "check", check: name, args, ok: true }) as const;
@@ -126,7 +122,16 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
     .answer(
-      { case: "$r2", seat: "$rev2", payload: { ...READY_BREAK, priorResolutions: [FIXED] } },
+      { case: "$r2", seat: "$rev2", payload: { ...READY_BREAK, priorResolutions: [] } },
+      {
+        expect: {
+          states: { $o1: "reading", $r2: "reading-reviewer" },
+          trail: { contains: [{ kind: "step-taken", case: "$r2", to: "reading-reviewer" }] },
+        },
+      },
+    )
+    .answer(
+      { case: "$r2", seat: "$rev2", payload: READY_BREAK_FIXED },
       { expect: { states: { $r2: "ready" }, data: { $r2: { priorResolutions: [FIXED] } } } },
     )
     .build();
@@ -391,7 +396,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .bindSeat("$rev_m", { binding: "case", role: "reviewer", case: "$m_rev" })
-    .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK })
+    .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK_FIXED })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
       { expect: { states: { $o1: "merging" } } },

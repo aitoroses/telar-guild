@@ -8,7 +8,7 @@ import {
 } from "../../queries/index.ts";
 import {
   FINDING,
-  READY_BREAK,
+  READY_BREAK_FIXED,
   REOPEN_BREAK,
   bindChildOn,
   buildResult,
@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "28ccd8a65b46866f77c221c18fd1c490fec5b1168cb1b16f734b0c60caf6fe93";
+const VITAL_SIGNS_SPEC = "d1945fe900d590b345bd33a1568b9cf8e78d4cfaefa4b6a13c8ea0b349d1e665";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -255,7 +255,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       { bind: { $rr2: bindChildOn("$o2", "reading", "reviewer") } },
     )
     .bindSeat("$rev_b2", { binding: "case", role: "reviewer", case: "$rr2" })
-    .answer({ case: "$rr2", seat: "$rev_b2", payload: READY_BREAK })
+    .answer({ case: "$rr2", seat: "$rev_b2", payload: READY_BREAK_FIXED })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Accept" } })
     .worldEvent({
       kind: "check",

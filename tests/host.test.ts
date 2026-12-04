@@ -406,6 +406,7 @@ describe("guild installation for telar host", () => {
         "evaluator:guild/evaluator/majority/1",
         "evaluator:guild/evaluator/score/1",
         "evaluator:guild/evaluator/delegation-target/1",
+        "evaluator:guild/evaluator/prior-resolutions/1",
         "observer:observe",
       ],
     });
@@ -6829,7 +6830,7 @@ esac
       expect(typeof reading).toBe("string");
       return String(reading);
     };
-    const reopenRound = async (roundTag: string) => {
+    const reopenRound = async (roundTag: string, priorTitles: readonly string[] = []) => {
       const readingId = await findOpenReading();
       const revSeat = seatOf(await statusView(), "reviewer");
       const finding = {
@@ -6841,7 +6842,11 @@ esac
         _tag: "Reopen",
         findings: [finding],
         testFindings: [],
-        priorResolutions: [],
+        priorResolutions: priorTitles.map((title) => ({
+          title,
+          status: "still-open",
+          note: "The defect is still present",
+        })),
       });
       expect(rRev.status, rRev.stderr).toBe(0);
       const rLead = await answerJson("c-000002", leadSeat, `lead-${roundTag}`, {
@@ -6874,7 +6879,7 @@ esac
     writeFileSync(world.stateFile, "idle", "utf8");
     writeFileSync(updatedAtFile, "1796400030000", "utf8");
     await hostOnce();
-    await reopenRound("r2");
+    await reopenRound("r2", ["Finding r1"]);
 
     writeConfig(false, false);
     const exhaustedPass = await runTelar(

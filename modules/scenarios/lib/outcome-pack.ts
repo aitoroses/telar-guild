@@ -202,6 +202,8 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           plan: SMALL_DESIGN.plan,
           estimatedLines: SMALL_DESIGN.estimatedLines,
           changeKind: SMALL_DESIGN.changeKind,
+          invariants: SMALL_DESIGN.invariants,
+          outOfScope: SMALL_DESIGN.outOfScope,
         },
       },
       {
@@ -307,7 +309,11 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $o1: "reading" },
           views: {
-            $lead: { caseData: { $o1: { head: "head-main", changedLines: 0, metBy } } },
+            $lead: {
+              caseData: {
+                $o1: { head: "head-main", prodChangedLines: 0, totalChangedLines: 0, metBy },
+              },
+            },
           },
         },
       },

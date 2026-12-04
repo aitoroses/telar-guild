@@ -70,12 +70,14 @@ export const estimateRatio: Query<MeasureRow> = defineMeasureQuery(
     SELECT case_id, seq, at_ms, spec_version, seat_id, changed_lines, repo FROM (
       SELECT a.case_id, a.seq, a.at_ms, a.spec_version,
              json_extract(a.payload, '$.seat_id') AS seat_id,
-             json_extract(a.payload, '$.payload.changedLines') AS changed_lines,
+             COALESCE(json_extract(a.payload, '$.payload.prodChangedLines'),
+                      json_extract(a.payload, '$.payload.changedLines')) AS changed_lines,
              json_extract(a.payload, '$.payload.repo') AS repo,
              ROW_NUMBER() OVER (PARTITION BY a.case_id ORDER BY a.seq ASC) AS rn
       FROM facts a
       WHERE a.kind = 'answer-recorded' AND json_extract(a.payload, '$.shape') = 'outcome-build-result'
-        AND json_extract(a.payload, '$.payload.changedLines') IS NOT NULL
+        AND COALESCE(json_extract(a.payload, '$.payload.prodChangedLines'),
+                     json_extract(a.payload, '$.payload.changedLines')) IS NOT NULL
     ) WHERE rn = 1
   ),
   paired AS (

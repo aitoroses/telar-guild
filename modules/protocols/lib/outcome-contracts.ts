@@ -43,8 +43,10 @@ import type {
   LeadAnswer,
   OutcomeBuildResult,
   ReadingScope,
+  RealStartCheck,
   RecordedDecision,
 } from "../../messages/index.ts";
+import { PROD_LINES_COMMAND } from "./roles.ts";
 
 const text = t.string({ nonEmpty: true });
 const agentText = (description: string) =>
@@ -59,6 +61,11 @@ const lines = t.int({
   min: 0,
   audience: "agent",
   description: "Non-negative total diff lines (additions + deletions)",
+});
+const prodLines = t.int({
+  min: 0,
+  audience: "agent",
+  description: `Production diff lines (additions + deletions) from ${PROD_LINES_COMMAND}; tests, scenarios, docs, Markdown, lockfiles and linguist-generated files do not count`,
 });
 const designPlanItem = t.struct(
   {
@@ -83,17 +90,28 @@ type DesignFields = {
   readonly plan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>;
   readonly estimatedLines: TypeDef<number>;
   readonly changeKind: TypeDef<ChangeKind>;
+  readonly invariants: TypeDef<readonly [string, ...string[]]>;
+  readonly outOfScope: TypeDef<readonly string[]>;
 };
 
 const design: DesignFields = {
   summary: engineeringText(4000, "What the change builds and how it fits the codebase"),
   removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
   plan: designPlan,
-  estimatedLines: lines,
+  estimatedLines: prodLines,
   changeKind: t.enum(["move", "same-shape", "new-shape"], {
     audience: "person",
     description:
       'Structural impact: "move" for pure verbatim code motion (~0 net LOC, zero behavior/boundary/state/contract change), "same-shape" for behavioral change within existing boundaries, "new-shape" for adding or changing a boundary, state, or contract',
+  }),
+  invariants: t.array(engineeringText(500, "One invariant the change must keep"), {
+    nonEmpty: true,
+    audience: "person",
+    description: "Invariants the change must keep; readers check each one",
+  }),
+  outOfScope: t.array(engineeringText(500, "One thing this change does not do"), {
+    audience: "person",
+    description: "What this change leaves out; empty when nothing is left out",
   }),
 };
 
@@ -102,11 +120,22 @@ export const designAnswer: StructContract<"outcome-design", typeof design> = con
   design,
   { description: "Architect design for an outcome; the builder builds from it" },
 );
+const realStartCheck: TypeDef<RealStartCheck> = t.struct(
+  {
+    command: engineeringText(500, "Command run from the real start"),
+    result: engineeringText(2000, "What the command printed or proved"),
+  },
+  {
+    audience: "agent",
+    description: "The change run from the real start, the way its users start it",
+  },
+);
 const resultVariants = {
   Built: {
     repo: agentText("Repository id where the change was built"),
     head,
-    changedLines: t.int({
+    prodChangedLines: prodLines,
+    totalChangedLines: t.int({
       min: 0,
       audience: "agent",
       description:
@@ -118,6 +147,7 @@ const resultVariants = {
       description:
         "Total deleted lines (deletions only) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
     }),
+    realStartCheck,
   },
   AlreadyMet: {
     repo: agentText("Repository id whose head already meets the order"),
@@ -337,7 +367,6 @@ interface OutcomeFields extends FieldTable {
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
   readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
   readonly docsPaths: FieldRef<"docsPaths", readonly RepoDocsPathEntry[]>;
-  readonly sizeLimit: FieldRef<"sizeLimit", number>;
   readonly approvedDesignSize: FieldRef<"approvedDesignSize", number>;
   readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
   readonly readingScope: FieldRef<"readingScope", ReadingScope>;
@@ -356,9 +385,13 @@ interface OutcomeFields extends FieldTable {
   readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
   readonly estimatedLines: FieldRef<"estimatedLines", number | undefined>;
   readonly changeKind: FieldRef<"changeKind", ChangeKind | undefined>;
+  readonly invariants: FieldRef<"invariants", readonly [string, ...string[]] | undefined>;
+  readonly outOfScope: FieldRef<"outOfScope", readonly string[] | undefined>;
   readonly repo: FieldRef<"repo", string | undefined>;
   readonly head: FieldRef<"head", Brand<string, "Head"> | undefined>;
-  readonly changedLines: FieldRef<"changedLines", number | undefined>;
+  readonly prodChangedLines: FieldRef<"prodChangedLines", number | undefined>;
+  readonly totalChangedLines: FieldRef<"totalChangedLines", number | undefined>;
+  readonly realStartCheck: FieldRef<"realStartCheck", RealStartCheck | undefined>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly round: FieldRef<"round", string | undefined>;
   readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
@@ -412,7 +445,6 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       values: projection.docsPathsByProject,
       default: [],
     }),
-    sizeLimit: engine(lines, { default: 1000 }),
     approvedDesignSize: engine(lines, { default: 1000 }),
     outcomeTier: engine(t.enum(["root", "part"]), {
       default: "root",
@@ -438,9 +470,13 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     plan: engine(t.optional(design.plan)),
     estimatedLines: engine(t.optional(design.estimatedLines)),
     changeKind: engine(t.optional(design.changeKind)),
+    invariants: engine(t.optional(design.invariants)),
+    outOfScope: engine(t.optional(design.outOfScope)),
     repo: engine(t.optional(text)),
     head: engine(t.optional(head)),
-    changedLines: engine(t.optional(lines)),
+    prodChangedLines: engine(t.optional(prodLines)),
+    totalChangedLines: engine(t.optional(lines)),
+    realStartCheck: engine(t.optional(realStartCheck)),
     metBy: engine(t.optional(typedRef)),
     round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),

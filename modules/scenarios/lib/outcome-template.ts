@@ -90,6 +90,8 @@ export interface DesignFixture {
   readonly plan: readonly { readonly title: string; readonly estLines: number }[];
   readonly estimatedLines: number;
   readonly changeKind: ChangeKind;
+  readonly invariants: readonly [string, ...string[]];
+  readonly outOfScope: readonly string[];
 }
 
 export const SMALL_DESIGN: DesignFixture = Object.freeze({
@@ -98,6 +100,8 @@ export const SMALL_DESIGN: DesignFixture = Object.freeze({
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }] as const,
   estimatedLines: 240,
   changeKind: "new-shape",
+  invariants: ["Every request reaching dispatch is typed"] as const,
+  outOfScope: [] as const,
 });
 
 export const LARGE_DESIGN: DesignFixture = Object.freeze({
@@ -109,14 +113,28 @@ export const LARGE_DESIGN: DesignFixture = Object.freeze({
   ] as const,
   estimatedLines: 1200,
   changeKind: "new-shape",
+  invariants: ["Every decoded message passes the schema boundary"] as const,
+  outOfScope: ["Transport retries"] as const,
 });
 
-export const buildResult = (repo: string, head: string, changedLines = 180): Rec => ({
+export const REAL_START_CHECK: Readonly<{ command: string; result: string }> = Object.freeze({
+  command: "just check",
+  result: "All checks passed from a fresh clone",
+});
+
+export const buildResult = (
+  repo: string,
+  head: string,
+  prod: number = 180,
+  total: number = prod * 2,
+): Rec => ({
   _tag: "Built",
   repo,
   head,
-  changedLines,
+  prodChangedLines: prod,
+  totalChangedLines: total,
   removedLines: 60,
+  realStartCheck: REAL_START_CHECK,
 });
 
 export const judgeAnswer = (
@@ -315,7 +333,9 @@ export function driveToReading(
     seat: "$builder",
     payload: buildResult(repo, head, resLines),
   } as const;
-  return resLines > 1000 && design.changeKind !== "move"
+  // A design judged one above 1000 lines raises approvedDesignSize to its estimate.
+  const approved = design.changeKind !== "move" ? Math.max(1000, design.estimatedLines) : 1000;
+  return resLines > approved && design.changeKind !== "move"
     ? proofDone
         .answer(resIn, {
           bind: { $rs: bindChild("result-size") },

@@ -958,6 +958,8 @@ export default guild.config(config);
         plan: [{ title: "Add checkout handler", estLines: 20 }],
         estimatedLines: 20,
         changeKind: "same-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
       }),
     );
     const designed = await runTelar(
@@ -1313,6 +1315,8 @@ export default guild.config(config);
       plan: [{ title: "Step 1", estLines: 10 }],
       estimatedLines: 10,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
 
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -1331,7 +1335,9 @@ export default guild.config(config);
       _tag: "Built",
       repo: "storefront",
       head: "abc1234",
-      changedLines: 10,
+      prodChangedLines: 10,
+      totalChangedLines: 10,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
 
@@ -1602,6 +1608,8 @@ esac
       plan: [{ title: "Add handler", estLines: 15 }],
       estimatedLines: 15,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     };
     const designPath = path.join(world.root, "design.json");
     writeFileSync(designPath, JSON.stringify(designPayload));
@@ -1645,7 +1653,9 @@ esac
       _tag: "Built",
       repo: "storefront",
       head: "abc1234",
-      changedLines: 15,
+      prodChangedLines: 15,
+      totalChangedLines: 15,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
 
@@ -2550,6 +2560,8 @@ esac
         plan: [{ title: "Add healthz handler", estLines: 15 }],
         estimatedLines: 15,
         changeKind: "same-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
       }),
     );
     const designed = await runTelar(
@@ -2792,6 +2804,8 @@ esac
         plan: [{ title: "Add smoke check", estLines: 10 }],
         estimatedLines: 10,
         changeKind: "same-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
       }),
     );
     const designedSf = await runTelar(
@@ -3095,6 +3109,8 @@ esac
         plan: [{ title: "Add handler", estLines: 12 }],
         estimatedLines: 12,
         changeKind: "same-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
       }),
     );
     const designed = await runTelar(
@@ -4443,6 +4459,8 @@ esac
         ],
         estimatedLines: 1200,
         changeKind: "same-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
       }),
     );
     const designed = await runTelar(
@@ -4655,6 +4673,8 @@ esac
       plan: [{ title: "Small change", estLines: 20 }],
       estimatedLines: 20,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
 
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -4689,6 +4709,8 @@ esac
       ],
       estimatedLines: 1200,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
 
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -4807,6 +4829,8 @@ esac
       plan: [{ title: "Clean up helper", estLines: 20 }],
       estimatedLines: 20,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
     expect(designed.status, designed.stderr).toBe(0);
 
@@ -5150,6 +5174,8 @@ export default guild.config({
         plan: [{ title: "Fix issue", estLines: 20 }],
         estimatedLines: 20,
         changeKind: "same-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
       };
       for (const caseId of ["c-000002", "c-000003"] as const) {
         const d = await answerJson(caseId, archSeat, `${caseId}-design`, designPayload);
@@ -5175,7 +5201,9 @@ export default guild.config({
         _tag: "Built",
         repo: "api",
         head: HEAD_GREEN,
-        changedLines: 20,
+        prodChangedLines: 20,
+        totalChangedLines: 20,
+        realStartCheck: { command: "just check", result: "passed" },
         removedLines: 5,
       });
       expect(b1.status, b1.stderr).toBe(0);
@@ -5183,7 +5211,9 @@ export default guild.config({
         _tag: "Built",
         repo: "api",
         head: HEAD_FAIL,
-        changedLines: 20,
+        prodChangedLines: 20,
+        totalChangedLines: 20,
+        realStartCheck: { command: "just check", result: "passed" },
         removedLines: 5,
       });
       expect(b2.status, b2.stderr).toBe(0);
@@ -5609,6 +5639,8 @@ esac
       plan: [{ title: "Edit storefront", estLines: 15 }],
       estimatedLines: 15,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
     expect(designed.status, designed.stderr).toBe(0);
 
@@ -5647,7 +5679,9 @@ esac
       _tag: "Built",
       repo: "storefront",
       head: head1,
-      changedLines: 15,
+      prodChangedLines: 15,
+      totalChangedLines: 15,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
     expect(built1.status, built1.stderr).toBe(0);
@@ -5731,7 +5765,9 @@ esac
       _tag: "Built",
       repo: "storefront",
       head: head2,
-      changedLines: 10,
+      prodChangedLines: 10,
+      totalChangedLines: 10,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 0,
     });
     expect(built2.status, built2.stderr).toBe(0);
@@ -6315,6 +6351,8 @@ esac
       plan: [{ title: "Step 1", estLines: 10 }],
       estimatedLines: 10,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
     expect(des1.status, des1.stderr).toBe(0);
     writeFileSync(world.stateFile, "idle", "utf8");
@@ -6364,6 +6402,8 @@ esac
       plan: [{ title: "Step 2", estLines: 10 }],
       estimatedLines: 10,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
     expect(des2.status, des2.stderr).toBe(0);
     writeFileSync(world.stateFile, "idle", "utf8");
@@ -6405,7 +6445,9 @@ esac
       _tag: "Built",
       repo: "storefront",
       head: git(originDir, "rev-parse", "HEAD"),
-      changedLines: 10,
+      prodChangedLines: 10,
+      totalChangedLines: 10,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
     expect(built.status, built.stderr).toBe(0);
@@ -6699,6 +6741,8 @@ esac
       plan: [{ title: "Edit", estLines: 10 }],
       estimatedLines: 10,
       changeKind: "same-shape",
+      invariants: ["Existing behavior outside the change stays the same"],
+      outOfScope: [],
     });
     await hostOnce();
     const leadSeat = seatOf(await statusView(), "lead");
@@ -6753,7 +6797,9 @@ esac
       _tag: "Built",
       repo: "storefront",
       head: head1,
-      changedLines: 10,
+      prodChangedLines: 10,
+      totalChangedLines: 10,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 1,
     });
     expect(built1.status, built1.stderr).toBe(0);
@@ -6815,7 +6861,9 @@ esac
       _tag: "Built",
       repo: "storefront",
       head: head1,
-      changedLines: 8,
+      prodChangedLines: 8,
+      totalChangedLines: 8,
+      realStartCheck: { command: "just check", result: "passed" },
       removedLines: 0,
     });
     expect(built2.status, built2.stderr).toBe(0);
@@ -7260,6 +7308,8 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
           plan: [{ title: "Run measure against bare mirror", estLines: 15 }],
           estimatedLines: 15,
           changeKind: "same-shape",
+          invariants: ["Existing behavior outside the change stays the same"],
+          outOfScope: [],
         })
       ).status,
     ).toBe(0);
@@ -7278,7 +7328,9 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
           _tag: "Built",
           repo: "storefront",
           head: headSha,
-          changedLines: 15,
+          prodChangedLines: 15,
+          totalChangedLines: 15,
+          realStartCheck: { command: "just check", result: "passed" },
           removedLines: 5,
         })
       ).status,

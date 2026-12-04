@@ -21,5 +21,8 @@ Amended
 ## Amended
 
 Successor: [ADR 0063](0063-releases-use-github-and-pr-size-is-a-judgment.md).
+Successor: [ADR 0080](0080-pr-size-counts-production-lines.md).
 
 The successor records the soft limit.
+
+ADR 0080 counts only production lines against it, so generated files no longer count at all.

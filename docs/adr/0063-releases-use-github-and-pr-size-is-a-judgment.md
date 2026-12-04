@@ -8,4 +8,10 @@ Treat 1,000 changed lines as a soft limit. Above it, judge whether the change ca
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0080](0080-pr-size-counts-production-lines.md).
+
+The successor counts only production lines against the soft limit.

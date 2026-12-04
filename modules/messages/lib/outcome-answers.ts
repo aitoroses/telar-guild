@@ -14,7 +14,7 @@ export interface Finding {
   readonly evidence: readonly StdTypedRef[];
 }
 
-export type TestFindingKind = "duplicate" | "forbidden-state";
+export type TestFindingKind = "duplicate" | "forbidden-state" | "padding";
 
 export interface TestFinding {
   readonly test: StdTypedRef;
@@ -65,6 +65,13 @@ export interface OutcomeDesign {
   readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
   readonly estimatedLines: ChangedLines;
   readonly changeKind: ChangeKind;
+  readonly invariants: readonly [string, ...string[]];
+  readonly outOfScope: readonly string[];
+}
+
+export interface RealStartCheck {
+  readonly command: string;
+  readonly result: string;
 }
 
 export type OutcomeBuildResult =
@@ -72,8 +79,10 @@ export type OutcomeBuildResult =
       readonly _tag: "Built";
       readonly repo: string;
       readonly head: Head;
-      readonly changedLines: ChangedLines;
+      readonly prodChangedLines: ChangedLines;
+      readonly totalChangedLines: ChangedLines;
       readonly removedLines: ChangedLines;
+      readonly realStartCheck: RealStartCheck;
     }
   | {
       readonly _tag: "AlreadyMet";

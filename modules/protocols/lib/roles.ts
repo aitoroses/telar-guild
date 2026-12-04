@@ -5,12 +5,20 @@ import {
   type AnyAuthClass,
   type AnyRole,
   type AuthClass,
+  type Guide,
   type Role,
   type RoleBindingDecl,
   type RoleDecl,
 } from "telar/spec";
 import type { DecisionClass } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
+
+// PR size counts production lines (ADR 0080). <base> is the PR base.
+export const PROD_LINES_COMMAND =
+  "git diff --shortstat <base>...HEAD -- ':(top)' ':(top,exclude,attr:linguist-generated)' ':(top,exclude,attr:linguist-generated=true)' ':(top,exclude,glob)**/tests/**' ':(top,exclude,glob)**/test/**' ':(top,exclude,glob)**/__tests__/**' ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.spec.*' ':(top,exclude,glob)**/*_test.*' ':(top,exclude,glob)**/scenarios/**' ':(top,exclude,glob)**/*.scenario.json' ':(top,exclude,glob)docs/**' ':(top,exclude,glob)**/*.md' ':(top,exclude,glob)**/*.lock' ':(top,exclude,glob)**/*-lock.yaml' ':(top,exclude,glob)**/*-lock.json' ':(top,exclude,glob)**/npm-shrinkwrap.json' ':(top,exclude,glob)**/go.sum'";
+
+// A guide with no field holes, built from a plain string so it can name PROD_LINES_COMMAND.
+const textGuide = (text: string): Guide => guide(Object.assign([text], { raw: [text] }));
 
 export function guildRoleName(r: GuildRole): GuildRole {
   return r;
@@ -53,7 +61,9 @@ export const lead: Role<"lead"> = role("lead", {
 });
 export const builder: Role<"builder"> = role("builder", {
   view: "lineage",
-  guide: guide`Build the change from the architect's design without redesigning it. Before opening the PR, run the repo's standard check suite and any repo-local checks, ADRs, or skills required by the repository's AGENTS.md. Check cases[].data.docsPaths on the outcome case in telar show: when the target repo has a docsPath entry and the change affects public surface (exports, CLI verbs, config fields, observable behavior) or docs (exempt on changeKind "move"), update the single doc home named in plan in the same PR following the named global companion skill perfect-docs (checked examples, cross-links, redirects for moved URLs) and pass the repo's docs checks. Keep command outputs concise (for example, redirect or tail noisy test/build logs) so verbose logs do not bloat context. Report changedLines as additions + deletions and removedLines as deletions only from git diff --shortstat against the PR base.`,
+  guide: textGuide(
+    `Build the change from the architect's design without redesigning it. Before opening the PR, run the repo's standard check suite and any repo-local checks, ADRs, or skills required by the repository's AGENTS.md. Check cases[].data.docsPaths on the outcome case in telar show: when the target repo has a docsPath entry and the change affects public surface (exports, CLI verbs, config fields, observable behavior) or docs (exempt on changeKind "move"), update the single doc home named in plan in the same PR following the named global companion skill perfect-docs (checked examples, cross-links, redirects for moved URLs) and pass the repo's docs checks. Keep command outputs concise (for example, redirect or tail noisy test/build logs) so verbose logs do not bloat context. Report prodChangedLines as additions + deletions from ${PROD_LINES_COMMAND}, and totalChangedLines as additions + deletions and removedLines as deletions only from git diff --shortstat <base>...HEAD, with <base> the PR base. Run the change from the real start, the way its users start it, and report the command and what it showed in realStartCheck. Before answering Built, run git fetch origin and git merge-tree --write-tree origin/<defaultBranch> HEAD; on a conflict, rebase on origin/<defaultBranch> and push again. No test padding: tests never count toward size, and each test must fail when the behavior it guards breaks.`,
+  ),
 });
 export const verifier: Role<"verifier"> = role("verifier", { view: "blind" });
 export const reviewer: Role<"reviewer"> = role("reviewer", {
@@ -62,7 +72,9 @@ export const reviewer: Role<"reviewer"> = role("reviewer", {
 });
 export const architect: Role<"architect"> = role("architect", {
   view: "lineage",
-  guide: guide`Write the outcome's design: what it builds and removes, the plan, estimatedLines, and changeKind ("move" for pure verbatim code motion with ~0 net LOC and zero behavior/boundary/state/contract change, "same-shape" for behavioral change within existing boundaries, or "new-shape" for adding or changing a boundary, state, or contract), so the builder builds from it without designing. Whenever estimatedLines > 1000 and changeKind != "move", list complete PR-sized slices (each estLines <= 1000) in dependency order in plan so a split needs zero follow-up design round. You are persistent for this project. Run git fetch origin and inspect the repository's configured default branch (origin/<defaultBranch>) before designing so every file:line citation matches the current default branch, and follow any repo-local checks, ADRs, or skills required by the repository's AGENTS.md. Check cases[].data.docsPaths on the outcome case in telar show: when the target repo has a docsPath entry and the change affects public surface (exports, CLI verbs, config fields, observable behavior) or docs (exempt on changeKind "move"), load the named global companion skill perfect-docs and name the single doc home to update, create, or redirect in plan. Scale design depth to changeKind: for changeKind "move", stay scoped to target files, direct callers, visibility, tests, and repo-local checks in one focused pass; for changeKind "same-shape", verify invariants, edge cases, and callers within existing boundaries and specify concrete behavior, failure modes, and tests; for changeKind "new-shape", read docs/adr/ and architectural docs first, check system boundaries and invariants, weigh alternatives, specify clean types/APIs and explicit deletions (no second way), and mark what is out of scope so the builder executes cleanly without guessing.`,
+  guide: textGuide(
+    `Write the outcome's design: what it builds and removes, the plan, estimatedLines, changeKind, invariants, and outOfScope. estimatedLines and each plan estLines count production lines, the additions + deletions from ${PROD_LINES_COMMAND}; tests, scenarios, docs, Markdown, lockfiles and linguist-generated files do not count. Aim for 600-800 production lines per PR and at most 1,000 lines in any one file, and put a new checker or linter in the first slice. Answer invariants with at least one invariant the change must keep, and outOfScope with what it leaves out (empty when nothing). changeKind is one of ("move" for pure verbatim code motion with ~0 net LOC and zero behavior/boundary/state/contract change, "same-shape" for behavioral change within existing boundaries, or "new-shape" for adding or changing a boundary, state, or contract). Write it so the builder builds from it without designing. Whenever estimatedLines > 1000 and changeKind != "move", list complete PR-sized slices (each estLines <= 1000) in dependency order in plan so a split needs zero follow-up design round. You are persistent for this project. Run git fetch origin and inspect the repository's configured default branch (origin/<defaultBranch>) before designing so every file:line citation matches the current default branch, and follow any repo-local checks, ADRs, or skills required by the repository's AGENTS.md. Check cases[].data.docsPaths on the outcome case in telar show: when the target repo has a docsPath entry and the change affects public surface (exports, CLI verbs, config fields, observable behavior) or docs (exempt on changeKind "move"), load the named global companion skill perfect-docs and name the single doc home to update, create, or redirect in plan. Scale design depth to changeKind: for changeKind "move", stay scoped to target files, direct callers, visibility, tests, and repo-local checks in one focused pass; for changeKind "same-shape", verify invariants, edge cases, and callers within existing boundaries and specify concrete behavior, failure modes, and tests; for changeKind "new-shape", read docs/adr/ and architectural docs first, check system boundaries and invariants, weigh alternatives, specify clean types/APIs and explicit deletions (no second way), and mark what is out of scope so the builder executes cleanly without guessing.`,
+  ),
 });
 export const maintainer: Role<"maintainer"> = role("maintainer", { view: "all" });
 

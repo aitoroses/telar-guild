@@ -231,8 +231,12 @@ To remove or simplify code within an outcome. Every outcome's design states what
 _Avoid_: cleanup.
 
 **Generated artifact**:
-A file a program derives from a source in the repo, such as a scenario's JSON from its builder. It is not committed beside its source unless a decision says why, and a size plan counts it apart. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0051](docs/adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)).
+A file a program derives from a source in the repo, such as a scenario's JSON from its builder. It is not committed beside its source unless a decision says why. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0051](docs/adr/0051-a-change-above-1000-lines-is-judged-for-a-split.md#generated-files-count-apart)). One that is committed is marked `linguist-generated` in `.gitattributes` and does not count toward production lines (the User, 2026-12-04, [ADR 0080](docs/adr/0080-pr-size-counts-production-lines.md)).
 _Avoid_: build output, fixture.
+
+**Production lines**:
+The additions + deletions of a pull request against its base that are neither tests, scenarios, docs, Markdown, lockfiles nor `linguist-generated` files, counted by one `git diff --shortstat` command. The design's `estimatedLines` and the result's `prodChangedLines` count them, and only they count against the PR size bound (the User, 2026-12-04, [ADR 0080](docs/adr/0080-pr-size-counts-production-lines.md)).
+_Avoid_: changed lines, LOC.
 
 **Step id**:
 A stable identifier for one step of a scenario, used by probes to address steps without positional indices. Carried as a `[id:<step-id>]` prefix in `step.note` until `telar.scenario/1` accepts a first-class `id` field. Proposed: the maintainer's, 2026-11-29, not yet decided by the User ([ADR 0056](docs/adr/0056-a-scenario-step-id-lives-in-the-note-until-telar-accepts-a-step-id-field.md)).

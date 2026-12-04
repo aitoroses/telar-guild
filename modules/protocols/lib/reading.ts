@@ -46,11 +46,15 @@ const testFinding = contract(
   "test-finding",
   {
     test: typedRef,
-    kind: t.enum(["duplicate", "forbidden-state"], {
-      description: "Why the test is flagged as unjustified",
+    kind: t.enum(["duplicate", "forbidden-state", "padding"], {
+      description:
+        'Why the test is flagged as unjustified: "duplicate" repeats another test, "forbidden-state" tests an impossible state, "padding" guards no behavior',
       audience: "agent",
     }),
-    reason: engineeringText(2000, "Why the test duplicates another or tests an impossible state"),
+    reason: engineeringText(
+      2000,
+      "Why the test duplicates another, tests an impossible state, or guards no behavior",
+    ),
   },
   { description: "One unjustified test flagged by the reviewer" },
 );
@@ -136,7 +140,7 @@ const ranProofs = personArray(
 );
 const reviewerTests = personArray(
   testFinding,
-  "Tests flagged as duplicate or impossible-state; empty when all are justified",
+  "Tests flagged as duplicate, impossible-state, or padding; empty when all are justified",
 );
 const verdictToState = { Ready: "ready", Reopen: "reopen" } as const;
 

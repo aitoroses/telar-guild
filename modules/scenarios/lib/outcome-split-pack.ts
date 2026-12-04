@@ -472,7 +472,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const sizeBoundary = (lines: number) =>
     driveToReading({
       id: `guild/story-16-size-boundary-${lines}`,
-      title: `Story 16: a ${lines}-line design and result ${lines > 1000 ? "open" : "skip"} size judgments`,
+      title: `Story 16: a ${lines}-line design ${lines > 1000 ? "opens" : "skips"} a size judgment and a ${lines}-line result fits it`,
       stories: ["story-16"],
       config: cfg,
       project: "beta",
@@ -585,6 +585,8 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       plan: [{ title: "Move helpers verbatim into submodules", estLines: 1200 }],
       estimatedLines: 1200,
       changeKind: "move",
+      invariants: ["Every moved line keeps its behavior"],
+      outOfScope: [],
     },
   })
     .answer(

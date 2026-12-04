@@ -32,6 +32,7 @@ export { buildMessagesScenarios } from "./lib/messages-pack.ts";
 export { buildOutcomeCloseScenarios } from "./lib/outcome-close-pack.ts";
 export { buildOutcomeEscalationScenarios } from "./lib/outcome-escalation-pack.ts";
 export { buildOutcomeScenarios } from "./lib/outcome-pack.ts";
+export { buildOutcomeProdLinesProofScenarios } from "./lib/outcome-prod-lines-proof-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";

@@ -305,8 +305,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "estimate-ratio",
     "ratio",
     G_P50_P90,
-    "First built changedLines (PR total diff at head against base, not this round's) over latest design estimatedLines",
-    "`outcome-design` estimatedLines and `outcome-build-result` changedLines (the PR's total diff at head against its base, not this round's)",
+    "First built prodChangedLines (the PR's production-line diff at head against base, not this round's; changedLines on trails from before it) over latest design estimatedLines",
+    "`outcome-design` estimatedLines and `outcome-build-result` prodChangedLines, or changedLines on older trails (the PR's diff at head against its base, not this round's)",
     [field("seating.builder")],
   ),
   waitingEntry(

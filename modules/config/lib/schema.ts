@@ -635,6 +635,7 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "InvalidEndpointUrl",
   "MixedProductionCheckObservers",
   "ConflictingWorkspaceCacheFile",
+  "ConflictingRepoMeasureCommand",
 ] as const;
 export const ConfigValidationErrorCodeSchema: Schema.Literals<
   typeof CONFIG_VALIDATION_ERROR_CODES

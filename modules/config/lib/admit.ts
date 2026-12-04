@@ -174,6 +174,10 @@ const decProject = Schema.decodeUnknownResult(ProjectDraftSchema);
 const decResolvedDefaults = Schema.decodeUnknownResult(ResolvedSettingsSchema);
 const decResolvedProject = Schema.decodeUnknownResult(ProjectConfigDataSchema);
 
+function renderMeasureCommand(command: readonly string[] | undefined): string {
+  return command === undefined ? "none" : JSON.stringify(command);
+}
+
 function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   if (!Predicate.isObject(value) || Array.isArray(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
@@ -507,9 +511,13 @@ export function admitGuildConfig(
   const definedProtocolsList = GUILD_PROJECT_PROTOCOL_NAMES.join(", ");
   const seenProjects = new Set<string>();
   const projectAreaById = new Map<string, AreaId>();
-  const seenRepoRemotes = new Map<
+  const firstRepoDecl = new Map<
     string,
-    { readonly remote: string; readonly projectId: string }
+    {
+      readonly remote: string;
+      readonly projectId: string;
+      readonly measureCommand: readonly string[] | undefined;
+    }
   >();
   const seenWorkspaceCacheFiles = new Map<
     string,
@@ -586,9 +594,13 @@ export function admitGuildConfig(
         `Rename repo at projects[${idx}].repos[${rIdx}] to a unique RepoId`,
       );
       if (!dupInProject) {
-        const existing = seenRepoRemotes.get(repo.id);
+        const existing = firstRepoDecl.get(repo.id);
         if (existing === undefined) {
-          seenRepoRemotes.set(repo.id, { remote: repo.remote, projectId: proj.id });
+          firstRepoDecl.set(repo.id, {
+            remote: repo.remote,
+            projectId: proj.id,
+            measureCommand: repo.measureCommand,
+          });
         } else if (existing.remote !== repo.remote) {
           addSem(
             ["projects", idx, "repos", rIdx, "id"],
@@ -596,6 +608,17 @@ export function admitGuildConfig(
             `Repo id "${repo.id}" in project "${proj.id}" uses remote "${repo.remote}", which conflicts with "${existing.remote}" in project "${existing.projectId}"`,
             "Rename one of the repos",
           );
+        } else {
+          const firstMeasure = renderMeasureCommand(existing.measureCommand);
+          const thisMeasure = renderMeasureCommand(repo.measureCommand);
+          if (firstMeasure !== thisMeasure) {
+            addSem(
+              ["projects", idx, "repos", rIdx, "measureCommand"],
+              "ConflictingRepoMeasureCommand",
+              `Repo "${repo.id}" is declared by project "${existing.projectId}" with measureCommand ${firstMeasure} and by project "${proj.id}" with measureCommand ${thisMeasure}`,
+              `Set the same measureCommand on repo "${repo.id}" in projects "${existing.projectId}" and "${proj.id}", or remove it from both`,
+            );
+          }
         }
       }
       const remoteKind = classifyRepoRemote(repo.remote);

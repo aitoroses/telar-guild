@@ -581,7 +581,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("d1cc58e945ccce740930f1fe2fdd34845dd4c37de953e2d73b1d24a19a976aa8");
+    expect(casesHash).toBe("c6366a60915ac12e27efe33d654ef3a995005820e5434642e24d493184f6b8a4");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -642,6 +642,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         after: { $check: "after" },
+        failOnMergeConflict: true,
         byRepo: {
           api: { owner: "acme", name: "api", required: ["build", "test"] },
         },
@@ -659,9 +660,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     if (Result.isSuccess(defaultAdmitted)) {
       const defaultOutcome = guildInstallation(defaultAdmitted.success).protocols["outcome"];
       expect(epSpec.protocols["outcome"]?.states).toEqual(defaultOutcome?.states);
-      expect(epSpec.protocols["outcome"]?.steps.map((s) => s.name)).toEqual(
-        defaultOutcome?.steps.map((s) => s.name),
-      );
+      const epSteps = epSpec.protocols["outcome"]?.steps.map((s) => s.name) ?? [];
+      const defaultSteps = defaultOutcome?.steps.map((s) => s.name) ?? [];
+      expect(epSteps).toContain("auto-close-released");
+      expect(defaultSteps).not.toContain("auto-close-released");
+      expect(epSteps.filter((n) => n !== "auto-close-released")).toEqual(defaultSteps);
     }
     const mergeStep = epSpec.protocols["outcome"]?.steps.find((s) => s.name === "merge");
     expect(mergeStep?.needs).toContainEqual({
@@ -977,6 +980,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         after: { $check: "after" },
+        failOnMergeConflict: true,
         byRepo: {
           "gh-scp": { owner: "acme", name: "scp-app", required: ["build"] },
           "gh-https": { owner: "acme", name: "https-app", required: ["build"] },
@@ -1575,6 +1579,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       ["design-loop-escalation", "shaped"],
       ["loop-escalation", "reading"],
       ["ci-loop-escalation", "ci-failed"],
+      ["merging-loop-escalation", "merging"],
     ] as const) {
       const loopStep = outcome.steps.find((s) => s.name === stepName);
       expect(loopStep?.to, stepName).toBe("escalated");
@@ -1892,5 +1897,158 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(
       delegationTargetEvaluator.evaluate({ targetInstance: "telar", targetCase: "not-a-case" }),
     ).toEqual({ holds: false });
+  });
+
+  it("compiles merging conflict recovery, mutually exclusive auto-close-released, and lead/chief-of-staff guide parity", () => {
+    const base = testConfigInput();
+    const baseRepo = base.projects[0]?.repos[0];
+    if (baseRepo === undefined) throw new Error("missing fixture repo");
+
+    const measuredOnlyCfg = testConfig({
+      projects: [
+        {
+          id: projectId("measured"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Measured repo",
+          productionReady: false,
+          repos: [{ ...baseRepo, id: repoId("m-repo"), measureCommand: ["just", "measure"] }],
+        },
+      ],
+    });
+    const measuredOutcome = guildInstallation(measuredOnlyCfg).protocols["outcome"];
+    expect(measuredOutcome?.steps.find((s) => s.name === "auto-close-released")).toBeUndefined();
+
+    const mixedCfg = testConfig({
+      projects: [
+        {
+          id: projectId("mixed"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Mixed repos",
+          productionReady: false,
+          repos: [
+            { ...baseRepo, id: repoId("m-repo"), measureCommand: ["just", "measure"] },
+            { ...baseRepo, id: repoId("na-repo-a") },
+            { ...baseRepo, id: repoId("na-repo-b") },
+          ],
+        },
+      ],
+    });
+    const spec = guildInstallation(mixedCfg);
+    const outcome = spec.protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+
+    const reopenMerging = outcome.steps.find((s) => s.name === "reopen-merging");
+    expect(reopenMerging?.from).toBe("merging");
+    expect(reopenMerging?.to).toBe("building");
+    expect(reopenMerging?.bound).toEqual({ ref: "reopens" });
+    expect(reopenMerging?.then).toContainEqual({
+      kind: "record-data",
+      mode: "set",
+      targetField: "readingScope",
+      value: { $answer: "recheck" },
+    });
+
+    const mergingLoopEsc = outcome.steps.find((s) => s.name === "merging-loop-escalation");
+    expect(mergingLoopEsc?.from).toBe("merging");
+    expect(mergingLoopEsc?.to).toBe("escalated");
+    expect(mergingLoopEsc?.needs).toContainEqual({
+      kind: "bound-reached",
+      step: "reopen-merging",
+    });
+
+    const grantExtraReopen = outcome.steps.find((s) => s.name === "grant-extra-reopen");
+    expect(grantExtraReopen?.needs).toContainEqual({
+      kind: "any",
+      of: [
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "escalatedFrom" },
+            op: { $literal: "eq" },
+            right: { $literal: "reading" },
+          },
+        },
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "escalatedFrom" },
+            op: { $literal: "eq" },
+            right: { $literal: "ci-failed" },
+          },
+        },
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "escalatedFrom" },
+            op: { $literal: "eq" },
+            right: { $literal: "merging" },
+          },
+        },
+      ],
+    });
+
+    const autoClose = outcome.steps.find((s) => s.name === "auto-close-released");
+    expect(autoClose?.from).toBe("released");
+    expect(autoClose?.to).toBe("closed");
+    expect(autoClose?.needs).toContainEqual({
+      kind: "check",
+      check: "guild.compare-string",
+      args: { left: { $field: "seenBy" }, op: { $literal: "eq" }, right: { $literal: "none" } },
+    });
+    expect(autoClose?.needs).toContainEqual({
+      kind: "any",
+      of: [
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "repo" },
+            op: { $literal: "eq" },
+            right: { $literal: "na-repo-a" },
+          },
+        },
+        {
+          kind: "check",
+          check: "guild.compare-string",
+          args: {
+            left: { $field: "repo" },
+            op: { $literal: "eq" },
+            right: { $literal: "na-repo-b" },
+          },
+        },
+      ],
+    });
+    const endAtReleased = outcome.steps.find((s) => s.name === "end-at-released");
+    for (const naRepo of ["na-repo-a", "na-repo-b"] as const) {
+      expect(endAtReleased?.needs).toContainEqual({
+        kind: "check",
+        check: "guild.compare-string",
+        args: { left: { $field: "repo" }, op: { $literal: "ne" }, right: { $literal: naRepo } },
+      });
+    }
+
+    expect(spec.roles["lead"]?.guide).toContain('Reopen(recheck: "reviewer")');
+    expect(spec.roles["lead"]?.guide).toContain("merge conflicts");
+    expect(spec.roles["lead"]?.guide).toContain('seenBy == "none"');
+    expect(spec.roles["lead"]?.guide).toContain("measureCommand");
+    expect(spec.roles["chief-of-staff"]?.guide).toContain(
+      "Reserve GrantExtraReopen for genuine blocking defects",
+    );
+    expect(spec.roles["chief-of-staff"]?.guide).toContain("prefer AcceptWithWaiver");
+
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain('`Reopen(recheck: "reviewer")`');
+    expect(skillText).toContain("merge conflicts");
+    expect(skillText).toContain('`seenBy == "none"`');
+    expect(skillText).toContain("`measureCommand`");
+    expect(skillText).toContain("Reserve `GrantExtraReopen` for genuine blocking defects");
+    expect(skillText).toContain("prefer `AcceptWithWaiver`");
   });
 });

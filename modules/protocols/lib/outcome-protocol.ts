@@ -49,7 +49,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed") =>
+  const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed" | "merging") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
@@ -114,6 +114,20 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   ];
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
   const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
+  const [firstHealthNa, secondHealthNa, ...restHealthNa] = healthNotApplicableRepos.map((naRepo) =>
+    compareString({ left: repo, op: "eq", right: naRepo }),
+  );
+  const autoCloseReleasedSteps =
+    firstHealthNa === undefined
+      ? []
+      : [
+          step("auto-close-released", { from: "released", to: "closed",
+            needs: [compareString({ left: seenBy, op: "eq", right: "none" }),
+              secondHealthNa === undefined ? firstHealthNa : anyOf(firstHealthNa, secondHealthNa, ...restHealthNa),
+              allChildrenEnded],
+            then: [set(data.endAtReleasedReason, literal("auto-closed: seenBy=none and no health measure configured")),
+              set(data.prune, literal("none"))] }),
+        ];
 
   return protocol("outcome", {
     start: "ordered",
@@ -220,10 +234,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: bound("waivers", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
       step("grant-extra-reopen", { from: "escalated", to: "building",
-        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging")), unusedGuard(extraReopenUsed), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "reading" or "ci-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+        guide: guide`Only when escalatedFrom is "reading", "ci-failed", or "merging" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
         needs: [escalationAnswered("GrantExtraDesignReopen"), escalatedFromIs("shaped"), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
@@ -242,7 +256,16 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Merge"), mergeCiNeed, readingApproved, authorize(merge), noOpenEscalation],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
       step("ci-failed", { from: "merging", to: "ci-failed", needs: ciFailedNeed }),
-      escalateFrom("merging"),
+      step("reopen-merging", { from: "merging", to: "building",
+        needs: [leadAnswers("Reopen"), noOpenEscalation],
+        then: [set(readingScope, fromAnswer("recheck"))],
+        bound: bound("reopens", reopen),
+        guide: guide`When a pull request has merge conflicts or needs changes while merging, answer Reopen with findings and recheck (for example "reviewer" for a merge-conflict rebase) so the builder updates the branch and pushes a new head.` }),
+      step("merging-loop-escalation", { from: "merging", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merging"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("merging")), escalateReopens],
+        guide: guide`When the reopen bound is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
+      escalateFrom("merging", guide`When the reopen bound is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.`),
       step("retry-ci", { from: "ci-failed", to: "merging",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],
@@ -267,8 +290,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("seen-by-check", { from: "seen-checking", to: "seen", needs: [productionSeen({ project, head })] }),
       step("judge-seen", { from: "released", to: "seen-judging",
         needs: [compareString({ left: seenBy, op: "eq", right: "judgment" })], then: judgeSeen(round) }),
+      ...autoCloseReleasedSteps,
       step("end-at-released", { from: "released", to: "closing",
-        needs: [leadAnswers("EndAtReleased"), compareString({ left: seenBy, op: "eq", right: "none" }), noOpenEscalation],
+        needs: [leadAnswers("EndAtReleased"), compareString({ left: seenBy, op: "eq", right: "none" }),
+          ...healthNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+          noOpenEscalation],
         then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
       escalateFrom("released"),
       step("seen-by-judgment", { from: "seen-judging", to: "seen",

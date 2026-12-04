@@ -108,6 +108,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
             after: Object.freeze({ $check: "after" }),
+            failOnMergeConflict: true,
             byRepo: Object.freeze(ciByRepo),
           }),
         })

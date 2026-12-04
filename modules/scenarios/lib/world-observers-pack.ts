@@ -325,10 +325,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     head: HEAD,
   })
     .world({
-      network: checkRunStubs([
-        { name: "build", status: "completed", conclusion: "success" },
-        { name: "test", status: "in_progress", conclusion: null },
-      ]),
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "in_progress", conclusion: null },
+        ]),
+        pullStub([]),
+      ],
     })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
@@ -492,11 +495,12 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "closed" },
           trail: {
             scope: "step",
             contains: [
               { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "released", to: "closed" },
             ],
           },
         },
@@ -535,7 +539,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "closed" },
           trail: {
             scope: "all",
             contains: [
@@ -631,7 +635,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
 
   const nonGithub = driveToMerging({
     id: "guild/item3-non-github-repo-releases-on-lead-merge",
-    title: "repo with no GitHub remote reaches released on lead Merge",
+    title: "repo with no GitHub remote reaches released and auto-closes on lead Merge",
     stories: ["story-17"],
     config: nonGithubConfig(),
     project: "local-proj",
@@ -642,9 +646,12 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "closed" },
           trail: {
             scope: "all",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+            ],
             absent: [{ kind: "check-observed", check: "github.merged" }],
           },
         },
@@ -654,7 +661,8 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
 
   const gitlabHttps = driveToMerging({
     id: "guild/item3-gitlab-https-releases-on-lead-merge",
-    title: "GitLab https remote reaches released on lead Merge without github.merged",
+    title:
+      "GitLab https remote reaches released and auto-closes on lead Merge without github.merged",
     stories: ["story-17"],
     config: nonGithubConfig("https://gitlab.com/acme/app.git"),
     project: "local-proj",
@@ -665,9 +673,12 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "closed" },
           trail: {
             scope: "all",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+            ],
             absent: [{ kind: "check-observed", check: "github.merged" }],
           },
         },
@@ -709,7 +720,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "closed" },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+            ],
+          },
         },
       },
     )
@@ -749,7 +766,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
       {
         expect: {
-          states: { $o1: "released" },
+          states: { $o1: "closed" },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+            ],
+          },
         },
       },
     )
@@ -770,7 +793,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "9bf07b3dec76dd4439c9c1a47762d3b5c48d0b14ae7e7612ba3ccaeb71cf5337",
+            "d10b5c088507e0db7acb0adb08b6e9c1e05e463236d745b295a65b70eabc03f7",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

@@ -1668,14 +1668,6 @@ esac
 
     await answerJson("c-000002", storefrontLead, "accept-o1", { _tag: "Accept" });
     await answerJson("c-000002", storefrontLead, "merge-o1", { _tag: "Merge" });
-    await answerJson("c-000002", storefrontLead, "end-released-o1", {
-      _tag: "EndAtReleased",
-      reason: "Project not production ready yet",
-    });
-    await answerJson("c-000002", storefrontLead, "close-o1", {
-      _tag: "Close",
-      prune: "Removed first legacy helper",
-    });
 
     writeFileSync(world.stateFile, "idle", "utf8");
     const passGap = await runTelar(

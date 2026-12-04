@@ -114,6 +114,7 @@ describe("guildWorld", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         after: { $check: "after" },
+        failOnMergeConflict: true,
         byRepo: {
           "app-default": {
             owner: "acme",

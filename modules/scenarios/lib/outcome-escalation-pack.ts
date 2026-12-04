@@ -1016,6 +1016,148 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     })
     .build();
 
+  const mergingConflictRecovery = driveReadingRound(
+    driveReadingRound(
+      driveToMerging({
+        id: "guild/story-17-merging-conflict-recovery",
+        title:
+          "Story 17: reopen-merging returns merging to building, hitting the reopen bound unlocks merging-loop-escalation, and GrantExtraReopen recovers to merge",
+        stories: ["story-15", "story-17"],
+        config: cfg,
+        project: "beta",
+        head: "head-m1",
+      }).answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        },
+        {
+          expect: {
+            states: { $o1: "building" },
+            data: { $o1: { readingScope: "reviewer" } },
+          },
+        },
+      ),
+      {
+        case: "$o1",
+        lead: "$lead",
+        builder: "$builder",
+        prefix: "m_r2",
+        repo: "beta-svc",
+        head: "head-m2",
+        reviewerPayload: READY_BREAK,
+        afterReading: "accept",
+      },
+    )
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        },
+        {
+          expect: {
+            result: { ok: false, code: "BOUND_REACHED" },
+            states: { $o1: "merging" },
+          },
+        },
+      )
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: {
+            _tag: "LoopEscalation",
+            question: "Second merge conflict hit reopen bound while merging",
+          },
+        },
+        {
+          bind: { $esc: bindChild("escalation") },
+          expect: {
+            states: { $o1: "escalated", $esc: "talking" },
+            data: { $o1: { escalatedFrom: "merging" } },
+          },
+        },
+      )
+      .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+      .answer(
+        {
+          case: "$esc",
+          seat: "$cos",
+          payload: { _tag: "CloseRequest", reason: "Grant extra reopen for merge conflict rebase" },
+        },
+        {
+          expect: {
+            states: { $esc: "closed", $o1: "escalated" },
+            debts: {
+              $o1: {
+                "chief-of-staff": ESCALATION_DEBT,
+                user: ESCALATION_DEBT,
+              },
+            },
+          },
+        },
+      )
+      .answer(
+        {
+          case: "$o1",
+          seat: "$cos",
+          payload: {
+            _tag: "AcceptWithWaiver",
+            waivedFindings: [waiverFinding],
+            followUp: "Cannot waive merging conflict",
+            reason: "AcceptWithWaiver is forbidden from merging",
+          },
+        },
+        {
+          expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o1: "escalated" } },
+        },
+      )
+      .answer(
+        {
+          case: "$o1",
+          seat: "$cos",
+          payload: { _tag: "GrantExtraCiRetry", after: "2026-01-01T00:10:00Z" },
+        },
+        {
+          expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o1: "escalated" } },
+        },
+      )
+      .answer(
+        {
+          case: "$o1",
+          seat: "$cos",
+          payload: { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" },
+        },
+        {
+          expect: {
+            states: { $o1: "building" },
+            data: { $o1: { readingScope: "reviewer" } },
+          },
+        },
+      ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "m_r3",
+      repo: "beta-svc",
+      head: "head-m3",
+      reviewerPayload: READY_BREAK,
+      afterReading: "accept",
+    },
+  )
+    .worldEvent(ciGreen("beta-svc", "head-m3", true, ""))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .worldEvent(githubMerged("beta-svc", "head-m3"), {
+      expect: { states: { $o1: "seen-checking" } },
+    })
+    .build();
+
   return [
     {
       fileName: "91-story-15-escalation-accept-with-waiver.scenario.json",
@@ -1032,6 +1174,10 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     {
       fileName: "94-story-17-escalation-ci-retry-and-waiver-blocked.scenario.json",
       scenario: grantExtraCiRetryComplete,
+    },
+    {
+      fileName: "96-story-17-merging-conflict-recovery.scenario.json",
+      scenario: mergingConflictRecovery,
     },
   ];
 }

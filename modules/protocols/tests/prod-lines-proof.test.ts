@@ -12,7 +12,7 @@ import { PROD_LINES_COMMAND, guildInstallation } from "../index.ts";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 const ORDER_COMMAND =
-  "git diff --shortstat <base>...HEAD -- . ':(exclude,attr:linguist-generated)' ':(exclude,attr:linguist-generated=true)' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/test/**' ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/*_test.*' ':(exclude,glob)**/scenarios/**' ':(exclude,glob)**/*.scenario.json' ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json' ':(exclude,glob)**/npm-shrinkwrap.json' ':(exclude,glob)**/go.sum'";
+  "git diff --shortstat <base>...HEAD -- ':(top)' ':(top,exclude,attr:linguist-generated)' ':(top,exclude,attr:linguist-generated=true)' ':(top,exclude,glob)**/tests/**' ':(top,exclude,glob)**/test/**' ':(top,exclude,glob)**/__tests__/**' ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.spec.*' ':(top,exclude,glob)**/*_test.*' ':(top,exclude,glob)**/scenarios/**' ':(top,exclude,glob)**/*.scenario.json' ':(top,exclude,glob)docs/**' ':(top,exclude,glob)**/*.md' ':(top,exclude,glob)**/*.lock' ':(top,exclude,glob)**/*-lock.yaml' ':(top,exclude,glob)**/*-lock.json' ':(top,exclude,glob)**/npm-shrinkwrap.json' ':(top,exclude,glob)**/go.sum'";
 
 const MERGE_PRECHECK = "git merge-tree --write-tree origin/<defaultBranch> HEAD";
 
@@ -58,7 +58,7 @@ describe("production-line PR sizing proof", () => {
     expect(skill).toMatch(/padding/i);
   });
 
-  it("counts only production files in a real git diff", () => {
+  it("counts only production files in a real git diff from any directory", () => {
     const repo = mkdtempSync(path.join(tmpdir(), "prod-lines-"));
     const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
     const git = (...args: string[]) =>
@@ -102,14 +102,16 @@ describe("production-line PR sizing proof", () => {
       for (const file of [...counted, ...excluded]) write(file, "a\nb\nc\n");
       git("add", "-A");
       git("commit", "-q", "-m", "change");
-      const out = execFileSync("sh", ["-c", PROD_LINES_COMMAND.replace("<base>", "HEAD~1")], {
-        cwd: repo,
-        env,
-        encoding: "utf8",
-      });
-      expect(out.trim()).toBe(
-        `${counted.length} files changed, ${counted.length * 3} insertions(+)`,
-      );
+      for (const dir of [".", "src", "docs", "modules/scenarios"]) {
+        const out = execFileSync("sh", ["-c", PROD_LINES_COMMAND.replace("<base>", "HEAD~1")], {
+          cwd: path.join(repo, dir),
+          env,
+          encoding: "utf8",
+        });
+        expect(out.trim(), `run from ${dir}`).toBe(
+          `${counted.length} files changed, ${counted.length * 3} insertions(+)`,
+        );
+      }
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

@@ -4,10 +4,10 @@
 
 On 2026-12-04 the User approved the First-Pass Quality and Low-Cost Wave, which asks that a pull request's size count only production code. This amends what [ADR 0051](0051-a-change-above-1000-lines-is-judged-for-a-split.md) and [ADR 0063](0063-releases-use-github-and-pr-size-is-a-judgment.md) count against the 1,000-line soft limit:
 
-- **One command counts.** Production lines are the additions + deletions this command prints, with `<base>` the PR base. Tests, scenarios, docs, Markdown, lockfiles and files a repo marks `linguist-generated` or `linguist-generated=true` in `.gitattributes` do not count.
+- **One command counts.** Production lines are the additions + deletions this command prints, with `<base>` the PR base. Tests, scenarios, docs, Markdown, lockfiles and files a repo marks `linguist-generated` or `linguist-generated=true` in `.gitattributes` do not count. Every pathspec carries `top`, so the count is the same from any directory of the repository.
 
   ```sh
-  git diff --shortstat <base>...HEAD -- . ':(exclude,attr:linguist-generated)' ':(exclude,attr:linguist-generated=true)' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/test/**' ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/*_test.*' ':(exclude,glob)**/scenarios/**' ':(exclude,glob)**/*.scenario.json' ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json' ':(exclude,glob)**/npm-shrinkwrap.json' ':(exclude,glob)**/go.sum'
+  git diff --shortstat <base>...HEAD -- ':(top)' ':(top,exclude,attr:linguist-generated)' ':(top,exclude,attr:linguist-generated=true)' ':(top,exclude,glob)**/tests/**' ':(top,exclude,glob)**/test/**' ':(top,exclude,glob)**/__tests__/**' ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.spec.*' ':(top,exclude,glob)**/*_test.*' ':(top,exclude,glob)**/scenarios/**' ':(top,exclude,glob)**/*.scenario.json' ':(top,exclude,glob)docs/**' ':(top,exclude,glob)**/*.md' ':(top,exclude,glob)**/*.lock' ':(top,exclude,glob)**/*-lock.yaml' ':(top,exclude,glob)**/*-lock.json' ':(top,exclude,glob)**/npm-shrinkwrap.json' ':(top,exclude,glob)**/go.sum'
   ```
 
 - **The design and the result use it.** The architect's `estimatedLines` counts production lines. The builder's `Built` answer reports `prodChangedLines` from this command, and `totalChangedLines` and `removedLines` from the same `git diff --shortstat` with no pathspec.

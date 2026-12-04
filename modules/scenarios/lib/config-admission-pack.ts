@@ -372,6 +372,98 @@ function routingAndAccountsAdmission(): TelarScenarioV1 {
     .build();
 }
 
+function sharedRepoHealthMeasureRefused(): TelarScenarioV1 {
+  const base = testConfigInput();
+  const baseProj = base.projects[0];
+  const sharedRepo = baseProj?.repos[1];
+  if (baseProj === undefined || sharedRepo === undefined) {
+    throw new Error("testConfigInput missing base project or shared repo");
+  }
+  type Measure = readonly [string, ...string[]] | undefined;
+  const measure: Measure = ["just", "measure"];
+  const twoProjects = (alpha: Measure, beta: Measure) => ({
+    ...base,
+    projects: [alpha, beta].map((measureCommand, i) => ({
+      ...baseProj,
+      id: i === 0 ? "alpha" : "beta",
+      productionReady: false,
+      repos: [measureCommand === undefined ? sharedRepo : { ...sharedRepo, measureCommand }],
+    })),
+  });
+  const cases: readonly {
+    readonly id: string;
+    readonly note: string;
+    readonly alpha: Measure;
+    readonly beta: Measure;
+    readonly refused: boolean;
+  }[] = [
+    {
+      id: "first-project-measures",
+      note: "alpha measures shared-lib and beta does not",
+      alpha: measure,
+      beta: undefined,
+      refused: true,
+    },
+    {
+      id: "second-project-measures",
+      note: "beta measures shared-lib and alpha does not",
+      alpha: undefined,
+      beta: measure,
+      refused: true,
+    },
+    {
+      id: "both-measure-alike",
+      note: "both projects measure shared-lib with the same command",
+      alpha: measure,
+      beta: measure,
+      refused: false,
+    },
+    {
+      id: "neither-measures",
+      note: "neither project measures shared-lib",
+      alpha: undefined,
+      beta: undefined,
+      refused: false,
+    },
+  ];
+  let builder = storyScenario({
+    id: scenarioId("config/shared-repo-health-measure-refused"),
+    title:
+      "Story 48: admission refuses a repo shared by two projects when only one measures its health",
+    stories: [storyId("story-48")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  });
+  for (const c of cases) {
+    const input = { kind: "guild.config-check" as const, rawConfig: twoProjects(c.alpha, c.beta) };
+    if (!c.refused) {
+      builder = builder.extension(input, {
+        id: `admit-${c.id}`,
+        note: `${c.note}, so admission passes`,
+        expect: { extensions: { "guild.config-errors": [] } },
+      });
+      continue;
+    }
+    for (const name of [sharedRepo.id, "alpha", "beta"]) {
+      builder = builder.extension(input, {
+        id: `refuse-${c.id}-names-${name}`,
+        note: `${c.note}, so admission refuses with one error naming ${name}`,
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "semantic",
+                code: "ConflictingRepoMeasureCommand",
+                reason: { $contains: `"${name}"` },
+              },
+            ],
+          },
+        },
+      });
+    }
+  }
+  return builder.build();
+}
+
 export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
   return [
     {
@@ -389,6 +481,10 @@ export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "11-routing-and-accounts-admission.scenario.json",
       scenario: routingAndAccountsAdmission(),
+    },
+    {
+      fileName: "13-shared-repo-health-measure-refused.scenario.json",
+      scenario: sharedRepoHealthMeasureRefused(),
     },
     ...configScenarioPack(testConfig()).map((scenario, i) => ({
       fileName: `09-team-config-pack-${i}.scenario.json`,

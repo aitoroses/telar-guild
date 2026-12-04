@@ -923,6 +923,68 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     expect(Result.isSuccess(sharedRemote)).toBe(true);
   });
 
+  it("refuses a repo id shared across projects with different measureCommand settings", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing fixture");
+    type Measure = readonly [string, ...string[]] | undefined;
+    const admitShared = (alpha: Measure, beta: Measure) =>
+      admitGuildConfig({
+        ...base,
+        projects: [
+          { id: "alpha", measure: alpha },
+          { id: "beta", measure: beta },
+        ].map(({ id, measure }) => ({
+          ...baseProj,
+          id: projectId(id),
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("shared-lib"),
+              remote: "git@github.com:org/shared-lib.git",
+              productionCheck: { _tag: "NotProductionReady" as const, reason: "test" },
+              ...(measure === undefined ? {} : { measureCommand: measure }),
+            },
+          ],
+        })),
+      });
+    const expectConflict = (alpha: Measure, beta: Measure, reason: string) => {
+      const admitted = admitShared(alpha, beta);
+      expect(Result.isFailure(admitted)).toBe(true);
+      if (Result.isFailure(admitted)) {
+        expect(admitted.failure).toEqual([
+          {
+            stage: "semantic",
+            path: ["projects", 1, "repos", 0, "measureCommand"],
+            code: "ConflictingRepoMeasureCommand",
+            reason,
+            fix: 'Set the same measureCommand on repo "shared-lib" in projects "alpha" and "beta", or remove it from both',
+          },
+        ]);
+      }
+    };
+
+    expectConflict(
+      ["just", "measure"],
+      undefined,
+      'Repo "shared-lib" is declared by project "alpha" with measureCommand ["just","measure"] and by project "beta" with measureCommand none',
+    );
+    expectConflict(
+      undefined,
+      ["just", "measure"],
+      'Repo "shared-lib" is declared by project "alpha" with measureCommand none and by project "beta" with measureCommand ["just","measure"]',
+    );
+    expectConflict(
+      ["just", "measure"],
+      ["just", "measure-fast"],
+      'Repo "shared-lib" is declared by project "alpha" with measureCommand ["just","measure"] and by project "beta" with measureCommand ["just","measure-fast"]',
+    );
+    expect(Result.isSuccess(admitShared(["just", "measure"], ["just", "measure"]))).toBe(true);
+    expect(Result.isSuccess(admitShared(undefined, undefined))).toBe(true);
+  });
+
   it("defaults omitted project.area on single-area configs and requires it on multi-area configs", () => {
     const base = testConfigInput();
     const baseProj = base.projects[0];

@@ -1,5 +1,7 @@
 import {
   EvaluatorError,
+  answer,
+  append,
   bound,
   check,
   checkFailed,
@@ -7,7 +9,10 @@ import {
   defineEvaluator,
   engine,
   fields,
+  fromAnswer,
   guide,
+  literal,
+  set,
   step,
   t,
   type AnyProtocol,
@@ -23,7 +28,7 @@ import {
   typedRef,
 } from "telar/std";
 import { proofCheck } from "./outcome-contracts.ts";
-import { architect, reviewer, verifier } from "./roles.ts";
+import { architect, lead, reviewer, verifier } from "./roles.ts";
 
 const nonEmpty = t.string({ nonEmpty: true });
 const personArray = <S extends AnyTypeDef>(item: S, description: string, required?: true) =>
@@ -112,6 +117,8 @@ const readingData = fields({
   priorResolutions: engine(t.optional(t.array(priorResolution)), {
     allowFromParentEffect: false,
   }),
+  unresolvedVerdicts: engine(t.array(nonEmpty), { default: [] }),
+  abandonedReason: engine(t.optional(engineeringText())),
 });
 
 export const READING_HEAD_FIELD: { readonly field: string; readonly required: boolean } = {
@@ -186,6 +193,22 @@ export const priorResolutionsFixedEvaluator: Evaluator<
   },
 });
 
+export const UNRESOLVED_EXHAUSTED_EVALUATOR_ID = "guild/evaluator/unresolved-exhausted/1";
+
+/** Holds when the reading returned unresolved verdicts to the reviewer at least max times. */
+export const unresolvedExhaustedEvaluator: Evaluator<typeof UNRESOLVED_EXHAUSTED_EVALUATOR_ID> =
+  defineEvaluator({
+    id: UNRESOLVED_EXHAUSTED_EVALUATOR_ID,
+    evaluate: (args) => {
+      const verdicts: unknown = args["verdicts"];
+      const max: unknown = args["max"];
+      if (!Array.isArray(verdicts) || typeof max !== "number") {
+        throw new EvaluatorError("INVALID_INPUT", "verdicts must be an array and max a number");
+      }
+      return { holds: verdicts.length >= max };
+    },
+  });
+
 const resolutionsInput = contract("prior-resolutions-check", {
   priorFindings: t.array(finding),
   priorResolutions: t.array(priorResolution),
@@ -243,7 +266,29 @@ const resolving = (verdictState: string) => `resolving-${verdictState}`;
 const reviewerVerdict = (s: AnyStep) => s.from === REVIEWER_STATE;
 const throughResolving = (s: AnyStep): AnyStep =>
   reviewerVerdict(s) ? { ...s, to: resolving(s.to) } : s;
-const unresolvedVerdicts = bound("unresolved-verdicts", { max: 3, onLimit: reviewer });
+const UNRESOLVED_VERDICTS_MAX = 3;
+const unresolvedVerdicts = bound("unresolved-verdicts", {
+  max: UNRESOLVED_VERDICTS_MAX,
+  onLimit: lead,
+});
+const exhaustedInput = contract("unresolved-verdicts-exhausted", {
+  verdicts: t.array(nonEmpty),
+  max: t.number({ min: 1 }),
+});
+// telar records no bound-limit-reached for an automatic step, so boundReached never holds on a
+// linked bound here. The reading counts its unresolved verdicts and checks the count instead.
+const unresolvedExhausted = check("guild.unresolved-verdicts-exhausted", {
+  input: exhaustedInput,
+  evaluator: UNRESOLVED_EXHAUSTED_EVALUATOR_ID,
+  guide: guide`End the reading only after its reviewer returned ${exhaustedInput.fields.max} unresolved verdicts.`,
+})({ verdicts: readingData.unresolvedVerdicts, max: UNRESOLVED_VERDICTS_MAX });
+const ABANDONED = "abandoned";
+const abandonReading = contract("reading-abandon", {
+  reason: engineeringText(
+    2000,
+    "Why the lead ends a reading whose reviewer exhausted its resolution retries",
+  ),
+});
 const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => [
   step(`${verdictState}-resolved`, {
     from: resolving(verdictState),
@@ -255,17 +300,27 @@ const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => 
     to: REVIEWER_STATE,
     needs: [checkFailed(settles[verdictState])],
     bound: unresolvedVerdicts,
+    then: [append(readingData.unresolvedVerdicts, literal(verdictState))],
+  }),
+  step(`${verdictState}-abandoned`, {
+    from: resolving(verdictState),
+    to: ABANDONED,
+    needs: [answer(lead, abandonReading), unresolvedExhausted],
+    then: [set(readingData.abandonedReason, fromAnswer("reason"))],
+    guide: guide`The reviewer exhausted unresolved-verdicts, so end the reading with the reason, then answer Reopen, LoopEscalation or LeadEscalation on the outcome.`,
   }),
 ]);
 
 /**
  * The std reading, with each reviewer verdict held in a resolving state until its
  * priorResolutions answer every prior finding (ADR 0082). A verdict that misses one
- * returns the reading to the reviewer.
+ * returns the reading to the reviewer. Once unresolved-verdicts is reached, the lead
+ * abandons the reading, which ends it without satisfying a Ready reading.
  */
 export const readingProtocol: AnyProtocol = {
   ...stdReading,
-  states: [...stdReading.states, ...Object.values(verdictToState).map(resolving)],
+  states: [...stdReading.states, ...Object.values(verdictToState).map(resolving), ABANDONED],
+  final: [...stdReading.final, ABANDONED],
   steps: [
     throughResolving(stdReading.steps[0]),
     ...stdReading.steps.slice(1).map(throughResolving),

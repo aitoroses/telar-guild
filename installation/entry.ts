@@ -67,6 +67,7 @@ import {
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
   scoreEvaluator,
+  unresolvedExhaustedEvaluator,
 } from "../modules/protocols/index.ts";
 import {
   buildAckScenarios,
@@ -663,6 +664,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     delegationTargetEvaluator,
     priorResolutionsEvaluator,
     priorResolutionsFixedEvaluator,
+    unresolvedExhaustedEvaluator,
   ],
   fills: {
     "input:guild.config-check": (args) => {

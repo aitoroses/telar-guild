@@ -13,4 +13,10 @@ For a project with several repos, one live production check is enough ([ADR 0043
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0079](0079-an-outcome-on-a-repo-with-no-measure-closes-by-itself-at-released.md).
+
+The successor closes an outcome at released without an explicit decision when its repo declares no `measureCommand` and the outcome has no seen check.

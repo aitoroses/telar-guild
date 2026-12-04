@@ -22,8 +22,22 @@ export interface TestFinding {
   readonly reason: string;
 }
 
+export interface ProofCheck {
+  readonly title: string;
+  readonly setup: string;
+  readonly command: string;
+  readonly expected: string;
+}
+
 export interface ProofWritten {
   readonly scenarios: readonly [StdTypedRef, ...StdTypedRef[]];
+  readonly checks: readonly [ProofCheck, ...ProofCheck[]];
+}
+
+export interface PriorResolution {
+  readonly title: string;
+  readonly status: "fixed" | "still-open";
+  readonly note: string;
 }
 
 export type ShapeReading =
@@ -47,11 +61,13 @@ export type BreakReading =
       readonly _tag: "Ready";
       readonly findings: readonly Finding[];
       readonly testFindings: readonly TestFinding[];
+      readonly priorResolutions: readonly PriorResolution[];
     }
   | {
       readonly _tag: "Reopen";
       readonly findings: readonly [Finding, ...Finding[]];
       readonly testFindings: readonly TestFinding[];
+      readonly priorResolutions: readonly PriorResolution[];
     };
 
 export interface DesignPlanItem {

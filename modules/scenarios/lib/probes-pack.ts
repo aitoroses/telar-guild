@@ -161,7 +161,7 @@ function readingProofLowering(): TelarScenarioV1 {
     start: "open",
     final: ["done"],
     data,
-    children: [P.readingProtocol, P.proofProtocol],
+    children: [P.readingProtocol],
     steps: [
       step("finish", {
         from: "open",
@@ -171,7 +171,6 @@ function readingProofLowering(): TelarScenarioV1 {
             where: { childField: "round", parentField: data.round },
             allowEmpty: false,
           }),
-          childrenEndedIn(P.proofProtocol, "written", { allowEmpty: false }),
         ],
       }),
     ],
@@ -182,7 +181,7 @@ function readingProofLowering(): TelarScenarioV1 {
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,
-      protocols: [parent, P.readingProtocol, P.proofProtocol],
+      protocols: [parent, P.readingProtocol],
       roster: { seating: {}, caps: {} },
     }),
   );
@@ -190,7 +189,7 @@ function readingProofLowering(): TelarScenarioV1 {
   const ref = { kind: "case", id: "sc-1", title: "Order proof scenario" };
   return scenario({
     id: scenarioId("t8/pr1-reading-proof-lowering"),
-    title: "T8.1 proves byField projection, blind reading/proof views, and where/ended-in",
+    title: "T8.1 proves byField projection, blind reading views, and where/ended-in",
     spec,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
@@ -199,17 +198,6 @@ function readingProofLowering(): TelarScenarioV1 {
       { protocol: "parent", data: { project: "demo-app", round: "r2" } },
       { expect: { data: { $p: { seenBy: "check" } } } },
     )
-    .open("$pr", {
-      protocol: "proof",
-      parent: "$p",
-      forRole: "verifier",
-      data: {
-        project: "demo-app",
-        title: "Outcome title",
-        doneWhen: "Checks green",
-        subtraction: "Remove old helper",
-      },
-    })
     .open("$r_old", {
       protocol: "reading",
       parent: "$p",
@@ -258,7 +246,6 @@ function readingProofLowering(): TelarScenarioV1 {
         changeKind: "new-shape",
       },
     })
-    .bindSeat("$s_proof", { binding: "case", role: "verifier", case: "$pr" })
     .bindSeat("$s_old", { binding: "case", role: "architect", case: "$r_old" })
     .bindSeat("$s_arch", { binding: "case", role: "architect", case: "$r_arch" })
     .bindSeat(
@@ -269,7 +256,7 @@ function readingProofLowering(): TelarScenarioV1 {
           views: {
             $s_ver: {
               visibleCases: ["$r_ver", "$p"],
-              hiddenCases: ["$r_arch", "$r_rev", "$pr"],
+              hiddenCases: ["$r_arch", "$r_rev"],
             },
           },
         },
@@ -305,10 +292,6 @@ function readingProofLowering(): TelarScenarioV1 {
       { expect: { states: { $r_old: "reopen" } } },
     )
     .answer(
-      { case: "$pr", seat: "$s_proof", payload: { scenarios: [ref] } },
-      { expect: { states: { $pr: "written" } } },
-    )
-    .answer(
       { case: "$r_arch", seat: "$s_arch", payload: { _tag: "Ready", findings: [] } },
       { expect: { states: { $r_arch: "ready", $p: "open" } } },
     )
@@ -320,7 +303,7 @@ function readingProofLowering(): TelarScenarioV1 {
       {
         case: "$r_rev",
         seat: "$s_rev",
-        payload: { _tag: "Ready", findings: [], testFindings: [] },
+        payload: { _tag: "Ready", findings: [], testFindings: [], priorResolutions: [] },
       },
       { expect: { states: { $r_rev: "ready", $p: "done" }, phases: { $p: "closed" } } },
     )

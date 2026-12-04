@@ -406,6 +406,8 @@ describe("guild installation for telar host", () => {
         "evaluator:guild/evaluator/majority/1",
         "evaluator:guild/evaluator/score/1",
         "evaluator:guild/evaluator/delegation-target/1",
+        "evaluator:guild/evaluator/prior-resolutions/1",
+        "evaluator:guild/evaluator/prior-resolutions-fixed/1",
         "observer:observe",
       ],
     });
@@ -1355,6 +1357,7 @@ export default guild.config(config);
       _tag: "Ready",
       findings: [],
       testFindings: [],
+      priorResolutions: [],
     });
 
     writeFileSync(
@@ -1674,6 +1677,7 @@ esac
       _tag: "Ready",
       findings: [],
       testFindings: [],
+      priorResolutions: [],
     });
 
     await answerJson("c-000002", storefrontLead, "accept-o1", { _tag: "Accept" });
@@ -5234,7 +5238,7 @@ export default guild.config({
       const rev2Seat = reviewers.find((s) => s.seat !== rev1Seat)?.seat ?? "";
       expect(rev1Seat).not.toBe("");
       expect(rev2Seat).not.toBe("");
-      const readyPayload = { _tag: "Ready", findings: [], testFindings: [] };
+      const readyPayload = { _tag: "Ready", findings: [], testFindings: [], priorResolutions: [] };
       const r1 = await answerJson(r1Id, rev1Seat, "r1-ready", readyPayload);
       expect(r1.status, r1.stderr).toBe(0);
       const r2 = await answerJson(r2Id, rev2Seat, "r2-ready", readyPayload);
@@ -5718,6 +5722,7 @@ esac
       _tag: "Reopen",
       findings: [finding],
       testFindings: [],
+      priorResolutions: [],
     });
     expect(reopened.status, reopened.stderr).toBe(0);
     const leadReopen = await answerJson("c-000002", leadSeat, "lead-reopen", {
@@ -6826,7 +6831,7 @@ esac
       expect(typeof reading).toBe("string");
       return String(reading);
     };
-    const reopenRound = async (roundTag: string) => {
+    const reopenRound = async (roundTag: string, priorTitles: readonly string[] = []) => {
       const readingId = await findOpenReading();
       const revSeat = seatOf(await statusView(), "reviewer");
       const finding = {
@@ -6838,6 +6843,11 @@ esac
         _tag: "Reopen",
         findings: [finding],
         testFindings: [],
+        priorResolutions: priorTitles.map((title) => ({
+          title,
+          status: "still-open",
+          note: "The defect is still present",
+        })),
       });
       expect(rRev.status, rRev.stderr).toBe(0);
       const rLead = await answerJson("c-000002", leadSeat, `lead-${roundTag}`, {
@@ -6870,7 +6880,7 @@ esac
     writeFileSync(world.stateFile, "idle", "utf8");
     writeFileSync(updatedAtFile, "1796400030000", "utf8");
     await hostOnce();
-    await reopenRound("r2");
+    await reopenRound("r2", ["Finding r1"]);
 
     writeConfig(false, false);
     const exhaustedPass = await runTelar(
@@ -7348,6 +7358,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
           _tag: "Ready",
           findings: [],
           testFindings: [],
+          priorResolutions: [],
         })
       ).status,
     ).toBe(0);

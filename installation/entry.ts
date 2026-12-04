@@ -64,6 +64,8 @@ import {
   delegationTargetEvaluator,
   guildInstallation,
   majorityEvaluator,
+  priorResolutionsEvaluator,
+  priorResolutionsFixedEvaluator,
   scoreEvaluator,
 } from "../modules/protocols/index.ts";
 import {
@@ -80,6 +82,7 @@ import {
   buildOutcomeEscalationScenarios,
   buildOutcomeScenarios,
   buildOutcomeProdLinesProofScenarios,
+  buildOutcomeProvingProofScenarios,
   buildOutcomeSplitScenarios,
   buildProbeScenarios,
   buildTracerScenarios,
@@ -262,6 +265,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildOutcomeEscalationScenarios,
   buildOutcomeSplitScenarios,
   buildOutcomeProdLinesProofScenarios,
+  buildOutcomeProvingProofScenarios,
   buildAckScenarios,
   buildAreaScenarios,
   buildConfigScenarios,
@@ -651,7 +655,13 @@ const guildInstallationDef: GuildDef = defineInstallation({
     dailyStatusQuery,
     ...VITAL_SIGN_QUERIES,
   ],
-  evaluators: [majorityEvaluator, scoreEvaluator, delegationTargetEvaluator],
+  evaluators: [
+    majorityEvaluator,
+    scoreEvaluator,
+    delegationTargetEvaluator,
+    priorResolutionsEvaluator,
+    priorResolutionsFixedEvaluator,
+  ],
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);

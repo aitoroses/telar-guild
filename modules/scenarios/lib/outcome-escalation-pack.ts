@@ -1,10 +1,11 @@
 import type { ScenarioBuilder } from "telar/scenario";
 import {
   FINDING,
-  READY_BREAK,
+  READY_BREAK_FIXED,
   READY_PROOF,
   READY_SHAPE,
   REOPEN_BREAK,
+  REOPEN_BREAK_STILL_OPEN,
   SMALL_DESIGN,
   bindChild,
   bindChildOn,
@@ -66,7 +67,7 @@ function exhaustReadingReopen(
       },
     )
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
-    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK })
+    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -275,7 +276,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         prefix: "w2_r2",
         repo: "beta-svc",
         head: "head-w2-2",
-        reviewerPayload: REOPEN_BREAK,
+        reviewerPayload: REOPEN_BREAK_STILL_OPEN,
       },
     )
       .answer(
@@ -358,7 +359,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       prefix: "w2_r3",
       repo: "beta-svc",
       head: "head-w2-3",
-      reviewerPayload: REOPEN_BREAK,
+      reviewerPayload: REOPEN_BREAK_STILL_OPEN,
     },
   )
     .answer(
@@ -451,7 +452,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       },
     )
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
-    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK })
+    .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -553,7 +554,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         },
       },
     )
-    .answer({ case: "$r3_rev", seat: "$rev3", payload: REOPEN_BREAK })
+    .answer({ case: "$r3_rev", seat: "$rev3", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
       {
         case: "$o1",
@@ -645,7 +646,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         prefix: "o2_r2",
         repo: "beta-svc",
         head: "head-o2-2",
-        reviewerPayload: REOPEN_BREAK,
+        reviewerPayload: REOPEN_BREAK_STILL_OPEN,
       },
     )
       .answer(
@@ -690,7 +691,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       prefix: "o2_r3",
       repo: "beta-svc",
       head: "head-o2-3",
-      reviewerPayload: READY_BREAK,
+      reviewerPayload: READY_BREAK_FIXED,
       afterReading: "accept",
     },
   )
@@ -1003,7 +1004,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     prefix: "ci_extra_fix",
     repo: "beta-svc",
     head: "head-ci-esc-fixed",
-    reviewerPayload: READY_BREAK,
+    reviewerPayload: READY_BREAK_FIXED,
     afterReading: "accept",
   })
     .worldEvent(ciGreen("beta-svc", "head-ci-esc-fixed", true, ""))
@@ -1046,7 +1047,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         prefix: "m_r2",
         repo: "beta-svc",
         head: "head-m2",
-        reviewerPayload: READY_BREAK,
+        reviewerPayload: READY_BREAK_FIXED,
         afterReading: "accept",
       },
     )
@@ -1144,7 +1145,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       prefix: "m_r3",
       repo: "beta-svc",
       head: "head-m3",
-      reviewerPayload: READY_BREAK,
+      reviewerPayload: READY_BREAK_FIXED,
       afterReading: "accept",
     },
   )

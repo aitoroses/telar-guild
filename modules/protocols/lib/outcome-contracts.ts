@@ -42,6 +42,7 @@ import type {
   Finding,
   LeadAnswer,
   OutcomeBuildResult,
+  ProofCheck,
   ReadingScope,
   RealStartCheck,
   RecordedDecision,
@@ -119,6 +120,33 @@ export const designAnswer: StructContract<"outcome-design", typeof design> = con
   "outcome-design",
   design,
   { description: "Architect design for an outcome; the builder builds from it" },
+);
+export const proofCheck: TypeDef<ProofCheck> = t.struct(
+  {
+    title: engineeringText(200, "Short title for one proof check"),
+    setup: engineeringText(1000, "Commands run from the repo root before the check"),
+    command: engineeringText(500, "Command run from the repo root at the head"),
+    expected: engineeringText(1000, "Output the command shows once the order is met"),
+  },
+  { description: "One runnable check the verifier writes from the order before the build" },
+);
+const proofScenarios: TypeDef<readonly [StdTypedRef, ...StdTypedRef[]]> = t.array(typedRef, {
+  nonEmpty: true,
+  audience: "person",
+  description: "Typed references to proof scenarios written from the order",
+});
+const proofChecks: TypeDef<readonly [ProofCheck, ...ProofCheck[]]> = t.array(proofCheck, {
+  nonEmpty: true,
+  audience: "person",
+  description: "Runnable checks written from the order; they fail today and pass once it is met",
+});
+export const proofAnswer: StructContract<
+  "proof-written",
+  { readonly scenarios: typeof proofScenarios; readonly checks: typeof proofChecks }
+> = contract(
+  "proof-written",
+  { scenarios: proofScenarios, checks: proofChecks },
+  { description: "Proof the verifier writes from the order while the outcome is proving" },
 );
 const realStartCheck: TypeDef<RealStartCheck> = t.struct(
   {
@@ -392,6 +420,12 @@ interface OutcomeFields extends FieldTable {
   readonly prodChangedLines: FieldRef<"prodChangedLines", number | undefined>;
   readonly totalChangedLines: FieldRef<"totalChangedLines", number | undefined>;
   readonly realStartCheck: FieldRef<"realStartCheck", RealStartCheck | undefined>;
+  readonly proofScenarios: FieldRef<
+    "proofScenarios",
+    readonly [StdTypedRef, ...StdTypedRef[]] | undefined
+  >;
+  readonly proofChecks: FieldRef<"proofChecks", readonly ProofCheck[]>;
+  readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly round: FieldRef<"round", string | undefined>;
   readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
@@ -477,6 +511,9 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     prodChangedLines: engine(t.optional(prodLines)),
     totalChangedLines: engine(t.optional(lines)),
     realStartCheck: engine(t.optional(realStartCheck)),
+    proofScenarios: engine(t.optional(proofScenarios)),
+    proofChecks: engine(t.array(proofCheck), { default: [] }),
+    priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
     metBy: engine(t.optional(typedRef)),
     round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),

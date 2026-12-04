@@ -1,16 +1,19 @@
 import {
-  answer,
+  EvaluatorError,
+  bound,
+  check,
+  checkFailed,
   contract,
+  defineEvaluator,
   engine,
   fields,
-  fromAnswer,
-  protocol,
-  roleView,
-  set,
+  guide,
   step,
   t,
   type AnyProtocol,
+  type AnyStep,
   type AnyTypeDef,
+  type Evaluator,
   type FieldSchemaMap,
 } from "telar/spec";
 import {
@@ -19,6 +22,7 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
+import { proofCheck } from "./outcome-contracts.ts";
 import { architect, reviewer, verifier } from "./roles.ts";
 
 const nonEmpty = t.string({ nonEmpty: true });
@@ -58,16 +62,16 @@ const testFinding = contract(
   },
   { description: "One unjustified test flagged by the reviewer" },
 );
-const proofWritten = contract(
-  "proof-written",
+const priorResolution = t.struct(
   {
-    scenarios: personArray(
-      typedRef,
-      "Typed references to proof scenarios written from the order",
-      true,
-    ),
+    title: engineeringText(200, "Title of the prior finding this resolution answers"),
+    status: t.enum(["fixed", "still-open"], {
+      audience: "agent",
+      description: 'Whether the prior finding is "fixed" at this head or "still-open"',
+    }),
+    note: engineeringText(2000, "What the reader saw at this head for the prior finding"),
   },
-  { description: "Proof scenarios authored from the order" },
+  { description: "The reader's answer to one finding from the previous round" },
 );
 const readyFindings = personArray(finding, "Non-blocking findings noted during the reading");
 const reopenFindings = personArray(
@@ -87,31 +91,6 @@ const verdict = (name: string, description: string, extra: FieldSchemaMap = {}) 
     ),
   );
 
-const proofData = fields({
-  project: nonEmpty,
-  title: nonEmpty,
-  doneWhen: nonEmpty,
-  subtraction: engineeringText(),
-  scenarios: engine(t.optional(t.array(typedRef, { nonEmpty: true })), {
-    allowFromParentEffect: false,
-  }),
-});
-export const proofProtocol: AnyProtocol = protocol("proof", {
-  states: ["writing", "written"],
-  start: "writing",
-  final: ["written"],
-  data: proofData,
-  roleViews: [roleView(architect, "blind"), roleView(verifier, "blind")],
-  steps: [
-    step("write-proof", {
-      from: "writing",
-      to: "written",
-      needs: [answer(verifier, proofWritten)],
-      then: [set(proofData.scenarios, fromAnswer("scenarios"))],
-    }),
-  ],
-});
-
 const readingData = fields({
   project: nonEmpty,
   reader: t.enum(["architect", "verifier", "reviewer"]),
@@ -126,6 +105,13 @@ const readingData = fields({
   findings: engine(t.array(finding), { default: [] }),
   ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),
+  invariants: engine(t.optional(t.array(nonEmpty)), { allowFromParentEffect: true }),
+  outOfScope: engine(t.optional(t.array(nonEmpty)), { allowFromParentEffect: true }),
+  priorFindings: engine(t.array(finding), { default: [], allowFromParentEffect: true }),
+  proofChecks: engine(t.array(proofCheck), { default: [], allowFromParentEffect: true }),
+  priorResolutions: engine(t.optional(t.array(priorResolution)), {
+    allowFromParentEffect: false,
+  }),
 });
 
 export const READING_HEAD_FIELD: { readonly field: string; readonly required: boolean } = {
@@ -138,13 +124,90 @@ const ranProofs = personArray(
   "Typed references to proof scenarios run during verification",
   true,
 );
+const priorResolutions = personArray(
+  priorResolution,
+  "One entry per priorFindings item; empty on the first round",
+);
 const reviewerTests = personArray(
   testFinding,
   "Tests flagged as duplicate, impossible-state, or padding; empty when all are justified",
 );
 const verdictToState = { Ready: "ready", Reopen: "reopen" } as const;
 
-export const readingProtocol: AnyProtocol = stdReadingProtocol({
+export const PRIOR_RESOLUTIONS_EVALUATOR_ID = "guild/evaluator/prior-resolutions/1";
+
+const sortedTitles = (items: unknown, at: string): readonly string[] => {
+  if (!Array.isArray(items)) {
+    throw new EvaluatorError("INVALID_INPUT", `${at} must be an array`);
+  }
+  return items
+    .map((item: unknown) => {
+      const title: unknown =
+        typeof item === "object" && item !== null ? Reflect.get(item, "title") : undefined;
+      if (typeof title !== "string") {
+        throw new EvaluatorError("INVALID_INPUT", `every ${at} entry needs a string title`);
+      }
+      return title;
+    })
+    .toSorted();
+};
+
+const covered = (args: Readonly<Record<string, unknown>>): boolean => {
+  const prior = sortedTitles(args["priorFindings"], "priorFindings");
+  const resolved = sortedTitles(args["priorResolutions"], "priorResolutions");
+  return prior.length === resolved.length && prior.every((title, i) => title === resolved[i]);
+};
+
+/** Holds when priorResolutions answers each prior finding exactly once, matched by title. */
+export const priorResolutionsEvaluator: Evaluator<typeof PRIOR_RESOLUTIONS_EVALUATOR_ID> =
+  defineEvaluator({
+    id: PRIOR_RESOLUTIONS_EVALUATOR_ID,
+    evaluate: (args) => ({ holds: covered(args) }),
+  });
+
+export const PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID = "guild/evaluator/prior-resolutions-fixed/1";
+
+/** Holds when priorResolutions answers each prior finding exactly once and every one is fixed. */
+export const priorResolutionsFixedEvaluator: Evaluator<
+  typeof PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID
+> = defineEvaluator({
+  id: PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID,
+  evaluate: (args) => {
+    const resolutions: unknown = args["priorResolutions"];
+    return {
+      holds:
+        covered(args) &&
+        Array.isArray(resolutions) &&
+        resolutions.every(
+          (r: unknown) =>
+            typeof r === "object" && r !== null && Reflect.get(r, "status") === "fixed",
+        ),
+    };
+  },
+});
+
+const resolutionsInput = contract("prior-resolutions-check", {
+  priorFindings: t.array(finding),
+  priorResolutions: t.array(priorResolution),
+});
+const resolutionsBinding = {
+  priorFindings: readingData.priorFindings,
+  priorResolutions: readingData.priorResolutions,
+};
+const resolutionsCover = check("guild.prior-resolutions-cover", {
+  input: resolutionsInput,
+  evaluator: PRIOR_RESOLUTIONS_EVALUATOR_ID,
+  guide: guide`Answer one ${resolutionsInput.fields.priorResolutions} entry per ${resolutionsInput.fields.priorFindings} entry, with the same title.`,
+})(resolutionsBinding);
+const resolutionsFixed = check("guild.prior-resolutions-fixed", {
+  input: resolutionsInput,
+  evaluator: PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID,
+  guide: guide`Answer Ready only when one ${resolutionsInput.fields.priorResolutions} entry per ${resolutionsInput.fields.priorFindings} entry, with the same title, has status fixed; answer Reopen while one is still-open.`,
+})(resolutionsBinding);
+/** Ready settles only when every prior finding is fixed. Reopen settles once each is answered. */
+const settles = { ready: resolutionsFixed, reopen: resolutionsCover } as const;
+
+const stdReading = stdReadingProtocol({
   name: "reading",
   data: readingData,
   finalStates: ["ready", "reopen"],
@@ -167,9 +230,45 @@ export const readingProtocol: AnyProtocol = stdReadingProtocol({
       role: reviewer,
       answerShape: verdict("break-reading", "Reviewer break reading verdict", {
         testFindings: reviewerTests,
+        priorResolutions,
       }),
-      recordFields: [readingData.findings, readingData.testFindings],
+      recordFields: [readingData.findings, readingData.testFindings, readingData.priorResolutions],
       verdictToState,
     },
   ],
 });
+
+const REVIEWER_STATE = "reading-reviewer";
+const resolving = (verdictState: string) => `resolving-${verdictState}`;
+const reviewerVerdict = (s: AnyStep) => s.from === REVIEWER_STATE;
+const throughResolving = (s: AnyStep): AnyStep =>
+  reviewerVerdict(s) ? { ...s, to: resolving(s.to) } : s;
+const unresolvedVerdicts = bound("unresolved-verdicts", { max: 3, onLimit: reviewer });
+const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => [
+  step(`${verdictState}-resolved`, {
+    from: resolving(verdictState),
+    to: verdictState,
+    needs: [settles[verdictState]],
+  }),
+  step(`${verdictState}-unresolved`, {
+    from: resolving(verdictState),
+    to: REVIEWER_STATE,
+    needs: [checkFailed(settles[verdictState])],
+    bound: unresolvedVerdicts,
+  }),
+]);
+
+/**
+ * The std reading, with each reviewer verdict held in a resolving state until its
+ * priorResolutions answer every prior finding (ADR 0082). A verdict that misses one
+ * returns the reading to the reviewer.
+ */
+export const readingProtocol: AnyProtocol = {
+  ...stdReading,
+  states: [...stdReading.states, ...Object.values(verdictToState).map(resolving)],
+  steps: [
+    throughResolving(stdReading.steps[0]),
+    ...stdReading.steps.slice(1).map(throughResolving),
+    ...resolutionSteps,
+  ],
+};

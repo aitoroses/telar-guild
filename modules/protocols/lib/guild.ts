@@ -25,8 +25,9 @@
  *   gate User asks behind a clarity judgment, and open outcomes. Each outcome moves through
  *   the architect's design, size check, the lead's go, build, size check, one blind reviewer
  *   reading, merge, production seen, and no-regression close, or splits into child outcomes.
- *   A team or project that sets readers to "full" adds the verifier's proof and, on shape
- *   changes, the architect's and verifier's readings. Missed message acknowledgements
+ *   A team or project that sets readers to "full" adds, on shape changes, a proving state where
+ *   the verifier writes the proof on the outcome before the build, and the architect's and
+ *   verifier's readings. Missed message acknowledgements
  *   open missed-ack cases. Four judgment ladders (clarity, design-size, result-size, seen)
  *   each ship with an override protocol.
  *
@@ -83,7 +84,7 @@ import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { delegationProtocol } from "./delegation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
-import { proofProtocol, readingProtocol } from "./reading.ts";
+import { readingProtocol } from "./reading.ts";
 import { GUILD_ROLE_BINDINGS, chiefOfStaff, guildClasses, guildRoles } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 
@@ -276,7 +277,6 @@ export function guildInstallation(
         outcome,
         ...outcomeJudgments.protocols,
         readingProtocol,
-        proofProtocol,
         missedAck,
         ...(options?.extraProtocols ?? []),
       ],

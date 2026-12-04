@@ -46,15 +46,15 @@ Clear role boundaries unlock independent verification before any change merges.
 
 Tests written only by the builder confirm what the builder remembered to check. Reviews that rely on the builder's walkthrough miss defects the diff itself exposes.
 
-When the lead gives go on an outcome, guild verifies the result through blind child cases:
+When the lead gives go on an outcome, guild proves and reads the result blindly:
 
-- A **reading** is a blind evaluation of the built commit head. By default (`readers: "reviewer"`), or whenever a design is `same-shape` or `move`, guild opens one reading for the `reviewer`, who tries to break the change, audits unjustified tests, and answers `Ready` or `Reopen`.
-- A **proof** is the evidence that an outcome satisfies its order. When both `readers: "full"` and `changeKind: "new-shape"` hold, the `verifier` writes the proof blindly from the order before the build submits, and guild opens blind readings for `architect`, `verifier`, and `reviewer`. With `readers: "full"` on a `same-shape` or `move` design, the build proceeds without a proof and only the `reviewer` reads the result.
+- A **proof** is the evidence that an outcome satisfies its order. When both `readers: "full"` and `changeKind: "new-shape"` hold, go moves the outcome to `proving`. The `verifier` writes the proof on the outcome from its `doneWhen`, `invariants`, and `outOfScope` before any build exists: proof scenarios that fail today, and `proofChecks`, each a title, a setup, a command, and its expected output. Only then does the outcome move to `building`, and the builder runs every proof check at its head before opening the pull request ([ADR 0081](../adr/0081-the-verifier-proves-on-the-outcome-before-the-build.md)). With `readers: "full"` on a `same-shape` or `move` design, go moves straight to `building` and no proof is written.
+- A **reading** is a blind evaluation of the built commit head. By default (`readers: "reviewer"`), or whenever a design is `same-shape` or `move`, guild opens one reading for the `reviewer`, who tries to break the change, audits unjustified tests, and answers `Ready` or `Reopen`. On a proven outcome, guild opens blind readings for `architect`, `verifier`, and `reviewer`, and the verifier runs every proof check at the head. Each reading carries the design's `invariants` and `outOfScope` and the outcome's `proofChecks`.
 
 <details>
 <summary>Findings</summary>
 
-When a reader answers `Reopen`, each finding records a title, detail, and supporting evidence. Storing runnable reproductions with findings is an undecided proposal and is not implemented; see **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
+When a reader answers `Reopen`, each finding records a title, detail, and supporting evidence. When the lead reopens the outcome, those findings become its `priorFindings`, and the next round's readings carry them. The reviewer answers `priorResolutions` with one entry per prior finding, `fixed` or `still-open`. A verdict that misses a prior finding, or a `Ready` that leaves one `still-open`, returns the reading to the reviewer. The reviewer reopens only on still-open findings or defects the fix introduced, so later rounds converge instead of reviewing the change from scratch ([ADR 0082](../adr/0082-later-readings-converge-on-prior-findings.md)). Storing runnable reproductions with findings is an undecided proposal and is not implemented; see **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
 
 </details>
 

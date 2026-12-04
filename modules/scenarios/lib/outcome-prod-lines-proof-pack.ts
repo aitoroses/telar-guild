@@ -169,6 +169,7 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
               reason: "Guards no behavior and passes whatever the code does",
             },
           ],
+          priorResolutions: [],
         },
       },
       { expect: { states: { $r_rev: "ready" } } },

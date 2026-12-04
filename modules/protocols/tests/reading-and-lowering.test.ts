@@ -25,6 +25,16 @@ import {
 import * as P from "../index.ts";
 
 const leadDone = contract("lead-done", {});
+const resolutionArgs = (
+  prior: readonly string[],
+  resolved: readonly string[],
+  status: "fixed" | "still-open" = "fixed",
+) => ({
+  priorFindings: prior.map((title) => ({ title, detail: "d", evidence: [] })),
+  priorResolutions: resolved.map((title) => ({ title, status, note: "n" })),
+});
+const covers = (prior: readonly string[], resolved: readonly string[]) =>
+  P.priorResolutionsEvaluator.evaluate(resolutionArgs(prior, resolved));
 
 function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
   const proj = P.projectOutcomeConfig(cfg);
@@ -48,7 +58,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
     start: "open",
     final: ["done"],
     data,
-    children: [P.readingProtocol, P.proofProtocol],
+    children: [P.readingProtocol],
     steps: [
       step("reopen", {
         from: "open",
@@ -69,7 +79,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,
-      protocols: [parent, P.readingProtocol, P.proofProtocol],
+      protocols: [parent, P.readingProtocol],
       roster: { seating: {}, caps: {} },
     }),
   );
@@ -80,7 +90,7 @@ function splitParts(spec: TelarSpecV1) {
   return { cases: casesPart, roster };
 }
 
-describe("T8.1 reading/proof protocols, classes, and config projection", () => {
+describe("T8.1 reading protocol, classes, and config projection", () => {
   it("declares go, merge, accept-regression; enforces byField type; changes cases part on productionReady", () => {
     for (const cls of ["go", "merge", "accept-regression"] as const) {
       expect(P.GUILD_CLASSES[cls].authorizedRoles).toContain("lead");
@@ -98,16 +108,12 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
     expect(ready.roster).toEqual(notReady.roster);
   });
 
-  it("keeps reading and proof blind for reader roles and carries project on reading", () => {
+  it("keeps reading blind for reader roles and carries project on reading", () => {
     const spec = buildSpec(testConfig());
     expect(spec.protocols["reading"]?.roleViews).toEqual({
       architect: { view: "blind" },
       verifier: { view: "blind" },
       reviewer: { view: "blind" },
-    });
-    expect(spec.protocols["proof"]?.roleViews).toEqual({
-      architect: { view: "blind" },
-      verifier: { view: "blind" },
     });
     const readingSchema = spec.schemas["reading-data"];
     expect(readingSchema).toMatchObject({
@@ -116,6 +122,25 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
         project: { schema: { kind: "string", nonEmpty: true } },
       },
     });
+  });
+
+  it("holds prior resolutions only when they answer every prior finding once by title", () => {
+    expect(covers([], [])).toEqual({ holds: true });
+    expect(covers(["a", "b"], ["b", "a"])).toEqual({ holds: true });
+    expect(covers(["a"], [])).toEqual({ holds: false });
+    expect(covers(["a"], ["b"])).toEqual({ holds: false });
+    expect(covers(["a"], ["a", "a"])).toEqual({ holds: false });
+  });
+
+  it("settles a Ready only when every prior finding is answered once and fixed", () => {
+    const fixed = P.priorResolutionsFixedEvaluator.evaluate;
+    expect(fixed(resolutionArgs([], []))).toEqual({ holds: true });
+    expect(fixed(resolutionArgs(["a"], ["a"]))).toEqual({ holds: true });
+    expect(fixed(resolutionArgs(["a"], ["a"], "still-open"))).toEqual({ holds: false });
+    expect(fixed(resolutionArgs(["a"], []))).toEqual({ holds: false });
+    expect(covers(["a"], ["a"])).toEqual(
+      P.priorResolutionsEvaluator.evaluate(resolutionArgs(["a"], ["a"], "still-open")),
+    );
   });
 
   it("compiles projects into rules.projects so repo changes do not change the cases part", () => {

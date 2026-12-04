@@ -44,3 +44,7 @@ Amended
 Successor: [ADR 0077](0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md).
 
 The successor makes one reviewer reading the default and the proof and three readings opt-in.
+
+Successor: [ADR 0081](0081-the-verifier-proves-on-the-outcome-before-the-build.md).
+
+The successor moves the proof onto the outcome, written while it is proving, before the build.

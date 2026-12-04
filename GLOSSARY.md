@@ -125,8 +125,12 @@ What a seat sends to open an outcome. The order template asks what the change re
 _Avoid_: request, brief.
 
 **Proof**:
-The evidence that an outcome does what its order asks, which the verifier writes from the order beside the build and runs as a reading, with `readers: "full"` (the User, 2026-11-27, decision 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)). It is not telar's check, a need a program pays.
+The evidence that an outcome does what its order asks, which the verifier writes from the order on the outcome while it is proving, before the build, and runs as a reading, with `readers: "full"`: proof scenarios and `proofChecks`, each a setup, a command and its expected output (the User, 2026-11-27, decision 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md); amended by the User, 2026-12-04, [ADR 0081](docs/adr/0081-the-verifier-proves-on-the-outcome-before-the-build.md)). It is not telar's check, a need a program pays.
 _Avoid_: test plan.
+
+**Prior findings**:
+The findings of the reopen that sent an outcome back to building, which the next round's readings carry. The reviewer answers each one in `priorResolutions` as fixed or still open (the User, 2026-12-04, [ADR 0082](docs/adr/0082-later-readings-converge-on-prior-findings.md)).
+_Avoid_: old comments, review history.
 
 **Reproduction**:
 A runnable form of a reading's finding, stored with its outcome, that the next round reruns before anyone reads again. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#findings-carry-a-reproduction)).

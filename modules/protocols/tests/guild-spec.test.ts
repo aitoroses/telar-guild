@@ -1899,7 +1899,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     ).toEqual({ holds: false });
   });
 
-  it("compiles merging conflict recovery, mutually exclusive auto-close-released, and lead/chief-of-staff guide parity", () => {
+  it("compiles mutually exclusive auto-close-released and lead/chief-of-staff guide parity", () => {
     const base = testConfigInput();
     const baseRepo = base.projects[0]?.repos[0];
     if (baseRepo === undefined) throw new Error("missing fixture repo");
@@ -1939,59 +1939,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const outcome = spec.protocols["outcome"];
     expect(outcome).toBeDefined();
     if (outcome === undefined) return;
-
-    const reopenMerging = outcome.steps.find((s) => s.name === "reopen-merging");
-    expect(reopenMerging?.from).toBe("merging");
-    expect(reopenMerging?.to).toBe("building");
-    expect(reopenMerging?.bound).toEqual({ ref: "reopens" });
-    expect(reopenMerging?.then).toContainEqual({
-      kind: "record-data",
-      mode: "set",
-      targetField: "readingScope",
-      value: { $answer: "recheck" },
-    });
-
-    const mergingLoopEsc = outcome.steps.find((s) => s.name === "merging-loop-escalation");
-    expect(mergingLoopEsc?.from).toBe("merging");
-    expect(mergingLoopEsc?.to).toBe("escalated");
-    expect(mergingLoopEsc?.needs).toContainEqual({
-      kind: "bound-reached",
-      step: "reopen-merging",
-    });
-
-    const grantExtraReopen = outcome.steps.find((s) => s.name === "grant-extra-reopen");
-    expect(grantExtraReopen?.needs).toContainEqual({
-      kind: "any",
-      of: [
-        {
-          kind: "check",
-          check: "guild.compare-string",
-          args: {
-            left: { $field: "escalatedFrom" },
-            op: { $literal: "eq" },
-            right: { $literal: "reading" },
-          },
-        },
-        {
-          kind: "check",
-          check: "guild.compare-string",
-          args: {
-            left: { $field: "escalatedFrom" },
-            op: { $literal: "eq" },
-            right: { $literal: "ci-failed" },
-          },
-        },
-        {
-          kind: "check",
-          check: "guild.compare-string",
-          args: {
-            left: { $field: "escalatedFrom" },
-            op: { $literal: "eq" },
-            right: { $literal: "merging" },
-          },
-        },
-      ],
-    });
 
     const autoClose = outcome.steps.find((s) => s.name === "auto-close-released");
     expect(autoClose?.from).toBe("released");

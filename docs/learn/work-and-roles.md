@@ -67,6 +67,7 @@ Merging a pull request does not prove the change reached users or works in produ
 After the lead merges, an outcome enters **released**. Moving from released to **seen** depends on whether the project is **production-ready** (at least one of its repos has a live **production check**, and every other repo explains why it has none):
 
 - On a production-ready project, guild observes the change in production through a repo's production check (an HTTP endpoint, a log query, or an agent check with evidence) before closing.
-- On a project that is not production-ready (`productionReady: false`), the lead explicitly ends the outcome at released (`EndAtReleased`) before closing.
+- On a project that is not production-ready (`productionReady: false`), the lead explicitly ends the outcome at released (`EndAtReleased`) before closing when the repo declares a `measureCommand`, so closing still checks that no measure regressed.
+- On a project that is not production-ready whose repo declares no `measureCommand`, guild closes the outcome automatically once all its child cases have ended. The lead answers neither `EndAtReleased` nor `Close`.
 
 Work and roles define who acts at each phase of a case. Next, [Needs and messages](needs-and-messages.md) explains what lets each step move and how seats communicate.

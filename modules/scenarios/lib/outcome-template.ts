@@ -68,6 +68,23 @@ export const PROOF_REF: Readonly<{ kind: string; id: string; title: string }> = 
   title: "Order acceptance proof",
 });
 
+export const PROOF_CHECK: Readonly<{
+  title: string;
+  setup: string;
+  command: string;
+  expected: string;
+}> = Object.freeze({
+  title: "Order acceptance check",
+  setup: "pnpm install --frozen-lockfile",
+  command: "pnpm exec vitest run acceptance",
+  expected: "1 passed, 0 failed",
+});
+
+export const PROOF_ANSWER: Readonly<{
+  scenarios: readonly [typeof PROOF_REF];
+  checks: readonly [typeof PROOF_CHECK];
+}> = Object.freeze({ scenarios: [PROOF_REF], checks: [PROOF_CHECK] });
+
 export const FINDING: Readonly<{
   title: string;
   detail: string;
@@ -155,9 +172,10 @@ export type OutcomeSeats = {
 };
 export type BuildingCases = { readonly $o1: string };
 export type ReadingCases = BuildingCases & { readonly $r_rev: "reading" };
-export type ProofCases = BuildingCases & { readonly $proof: "proof" };
-export type FullReadingCases = ProofCases &
-  ReadingCases & { readonly $r_arch: "reading"; readonly $r_ver: "reading" };
+export type FullReadingCases = ReadingCases & {
+  readonly $r_arch: "reading";
+  readonly $r_ver: "reading";
+};
 
 export interface DriveOutcomeOptions {
   readonly id: string;
@@ -210,11 +228,17 @@ export const FULL_READING_BIND: {
 
 export const READY_SHAPE: Rec = Object.freeze({ _tag: "Ready", findings: [] });
 export const READY_PROOF: Rec = Object.freeze({ _tag: "Ready", findings: [], ran: [PROOF_REF] });
-export const READY_BREAK: Rec = Object.freeze({ _tag: "Ready", findings: [], testFindings: [] });
+export const READY_BREAK: Rec = Object.freeze({
+  _tag: "Ready",
+  findings: [],
+  testFindings: [],
+  priorResolutions: [],
+});
 export const REOPEN_BREAK: Rec = Object.freeze({
   _tag: "Reopen",
   findings: [FINDING],
   testFindings: [],
+  priorResolutions: [],
 });
 
 export const cheapSeat = <C extends string>(
@@ -287,16 +311,13 @@ export function driveToBuilding(
   );
 }
 
-/** For a project whose readers are `full`: Go opens the verifier's proof. */
-export function driveToBuildingWithProof(
+/** For a project whose readers are `full`, with a design that changes shape: Go moves to proving. */
+export function driveToProving(
   o: DriveOutcomeOptions,
-): ScenarioBuilder<ProofCases, OutcomeSeats> {
+): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   return driveToShaped(o).answer(
     { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
-    {
-      bind: { $proof: bindChild("proof") },
-      expect: { states: { $o1: "building", $proof: "writing" } },
-    },
+    { expect: { states: { $o1: "proving" } } },
   );
 }
 
@@ -304,11 +325,11 @@ export function driveToBuildingWithProof(
 export function driveToFullReading(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<FullReadingCases, OutcomeSeats> {
-  return driveToBuildingWithProof(o)
-    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$proof" })
+  return driveToProving(o)
+    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$o1" })
     .answer(
-      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
-      { expect: { states: { $proof: "written" } } },
+      { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
+      { expect: { states: { $o1: "building" } } },
     )
     .answer(
       {

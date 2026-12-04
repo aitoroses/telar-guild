@@ -1,0 +1,23 @@
+# Later readings converge on prior findings
+
+2026-12-04 · User decision (2026-12-04, the approved First-Pass Quality and Low-Cost Wave).
+
+On 2026-12-04 the User approved the First-Pass Quality and Low-Cost Wave, which asks that reopen rounds converge instead of starting a fresh review:
+
+- **Reopens record their findings.** Every step that reopens an outcome into `building` (`reopen`, `reopen-merging`, `reopen-ci-failed` and `grant-extra-reopen`) sets the outcome's `priorFindings` to the findings of that answer. The first round has `priorFindings: []`.
+- **Readings carry them.** Each result reading carries the outcome's `priorFindings`, `invariants`, `outOfScope` and `proofChecks`.
+- **The reviewer answers each one.** The reviewer's `break-reading` requires `priorResolutions`, one entry per prior finding with its `title`, a `status` of `"fixed"` or `"still-open"`, and a `note`. It is `[]` on the first round.
+- **Blockers are real.** On the first round the reviewer reopens only on real blockers: a miss on `doneWhen` or an invariant, a correctness, security or contract defect, or a failing required check. On later rounds it reopens only on still-open findings or defects the fix introduced, with no new findings on unchanged code. The blanket rule that made duplicate fact homes a blocker is gone.
+
+## Why
+
+Each reopen round reviewed the whole change again, so new notes on unchanged code kept rounds open and spent the reopen bound on polish. Carrying the prior findings lets each round answer what it was reopened for.
+
+## Consequences
+
+- Runnable reproductions per finding stay out of scope. See **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
+- Shape and proof readings do not answer `priorResolutions`.
+
+## Status
+
+Accepted

@@ -1,14 +1,19 @@
+import { absent } from "telar/scenario";
 import {
   LARGE_DESIGN,
-  PROOF_REF,
+  PROOF_ANSWER,
+  PROOF_CHECK,
   READY_BREAK,
+  READY_PROOF,
+  READY_SHAPE,
   REOPEN_BREAK,
   FINDING,
   SMALL_DESIGN,
   bindChild,
   buildResult,
   driveToBuilding,
-  driveToBuildingWithProof,
+  driveToFullReading,
+  driveToProving,
   driveToReading,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -16,6 +21,12 @@ import { NO_REAL_START_CHECK } from "../../protocols/index.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
+
+const FIXED = {
+  title: FINDING.title,
+  status: "fixed",
+  note: "Empty input now returns a typed error",
+};
 
 const check = (name: string, args: Readonly<Record<string, string>>) =>
   ({ kind: "check", check: name, args, ok: true }) as const;
@@ -27,24 +38,23 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     { id: "full", overrides: { readers: "full" } },
   ]);
 
-  const story13 = driveToBuildingWithProof({
+  const story13 = driveToProving({
     id: "guild/story-13-proof-before-result",
     title:
-      "Story 13: with readers full, the verifier writes proof from the order before the builder can submit a result",
+      "Story 13: with readers full, the verifier writes proof on the outcome from the order before the builder can submit a result",
     stories: ["story-13"],
     config: cfg,
     project: "full",
   })
     .bindSeat(
       "$ver_proof",
-      { binding: "case", role: "verifier", case: "$proof" },
+      { binding: "case", role: "verifier", case: "$o1" },
       {
         expect: {
           views: {
             $ver_proof: {
-              visibleCases: ["$proof", "$o1"],
               caseData: {
-                $proof: { project: "full", subtraction: "Remove superseded code path" },
+                $o1: { project: "full", subtraction: "Remove superseded code path", head: absent },
               },
             },
           },
@@ -53,15 +63,71 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-1") },
-      { expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o1: "building" } } },
+      { expect: { result: { ok: false }, states: { $o1: "proving" } } },
     )
     .answer(
-      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
-      { expect: { states: { $proof: "written" } } },
+      { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
+      {
+        expect: {
+          states: { $o1: "building" },
+          data: { $o1: { proofChecks: [PROOF_CHECK], priorFindings: [] } },
+        },
+      },
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-1") },
-      { expect: { states: { $o1: "reading" } } },
+      {
+        bind: { $r_ver: bindChild("reading", "verifier") },
+        expect: {
+          states: { $o1: "reading" },
+          data: { $r_ver: { proofChecks: [PROOF_CHECK], priorFindings: [] } },
+        },
+      },
+    )
+    .build();
+
+  const secondRound = driveToFullReading({
+    id: "guild/story-21-second-round-reading-carries-proof-and-prior-findings",
+    title:
+      "Story 21: after a Reopen, the next reviewer reading carries the prior findings, invariants and proof checks, and records priorResolutions",
+    stories: ["story-21"],
+    config: cfg,
+    project: "full",
+  })
+    .bindSeat("$arch_r", { binding: "case", role: "architect", case: "$r_arch" })
+    .bindSeat("$ver_r", { binding: "case", role: "verifier", case: "$r_ver" })
+    .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer({ case: "$r_arch", seat: "$arch_r", payload: READY_SHAPE })
+    .answer({ case: "$r_ver", seat: "$ver_r", payload: READY_PROOF })
+    .answer({ case: "$r_rev", seat: "$rev_r", payload: REOPEN_BREAK })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { states: { $o1: "building" }, data: { $o1: { priorFindings: [FINDING] } } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-2") },
+      {
+        bind: { $r2: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading" },
+          data: {
+            $r2: {
+              priorFindings: [FINDING],
+              invariants: [...SMALL_DESIGN.invariants],
+              proofChecks: [PROOF_CHECK],
+            },
+          },
+        },
+      },
+    )
+    .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
+    .answer(
+      { case: "$r2", seat: "$rev2", payload: { ...READY_BREAK, priorResolutions: [FIXED] } },
+      { expect: { states: { $r2: "ready" }, data: { $r2: { priorResolutions: [FIXED] } } } },
     )
     .build();
 
@@ -80,10 +146,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $o1: "reading", $review: "reading-reviewer" },
           trail: {
-            counts: [
-              { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
-              { match: { kind: "case-opened", protocol: "proof" }, equals: 0 },
-            ],
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
           },
         },
       },
@@ -120,10 +183,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           states: { $o1: "reading", $review: "reading-reviewer" },
           trail: {
             scope: "all",
-            counts: [
-              { match: { kind: "case-opened", protocol: "proof" }, equals: 0 },
-              { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
-            ],
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
           },
         },
       },
@@ -243,7 +303,12 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$r_rev",
         seat: "$rev_r",
-        payload: { _tag: "Reopen", findings: [engineeringFinding], testFindings: [] },
+        payload: {
+          _tag: "Reopen",
+          findings: [engineeringFinding],
+          testFindings: [],
+          priorResolutions: [],
+        },
       },
       { expect: { result: { ok: true }, states: { $r_rev: "reopen" } } },
     )
@@ -355,5 +420,9 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     { fileName: "32-story-22-subtraction-required.scenario.json", scenario: story22 },
     { fileName: "57-story-9-engineering-text-cites-code.scenario.json", scenario: engineeringText },
     { fileName: "61-story-12-already-met-result.scenario.json", scenario: alreadyMet },
+    {
+      fileName: "109-story-21-second-round-carries-proof-checks.scenario.json",
+      scenario: secondRound,
+    },
   ];
 }

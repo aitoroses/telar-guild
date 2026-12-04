@@ -2,7 +2,7 @@ import type { ScenarioBuilder } from "telar/scenario";
 import {
   FINDING,
   FULL_READING_BIND,
-  PROOF_REF,
+  PROOF_ANSWER,
   READING_BIND,
   READY_BREAK,
   READY_PROOF,
@@ -17,7 +17,7 @@ import {
   driveOutcome,
   driveReadingRound,
   driveToBuilding,
-  driveToBuildingWithProof,
+  driveToProving,
   driveToMerging,
   driveToReading,
   judgeAnswer,
@@ -222,9 +222,9 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const readings = ["$r_arch", "$r_ver", "$r_rev"] as const;
   const blindView = (own: (typeof readings)[number]) => ({
     visibleCases: [own, "$o1" as const],
-    hiddenCases: [...readings.filter((r) => r !== own), "$proof" as const],
+    hiddenCases: readings.filter((r) => r !== own),
   });
-  const story14 = driveToBuildingWithProof({
+  const story14 = driveToProving({
     id: "guild/story-14-blind-readings",
     title:
       "Story 14: with readers full, blind readings and proof admit only case-bound seats and refuse all/scope seats",
@@ -240,24 +240,24 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         expect: {
           result: { ok: false, code: "BINDING_KIND_MISMATCH" },
           trail: NO_FACTS,
-          states: { $proof: "writing" },
+          states: { $o1: "proving" },
         },
       },
     )
     .bindSeat(
       "$ver_proof",
-      { binding: "case", role: "verifier", case: "$proof" },
+      { binding: "case", role: "verifier", case: "$o1" },
       {
         expect: {
           seatDebts: {
-            $ver_proof: [{ case: "$proof", shape: "proof-written" }],
+            $ver_proof: [{ case: "$o1", shape: "proof-written" }],
           },
         },
       },
     )
     .answer(
-      { case: "$proof", seat: "$ver_proof", payload: { scenarios: [PROOF_REF] } },
-      { expect: { states: { $proof: "written" } } },
+      { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
+      { expect: { states: { $o1: "building" } } },
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-a") },
@@ -384,7 +384,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $r_arch: "ready" } } },
     )
     .answer(
-      { case: "$r_rev", seat: "$rev_r", payload: { _tag: "Ready", findings: [] } },
+      {
+        case: "$r_rev",
+        seat: "$rev_r",
+        payload: { _tag: "Ready", findings: [], priorResolutions: [] },
+      },
       {
         expect: {
           result: refusedAt("/testFindings", "missing"),
@@ -396,7 +400,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$r_rev",
         seat: "$rev_r",
-        payload: { _tag: "Reopen", findings: [], testFindings: [] },
+        payload: { _tag: "Reopen", findings: [], testFindings: [], priorResolutions: [] },
       },
       {
         expect: {

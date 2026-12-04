@@ -6,8 +6,8 @@ import {
 } from "telar/spec";
 // oxfmt-ignore
 import {
-  designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields, resultAnswer,
-  type OutcomeConfigProjection,
+  designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields, proofAnswer,
+  resultAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
 import {
@@ -43,10 +43,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
-    extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass } = data;
+    extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
+    priorFindings, proofChecks } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
-  const proof = protocolRef("proof");
   const outcome = protocolRef("outcome");
 
   const thisReading = { where: { childField: "round", parentField: round }, allowEmpty: false };
@@ -59,14 +59,14 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
-  const proofWritten = childrenEndedIn(proof, "written", { allowEmpty: true });
   const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
-      data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths },
+      data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths, invariants,
+        outOfScope, priorFindings, proofChecks },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
@@ -90,6 +90,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), project, notes: [],
       } })],
     });
+  const recordPriorFindings = set(priorFindings, fromAnswer("findings"));
   const escalateReopens = openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
     kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), project, notes: [],
   } });
@@ -139,11 +140,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
       "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
-    children: [escalation, reading, proof, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
+    children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
     data,
     steps: [
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
@@ -180,18 +181,20 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation] }),
       step("build", { from: "going", to: "building",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
-      step("build-with-proof", { from: "going", to: "building",
-        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })],
-        then: [openChild(proof, { for: verifier, data: { project, title, doneWhen, subtraction } })] }),
+      step("prove-before-build", { from: "going", to: "proving",
+        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })] }),
+      step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer), noOpenEscalation],
+        then: [set(data.proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
+      escalateFrom("proving"),
       escalateFrom("shaped", guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.`),
 
       step("result", { from: "building", to: "result-sizing",
-        needs: [answer(builder, resultAnswer, ["Built"]), proofWritten],
+        needs: [answer(builder, resultAnswer, ["Built"])],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(prodChangedLines, fromAnswer("prodChangedLines")), set(totalChangedLines, fromAnswer("totalChangedLines")),
           set(data.realStartCheck, fromAnswer("realStartCheck")), set(ciAfter, literal("")), set(round, cause.fact)] }),
       step("already-met", { from: "building", to: "result-sizing",
-        needs: [answer(builder, resultAnswer, ["AlreadyMet"]), proofWritten],
+        needs: [answer(builder, resultAnswer, ["AlreadyMet"])],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
           set(data.metBy, fromAnswer("metBy")), set(ciAfter, literal("")), set(round, cause.fact)] }),
@@ -224,7 +227,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "building",
         needs: [leadAnswers("Reopen"), readingsEnded, noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck"))],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings],
         bound: bound("reopens", reopen),
         guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
@@ -244,7 +247,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
       step("grant-extra-reopen", { from: "escalated", to: "building",
         needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging")), unusedGuard(extraReopenUsed), noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck")), set(extraReopenUsed, cause.fact)],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "reading", "ci-failed", or "merging" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
@@ -267,7 +270,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("ci-failed", { from: "merging", to: "ci-failed", needs: ciFailedNeed }),
       step("reopen-merging", { from: "merging", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck"))],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings],
         bound: bound("reopens", reopen),
         guide: guide`When a pull request has merge conflicts or needs changes while merging, answer Reopen with findings and recheck (for example "reviewer" for a merge-conflict rebase) so the builder updates the branch and pushes a new head.` }),
       step("merging-loop-escalation", { from: "merging", to: "escalated",
@@ -282,7 +285,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. date -u +%Y-%m-%dT%H:%M:%SZ). On a GitHub repo, trigger the rerun on the same head (e.g. gh run rerun <run> --failed --repo <repo>), then answer RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.` }),
       step("reopen-ci-failed", { from: "ci-failed", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck"))],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings],
         bound: bound("reopens", reopen),
         guide: guide`When CI failed on a genuine defect rather than transient infrastructure, answer Reopen with findings and recheck so the builder fixes the failure and pushes a new head.` }),
       step("ci-loop-escalation", { from: "ci-failed", to: "escalated",

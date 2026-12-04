@@ -1,6 +1,7 @@
 import {
   FINDING,
   LARGE_DESIGN,
+  PROOF_ANSWER,
   PROOF_REF,
   READY_BREAK,
   READY_PROOF,
@@ -27,7 +28,12 @@ const TEST_FINDINGS = [
   { test: PROOF_REF, kind: "duplicate", reason: "Duplicates the main acceptance proof" },
   { test: PROOF_REF, kind: "forbidden-state", reason: "Asserts an impossible negative state" },
 ] as const;
-const PART_ONE_REVIEW = { _tag: "Ready", findings: [], testFindings: [...TEST_FINDINGS] } as const;
+const PART_ONE_REVIEW = {
+  _tag: "Ready",
+  findings: [],
+  testFindings: [...TEST_FINDINGS],
+  priorResolutions: [],
+} as const;
 
 function startDesignSplit(
   id: string,
@@ -600,7 +606,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
             scope: "all",
             counts: [
               { match: { kind: "case-opened", protocol: "design-size" }, equals: 0 },
-              { match: { kind: "case-opened", protocol: "proof" }, equals: 0 },
               { match: { kind: "case-opened", protocol: "result-size" }, equals: 0 },
               { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
             ],
@@ -610,7 +615,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
-      { case: "$r_rev", seat: "$rev", payload: { _tag: "Ready", findings: [], testFindings: [] } },
+      { case: "$r_rev", seat: "$rev", payload: READY_BREAK },
       {
         expect: {
           states: { $r_rev: "ready" },
@@ -1110,11 +1115,14 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .answer({ case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN } })
     .answer(
       { case: "$o2", seat: "$lead", payload: { _tag: "Go" } },
-      { bind: { $p2: bindChildOn("$o2", "proof") }, expect: { states: { $o2: "building" } } },
+      { expect: { states: { $o2: "proving" } } },
     )
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
-    .bindSeat("$vp2", { binding: "case", role: "verifier", case: "$p2" })
-    .answer({ case: "$p2", seat: "$vp2", payload: { scenarios: [PROOF_REF] } })
+    .bindSeat("$vp2", { binding: "case", role: "verifier", case: "$o2" })
+    .answer(
+      { case: "$o2", seat: "$vp2", payload: PROOF_ANSWER },
+      { expect: { states: { $o2: "building" } } },
+    )
     .answer(
       { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r1") },
       {

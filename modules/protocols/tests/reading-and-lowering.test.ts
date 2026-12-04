@@ -48,7 +48,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
     start: "open",
     final: ["done"],
     data,
-    children: [P.readingProtocol, P.proofProtocol],
+    children: [P.readingProtocol],
     steps: [
       step("reopen", {
         from: "open",
@@ -69,7 +69,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,
-      protocols: [parent, P.readingProtocol, P.proofProtocol],
+      protocols: [parent, P.readingProtocol],
       roster: { seating: {}, caps: {} },
     }),
   );
@@ -80,7 +80,7 @@ function splitParts(spec: TelarSpecV1) {
   return { cases: casesPart, roster };
 }
 
-describe("T8.1 reading/proof protocols, classes, and config projection", () => {
+describe("T8.1 reading protocol, classes, and config projection", () => {
   it("declares go, merge, accept-regression; enforces byField type; changes cases part on productionReady", () => {
     for (const cls of ["go", "merge", "accept-regression"] as const) {
       expect(P.GUILD_CLASSES[cls].authorizedRoles).toContain("lead");
@@ -98,16 +98,12 @@ describe("T8.1 reading/proof protocols, classes, and config projection", () => {
     expect(ready.roster).toEqual(notReady.roster);
   });
 
-  it("keeps reading and proof blind for reader roles and carries project on reading", () => {
+  it("keeps reading blind for reader roles and carries project on reading", () => {
     const spec = buildSpec(testConfig());
     expect(spec.protocols["reading"]?.roleViews).toEqual({
       architect: { view: "blind" },
       verifier: { view: "blind" },
       reviewer: { view: "blind" },
-    });
-    expect(spec.protocols["proof"]?.roleViews).toEqual({
-      architect: { view: "blind" },
-      verifier: { view: "blind" },
     });
     const readingSchema = spec.schemas["reading-data"];
     expect(readingSchema).toMatchObject({

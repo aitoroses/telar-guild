@@ -71,7 +71,11 @@ const leadReopen = { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" };
 const ciGreen = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "ci.green", args: { repo, head, after: "" }, ok }) as const;
 
-const cfg = outcomeConfig([{ id: ALPHA }, { id: FULL, overrides: { readers: "full" } }]);
+// Reopens while reading, merging and after CI failed share one bound, so alpha allows two.
+const cfg = outcomeConfig([
+  { id: ALPHA, overrides: { maxReopenRounds: 2 } },
+  { id: FULL, overrides: { readers: "full" } },
+]);
 
 function start(id: string, title: string, story: string, project: string) {
   return storyScenario({

@@ -581,7 +581,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("737f956e0158d9a07ac556e408ae1dfc942e6df130fd4245809d738fda69c90d");
+    expect(casesHash).toBe("0bc241e9146db77225885309a49404b6fabefa222c1426f866a1c82759ba61bc");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1331,8 +1331,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     expect(splitFirstPart?.guide).toContain("flat sibling SplitParts");
 
-    const buildWithProof = outcome.steps.find((s) => s.name === "build-with-proof");
-    expect(buildWithProof?.needs).toContainEqual({
+    const proveBeforeBuild = outcome.steps.find((s) => s.name === "prove-before-build");
+    expect(proveBeforeBuild?.needs).toContainEqual({
       kind: "check",
       check: "guild.compare-string",
       args: {

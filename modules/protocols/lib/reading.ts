@@ -1,13 +1,7 @@
 import {
-  answer,
   contract,
   engine,
   fields,
-  fromAnswer,
-  protocol,
-  roleView,
-  set,
-  step,
   t,
   type AnyProtocol,
   type AnyTypeDef,
@@ -19,6 +13,7 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
+import { proofCheck } from "./outcome-contracts.ts";
 import { architect, reviewer, verifier } from "./roles.ts";
 
 const nonEmpty = t.string({ nonEmpty: true });
@@ -58,16 +53,16 @@ const testFinding = contract(
   },
   { description: "One unjustified test flagged by the reviewer" },
 );
-const proofWritten = contract(
-  "proof-written",
+const priorResolution = t.struct(
   {
-    scenarios: personArray(
-      typedRef,
-      "Typed references to proof scenarios written from the order",
-      true,
-    ),
+    title: engineeringText(200, "Title of the prior finding this resolution answers"),
+    status: t.enum(["fixed", "still-open"], {
+      audience: "agent",
+      description: 'Whether the prior finding is "fixed" at this head or "still-open"',
+    }),
+    note: engineeringText(2000, "What the reader saw at this head for the prior finding"),
   },
-  { description: "Proof scenarios authored from the order" },
+  { description: "The reader's answer to one finding from the previous round" },
 );
 const readyFindings = personArray(finding, "Non-blocking findings noted during the reading");
 const reopenFindings = personArray(
@@ -87,31 +82,6 @@ const verdict = (name: string, description: string, extra: FieldSchemaMap = {}) 
     ),
   );
 
-const proofData = fields({
-  project: nonEmpty,
-  title: nonEmpty,
-  doneWhen: nonEmpty,
-  subtraction: engineeringText(),
-  scenarios: engine(t.optional(t.array(typedRef, { nonEmpty: true })), {
-    allowFromParentEffect: false,
-  }),
-});
-export const proofProtocol: AnyProtocol = protocol("proof", {
-  states: ["writing", "written"],
-  start: "writing",
-  final: ["written"],
-  data: proofData,
-  roleViews: [roleView(architect, "blind"), roleView(verifier, "blind")],
-  steps: [
-    step("write-proof", {
-      from: "writing",
-      to: "written",
-      needs: [answer(verifier, proofWritten)],
-      then: [set(proofData.scenarios, fromAnswer("scenarios"))],
-    }),
-  ],
-});
-
 const readingData = fields({
   project: nonEmpty,
   reader: t.enum(["architect", "verifier", "reviewer"]),
@@ -126,6 +96,13 @@ const readingData = fields({
   findings: engine(t.array(finding), { default: [] }),
   ran: engine(t.optional(t.array(typedRef, { nonEmpty: true })), { allowFromParentEffect: false }),
   testFindings: engine(t.optional(t.array(testFinding)), { allowFromParentEffect: false }),
+  invariants: engine(t.optional(t.array(nonEmpty)), { allowFromParentEffect: true }),
+  outOfScope: engine(t.optional(t.array(nonEmpty)), { allowFromParentEffect: true }),
+  priorFindings: engine(t.array(finding), { default: [], allowFromParentEffect: true }),
+  proofChecks: engine(t.array(proofCheck), { default: [], allowFromParentEffect: true }),
+  priorResolutions: engine(t.optional(t.array(priorResolution)), {
+    allowFromParentEffect: false,
+  }),
 });
 
 export const READING_HEAD_FIELD: { readonly field: string; readonly required: boolean } = {
@@ -137,6 +114,10 @@ const ranProofs = personArray(
   typedRef,
   "Typed references to proof scenarios run during verification",
   true,
+);
+const priorResolutions = personArray(
+  priorResolution,
+  "One entry per priorFindings item; empty on the first round",
 );
 const reviewerTests = personArray(
   testFinding,
@@ -167,8 +148,9 @@ export const readingProtocol: AnyProtocol = stdReadingProtocol({
       role: reviewer,
       answerShape: verdict("break-reading", "Reviewer break reading verdict", {
         testFindings: reviewerTests,
+        priorResolutions,
       }),
-      recordFields: [readingData.findings, readingData.testFindings],
+      recordFields: [readingData.findings, readingData.testFindings, readingData.priorResolutions],
       verdictToState,
     },
   ],

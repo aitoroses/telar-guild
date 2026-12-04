@@ -65,6 +65,7 @@ import {
   guildInstallation,
   majorityEvaluator,
   priorResolutionsEvaluator,
+  priorResolutionsFixedEvaluator,
   scoreEvaluator,
 } from "../modules/protocols/index.ts";
 import {
@@ -659,6 +660,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     scoreEvaluator,
     delegationTargetEvaluator,
     priorResolutionsEvaluator,
+    priorResolutionsFixedEvaluator,
   ],
   fills: {
     "input:guild.config-check": (args) => {

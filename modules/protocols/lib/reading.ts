@@ -152,28 +152,60 @@ const sortedTitles = (items: unknown, at: string): readonly string[] => {
     .toSorted();
 };
 
+const covered = (args: Readonly<Record<string, unknown>>): boolean => {
+  const prior = sortedTitles(args["priorFindings"], "priorFindings");
+  const resolved = sortedTitles(args["priorResolutions"], "priorResolutions");
+  return prior.length === resolved.length && prior.every((title, i) => title === resolved[i]);
+};
+
 /** Holds when priorResolutions answers each prior finding exactly once, matched by title. */
 export const priorResolutionsEvaluator: Evaluator<typeof PRIOR_RESOLUTIONS_EVALUATOR_ID> =
   defineEvaluator({
     id: PRIOR_RESOLUTIONS_EVALUATOR_ID,
-    evaluate(args) {
-      const prior = sortedTitles(args["priorFindings"], "priorFindings");
-      const resolved = sortedTitles(args["priorResolutions"], "priorResolutions");
-      return {
-        holds: prior.length === resolved.length && prior.every((title, i) => title === resolved[i]),
-      };
-    },
+    evaluate: (args) => ({ holds: covered(args) }),
   });
+
+export const PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID = "guild/evaluator/prior-resolutions-fixed/1";
+
+/** Holds when priorResolutions answers each prior finding exactly once and every one is fixed. */
+export const priorResolutionsFixedEvaluator: Evaluator<
+  typeof PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID
+> = defineEvaluator({
+  id: PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID,
+  evaluate: (args) => {
+    const resolutions: unknown = args["priorResolutions"];
+    return {
+      holds:
+        covered(args) &&
+        Array.isArray(resolutions) &&
+        resolutions.every(
+          (r: unknown) =>
+            typeof r === "object" && r !== null && Reflect.get(r, "status") === "fixed",
+        ),
+    };
+  },
+});
 
 const resolutionsInput = contract("prior-resolutions-check", {
   priorFindings: t.array(finding),
   priorResolutions: t.array(priorResolution),
 });
+const resolutionsBinding = {
+  priorFindings: readingData.priorFindings,
+  priorResolutions: readingData.priorResolutions,
+};
 const resolutionsCover = check("guild.prior-resolutions-cover", {
   input: resolutionsInput,
   evaluator: PRIOR_RESOLUTIONS_EVALUATOR_ID,
   guide: guide`Answer one ${resolutionsInput.fields.priorResolutions} entry per ${resolutionsInput.fields.priorFindings} entry, with the same title.`,
-})({ priorFindings: readingData.priorFindings, priorResolutions: readingData.priorResolutions });
+})(resolutionsBinding);
+const resolutionsFixed = check("guild.prior-resolutions-fixed", {
+  input: resolutionsInput,
+  evaluator: PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID,
+  guide: guide`Answer Ready only when one ${resolutionsInput.fields.priorResolutions} entry per ${resolutionsInput.fields.priorFindings} entry, with the same title, has status fixed; answer Reopen while one is still-open.`,
+})(resolutionsBinding);
+/** Ready settles only when every prior finding is fixed. Reopen settles once each is answered. */
+const settles = { ready: resolutionsFixed, reopen: resolutionsCover } as const;
 
 const stdReading = stdReadingProtocol({
   name: "reading",
@@ -216,12 +248,12 @@ const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => 
   step(`${verdictState}-resolved`, {
     from: resolving(verdictState),
     to: verdictState,
-    needs: [resolutionsCover],
+    needs: [settles[verdictState]],
   }),
   step(`${verdictState}-unresolved`, {
     from: resolving(verdictState),
     to: REVIEWER_STATE,
-    needs: [checkFailed(resolutionsCover)],
+    needs: [checkFailed(settles[verdictState])],
     bound: unresolvedVerdicts,
   }),
 ]);

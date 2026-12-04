@@ -131,6 +131,19 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
+      {
+        case: "$r2",
+        seat: "$rev2",
+        payload: { ...READY_BREAK, priorResolutions: [{ ...FIXED, status: "still-open" }] },
+      },
+      {
+        expect: {
+          states: { $o1: "reading", $r2: "reading-reviewer" },
+          trail: { contains: [{ kind: "step-taken", case: "$r2", step: "ready-unresolved" }] },
+        },
+      },
+    )
+    .answer(
       { case: "$r2", seat: "$rev2", payload: READY_BREAK_FIXED },
       { expect: { states: { $r2: "ready" }, data: { $r2: { priorResolutions: [FIXED] } } } },
     )

@@ -12,6 +12,7 @@ import {
   driveToReading,
   outcomeConfig,
 } from "./outcome-template.ts";
+import { NO_REAL_START_CHECK } from "../../protocols/index.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -311,7 +312,13 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
           views: {
             $lead: {
               caseData: {
-                $o1: { head: "head-main", prodChangedLines: 0, totalChangedLines: 0, metBy },
+                $o1: {
+                  head: "head-main",
+                  prodChangedLines: 0,
+                  totalChangedLines: 0,
+                  realStartCheck: NO_REAL_START_CHECK,
+                  metBy,
+                },
               },
             },
           },

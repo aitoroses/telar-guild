@@ -273,26 +273,6 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
     )
     .build();
 
-  const metBy = { kind: "pull-request", id: "alpha-svc#7", title: "Order met on main" };
-  const alreadyMet = toBuilding(
-    "guild/story-16-already-met-records-zero-lines",
-    "Story 16: an already-met order records zero production and zero total lines",
-  )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$builder",
-        payload: { _tag: "AlreadyMet", repo: REPO, head: "head-main", metBy },
-      },
-      {
-        expect: {
-          states: { $o1: "reading" },
-          data: { $o1: { head: "head-main", prodChangedLines: 0, totalChangedLines: 0, metBy } },
-        },
-      },
-    )
-    .build();
-
   return [
     { fileName: "97-story-16-design-invariants.scenario.json", scenario: designShape },
     { fileName: "98-story-16-tests-do-not-count.scenario.json", scenario: testsDoNotCount },
@@ -300,6 +280,5 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
     { fileName: "100-story-16-approved-design-fits.scenario.json", scenario: approvedFits },
     { fileName: "101-story-16-approved-design-exceeded.scenario.json", scenario: approvedExceeded },
     { fileName: "102-story-16-built-shape.scenario.json", scenario: builtShape },
-    { fileName: "103-story-16-already-met-zero.scenario.json", scenario: alreadyMet },
   ];
 }

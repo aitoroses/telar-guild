@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { testConfig } from "../../config/index.ts";
@@ -11,7 +12,7 @@ import { PROD_LINES_COMMAND, guildInstallation } from "../index.ts";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 const ORDER_COMMAND =
-  "git diff --shortstat <base>...HEAD -- . ':(exclude,attr:linguist-generated)' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/test/**' ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/*_test.*' ':(exclude,glob)**/scenarios/**' ':(exclude,glob)**/*.scenario.json' ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json'";
+  "git diff --shortstat <base>...HEAD -- . ':(exclude,attr:linguist-generated)' ':(exclude,attr:linguist-generated=true)' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/test/**' ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/*_test.*' ':(exclude,glob)**/scenarios/**' ':(exclude,glob)**/*.scenario.json' ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json' ':(exclude,glob)**/npm-shrinkwrap.json' ':(exclude,glob)**/go.sum'";
 
 const MERGE_PRECHECK = "git merge-tree --write-tree origin/<defaultBranch> HEAD";
 
@@ -55,6 +56,63 @@ describe("production-line PR sizing proof", () => {
     expect(skill).toContain("realStartCheck");
     expect(skill).toContain(MERGE_PRECHECK);
     expect(skill).toMatch(/padding/i);
+  });
+
+  it("counts only production files in a real git diff", () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "prod-lines-"));
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+        cwd: repo,
+        env,
+        encoding: "utf8",
+      });
+    const write = (file: string, text: string) => {
+      mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      writeFileSync(path.join(repo, file), text);
+    };
+    try {
+      git("init", "-q");
+      write(
+        ".gitattributes",
+        "gen-set.ts linguist-generated\ngen-true.ts linguist-generated=true\ngen-false.ts linguist-generated=false\n",
+      );
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      const counted = ["src/app.ts", "gen-false.ts"];
+      const excluded = [
+        "gen-set.ts",
+        "gen-true.ts",
+        "tests/a.ts",
+        "src/test/b.ts",
+        "src/__tests__/c.ts",
+        "src/d.test.ts",
+        "src/e.spec.ts",
+        "pkg/f_test.go",
+        "modules/scenarios/g.ts",
+        "h.scenario.json",
+        "docs/i.html",
+        "README.md",
+        "Cargo.lock",
+        "pnpm-lock.yaml",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "go.sum",
+      ];
+      for (const file of [...counted, ...excluded]) write(file, "a\nb\nc\n");
+      git("add", "-A");
+      git("commit", "-q", "-m", "change");
+      const out = execFileSync("sh", ["-c", PROD_LINES_COMMAND.replace("<base>", "HEAD~1")], {
+        cwd: repo,
+        env,
+        encoding: "utf8",
+      });
+      expect(out.trim()).toBe(
+        `${counted.length} files changed, ${counted.length * 3} insertions(+)`,
+      );
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   it("marks the generated installation files linguist-generated", () => {

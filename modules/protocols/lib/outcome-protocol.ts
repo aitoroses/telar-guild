@@ -23,6 +23,12 @@ interface OutcomeProtocolOptions {
   readonly projection: OutcomeConfigProjection;
 }
 
+// AlreadyMet built nothing, so it replaces a previous round's check with one that says so.
+export const NO_REAL_START_CHECK = {
+  command: "none",
+  result:
+    "Not applicable: the order was already met, so nothing was built to run from the real start.",
+} as const;
 const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
 const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswer>) =>
   answer([user, chiefOfStaff], escalationResolutionAnswer, [variant]);
@@ -187,7 +193,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("already-met", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["AlreadyMet"]), proofWritten],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
-          set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.metBy, fromAnswer("metBy")), set(ciAfter, literal("")), set(round, cause.fact)] }),
+          set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
+          set(data.metBy, fromAnswer("metBy")), set(ciAfter, literal("")), set(round, cause.fact)] }),
       step("fits", { from: "result-sizing", to: "result-sized",
         needs: [anyOf(compareNumber({ left: prodChangedLines, op: "le", right: approvedDesignSize }),
           compareString({ left: changeKind, op: "eq", right: "move" }),

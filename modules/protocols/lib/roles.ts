@@ -15,7 +15,7 @@ import type { GuildRole } from "../../primitives/index.ts";
 
 // PR size counts production lines (ADR 0080). <base> is the PR base.
 export const PROD_LINES_COMMAND =
-  "git diff --shortstat <base>...HEAD -- . ':(exclude,attr:linguist-generated)' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/test/**' ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/*_test.*' ':(exclude,glob)**/scenarios/**' ':(exclude,glob)**/*.scenario.json' ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json'";
+  "git diff --shortstat <base>...HEAD -- . ':(exclude,attr:linguist-generated)' ':(exclude,attr:linguist-generated=true)' ':(exclude,glob)**/tests/**' ':(exclude,glob)**/test/**' ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/*_test.*' ':(exclude,glob)**/scenarios/**' ':(exclude,glob)**/*.scenario.json' ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.yaml' ':(exclude,glob)**/*-lock.json' ':(exclude,glob)**/npm-shrinkwrap.json' ':(exclude,glob)**/go.sum'";
 
 // A guide with no field holes, built from a plain string so it can name PROD_LINES_COMMAND.
 const textGuide = (text: string): Guide => guide(Object.assign([text], { raw: [text] }));

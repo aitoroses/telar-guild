@@ -117,7 +117,7 @@ A series of conversation cases on a cadence, such as a weekly review, each case 
 _Avoid_: recurring topic, cron.
 
 **Outcome**:
-A case on the `outcome` protocol: one change, from its order through the readings and merge to seen in production and closed. A project that is not production-ready ends its outcomes at released, with an explicit decision (the User, 2026-11-27, decisions 8, 19 and 22; [ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md)).
+A case on the `outcome` protocol: one change, from its order through the readings and merge to seen in production and closed. A project that is not production-ready ends its outcomes at released, with an explicit decision when the repo declares a `measureCommand`, and by itself when it declares none (the User, 2026-11-27, decisions 8, 19 and 22; [ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md); amended by the User, 2026-12-04, [ADR 0079](docs/adr/0079-an-outcome-on-a-repo-with-no-measure-closes-by-itself-at-released.md)).
 _Avoid_: card, task, ticket, lane.
 
 **Order**:

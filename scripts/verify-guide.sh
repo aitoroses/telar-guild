@@ -384,6 +384,44 @@ EOF
     printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
+
+  cos_seat="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status | jq -r '.seats[] | select(.role == "chief-of-staff") | .seat')"
+  if [ -z "$cos_seat" ]; then
+    printf 'verify-guide: expected an active manual chief-of-staff seat after upgrade\n' >&2
+    exit 1
+  fi
+  cat > "$work/open-topic-after-upgrade.json" <<'EOF'
+{
+  "_tag": "OpenTopic",
+  "kind": "subject",
+  "title": "Child after upgrade",
+  "doneWhen": "Child adopts new spec",
+  "first": "Verify standing-parent child adoption"
+}
+EOF
+  (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cos_seat" telar answer c-000001 "$work/open-topic-after-upgrade.json" > /dev/null)
+
+  child_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
+  root_area_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000001") | .specVersion' <<<"$child_view")"
+  if [ "$root_area_spec" != "$prev_cases_hash" ]; then
+    printf 'verify-guide: pre-upgrade root area c-000001 moved to %s instead of staying on %s\n' "${root_area_spec:-missing}" "$prev_cases_hash" >&2
+    exit 1
+  fi
+  child_parent="$(jq -r '.cases[] | select(.id == "c-000004") | .parent' <<<"$child_view")"
+  if [ "$child_parent" != "c-000001" ]; then
+    printf 'verify-guide: expected c-000004 parent c-000001, got %s\n' "${child_parent:-missing}" >&2
+    exit 1
+  fi
+  child_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000004") | .specVersion' <<<"$child_view")"
+  if [ "$child_spec" != "$checked_hash" ]; then
+    printf 'verify-guide: standing-parent child c-000004 opened on %s instead of adopted %s\n' "${child_spec:-missing}" "$checked_hash" >&2
+    exit 1
+  fi
+  upgrade_replay="$(run_telar "$work/upgrade-team" "$work/upgrade-home" replay)"
+  if ! grep -q '^REPLAY_OK ' <<<"$upgrade_replay"; then
+    printf 'verify-guide: upgrade telar replay did not print REPLAY_OK:\n%s\n' "$upgrade_replay" >&2
+    exit 1
+  fi
 fi
 
 printf 'verify-guide: README (%s) and %s verified under env -i\n' "$expected_tag" "$guide"

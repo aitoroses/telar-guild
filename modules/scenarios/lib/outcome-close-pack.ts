@@ -173,7 +173,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     { id: "full", overrides: { readers: "full" } },
     { id: "rounds", overrides: { maxReopenRounds: 2 } },
     { id: "judged", productionCheck: AGENT_CHECK },
-    { id: "unready", productionReady: false },
+    { id: "unready", productionReady: false, measureCommand: ["just", "measure"] },
     {
       id: "override-ok",
       measureCommand: ["just", "measure"],
@@ -1231,7 +1231,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       expect: {
         states: { $o1: "merging" },
         world: { awaitedChecks: [] },
-        debts: { $o1: { lead: leadOwes("Merge", "LeadEscalation") } },
+        debts: { $o1: { lead: leadOwes("Merge", "Reopen", "LeadEscalation") } },
       },
     })
     .answer(
@@ -1494,6 +1494,80 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const autoCloseCfg = outcomeConfig([
+    { id: "health-na", productionReady: false },
+    { id: "measured-unready", productionReady: false, measureCommand: ["just", "measure"] },
+  ]);
+
+  const autoCloseReleased = openSecondOutcome(
+    driveToMerging({
+      id: "guild/story-18-auto-close-released",
+      title:
+        "Story 18: health-N/A repo with seenBy none auto-closes released -> closed; measured repo stays in released for EndAtReleased -> Close",
+      stories: ["story-18", "story-19"],
+      config: autoCloseCfg,
+      project: "health-na",
+      head: "head-auto-1",
+    })
+      .worldEvent(ciGreen("health-na-svc", "head-auto-1"))
+      .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Merge" } })
+      .worldEvent(githubMerged("health-na-svc", "head-auto-1"), {
+        expect: {
+          states: { $o1: "closed" },
+          data: {
+            $o1: {
+              endAtReleasedReason: "auto-closed: seenBy=none and no health measure configured",
+              prune: "none",
+            },
+          },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "released", to: "closed" },
+            ],
+          },
+        },
+      })
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "EndAtReleased", reason: "Already auto-closed" },
+        },
+        { expect: { result: { ok: false, code: "CASE_NOT_OPEN" }, states: { $o1: "closed" } } },
+      ),
+    "measured-unready",
+    "head-auto-2",
+    "released",
+  )
+    .answer(
+      {
+        case: "$o2",
+        seat: "$lead2",
+        payload: { _tag: "EndAtReleased", reason: "Repo has measureCommand so close manually" },
+      },
+      { expect: { states: { $o2: "closing" } } },
+    )
+    .answer(
+      {
+        case: "$o2",
+        seat: "$lead2",
+        payload: { _tag: "Close", prune: "Blocked before health check" },
+      },
+      { expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o2: "closing" } } },
+    )
+    .worldEvent(noRegression("measured-unready-svc", "head-auto-2", true))
+    .answer(
+      {
+        case: "$o2",
+        seat: "$lead2",
+        payload: { _tag: "Close", prune: "Measured without regression" },
+      },
+      { expect: { states: { $o2: "closed" } } },
+    )
+    .build();
+
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
     {
@@ -1540,6 +1614,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "89-story-17-ci-failed-retry-bound-loop-escalation.scenario.json",
       scenario: ciFailedRetryBound,
+    },
+    {
+      fileName: "95-story-18-auto-close-released.scenario.json",
+      scenario: autoCloseReleased,
     },
   ];
 }

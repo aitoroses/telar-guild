@@ -254,9 +254,9 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                       audience: "agent",
                     },
                     {
-                      path: "/rationale",
-                      description: "Reason for approving or rejecting the pending operation",
-                      kind: "string",
+                      path: "/decisions",
+                      description: "Decisions this answer makes, each recorded on this case",
+                      kind: "array",
                       required: true,
                       audience: "agent",
                     },
@@ -296,6 +296,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "demo-app",
           title: "Missing doneWhen",
           subtraction: "Remove old route",
@@ -686,7 +687,11 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$c1",
         seat: "$cos",
-        payload: { _tag: "ResolveDecision", outcome: "approve", rationale: "Cannot pay money" },
+        payload: {
+          _tag: "ResolveDecision",
+          outcome: "approve",
+          decisions: [{ decision: "Approve the operation", why: "Cannot pay money", evidence: [] }],
+        },
       },
       {
         expect: {
@@ -699,7 +704,13 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$c1",
         seat: "$user",
-        payload: { _tag: "ResolveDecision", outcome: "approve", rationale: "Approved Q4 spend" },
+        payload: {
+          _tag: "ResolveDecision",
+          outcome: "approve",
+          decisions: [
+            { decision: "Approve the operation", why: "Approved Q4 spend", evidence: [] },
+          ],
+        },
       },
       {
         expect: {

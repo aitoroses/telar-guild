@@ -109,9 +109,11 @@ export interface DesignFixture {
   readonly changeKind: ChangeKind;
   readonly invariants: readonly [string, ...string[]];
   readonly outOfScope: readonly string[];
+  readonly decisions: readonly never[];
 }
 
 export const SMALL_DESIGN: DesignFixture = Object.freeze({
+  decisions: [],
   summary: "Require a typed request at the public dispatch boundary",
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }] as const,
@@ -122,6 +124,7 @@ export const SMALL_DESIGN: DesignFixture = Object.freeze({
 });
 
 export const LARGE_DESIGN: DesignFixture = Object.freeze({
+  decisions: [],
   summary: "Rewrite pipeline with typed boundaries",
   removes: "Removes hand-written wire decoder and fallback layer",
   plan: [
@@ -146,6 +149,7 @@ export const buildResult = (
   total: number = prod * 2,
 ): Rec => ({
   _tag: "Built",
+  decisions: [],
   repo,
   head,
   prodChangedLines: prod,
@@ -318,7 +322,7 @@ export function driveToBuilding(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   return driveToShaped(o).answer(
-    { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+    { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
     { expect: { states: { $o1: "building" } } },
   );
 }
@@ -328,7 +332,7 @@ export function driveToProving(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<BuildingCases, OutcomeSeats> {
   return driveToShaped(o).answer(
-    { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+    { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
     { expect: { states: { $o1: "proving" } } },
   );
 }
@@ -392,7 +396,7 @@ export function driveToMerging(
       { expect: { states: { $r_rev: "ready" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     );
 }
@@ -430,14 +434,19 @@ function runReadingRoundSteps(
     .bindSeat("$rrs", { binding: "case", role: "reviewer", case: "$rr" })
     .answer({ case: "$rr", seat: "$rrs", payload: o.reviewerPayload ?? READY_BREAK });
   if (o.afterReading === "accept") {
-    return done.answer({ case: "$c", seat: "$lead", payload: { _tag: "Accept" } });
+    return done.answer({ case: "$c", seat: "$lead", payload: { _tag: "Accept", decisions: [] } });
   }
   if (o.afterReading === "reopen") {
     return done.answer(
       {
         case: "$c",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: o.recheck ?? "reviewer" },
+        payload: {
+          _tag: "Reopen",
+          decisions: [],
+          findings: [FINDING],
+          recheck: o.recheck ?? "reviewer",
+        },
       },
       o.expectReading ? { expect: { states: { $c: "building" } } } : {},
     );
@@ -517,7 +526,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
             .answer({ case: "$c", seat: "$architect", payload: { ...SMALL_DESIGN } })
         : withBuilder;
     return shaped.answer(
-      { case: "$c", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$c", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $c: "building" } } },
     );
   };
@@ -530,7 +539,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
       afterReading: "accept",
     })
       .worldEvent(checkEv("ci.green", { repo, head: o.head, after: "" }))
-      .answer({ case: "$c", seat: "$lead", payload: { _tag: "Merge" } })
+      .answer({ case: "$c", seat: "$lead", payload: { _tag: "Merge", decisions: [] } })
       .worldEvent(
         checkEv("github.merged", { repo, head: o.head }),
         o.afterMerge !== undefined ? { expect: { states: { $c: o.afterMerge } } } : {},

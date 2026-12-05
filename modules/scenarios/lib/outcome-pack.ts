@@ -100,7 +100,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
       },
       { expect: { states: { $o1: "building" }, data: { $o1: { priorFindings: [FINDING] } } } },
     )
@@ -172,7 +172,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$review" })
     .answer({ case: "$review", seat: "$reviewer", payload: READY_BREAK })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .build();
@@ -209,7 +209,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$reviewer", { binding: "case", role: "reviewer", case: "$review" })
     .answer({ case: "$review", seat: "$reviewer", payload: READY_BREAK })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .build();
@@ -277,6 +277,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         case: "$o1",
         seat: "$architect",
         payload: {
+          decisions: [],
           summary: SMALL_DESIGN.summary,
           plan: SMALL_DESIGN.plan,
           estimatedLines: SMALL_DESIGN.estimatedLines,
@@ -378,7 +379,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
       },
       { expect: { states: { $o1: "building" } } },
     )
@@ -411,12 +412,12 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$rev_m", { binding: "case", role: "reviewer", case: "$m_rev" })
     .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK_FIXED })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .worldEvent(check("ci.green", { repo: "beta-svc", head: "head-main", after: "" }))
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       { expect: { states: { $o1: "merge-requested" } } },
     )
     .worldEvent(check("github.merged", { repo: "beta-svc", head: "head-main" }), {

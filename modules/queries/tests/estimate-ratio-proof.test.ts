@@ -47,7 +47,7 @@ function addOutcome(
   add(2, "answer-recorded", {
     seat_id: "s-build",
     shape: "outcome-build-result",
-    payload: { _tag: "Built", repo: "alpha-svc", head: `${caseId}-head`, ...built },
+    payload: { _tag: "Built", decisions: [], repo: "alpha-svc", head: `${caseId}-head`, ...built },
   });
 }
 

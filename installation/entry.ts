@@ -93,7 +93,12 @@ import {
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
-import { VITAL_SIGN_QUERIES, ackMeasures, dailyStatusQuery } from "../modules/queries/index.ts";
+import {
+  VITAL_SIGN_QUERIES,
+  ackMeasures,
+  dailyStatusQuery,
+  decisions,
+} from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
@@ -658,6 +663,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     judgmentAccuracy,
     ackMeasures,
     dailyStatusQuery,
+    decisions,
     ...VITAL_SIGN_QUERIES,
   ],
   evaluators: [

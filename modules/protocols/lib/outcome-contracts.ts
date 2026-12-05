@@ -44,9 +44,11 @@ import type {
   OutcomeBuildResult,
   ProofCheck,
   ReadingScope,
+  Decision,
+  DecisionRecord,
   RealStartCheck,
-  RecordedDecision,
 } from "../../messages/index.ts";
+import { decisionRecord, decisionsField, someDecisions } from "./decisions.ts";
 import { PROD_LINES_COMMAND } from "./roles.ts";
 
 const text = t.string({ nonEmpty: true });
@@ -93,6 +95,7 @@ type DesignFields = {
   readonly changeKind: TypeDef<ChangeKind>;
   readonly invariants: TypeDef<readonly [string, ...string[]]>;
   readonly outOfScope: TypeDef<readonly string[]>;
+  readonly decisions: TypeDef<readonly Decision[]>;
 };
 
 const design: DesignFields = {
@@ -114,6 +117,7 @@ const design: DesignFields = {
     audience: "person",
     description: "What this change leaves out; empty when nothing is left out",
   }),
+  decisions: decisionsField,
 };
 
 export const designAnswer: StructContract<"outcome-design", typeof design> = contract(
@@ -176,6 +180,7 @@ const resultVariants = {
         "Total deleted lines (deletions only) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
     }),
     realStartCheck,
+    decisions: decisionsField,
   },
   AlreadyMet: {
     repo: agentText("Repository id whose head already meets the order"),
@@ -196,13 +201,14 @@ export const resultAnswer: Contract<
 );
 
 const leadVariants = {
-  Accept: {},
+  Accept: { decisions: decisionsField },
   ReopenDesign: {
     findings: t.array(t.ref<Finding>("finding"), {
       nonEmpty: true,
       audience: "person",
       description: "Blocking findings explaining why the design must reopen",
     }),
+    decisions: decisionsField,
   },
   Reopen: {
     findings: t.array(t.ref<Finding>("finding"), {
@@ -215,6 +221,7 @@ const leadVariants = {
       description:
         'Readings to reopen on the next round: "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, "full" when architect reopened or boundaries/APIs/contracts changed',
     }),
+    decisions: decisionsField,
   },
   LoopEscalation: {
     question: engineeringText(
@@ -222,9 +229,12 @@ const leadVariants = {
       "Question for the conversation after hitting the reopen limit",
     ),
   },
-  Go: {},
+  Go: { decisions: decisionsField },
+  Decide: {
+    decisions: someDecisions,
+  },
   Merge: t.struct(
-    {},
+    { decisions: decisionsField },
     {
       guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.`,
     },
@@ -245,6 +255,7 @@ const leadVariants = {
       ENGINEERING_TEXT_MAX,
       "Why this outcome ends at released without a seen proof",
     ),
+    decisions: decisionsField,
   },
   Close: {
     prune: engineeringText(
@@ -268,6 +279,7 @@ const leadVariants = {
       description:
         "Prerequisite earlier sibling split-part case ids that must end before this part starts designing (pass [] for independent parts; never pass the parent case id)",
     }),
+    decisions: decisionsField,
   },
   SplitDone: {},
   AbandonParts: {
@@ -387,7 +399,6 @@ interface OutcomeFields extends FieldTable {
   readonly title: FieldRef<"title", string>;
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
-  readonly governingDecisions: FieldRef<"governingDecisions", readonly RecordedDecision[]>;
   readonly after: FieldRef<"after", readonly CaseRef[]>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
@@ -434,6 +445,7 @@ interface OutcomeFields extends FieldTable {
   readonly regressionMeasure: FieldRef<"regressionMeasure", string | undefined>;
   readonly regressionReason: FieldRef<"regressionReason", string | undefined>;
   readonly abandonedReason: FieldRef<"abandonedReason", string | undefined>;
+  readonly decisions: FieldRef<"decisions", readonly DecisionRecord[]>;
 }
 
 export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
@@ -442,10 +454,6 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     title: text,
     doneWhen: text,
     subtraction: engineeringText(),
-    governingDecisions: engine(t.array(t.ref<RecordedDecision>("recorded-decision")), {
-      default: [],
-      allowFromParentEffect: true,
-    }),
     after: engine(t.array(caseRef), {
       default: [],
       allowFromParentEffect: true,
@@ -522,6 +530,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     regressionMeasure: engine(t.optional(text)),
     regressionReason: engine(t.optional(engineeringText())),
     abandonedReason: engine(t.optional(engineeringText())),
+    decisions: engine(t.array(decisionRecord), { default: [], allowFromParentEffect: false }),
   });
 }
 

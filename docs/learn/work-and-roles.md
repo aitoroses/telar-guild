@@ -42,6 +42,25 @@ A `blind` view restricts a seat to its own case and parent metadata. A `lineage`
 
 Clear role boundaries unlock independent verification before any change merges.
 
+## Decisions
+
+A decision written in prose, or copied onto a case when it opens, never reaches the work that starts before it or the parts that open after it. Each seat then works from its own copy, and none of them is complete.
+
+A **decision** is a typed field of the answer that makes it: `decision`, `why`, `evidence` (typed refs), and `supersedes` when it replaces an earlier one. These answers carry a `decisions` array, which is `[]` when the answer decides nothing:
+
+| Role             | Answers                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| `architect`      | the outcome design                                                                        |
+| `lead`           | `Go`, `ReopenDesign`, `Accept`, `Reopen`, `Merge`, `SplitPart`, `EndAtReleased`, `Decide` |
+| `builder`        | `Built`, where each deviation from the design goes                                        |
+| `chief-of-staff` | `Order`, and `Decide*` and `ResolveDecision`, which must carry at least one decision      |
+
+Readers carry none: their verdicts are findings, and their view is blind.
+
+Each such answer appends one record to the `decisions` field of the case it answers, and nowhere else. A decision's id is `<answer fact id>#<index>`, which the trail fixes and no seat stores. A `lineage` view shows a case's ancestors' data, so `telar show` prints every decision of the seat's lineage. A decision recorded on a conversation after its `Order` reaches the open outcome at once. Split parts are siblings and do not see each other. When a part's `Built.decisions` binds later parts, the lead records it on the parent with `Decide`, and every part reads it there.
+
+`telar query decisions` lists the decisions as rows. A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+
 ## Proofs and readings
 
 Tests written only by the builder confirm what the builder remembered to check. Reviews that rely on the builder's walkthrough miss defects the diff itself exposes.

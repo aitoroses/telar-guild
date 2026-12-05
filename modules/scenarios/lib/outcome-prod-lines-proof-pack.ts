@@ -15,6 +15,7 @@ const REAL_START = { command: "just check", result: "All checks passed from a fr
 const INVARIANTS = ["Every prod file stays under 1,000 lines"] as const;
 
 const design = (estimatedLines: number, extra: Readonly<Record<string, unknown>> = {}) => ({
+  decisions: [],
   summary: "Count production lines when sizing a pull request",
   removes: "Removes the second size bound",
   plan: [{ title: "One change", estLines: estimatedLines }],
@@ -27,6 +28,7 @@ const design = (estimatedLines: number, extra: Readonly<Record<string, unknown>>
 
 const built = (head: string, prodChangedLines: number, totalChangedLines: number) => ({
   _tag: "Built",
+  decisions: [],
   repo: REPO,
   head,
   prodChangedLines,
@@ -77,7 +79,7 @@ const toBuilding = (id: string, title: string, estimatedLines = 240) =>
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     );
 
@@ -201,7 +203,7 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
         { expect: { states: { $o1: "shaped" }, data: { $o1: { approvedDesignSize: 1200 } } } },
       )
       .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+        { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
         { expect: { states: { $o1: "building" } } },
       );
 
@@ -259,7 +261,14 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
       {
         case: "$o1",
         seat: "$builder",
-        payload: { _tag: "Built", repo: REPO, head: "head-a", changedLines: 180, removedLines: 40 },
+        payload: {
+          _tag: "Built",
+          decisions: [],
+          repo: REPO,
+          head: "head-a",
+          changedLines: 180,
+          removedLines: 40,
+        },
       },
       {
         expect: {

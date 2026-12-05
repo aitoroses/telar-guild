@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "7b4444872685228c04c21dce37b5b45464a3f9446025b5e82dc706f09176ab36";
+const VITAL_SIGNS_SPEC = "98ac9dc310a4a683600f680b2136dd8be810ff0c064e88c3063ee50af9295b6f";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(
@@ -155,6 +155,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
   ]);
 
   const betaDesign = {
+    decisions: [],
     summary: "Keep routing table internal",
     removes: "Removes dead branch in beta handler",
     plan: [{ title: "Simplify beta handler", estLines: 100 }] as const,
@@ -230,7 +231,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .clock({ advanceMs: 20_000 })
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer({ case: "$o2", seat: "$arch2", payload: { ...betaDesign } })
-    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Go" } })
+    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Go", decisions: [] } })
     .answer(
       {
         case: "$o2",
@@ -244,7 +245,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .answer({
       case: "$o2",
       seat: "$lead_b",
-      payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+      payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
     })
     .answer(
       {
@@ -256,14 +257,14 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$rev_b2", { binding: "case", role: "reviewer", case: "$rr2" })
     .answer({ case: "$rr2", seat: "$rev_b2", payload: READY_BREAK_FIXED })
-    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Accept" } })
+    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Accept", decisions: [] } })
     .worldEvent({
       kind: "check",
       check: "ci.green",
       args: { repo: "beta-svc", head: "head-b2", after: "" },
       ok: true,
     })
-    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Merge" } })
+    .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Merge", decisions: [] } })
     .worldEvent({
       kind: "check",
       check: "github.merged",
@@ -273,7 +274,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .answer({
       case: "$o2",
       seat: "$lead_b",
-      payload: { _tag: "EndAtReleased", reason: "Project not yet in production" },
+      payload: { _tag: "EndAtReleased", decisions: [], reason: "Project not yet in production" },
     })
     .message(
       {

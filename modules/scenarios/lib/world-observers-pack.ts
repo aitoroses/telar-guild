@@ -172,7 +172,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ],
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "merge-requested" },
@@ -218,7 +218,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $r_rev: "ready" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       {
         expect: {
           states: { $o1: "ci-failed" },
@@ -252,7 +252,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
@@ -292,7 +292,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ],
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "merge-requested" },
@@ -334,7 +334,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ],
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           result: { ok: false, code: "UNSATISFIED_NEED" },
@@ -403,7 +403,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ],
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "closing" },
@@ -477,7 +477,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ok: true,
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "merge-requested" },
@@ -536,7 +536,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ],
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "closed" },
@@ -591,7 +591,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ],
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "merge-requested" },
@@ -643,7 +643,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     head: HEAD,
   })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "closed" },
@@ -670,7 +670,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     head: HEAD,
   })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "closed" },
@@ -702,7 +702,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ok: true,
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "merge-requested" },
@@ -748,7 +748,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       ok: true,
     })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       {
         expect: {
           states: { $o1: "merge-requested" },
@@ -793,7 +793,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "cd7b942b1f55492c8614244229c35f80d02ae945914f2f195b6bfbf73dc1d96a",
+            "bdc06d74ffba27161d4d300225627debd5d113a9e26cd1c60921a9dbc8e1a66f",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

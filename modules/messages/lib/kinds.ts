@@ -1,4 +1,4 @@
-import type { StdBrief } from "telar/std";
+import type { StdBrief, StdTypedRef } from "telar/std";
 
 export type DecisionClass = "decide-as-user" | "money" | "credentials" | "people" | "irreversible";
 
@@ -81,12 +81,25 @@ export function operationClass(op: PendingOperation): DecisionClass {
 
 export type DecisionOutcome = "approve" | "reject";
 
-export interface RecordedDecision {
-  readonly operation: PendingOperation;
-  readonly outcome: DecisionOutcome;
-  readonly rationale: string;
-  readonly class: DecisionClass;
-}
+// A decision's id is `<answer fact id>#<index>`: derived from the trail, never stored.
+export type Decision = {
+  readonly decision: string;
+  readonly why: string;
+  readonly evidence: readonly StdTypedRef[];
+  readonly supersedes?: string;
+};
+
+// One record per answer that carries decisions, appended to the case where it was answered.
+export type DecisionRecord = {
+  readonly fact: string;
+  readonly role: string;
+  readonly decisions: readonly Decision[];
+  readonly operation?: PendingOperation;
+  readonly outcome?: DecisionOutcome;
+  readonly class?: DecisionClass;
+};
+
+type Decisions = readonly [Decision, ...Decision[]];
 
 export type TalkingAnswer =
   | {
@@ -101,6 +114,7 @@ export type TalkingAnswer =
       readonly title: string;
       readonly doneWhen: string;
       readonly subtraction: string;
+      readonly decisions: readonly Decision[];
     }
   | {
       readonly _tag: "Delegate";
@@ -134,31 +148,31 @@ export type TalkingAnswer =
       readonly _tag: "DecideNonReserved";
       readonly operation: NonReservedOperation;
       readonly outcome: DecisionOutcome;
-      readonly rationale: string;
+      readonly decisions: Decisions;
     }
   | {
       readonly _tag: "DecideSpend";
       readonly operation: ApproveSpendOp;
       readonly outcome: DecisionOutcome;
-      readonly rationale: string;
+      readonly decisions: Decisions;
     }
   | {
       readonly _tag: "DecideCredential";
       readonly operation: GrantCredentialOp;
       readonly outcome: DecisionOutcome;
-      readonly rationale: string;
+      readonly decisions: Decisions;
     }
   | {
       readonly _tag: "DecideExternalMessage";
       readonly operation: SendExternalMessageOp;
       readonly outcome: DecisionOutcome;
-      readonly rationale: string;
+      readonly decisions: Decisions;
     }
   | {
       readonly _tag: "DecideIrreversible";
       readonly operation: RemoveContractOp;
       readonly outcome: DecisionOutcome;
-      readonly rationale: string;
+      readonly decisions: Decisions;
     }
   | { readonly _tag: "CloseRequest"; readonly summary: string };
 
@@ -170,7 +184,7 @@ export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
 export type ResolveDecision = {
   readonly _tag: "ResolveDecision";
   readonly outcome: DecisionOutcome;
-  readonly rationale: string;
+  readonly decisions: Decisions;
 };
 export type WaitingOnYouAnswer = UserReply | ResolveDecision;
 

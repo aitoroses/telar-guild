@@ -53,6 +53,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "beta",
           title: "Work 2",
           doneWhen: "Done 2",
@@ -91,6 +92,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "beta",
           title: "Work 3",
           doneWhen: "Done 3",
@@ -109,6 +111,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "beta",
           title: "Work 1",
           doneWhen: "Done 1",
@@ -178,7 +181,9 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
         _tag: "DecideNonReserved",
         operation: { _tag: "SetPriority", project: "beta", level: "high" },
         outcome: "approve",
-        rationale: "Prioritize beta reliability",
+        decisions: [
+          { decision: "Approve the operation", why: "Prioritize beta reliability", evidence: [] },
+        ],
       },
     })
     .answer(
@@ -217,9 +222,17 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
                   notes: ["CI latency dropped to 40s"],
                   decisions: [
                     {
+                      fact: "f-000011",
+                      role: "user",
+                      decisions: [
+                        {
+                          decision: "Approve the operation",
+                          why: "Prioritize beta reliability",
+                          evidence: [],
+                        },
+                      ],
                       operation: { _tag: "SetPriority", project: "beta", level: "high" },
                       outcome: "approve",
-                      rationale: "Prioritize beta reliability",
                       class: "decide-as-user",
                     },
                   ],

@@ -1,6 +1,6 @@
 import type { CaseRef } from "telar/spec";
 import type { StdTypedRef } from "telar/std";
-import type { LeadEscalation } from "./kinds.ts";
+import type { Decision, LeadEscalation } from "./kinds.ts";
 import type { Head } from "./refs.ts";
 
 export type ChangedLines = number;
@@ -83,6 +83,7 @@ export interface OutcomeDesign {
   readonly changeKind: ChangeKind;
   readonly invariants: readonly [string, ...string[]];
   readonly outOfScope: readonly string[];
+  readonly decisions: readonly Decision[];
 }
 
 export interface RealStartCheck {
@@ -99,6 +100,7 @@ export type OutcomeBuildResult =
       readonly totalChangedLines: ChangedLines;
       readonly removedLines: ChangedLines;
       readonly realStartCheck: RealStartCheck;
+      readonly decisions: readonly Decision[];
     }
   | {
       readonly _tag: "AlreadyMet";
@@ -107,19 +109,27 @@ export type OutcomeBuildResult =
       readonly metBy: StdTypedRef;
     };
 
+type Decisions = readonly Decision[];
+
 export type LeadAnswer =
-  | { readonly _tag: "Accept" }
-  | { readonly _tag: "ReopenDesign"; readonly findings: readonly [Finding, ...Finding[]] }
+  | { readonly _tag: "Accept"; readonly decisions: Decisions }
+  | {
+      readonly _tag: "ReopenDesign";
+      readonly findings: readonly [Finding, ...Finding[]];
+      readonly decisions: Decisions;
+    }
   | {
       readonly _tag: "Reopen";
       readonly findings: readonly [Finding, ...Finding[]];
       readonly recheck: ReadingScope;
+      readonly decisions: Decisions;
     }
   | { readonly _tag: "LoopEscalation"; readonly question: string }
-  | { readonly _tag: "Go" }
-  | { readonly _tag: "Merge" }
+  | { readonly _tag: "Go"; readonly decisions: Decisions }
+  | { readonly _tag: "Merge"; readonly decisions: Decisions }
+  | { readonly _tag: "Decide"; readonly decisions: readonly [Decision, ...Decision[]] }
   | { readonly _tag: "RetryCi"; readonly after: string }
-  | { readonly _tag: "EndAtReleased"; readonly reason: string }
+  | { readonly _tag: "EndAtReleased"; readonly reason: string; readonly decisions: Decisions }
   | { readonly _tag: "Close"; readonly prune: string }
   | {
       readonly _tag: "CloseDespiteRegression";
@@ -132,6 +142,7 @@ export type LeadAnswer =
       readonly title: string;
       readonly doneWhen: string;
       readonly after: readonly CaseRef[];
+      readonly decisions: Decisions;
     }
   | { readonly _tag: "SplitDone" }
   | { readonly _tag: "AbandonParts"; readonly reason: string }

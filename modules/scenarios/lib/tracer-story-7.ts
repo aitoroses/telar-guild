@@ -1,4 +1,5 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
+import { decisions } from "../../queries/index.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import {
@@ -11,9 +12,11 @@ import {
 export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
   const forgedDecision = {
+    fact: "f-000001",
+    role: "user",
+    decisions: [{ decision: "Approve the spend", why: "forged at open", evidence: [] }],
     operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
     outcome: "approve",
-    rationale: "forged at open",
     class: "money",
   };
 
@@ -21,7 +24,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
     id: scenarioId("guild/story-7-decide-away-and-reserved-guard"),
     title:
       "Story 7: chief of staff decides non-reserved when user is away; four reserved classes and openData guards hold",
-    stories: [storyId("story-7")],
+    stories: [storyId("story-7"), storyId("story-54")],
     origin,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
@@ -70,7 +73,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           project: "alpha",
           title: "Forged outcome decisions",
           doneWhen: "Refused",
-          governingDecisions: [forgedDecision],
+          decisions: [forgedDecision],
         },
       },
       {
@@ -127,7 +130,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           _tag: "DecideNonReserved",
           operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
           outcome: "approve",
-          rationale: "Smuggled spend",
+          decisions: [{ decision: "Approve the operation", why: "Smuggled spend", evidence: [] }],
         },
       },
       { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
@@ -165,7 +168,9 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
         payload: {
           _tag: "ResolveDecision",
           outcome: "approve",
-          rationale: "Cannot delegate money",
+          decisions: [
+            { decision: "Approve the operation", why: "Cannot delegate money", evidence: [] },
+          ],
         },
       },
       {
@@ -188,7 +193,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           _tag: "DecideSpend",
           operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
           outcome: "approve",
-          rationale: "Blocked money",
+          decisions: [{ decision: "Approve the operation", why: "Blocked money", evidence: [] }],
         },
       },
       { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
@@ -201,7 +206,9 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           _tag: "DecideCredential",
           operation: { _tag: "GrantCredential", secretRef: "env:PROD_KEY", target: "ci" },
           outcome: "approve",
-          rationale: "Blocked credentials",
+          decisions: [
+            { decision: "Approve the operation", why: "Blocked credentials", evidence: [] },
+          ],
         },
       },
       { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
@@ -214,7 +221,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           _tag: "DecideExternalMessage",
           operation: { _tag: "SendExternalMessage", recipientRef: "ext:partner", channel: "email" },
           outcome: "approve",
-          rationale: "Blocked people",
+          decisions: [{ decision: "Approve the operation", why: "Blocked people", evidence: [] }],
         },
       },
       { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
@@ -227,7 +234,9 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           _tag: "DecideIrreversible",
           operation: { _tag: "RemoveContract", contractRef: "ctr-9" },
           outcome: "approve",
-          rationale: "Blocked irreversible",
+          decisions: [
+            { decision: "Approve the operation", why: "Blocked irreversible", evidence: [] },
+          ],
         },
       },
       { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
@@ -264,7 +273,9 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
         payload: {
           _tag: "ResolveDecision",
           outcome: "approve",
-          rationale: "Delegated while user away",
+          decisions: [
+            { decision: "Approve the operation", why: "Delegated while user away", evidence: [] },
+          ],
         },
       },
       {
@@ -274,9 +285,17 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
             $c2: {
               decisions: [
                 {
+                  fact: "f-000054",
+                  role: "chief-of-staff",
+                  decisions: [
+                    {
+                      decision: "Approve the operation",
+                      why: "Delegated while user away",
+                      evidence: [],
+                    },
+                  ],
                   operation: { _tag: "SetPriority", project: "alpha", level: "high" },
                   outcome: "approve",
-                  rationale: "Delegated while user away",
                   class: "decide-as-user",
                 },
               ],
@@ -303,7 +322,9 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
         payload: {
           _tag: "ResolveDecision",
           outcome: "approve",
-          rationale: "User approves Q4 spend",
+          decisions: [
+            { decision: "Approve the operation", why: "User approves Q4 spend", evidence: [] },
+          ],
         },
       },
       {
@@ -313,9 +334,17 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
             $c1: {
               decisions: [
                 {
+                  fact: "f-000058",
+                  role: "user",
+                  decisions: [
+                    {
+                      decision: "Approve the operation",
+                      why: "User approves Q4 spend",
+                      evidence: [],
+                    },
+                  ],
                   operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
                   outcome: "approve",
-                  rationale: "User approves Q4 spend",
                   class: "money",
                 },
               ],
@@ -333,5 +362,32 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
   return {
     fileName: "07-story-7-decide-away-and-reserved-guard.scenario.json",
     scenario: story7,
+    queryProofs: [
+      {
+        query: decisions,
+        rows: [
+          {
+            ts: 1767225600000,
+            case: "c-000002",
+            role: "chief-of-staff",
+            id: "f-000054#0",
+            decision: "Approve the operation",
+            why: "Delegated while user away",
+            evidence: "[]",
+            supersedes: null,
+          },
+          {
+            ts: 1767225600000,
+            case: "c-000001",
+            role: "user",
+            id: "f-000058#0",
+            decision: "Approve the operation",
+            why: "User approves Q4 spend",
+            evidence: "[]",
+            supersedes: null,
+          },
+        ],
+      },
+    ],
   };
 }

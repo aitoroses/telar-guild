@@ -980,6 +980,7 @@ export default guild.config(config);
     writeFileSync(
       designPath,
       JSON.stringify({
+        decisions: [],
         summary: "Implement checkout flow",
         removes: "Legacy cart helper",
         plan: [{ title: "Add checkout handler", estLines: 20 }],
@@ -1151,6 +1152,7 @@ export default guild.config(config);
     writeFileSync(
       designPath,
       JSON.stringify({
+        decisions: [],
         summary: "Add a typed checkout boundary",
         removes: "Legacy cart helper",
         plan: [{ title: "Add checkout boundary", estLines: 20 }],
@@ -1176,7 +1178,7 @@ export default guild.config(config);
     const leadSeat = seatOf(parseView(status2.stdout), "lead");
 
     const goPath = path.join(world.root, "go.json");
-    writeFileSync(goPath, '{"_tag":"Go"}\n');
+    writeFileSync(goPath, '{"_tag":"Go","decisions":[]}\n');
     const went = await runTelar(binPath, ["answer", "c-000002", goPath], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${leadSeat}`,
@@ -1509,6 +1511,7 @@ export default guild.config(config);
     };
 
     await answerJson("c-000002", archSeat, "design", {
+      decisions: [],
       summary: "Short design",
       removes: "Legacy helper",
       plan: [{ title: "Step 1", estLines: 10 }],
@@ -1523,7 +1526,7 @@ export default guild.config(config);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseView(status2.stdout), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go" });
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
 
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
@@ -1532,6 +1535,7 @@ export default guild.config(config);
     const builderSeat = seatOf(parseView(status3.stdout), "builder");
     await answerJson("c-000002", builderSeat, "built", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: "abc1234",
       prodChangedLines: 10,
@@ -1831,6 +1835,7 @@ esac
     const binPath = inject("telarBin");
     const { world, answerJson, stateRoots, storefrontArch } = await persistentStart();
     const designPayload = {
+      decisions: [],
       summary: "Implement requested change",
       removes: "Legacy helper",
       plan: [{ title: "Add handler", estLines: 15 }],
@@ -1864,7 +1869,7 @@ esac
     const sfLeadWorktree = path.join(stateRoots, "workspaces", storefrontLead, "storefront");
     expect(existsSync(sfLeadWorktree)).toBe(true);
 
-    await answerJson("c-000002", storefrontLead, "go-o1", { _tag: "Go" });
+    await answerJson("c-000002", storefrontLead, "go-o1", { _tag: "Go", decisions: [] });
 
     const passBuilder = await runTelar(
       binPath,
@@ -1879,6 +1884,7 @@ esac
     const builderSeat = seatOf(parseView(statusBuilder.stdout), "builder");
     await answerJson("c-000002", builderSeat, "built-o1", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: "abc1234",
       prodChangedLines: 15,
@@ -1915,8 +1921,8 @@ esac
       priorResolutions: [],
     });
 
-    await answerJson("c-000002", storefrontLead, "accept-o1", { _tag: "Accept" });
-    await answerJson("c-000002", storefrontLead, "merge-o1", { _tag: "Merge" });
+    await answerJson("c-000002", storefrontLead, "accept-o1", { _tag: "Accept", decisions: [] });
+    await answerJson("c-000002", storefrontLead, "merge-o1", { _tag: "Merge", decisions: [] });
 
     writeFileSync(world.stateFile, "idle", "utf8");
     const passGap = await runTelar(
@@ -2014,7 +2020,7 @@ esac
     );
     expect(sfLeadTells, lead2Slice).toHaveLength(1);
     expect(sfLeadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000004");
-    await answerJson("c-000004", storefrontLead, "go-o2", { _tag: "Go" });
+    await answerJson("c-000004", storefrontLead, "go-o2", { _tag: "Go", decisions: [] });
     return billingArch;
   });
   it("reuses the storefront architect and lead for a second outcome and spawns one billing architect", async () => {
@@ -2799,6 +2805,7 @@ esac
       orderPath,
       JSON.stringify({
         _tag: "Order",
+        decisions: [],
         project: "storefront",
         title: "Add health endpoint",
         doneWhen: "Health endpoint returns 200",
@@ -2874,6 +2881,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        decisions: [],
         summary: "Add /healthz route returning 200 OK",
         removes: "Legacy ping script",
         plan: [{ title: "Add healthz handler", estLines: 15 }],
@@ -3127,6 +3135,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        decisions: [],
         summary: "Add storefront smoke check",
         removes: "Legacy smoke script",
         plan: [{ title: "Add smoke check", estLines: 10 }],
@@ -3170,6 +3179,7 @@ esac
       orderOpsPath,
       JSON.stringify({
         _tag: "Order",
+        decisions: [],
         project: "ops",
         title: "Add infra alert",
         doneWhen: "Infra alert triggers on failure",
@@ -3381,6 +3391,7 @@ esac
       orderPath,
       JSON.stringify({
         _tag: "Order",
+        decisions: [],
         project: "storefront",
         title: "Add health endpoint",
         doneWhen: "Health endpoint returns 200",
@@ -3449,6 +3460,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        decisions: [],
         summary: "Add /healthz route",
         removes: "Legacy ping script",
         plan: [{ title: "Add handler", estLines: 12 }],
@@ -4824,6 +4836,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        decisions: [],
         summary: "Rewrite storefront handlers within existing boundaries",
         removes: "Legacy handler switch",
         plan: [
@@ -5049,6 +5062,7 @@ esac
     const archSeat = seatOf(parseView(status1.stdout), "architect");
 
     await answerJson("c-000002", archSeat, "small-design", {
+      decisions: [],
       summary: "Initial small design",
       removes: "Legacy helper",
       plan: [{ title: "Small change", estLines: 20 }],
@@ -5081,6 +5095,7 @@ esac
 
     await answerJson("c-000002", leadSeat, "reopen-design", {
       _tag: "ReopenDesign",
+      decisions: [],
       findings: [
         {
           title: "Include full migration",
@@ -5090,6 +5105,7 @@ esac
       ],
     });
     await answerJson("c-000002", archSeat, "large-redesign", {
+      decisions: [],
       summary: "Full migration across storefront",
       removes: "All legacy call sites",
       plan: [
@@ -5221,6 +5237,7 @@ esac
     const archSeat = seatOf(view1, "architect");
 
     const designed = await answerJson("c-000002", archSeat, "design", {
+      decisions: [],
       summary: "Small change",
       removes: "Old helper",
       plan: [{ title: "Clean up helper", estLines: 20 }],
@@ -5582,6 +5599,7 @@ export default guild.config({
       const st1 = await statusJson();
       const archSeat = seatOf(st1, "architect");
       const designPayload = {
+        decisions: [],
         summary: "Small targeted fix",
         removes: "Dead code",
         plan: [{ title: "Fix issue", estLines: 20 }],
@@ -5599,7 +5617,7 @@ export default guild.config({
       const st2 = await statusJson();
       const leadSeat = seatOf(st2, "lead");
       for (const caseId of ["c-000002", "c-000003"] as const) {
-        const g = await answerJson(caseId, leadSeat, `${caseId}-go`, { _tag: "Go" });
+        const g = await answerJson(caseId, leadSeat, `${caseId}-go`, { _tag: "Go", decisions: [] });
         expect(g.status, g.stderr).toBe(0);
       }
 
@@ -5612,6 +5630,7 @@ export default guild.config({
       expect(b2Seat).not.toBe("");
       const b1 = await answerJson("c-000002", b1Seat, "c2-built", {
         _tag: "Built",
+        decisions: [],
         repo: "api",
         head: HEAD_GREEN,
         prodChangedLines: 20,
@@ -5622,6 +5641,7 @@ export default guild.config({
       expect(b1.status, b1.stderr).toBe(0);
       const b2 = await answerJson("c-000003", b2Seat, "c3-built", {
         _tag: "Built",
+        decisions: [],
         repo: "api",
         head: HEAD_FAIL,
         prodChangedLines: 20,
@@ -5654,7 +5674,10 @@ export default guild.config({
       expect(r2.status, r2.stderr).toBe(0);
 
       for (const caseId of ["c-000002", "c-000003"] as const) {
-        const acc = await answerJson(caseId, leadSeat, `${caseId}-accept`, { _tag: "Accept" });
+        const acc = await answerJson(caseId, leadSeat, `${caseId}-accept`, {
+          _tag: "Accept",
+          decisions: [],
+        });
         expect(acc.status, acc.stderr).toBe(0);
       }
       return { server, teamDir, home, leadSeat, hostOnce, statusJson, showSeat, answerJson };
@@ -5814,7 +5837,10 @@ export default guild.config({
         waiting: true,
       });
 
-      const merged = await answerJson("c-000002", leadSeat, "s1-merge", { _tag: "Merge" });
+      const merged = await answerJson("c-000002", leadSeat, "s1-merge", {
+        _tag: "Merge",
+        decisions: [],
+      });
       expect(merged.status, merged.stderr).toBe(0);
       const afterMerge = await showSeat(leadSeat);
       expect(afterMerge.cases.find((c) => c.id === "c-000002")?.state).toBe("merge-requested");
@@ -6063,6 +6089,7 @@ esac
     await hostOnce();
     const archSeat = seatOf(await statusView(), "architect");
     const designed = await answerJson("c-000002", archSeat, "design", {
+      decisions: [],
       summary: "Targeted rotation test change",
       removes: "Old code",
       plan: [{ title: "Edit storefront", estLines: 15 }],
@@ -6076,7 +6103,7 @@ esac
     // Pass 2: lead answers Go.
     await hostOnce();
     const leadSeat = seatOf(await statusView(), "lead");
-    const went = await answerJson("c-000002", leadSeat, "go", { _tag: "Go" });
+    const went = await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
     expect(went.status, went.stderr).toBe(0);
 
     // Pass 3: host spawns builder on thread-1 in its dedicated worktree.
@@ -6106,6 +6133,7 @@ esac
     // Builder submits Round 1 Built and thread-1 goes idle.
     const built1 = await answerJson("c-000002", builderSeat, "built-1", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: head1,
       prodChangedLines: 15,
@@ -6152,6 +6180,7 @@ esac
     expect(reopened.status, reopened.stderr).toBe(0);
     const leadReopen = await answerJson("c-000002", leadSeat, "lead-reopen", {
       _tag: "Reopen",
+      decisions: [],
       findings: [finding],
       recheck: "reviewer",
     });
@@ -6193,6 +6222,7 @@ esac
     const head2 = git(worktreeDir, "rev-parse", "HEAD");
     const built2 = await answerJson("c-000002", builderSeat, "built-2", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: head2,
       prodChangedLines: 10,
@@ -6756,6 +6786,7 @@ esac
     // Order #1 wakes architect on thread-1 (acp-claude-1) and creates its worktree.
     const ord1 = await answerJson("c-000002", cosSeat, "order-1", {
       _tag: "Order",
+      decisions: [],
       project: "storefront",
       title: "Outcome 1",
       doneWhen: "Outcome 1 done",
@@ -6780,6 +6811,7 @@ esac
 
     // Architect finishes Design on Outcome 1 (c-000003) and thread-1 goes idle.
     const des1 = await answerJson("c-000003", archSeat, "design-1", {
+      decisions: [],
       summary: "Design 1",
       removes: "Old code",
       plan: [{ title: "Step 1", estLines: 10 }],
@@ -6800,6 +6832,7 @@ esac
     );
     const ord2 = await answerJson("c-000002", cosSeat, "order-2", {
       _tag: "Order",
+      decisions: [],
       project: "storefront",
       title: "Outcome 2",
       doneWhen: "Outcome 2 done",
@@ -6831,6 +6864,7 @@ esac
 
     // Architect finishes Design on Outcome 2 (c-000004) and thread-2 goes idle.
     const des2 = await answerJson("c-000004", archSeat, "design-2", {
+      decisions: [],
       summary: "Design 2",
       removes: "Old code 2",
       plan: [{ title: "Step 2", estLines: 10 }],
@@ -6851,6 +6885,7 @@ esac
     );
     const ord3 = await answerJson("c-000002", cosSeat, "order-3", {
       _tag: "Order",
+      decisions: [],
       project: "storefront",
       title: "Outcome 3",
       doneWhen: "Outcome 3 done",
@@ -6871,12 +6906,13 @@ esac
 
     // TEST 3: Blind reviewer resolves updated route (claude-2) from unfiltered powers.read.rules().
     const leadSeat = seatOf(await statusView(), "lead");
-    const went = await answerJson("c-000003", leadSeat, "go-1", { _tag: "Go" });
+    const went = await answerJson("c-000003", leadSeat, "go-1", { _tag: "Go", decisions: [] });
     expect(went.status, went.stderr).toBe(0);
     await hostOnce();
     const builderSeat = seatOf(await statusView(), "builder");
     const built = await answerJson("c-000003", builderSeat, "built-1", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: git(originDir, "rev-parse", "HEAD"),
       prodChangedLines: 10,
@@ -7170,6 +7206,7 @@ esac
     await hostOnce();
     const archSeat = seatOf(await statusView(), "architect");
     await answerJson("c-000002", archSeat, "design", {
+      decisions: [],
       summary: "Failover test design",
       removes: "Old code",
       plan: [{ title: "Edit", estLines: 10 }],
@@ -7180,7 +7217,7 @@ esac
     });
     await hostOnce();
     const leadSeat = seatOf(await statusView(), "lead");
-    await answerJson("c-000002", leadSeat, "go", { _tag: "Go" });
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
 
     // Builder spawns on thread-1 (acp-claude-1) in its worktree.
     await hostOnce();
@@ -7229,6 +7266,7 @@ esac
     const head1 = git(originDir, "rev-parse", "HEAD");
     const built1 = await answerJson("c-000002", builderSeat, "built-r1", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: head1,
       prodChangedLines: 10,
@@ -7281,6 +7319,7 @@ esac
       expect(rRev.status, rRev.stderr).toBe(0);
       const rLead = await answerJson("c-000002", leadSeat, `lead-${roundTag}`, {
         _tag: "Reopen",
+        decisions: [],
         findings: [finding],
         recheck: "reviewer",
       });
@@ -7298,6 +7337,7 @@ esac
     // Exhaust all candidates (disable both claude-1 and neon) before Round 3 wake -> surfaces NO_ELIGIBLE_ACCOUNT without deleting worktree!
     const built2 = await answerJson("c-000002", builderSeat, "built-r2", {
       _tag: "Built",
+      decisions: [],
       repo: "storefront",
       head: head1,
       prodChangedLines: 8,
@@ -7750,6 +7790,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     expect(
       (
         await answerJson("c-000002", archSeat, "design", {
+          decisions: [],
           summary: "Wire repos root to measureCommand",
           removes: "Extra checkout in measure script",
           plan: [{ title: "Run measure against bare mirror", estLines: 15 }],
@@ -7764,7 +7805,9 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     await hostOnce();
     const st2 = await statusJson();
     const leadSeat = seatOf(st2, "lead");
-    expect((await answerJson("c-000002", leadSeat, "go", { _tag: "Go" })).status).toBe(0);
+    expect(
+      (await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] })).status,
+    ).toBe(0);
     return {
       world,
       headSha,
@@ -7789,6 +7832,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
       (
         await answerJson("c-000002", builderSeat, "built", {
           _tag: "Built",
+          decisions: [],
           repo: "storefront",
           head: headSha,
           prodChangedLines: 15,
@@ -7819,12 +7863,17 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
 
   it("D4: passes roots.repos on stdin to measureCommand during health.no-regression", async () => {
     const { world, headSha, stdinCapture, leadSeat, hostOnce, answerJson } = await d4();
-    expect((await answerJson("c-000002", leadSeat, "accept", { _tag: "Accept" })).status).toBe(0);
-    expect((await answerJson("c-000002", leadSeat, "merge", { _tag: "Merge" })).status).toBe(0);
+    expect(
+      (await answerJson("c-000002", leadSeat, "accept", { _tag: "Accept", decisions: [] })).status,
+    ).toBe(0);
+    expect(
+      (await answerJson("c-000002", leadSeat, "merge", { _tag: "Merge", decisions: [] })).status,
+    ).toBe(0);
     expect(
       (
         await answerJson("c-000002", leadSeat, "end-at-released", {
           _tag: "EndAtReleased",
+          decisions: [],
           reason: "Local non-production repo",
         })
       ).status,

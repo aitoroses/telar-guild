@@ -15,6 +15,7 @@ import {
   user, verifier,
 } from "./roles.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
+import { recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
 
 interface OutcomeProtocolOptions {
@@ -40,7 +41,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
-  const { project, title, doneWhen, subtraction, governingDecisions, after, area, round, seenAttempt,
+  const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
@@ -91,6 +92,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       } })],
     });
   const recordPriorFindings = set(priorFindings, fromAnswer("findings"));
+  const decided = recordDecisions(data.decisions);
+  const leadDecides = bound("lead-decides", { max: 20, onLimit: lead });
+  const decide = (from: "parts-open" | "waiting-parts") =>
+    step(`decide-${from}`, { from, to: from, needs: [leadAnswers("Decide"), noOpenEscalation], then: [decided], bound: leadDecides,
+      guide: guide`When a part's Built.decisions binds later parts, record it here so every later part reads it as its parent's decision.` });
   const escalateReopens = openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
     kind: "subject", title, doneWhen, area, escalationQuestion: fromAnswer("question"), project, notes: [],
   } });
@@ -100,8 +106,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       ...(stepGuide !== undefined ? { guide: stepGuide } : {}),
       then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
         project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-        subtraction, governingDecisions, after: fromAnswer("after"), outcomeTier: literal("part"),
-      } })],
+        subtraction, after: fromAnswer("after"), outcomeTier: literal("part"),
+      } }), decided],
     });
 
   const repoCheckNeed = (checkNeed: ReturnType<typeof ciGreen>, naRepos: readonly string[]) => {
@@ -155,7 +161,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
           set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
           set(changeKind, fromAnswer("changeKind")), set(data.invariants, fromAnswer("invariants")),
-          set(data.outOfScope, fromAnswer("outOfScope")), set(round, cause.fact)],
+          set(data.outOfScope, fromAnswer("outOfScope")), set(round, cause.fact), decided],
       }),
       step("design-fits", { from: "design-sizing", to: "shaped",
         needs: [anyOf(compareNumber({ left: estimatedLines, op: "le", right: approvedDesignSize }),
@@ -172,13 +178,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("design-split", { from: "design-size-judging", to: "splitting",
         needs: [childrenEndedIn(designSize.protocol, "settled-split", thisSize)] }),
       step("design-reopened", { from: "shaped", to: "designing",
-        needs: [leadAnswers("ReopenDesign"), noOpenEscalation],
+        needs: [leadAnswers("ReopenDesign"), noOpenEscalation], then: [decided],
         bound: bound("design-reopens", reopen) }),
       step("design-loop-escalation", { from: "shaped", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened"), noOpenEscalation],
         then: [set(escalatedFrom, literal("shaped")), escalateReopens],
         guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
-      step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation] }),
+      step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided] }),
       step("build", { from: "going", to: "building",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
       step("prove-before-build", { from: "going", to: "proving",
@@ -191,7 +197,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [answer(builder, resultAnswer, ["Built"])],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(prodChangedLines, fromAnswer("prodChangedLines")), set(totalChangedLines, fromAnswer("totalChangedLines")),
-          set(data.realStartCheck, fromAnswer("realStartCheck")), set(ciAfter, literal("")), set(round, cause.fact)] }),
+          set(data.realStartCheck, fromAnswer("realStartCheck")), set(ciAfter, literal("")), set(round, cause.fact), decided] }),
       step("already-met", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["AlreadyMet"])],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
@@ -222,11 +228,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" }),
           compareString({ left: readingScope, op: "eq", right: "full" })],
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
-      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady, noOpenEscalation],
+      step("accept", { from: "reading", to: "merging", needs: [leadAnswers("Accept"), readingReady, noOpenEscalation], then: [decided],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
       step("reopen", { from: "reading", to: "building",
         needs: [leadAnswers("Reopen"), readingsEnded, noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: bound("reopens", reopen),
         guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
@@ -264,12 +270,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(data.abandonedReason, fromAnswer("reason"))],
         guide: guide`Always available when escalated. Close this escalated outcome unmerged with the reason why work stops here.` }),
       step("merge", { from: "merging", to: "merge-requested",
-        needs: [leadAnswers("Merge"), mergeCiNeed, readingApproved, authorize(merge), noOpenEscalation],
+        needs: [leadAnswers("Merge"), mergeCiNeed, readingApproved, authorize(merge), noOpenEscalation], then: [decided],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
       step("ci-failed", { from: "merging", to: "ci-failed", needs: ciFailedNeed }),
       step("reopen-merging", { from: "merging", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: bound("reopens", reopen),
         guide: guide`When a pull request has merge conflicts or needs changes while merging, answer Reopen with findings and recheck (for example "reviewer" for a merge-conflict rebase) so the builder updates the branch and pushes a new head.` }),
       step("merging-loop-escalation", { from: "merging", to: "escalated",
@@ -284,7 +290,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. date -u +%Y-%m-%dT%H:%M:%SZ). On a GitHub repo, trigger the rerun on the same head (e.g. gh run rerun <run> --failed --repo <repo>), then answer RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.` }),
       step("reopen-ci-failed", { from: "ci-failed", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: bound("reopens", reopen),
         guide: guide`When CI failed on a genuine defect rather than transient infrastructure, answer Reopen with findings and recheck so the builder fixes the failure and pushes a new head.` }),
       step("ci-loop-escalation", { from: "ci-failed", to: "escalated",
@@ -306,7 +312,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("EndAtReleased"), compareString({ left: seenBy, op: "eq", right: "none" }),
           ...healthNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
           noOpenEscalation],
-        then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
+        then: [set(data.endAtReleasedReason, fromAnswer("reason")), decided] }),
       escalateFrom("released"),
       step("seen-by-judgment", { from: "seen-judging", to: "seen",
         needs: [childrenEndedIn(seen.protocol, "settled-yes", thisSeen)] }),
@@ -317,7 +323,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: judgeSeen(cause.fact), bound: bound({ max: 5, onLimit: lead }) }),
       step("end-at-released-waiting", { from: "seen-waiting", to: "closing",
         needs: [leadAnswers("EndAtReleased"), noOpenEscalation],
-        then: [set(data.endAtReleasedReason, fromAnswer("reason"))] }),
+        then: [set(data.endAtReleasedReason, fromAnswer("reason")), decided] }),
       escalateFrom("seen-waiting"),
       step("to-close", { from: "seen", to: "closing" }),
       step("close", { from: "closing", to: "closed",
@@ -331,6 +337,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
 
       splitPart("split-first-part", "splitting", guide`Emit all flat sibling SplitParts from the architect's plan in one pass with after edges for sequential dependencies; never emit one small slice plus one oversized remainder because split parts cannot split again.`),
       splitPart("split-part", "parts-open"),
+      decide("parts-open"),
+      decide("waiting-parts"),
       step("split-done", { from: "parts-open", to: "waiting-parts", needs: [leadAnswers("SplitDone"), noOpenEscalation] }),
       escalateFrom("splitting"),
       escalateFrom("parts-open"),

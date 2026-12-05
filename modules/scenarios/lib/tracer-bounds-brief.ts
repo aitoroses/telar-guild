@@ -44,6 +44,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "alpha",
           title: "Alpha child",
           doneWhen: "Child done",
@@ -143,7 +144,13 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
       {
         case: "$a2",
         seat: "$user",
-        payload: { _tag: "ResolveDecision", outcome: "approve", rationale: "Free resolve exit" },
+        payload: {
+          _tag: "ResolveDecision",
+          outcome: "approve",
+          decisions: [
+            { decision: "Approve the operation", why: "Free resolve exit", evidence: [] },
+          ],
+        },
       },
       { expect: { states: { $a2: "talking" } } },
     )

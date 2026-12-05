@@ -178,7 +178,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
           _tag: "DecideNonReserved",
           operation: { _tag: "ScheduleWindow", project: "beta", window: "now" },
           outcome: "approve",
-          rationale: "Ready to proceed",
+          decisions: [{ decision: "Approve the operation", why: "Ready to proceed", evidence: [] }],
         },
       },
       { expect: { states: { $c1: "talking" } } },

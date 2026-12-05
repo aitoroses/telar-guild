@@ -120,8 +120,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "0f25e612807c8bbb61c281642d231c320470e3d6c0caf4b02a2a3e0390068d89";
-const CLOCK_REWIND_SPEC = "d058da9347f7107028fc7e0d8e608f90825d14b567a455dafffa84a4b9f1a7a4";
+const STORY_44_SPEC = "c8830b0a83d88d4523b4e9e1480c6baa802196e4a06c818cfef3b4cbcb89e9fc";
+const CLOCK_REWIND_SPEC = "4dbef4ab4c7b515d1d7e9cfe4d1d590dccc57f9727cd37ceb7af04f06e591070";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -257,7 +257,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-ack",
-    "f-000113",
+    "f-000116",
     "c-000004",
     "beta",
     "beta-svc",
@@ -273,7 +273,7 @@ const STORY_44_ACK_MEASURES = ackRows([
   ],
   [
     "time-to-read",
-    "f-000113",
+    "f-000116",
     "c-000004",
     "beta",
     "beta-svc",
@@ -478,7 +478,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       { id: "outcome-design", expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { id: "outcome-go", expect: { states: { $o1: "building" } } },
     )
     .answer(

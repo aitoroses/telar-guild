@@ -15,6 +15,7 @@ const INVARIANTS = ["Every request reaching dispatch is typed"] as const;
 const OUT_OF_SCOPE = ["Transport retries"] as const;
 
 const design = (changeKind: "new-shape" | "same-shape") => ({
+  decisions: [],
   summary: "Require a typed request at the public dispatch boundary",
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }],
@@ -26,6 +27,7 @@ const design = (changeKind: "new-shape" | "same-shape") => ({
 
 const built = (repo: string, head: string) => ({
   _tag: "Built",
+  decisions: [],
   repo,
   head,
   prodChangedLines: 180,
@@ -66,7 +68,7 @@ const reopenBreak = {
   testFindings: [],
   priorResolutions: [],
 };
-const leadReopen = { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" };
+const leadReopen = { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" };
 
 const LEAD_ESCALATION = {
   _tag: "LeadEscalation",
@@ -124,7 +126,7 @@ const toProving = (id: string, title: string) =>
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       {
         expect: {
           states: { $o1: "proving" },
@@ -144,7 +146,7 @@ const toAlphaReading = (id: string, title: string) =>
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
     .answer(
@@ -235,7 +237,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
     "Story 13: while proving, the verifier reads the order on the outcome and no head exists",
   )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       {
         expect: {
           result: { ok: false },
@@ -258,7 +260,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
     )
     .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       {
         expect: {
           states: { $o1: "proving" },
@@ -292,7 +294,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
     .build();
@@ -308,7 +310,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
     .build();
@@ -346,7 +348,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { expect: { states: { $r2: "ready" }, data: { $r2: { priorResolutions: [RESOLVED] } } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .build();
@@ -357,7 +359,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
   )
     .answer({ case: "$r1", seat: "$rev1", payload: readyBreak([]) })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .answer(
@@ -374,7 +376,7 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
     .answer({ case: "$r2", seat: "$rev2", payload: readyBreak([RESOLVED]) })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .worldEvent(ciGreen("alpha-svc", "head-c", false), {

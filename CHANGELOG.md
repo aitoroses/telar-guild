@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.0](https://github.com/aitoroses/telar-guild/compare/v0.16.0...v0.17.0) (2026-12-05)
+
+
+### Features
+
+* **config:** refuse a repo shared by projects with different measureCommand ([#65](https://github.com/aitoroses/telar-guild/issues/65)) ([93ce01a](https://github.com/aitoroses/telar-guild/commit/93ce01aca22a693286b899002fe3fe369df3721f))
+* count PR size in production lines, retire sizeLimit, and add design invariants and realStartCheck ([#66](https://github.com/aitoroses/telar-guild/issues/66)) ([e2a6fde](https://github.com/aitoroses/telar-guild/commit/e2a6fdeb4ced934a419ffb43d0249e5256a1c723))
+* pin telar 0.15.0, add merging conflict recovery, auto-close released, and upgrade check ([#63](https://github.com/aitoroses/telar-guild/issues/63)) ([4da5d0d](https://github.com/aitoroses/telar-guild/commit/4da5d0df09f9f3d054cfc8dce03f609f50986b5f))
+* **reading:** the lead abandons a reading whose reviewer exhausted its resolution retries ([#68](https://github.com/aitoroses/telar-guild/issues/68)) ([d1dfb07](https://github.com/aitoroses/telar-guild/commit/d1dfb079ed2942a7dba61a2c4061f3e1f236d69b))
+* verifier proves on the outcome before the build, and later readings converge on prior findings ([#67](https://github.com/aitoroses/telar-guild/issues/67)) ([697b22a](https://github.com/aitoroses/telar-guild/commit/697b22a0f24d9f9a171b300f11db76fbf5340a71))
+
 ## [0.16.0](https://github.com/aitoroses/telar-guild/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 

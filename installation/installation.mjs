@@ -593,7 +593,7 @@ ORDER BY b.atMs, b.message, b.seat, ms.measure
   JOIN facts d ON d.seq = p.design_seq
   LEFT JOIN case_dims cd ON cd.case_id = p.case_id
   LEFT JOIN seats s ON ${y6(`s`,`p.seat_id`,`p.seq`)}
-  ORDER BY at, "case"`),Y6=C6(`vital-signs-works`,[K6,q6,J6]),X6=jp,Z6=P({ts:Op,case:X6,role:X6,id:X6,decision:X6,why:X6,evidence:X6,supersedes:I(X6)}),Q6=_6(`
+  ORDER BY at, "case"`),Y6=C6(`vital-signs-works`,[K6,q6,J6]),X6=jp,Z6=P({ts:Op,case:X6,role:I(X6),id:X6,decision:X6,why:X6,evidence:X6,supersedes:I(X6)}),Q6=_6(`
 WITH records AS (
   SELECT r.seq, r.at_ms, r.case_id, json_extract(r.payload, '$.value') AS value,
          (SELECT a.id FROM facts a

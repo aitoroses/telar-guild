@@ -7,7 +7,7 @@ const NE = Schema.NonEmptyString;
 export const DecisionRowSchema: Schema.Struct<{
   readonly ts: typeof Schema.Int;
   readonly case: typeof Schema.NonEmptyString;
-  readonly role: typeof Schema.NonEmptyString;
+  readonly role: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly id: typeof Schema.NonEmptyString;
   readonly decision: typeof Schema.NonEmptyString;
   readonly why: typeof Schema.NonEmptyString;
@@ -16,7 +16,7 @@ export const DecisionRowSchema: Schema.Struct<{
 }> = Schema.Struct({
   ts: Schema.Int,
   case: NE,
-  role: NE,
+  role: Schema.NullOr(NE),
   id: NE,
   decision: NE,
   why: NE,
@@ -27,7 +27,9 @@ export type DecisionRow = typeof DecisionRowSchema.Type;
 
 // One row per decision on the trail. A record is one append to a case's decisions field. Records
 // written before decisions became typed hold {operation, outcome, rationale, class}: they read as
-// one decision whose why is the rationale, and whose id is the same batch's answer fact, #0.
+// one decision whose why is the rationale, and whose id is the same batch's answer fact, #0. Their
+// role comes from the answering seat's binding, which a seated view drops once that seat closes:
+// the row stays, with role null.
 const SQL = compactSql(`
 WITH records AS (
   SELECT r.seq, r.at_ms, r.case_id, json_extract(r.payload, '$.value') AS value,

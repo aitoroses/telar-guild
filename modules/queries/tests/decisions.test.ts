@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { decisions } from "../index.ts";
+import { DecisionRowSchema, decisions } from "../index.ts";
 
 // Cases opened before decisions became typed keep their spec version and keep appending
 // {operation, outcome, rationale, class}. The query reads them next to new records.
@@ -109,6 +110,35 @@ describe("decisions query", () => {
           why: "Suites move this week",
           evidence: '[{"kind":"pr","id":"42","title":"Move suites"}]',
           supersedes: "f-2#0",
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps an old record with role null once the answering seat's binding leaves the seated view", () => {
+    // A seated view keeps the case's facts but drops seat-bound facts of closed seats.
+    const db = trailDb();
+    try {
+      decisionsOn(db, "b1", "f-2", {
+        operation: { _tag: "SetPriority", project: "beta", level: "high" },
+        outcome: "approve",
+        rationale: "Prioritize beta reliability",
+        class: "decide-as-user",
+      });
+
+      const rows = db.prepare(decisions.sql).all();
+      expect(rows.map((row) => Schema.decodeUnknownSync(DecisionRowSchema)(row))).toEqual([
+        {
+          ts: 1000,
+          case: "c-1",
+          role: null,
+          id: "f-2#0",
+          decision: "approve SetPriority",
+          why: "Prioritize beta reliability",
+          evidence: "[]",
+          supersedes: null,
         },
       ]);
     } finally {

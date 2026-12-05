@@ -37,10 +37,20 @@ describe("HalfTimeoutReporter in vitest watch", () => {
     );
     writeTest(0);
     const { CI: _ci, ...env } = process.env;
+    // One pipe for stdout and stderr keeps the reporter's lines before the watch banner that
+    // vitest prints after them.
     const child = spawn(
-      process.execPath,
-      [path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"), "--watch", "--root", root],
-      { cwd: root, env: { ...env, NO_COLOR: "1" }, stdio: ["ignore", "pipe", "pipe"] },
+      "/bin/sh",
+      [
+        "-c",
+        'exec "$0" "$@" 2>&1',
+        process.execPath,
+        path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"),
+        "--watch",
+        "--root",
+        root,
+      ],
+      { cwd: root, env: { ...env, NO_COLOR: "1" }, stdio: ["ignore", "pipe", "ignore"] },
     );
     let output = "";
     let wait: { readonly count: number; readonly settle: (exited?: Error) => void } | undefined;
@@ -49,7 +59,6 @@ describe("HalfTimeoutReporter in vitest watch", () => {
       if (wait && output.split("Waiting for file changes").length - 1 >= wait.count) wait.settle();
     };
     child.stdout.on("data", onData);
-    child.stderr.on("data", onData);
     child.on("exit", (code) => wait?.settle(new Error(`vitest watch exited ${code}:\n${output}`)));
     const iteration = (count: number) =>
       new Promise<void>((resolve, reject) => {

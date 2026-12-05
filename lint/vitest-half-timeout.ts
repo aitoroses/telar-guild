@@ -6,7 +6,11 @@ export const overHalfTimeout = (input: {
 }): boolean => input.timeout > 0 && input.duration > input.timeout / 2;
 
 export class HalfTimeoutReporter implements Reporter {
-  private readonly slow: string[] = [];
+  private slow: string[] = [];
+
+  onTestRunStart(): void {
+    this.slow = [];
+  }
 
   onTestCaseResult(testCase: TestCase): void {
     const duration = testCase.diagnostic()?.duration;
@@ -27,8 +31,9 @@ export class HalfTimeoutReporter implements Reporter {
     if (this.slow.length === 0) return;
     for (const line of this.slow) process.stderr.write(`${line}\n`);
     process.stderr.write(
-      "Shorten the test or split it at its checkpoints; never raise its timeout.\n",
+      "Shorten the test or split it at its checkpoints; never raise its timeout.\n" +
+        `FAIL ${this.slow.length} passing test(s) took more than half their timeout\n`,
     );
-    throw new Error(`${this.slow.length} passing test(s) took more than half their timeout`);
+    process.exitCode = 1;
   }
 }

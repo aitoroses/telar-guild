@@ -18,12 +18,13 @@ import { ENGINEERING_TEXT_MAX, engineeringText, stdBrief, type StdBrief } from "
 import type {
   DecisionClass,
   OperationClassOf,
+  DecisionRecord,
   PendingOperation,
-  RecordedDecision,
   ReopenRequest,
   TalkingAnswer,
   WaitingOnYouAnswer,
 } from "../../messages/index.ts";
+import { decisionOutcome, decisionRecord, decisionsField, someDecisions } from "./decisions.ts";
 import { credentials, decideAsUser, irreversible, money, people } from "./roles.ts";
 
 const nonEmpty: TypeDef<string> = t.string({ nonEmpty: true });
@@ -34,11 +35,6 @@ const agentText = (description: string, examples?: readonly string[]) =>
     description,
     ...(examples !== undefined ? { examples } : {}),
   });
-
-const decisionOutcome = t.enum(["approve", "reject"], {
-  description: "Whether the pending operation is approved or rejected",
-  audience: "agent",
-});
 
 const decisionClassContract: Contract<"decision-class", AnyTypeDef, DecisionClass> = contract(
   "decision-class",
@@ -133,21 +129,6 @@ const pendingOp: Contract<"pending-op", AnyTypeDef, PendingOperation, PendingOpe
       removeContractOp,
     ]),
   );
-const recordedDecision: Contract<
-  "recorded-decision",
-  AnyTypeDef,
-  Readonly<RecordedDecision>
-> = contract(
-  "recorded-decision",
-  {
-    operation: pendingOp,
-    outcome: decisionOutcome,
-    rationale: agentText("Why this decision was taken"),
-    class: decisionClassContract,
-  },
-  { description: "Recorded authorization decision", audience: "agent" },
-);
-
 type Optional<T> = OptionalType<TypeDef<T>>;
 type ManagedOptional<T> = EngineFieldDef<Optional<T>>;
 
@@ -158,7 +139,7 @@ type SharedConversationFields = {
   readonly first: Optional<string>;
   readonly area: TypeDef<string>;
   readonly notes: TypeDef<readonly string[]>;
-  readonly decisions: EngineFieldDef<TypeDef<readonly Readonly<RecordedDecision>[]>>;
+  readonly decisions: EngineFieldDef<TypeDef<readonly DecisionRecord[]>>;
   readonly pendingOperation: EngineFieldDef<OptionalType<typeof pendingOp>>;
   readonly pendingDecisionClass: EngineFieldDef<OptionalType<typeof decisionClassContract>>;
   readonly pendingBrief: EngineFieldDef<OptionalType<typeof stdBrief>>;
@@ -173,7 +154,7 @@ const sharedConversationFields: SharedConversationFields = {
   first: t.optional(nonEmpty),
   area: nonEmpty,
   notes: t.array(nonEmpty),
-  decisions: engine(t.array(recordedDecision), {
+  decisions: engine(t.array(decisionRecord), {
     default: [],
     allowFromParentEffect: false,
   }),
@@ -216,10 +197,10 @@ export const escalationData: FieldTable<
 });
 
 const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });
-const decide = <C extends AnyContract>(operation: C, rationale: string) => ({
+const decide = <C extends AnyContract>(operation: C) => ({
   operation,
   outcome: decisionOutcome,
-  rationale: agentText(rationale),
+  decisions: someDecisions,
 });
 
 const orderProject = "Project id that owns this outcome";
@@ -255,6 +236,7 @@ export function talkingAnswer(
           ENGINEERING_TEXT_MAX,
           "What this outcome removes or simplifies",
         ),
+        decisions: decisionsField,
       },
       ...(includeDelegate
         ? {
@@ -276,23 +258,11 @@ export function talkingAnswer(
       AskCredential: ask(grantCredentialOp),
       AskExternalMessage: ask(sendExternalMessageOp),
       AskIrreversible: ask(removeContractOp),
-      DecideNonReserved: decide(
-        nonReservedOp,
-        "Why this non-reserved operation is approved or rejected",
-      ),
-      DecideSpend: decide(approveSpendOp, "Why this spend is approved or rejected"),
-      DecideCredential: decide(
-        grantCredentialOp,
-        "Why this credential grant is approved or rejected",
-      ),
-      DecideExternalMessage: decide(
-        sendExternalMessageOp,
-        "Why this external message is approved or rejected",
-      ),
-      DecideIrreversible: decide(
-        removeContractOp,
-        "Why this irreversible action is approved or rejected",
-      ),
+      DecideNonReserved: decide(nonReservedOp),
+      DecideSpend: decide(approveSpendOp),
+      DecideCredential: decide(grantCredentialOp),
+      DecideExternalMessage: decide(sendExternalMessageOp),
+      DecideIrreversible: decide(removeContractOp),
       CloseRequest: {
         reason: agentText(
           "Final answer or rationale closing this conversation (on an escalation, delivered to the lead as the answer)",
@@ -313,7 +283,7 @@ export const waitingAnswer: Contract<
     UserReply: { reply: agentText("The User's reply to the pending question") },
     ResolveDecision: {
       outcome: decisionOutcome,
-      rationale: agentText("Reason for approving or rejecting the pending operation"),
+      decisions: someDecisions,
     },
   }),
 );

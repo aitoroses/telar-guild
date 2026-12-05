@@ -26,6 +26,17 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
+const SCHEMA_DECISION = {
+  decision: "Every part reads requests through the typed schema boundary",
+  why: "Part one moved validation to the boundary, so later parts must not validate again",
+  evidence: [{ kind: "case", id: "part-one-built", title: "Part one Built decisions" }],
+} as const;
+const WIRING_DECISION = {
+  decision: "Runtime wiring keeps the legacy decoder behind a flag until part two closes",
+  why: "Rollback needs the old path while part two is open",
+  evidence: [],
+} as const;
+
 const TEST_FINDINGS = [
   { test: PROOF_REF, kind: "duplicate", reason: "Duplicates the main acceptance proof" },
   { test: PROOF_REF, kind: "forbidden-state", reason: "Asserts an impossible negative state" },
@@ -121,6 +132,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "SplitPart",
+          decisions: [],
           title: "Part one schema boundary",
           doneWhen: "Part one closed",
           after: [],
@@ -137,6 +149,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "SplitPart",
+          decisions: [],
           title: "Part two runtime wiring",
           doneWhen: "Part two closed",
           after: [],
@@ -233,6 +246,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           seat: "$lead",
           payload: {
             _tag: "SplitPart",
+            decisions: [],
             title: "Part one",
             doneWhen: "Part one closed",
             after: [],
@@ -246,6 +260,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           seat: "$lead",
           payload: {
             _tag: "SplitPart",
+            decisions: [],
             title: "Part two",
             doneWhen: "Part two closed",
             after: [],
@@ -311,6 +326,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           seat: "$lead",
           payload: {
             _tag: "SplitPart",
+            decisions: [],
             title: "Tight part",
             doneWhen: "Closed cleanly",
             after: [],
@@ -357,7 +373,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$p1",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
       },
       { expect: { result: { ok: false, code: "BOUND_REACHED" } } },
     )
@@ -454,7 +470,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "ReopenDesign", findings: [wrongDeclaration] },
+        payload: { _tag: "ReopenDesign", decisions: [], findings: [wrongDeclaration] },
       },
       { expect: { states: { $o1: "designing" } } },
     )
@@ -472,7 +488,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
     .build();
@@ -506,6 +522,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           seat: "$lead",
           payload: {
             _tag: "SplitPart",
+            decisions: [],
             title: "Single split part",
             doneWhen: "Part closed",
             after: [],
@@ -588,6 +605,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: "full",
     design: {
+      decisions: [],
       summary: "Split monolithic file verbatim into focused submodules",
       removes: "Removes monolithic file after verbatim split",
       plan: [{ title: "Move helpers verbatim into submodules", estLines: 1200 }],
@@ -680,6 +698,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "SplitPart",
+          decisions: [],
           title: "Part one base refactor",
           doneWhen: "Part one merged and closed",
           after: [],
@@ -696,6 +715,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "SplitPart",
+          decisions: [],
           title: "Part two follow-up on same files",
           doneWhen: "Part two merged and closed",
           after: ["$p1"],
@@ -770,6 +790,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "SplitPart",
+          decisions: [],
           title: "Deadlocked child referencing parent",
           doneWhen: "Never starts because after names parent",
           after: ["$o1"],
@@ -888,7 +909,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "ReopenDesign", findings: [FINDING] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+      },
       { expect: { states: { $o1: "designing" } } },
     )
     .answer(
@@ -916,7 +941,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "ReopenDesign", findings: [FINDING] } },
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "ReopenDesign", decisions: [], findings: [FINDING] },
+      },
       { expect: { states: { $o1: "designing" } } },
     )
     .answer(
@@ -969,6 +998,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         seat: "$lead",
         payload: {
           _tag: "SplitPart",
+          decisions: [],
           title: "Flat child slice",
           doneWhen: "Slice shipped directly without recursive split",
           after: [],
@@ -1003,7 +1033,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$p1", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$p1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $p1: "building" } } },
     )
     .bindSeat("$p1_builder", { binding: "case", role: "builder", case: "$p1" })
@@ -1044,7 +1074,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" },
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
       },
       { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "reviewer" } } } },
     )
@@ -1067,7 +1097,12 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: "verifier-and-reviewer" },
+        payload: {
+          _tag: "Reopen",
+          decisions: [],
+          findings: [FINDING],
+          recheck: "verifier-and-reviewer",
+        },
       },
       {
         expect: {
@@ -1097,7 +1132,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF })
     .answer({ case: "$r3_rev", seat: "$rev3", payload: READY_BREAK_FIXED })
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .open(
@@ -1116,7 +1151,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .answer({ case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN } })
     .answer(
-      { case: "$o2", seat: "$lead", payload: { _tag: "Go" } },
+      { case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o2: "proving" } } },
     )
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
@@ -1146,7 +1181,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o2",
         seat: "$lead",
-        payload: { _tag: "Reopen", findings: [FINDING], recheck: "full" },
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "full" },
       },
       { expect: { states: { $o2: "building" }, data: { $o2: { readingScope: "full" } } } },
     )
@@ -1174,7 +1209,109 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  // Story 3: a decision the lead records on the parent reaches every part, including one opened
+  // after it, through the part's lineage, and no part holds a copy.
+  const PARENT_DECISIONS = [
+    { fact: "f-000007", role: "architect", decisions: [] },
+    { fact: "f-000035", role: "lead", decisions: [] },
+    { fact: "f-000040", role: "lead", decisions: [SCHEMA_DECISION] },
+  ];
+  const AFTER_PART_TWO = [...PARENT_DECISIONS, { fact: "f-000043", role: "lead", decisions: [] }];
+  const leadDecide = startDesignSplit(
+    "guild/story-3-lead-decide-reaches-later-part",
+    "Story 3: a lead Decide on a split parent reaches a part opened after it",
+    ["story-3"],
+    cfg,
+    "alpha",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "SplitPart",
+          decisions: [],
+          title: "Part one schema boundary",
+          doneWhen: "Part one closed",
+          after: [],
+        },
+      },
+      { bind: { $p1: bindChild("outcome") }, expect: { states: { $o1: "parts-open" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Decide", decisions: [] } },
+      {
+        expect: {
+          result: {
+            ok: false,
+            code: "INVALID_ANSWER_SHAPE",
+            fields: [{ path: "/decisions", code: "too-short" }],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Decide", decisions: [SCHEMA_DECISION] } },
+      { expect: { states: { $o1: "parts-open" }, data: { $o1: { decisions: PARENT_DECISIONS } } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "SplitPart",
+          decisions: [],
+          title: "Part two runtime wiring",
+          doneWhen: "Part two closed",
+          after: [],
+        },
+      },
+      { bind: { $p2: bindChild("outcome") }, expect: { states: { $o1: "parts-open" } } },
+    )
+    .bindSeat(
+      "$builder_p2",
+      { binding: "case", role: "builder", case: "$p2" },
+      {
+        expect: {
+          views: {
+            $builder_p2: {
+              caseData: { $o1: { decisions: AFTER_PART_TWO }, $p2: { decisions: [] } },
+            },
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
+      { expect: { states: { $o1: "waiting-parts" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Decide", decisions: [WIRING_DECISION] } },
+      {
+        expect: {
+          states: { $o1: "waiting-parts" },
+          views: {
+            $builder_p2: {
+              caseData: {
+                $o1: {
+                  decisions: [
+                    ...AFTER_PART_TWO,
+                    { fact: "f-000051", role: "lead", decisions: [WIRING_DECISION] },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    )
+    .build();
+
   return [
+    {
+      fileName: "63-story-3-lead-decide-reaches-later-part.scenario.json",
+      scenario: leadDecide,
+    },
     { fileName: "43-story-23-split-parts-end.scenario.json", scenario: splitPartsEnd },
     {
       fileName: "44-story-16-design-one-result-split.scenario.json",

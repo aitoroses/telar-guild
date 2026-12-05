@@ -17,12 +17,32 @@ import {
   type NamedScenarioFile,
 } from "./tracer-fixtures.ts";
 
+const SCOPE_DECISION = {
+  decision: "Accept the v2 API scope for beta",
+  why: "v2 API scope approved",
+  evidence: [{ kind: "case", id: "scope-v2", title: "v2 API scope note" }],
+} as const;
+
+// The Order records no decision; the User's decision comes after it, on the conversation only.
+const C1_DECISIONS = [
+  { fact: "f-000026", role: "chief-of-staff", decisions: [] },
+  {
+    fact: "f-000031",
+    role: "user",
+    decisions: [SCOPE_DECISION],
+    operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
+    outcome: "approve",
+    class: "decide-as-user",
+  },
+] as const;
+
 export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly NamedScenarioFile[] {
   const origin = { kind: "compiled-from-config" as const, config: cfg };
 
   const story3Pre = storyScenario({
-    id: scenarioId("guild/story-3-order-to-lead-no-relay"),
-    title: "Story 3: decision reaches scoped project lead as a debt with no relay",
+    id: scenarioId("guild/story-3-decision-after-order-reaches-outcome"),
+    title:
+      "Story 3: a decision made after the Order reaches the open outcome's lead with no relay and no copy",
     stories: [storyId("story-3"), storyId("story-21")],
     origin,
   })
@@ -58,22 +78,13 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       value: "alpha",
     })
     .answer({ case: "$o_other", seat: "$other_arch", payload: { ...SMALL_DESIGN } })
-    .answer({
-      case: "$c1",
-      seat: "$user",
-      payload: {
-        _tag: "DecideNonReserved",
-        operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
-        outcome: "approve",
-        rationale: "v2 API scope approved",
-      },
-    })
     .answer(
       {
         case: "$c1",
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "btea",
           title: "Ship v2",
           doneWhen: "tests green",
@@ -97,6 +108,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         seat: "$cos",
         payload: {
           _tag: "Order",
+          decisions: [],
           project: "beta",
           title: "Ship v2",
           doneWhen: "tests green",
@@ -109,6 +121,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
         },
         expect: {
           states: { $o1: "designing" },
+          data: { $o1: { decisions: [] } },
           trail: {
             scope: "step",
             absent: [
@@ -118,6 +131,19 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           },
         },
       },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$user",
+        payload: {
+          _tag: "DecideNonReserved",
+          operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
+          outcome: "approve",
+          decisions: [SCOPE_DECISION],
+        },
+      },
+      { expect: { data: { $c1: { decisions: C1_DECISIONS } }, states: { $o1: "designing" } } },
     )
     .clock(
       { advanceMs: 8 * 60 * 60 * 1000 + 1 },
@@ -160,16 +186,8 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
             $lead: {
               visibleCases: ["$o1"],
               caseData: {
-                $o1: {
-                  governingDecisions: [
-                    {
-                      operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
-                      outcome: "approve",
-                      rationale: "v2 API scope approved",
-                      class: "decide-as-user",
-                    },
-                  ],
-                },
+                $c1: { decisions: C1_DECISIONS },
+                $o1: { decisions: [{ fact: "f-000038", role: "architect", decisions: [] }] },
               },
             },
           },
@@ -178,7 +196,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead_alpha", payload: { _tag: "Go" } },
+      { case: "$o1", seat: "$lead_alpha", payload: { _tag: "Go", decisions: [] } },
       { expect: { result: { ok: false, code: "SEAT_NOT_ELIGIBLE" } } },
     )
     .answer(
@@ -383,7 +401,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       {
         expect: {
           result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
@@ -407,13 +425,16 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .build();
 
   return [
-    { fileName: "03-story-3-order-to-lead-no-relay.scenario.json", scenario: story3 },
+    {
+      fileName: "03-story-3-decision-after-order-reaches-outcome.scenario.json",
+      scenario: story3,
+    },
     {
       fileName: "62-story-3-escalation-reply-wakes-lead.scenario.json",
       scenario: escalationReply,

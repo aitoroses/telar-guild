@@ -19,6 +19,7 @@ import {
   type AnyProtocol,
 } from "telar/spec";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
+import { recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
 import {
   askBrief,
@@ -166,10 +167,9 @@ function buildDialogProtocol(
           to: "talking",
           needs: [answer([user, chiefOfStaff], talking, [decide]), authorize(cls)],
           then: [
-            append(data.decisions, {
+            recordDecisions(data.decisions, {
               operation: fromAnswer("operation"),
               outcome: fromAnswer("outcome"),
-              rationale: fromAnswer("rationale"),
               class: cls.name,
             }),
           ],
@@ -189,9 +189,9 @@ function buildDialogProtocol(
               title: fromAnswer("title"),
               doneWhen: fromAnswer("doneWhen"),
               subtraction: fromAnswer("subtraction"),
-              governingDecisions: data.decisions,
             },
           }),
+          recordDecisions(data.decisions),
           ...answered("title"),
         ],
         bound: exchanges,
@@ -256,10 +256,9 @@ function buildDialogProtocol(
           authorize.fromField(data.pendingDecisionClass, decisionClasses),
         ],
         then: [
-          append(data.decisions, {
+          recordDecisions(data.decisions, {
             operation: data.pendingOperation,
             outcome: fromAnswer("outcome"),
-            rationale: fromAnswer("rationale"),
             class: data.pendingDecisionClass,
           }),
         ],

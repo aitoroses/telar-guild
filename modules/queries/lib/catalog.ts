@@ -653,6 +653,8 @@ export function renderMeasuresReference(
     "",
     "The installation also declares telar/std's case queries as they are: `telar query cases`, `telar query case-story <case>` and `telar query case-spend <case>`, which reports one case's spend by share, role and seat.",
     "",
+    "`telar query decisions` lists every decision on the trail a seat can see, one row per decision: `ts`, `case`, `role`, `id`, `decision`, `why`, `evidence` and `supersedes` ([Decisions](../learn/work-and-roles.md#decisions)).",
+    "",
     "## Row shape",
     "",
     "Every vital-signs row has the same fourteen columns. Unknown dimensions are `null`, never guessed or coerced to zero.",

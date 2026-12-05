@@ -124,6 +124,10 @@ _Avoid_: card, task, ticket, lane.
 What a seat sends to open an outcome. The order template asks what the change removes or simplifies with the same weight as its tests (the User, 2026-11-27, decisions 9, 19 and 46).
 _Avoid_: request, brief.
 
+**Decision**:
+What a role decides while it answers, as typed fields of that answer: what was decided, why, the evidence, and the earlier decision it supersedes. It is recorded once, on the case the answer is on, and read through each seat's lineage. Its id is the answer's fact id and its index (the User, 2026-12-05, the production-ready design D; [ADR 0084](docs/adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+_Avoid_: governing decision, rationale, deviation note.
+
 **Proof**:
 The evidence that an outcome does what its order asks, which the verifier writes from the order on the outcome while it is proving, before the build, and runs as a reading, with `readers: "full"`: proof scenarios and `proofChecks`, each a setup, a command and its expected output (the User, 2026-11-27, decision 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md); amended by the User, 2026-12-04, [ADR 0081](docs/adr/0081-the-verifier-proves-on-the-outcome-before-the-build.md)). It is not telar's check, a need a program pays.
 _Avoid_: test plan.

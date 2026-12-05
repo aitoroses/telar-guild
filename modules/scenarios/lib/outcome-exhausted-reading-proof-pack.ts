@@ -18,7 +18,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const MISS = READY_BREAK; // Ready with priorResolutions [] never settles the prior finding.
 const ABANDON_REASON = "The reviewer exhausted its resolution retries on the prior finding";
-const REOPEN = { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" } as const;
+const REOPEN = { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" } as const;
 
 function exhaustSecondRound(o: {
   readonly id: string;
@@ -89,7 +89,7 @@ function exhaustSecondRound(o: {
       )
       // The stuck reading has not ended, so the outcome cannot move yet: this is the dead end.
       .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+        { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
         { expect: { result: { ok: false }, states: { $o1: "reading" } } },
       )
       // The lead ends the reading with a reason.
@@ -105,7 +105,7 @@ function exhaustSecondRound(o: {
       )
       // An abandoned reading is not a Ready reading: Accept stays gated.
       .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+        { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
         { expect: { result: { ok: false }, states: { $o1: "reading", $r2: "abandoned" } } },
       )
   );
@@ -137,7 +137,7 @@ export function buildOutcomeExhaustedReadingProofScenarios(): readonly NamedScen
       { expect: { states: { $r3: "ready" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Accept" } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
       { expect: { states: { $o1: "merging" } } },
     )
     .build();

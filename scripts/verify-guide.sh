@@ -192,27 +192,28 @@ if [ -z "$upgrade_only" ]; then
   run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
   assert_equal "README telar init output" "$expected_init" "$work/readme-init.txt"
   run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
+
+  run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
+  assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
+  init_import="$(head -n 1 "$work/acme-team/telar.config.ts")"
 fi
 
-run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
-assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
-
-init_import="$(head -n 1 "$work/acme-team/telar.config.ts")"
 guide_first="$(head -n 1 "$guide_config")"
 if [ "$guide_first" != "$expected_guide_import" ]; then
   printf 'verify-guide: step 2 telar.config.ts block must start with %s (got %s)\n' "$expected_guide_import" "$guide_first" >&2
   exit 1
 fi
-if [ ! -f "$installation" ] && [ "$init_import" != "$guide_first" ]; then
-  printf 'verify-guide: step 2 import (%s) does not match telar init output (%s)\n' "$guide_first" "$init_import" >&2
-  exit 1
-fi
-{
-  printf '%s\n' "$init_import"
-  tail -n +2 "$guide_config"
-} > "$work/acme-team/telar.config.ts"
 
 if [ -z "$upgrade_only" ]; then
+  if [ ! -f "$installation" ] && [ "$init_import" != "$guide_first" ]; then
+    printf 'verify-guide: step 2 import (%s) does not match telar init output (%s)\n' "$guide_first" "$init_import" >&2
+    exit 1
+  fi
+  {
+    printf '%s\n' "$init_import"
+    tail -n +2 "$guide_config"
+  } > "$work/acme-team/telar.config.ts"
+
   run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
   run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
   assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
@@ -289,6 +290,9 @@ if [ -n "$upgrade_from" ]; then
 
   run_telar "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
   prev_import="$(head -n 1 "$work/upgrade-team/telar.config.ts")"
+  if [ -n "$upgrade_only" ]; then
+    init_import="${prev_import%%"$prev_spec"*}${install_spec}${prev_import#*"$prev_spec"}"
+  fi
   cat > "$work/upgrade-team/telar.config.ts" <<EOF
 $prev_import
 

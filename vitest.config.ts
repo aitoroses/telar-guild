@@ -1,10 +1,12 @@
 import { defineConfig } from "vitest/config";
 import type { ViteUserConfig } from "vitest/config";
+import { HalfTimeoutReporter } from "./lint/vitest-half-timeout.ts";
 
 const config: ViteUserConfig = defineConfig({
   test: {
     environment: "node",
-    testTimeout: process.env["CI"] === "true" ? 12_000 : 0,
+    testTimeout: 12_000,
+    reporters: ["default", new HalfTimeoutReporter()],
     globalSetup: ["./modules/scenarios/tests/global-setup.ts"],
     projects: [
       { extends: true, test: { name: "modules", include: ["modules/*/tests/**/*.test.ts"] } },

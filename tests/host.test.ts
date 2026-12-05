@@ -3094,7 +3094,14 @@ esac
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("omits areas, project.area, and initialCases on single-area teams with zero area seat and nests lead and architect under chief-of-staff", async () => {
+  let singleArea: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly cosSeat: string;
+    readonly cosThread: string | undefined;
+    readonly logAfter1: string;
+  };
+  let singleAreaArch: { readonly archSeat: string; readonly logAfter2: string };
+  it("seats only chief-of-staff and user on a single-area team without areas, project.area, or initialCases", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "single-area-clarity-origin");
     mkdirSync(originDir, { recursive: true });
@@ -3227,7 +3234,12 @@ esac
     expect(cosSpawn).not.toContain("--parent-thread");
     const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
     expect(cosThread).toBeDefined();
+    singleArea = { world, cosSeat, cosThread, logAfter1 };
+  });
 
+  it("nests the single-area architect under chief-of-staff without a section", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosSeat, cosThread, logAfter1 } = singleArea;
     const openTopicPath = path.join(world.root, "open-topic.json");
     writeFileSync(
       openTopicPath,
@@ -3307,7 +3319,13 @@ esac
     expect(archSpawn, logAfter2).toBeDefined();
     expect(archSpawn).toContain(`--parent-thread ${cosThread}`);
     expect(archSpawn).not.toContain("--section");
+    singleAreaArch = { archSeat, logAfter2 };
+  });
 
+  it("nests the single-area lead under chief-of-staff without a section", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosThread } = singleArea;
+    const { archSeat, logAfter2 } = singleAreaArch;
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
       designPath,
@@ -7395,7 +7413,24 @@ export default guild.config({
     expect(existsSync(cargoConfigPath)).toBe(true);
   });
 
-  it("D4: passes roots.repos on stdin to measureCommand during health.no-regression", async () => {
+  let d4: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly headSha: string;
+    readonly stdinCapture: string;
+    readonly leadSeat: string;
+    readonly hostOnce: () => Promise<void>;
+    readonly statusJson: () => Promise<HostView>;
+    readonly answerJson: (
+      caseId: string,
+      seat: string,
+      name: string,
+      payload: object,
+    ) => ReturnType<typeof runTelar>;
+    readonly showSeat: (
+      seat: string,
+    ) => Promise<{ readonly id: string; readonly protocol: string; readonly state: string }[]>;
+  };
+  it("D4: drives a measured outcome to Go", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "d4-measure-origin");
     mkdirSync(originDir, { recursive: true });
@@ -7532,7 +7567,20 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     const st2 = await statusJson();
     const leadSeat = seatOf(st2, "lead");
     expect((await answerJson("c-000002", leadSeat, "go", { _tag: "Go" })).status).toBe(0);
+    d4 = {
+      world,
+      headSha,
+      stdinCapture,
+      leadSeat,
+      hostOnce,
+      statusJson,
+      answerJson,
+      showSeat,
+    };
+  });
 
+  it("D4: builds and reads the measured outcome as Ready", async () => {
+    const { headSha, leadSeat, hostOnce, statusJson, answerJson, showSeat } = d4;
     await hostOnce();
     const st3 = await statusJson();
     const builderSeat = seatOf(st3, "builder");
@@ -7566,6 +7614,10 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
         })
       ).status,
     ).toBe(0);
+  });
+
+  it("D4: passes roots.repos on stdin to measureCommand during health.no-regression", async () => {
+    const { world, headSha, stdinCapture, leadSeat, hostOnce, answerJson } = d4;
     expect((await answerJson("c-000002", leadSeat, "accept", { _tag: "Accept" })).status).toBe(0);
     expect((await answerJson("c-000002", leadSeat, "merge", { _tag: "Merge" })).status).toBe(0);
     expect(

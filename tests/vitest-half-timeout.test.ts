@@ -26,7 +26,7 @@ describe("HalfTimeoutReporter in vitest watch", () => {
     const writeTest = (sleepMs: number) =>
       writeFileSync(
         testFile,
-        `it("t", async () => { await new Promise((r) => setTimeout(r, ${sleepMs})); }, 1000);\n`,
+        `it("t", { timeout: 1000 }, async () => { await new Promise((r) => setTimeout(r, ${sleepMs})); });\n`,
       );
     writeFileSync(
       path.join(root, "vitest.config.mjs"),

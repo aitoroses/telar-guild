@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.18.0](https://github.com/aitoroses/telar-guild/compare/v0.17.0...v0.18.0) (2026-12-05)
+
+
+### Features
+
+* pin telar 0.16.0, run explore in CI on protocol changes, declare case-spend ([#74](https://github.com/aitoroses/telar-guild/issues/74)) ([f1e946a](https://github.com/aitoroses/telar-guild/commit/f1e946a24bfe08ff435e564fe7211debb0a439ea))
+* **runner:** one bb thread per seat, archived when unheld ([#73](https://github.com/aitoroses/telar-guild/issues/73)) ([b7b6b63](https://github.com/aitoroses/telar-guild/commit/b7b6b63ab6f5c69830aa1c7bc354796862324327))
+
+
+### Bug Fixes
+
+* **outcome:** the lead owes nothing while an outcome is proving ([#71](https://github.com/aitoroses/telar-guild/issues/71)) ([92e026e](https://github.com/aitoroses/telar-guild/commit/92e026e14132b35c7e87b3fb179583b8eb72adea))
+
 ## [0.17.0](https://github.com/aitoroses/telar-guild/compare/v0.16.0...v0.17.0) (2026-12-05)
 
 

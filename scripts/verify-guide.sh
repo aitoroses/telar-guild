@@ -4,7 +4,8 @@ set -euo pipefail
 telar_bin=""
 installation=""
 upgrade_from=""
-upgrade_only=""
+upgrade_phase=""
+work_dir=""
 expected_tag=""
 repo="aitoroses/telar-guild"
 readme="README.md"
@@ -17,7 +18,8 @@ while [ $# -gt 0 ]; do
     --telar) telar_bin="$2"; shift 2 ;;
     --installation) installation="$2"; shift 2 ;;
     --upgrade-from) upgrade_from="$2"; shift 2 ;;
-    --upgrade-only) upgrade_only=1; shift ;;
+    --upgrade-phase) upgrade_phase="$2"; shift 2 ;;
+    --work) work_dir="$2"; shift 2 ;;
     --tag) expected_tag="$2"; shift 2 ;;
     --repo) repo="$2"; shift 2 ;;
     --readme) readme="$2"; shift 2 ;;
@@ -38,27 +40,41 @@ if [ -z "$installation" ]; then
   printf 'verify-guide: --installation is required\n' >&2
   exit 2
 fi
-if [ -n "$upgrade_only" ] && [ -z "$upgrade_from" ]; then
-  printf 'verify-guide: --upgrade-only requires --upgrade-from\n' >&2
+if [ -n "$upgrade_phase" ]; then
+  if [ "$upgrade_phase" != "setup" ] && [ "$upgrade_phase" != "adopt" ]; then
+    printf 'verify-guide: --upgrade-phase must be setup or adopt\n' >&2
+    exit 2
+  fi
+  if [ -z "$upgrade_from" ] || [ -z "$work_dir" ]; then
+    printf 'verify-guide: --upgrade-phase requires --upgrade-from and --work\n' >&2
+    exit 2
+  fi
+elif [ -n "$work_dir" ]; then
+  printf 'verify-guide: --work requires --upgrade-phase\n' >&2
   exit 2
 fi
 if [ -z "$expected_tag" ]; then
   expected_tag="v$(jq -r '.["."]' "$rp_manifest")"
 fi
 
-if [ -n "${TMPDIR:-}" ]; then
-  scratch_base="$TMPDIR"
-elif [ -d /dev/shm ] && [ -w /dev/shm ]; then
-  scratch_base="/dev/shm"
+if [ -n "$work_dir" ]; then
+  mkdir -p "$work_dir"
+  work="$(cd "$work_dir" && pwd)"
 else
-  scratch_base="/tmp"
+  if [ -n "${TMPDIR:-}" ]; then
+    scratch_base="$TMPDIR"
+  elif [ -d /dev/shm ] && [ -w /dev/shm ]; then
+    scratch_base="/dev/shm"
+  else
+    scratch_base="/tmp"
+  fi
+  work="$(mktemp -d "${scratch_base%/}/verify-guide.XXXXXX")"
 fi
-work="$(mktemp -d "${scratch_base%/}/verify-guide.XXXXXX")"
 readme_job=""
-trap 'if [ -n "$readme_job" ]; then wait "$readme_job" 2>/dev/null || true; fi; rm -rf "$work"' EXIT
+trap 'if [ -n "$readme_job" ]; then wait "$readme_job" 2>/dev/null || true; fi; if [ -z "$work_dir" ]; then rm -rf "$work"; fi' EXIT
 
 mkdir -p "$work/bin" "$work/readme-home" "$work/readme-team" "$work/guide-home" "$work/acme-team"
-ln -s "$telar_bin" "$work/bin/telar"
+ln -sfn "$telar_bin" "$work/bin/telar"
 
 stage_installation() {
   local spec="$1"
@@ -189,7 +205,7 @@ if ! awk '/^telar update$/ { upd = NR } /^telar check$/ { chk = NR } /^telar hos
   exit 1
 fi
 
-if [ -z "$upgrade_only" ]; then
+if [ -z "$upgrade_phase" ]; then
   (
     run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
     run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
@@ -207,7 +223,7 @@ if [ "$guide_first" != "$expected_guide_import" ]; then
   exit 1
 fi
 
-if [ -z "$upgrade_only" ]; then
+if [ -z "$upgrade_phase" ]; then
   if [ ! -f "$installation" ] && [ "$init_import" != "$guide_first" ]; then
     printf 'verify-guide: step 2 import (%s) does not match telar init output (%s)\n' "$guide_first" "$init_import" >&2
     exit 1
@@ -297,14 +313,22 @@ fi
 
 if [ -n "$upgrade_from" ]; then
   prev_spec="$(stage_installation "$upgrade_from" "prev-installation")"
-  mkdir -p "$work/upgrade-home" "$work/upgrade-team"
+  upgrade_state="$work/upgrade-state.sh"
+  if [ "$upgrade_phase" = "adopt" ]; then
+    if [ ! -f "$upgrade_state" ]; then
+      printf 'verify-guide: --upgrade-phase adopt needs the --work dir of a finished --upgrade-phase setup\n' >&2
+      exit 1
+    fi
+    . "$upgrade_state"
+  else
+    mkdir -p "$work/upgrade-home" "$work/upgrade-team"
 
-  run_telar "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
-  prev_import="$(head -n 1 "$work/upgrade-team/telar.config.ts")"
-  if [ -n "$upgrade_only" ]; then
-    init_import="${prev_import%%"$prev_spec"*}${install_spec}${prev_import#*"$prev_spec"}"
-  fi
-  cat > "$work/upgrade-team/telar.config.ts" <<EOF
+    run_telar "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
+    prev_import="$(head -n 1 "$work/upgrade-team/telar.config.ts")"
+    if [ -n "$upgrade_phase" ]; then
+      init_import="${prev_import%%"$prev_spec"*}${install_spec}${prev_import#*"$prev_spec"}"
+    fi
+    cat > "$work/upgrade-team/telar.config.ts" <<EOF
 $prev_import
 
 export default installation.config({
@@ -327,25 +351,32 @@ export default installation.config({
 });
 EOF
 
-  run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
-  check_before="$(run_telar "$work/upgrade-team" "$work/upgrade-home" check)"
-  prev_cases_hash="$(sed -nE 's/.*cases ([0-9a-f]+)\)$/\1/p' <<<"$check_before")"
-  if [ -z "$prev_cases_hash" ]; then
-    printf 'verify-guide: could not read pre-upgrade cases hash from:\n%s\n' "$check_before" >&2
-    exit 1
-  fi
-  run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
+    run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
+    check_before="$(run_telar "$work/upgrade-team" "$work/upgrade-home" check)"
+    prev_cases_hash="$(sed -nE 's/.*cases ([0-9a-f]+)\)$/\1/p' <<<"$check_before")"
+    if [ -z "$prev_cases_hash" ]; then
+      printf 'verify-guide: could not read pre-upgrade cases hash from:\n%s\n' "$check_before" >&2
+      exit 1
+    fi
+    run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-  upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status)"
-  user_seat="$(jq -r '.seats[] | select(.role == "user") | .seat' <<<"$upgrade_status")"
-  if [ -z "$user_seat" ]; then
-    printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
-    exit 1
+    upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status)"
+    user_seat="$(jq -r '.seats[] | select(.role == "user") | .seat' <<<"$upgrade_status")"
+    if [ -z "$user_seat" ]; then
+      printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
+      exit 1
+    fi
+    cos_seat="$(jq -r '.seats[] | select(.role == "chief-of-staff") | .seat' <<<"$upgrade_status")"
+    if [ -z "$cos_seat" ]; then
+      printf 'verify-guide: expected an active manual chief-of-staff seat after host --once\n' >&2
+      exit 1
+    fi
   fi
-  cos_seat="$(jq -r '.seats[] | select(.role == "chief-of-staff") | .seat' <<<"$upgrade_status")"
-  if [ -z "$cos_seat" ]; then
-    printf 'verify-guide: expected an active manual chief-of-staff seat after host --once\n' >&2
-    exit 1
+  if [ "$upgrade_phase" = "setup" ]; then
+    printf 'init_import=%q\nprev_cases_hash=%q\nuser_seat=%q\ncos_seat=%q\n' \
+      "$init_import" "$prev_cases_hash" "$user_seat" "$cos_seat" > "$upgrade_state"
+    printf 'verify-guide: step 7 upgrade setup from %s saved in %s\n' "$upgrade_from" "$work"
+    exit 0
   fi
 
   {
@@ -448,7 +479,7 @@ EOF
   fi
 fi
 
-if [ -n "$upgrade_only" ]; then
+if [ -n "$upgrade_phase" ]; then
   printf 'verify-guide: step 7 upgrade from %s verified under env -i\n' "$upgrade_from"
 else
   printf 'verify-guide: README (%s) and %s verified under env -i\n' "$expected_tag" "$guide"

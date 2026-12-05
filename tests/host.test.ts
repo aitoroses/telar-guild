@@ -1189,12 +1189,32 @@ export default guild.config(config);
     expect(ok.stdout).toContain("configure-your-team.md verified under env -i");
   });
 
-  it("verifies auto-adopt after a config change under env -i with --upgrade-only", async () => {
+  it("saves the pre-upgrade home under env -i with --upgrade-phase setup", async () => {
+    const upgradeFrom = path.join(INSTALL_DIR, "installation.mjs");
+    const work = path.join(scratch, "upgrade-phases");
+    const ok = await runGuideVerify(inject("telarBin"), [
+      "--upgrade-from",
+      upgradeFrom,
+      "--upgrade-phase",
+      "setup",
+      "--work",
+      work,
+    ]);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toBe(
+      `verify-guide: step 7 upgrade setup from ${upgradeFrom} saved in ${work}\n`,
+    );
+  });
+
+  it("verifies auto-adopt after a config change under env -i with --upgrade-phase adopt", async () => {
     const upgradeFrom = path.join(INSTALL_DIR, "installation.mjs");
     const ok = await runGuideVerify(inject("telarBin"), [
       "--upgrade-from",
       upgradeFrom,
-      "--upgrade-only",
+      "--upgrade-phase",
+      "adopt",
+      "--work",
+      path.join(scratch, "upgrade-phases"),
     ]);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stdout).toBe(
@@ -1202,10 +1222,12 @@ export default guild.config(config);
     );
   });
 
-  it("refuses verify-guide.sh --upgrade-only without --upgrade-from", async () => {
-    const refused = await runGuideVerify(inject("telarBin"), ["--upgrade-only"]);
+  it("refuses verify-guide.sh --upgrade-phase without --upgrade-from and --work", async () => {
+    const refused = await runGuideVerify(inject("telarBin"), ["--upgrade-phase", "setup"]);
     expect(refused.status).toBe(2);
-    expect(refused.stderr).toBe("verify-guide: --upgrade-only requires --upgrade-from\n");
+    expect(refused.stderr).toBe(
+      "verify-guide: --upgrade-phase requires --upgrade-from and --work\n",
+    );
   });
 
   it("fails verify-guide.sh when README or configure-your-team.md drifts", async () => {

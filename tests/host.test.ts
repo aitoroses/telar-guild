@@ -3686,6 +3686,34 @@ esac
         }),
       ]),
     );
+
+    const notePath = path.join(world.root, "note.json");
+    writeFileSync(notePath, '{"_tag":"Note","understood":"Spend lands on the kickoff."}\n');
+    const answered = await runTelar(
+      binPath,
+      ["answer", "c-000002", notePath],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: "acme/s-000001",
+      },
+    );
+    expect(answered.status, answered.stderr).toBe(0);
+    const spend = await runTelar(
+      binPath,
+      ["query", "case-spend", "c-000002"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(spend.status, spend.stderr).toBe(0);
+    expect(JSON.parse(spend.stdout)).toEqual({
+      query: "case-spend",
+      rows: [
+        { share: "unattributed", role: "chief-of-staff", seat: "s-000001", turns: 1, usd: 0.061 },
+      ],
+    });
   });
 
   it("caches idle bb poll cursor durably in seat.holder across separate telar host --once passes", async () => {

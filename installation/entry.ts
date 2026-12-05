@@ -21,6 +21,7 @@ import {
   type TelarSpecV1,
 } from "telar/spec";
 import {
+  caseSpend,
   caseStory,
   cases,
   commandObserver,
@@ -653,6 +654,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   queries: [
     cases,
     caseStory,
+    caseSpend,
     judgmentAccuracy,
     ackMeasures,
     dailyStatusQuery,

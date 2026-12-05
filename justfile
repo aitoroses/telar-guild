@@ -23,7 +23,7 @@ test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios")
 
 [private]
 test-ci suite:
-    if [ '{{ suite }}' = 'scenarios' ]; then bash scripts/build-installation.sh --check && bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);') && cd installation && "$bin" test; else pnpm exec vitest run --project '{{ suite }}'; fi
+    if [ '{{ suite }}' = 'explore' ]; then bash scripts/explore.sh; elif [ '{{ suite }}' = 'scenarios' ]; then bash scripts/build-installation.sh --check && bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);') && cd installation && "$bin" test; else pnpm exec vitest run --project '{{ suite }}'; fi
 
 watch:
     pnpm exec vitest --watch

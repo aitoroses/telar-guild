@@ -1,0 +1,639 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  RunnerError,
+  fakeFiles,
+  fakeRead,
+  type FakeReadSeat,
+  type ShowCase,
+  type WorldPowers,
+  type WorldProcessRequest,
+  type WorldProcessResult,
+} from "telar/spec";
+import { gitWorkspace } from "telar/std";
+import { bbRunner } from "../index.ts";
+
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Guild Test",
+  GIT_AUTHOR_EMAIL: "guild@example.com",
+  GIT_COMMITTER_NAME: "Guild Test",
+  GIT_COMMITTER_EMAIL: "guild@example.com",
+};
+
+const NOW_MS = Date.parse("2026-12-05T12:00:00.000Z");
+const MIN = 60_000;
+const NOW = new Date(NOW_MS).toISOString();
+
+const ok = (stdout: string): WorldProcessResult => ({
+  exitCode: 0,
+  stdout,
+  stderr: "",
+  startedAt: NOW,
+  endedAt: NOW,
+});
+
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
+
+interface FakeThread {
+  readonly id: string;
+  readonly title: string;
+  readonly status: "active" | "idle";
+  readonly createdAt: number;
+  readonly environmentPath?: string;
+  readonly parentThreadId?: string;
+  readonly lifecycleOwnerThreadId?: string;
+}
+
+const OLD = NOW_MS - 20 * MIN;
+
+interface World {
+  readonly roots: Readonly<Record<"config" | "home" | "repos" | "workspaces", string>>;
+  readonly remote: string;
+  readonly threads: FakeThread[];
+  readonly bbCalls: WorldProcessRequest[];
+  readonly gitCalls: WorldProcessRequest[];
+  showStatus: "active" | "idle";
+  spawnThrows: boolean;
+  readonly powers: (read: {
+    readonly cases?: readonly ShowCase[];
+    readonly seats?: readonly FakeReadSeat[];
+    readonly rules?: unknown;
+  }) => WorldPowers;
+}
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const c of cleanups.splice(0)) c();
+});
+
+function createWorld(): World {
+  const raw = mkdtempSync(join(tmpdir(), "guild-seat-threads-"));
+  cleanups.push(() => rmSync(raw, { recursive: true, force: true }));
+  const root = realpathSync(raw);
+  const roots = {
+    config: join(root, "config"),
+    home: join(root, "home"),
+    repos: join(root, "repos"),
+    workspaces: join(root, "workspaces"),
+  };
+  for (const dir of Object.values(roots)) mkdirSync(dir);
+  const remote = join(root, "origin");
+  mkdirSync(remote);
+  git(remote, "init", "-q", "-b", "main");
+  git(remote, "commit", "-q", "--allow-empty", "-m", "initial");
+
+  const world: World = {
+    roots,
+    remote,
+    threads: [],
+    bbCalls: [],
+    gitCalls: [],
+    showStatus: "idle",
+    spawnThrows: false,
+    powers: (read) => ({
+      roots,
+      read: fakeRead(read),
+      files: fakeFiles(),
+      network() {
+        throw new Error("no network");
+      },
+      process(req): WorldProcessResult {
+        if (req.executable === "git" || req.executable === "rmdir") {
+          world.gitCalls.push(req);
+          const out = spawnSync(req.executable, [...(req.args ?? [])], {
+            cwd: req.cwd,
+            env: GIT_ENV,
+            input: req.stdin ?? "",
+            encoding: "utf8",
+          });
+          return {
+            exitCode: out.status ?? 1,
+            stdout: out.stdout ?? "",
+            stderr: out.stderr ?? "",
+            startedAt: NOW,
+            endedAt: NOW,
+          };
+        }
+        world.bbCalls.push(req);
+        const args = req.args ?? [];
+        const [group, sub, id] = args;
+        if (group === "thread" && sub === "spawn") {
+          const flag = (f: string): string | undefined => args[args.indexOf(f) + 1];
+          const environmentPath = flag("--environment");
+          const thread: FakeThread = {
+            id: `thread-${world.threads.length + 1}`,
+            title: flag("--title") ?? "",
+            status: "active",
+            createdAt: NOW_MS - MIN,
+            ...(environmentPath !== undefined ? { environmentPath } : {}),
+          };
+          world.threads.push(thread);
+          if (world.spawnThrows) throw new Error("runner:wake: process timed out after 10000ms");
+          return ok(JSON.stringify({ id: thread.id }));
+        }
+        if (group === "thread" && sub === "list") {
+          const parent = args.includes("--parent-thread")
+            ? args[args.indexOf("--parent-thread") + 1]
+            : undefined;
+          return ok(
+            JSON.stringify(
+              world.threads
+                .filter((t) => parent === undefined || t.parentThreadId === parent)
+                .map((t) => ({ projectId: "p1", ...t, archivedAt: null, deletedAt: null })),
+            ),
+          );
+        }
+        if (group === "thread" && sub === "section") {
+          return ok(id === "list" ? "[]" : JSON.stringify({ id: "sec_1", name: "acme" }));
+        }
+        if (group === "thread" && sub === "show") {
+          return ok(JSON.stringify({ thread: { id, status: world.showStatus, archivedAt: null } }));
+        }
+        return ok("{}");
+      },
+    }),
+  };
+  return world;
+}
+
+const rulesFor = (remote: string) => ({
+  projects: { shop: { repos: [{ id: "app", remote, defaultBranch: "main" }] } },
+});
+
+const outcome: ShowCase = {
+  id: "c-000010",
+  protocol: "outcome",
+  parent: null,
+  scope: null,
+  state: "open",
+  phase: "open",
+  data: { project: "shop", title: "Add checkout retry" },
+};
+
+const builder = {
+  installation: "acme",
+  seat: "s-000007",
+  role: "builder",
+  binding: { kind: "case", case_id: "c-000010" } as const,
+};
+const BUILDER_TITLE = "builder · shop · c-000010: Add checkout retry";
+
+const activeSeat = (id: string, holder?: Readonly<Record<string, string>>): FakeReadSeat => ({
+  id,
+  role: "builder",
+  phase: "active",
+  binding: { kind: "case", case: "c-000010" },
+  eligibleFor: ["c-000010"],
+  labels: {},
+  ...(holder !== undefined ? { holder } : {}),
+});
+
+const ops = (calls: readonly WorldProcessRequest[]): string[] =>
+  calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`);
+const worktreeAdds = (w: World): number =>
+  w.gitCalls.filter((c) => c.args?.[0] === "worktree" && c.args[1] === "add").length;
+
+const leftoverThread = (id: string, parentThreadId?: string, lifecycleOwnerThreadId?: string) => ({
+  id,
+  title: `reviewer · shop · ${id}`,
+  status: "idle" as const,
+  createdAt: OLD,
+  ...(parentThreadId !== undefined ? { parentThreadId } : {}),
+  ...(lifecycleOwnerThreadId !== undefined ? { lifecycleOwnerThreadId } : {}),
+});
+
+describe("guild/runner/bb one thread per seat", () => {
+  it("T1 adopts the thread of a timed-out spawn instead of spawning a second one", () => {
+    const w = createWorld();
+    const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
+    w.spawnThrows = true;
+    expect(() =>
+      bbRunner.wake({ seat: builder, prompt: "build", options: { project: "p1" } }, w.powers(read)),
+    ).toThrow("timed out");
+    w.spawnThrows = false;
+
+    const woke = bbRunner.wake(
+      { seat: builder, prompt: "build again", options: { project: "p1" } },
+      w.powers(read),
+    );
+
+    expect(woke).toEqual({
+      ref: "thread-1",
+      state: "working",
+      holder: { runner: "bb", thread: "thread-1" },
+    });
+    expect(w.threads.map((t) => t.title)).toEqual([BUILDER_TITLE]);
+    expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
+    const tells = w.bbCalls.filter((c) => c.args?.[1] === "tell");
+    expect(tells.map((c) => c.args?.[2])).toEqual(["thread-1"]);
+    expect(tells[0]?.stdin).toBe(
+      "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild again",
+    );
+    expect(worktreeAdds(w)).toBe(1);
+  });
+
+  it("T2 archives only unheld idle runner threads past the grace window and removes a closed seat's workspace", () => {
+    const w = createWorld();
+    const rules = rulesFor(w.remote);
+    const prepared = gitWorkspace(w.powers({ rules }), w.roots).prepare({
+      seat: "s-000003",
+      branch: "seat/acme/s-000003",
+      repos: [{ id: "app", url: w.remote, base: "main" }],
+    });
+    const closedDir = prepared.repos[0]?.dir ?? "";
+    expect(existsSync(closedDir)).toBe(true);
+    w.threads.push(
+      {
+        id: "thr_leftover",
+        title: "reviewer · shop · c-000009",
+        status: "idle",
+        createdAt: OLD,
+        environmentPath: closedDir,
+      },
+      { id: "thr_held", title: "lead · shop", status: "idle", createdAt: OLD },
+      { id: "thr_running", title: "reviewer · shop · c-000011", status: "active", createdAt: OLD },
+      {
+        id: "thr_young",
+        title: "verifier · shop · c-000012",
+        status: "idle",
+        createdAt: NOW_MS - 5 * MIN,
+      },
+      { id: "thr_person", title: "Design chat", status: "idle", createdAt: OLD },
+    );
+
+    bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({
+        cases: [outcome],
+        rules,
+        seats: [activeSeat("s-000007"), activeSeat("s-000001", { thread: "thr_held" })],
+      }),
+    );
+
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thr_leftover",
+    ]);
+    expect(existsSync(join(w.roots.workspaces, "s-000003"))).toBe(false);
+    expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
+  });
+
+  it("T3 rotation re-parents a held idle child, leaves an unheld idle child to the archive cascade", () => {
+    const w = createWorld();
+    w.threads.push(
+      {
+        id: "thr_childheld",
+        title: "builder · shop · c-1",
+        status: "idle",
+        createdAt: OLD,
+        parentThreadId: "thr_old",
+      },
+      {
+        id: "thr_childleft",
+        title: "builder · shop · c-2",
+        status: "idle",
+        createdAt: OLD,
+        parentThreadId: "thr_old",
+      },
+    );
+    const lead = {
+      installation: "acme",
+      seat: "s-000002",
+      role: "lead",
+      binding: { kind: "all" } as const,
+    };
+    const holder = { runner: "bb", thread: "thr_old", pollThread: "thr_old", pollThreadTurns: "1" };
+
+    const woke = bbRunner.wake(
+      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1", rotateAfterTurns: 1 } },
+      w.powers({
+        seats: [
+          { ...activeSeat("s-000002", holder), role: "lead", binding: { kind: "all" } },
+          activeSeat("s-000005", { thread: "thr_childheld" }),
+        ],
+      }),
+    );
+
+    expect(woke.ref).toBe("thread-3");
+    const reparented = w.bbCalls.filter((c) => c.args?.[1] === "update").map((c) => c.args?.[2]);
+    expect(reparented).toEqual(["thr_childheld"]);
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thr_old",
+    ]);
+  });
+
+  it("T4 tells instead of rotating while the held thread is active, on the plain and the routed path", () => {
+    const w = createWorld();
+    w.showStatus = "active";
+    const architect = {
+      installation: "acme",
+      seat: "s-arch",
+      role: "architect",
+      binding: { kind: "field", field: "project", value: "shop" } as const,
+    };
+    const holder = {
+      runner: "bb",
+      thread: "thr_busy",
+      pollThread: "thr_busy",
+      pollThreadTurns: "5",
+      account: "claude-1",
+      routedPrefer: "claude-1",
+      provider: "acp-claude-1",
+      model: "opus",
+      effort: "high",
+    };
+    const seats = [
+      { ...activeSeat("s-arch", holder), role: "architect", binding: { kind: "all" } as const },
+    ];
+    const plainRules = rulesFor(w.remote);
+    const routedRules = {
+      ...plainRules,
+      accounts: [
+        {
+          id: "claude-1",
+          provider: "acp-claude-1",
+          defaultModel: "opus",
+          defaultEffort: "high",
+          enabled: true,
+        },
+      ],
+      routing: [
+        {
+          match: { project: "shop", role: "architect" },
+          prefer: { account: "claude-1", model: "opus", effort: "high" },
+        },
+      ],
+    };
+
+    for (const rules of [plainRules, routedRules]) {
+      w.bbCalls.length = 0;
+      const woke = bbRunner.wake(
+        {
+          seat: architect,
+          prompt: "next",
+          ref: "thr_busy",
+          options: { project: "p1", rotateAfterTurns: 1 },
+        },
+        w.powers({ rules, seats }),
+      );
+      expect(woke.ref).toBe("thr_busy");
+      expect(ops(w.bbCalls)).not.toContain("thread spawn");
+      expect(w.bbCalls.filter((c) => c.args?.[1] === "tell").map((c) => c.args?.[2])).toEqual([
+        "thr_busy",
+      ]);
+    }
+  });
+
+  it("T5 prepare reuses the seat's own worktree on its branch or detached, and refuses another branch", () => {
+    const w = createWorld();
+    const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
+    const wake = (): string =>
+      bbRunner.wake({ seat: builder, prompt: "build", options: { project: "p1" } }, w.powers(read))
+        .ref;
+    const dir = join(w.roots.workspaces, "s-000007", "app");
+
+    wake();
+    git(dir, "commit", "-q", "--allow-empty", "-m", "seat work");
+    const head = git(dir, "rev-parse", "HEAD");
+    w.threads.length = 0;
+    wake();
+    expect(git(dir, "rev-parse", "HEAD")).toBe(head);
+
+    git(dir, "checkout", "-q", "--detach", head);
+    w.threads.length = 0;
+    wake();
+    expect(git(dir, "rev-parse", "HEAD")).toBe(head);
+    expect(worktreeAdds(w)).toBe(1);
+    expect(w.gitCalls.filter((c) => c.args?.[0] === "fetch")).toHaveLength(1);
+
+    git(dir, "checkout", "-q", "-b", "feat/other");
+    w.threads.length = 0;
+    let refused: unknown;
+    try {
+      wake();
+    } catch (err) {
+      refused = err;
+    }
+    const runnerError = refused instanceof RunnerError ? refused : undefined;
+    expect(runnerError?.code).toBe("WORKSPACE_FOREIGN_BRANCH");
+    expect(runnerError?.message).toContain("refs/heads/feat/other");
+    expect(worktreeAdds(w)).toBe(1);
+  });
+  it("T6 archives a subtree only when every thread in it is a leftover, on spawn and on rotation", () => {
+    const w = createWorld();
+    w.threads.push(
+      leftoverThread("thr_heldparent"),
+      { ...leftoverThread("thr_heldkid", "thr_heldparent"), status: "active" },
+      leftoverThread("thr_personparent"),
+      { ...leftoverThread("thr_personkid", "thr_personparent"), title: "Design chat" },
+      leftoverThread("thr_ownerparent"),
+      { ...leftoverThread("thr_ownedkid", undefined, "thr_ownerparent"), createdAt: NOW_MS - MIN },
+      leftoverThread("thr_deadparent"),
+      leftoverThread("thr_deadkid", "thr_deadparent"),
+    );
+    const seats = [activeSeat("s-000007"), activeSeat("s-000004", { thread: "thr_heldkid" })];
+
+    bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({ cases: [outcome], rules: rulesFor(w.remote), seats }),
+    );
+
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thr_deadparent",
+    ]);
+
+    w.threads.length = 0;
+    w.bbCalls.length = 0;
+    w.threads.push(
+      leftoverThread("thr_mid", "thr_old"),
+      leftoverThread("thr_grandkid", "thr_mid"),
+      { ...leftoverThread("thr_person", "thr_old"), title: "Design chat" },
+      leftoverThread("thr_leftover", "thr_old"),
+    );
+    const lead = {
+      installation: "acme",
+      seat: "s-000002",
+      role: "lead",
+      binding: { kind: "all" } as const,
+    };
+    const holder = { runner: "bb", thread: "thr_old", pollThread: "thr_old", pollThreadTurns: "1" };
+    bbRunner.wake(
+      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1", rotateAfterTurns: 1 } },
+      w.powers({
+        seats: [
+          { ...activeSeat("s-000002", holder), role: "lead", binding: { kind: "all" } },
+          activeSeat("s-000005", { thread: "thr_grandkid" }),
+        ],
+      }),
+    );
+
+    const reparented = w.bbCalls.filter((c) => c.args?.[1] === "update").map((c) => c.args?.[2]);
+    expect(reparented).toEqual(["thr_mid", "thr_person"]);
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thr_old",
+    ]);
+  });
+
+  it("T7 never adopts a thread of another seat with the same title", () => {
+    const w = createWorld();
+    const predecessorDir = join(w.roots.workspaces, "s-000006", "app");
+    w.threads.push({
+      id: "thr_predecessor",
+      title: BUILDER_TITLE,
+      status: "idle",
+      createdAt: NOW_MS - MIN,
+      environmentPath: predecessorDir,
+    });
+    const closedBuilder: FakeReadSeat = {
+      ...activeSeat("s-000006", { thread: "thr_predecessor" }),
+      phase: "closed",
+    };
+
+    const woke = bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({
+        cases: [outcome],
+        rules: rulesFor(w.remote),
+        seats: [closedBuilder, activeSeat("s-000007")],
+      }),
+    );
+
+    expect(woke.ref).toBe("thread-2");
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "tell")).toEqual([]);
+
+    const chief = {
+      installation: "acme",
+      seat: "s-000009",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+    const chiefSeat = (id: string, phase: "active" | "closed"): FakeReadSeat => ({
+      ...activeSeat(id),
+      role: "chief-of-staff",
+      binding: { kind: "all" },
+      phase,
+    });
+    const wakeChief = (seats: readonly FakeReadSeat[]): string => {
+      w.threads.length = 0;
+      w.bbCalls.length = 0;
+      w.threads.push({
+        id: "thr_orphan",
+        title: "acme · chief-of-staff",
+        status: "idle",
+        createdAt: NOW_MS - MIN,
+        environmentPath: w.roots.home,
+      });
+      return bbRunner.wake(
+        { seat: chief, prompt: "status", options: { project: "p1" } },
+        w.powers({ seats }),
+      ).ref;
+    };
+
+    expect(wakeChief([chiefSeat("s-000009", "active")])).toBe("thr_orphan");
+    expect(wakeChief([chiefSeat("s-000001", "closed"), chiefSeat("s-000009", "active")])).toBe(
+      "thread-2",
+    );
+  });
+
+  it("T9 a shared-home seat with a closed predecessor spawns again, and the next spawn archives its orphan after the grace window", () => {
+    const w = createWorld();
+    const chief = {
+      installation: "acme",
+      seat: "s-000009",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+    const chiefSeat = (
+      id: string,
+      phase: "active" | "closed",
+      holder?: Readonly<Record<string, string>>,
+    ): FakeReadSeat => ({
+      ...activeSeat(id, holder),
+      role: "chief-of-staff",
+      binding: { kind: "all" },
+      phase,
+    });
+    const predecessor = chiefSeat("s-000001", "closed");
+    const wakeChief = (): string =>
+      bbRunner.wake(
+        { seat: chief, prompt: "status", options: { project: "p1" } },
+        w.powers({ seats: [predecessor, chiefSeat("s-000009", "active")] }),
+      ).ref;
+    w.spawnThrows = true;
+    expect(wakeChief).toThrow("timed out");
+    w.spawnThrows = false;
+
+    expect(wakeChief()).toBe("thread-2");
+    expect(w.threads.map((t) => [t.id, t.environmentPath])).toEqual([
+      ["thread-1", w.roots.home],
+      ["thread-2", w.roots.home],
+    ]);
+
+    w.threads.splice(
+      0,
+      w.threads.length,
+      ...w.threads.map((t) => ({ ...t, status: "idle" as const, createdAt: OLD })),
+    );
+    w.bbCalls.length = 0;
+    bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({
+        cases: [outcome],
+        rules: rulesFor(w.remote),
+        seats: [
+          predecessor,
+          chiefSeat("s-000009", "active", { thread: "thread-2" }),
+          activeSeat("s-000007"),
+        ],
+      }),
+    );
+
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thread-1",
+    ]);
+  });
+
+  it("T8 prepares only the repo that lacks the seat's worktree and keeps the detached one", () => {
+    const w = createWorld();
+    const oneRepo = rulesFor(w.remote);
+    const twoRepos = {
+      projects: {
+        shop: {
+          repos: [
+            { id: "app", remote: w.remote, defaultBranch: "main" },
+            { id: "api", remote: w.remote, defaultBranch: "main" },
+          ],
+        },
+      },
+    };
+    const wake = (rules: unknown): string => {
+      w.threads.length = 0;
+      return bbRunner.wake(
+        { seat: builder, prompt: "build", options: { project: "p1" } },
+        w.powers({ cases: [outcome], rules, seats: [activeSeat("s-000007")] }),
+      ).ref;
+    };
+    const appDir = join(w.roots.workspaces, "s-000007", "app");
+
+    wake(oneRepo);
+    git(appDir, "commit", "-q", "--allow-empty", "-m", "seat work");
+    const head = git(appDir, "rev-parse", "HEAD");
+    git(appDir, "checkout", "-q", "--detach", head);
+
+    wake(twoRepos);
+
+    expect(git(appDir, "rev-parse", "HEAD")).toBe(head);
+    expect(
+      git(join(w.roots.workspaces, "s-000007", "api"), "rev-parse", "--abbrev-ref", "HEAD"),
+    ).toBe("seat/acme/s-000007");
+    expect(worktreeAdds(w)).toBe(2);
+    const spawns = w.bbCalls.filter((c) => c.args?.[1] === "spawn");
+    expect(spawns.at(-1)?.args).toContain(join(w.roots.workspaces, "s-000007"));
+  });
+});

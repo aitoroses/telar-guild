@@ -5,14 +5,12 @@ import {
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
-  bbThreadListChildrenArgs,
   bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
-  parseBbThreadListIds,
   type BbShowResult,
 } from "./bb-cli.ts";
 import {
@@ -22,7 +20,7 @@ import {
   type BbHolderOverlay,
   type BbPollCursor,
 } from "./bb-cursor.ts";
-import { bbBin, type BbEffort, type BbOptions } from "./bb-options.ts";
+import type { BbEffort, BbOptions } from "./bb-options.ts";
 import {
   BB_WORKTREE_PREFACE,
   existingSeatEnvironment,
@@ -30,6 +28,7 @@ import {
   resolveParentThread,
   resolveSectionName,
 } from "./bb-routing.ts";
+import { listBbThreadGraph, tryBb } from "./bb-seat-threads.ts";
 import { collectBbWork } from "./bb-usage.ts";
 
 export interface BbSpawnOverrides {
@@ -159,19 +158,6 @@ function applyOverrides(options: BbOptions, overrides: BbSpawnOverrides | undefi
   };
 }
 
-function tryBb(
-  options: BbOptions,
-  args: readonly string[],
-  powers: WorldPowers,
-): string | undefined {
-  try {
-    const out = powers.process({ executable: bbBin(options), args });
-    return out.exitCode === 0 ? out.stdout : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export interface BbParkResult {
   readonly work?: readonly RunnerWork[] | undefined;
   readonly overlay?: BbHolderOverlay | undefined;
@@ -284,19 +270,20 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
   );
 
-  // Best-effort post-spawn cleanup: discover and re-parent all live children (including hidden
-  // threads) before archiving oldRef because `bb thread archive` cascades to descendants. Always
-  // attempt `bb thread stop`, but skip `bb thread archive` whenever child discovery or any child
-  // reparent fails so no active child seat can be archived by cascade.
-  const listStdout = tryBb(effectiveOptions, bbThreadListChildrenArgs(oldRef), powers);
-  const childIds = listStdout !== undefined ? parseBbThreadListIds(listStdout) : undefined;
-  let safeToArchive = childIds !== undefined;
-  if (childIds !== undefined) {
-    for (const childId of childIds) {
-      if (childId === oldRef || childId === newId) continue;
-      if (tryBb(effectiveOptions, bbThreadReparentArgs(childId, newId), powers) === undefined) {
-        safeToArchive = false;
-      }
+  // Best-effort post-spawn cleanup: `bb thread archive` cascades to descendants, so before archiving
+  // oldRef re-parent every child whose subtree is not disposable (it holds a seat's thread, a running
+  // thread, a thread no runner made, or one inside the grace window). A lifecycle-owned child cannot
+  // be re-parented. Always attempt `bb thread stop`, but skip `bb thread archive` whenever the
+  // listing or any rescue fails.
+  const graph = listBbThreadGraph(effectiveOptions, powers);
+  let safeToArchive = graph !== undefined;
+  for (const child of graph?.children(oldRef) ?? []) {
+    if (child.id === oldRef || child.id === newId || graph?.disposable(child.id) === true) continue;
+    if (
+      child.lifecycleOwnerId === oldRef ||
+      tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined
+    ) {
+      safeToArchive = false;
     }
   }
   tryBb(effectiveOptions, bbStopArgs(oldRef), powers);

@@ -68,6 +68,14 @@ const reopenBreak = {
 };
 const leadReopen = { _tag: "Reopen", findings: [FINDING], recheck: "reviewer" };
 
+const LEAD_ESCALATION = {
+  _tag: "LeadEscalation",
+  title: "Proof blocked",
+  doneWhen: "Chief of staff decides",
+  area: FULL,
+  question: "Is the order provable as written?",
+};
+
 const ciGreen = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "ci.green", args: { repo, head, after: "" }, ok }) as const;
 
@@ -228,25 +236,46 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
   )
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
-      { expect: { result: { ok: false }, states: { $o1: "proving" } } },
-    )
-    .answer(
       {
-        case: "$o1",
-        seat: "$lead",
-        payload: {
-          _tag: "LeadEscalation",
-          title: "Proof blocked",
-          doneWhen: "Chief of staff decides",
-          area: FULL,
-          question: "Is the order provable as written?",
+        expect: {
+          result: { ok: false },
+          states: { $o1: "proving" },
+          data: { $o1: { head: absent, repo: absent } },
         },
       },
+    )
+    .build();
+
+  const provingOwesTheLeadNothing = start(
+    "guild/story-21-proving-owes-the-lead-nothing",
+    "Story 21: while proving, the lead owes nothing and cannot escalate, the same as in building",
+    "story-21",
+    FULL,
+  )
+    .answer(
+      { case: "$o1", seat: "$architect", payload: design("new-shape") },
+      { expect: { states: { $o1: "shaped" } } },
+    )
+    .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go" } },
       {
-        bind: { $esc: bindChild("escalation") },
         expect: {
-          states: { $o1: "proving", $esc: "talking" },
-          data: { $o1: { head: absent, repo: absent } },
+          states: { $o1: "proving" },
+          seatDebts: { $lead: [], $verifier: [{ case: "$o1", shape: "proof-written" }] },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: LEAD_ESCALATION },
+      {
+        expect: {
+          result: { ok: false },
+          states: { $o1: "proving" },
+          trail: {
+            scope: "all",
+            counts: [{ match: { kind: "case-opened", protocol: "escalation" }, equals: 0 }],
+          },
         },
       },
     )
@@ -384,6 +413,10 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
     {
       fileName: "108-story-21-reopens-record-prior-findings.scenario.json",
       scenario: mergingAndCiReopensRecord,
+    },
+    {
+      fileName: "113-story-21-proving-owes-the-lead-nothing.scenario.json",
+      scenario: provingOwesTheLeadNothing,
     },
   ];
 }

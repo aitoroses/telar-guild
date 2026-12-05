@@ -183,9 +183,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
       step("prove-before-build", { from: "going", to: "proving",
         needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })] }),
-      step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer), noOpenEscalation],
+      step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer)],
         then: [set(data.proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
-      escalateFrom("proving"),
       escalateFrom("shaped", guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.`),
 
       step("result", { from: "building", to: "result-sizing",

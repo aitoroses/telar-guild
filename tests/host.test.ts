@@ -1068,6 +1068,111 @@ export default guild.config(config);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
+  it("sends the lead no TELL while an outcome is in proving", async () => {
+    const binPath = inject("telarBin");
+    const outcome = {
+      project: "storefront",
+      title: "Ship checkout",
+      doneWhen: "Checkout tests pass",
+      subtraction: "Remove legacy cart helper.",
+    };
+    const originDir = path.join(scratch, "proving-lead-quiet-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Guild Test",
+      GIT_AUTHOR_EMAIL: "guild@example.com",
+      GIT_COMMITTER_NAME: "Guild Test",
+      GIT_COMMITTER_EMAIL: "guild@example.com",
+    };
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: originDir, env: gitEnv });
+    execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "initial"], {
+      cwd: originDir,
+      env: gitEnv,
+    });
+    const world = openingWorld("proving-lead-quiet", [outcome], checkedRoot);
+    const project = ACME_CONFIG.projects[0];
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        projects: [
+          {
+            ...project,
+            repos: [{ ...project.repos[0], remote: originDir }],
+            overrides: { readers: "full" },
+          },
+        ],
+        initialCases: [outcome],
+      }),
+    );
+
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const archSeat = seatOf(parseView(status1.stdout), "architect");
+
+    const designPath = path.join(world.root, "design.json");
+    writeFileSync(
+      designPath,
+      JSON.stringify({
+        summary: "Add a typed checkout boundary",
+        removes: "Legacy cart helper",
+        plan: [{ title: "Add checkout boundary", estLines: 20 }],
+        estimatedLines: 20,
+        changeKind: "new-shape",
+        invariants: ["Existing behavior outside the change stays the same"],
+        outOfScope: [],
+      }),
+    );
+    const designed = await runTelar(
+      binPath,
+      ["answer", "c-000002", designPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
+    );
+    expect(designed.status, designed.stderr).toBe(0);
+
+    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass2.status, pass2.stderr).toBe(0);
+    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status2.status, status2.stderr).toBe(0);
+    const leadSeat = seatOf(parseView(status2.stdout), "lead");
+
+    const goPath = path.join(world.root, "go.json");
+    writeFileSync(goPath, '{"_tag":"Go"}\n');
+    const went = await runTelar(binPath, ["answer", "c-000002", goPath], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${leadSeat}`,
+    });
+    expect(went.status, went.stderr).toBe(0);
+    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${leadSeat}`,
+    });
+    expect(shown.status, shown.stderr).toBe(0);
+    const provingCase: unknown = expect.arrayContaining([
+      expect.objectContaining({ id: "c-000002", state: "proving" }),
+    ]);
+    expect(JSON.parse(shown.stdout)).toMatchObject({ cases: provingCase });
+
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const logBefore = readFileSync(world.logFile, "utf8");
+    for (const _ of [1, 2]) {
+      const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(pass.status, pass.stderr).toBe(0);
+    }
+    const passLog = readFileSync(world.logFile, "utf8").slice(logBefore.length);
+    const leadTells = tellCalls(passLog).filter((c) =>
+      c.header.startsWith(`TELL env=acme/${leadSeat} `),
+    );
+    expect(leadTells, passLog).toEqual([]);
+  });
+
   it("verifies README and configure-your-team.md under env -i", async () => {
     const ok = await runGuideVerify(inject("telarBin"), []);
     expect(ok.status, ok.stderr).toBe(0);

@@ -22,7 +22,7 @@ describe("proving gate and convergent readings proof", () => {
     expect(stepNamed("build-with-proof")).toBeUndefined();
     expect(stepNamed("prove-before-build")).toMatchObject({ from: "going", to: "proving" });
     expect(stepNamed("proof-ready")).toMatchObject({ from: "proving", to: "building" });
-    expect(stepNamed("escalate-proving")).toMatchObject({ from: "proving", to: "proving" });
+    expect(stepNamed("escalate-proving")).toBeUndefined();
     expect(JSON.stringify(stepNamed("proof-ready")?.needs)).toContain('"verifier"');
     const results = JSON.stringify([stepNamed("result"), stepNamed("already-met")]);
     expect(results).not.toContain('"proof"');

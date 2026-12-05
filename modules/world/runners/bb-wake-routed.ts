@@ -37,6 +37,7 @@ import {
   rotateBbThread,
   type BbSpawnOverrides,
 } from "./bb-rotate.ts";
+import { threadIsActive } from "./bb-seat-threads.ts";
 import {
   decideRoutedFollowUp,
   requireEligibleCandidate,
@@ -263,7 +264,7 @@ export function wakeRoutedBb(input: {
   if (hasRotationPolicy(options)) {
     const cursor = readPollCursor(ref, existingHolder);
     const trigger = evaluateRotation(cursor, options);
-    if (trigger !== undefined) {
+    if (trigger !== undefined && !threadIsActive(ref, options, powers)) {
       const probed = ensureProbe();
       const effectiveNowMs = nowMs ?? probed.nowMs;
       const prunedFailed =

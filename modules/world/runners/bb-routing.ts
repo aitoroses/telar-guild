@@ -275,6 +275,59 @@ export function existingSeatEnvironment(
   };
 }
 
+/** Every repo id the adopted rules name, across projects. */
+export function ruleRepoIds(powers: WorldPowers): readonly string[] {
+  const projects = Object.values(readGuildRules(powers.read).projects ?? {});
+  return [...new Set(projects.flatMap((p) => p.repos.map((r) => r.id)))];
+}
+
+/**
+ * `reuse` when every repo already has this seat's worktree on the seat branch or detached,
+ * `prepare` otherwise. Throws `WORKSPACE_FOREIGN_BRANCH` when one sits on another branch.
+ */
+function seatWorktreeState(
+  seat: RunnerSeatRef,
+  repos: readonly ProjectRepoRule[],
+  powers: WorldPowers,
+): "reuse" | "prepare" {
+  const reposRoot = requireRoot(powers, "repos");
+  const seatBranch = `refs/heads/seat/${seat.installation}/${seat.seat}`;
+  let reuse = true;
+  for (const repo of repos) {
+    let porcelain: string | undefined;
+    try {
+      const out = powers.process({
+        executable: "git",
+        args: ["worktree", "list", "--porcelain"],
+        cwd: `${reposRoot}/${repo.id}.git`,
+      });
+      porcelain = out.exitCode === 0 ? out.stdout : undefined;
+    } catch {
+      porcelain = undefined;
+    }
+    const suffix = `/${seat.seat}/${repo.id}`;
+    const entry = (porcelain ?? "")
+      .split("\n\n")
+      .map((block) => block.split("\n"))
+      .find(
+        (lines) =>
+          lines.some((l) => l.startsWith("worktree ") && l.endsWith(suffix)) &&
+          !lines.some((l) => l.startsWith("prunable")),
+      );
+    const branch = entry?.find((l) => l.startsWith("branch "))?.slice("branch ".length);
+    if (entry === undefined) {
+      reuse = false;
+    } else if (branch !== undefined && branch !== seatBranch) {
+      const path = entry.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+      throw new RunnerError(
+        "WORKSPACE_FOREIGN_BRANCH",
+        `seat worktree ${String(path)} is on ${branch}, not ${seatBranch}`,
+      );
+    }
+  }
+  return reuse ? "reuse" : "prepare";
+}
+
 export function prepareSeatEnvironment(
   seat: RunnerSeatRef,
   powers: WorldPowers,
@@ -288,6 +341,9 @@ export function prepareSeatEnvironment(
     throw new RunnerError("RUNNER_ERROR", repoRules.failure);
   }
   materializeWorkspaceCacheFiles(repoRules.success, powers);
+  if (seatWorktreeState(seat, repoRules.success, powers) === "reuse") {
+    return existingSeatEnvironment(seat, powers);
+  }
   const workspace = gitWorkspace(powers, workspaceRoots(powers)).prepare({
     seat: seat.seat,
     branch: `seat/${seat.installation}/${seat.seat}`,

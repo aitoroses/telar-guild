@@ -74,6 +74,7 @@ import {
   seatProject,
   workspaceRoots,
 } from "./bb-routing.ts";
+import { settleSeatThreads, threadIsActive } from "./bb-seat-threads.ts";
 import { collectBbWork } from "./bb-usage.ts";
 import { wakeRoutedBb } from "./bb-wake-routed.ts";
 
@@ -148,14 +149,25 @@ function spawnFreshSeat(
   holderExtra?: Readonly<Record<string, string>>,
   providerId?: string,
 ): RunnerReport {
-  const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
-  const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
   const project =
     options.project ??
     parseBbProjectCreate(
       runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
     ).id;
   const title = bbThreadTitle(seat, powers.read);
+  const adopted = settleSeatThreads({ title, project, options, powers });
+  if (adopted !== undefined) {
+    const { hasWorktree } = existingSeatEnvironment(seat, powers);
+    const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
+    runBb(options, bbTellArgs(adopted), powers, { stdin: wakePrompt, seat });
+    return {
+      ref: adopted,
+      state: "working",
+      holder: buildHolder(adopted, options, providerId, undefined, holderExtra),
+    };
+  }
+  const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
+  const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
   const parentThread = resolveParentThread(seat, options, powers);
   const sectionName =
     parentThread === undefined ? resolveSectionName(seat, options, powers) : undefined;
@@ -207,7 +219,7 @@ function wakeBb(
       const existingHolder = readSeatHolder(ref, powers);
       const cursor = readPollCursor(ref, existingHolder);
       const trigger = evaluateRotation(cursor, options);
-      if (trigger !== undefined) {
+      if (trigger !== undefined && !threadIsActive(ref, options, powers)) {
         return rotateBbThread({
           seat,
           oldRef: ref,

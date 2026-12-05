@@ -6400,7 +6400,7 @@ case "\${1:-} \${2:-}" in
   "thread list")
     printf 'LIST args=%s\\n' "$*" >> "$LOG"
     if printf '%s' "$*" | grep -q -- '--parent-thread thread-1'; then
-      printf '[{"id":"child-live-1","parentThreadId":"thread-1","archivedAt":null}]\\n'
+      printf '[{"id":"child-live-1","parentThreadId":"thread-1","status":"active","archivedAt":null}]\\n'
     else
       printf '[]\\n'
     fi

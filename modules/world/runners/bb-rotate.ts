@@ -12,7 +12,6 @@ import {
   parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
-  parseBbThreadListIds,
   type BbShowResult,
 } from "./bb-cli.ts";
 import {
@@ -22,7 +21,7 @@ import {
   type BbHolderOverlay,
   type BbPollCursor,
 } from "./bb-cursor.ts";
-import { bbBin, type BbEffort, type BbOptions } from "./bb-options.ts";
+import type { BbEffort, BbOptions } from "./bb-options.ts";
 import {
   BB_WORKTREE_PREFACE,
   existingSeatEnvironment,
@@ -30,6 +29,7 @@ import {
   resolveParentThread,
   resolveSectionName,
 } from "./bb-routing.ts";
+import { heldThreads, parseBbThreadList, tryBb } from "./bb-seat-threads.ts";
 import { collectBbWork } from "./bb-usage.ts";
 
 export interface BbSpawnOverrides {
@@ -159,19 +159,6 @@ function applyOverrides(options: BbOptions, overrides: BbSpawnOverrides | undefi
   };
 }
 
-function tryBb(
-  options: BbOptions,
-  args: readonly string[],
-  powers: WorldPowers,
-): string | undefined {
-  try {
-    const out = powers.process({ executable: bbBin(options), args });
-    return out.exitCode === 0 ? out.stdout : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export interface BbParkResult {
   readonly work?: readonly RunnerWork[] | undefined;
   readonly overlay?: BbHolderOverlay | undefined;
@@ -284,17 +271,19 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
   );
 
-  // Best-effort post-spawn cleanup: discover and re-parent all live children (including hidden
-  // threads) before archiving oldRef because `bb thread archive` cascades to descendants. Always
-  // attempt `bb thread stop`, but skip `bb thread archive` whenever child discovery or any child
-  // reparent fails so no active child seat can be archived by cascade.
+  // Best-effort post-spawn cleanup: re-parent the children an active seat holds or that are running
+  // (including hidden threads) before archiving oldRef, because `bb thread archive` cascades to
+  // descendants and so archives the idle unheld leftovers. Always attempt `bb thread stop`, but skip
+  // `bb thread archive` whenever child discovery or any re-parent fails.
   const listStdout = tryBb(effectiveOptions, bbThreadListChildrenArgs(oldRef), powers);
-  const childIds = listStdout !== undefined ? parseBbThreadListIds(listStdout) : undefined;
-  let safeToArchive = childIds !== undefined;
-  if (childIds !== undefined) {
-    for (const childId of childIds) {
-      if (childId === oldRef || childId === newId) continue;
-      if (tryBb(effectiveOptions, bbThreadReparentArgs(childId, newId), powers) === undefined) {
+  const children = listStdout !== undefined ? parseBbThreadList(listStdout) : undefined;
+  let safeToArchive = children !== undefined;
+  if (children !== undefined) {
+    const held = heldThreads(powers.read);
+    for (const child of children) {
+      if (child.id === oldRef || child.id === newId) continue;
+      if (!held.has(child.id) && child.status !== "active") continue;
+      if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined) {
         safeToArchive = false;
       }
     }

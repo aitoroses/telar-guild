@@ -229,35 +229,6 @@ export function parseBbProjectCreate(stdout: string): { readonly id: string } {
   return { id };
 }
 
-export function parseBbThreadListIds(stdout: string): readonly string[] | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return undefined;
-  }
-  const rawList: readonly unknown[] | undefined = Array.isArray(parsed)
-    ? parsed
-    : isRec(parsed) && Array.isArray(parsed["threads"])
-      ? parsed["threads"]
-      : undefined;
-  if (rawList === undefined) return undefined;
-  const ids: string[] = [];
-  for (const item of rawList) {
-    if (!isRec(item)) return undefined;
-    if (
-      (item["archivedAt"] !== undefined && item["archivedAt"] !== null) ||
-      (item["deletedAt"] !== undefined && item["deletedAt"] !== null)
-    ) {
-      continue;
-    }
-    const id = optStr(item, "id");
-    if (id === undefined) return undefined;
-    ids.push(id);
-  }
-  return ids;
-}
-
 export function parseBbSpawn(stdout: string): { readonly id: string } {
   const id = optStr(parseJsonObj(stdout, "bb thread spawn", "thread"), "id");
   if (id === undefined) {

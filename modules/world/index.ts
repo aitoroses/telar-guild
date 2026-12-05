@@ -76,11 +76,16 @@ export {
   parseBbShow,
   parseBbShowFailure,
   parseBbSpawn,
-  parseBbThreadListIds,
   type BbSection,
   type BbShowFailure,
   type BbShowResult,
 } from "./runners/bb-cli.ts";
+export {
+  SEAT_THREAD_GRACE_MS,
+  bbProjectThreadsArgs,
+  parseBbThreadList,
+  type BbListedThread,
+} from "./runners/bb-seat-threads.ts";
 export {
   extractBbLogErrorText,
   hasRecordedFailedAccounts,

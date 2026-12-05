@@ -541,6 +541,64 @@ describe("guild/runner/bb one thread per seat", () => {
     );
   });
 
+  it("T9 a shared-home seat with a closed predecessor spawns again, and the next spawn archives its orphan after the grace window", () => {
+    const w = createWorld();
+    const chief = {
+      installation: "acme",
+      seat: "s-000009",
+      role: "chief-of-staff",
+      binding: { kind: "all" } as const,
+    };
+    const chiefSeat = (
+      id: string,
+      phase: "active" | "closed",
+      holder?: Readonly<Record<string, string>>,
+    ): FakeReadSeat => ({
+      ...activeSeat(id, holder),
+      role: "chief-of-staff",
+      binding: { kind: "all" },
+      phase,
+    });
+    const predecessor = chiefSeat("s-000001", "closed");
+    const wakeChief = (): string =>
+      bbRunner.wake(
+        { seat: chief, prompt: "status", options: { project: "p1" } },
+        w.powers({ seats: [predecessor, chiefSeat("s-000009", "active")] }),
+      ).ref;
+    w.spawnThrows = true;
+    expect(wakeChief).toThrow("timed out");
+    w.spawnThrows = false;
+
+    expect(wakeChief()).toBe("thread-2");
+    expect(w.threads.map((t) => [t.id, t.environmentPath])).toEqual([
+      ["thread-1", w.roots.home],
+      ["thread-2", w.roots.home],
+    ]);
+
+    w.threads.splice(
+      0,
+      w.threads.length,
+      ...w.threads.map((t) => ({ ...t, status: "idle" as const, createdAt: OLD })),
+    );
+    w.bbCalls.length = 0;
+    bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({
+        cases: [outcome],
+        rules: rulesFor(w.remote),
+        seats: [
+          predecessor,
+          chiefSeat("s-000009", "active", { thread: "thread-2" }),
+          activeSeat("s-000007"),
+        ],
+      }),
+    );
+
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thread-1",
+    ]);
+  });
+
   it("T8 prepares only the repo that lacks the seat's worktree and keeps the detached one", () => {
     const w = createWorld();
     const oneRepo = rulesFor(w.remote);

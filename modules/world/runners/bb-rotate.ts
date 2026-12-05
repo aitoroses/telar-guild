@@ -5,7 +5,6 @@ import {
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
-  bbThreadListChildrenArgs,
   bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
@@ -29,7 +28,7 @@ import {
   resolveParentThread,
   resolveSectionName,
 } from "./bb-routing.ts";
-import { heldThreads, parseBbThreadList, tryBb } from "./bb-seat-threads.ts";
+import { listBbThreadGraph, tryBb } from "./bb-seat-threads.ts";
 import { collectBbWork } from "./bb-usage.ts";
 
 export interface BbSpawnOverrides {
@@ -271,21 +270,20 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
   );
 
-  // Best-effort post-spawn cleanup: re-parent the children an active seat holds or that are running
-  // (including hidden threads) before archiving oldRef, because `bb thread archive` cascades to
-  // descendants and so archives the idle unheld leftovers. Always attempt `bb thread stop`, but skip
-  // `bb thread archive` whenever child discovery or any re-parent fails.
-  const listStdout = tryBb(effectiveOptions, bbThreadListChildrenArgs(oldRef), powers);
-  const children = listStdout !== undefined ? parseBbThreadList(listStdout) : undefined;
-  let safeToArchive = children !== undefined;
-  if (children !== undefined) {
-    const held = heldThreads(powers.read);
-    for (const child of children) {
-      if (child.id === oldRef || child.id === newId) continue;
-      if (!held.has(child.id) && child.status !== "active") continue;
-      if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined) {
-        safeToArchive = false;
-      }
+  // Best-effort post-spawn cleanup: `bb thread archive` cascades to descendants, so before archiving
+  // oldRef re-parent every child whose subtree is not disposable (it holds a seat's thread, a running
+  // thread, a thread no runner made, or one inside the grace window). A lifecycle-owned child cannot
+  // be re-parented. Always attempt `bb thread stop`, but skip `bb thread archive` whenever the
+  // listing or any rescue fails.
+  const graph = listBbThreadGraph(effectiveOptions, powers);
+  let safeToArchive = graph !== undefined;
+  for (const child of graph?.children(oldRef) ?? []) {
+    if (child.id === oldRef || child.id === newId || graph?.disposable(child.id) === true) continue;
+    if (
+      child.lifecycleOwnerId === oldRef ||
+      tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined
+    ) {
+      safeToArchive = false;
     }
   }
   tryBb(effectiveOptions, bbStopArgs(oldRef), powers);

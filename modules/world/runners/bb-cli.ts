@@ -130,14 +130,6 @@ export const bbLogArgs = (id: string, afterSeq?: number): readonly string[] =>
     : ["thread", "log", id, "--json", "--all"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
 export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
-export const bbThreadListChildrenArgs = (parentThread: string): readonly string[] => [
-  "thread",
-  "list",
-  "--parent-thread",
-  parentThread,
-  "--include-hidden",
-  "--json",
-];
 export const bbThreadReparentArgs = (id: string, parentThread: string): readonly string[] => [
   "thread",
   "update",

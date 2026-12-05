@@ -64,7 +64,6 @@ export {
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
-  bbThreadListChildrenArgs,
   bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
@@ -82,7 +81,7 @@ export {
 } from "./runners/bb-cli.ts";
 export {
   SEAT_THREAD_GRACE_MS,
-  bbProjectThreadsArgs,
+  bbThreadListArgs,
   parseBbThreadList,
   type BbListedThread,
 } from "./runners/bb-seat-threads.ts";

@@ -1,6 +1,6 @@
 /** One bb thread per seat: adopt a timed-out spawn's thread, archive unheld leftovers. */
 
-import { parseIsoUtc, type WorldPowers } from "telar/spec";
+import { parseIsoUtc, type RunnerSeatRef, type WorldPowers } from "telar/spec";
 import { gitWorkspace } from "telar/std";
 import { bbArchiveArgs, bbShowArgs, isRec, optNum, optStr, parseBbShow } from "./bb-cli.ts";
 import { bbBin, type BbOptions } from "./bb-options.ts";
@@ -10,20 +10,17 @@ export const SEAT_THREAD_GRACE_MS: number = 15 * 60 * 1000;
 
 export interface BbListedThread {
   readonly id: string;
+  readonly projectId?: string | undefined;
+  readonly parentId?: string | undefined;
+  readonly lifecycleOwnerId?: string | undefined;
   readonly title?: string | undefined;
   readonly status?: string | undefined;
   readonly createdAtMs?: number | undefined;
   readonly environmentPath?: string | undefined;
 }
 
-export const bbProjectThreadsArgs = (project: string): readonly string[] => [
-  "thread",
-  "list",
-  "--project",
-  project,
-  "--include-hidden",
-  "--json",
-];
+/** Every unarchived thread on the bb host: archive cascades cross projects, so cleanup reads them all. */
+export const bbThreadListArgs: readonly string[] = ["thread", "list", "--include-hidden", "--json"];
 
 /** Parses `bb thread list --json`, skipping archived and deleted threads. `undefined` on any malformed item. */
 export function parseBbThreadList(stdout: string): readonly BbListedThread[] | undefined {
@@ -52,6 +49,9 @@ export function parseBbThreadList(stdout: string): readonly BbListedThread[] | u
     if (id === undefined) return undefined;
     threads.push({
       id,
+      projectId: optStr(item, "projectId"),
+      parentId: optStr(item, "parentThreadId"),
+      lifecycleOwnerId: optStr(item, "lifecycleOwnerThreadId"),
       title: optStr(item, "title"),
       status: optStr(item, "status"),
       createdAtMs: optNum(item, "createdAt"),
@@ -74,7 +74,7 @@ export function tryBb(
   }
 }
 
-export function heldThreads(read: WorldPowers["read"]): ReadonlySet<string> {
+function heldThreads(read: WorldPowers["read"]): ReadonlySet<string> {
   const held = new Set<string>();
   for (const s of read.seats()) {
     const thread = s.holder?.["thread"];
@@ -97,6 +97,71 @@ export function threadIsActive(ref: string, options: BbOptions, powers: WorldPow
   }
 }
 
+/**
+ * One listing of every thread on the host. `subtree(id)` is the thread and everything `bb thread
+ * archive` would take with it (children and lifecycle-owned threads). `disposable(id)` is true when
+ * archiving that subtree loses nothing: every thread in it is runner-made, held by no active seat,
+ * not running, and older than the grace window. A thread with an unknown age is never disposable.
+ */
+export interface BbThreadGraph {
+  readonly threads: readonly BbListedThread[];
+  readonly nowMs: number;
+  readonly held: ReadonlySet<string>;
+  readonly children: (id: string) => readonly BbListedThread[];
+  readonly subtree: (id: string) => readonly BbListedThread[];
+  readonly disposable: (id: string) => boolean;
+}
+
+export function listBbThreadGraph(
+  options: BbOptions,
+  powers: WorldPowers,
+): BbThreadGraph | undefined {
+  let threads: readonly BbListedThread[] | undefined;
+  let nowMs: number | undefined;
+  try {
+    const out = powers.process({ executable: bbBin(options), args: bbThreadListArgs });
+    nowMs = parseIsoUtc(out.startedAt);
+    threads = out.exitCode === 0 ? parseBbThreadList(out.stdout) : undefined;
+  } catch {
+    return undefined;
+  }
+  if (threads === undefined || nowMs === undefined) return undefined;
+  const now = nowMs;
+  const byId = new Map(threads.map((t) => [t.id, t]));
+  const childrenOf = new Map<string, BbListedThread[]>();
+  for (const t of threads) {
+    for (const owner of new Set([t.parentId, t.lifecycleOwnerId])) {
+      if (owner !== undefined) childrenOf.set(owner, [...(childrenOf.get(owner) ?? []), t]);
+    }
+  }
+  const children = (id: string): readonly BbListedThread[] => childrenOf.get(id) ?? [];
+  const subtree = (id: string): readonly BbListedThread[] => {
+    const seen = new Set<string>();
+    const out: BbListedThread[] = [];
+    const stack = [id];
+    for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      const t = byId.get(next);
+      if (t !== undefined) out.push(t);
+      stack.push(...children(next).map((c) => c.id));
+    }
+    return out;
+  };
+  const held = heldThreads(powers.read);
+  const leftover = (t: BbListedThread): boolean =>
+    isRunnerMade(t.title) &&
+    !held.has(t.id) &&
+    t.status !== "active" &&
+    t.createdAtMs !== undefined &&
+    now - t.createdAtMs > SEAT_THREAD_GRACE_MS;
+  const disposable = (id: string): boolean => {
+    const tree = subtree(id);
+    return tree.length > 0 && tree.every(leftover);
+  };
+  return { threads, nowMs: now, held, children, subtree, disposable };
+}
+
 function removeClosedSeatWorkspace(
   environmentPath: string | undefined,
   activeSeats: ReadonlySet<string>,
@@ -116,59 +181,64 @@ function removeClosedSeatWorkspace(
 }
 
 /**
- * Lists the project's threads once. Returns an unheld thread titled `title` created within the
- * grace window to adopt instead of spawning, and archives unheld, idle, runner-made threads older
- * than the grace window. Any listing failure adopts nothing and archives nothing.
+ * Another seat with this seat's role and binding (a predecessor or a replacement) could own a
+ * thread in the same shared environment, so the environment does not identify the seat.
+ */
+function seatIsAmbiguous(seat: RunnerSeatRef, read: WorldPowers["read"]): boolean {
+  const seats = read.seats();
+  const self = seats.find((s) => s.id === seat.seat);
+  if (self === undefined) return true;
+  const key = JSON.stringify(self.binding);
+  return seats.some(
+    (s) => s.id !== self.id && s.role === self.role && JSON.stringify(s.binding) === key,
+  );
+}
+
+/**
+ * Lists the host's threads once. Returns this seat's thread from a timed-out spawn to adopt
+ * instead of spawning: in `project`, titled `title`, in the seat's environment, created within the
+ * grace window and held by no active seat. In a shared environment it adopts only while no other
+ * seat shares the role and binding. Archives each disposable subtree of the project's threads at
+ * its root. Any listing failure adopts nothing and archives nothing.
  */
 export function settleSeatThreads(input: {
+  readonly seat: RunnerSeatRef;
   readonly title: string;
   readonly project: string;
+  readonly environment: { readonly dir: string; readonly hasWorktree: boolean };
   readonly options: BbOptions;
   readonly powers: WorldPowers;
 }): string | undefined {
-  const { title, project, options, powers } = input;
-  let threads: readonly BbListedThread[] | undefined;
-  let nowMs: number | undefined;
-  try {
-    const out = powers.process({ executable: bbBin(options), args: bbProjectThreadsArgs(project) });
-    nowMs = parseIsoUtc(out.startedAt);
-    threads = out.exitCode === 0 ? parseBbThreadList(out.stdout) : undefined;
-  } catch {
-    return undefined;
-  }
-  if (threads === undefined || nowMs === undefined) return undefined;
-  const now = nowMs;
-  const held = heldThreads(powers.read);
-  const ageOf = (t: BbListedThread): number | undefined =>
-    t.createdAtMs === undefined ? undefined : now - t.createdAtMs;
-  const adopted = threads
-    .filter((t) => {
-      const age = ageOf(t);
-      return (
-        t.title === title && !held.has(t.id) && age !== undefined && age <= SEAT_THREAD_GRACE_MS
-      );
-    })
-    .toSorted((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))[0]?.id;
+  const { seat, title, project, environment, options, powers } = input;
+  const graph = listBbThreadGraph(options, powers);
+  if (graph === undefined) return undefined;
+  const ownable = environment.hasWorktree || !seatIsAmbiguous(seat, powers.read);
+  const adopted = ownable
+    ? graph.threads
+        .filter(
+          (t) =>
+            t.projectId === project &&
+            t.title === title &&
+            t.environmentPath === environment.dir &&
+            !graph.held.has(t.id) &&
+            t.createdAtMs !== undefined &&
+            graph.nowMs - t.createdAtMs <= SEAT_THREAD_GRACE_MS,
+        )
+        .toSorted((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))[0]?.id
+    : undefined;
   const activeSeats = new Set(
     powers.read
       .seats()
       .filter((s) => s.phase === "active")
       .map((s) => s.id),
   );
-  for (const t of threads) {
-    const age = ageOf(t);
-    if (
-      !isRunnerMade(t.title) ||
-      held.has(t.id) ||
-      t.id === adopted ||
-      t.status === "active" ||
-      age === undefined ||
-      age <= SEAT_THREAD_GRACE_MS
-    ) {
-      continue;
-    }
-    if (tryBb(options, bbArchiveArgs(t.id), powers) !== undefined) {
-      removeClosedSeatWorkspace(t.environmentPath, activeSeats, powers);
+  const roots = graph.threads.filter((t) => t.projectId === project && graph.disposable(t.id));
+  const rootIds = new Set(roots.map((t) => t.id));
+  for (const t of roots) {
+    if ([t.parentId, t.lifecycleOwnerId].some((o) => o !== undefined && rootIds.has(o))) continue;
+    if (tryBb(options, bbArchiveArgs(t.id), powers) === undefined) continue;
+    for (const gone of graph.subtree(t.id)) {
+      removeClosedSeatWorkspace(gone.environmentPath, activeSeats, powers);
     }
   }
   return adopted;

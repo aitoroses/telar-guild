@@ -155,10 +155,17 @@ function spawnFreshSeat(
       runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
     ).id;
   const title = bbThreadTitle(seat, powers.read);
-  const adopted = settleSeatThreads({ title, project, options, powers });
+  const seatEnvironment = existingSeatEnvironment(seat, powers);
+  const adopted = settleSeatThreads({
+    seat,
+    title,
+    project,
+    environment: seatEnvironment,
+    options,
+    powers,
+  });
   if (adopted !== undefined) {
-    const { hasWorktree } = existingSeatEnvironment(seat, powers);
-    const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
+    const wakePrompt = seatEnvironment.hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
     runBb(options, bbTellArgs(adopted), powers, { stdin: wakePrompt, seat });
     return {
       ref: adopted,

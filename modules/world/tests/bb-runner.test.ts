@@ -29,7 +29,6 @@ import {
   TRANSCRIPT_COLLECTOR_GRANT,
   bbArchiveArgs,
   bbProjectCreateArgs,
-  bbProjectThreadsArgs,
   bbProviderListArgs,
   bbRunner,
   bbSectionCreateArgs,
@@ -38,7 +37,7 @@ import {
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
-  bbThreadListChildrenArgs,
+  bbThreadListArgs,
   bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
@@ -434,7 +433,7 @@ describe("guild/runner/bb/1", () => {
       "/state/roots/config",
       "--json",
     ]);
-    expect(calls[1]?.args).toEqual(bbProjectThreadsArgs("proj_auto"));
+    expect(calls[1]?.args).toEqual(bbThreadListArgs);
     expect(calls[2]?.args).toEqual(["thread", "section", "list", "--json"]);
     expect(projectArgOf(calls[3]?.args)).toBe("proj_auto");
     expect(envArgOf(calls[3]?.args)).toBe("/state/roots/home");
@@ -521,7 +520,7 @@ describe("guild/runner/bb/1", () => {
         powers,
       );
       const expectedDir = join(box.roots.workspaces, "s-000001", "app");
-      expect(box.bbCalls[0]?.args).toEqual(bbProjectThreadsArgs("bb_proj"));
+      expect(box.bbCalls[0]?.args).toEqual(bbThreadListArgs);
       expect(envArgOf(box.bbCalls[1]?.args)).toBe(expectedDir);
       expect(box.bbCalls[1]?.stdin).toBe(
         "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild",
@@ -842,7 +841,7 @@ describe("guild/runner/bb/1", () => {
     expect(autoNested.wake()).toMatchObject({ ref: "thr_99", state: "working" });
     expect(autoNested.calls.map((c) => c.args)).toEqual([
       ["project", "create", "--name", "acme", "--root", "/team/acme", "--json"],
-      bbProjectThreadsArgs("proj_nested_1"),
+      bbThreadListArgs,
       ["thread", "section", "list", "--json"],
       expect.arrayContaining(["thread", "spawn", "--project", "proj_nested_1"]),
     ]);
@@ -854,7 +853,7 @@ describe("guild/runner/bb/1", () => {
     );
     expect(explicit.wake()).toMatchObject({ ref: "thr_99", state: "working" });
     expect(explicit.calls).toHaveLength(3);
-    expect(explicit.calls[0]?.args).toEqual(bbProjectThreadsArgs("proj_explicit"));
+    expect(explicit.calls[0]?.args).toEqual(bbThreadListArgs);
     expect(explicit.calls[1]?.args).toEqual(["thread", "section", "list", "--json"]);
     expect(explicit.calls[2]?.args?.slice(0, 2)).toEqual(["thread", "spawn"]);
     expect(projectArgOf(explicit.calls[2]?.args)).toBe("proj_explicit");
@@ -3290,14 +3289,7 @@ describe("guild/runner/bb/1", () => {
     ]) {
       expect(bbRunner.admitOptions(invalid)).toMatchObject({ ok: false });
     }
-    expect(bbThreadListChildrenArgs("thr_old")).toEqual([
-      "thread",
-      "list",
-      "--parent-thread",
-      "thr_old",
-      "--include-hidden",
-      "--json",
-    ]);
+    expect(bbThreadListArgs).toEqual(["thread", "list", "--include-hidden", "--json"]);
     expect(bbThreadReparentArgs("thr_child", "thr_new")).toEqual([
       "thread",
       "update",
@@ -3311,6 +3303,9 @@ describe("guild/runner/bb/1", () => {
         JSON.stringify([
           {
             id: "c-live",
+            projectId: "p1",
+            parentThreadId: "c-parent",
+            lifecycleOwnerThreadId: null,
             title: "builder · c-1",
             status: "idle",
             createdAt: 100,
@@ -3325,6 +3320,8 @@ describe("guild/runner/bb/1", () => {
     ).toEqual([
       {
         id: "c-live",
+        projectId: "p1",
+        parentId: "c-parent",
         title: "builder · c-1",
         status: "idle",
         createdAtMs: 100,
@@ -3559,14 +3556,7 @@ describe("guild/runner/bb/1", () => {
       expect(spawnCall?.stdin).toContain("Work directly in this seat worktree");
       expect(spawnCall?.stdin).toContain("`git status` / `git diff`");
       expect(spawnCall?.stdin).toContain("Fix blocking reviewer findings.");
-      expect(rotationBbCalls[2]?.args).toEqual([
-        "thread",
-        "list",
-        "--parent-thread",
-        "thread-1",
-        "--include-hidden",
-        "--json",
-      ]);
+      expect(rotationBbCalls[2]?.args).toEqual(bbThreadListArgs);
       expect(rotationBbCalls[3]?.args).toEqual([
         "thread",
         "update",
@@ -4069,14 +4059,7 @@ describe("guild/runner/bb/1", () => {
       "thread list",
       "thread stop",
     ]);
-    expect(listErr.calls[2]?.args).toEqual([
-      "thread",
-      "list",
-      "--parent-thread",
-      "thread-parent-old",
-      "--include-hidden",
-      "--json",
-    ]);
+    expect(listErr.calls[2]?.args).toEqual(bbThreadListArgs);
 
     // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> archive is skipped.
     for (const badStdout of ["not-json", "{}", "[42]", '[{"archivedAt":null}]']) {

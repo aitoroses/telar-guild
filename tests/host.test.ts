@@ -928,7 +928,12 @@ export default guild.config(config);
     expect(logAfter3).toContain("STOP id=thread-1");
   });
 
-  it("binds and wakes chief-of-staff on an escalation under guild's default seating", async () => {
+  let defaultSeatingDesigned: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly cosSeat: string;
+    readonly userSeat: string;
+  };
+  it("spawns the chief of staff but not the user and records the architect's design under guild's default seating", async () => {
     const binPath = inject("telarBin");
     const outcome = {
       project: "storefront",
@@ -973,7 +978,12 @@ export default guild.config(config);
       { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
     );
     expect(designed.status, designed.stderr).toBe(0);
+    defaultSeatingDesigned = { world, cosSeat, userSeat };
+  });
 
+  it("binds and wakes chief-of-staff on an escalation under guild's default seating", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosSeat, userSeat } = defaultSeatingDesigned;
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -1782,9 +1792,16 @@ esac
     };
   });
 
-  it("keeps the storefront architect and lead seats and worktrees after the first outcome merges", async () => {
+  let persistentBuilt: {
+    readonly designPayload: object;
+    readonly designPath: string;
+    readonly storefrontLead: string;
+    readonly sfLeadThread: string | undefined;
+    readonly sfLeadWorktree: string;
+  };
+  it("spawns the storefront lead in its own worktree and walks the first outcome to Built", async () => {
     const binPath = inject("telarBin");
-    const { world, answerJson, stateRoots, storefrontArch, sfWorktree } = persistentStart;
+    const { world, answerJson, stateRoots, storefrontArch } = persistentStart;
     const designPayload = {
       summary: "Implement requested change",
       removes: "Legacy helper",
@@ -1841,7 +1858,14 @@ esac
       realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
+    persistentBuilt = { designPayload, designPath, storefrontLead, sfLeadThread, sfLeadWorktree };
+  });
 
+  it("keeps the storefront architect and lead seats and worktrees after the first outcome merges", async () => {
+    const binPath = inject("telarBin");
+    const { world, answerJson, storefrontArch, sfWorktree } = persistentStart;
+    const { designPayload, designPath, storefrontLead, sfLeadThread, sfLeadWorktree } =
+      persistentBuilt;
     const passReviewer = await runTelar(
       binPath,
       ["host", "--once"],
@@ -1984,7 +2008,24 @@ esac
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("refuses upgrading to project-bound architect while a pre-v0.5.0 case-bound judgment is open, and auto-adopts once it closes", async () => {
+  let preV050Open: {
+    readonly root: string;
+    readonly configDir: string;
+    readonly home: string;
+    readonly configPath: string;
+    readonly oldConfigSource: string;
+    readonly newConfigSource: string;
+    readonly oldCasesHash: string | undefined;
+    readonly replayBeforeUpgrade: TelarRun;
+  };
+  let preV050Closed: {
+    readonly configDir: string;
+    readonly home: string;
+    readonly configPath: string;
+    readonly newConfigSource: string;
+    readonly oldCasesHash: string | undefined;
+  };
+  it("opens a pre-v0.5.0 case-bound clarity judgment and escalates it past the cheap reviewer rung", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "upgrade-refuse-open-judgment");
     const configDir = path.join(root, "acme");
@@ -2142,7 +2183,30 @@ export default {
     const replayBeforeUpgrade = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayBeforeUpgrade.status, replayBeforeUpgrade.stderr).toBe(0);
     expect(replayBeforeUpgrade.stdout).toContain("REPLAY_OK acme");
+    preV050Open = {
+      root,
+      configDir,
+      home,
+      configPath,
+      oldConfigSource,
+      newConfigSource,
+      oldCasesHash,
+      replayBeforeUpgrade,
+    };
+  });
 
+  it("refuses upgrading to project-bound architect while a pre-v0.5.0 case-bound judgment is open, then closes it under the old rules", async () => {
+    const binPath = inject("telarBin");
+    const {
+      root,
+      configDir,
+      home,
+      configPath,
+      oldConfigSource,
+      newConfigSource,
+      oldCasesHash,
+      replayBeforeUpgrade,
+    } = preV050Open;
     writeFileSync(configPath, newConfigSource, "utf8");
     expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
 
@@ -2200,7 +2264,12 @@ export default {
       { TELAR_SEAT: `acme/${strongArchSeat}` },
     );
     expect(strongAnswered.status, strongAnswered.stderr).toBe(0);
+    preV050Closed = { configDir, home, configPath, newConfigSource, oldCasesHash };
+  });
 
+  it("auto-adopts the project-bound architect once the pre-v0.5.0 case-bound judgment closes", async () => {
+    const binPath = inject("telarBin");
+    const { configDir, home, configPath, newConfigSource, oldCasesHash } = preV050Closed;
     writeFileSync(configPath, newConfigSource, "utf8");
     expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
     const adoptedCheck = await runTelar(binPath, ["check"], configDir, home);
@@ -2526,7 +2595,18 @@ export default {
     expect(freshReplay.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and projects --section on top-level bb spawns", async () => {
+  let zeroInitial: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly cosThread: string | undefined;
+    readonly logAfter1: string;
+  };
+  let zeroInitialOutcome: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly cosThread: string | undefined;
+    readonly archSeat: string;
+    readonly logAfter2: string;
+  };
+  it("spawns the chief of staff with --section and records OpenTopic then Order on a team with zero initialCases", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "zero-init-origin");
     mkdirSync(originDir, { recursive: true });
@@ -2719,7 +2799,12 @@ esac
     );
     expect(ordered.status, ordered.stderr).toBe(0);
     expect(ordered.stdout).toContain("ANSWER_RECORDED c-000002");
+    zeroInitial = { world, cosThread, logAfter1 };
+  });
 
+  it("opens the ordered outcome in designing under an architect nested without --section under the chief of staff", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosThread, logAfter1 } = zeroInitial;
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -2758,7 +2843,12 @@ esac
     expect(archSpawn, pass2Log).toBeDefined();
     expect(archSpawn).toContain(`--parent-thread ${cosThread}`);
     expect(archSpawn).not.toContain("--section");
+    zeroInitialOutcome = { world, cosThread, archSeat, logAfter2 };
+  });
 
+  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and projects --section on top-level bb spawns", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosThread, archSeat, logAfter2 } = zeroInitialOutcome;
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
       designPath,
@@ -4767,7 +4857,17 @@ esac
     );
   });
 
-  it("spawns design-size reviewer in a project worktree under lead thread and removes worktree on seat end (B4)", async () => {
+  let designSizeDesigned: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly answerJson: AnswerJson;
+    readonly archSeat: string;
+  };
+  let designSizeLead: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly answerJson: AnswerJson;
+    readonly leadThread: string | undefined;
+  };
+  it("seats the architect on a local storefront repo and records its small design (B4)", async () => {
     const binPath = inject("telarBin");
     const gitEnv = {
       ...process.env,
@@ -4902,7 +5002,12 @@ esac
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],
     });
+    designSizeDesigned = { world, answerJson, archSeat };
+  });
 
+  it("spawns the lead thread after the small design and records a reopened large redesign (B4)", async () => {
+    const binPath = inject("telarBin");
+    const { world, answerJson, archSeat } = designSizeDesigned;
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -4938,7 +5043,12 @@ esac
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],
     });
+    designSizeLead = { world, answerJson, leadThread };
+  });
 
+  it("spawns design-size reviewer in a project worktree under lead thread and removes worktree on seat end (B4)", async () => {
+    const binPath = inject("telarBin");
+    const { world, answerJson, leadThread } = designSizeLead;
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -4969,7 +5079,28 @@ esac
     expect(existsSync(revWorktree)).toBe(false);
   });
 
-  it("clears lead debts and avoids stuckSeats while an escalation is open, then wakes lead cleanly on CloseRequest", async () => {
+  let escDesigned: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly cosSeat: string;
+    readonly answerJson: (
+      caseId: string,
+      seat: string,
+      name: string,
+      payload: object,
+    ) => ReturnType<typeof runTelar>;
+  };
+  let escNoStuck: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly cosSeat: string;
+    readonly leadSeat: string;
+    readonly answerJson: (
+      caseId: string,
+      seat: string,
+      name: string,
+      payload: object,
+    ) => ReturnType<typeof runTelar>;
+  };
+  it("seats the chief of staff and architect and records the architect's design before an escalation", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "esc-no-stuck-origin");
     mkdirSync(originDir, { recursive: true });
@@ -5059,7 +5190,12 @@ esac
       outOfScope: [],
     });
     expect(designed.status, designed.stderr).toBe(0);
+    escDesigned = { world, cosSeat, answerJson };
+  });
 
+  it("opens a lead escalation that clears the lead's debts and refuses a duplicate escalation", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosSeat, answerJson } = escDesigned;
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const view2 = parseView(
@@ -5092,7 +5228,12 @@ esac
     });
     expect(duplicate.status).not.toBe(0);
     expect(duplicate.stderr).toContain("DEBT_NOT_OPEN");
+    escNoStuck = { world, cosSeat, leadSeat, answerJson };
+  });
 
+  it("clears lead debts and avoids stuckSeats while an escalation is open, then wakes lead cleanly on CloseRequest", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosSeat, leadSeat, answerJson } = escNoStuck;
     writeFileSync(world.stateFile, "idle", "utf8");
     const logBeforePass3 = readFileSync(world.logFile, "utf8");
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -5131,55 +5272,82 @@ esac
     expect(leadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000002");
   });
 
-  it("ignores stale cancelled CI runs after RetryCi { after } across host passes, recovers to Merge without a second RetryCi, and still catches genuinely new failures", async () => {
+  const T0 = "2026-12-02T12:00:00Z";
+  const T1 = "2026-12-02T12:01:00Z";
+  const T2 = "2026-12-02T12:02:00Z";
+  const T3 = "2026-12-02T12:03:00Z";
+  const T4 = "2026-12-02T12:04:00Z";
+  const HEAD_GREEN = "aaaa1111bbbb2222";
+  const HEAD_FAIL = "cccc3333dddd4444";
+
+  const checkRunsByHead: Record<string, readonly Readonly<Record<string, unknown>>[]> = {
+    [HEAD_GREEN]: [
+      {
+        id: 101,
+        name: "build",
+        status: "completed",
+        conclusion: "success",
+        started_at: T0,
+        completed_at: T1,
+      },
+      {
+        id: 102,
+        name: "test",
+        status: "completed",
+        conclusion: "cancelled",
+        started_at: T0,
+        completed_at: T1,
+      },
+    ],
+    [HEAD_FAIL]: [
+      {
+        id: 201,
+        name: "build",
+        status: "completed",
+        conclusion: "success",
+        started_at: T0,
+        completed_at: T1,
+      },
+      {
+        id: 202,
+        name: "test",
+        status: "completed",
+        conclusion: "cancelled",
+        started_at: T0,
+        completed_at: T1,
+      },
+    ],
+  };
+
+  let ciAfter: {
+    readonly server: ReturnType<typeof createServer>;
+    readonly teamDir: string;
+    readonly home: string;
+    readonly leadSeat: string;
+    readonly hostOnce: () => Promise<void>;
+    readonly statusJson: () => Promise<HostView & { readonly awaitedChecks: unknown[] }>;
+    readonly showSeat: (seat: string) => Promise<{
+      readonly cases: {
+        readonly id: string;
+        readonly protocol: string;
+        readonly state: string;
+        readonly data: Readonly<Record<string, unknown>>;
+      }[];
+      readonly debts: {
+        readonly case: string;
+        readonly shape: string;
+        readonly waiting: boolean;
+      }[];
+    }>;
+    readonly answerJson: (
+      caseId: string,
+      seat: string,
+      name: string,
+      payload: object,
+    ) => ReturnType<typeof runTelar>;
+  };
+  it("drives two outcomes on one repo to merging behind required checks", async () => {
     const binPath = inject("telarBin");
-    const T0 = "2026-12-02T12:00:00Z";
-    const T1 = "2026-12-02T12:01:00Z";
-    const T2 = "2026-12-02T12:02:00Z";
-    const T3 = "2026-12-02T12:03:00Z";
-    const T4 = "2026-12-02T12:04:00Z";
-    const HEAD_GREEN = "aaaa1111bbbb2222";
-    const HEAD_FAIL = "cccc3333dddd4444";
-
-    const checkRunsByHead: Record<string, readonly Readonly<Record<string, unknown>>[]> = {
-      [HEAD_GREEN]: [
-        {
-          id: 101,
-          name: "build",
-          status: "completed",
-          conclusion: "success",
-          started_at: T0,
-          completed_at: T1,
-        },
-        {
-          id: 102,
-          name: "test",
-          status: "completed",
-          conclusion: "cancelled",
-          started_at: T0,
-          completed_at: T1,
-        },
-      ],
-      [HEAD_FAIL]: [
-        {
-          id: 201,
-          name: "build",
-          status: "completed",
-          conclusion: "success",
-          started_at: T0,
-          completed_at: T1,
-        },
-        {
-          id: 202,
-          name: "test",
-          status: "completed",
-          conclusion: "cancelled",
-          started_at: T0,
-          completed_at: T1,
-        },
-      ],
-    };
-
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const checkRunsMatch = /^\/repos\/acme\/api\/commits\/([^/]+)\/check-runs$/.exec(
@@ -5470,7 +5638,19 @@ export default guild.config({
         const acc = await answerJson(caseId, leadSeat, `${caseId}-accept`, { _tag: "Accept" });
         expect(acc.status, acc.stderr).toBe(0);
       }
+      ciAfter = { server, teamDir, home, leadSeat, hostOnce, statusJson, showSeat, answerJson };
+    } catch (error) {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      throw error;
+    }
+  }, 30_000);
 
+  it("ignores stale cancelled CI runs after RetryCi { after } across host passes, recovers to Merge without a second RetryCi, and still catches genuinely new failures", async () => {
+    const binPath = inject("telarBin");
+    const { server, teamDir, home, leadSeat, hostOnce, statusJson, showSeat, answerJson } = ciAfter;
+    try {
       // Initial poll: both outcomes see cancelled (T1) and auto-transition merging -> ci-failed.
       await hostOnce();
       const afterInitialFail = await showSeat(leadSeat);
@@ -6044,7 +6224,12 @@ esac
     expect(replayed.stdout).toContain("REPLAY_OK");
   }, 30_000);
 
-  it("adopts live accounts[] and routing[] updates via rules-adopted, preserves providerOptions, refuses invalid configs, and passes telar replay", async () => {
+  let liveRouting: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly seating: object;
+    readonly baseProjects: readonly object[];
+  };
+  it("refuses forbidden providerOptions keys and an area-violating route, then hosts a valid accounts[] and routing[] config", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("host-d2-routing-replay", [], checkedRoot);
     const seating = {
@@ -6217,7 +6402,12 @@ export default guild.config({
     expect(check1.status, check1.stderr).toBe(0);
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
+    liveRouting = { world, seating, baseProjects };
+  }, 30_000);
 
+  it("adopts live accounts[] and routing[] updates via rules-adopted, preserves providerOptions, and passes telar replay", async () => {
+    const binPath = inject("telarBin");
+    const { world, seating, baseProjects } = liveRouting;
     // 3. Edit telar.config.ts live to change routing and account providerOptions/effort/enabled.
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
@@ -7662,7 +7852,16 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     readonly env: Record<string, string>;
   };
   let multiCosEnv: Record<string, string>;
-  it("runs telar status --all and telar query --all daily-status (with todayUsd) natively across 2 installations", async () => {
+  let multiInstanceChecked: {
+    readonly root: string;
+    readonly home: string;
+    readonly env: Record<string, string>;
+    readonly stateFile: string;
+    readonly alphaDir: string;
+    readonly betaDir: string;
+  };
+  let multiInstanceHosted: typeof multiInstanceChecked;
+  it("updates and checks two installations sharing one home with a fake bb recording yesterday's and today's USD", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "multi-instance-native");
     const home = path.join(root, "home");
@@ -7926,10 +8125,21 @@ esac
       const chk = await runTelar(binPath, ["check"], dir, home, env);
       expect(chk.status, chk.stderr).toBe(0);
     }
+    multiInstanceChecked = { root, home, env, stateFile, alphaDir, betaDir };
+  });
 
+  it("spawns the chief of staff on both installations in one telar host --all pass", async () => {
+    const binPath = inject("telarBin");
+    const { root, home, env } = multiInstanceChecked;
     // Pass 1: spawn chief-of-staff on both registered installations via telar host --all --once
     const hostAll1 = await runTelar(binPath, ["host", "--all", "--once"], root, home, env);
     expect(hostAll1.status, hostAll1.stderr).toBe(0);
+    multiInstanceHosted = multiInstanceChecked;
+  });
+
+  it("runs telar status --all and telar query --all daily-status (with todayUsd) natively across 2 installations", async () => {
+    const binPath = inject("telarBin");
+    const { root, home, env, stateFile, alphaDir, betaDir } = multiInstanceHosted;
 
     // Pass 2: both threads go idle and record genuine work-recorded facts (yesterday + today UTC)
     writeFileSync(stateFile, "idle", "utf8");
@@ -8113,7 +8323,13 @@ esac
     ) => Promise<TelarRun>;
     readonly showJson: (dir: string, env: Record<string, string>) => Promise<unknown>;
   };
-  it("rejects a malformed Delegate target on the federated hub with zero delegation children", async () => {
+  let federatedHosted: {
+    readonly root: string;
+    readonly home: string;
+    readonly hubDir: string;
+    readonly workerDir: string;
+  };
+  it("updates, checks and hosts a federated hub and a worker installation once each", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "federated-wake");
     const home = path.join(root, "home");
@@ -8140,7 +8356,12 @@ esac
         expect(res.status, res.stderr).toBe(0);
       }
     }
+    federatedHosted = { root, home, hubDir, workerDir };
+  });
 
+  it("rejects a malformed Delegate target on the federated hub with zero delegation children", async () => {
+    const binPath = inject("telarBin");
+    const { root, home, hubDir, workerDir } = federatedHosted;
     const hubCosSeat = seatOf(
       parseView((await runTelar(binPath, ["status"], hubDir, home)).stdout),
       "chief-of-staff",

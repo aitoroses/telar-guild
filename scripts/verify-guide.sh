@@ -54,7 +54,8 @@ else
   scratch_base="/tmp"
 fi
 work="$(mktemp -d "${scratch_base%/}/verify-guide.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+readme_job=""
+trap 'if [ -n "$readme_job" ]; then wait "$readme_job" 2>/dev/null || true; fi; rm -rf "$work"' EXIT
 
 mkdir -p "$work/bin" "$work/readme-home" "$work/readme-team" "$work/guide-home" "$work/acme-team"
 ln -s "$telar_bin" "$work/bin/telar"
@@ -189,9 +190,11 @@ if ! awk '/^telar update$/ { upd = NR } /^telar check$/ { chk = NR } /^telar hos
 fi
 
 if [ -z "$upgrade_only" ]; then
-  run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
-  assert_equal "README telar init output" "$expected_init" "$work/readme-init.txt"
-  run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
+  (
+    run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
+    run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
+  ) &
+  readme_job=$!
 
   run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
   assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
@@ -282,6 +285,14 @@ if [ -z "$upgrade_only" ]; then
     cat "$show_err" >&2
     exit 1
   fi
+
+  if ! wait "$readme_job"; then
+    readme_job=""
+    printf 'verify-guide: README telar init or telar check failed\n' >&2
+    exit 1
+  fi
+  readme_job=""
+  assert_equal "README telar init output" "$expected_init" "$work/readme-init.txt"
 fi
 
 if [ -n "$upgrade_from" ]; then

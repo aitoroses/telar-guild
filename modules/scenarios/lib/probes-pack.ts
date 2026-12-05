@@ -1,5 +1,6 @@
 import {
   ack,
+  answer,
   childrenEndedIn,
   compile,
   contract,
@@ -171,6 +172,21 @@ function readingProofLowering(): TelarScenarioV1 {
             where: { childField: "round", parentField: data.round },
             allowEmpty: false,
           }),
+        ],
+      }),
+      step("drop", {
+        from: "open",
+        to: "done",
+        needs: [
+          answer(
+            P.lead,
+            contract("probe-parent-drop", {
+              reason: engineeringText(
+                2000,
+                "Why the lead ends the probe parent without its readings",
+              ),
+            }),
+          ),
         ],
       }),
     ],

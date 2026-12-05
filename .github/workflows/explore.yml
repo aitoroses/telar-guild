@@ -1,0 +1,50 @@
+name: explore
+
+on:
+  pull_request:
+    paths:
+      - "modules/protocols/**"
+      - "telar-pin.json"
+  push:
+    branches: [main]
+    paths:
+      - "modules/protocols/**"
+      - "telar-pin.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: explore-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  explore:
+    name: telar (explore)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: just node pnpm gh
+      - id: pnpm-store
+        shell: bash
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - run: pnpm install --frozen-lockfile
+      - name: Download and verify the pinned telar release
+        run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; resolvePinnedTelarBin();'
+      - run: just test-ci explore

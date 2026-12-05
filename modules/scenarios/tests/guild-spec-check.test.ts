@@ -26,7 +26,7 @@ function checkSpecInTelar(spec: unknown, id: string) {
 }
 
 describe("guildInstallation pinned telar test", () => {
-  it("admits protocol.acks override and refuses invalid ack specs in pinned telar test", () => {
+  it("admits the protocol.acks override in pinned telar test", () => {
     const baseSpec = guildInstallation(testConfig());
     const conv = baseSpec.protocols["conversation"];
     expect(conv).toBeDefined();
@@ -59,7 +59,10 @@ describe("guildInstallation pinned telar test", () => {
       })
       .build();
     expect(invalidLines(checkSpecInTelar(okSc.spec, "override"))).toEqual([]);
+  });
 
+  it("refuses a zero ack within and a reserved ack schema in pinned telar test", () => {
+    const baseSpec = guildInstallation(testConfig());
     const askBrief = baseSpec.messages["ask-brief"];
     expect(askBrief).toBeDefined();
     if (askBrief === undefined) return;
@@ -82,6 +85,13 @@ describe("guildInstallation pinned telar test", () => {
     const resReserved = checkSpecInTelar(reservedAckSchema, "reserved-ack");
     expect(invalidLines(resReserved)).not.toEqual([]);
     expect(resReserved.stderr).toContain("schemas.ack");
+  });
+
+  it("refuses a missed-ack open without toRole or with an extra dataMap key in pinned telar test", () => {
+    const baseSpec = guildInstallation(testConfig());
+    const askBrief = baseSpec.messages["ask-brief"];
+    expect(askBrief).toBeDefined();
+    if (askBrief === undefined) return;
 
     const missingToRole = {
       ...baseSpec,

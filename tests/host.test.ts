@@ -1068,14 +1068,29 @@ export default guild.config(config);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("verifies README, configure-your-team.md, and auto-adopt after a config change under env -i", async () => {
-    const binPath = inject("telarBin");
-    const ok = await runGuideVerify(binPath, [
+  it("verifies README and configure-your-team.md under env -i", async () => {
+    const ok = await runGuideVerify(inject("telarBin"), []);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain("configure-your-team.md verified under env -i");
+  });
+
+  it("verifies auto-adopt after a config change under env -i with --upgrade-only", async () => {
+    const upgradeFrom = path.join(INSTALL_DIR, "installation.mjs");
+    const ok = await runGuideVerify(inject("telarBin"), [
       "--upgrade-from",
-      path.join(INSTALL_DIR, "installation.mjs"),
+      upgradeFrom,
+      "--upgrade-only",
     ]);
     expect(ok.status, ok.stderr).toBe(0);
-    expect(ok.stdout).toContain("verified under env -i");
+    expect(ok.stdout).toBe(
+      `verify-guide: step 7 upgrade from ${upgradeFrom} verified under env -i\n`,
+    );
+  });
+
+  it("refuses verify-guide.sh --upgrade-only without --upgrade-from", async () => {
+    const refused = await runGuideVerify(inject("telarBin"), ["--upgrade-only"]);
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toBe("verify-guide: --upgrade-only requires --upgrade-from\n");
   });
 
   it("fails verify-guide.sh when README or configure-your-team.md drifts", async () => {
@@ -1110,7 +1125,7 @@ export default guild.config(config);
     expect(hostDrift.stderr).toContain("RUNNER_NOT_FOUND");
   });
 
-  it("fails verify-guide.sh when status or replay outputs drift from configure-your-team.md", async () => {
+  it("fails verify-guide.sh when status output drifts from configure-your-team.md", async () => {
     const binPath = inject("telarBin");
     const driftDir = path.join(scratch, "guide-output-drift");
     mkdirSync(driftDir, { recursive: true });
@@ -1127,6 +1142,16 @@ export default guild.config(config);
     const statusDrift = await runGuideVerify(binPath, ["--guide", staleStatusGuide]);
     expect(statusDrift.status).not.toBe(0);
     expect(statusDrift.stderr).toContain("step 5 telar status output drifted");
+  });
+
+  it("fails verify-guide.sh when replay output drifts from configure-your-team.md", async () => {
+    const binPath = inject("telarBin");
+    const driftDir = path.join(scratch, "guide-output-drift");
+    mkdirSync(driftDir, { recursive: true });
+    const guideSource = readFileSync(
+      path.join(REPO_ROOT, "docs", "how-to", "configure-your-team.md"),
+      "utf8",
+    );
 
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
@@ -1230,7 +1255,13 @@ export default guild.config(config);
     expect(existsSync(homeRoot)).toBe(true);
   });
 
-  it("closes a project seat on end after adopting rules that drop its project", async () => {
+  type AnswerJson = (caseId: string, seat: string, name: string, payload: object) => Promise<void>;
+  let droppedProject: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly seating: object;
+    readonly answerJson: AnswerJson;
+  };
+  it("walks a project outcome to Built before its project is dropped", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "dropped-project-origin");
     mkdirSync(originDir, { recursive: true });
@@ -1343,7 +1374,12 @@ export default guild.config(config);
       realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
+    droppedProject = { world, seating, answerJson };
+  });
 
+  it("closes a project seat on end after adopting rules that drop its project", async () => {
+    const binPath = inject("telarBin");
+    const { world, seating, answerJson } = droppedProject;
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
     const status4 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -1399,7 +1435,28 @@ export default guild.config(config);
     expect(existsSync(reviewerWorktree)).toBe(true);
   });
 
-  it("reuses one persistent architect seat and worktree across sequential outcomes on one project, and isolates a second project", async () => {
+  let persistentStart: {
+    readonly world: ReturnType<typeof openingWorld>;
+    readonly answerJson: AnswerJson;
+    readonly writeTwoProjectConfig: (cases: readonly object[]) => void;
+    readonly outcome1: object;
+    readonly outcome2: object;
+    readonly outcome3: object;
+    readonly stateRoots: string;
+    readonly cosThread: string | undefined;
+    readonly storefrontArch: string;
+    readonly sfArchThread: string | undefined;
+    readonly sfWorktree: string;
+  };
+  let persistentMerged: {
+    readonly designPayload: object;
+    readonly designPath: string;
+    readonly storefrontLead: string;
+    readonly sfLeadThread: string | undefined;
+    readonly logAfterGap: string;
+  };
+  let billingArchitect: string | undefined;
+  it("spawns the chief of staff and one storefront architect worktree for a first project outcome", async () => {
     const binPath = inject("telarBin");
     const gitEnv = {
       ...process.env,
@@ -1605,7 +1662,24 @@ esac
     expect(sfArchSpawn).toContain(`--environment ${sfWorktree}`);
     expect(sfArchSpawn).toContain(`--parent-thread ${cosThread}`);
     expect(existsSync(sfWorktree)).toBe(true);
+    persistentStart = {
+      world,
+      answerJson,
+      writeTwoProjectConfig,
+      outcome1,
+      outcome2,
+      outcome3,
+      stateRoots,
+      cosThread,
+      storefrontArch,
+      sfArchThread,
+      sfWorktree,
+    };
+  });
 
+  it("keeps the storefront architect and lead seats and worktrees after the first outcome merges", async () => {
+    const binPath = inject("telarBin");
+    const { world, answerJson, stateRoots, storefrontArch, sfWorktree } = persistentStart;
     const designPayload = {
       summary: "Implement requested change",
       removes: "Legacy helper",
@@ -1708,7 +1782,24 @@ esac
     expect(
       logAfterGap.split("\n").filter((l) => l.startsWith("ARCHIVE ") || l.startsWith("STOP ")),
     ).toEqual([]);
+    persistentMerged = { designPayload, designPath, storefrontLead, sfLeadThread, logAfterGap };
+  });
 
+  it("reuses the storefront architect and lead for a second outcome and spawns one billing architect", async () => {
+    const binPath = inject("telarBin");
+    const {
+      world,
+      answerJson,
+      writeTwoProjectConfig,
+      outcome1,
+      outcome2,
+      outcome3,
+      stateRoots,
+      cosThread,
+      storefrontArch,
+      sfArchThread,
+    } = persistentStart;
+    const { designPayload, storefrontLead, sfLeadThread, logAfterGap } = persistentMerged;
     writeTwoProjectConfig([outcome1, outcome2, outcome3]);
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
@@ -1761,7 +1852,14 @@ esac
     expect(sfLeadTells, lead2Slice).toHaveLength(1);
     expect(sfLeadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000004");
     await answerJson("c-000004", storefrontLead, "go-o2", { _tag: "Go" });
+    billingArchitect = billingArch;
+  });
 
+  it("refuses the storefront architect on the billing outcome and replays the two-project trail", async () => {
+    const binPath = inject("telarBin");
+    const { world, answerJson, storefrontArch } = persistentStart;
+    const { designPayload, designPath } = persistentMerged;
+    const billingArch = billingArchitect;
     const crossProjectRefused = await runTelar(
       binPath,
       ["answer", "c-000005", designPath],
@@ -7401,7 +7499,13 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     expect(closed.status, closed.stderr).toBe(0);
   });
 
-  it("runs telar status --all, pause/resume, and telar query --all daily-status (with todayUsd) natively across 2 installations", async () => {
+  let multiInstance: {
+    readonly root: string;
+    readonly home: string;
+    readonly env: Record<string, string>;
+  };
+  let multiCosEnv: Record<string, string>;
+  it("runs telar status --all and telar query --all daily-status (with todayUsd) natively across 2 installations", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "multi-instance-native");
     const home = path.join(root, "home");
@@ -7758,7 +7862,12 @@ esac
         }),
       );
     }
+    multiInstance = { root, home, env };
+  });
 
+  it("allows the chief of staff and refuses the architect across installations", async () => {
+    const binPath = inject("telarBin");
+    const { root, home, env } = multiInstance;
     // Cross-instance seat guard: chief-of-staff (view: "all") allowed, architect (view: "lineage") refused
     const alphaStatus = await runTelar(binPath, ["-i", "alpha", "status"], root, home, env);
     expect(alphaStatus.status, alphaStatus.stderr).toBe(0);
@@ -7801,7 +7910,13 @@ esac
     );
     expect(archDenied.status).not.toBe(0);
     expect(archDenied.stderr).toContain("SEAT_VIEW_REFUSED");
+    multiCosEnv = cosEnv;
+  });
 
+  it("pauses and resumes an installation from the chief of staff and replays both trails", async () => {
+    const binPath = inject("telarBin");
+    const { root, home, env } = multiInstance;
+    const cosEnv = multiCosEnv;
     // pause / resume from chief-of-staff reflects in telar status --all
     const paused = await runTelar(binPath, ["pause", "beta"], root, home, cosEnv);
     expect(paused.status, paused.stderr).toBe(0);
@@ -7826,7 +7941,22 @@ esac
     }
   });
 
-  it("wakes federated hub chief-of-staff on remote completion with zero wakes during quiet tracking and rejects malformed Delegate targets", async () => {
+  let federated: {
+    readonly home: string;
+    readonly hubDir: string;
+    readonly hubCosSeat: string;
+    readonly hubCos: Record<string, string>;
+    readonly workerDir: string;
+    readonly workerCos: Record<string, string>;
+    readonly submit: (
+      dir: string,
+      env: Record<string, string>,
+      caseId: string,
+      payload: object,
+    ) => Promise<TelarRun>;
+    readonly showJson: (dir: string, env: Record<string, string>) => Promise<unknown>;
+  };
+  it("rejects a malformed Delegate target on the federated hub with zero delegation children", async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "federated-wake");
     const home = path.join(root, "home");
@@ -7894,6 +8024,12 @@ esac
     const rejId = isJsonRecord(badMsgs[0]) ? String(badMsgs[0]["message"]) : "";
     const readRej = await runTelar(binPath, ["read", rejId], hubDir, home, hubCos);
     expect(readRej.status, readRej.stderr).toBe(0);
+    federated = { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson };
+  });
+
+  it("wakes federated hub chief-of-staff on remote completion with zero wakes during quiet tracking", async () => {
+    const binPath = inject("telarBin");
+    const { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson } = federated;
 
     // Valid Delegate stays quiet while worker/c-000002 is open (0 unread messages, 0 wakes)
     const okDel = await submit(hubDir, hubCos, "c-000002", {

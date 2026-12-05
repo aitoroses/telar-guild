@@ -4,6 +4,7 @@ set -euo pipefail
 telar_bin=""
 installation=""
 upgrade_from=""
+upgrade_only=""
 expected_tag=""
 repo="aitoroses/telar-guild"
 readme="README.md"
@@ -16,6 +17,7 @@ while [ $# -gt 0 ]; do
     --telar) telar_bin="$2"; shift 2 ;;
     --installation) installation="$2"; shift 2 ;;
     --upgrade-from) upgrade_from="$2"; shift 2 ;;
+    --upgrade-only) upgrade_only=1; shift ;;
     --tag) expected_tag="$2"; shift 2 ;;
     --repo) repo="$2"; shift 2 ;;
     --readme) readme="$2"; shift 2 ;;
@@ -34,6 +36,10 @@ if [ -z "$telar_bin" ]; then
 fi
 if [ -z "$installation" ]; then
   printf 'verify-guide: --installation is required\n' >&2
+  exit 2
+fi
+if [ -n "$upgrade_only" ] && [ -z "$upgrade_from" ]; then
+  printf 'verify-guide: --upgrade-only requires --upgrade-from\n' >&2
   exit 2
 fi
 if [ -z "$expected_tag" ]; then
@@ -182,9 +188,11 @@ if ! awk '/^telar update$/ { upd = NR } /^telar check$/ { chk = NR } /^telar hos
   exit 1
 fi
 
-run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
-assert_equal "README telar init output" "$expected_init" "$work/readme-init.txt"
-run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
+if [ -z "$upgrade_only" ]; then
+  run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
+  assert_equal "README telar init output" "$expected_init" "$work/readme-init.txt"
+  run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
+fi
 
 run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
 assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
@@ -204,73 +212,75 @@ fi
   tail -n +2 "$guide_config"
 } > "$work/acme-team/telar.config.ts"
 
-run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
-run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
-assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
+if [ -z "$upgrade_only" ]; then
+  run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
+  run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
+  assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
 
-if ! run_telar "$work/acme-team" "$work/guide-home" host --once > "$work/actual-host-1.txt" 2>&1; then
-  printf 'verify-guide: step 4 telar host --once failed:\n' >&2
-  cat "$work/actual-host-1.txt" >&2
-  exit 1
-fi
-if [ -s "$work/actual-host-1.txt" ]; then
-  printf 'verify-guide: step 4 telar host --once printed unexpected output:\n' >&2
-  cat "$work/actual-host-1.txt" >&2
-  exit 1
-fi
+  if ! run_telar "$work/acme-team" "$work/guide-home" host --once > "$work/actual-host-1.txt" 2>&1; then
+    printf 'verify-guide: step 4 telar host --once failed:\n' >&2
+    cat "$work/actual-host-1.txt" >&2
+    exit 1
+  fi
+  if [ -s "$work/actual-host-1.txt" ]; then
+    printf 'verify-guide: step 4 telar host --once printed unexpected output:\n' >&2
+    cat "$work/actual-host-1.txt" >&2
+    exit 1
+  fi
 
-if ! run_telar "$work/acme-team" "$work/guide-home" host --once > "$work/actual-host-2.txt" 2>&1; then
-  printf 'verify-guide: repeated telar host --once failed:\n' >&2
-  cat "$work/actual-host-2.txt" >&2
-  exit 1
-fi
-if [ -s "$work/actual-host-2.txt" ]; then
-  printf 'verify-guide: repeated telar host --once printed unexpected output:\n' >&2
-  cat "$work/actual-host-2.txt" >&2
-  exit 1
-fi
+  if ! run_telar "$work/acme-team" "$work/guide-home" host --once > "$work/actual-host-2.txt" 2>&1; then
+    printf 'verify-guide: repeated telar host --once failed:\n' >&2
+    cat "$work/actual-host-2.txt" >&2
+    exit 1
+  fi
+  if [ -s "$work/actual-host-2.txt" ]; then
+    printf 'verify-guide: repeated telar host --once printed unexpected output:\n' >&2
+    cat "$work/actual-host-2.txt" >&2
+    exit 1
+  fi
 
-run_telar "$work/acme-team" "$work/guide-home" status > "$work/actual-status-raw.json"
-if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
-  printf 'verify-guide: step 5 telar status must report hostRunning=false and numeric lastPassAt:\n' >&2
-  cat "$work/actual-status-raw.json" >&2
-  exit 1
-fi
-jq -S '.lastPassAt = 0' "$expected_status" > "$work/expected-status-norm.json"
-jq -S '.lastPassAt = 0' "$work/actual-status-raw.json" > "$work/actual-status-norm.json"
-assert_equal "step 5 telar status output" "$work/expected-status-norm.json" "$work/actual-status-norm.json"
+  run_telar "$work/acme-team" "$work/guide-home" status > "$work/actual-status-raw.json"
+  if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
+    printf 'verify-guide: step 5 telar status must report hostRunning=false and numeric lastPassAt:\n' >&2
+    cat "$work/actual-status-raw.json" >&2
+    exit 1
+  fi
+  jq -S '.lastPassAt = 0' "$expected_status" > "$work/expected-status-norm.json"
+  jq -S '.lastPassAt = 0' "$work/actual-status-raw.json" > "$work/actual-status-norm.json"
+  assert_equal "step 5 telar status output" "$work/expected-status-norm.json" "$work/actual-status-norm.json"
 
-run_telar "$work/acme-team" "$work/guide-home" replay > "$work/actual-replay-raw.txt"
-expected_trail_path="$work/guide-home/.local/share/telar/acme/trail.sqlite"
-if ! grep -qF "($expected_trail_path):" "$work/actual-replay-raw.txt"; then
-  printf 'verify-guide: step 5 telar replay did not point at %s\n' "$expected_trail_path" >&2
-  cat "$work/actual-replay-raw.txt" >&2
-  exit 1
-fi
-sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/telar/acme/trail.sqlite)|' "$expected_replay" > "$work/expected-replay-norm.txt"
-sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/telar/acme/trail.sqlite)|' "$work/actual-replay-raw.txt" > "$work/actual-replay-norm.txt"
-assert_equal "step 5 telar replay output" "$work/expected-replay-norm.txt" "$work/actual-replay-norm.txt"
+  run_telar "$work/acme-team" "$work/guide-home" replay > "$work/actual-replay-raw.txt"
+  expected_trail_path="$work/guide-home/.local/share/telar/acme/trail.sqlite"
+  if ! grep -qF "($expected_trail_path):" "$work/actual-replay-raw.txt"; then
+    printf 'verify-guide: step 5 telar replay did not point at %s\n' "$expected_trail_path" >&2
+    cat "$work/actual-replay-raw.txt" >&2
+    exit 1
+  fi
+  sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/telar/acme/trail.sqlite)|' "$expected_replay" > "$work/expected-replay-norm.txt"
+  sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/telar/acme/trail.sqlite)|' "$work/actual-replay-raw.txt" > "$work/actual-replay-norm.txt"
+  assert_equal "step 5 telar replay output" "$work/expected-replay-norm.txt" "$work/actual-replay-norm.txt"
 
-show_seat="$(jq -r '.seats[0].seat // empty' "$work/actual-status-raw.json")"
-if [ -z "$show_seat" ]; then
-  printf 'verify-guide: expected at least one bound manual seat in step 5 telar status\n' >&2
-  exit 1
-fi
-seat_view="$(cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT="acme/$show_seat" telar show)"
-if [ "$(jq -r '.view' <<<"$seat_view")" != "seat" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ]; then
-  printf 'verify-guide: step 6 TELAR_SEAT=acme/%s telar show did not return that seat view:\n%s\n' "$show_seat" "$seat_view" >&2
-  exit 1
-fi
+  show_seat="$(jq -r '.seats[0].seat // empty' "$work/actual-status-raw.json")"
+  if [ -z "$show_seat" ]; then
+    printf 'verify-guide: expected at least one bound manual seat in step 5 telar status\n' >&2
+    exit 1
+  fi
+  seat_view="$(cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT="acme/$show_seat" telar show)"
+  if [ "$(jq -r '.view' <<<"$seat_view")" != "seat" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ]; then
+    printf 'verify-guide: step 6 TELAR_SEAT=acme/%s telar show did not return that seat view:\n%s\n' "$show_seat" "$seat_view" >&2
+    exit 1
+  fi
 
-show_err="$work/show-invalid-seat.json"
-if (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > /dev/null 2> "$show_err"); then
-  printf 'verify-guide: expected TELAR_SEAT=s-000001 telar show to fail with INVALID_SEAT\n' >&2
-  exit 1
-fi
-if [ "$(jq -r .code "$show_err")" != "INVALID_SEAT" ]; then
-  printf 'verify-guide: expected INVALID_SEAT for bare seat id, got:\n' >&2
-  cat "$show_err" >&2
-  exit 1
+  show_err="$work/show-invalid-seat.json"
+  if (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > /dev/null 2> "$show_err"); then
+    printf 'verify-guide: expected TELAR_SEAT=s-000001 telar show to fail with INVALID_SEAT\n' >&2
+    exit 1
+  fi
+  if [ "$(jq -r .code "$show_err")" != "INVALID_SEAT" ]; then
+    printf 'verify-guide: expected INVALID_SEAT for bare seat id, got:\n' >&2
+    cat "$show_err" >&2
+    exit 1
+  fi
 fi
 
 if [ -n "$upgrade_from" ]; then
@@ -311,9 +321,15 @@ EOF
   fi
   run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-  user_seat="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status | jq -r '.seats[] | select(.role == "user") | .seat')"
+  upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status)"
+  user_seat="$(jq -r '.seats[] | select(.role == "user") | .seat' <<<"$upgrade_status")"
   if [ -z "$user_seat" ]; then
     printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
+    exit 1
+  fi
+  cos_seat="$(jq -r '.seats[] | select(.role == "chief-of-staff") | .seat' <<<"$upgrade_status")"
+  if [ -z "$cos_seat" ]; then
+    printf 'verify-guide: expected an active manual chief-of-staff seat after host --once\n' >&2
     exit 1
   fi
 
@@ -373,23 +389,6 @@ EOF
     exit 1
   fi
 
-  after_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
-  old_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000002") | .specVersion' <<<"$after_view")"
-  if [ "$old_case_spec" != "$prev_cases_hash" ]; then
-    printf 'verify-guide: pre-upgrade case c-000002 moved to %s instead of staying on %s\n' "${old_case_spec:-missing}" "$prev_cases_hash" >&2
-    exit 1
-  fi
-  new_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000003") | .specVersion' <<<"$after_view")"
-  if [ "$new_case_spec" != "$checked_hash" ]; then
-    printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$checked_hash" >&2
-    exit 1
-  fi
-
-  cos_seat="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status | jq -r '.seats[] | select(.role == "chief-of-staff") | .seat')"
-  if [ -z "$cos_seat" ]; then
-    printf 'verify-guide: expected an active manual chief-of-staff seat after upgrade\n' >&2
-    exit 1
-  fi
   cat > "$work/open-topic-after-upgrade.json" <<'EOF'
 {
   "_tag": "OpenTopic",
@@ -402,6 +401,16 @@ EOF
   (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cos_seat" telar answer c-000001 "$work/open-topic-after-upgrade.json" > /dev/null)
 
   child_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
+  old_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000002") | .specVersion' <<<"$child_view")"
+  if [ "$old_case_spec" != "$prev_cases_hash" ]; then
+    printf 'verify-guide: pre-upgrade case c-000002 moved to %s instead of staying on %s\n' "${old_case_spec:-missing}" "$prev_cases_hash" >&2
+    exit 1
+  fi
+  new_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000003") | .specVersion' <<<"$child_view")"
+  if [ "$new_case_spec" != "$checked_hash" ]; then
+    printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$checked_hash" >&2
+    exit 1
+  fi
   root_area_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000001") | .specVersion' <<<"$child_view")"
   if [ "$root_area_spec" != "$prev_cases_hash" ]; then
     printf 'verify-guide: pre-upgrade root area c-000001 moved to %s instead of staying on %s\n' "${root_area_spec:-missing}" "$prev_cases_hash" >&2
@@ -424,4 +433,8 @@ EOF
   fi
 fi
 
-printf 'verify-guide: README (%s) and %s verified under env -i\n' "$expected_tag" "$guide"
+if [ -n "$upgrade_only" ]; then
+  printf 'verify-guide: step 7 upgrade from %s verified under env -i\n' "$upgrade_from"
+else
+  printf 'verify-guide: README (%s) and %s verified under env -i\n' "$expected_tag" "$guide"
+fi

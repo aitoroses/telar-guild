@@ -1100,7 +1100,7 @@ export default guild.config(config);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("sends the lead no TELL while an outcome is in proving", async () => {
+  const provingAfterGo = checkpoint(async () => {
     const binPath = inject("telarBin");
     const outcome = {
       project: "storefront",
@@ -1191,7 +1191,15 @@ export default guild.config(config);
       expect.objectContaining({ id: "c-000002", state: "proving" }),
     ]);
     expect(JSON.parse(shown.stdout)).toMatchObject({ cases: provingCase });
+    return { world, leadSeat };
+  });
+  it("moves a new-shape outcome to proving on the lead's Go", async () => {
+    await provingAfterGo();
+  });
 
+  it("sends the lead no TELL while an outcome is in proving", async () => {
+    const binPath = inject("telarBin");
+    const { world, leadSeat } = await provingAfterGo();
     writeFileSync(world.stateFile, "idle", "utf8");
     const logBefore = readFileSync(world.logFile, "utf8");
     for (const _ of [1, 2]) {

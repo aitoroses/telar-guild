@@ -244,12 +244,15 @@ describe("guild/runner/bb one thread per seat", () => {
     const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
     w.spawnThrows = true;
     expect(() =>
-      bbRunner.wake({ seat: builder, prompt: "build", options: { project: "p1" } }, w.powers(read)),
+      bbRunner.wake(
+        { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
+        w.powers(read),
+      ),
     ).toThrow("timed out");
     w.spawnThrows = false;
 
     const woke = bbRunner.wake(
-      { seat: builder, prompt: "build again", options: { project: "p1" } },
+      { continuing: false, seat: builder, prompt: "build again", options: { project: "p1" } },
       w.powers(read),
     );
 
@@ -302,7 +305,7 @@ describe("guild/runner/bb one thread per seat", () => {
 
     // The spawning seat's view lists only itself: s-000003, which holds thr_other, is invisible.
     bbRunner.wake(
-      { seat: builder, prompt: "build", options: { project: "p1" } },
+      { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
       w.powers({ cases: [outcome], rules, seats: [activeSeat("s-000007")] }),
     );
 
@@ -327,7 +330,7 @@ describe("guild/runner/bb one thread per seat", () => {
     );
 
     bbRunner.wake(
-      { seat: builder, prompt: "build", options: { project: "p1" } },
+      { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
       w.powers({ cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] }),
     );
 
@@ -361,7 +364,7 @@ describe("guild/runner/bb one thread per seat", () => {
     const holder = idleRoutedHolder("thr_old");
 
     const woke = bbRunner.wake(
-      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
+      { continuing: false, seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
       w.powers({
         rules: routedRules("lead"),
         seats: [
@@ -396,7 +399,13 @@ describe("guild/runner/bb one thread per seat", () => {
       },
     ];
     const woke = bbRunner.wake(
-      { seat: architect, prompt: "next", ref: "thr_busy", options: { project: "p1" } },
+      {
+        continuing: false,
+        seat: architect,
+        prompt: "next",
+        ref: "thr_busy",
+        options: { project: "p1" },
+      },
       w.powers({ rules: routedRules("architect", rulesFor(w.remote)), seats }),
     );
     expect(woke.ref).toBe("thr_busy");
@@ -410,8 +419,10 @@ describe("guild/runner/bb one thread per seat", () => {
     const w = createWorld();
     const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
     const wake = (): string =>
-      bbRunner.wake({ seat: builder, prompt: "build", options: { project: "p1" } }, w.powers(read))
-        .ref;
+      bbRunner.wake(
+        { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
+        w.powers(read),
+      ).ref;
     const dir = join(w.roots.workspaces, "s-000007", "app");
 
     wake();
@@ -458,7 +469,7 @@ describe("guild/runner/bb one thread per seat", () => {
     const rotate = (): void => {
       w.bbCalls.length = 0;
       bbRunner.wake(
-        { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
+        { continuing: false, seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
         w.powers({
           rules: routedRules("lead"),
           seats: [
@@ -500,7 +511,7 @@ describe("guild/runner/bb one thread per seat", () => {
     };
 
     const woke = bbRunner.wake(
-      { seat: builder, prompt: "build", options: { project: "p1" } },
+      { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
       w.powers({
         cases: [outcome],
         rules: rulesFor(w.remote),
@@ -534,7 +545,7 @@ describe("guild/runner/bb one thread per seat", () => {
         environmentPath: w.roots.home,
       });
       return bbRunner.wake(
-        { seat: chief, prompt: "status", options: { project: "p1" } },
+        { continuing: false, seat: chief, prompt: "status", options: { project: "p1" } },
         w.powers({ seats }),
       ).ref;
     };
@@ -566,7 +577,7 @@ describe("guild/runner/bb one thread per seat", () => {
     const predecessor = chiefSeat("s-000001", "closed");
     const wakeChief = (): string =>
       bbRunner.wake(
-        { seat: chief, prompt: "status", options: { project: "p1" } },
+        { continuing: false, seat: chief, prompt: "status", options: { project: "p1" } },
         w.powers({ seats: [predecessor, chiefSeat("s-000009", "active")] }),
       ).ref;
     w.spawnThrows = true;
@@ -586,7 +597,7 @@ describe("guild/runner/bb one thread per seat", () => {
     );
     w.bbCalls.length = 0;
     bbRunner.wake(
-      { seat: builder, prompt: "build", options: { project: "p1" } },
+      { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
       w.powers({
         cases: [outcome],
         rules: rulesFor(w.remote),
@@ -617,7 +628,7 @@ describe("guild/runner/bb one thread per seat", () => {
     const wake = (rules: unknown): string => {
       w.threads.length = 0;
       return bbRunner.wake(
-        { seat: builder, prompt: "build", options: { project: "p1" } },
+        { continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
         w.powers({ cases: [outcome], rules, seats: [activeSeat("s-000007")] }),
       ).ref;
     };

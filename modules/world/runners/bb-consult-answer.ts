@@ -53,8 +53,8 @@ export const ConsultStateRowSchema: Schema.Struct<{
 }> = Schema.Struct({ case: NE, state: NE });
 export type ConsultStateRow = typeof ConsultStateRowSchema.Type;
 
-// The newest consult of one relayed dialog and its state. A consult closed before its asker
-// withdrew it ends withdrawn while the dialog is still pending, and the runner asks it again.
+// The newest consult of one relayed dialog and its state. A consult its asker's Withdraw ended
+// while the dialog is still pending reads withdrawn, and the runner asks it again.
 const STATE_SQL = `
 SELECT id AS "case", state
 FROM cases

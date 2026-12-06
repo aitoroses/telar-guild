@@ -328,15 +328,7 @@ export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
     parseOptions: { onExcessProperty: "error" },
   }),
   wake: (input, powers) =>
-    wakeBb(
-      input.seat,
-      input.prompt,
-      input.ref,
-      // telar sets `continuing` once it ships the field; until then it is absent and false.
-      "continuing" in input && input.continuing === true,
-      input.options,
-      powers,
-    ),
+    wakeBb(input.seat, input.prompt, input.ref, input.continuing, input.options, powers),
   poll: ({ ref, options }, powers) => pollBb(ref, options, powers),
   end: ({ seat, ref, options }, powers) => endBb(seat, ref, options, powers),
 });

@@ -139,17 +139,11 @@ const wakeSeat = {
   binding: { kind: "all" } as const,
 };
 
-// continuing is not on telar's RunnerWakeInput yet (outOfScope: the telar half), so the input is
-// built as a value: the runner reads it from the input when present.
-function wake(f: Fake, continuing: boolean | undefined) {
-  const input = {
-    seat: wakeSeat,
-    prompt: "you have work",
-    ref: OLD,
-    options: { project: "p1" },
-    ...(continuing !== undefined ? { continuing } : {}),
-  };
-  return bbRunner.wake(input, f.powers);
+function wake(f: Fake, continuing: boolean) {
+  return bbRunner.wake(
+    { seat: wakeSeat, prompt: "you have work", ref: OLD, options: { project: "p1" }, continuing },
+    f.powers,
+  );
 }
 
 const verbs = (calls: readonly WorldProcessRequest[], verb: string) =>

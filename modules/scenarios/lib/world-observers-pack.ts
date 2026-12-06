@@ -136,7 +136,10 @@ function checkRunStubs(checkRuns: readonly Readonly<Record<string, unknown>>[], 
   ];
 }
 
-function pullStub(pulls: readonly Readonly<Record<string, unknown>>[], query = "") {
+function pullStub(
+  pulls: readonly Readonly<Record<string, unknown>>[],
+  query = "?per_page=100&page=1",
+) {
   return {
     scheme: "https" as const,
     authority: "api.github.com",
@@ -182,6 +185,32 @@ const MERGED_PULLS_TWO_BASES = [
     merge_commit_sha: MERGE_SHA_MAIN,
   },
 ];
+
+const MERGE_SHA_NEWER = "c".repeat(40);
+const MERGE_SHA_OLDER = "d".repeat(40);
+const mergedIntoMain = (number: number, mergedAt: string, sha: string) => ({
+  number,
+  state: "closed",
+  head: { sha: HEAD },
+  base: { ref: "main" },
+  html_url: `https://github.com/acme/api/pull/${number}`,
+  merged_at: mergedAt,
+  merge_commit_sha: sha,
+});
+// One head merged into main twice: page 1 holds 99 open pulls on other heads and the newer #21, page 2 the older #20.
+const PAGE_1_WITH_NEWER_MERGE = [
+  ...Array.from({ length: 99 }, (_, i) => ({
+    number: 100 + i,
+    state: "open",
+    head: { sha: `${i}`.padStart(7, "e") },
+    base: { ref: "main" },
+    html_url: `https://github.com/acme/api/pull/${100 + i}`,
+    merged_at: null,
+    merge_commit_sha: null,
+  })),
+  mergedIntoMain(21, "2026-12-03T10:00:00Z", MERGE_SHA_NEWER),
+];
+const PAGE_2_WITH_OLDER_MERGE = [mergedIntoMain(20, "2026-12-01T10:00:00Z", MERGE_SHA_OLDER)];
 
 const MERGED_PULLS_7 = [
   {
@@ -386,7 +415,8 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           { name: "build", status: "completed", conclusion: "success" },
           { name: "test", status: "in_progress", conclusion: null },
         ]),
-        pullStub([]),
+        // A pending head check still lists the head's pulls unpaged.
+        pullStub([], ""),
       ],
     })
     .answer(
@@ -440,7 +470,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             completed_at: "2026-11-30T10:01:30Z",
           },
         ]),
-        pullStub(MERGED_PULLS_2),
         ...checkRunStubs(
           [
             { name: "build", status: "completed", conclusion: "success" },
@@ -448,7 +477,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           ],
           MERGE_SHA_2,
         ),
-        pullStub(MERGED_PULLS_2, "?per_page=100&page=1"),
+        pullStub(MERGED_PULLS_2),
         {
           scheme: "https" as const,
           authority: "api.acme.example",
@@ -595,7 +624,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           { name: "build", status: "completed", conclusion: "success" },
           { name: "test", status: "completed", conclusion: "success" },
         ]),
-        pullStub(MERGED_PULLS_7),
         ...checkRunStubs(
           [
             { name: "build", status: "completed", conclusion: "success" },
@@ -603,7 +631,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           ],
           MERGE_SHA_7,
         ),
-        pullStub(MERGED_PULLS_7, "?per_page=100&page=1"),
+        pullStub(MERGED_PULLS_7),
       ],
     })
     .answer(
@@ -652,7 +680,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           { name: "test", status: "completed", conclusion: "success" },
         ]),
         pullStub(MERGED_PULLS_TWO_BASES),
-        pullStub(MERGED_PULLS_TWO_BASES, "?per_page=100&page=1"),
         ...checkRunStubs(
           [
             { name: "build", status: "completed", conclusion: "success" },
@@ -687,6 +714,71 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
                   refs: [
                     { kind: "pull-request", id: "11", url: "https://github.com/acme/api/pull/11" },
                     { kind: "commit", id: MERGE_SHA_MAIN },
+                  ],
+                },
+              },
+              { kind: "check-observed", ...MAIN_CI, ok: false },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "main-failed" },
+            ],
+            absent: [{ kind: "step-taken", case: "$o1", to: "released" }],
+          },
+        },
+      },
+    )
+    .build();
+
+  const releaseGateReadsReportedMerge = driveToMerging({
+    id: "guild/story-17-release-gate-reads-the-merge-github-merged-reported",
+    title:
+      "One head merged into main twice, the older merge on page 2: the release gate reads CI from the merge github.merged reported",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub(PAGE_1_WITH_NEWER_MERGE),
+        pullStub(PAGE_2_WITH_OLDER_MERGE, "?per_page=100&page=2"),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "failure" },
+          ],
+          MERGE_SHA_NEWER,
+        ),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "success" },
+          ],
+          MERGE_SHA_OLDER,
+        ),
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
+      {
+        expect: {
+          states: { $o1: "main-failed" },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "github.merged",
+                args: { repo: "api", head: HEAD },
+                ok: true,
+                evidence: {
+                  at: "2026-12-03T10:00:00.000Z",
+                  refs: [
+                    { kind: "pull-request", id: "21", url: "https://github.com/acme/api/pull/21" },
+                    { kind: "commit", id: MERGE_SHA_NEWER },
                   ],
                 },
               },
@@ -965,7 +1057,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "04ca5e94a086bf6d0445d83c3f8c9e0bae0124f1efe566ac1239a8698cbad613",
+            "3ebf34f506cd37e283f96b7bbc8b0a894dcda47dd2724e3eea58a55a672091f2",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },
@@ -979,6 +1071,10 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "76-story-17-release-gate-follows-default-branch-merge.scenario.json",
       scenario: releaseGateFollowsDefaultBranch,
+    },
+    {
+      fileName: "129-story-17-release-gate-reads-the-merge-github-merged-reported.scenario.json",
+      scenario: releaseGateReadsReportedMerge,
     },
     {
       fileName: "71-item3-refused-merge-keeps-merge-requested-with-escalation.scenario.json",

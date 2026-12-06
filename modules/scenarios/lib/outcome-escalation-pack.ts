@@ -40,16 +40,16 @@ const noRegression = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "health.no-regression", args: { repo, head }, ok }) as const;
 const refusedAt = (path: string, code: string) =>
   ({ ok: false, code: "INVALID_ANSWER_SHAPE", fields: [{ path, code }] }) as const;
-const ESCALATION_DEBT = {
+type EscalationVariant =
+  | "AcceptWithWaiver"
+  | "GrantExtraReopen"
+  | "GrantExtraDesignReopen"
+  | "GrantExtraCiRetry"
+  | "EndEscalation";
+const escalationDebt = (variants: ReadonlyArray<EscalationVariant>) => ({
   shape: "outcome-escalation-resolution",
-  variants: [
-    "AcceptWithWaiver",
-    "GrantExtraReopen",
-    "GrantExtraDesignReopen",
-    "GrantExtraCiRetry",
-    "EndEscalation",
-  ],
-};
+  variants: [...variants],
+});
 
 function exhaustReadingReopen(
   b: ScenarioBuilder<ReadingCases, OutcomeSeats>,
@@ -375,8 +375,12 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc: "closed", $o1: "escalated" },
           debts: {
             $o1: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt([
+                "AcceptWithWaiver",
+                "GrantExtraReopen",
+                "EndEscalation",
+              ]),
+              user: escalationDebt(["AcceptWithWaiver", "GrantExtraReopen", "EndEscalation"]),
             },
           },
           seatDebts: { $lead: [] },
@@ -608,8 +612,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc_w2c: "closed", $o2: "escalated" },
           debts: {
             $o2: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt(["GrantExtraReopen", "EndEscalation"]),
+              user: escalationDebt(["GrantExtraReopen", "EndEscalation"]),
             },
           },
         },
@@ -794,8 +798,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc2: "closed", $o1: "escalated" },
           debts: {
             $o1: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt(["AcceptWithWaiver", "EndEscalation"]),
+              user: escalationDebt(["AcceptWithWaiver", "EndEscalation"]),
             },
           },
         },
@@ -982,8 +986,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc1: "closed", $o1: "escalated" },
           debts: {
             $o1: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt(["GrantExtraDesignReopen", "EndEscalation"]),
+              user: escalationDebt(["GrantExtraDesignReopen", "EndEscalation"]),
             },
           },
         },
@@ -1041,8 +1045,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc2: "closed", $o1: "escalated" },
           debts: {
             $o1: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt(["EndEscalation"]),
+              user: escalationDebt(["EndEscalation"]),
             },
           },
         },
@@ -1126,8 +1130,12 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc1: "closed", $o1: "escalated" },
           debts: {
             $o1: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt([
+                "GrantExtraReopen",
+                "GrantExtraCiRetry",
+                "EndEscalation",
+              ]),
+              user: escalationDebt(["GrantExtraReopen", "GrantExtraCiRetry", "EndEscalation"]),
             },
           },
         },
@@ -1208,8 +1216,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           states: { $esc2: "closed", $o1: "escalated" },
           debts: {
             $o1: {
-              "chief-of-staff": ESCALATION_DEBT,
-              user: ESCALATION_DEBT,
+              "chief-of-staff": escalationDebt(["GrantExtraReopen", "EndEscalation"]),
+              user: escalationDebt(["GrantExtraReopen", "EndEscalation"]),
             },
           },
         },
@@ -1329,8 +1337,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
             states: { $esc: "closed", $o1: "escalated" },
             debts: {
               $o1: {
-                "chief-of-staff": ESCALATION_DEBT,
-                user: ESCALATION_DEBT,
+                "chief-of-staff": escalationDebt(["GrantExtraReopen", "EndEscalation"]),
+                user: escalationDebt(["GrantExtraReopen", "EndEscalation"]),
               },
             },
           },

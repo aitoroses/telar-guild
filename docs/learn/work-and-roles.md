@@ -54,7 +54,7 @@ A **decision** is a typed field of the answer that makes it: `decision`, `why`, 
 | `lead`              | `Go`, `ReopenDesign`, `Accept`, `Reopen`, `Merge`, `SplitPart`, `EndAtReleased`, `Decide` |
 | `builder`           | `Built`, where each deviation from the design goes                                        |
 | `chief-of-staff`    | `Order`, and `Decide*` and `ResolveDecision`, which must carry at least one decision      |
-| `architect`, `lead` | a consult's `Answer`, `Forward` and `Close`                                               |
+| `architect`, `lead` | a consult's `Answer` and `Forward`                                                        |
 
 Readers carry none: their verdicts are findings, and their view is blind.
 
@@ -76,7 +76,7 @@ A question a `builder`, `verifier` or `reviewer` asks becomes a **consult**. The
 | `verifier` | `proving`, its reading | `lead`                                          |
 | `reviewer` | its reading            | `lead`                                          |
 
-The owner answers `Answer` with an answer for each question it answers, and its decisions. bb adds a free-text Other question with no options to every dialog. Leave it out when you choose an offered option, because the runner sends the text of every answer it is given. The case returns once the consult its latest `Ask` opened ends, and the runner puts the answer back into the dialog, retrying until bb takes it, so the blocked turn continues. An answer that names no option of the dialog is never sent, and the dialog is shown as pending instead. A dialog answered in the thread first is relayed as `Withdraw`, which returns the case at once, and the owner closes the moot consult with `Close`. The runner never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0090](../adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md)).
+The owner answers `Answer` with an answer for each question it answers, and its decisions. bb adds a free-text Other question with no options to every dialog. Leave it out when you choose an offered option, because the runner sends the text of every answer it is given. The case returns once the consult its latest `Ask` opened ends, and the runner puts the answer back into the dialog, retrying until bb takes it, so the blocked turn continues. An answer that names no option of the dialog is never sent, and the dialog is shown as pending instead. A dialog answered in the thread first is relayed as `Withdraw`, which returns the case at once and withdraws its consult in the same batch, so the owner owes nothing on it. The runner never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0090](../adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md)).
 
 ## Proofs and readings
 

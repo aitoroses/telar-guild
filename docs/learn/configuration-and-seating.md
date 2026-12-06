@@ -47,7 +47,7 @@ Teams with multiple model accounts need hard area boundaries and automatic failo
 
 - An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas`, `enabled` flag, and `cacheTtlMs`.
 - An account's `cacheTtlMs` is how long its provider keeps a prompt cache. A routed seat whose last turn ended at least that long ago wakes on a fresh thread, because resuming would pay for the whole context again. An account without `cacheTtlMs` never rotates a seat for being idle. Apart from a rotation, the runner never stops a seat's thread, so work the seat started in the background keeps running.
-- A wake marked `continuing` is meant to resume its thread even past `cacheTtlMs`, but the pinned telar release never marks a wake `continuing`. Until a telar release does, a seat idle past `cacheTtlMs` rotates even while it still owes work, and the rotation stops its old thread with any background work on it. Leave `cacheTtlMs` unset on accounts whose seats run background work.
+- A wake marked `continuing` resumes its thread even past `cacheTtlMs`. telar marks a wake `continuing` when the seat ended its last turn still owing, so a seat that owes work keeps its thread and any background work it started.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
 
 ## Federation

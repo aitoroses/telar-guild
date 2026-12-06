@@ -20,4 +20,10 @@ On 2026-11-30 the maintainer, on the release order for telar 0.1.0, chose that t
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0092](0092-guild-opens-a-pin-bump-pr-for-each-telar-release.md)
+
+A scheduled workflow bumps the pin for each new telar release, from assets it verifies the same way.

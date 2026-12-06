@@ -292,6 +292,12 @@ const leadVariants = {
       "Question for the conversation after hitting the reopen limit",
     ),
   },
+  Stop: {
+    question: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why the work cannot finish and what is lost, for the chief of staff",
+    ),
+  },
   Go: { decisions: decisionsField },
   Decide: {
     decisions: someDecisions,

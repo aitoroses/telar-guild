@@ -22,4 +22,10 @@ On guild outcome 13 the proof misread the order while the outcome was building. 
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0092](0092-the-lead-stops-an-outcome-that-cannot-finish-building.md).
+
+`GrantExtraReopen` also answers an escalation from `building` and resumes the build, and the lead can `Stop` an outcome in `building`.

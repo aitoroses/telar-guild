@@ -179,6 +179,209 @@ function openSecondOutcome(
   );
 }
 
+const STOP_QUESTION = "The builder's workspace is gone and the result cannot be built";
+const stopPayload = (question: string) => ({ _tag: "Stop", question }) as const;
+const closeRequest = (reason: string) => ({ _tag: "CloseRequest", reason }) as const;
+const GRANT_EXTRA_REOPEN = { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" };
+const BUILDING_DEBTS = {
+  builder: { shape: "outcome-build-result", variants: ["AlreadyMet", "Ask", "Built"] },
+};
+const STOPPED = { states: { $o1: "escalated" }, data: { $o1: { escalatedFrom: "building" } } };
+
+function stopScenarios(cfg: Parameters<typeof driveToBuilding>[0]["config"]) {
+  // Binding the chief of staff is the last step in building, so it checks the debts there: the
+  // builder owes its result, and the lead owes nothing, because Stop is an optional step.
+  const toBuilding = (id: string, title: string) =>
+    driveToBuilding({ id, title, stories: ["story-15"], config: cfg, project: "alpha" }).bindSeat(
+      "$cos",
+      { binding: "all", role: "chief-of-staff" },
+      {
+        expect: {
+          states: { $o1: "building" },
+          debts: { $o1: BUILDING_DEBTS },
+          seatDebts: { $lead: [] },
+        },
+      },
+    );
+
+  const endEscalation = toBuilding(
+    "guild/stop-building-end-escalation",
+    "Story 15: the lead stops an outcome in building, and the chief of staff's EndEscalation closes it with no head, sizing or reading",
+  )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: stopPayload(STOP_QUESTION) },
+      { bind: { $esc: bindChild("escalation") }, expect: STOPPED },
+    )
+    .answer(
+      { case: "$esc", seat: "$cos", payload: closeRequest("The work cannot finish") },
+      { expect: { states: { $esc: "closed", $o1: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: { _tag: "EndEscalation", reason: "The work cannot finish" },
+      },
+      {
+        expect: {
+          states: { $o1: "escalation-closed" },
+          data: { $o1: { abandonedReason: "The work cannot finish" } },
+          trail: {
+            scope: "all",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 0 }],
+            absent: [{ kind: "step-taken", case: "$o1", to: "result-sizing" }],
+          },
+        },
+      },
+    )
+    .build();
+
+  const grantExtraReopen = toBuilding(
+    "guild/stop-building-grant-extra-reopen",
+    "Story 15: GrantExtraReopen resumes a stopped build once, a second Stop then EndEscalation closes it, and a second grant is refused",
+  )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: stopPayload(STOP_QUESTION) },
+      { bind: { $esc: bindChild("escalation") }, expect: STOPPED },
+    )
+    .answer({ case: "$esc", seat: "$cos", payload: closeRequest("Resume the build") })
+    .answer(
+      { case: "$o1", seat: "$cos", payload: GRANT_EXTRA_REOPEN },
+      {
+        expect: {
+          states: { $o1: "building" },
+          debts: { $o1: BUILDING_DEBTS },
+          seatDebts: { $lead: [] },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: stopPayload("The resumed build cannot finish either"),
+      },
+      { bind: { $esc2: bindChild("escalation") }, expect: STOPPED },
+    )
+    .answer({ case: "$esc2", seat: "$cos", payload: closeRequest("Stop here") })
+    .answer(
+      { case: "$o1", seat: "$cos", payload: GRANT_EXTRA_REOPEN },
+      {
+        expect: {
+          result: { ok: false, code: "UNSATISFIED_NEED" },
+          states: { $o1: "escalated" },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$cos", payload: { _tag: "EndEscalation", reason: "Stop here" } },
+      {
+        expect: {
+          states: { $o1: "escalation-closed" },
+          data: { $o1: { abandonedReason: "Stop here" } },
+        },
+      },
+    )
+    .build();
+
+  const grantExtraDesignReopen = toBuilding(
+    "guild/stop-building-grant-extra-design-reopen",
+    "Story 15: GrantExtraDesignReopen answers a lead's Stop from building and returns the outcome to designing",
+  )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: stopPayload("The design's premise no longer holds") },
+      { bind: { $esc: bindChild("escalation") }, expect: STOPPED },
+    )
+    .answer({ case: "$esc", seat: "$cos", payload: closeRequest("Redesign it") })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: { _tag: "GrantExtraDesignReopen", findings: [FINDING] },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .build();
+
+  const noNewLeadDebt = toBuilding(
+    "guild/stop-building-no-new-lead-debt",
+    "Story 15: an outcome in building with no Stop leaves the lead owing nothing",
+  ).build();
+
+  const refusedWithOpenEscalation = toBuilding(
+    "guild/stop-building-refused-with-open-escalation",
+    "Story 15: Stop is refused while an escalation the lead raised from consulting is still open",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: {
+          _tag: "Ask",
+          interaction: "stop_ask",
+          questions: [
+            {
+              id: "q1",
+              prompt: "Keep the old route or drop it?",
+              options: [
+                { label: "Keep it", detail: "Leave the old route in place" },
+                { label: "Drop it", detail: "Remove the old route" },
+              ],
+              multiSelect: false,
+            },
+          ],
+        },
+      },
+      { bind: { $c1: bindChild("consult") }, expect: { states: { $o1: "consulting" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Old route",
+          doneWhen: "Chief of staff decides",
+          area: "alpha",
+          question: "Is the old route still in use?",
+        },
+      },
+      { bind: { $esc: bindChild("escalation") }, expect: { states: { $esc: "talking" } } },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$architect",
+        payload: {
+          _tag: "Answer",
+          answers: [{ questionId: "q1", choice: ["Drop it"], text: "Nothing calls it" }],
+          decisions: [],
+        },
+      },
+      { expect: { states: { $o1: "building", $esc: "talking" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: stopPayload(STOP_QUESTION) },
+      {
+        expect: {
+          result: { ok: false, code: "OPEN_CHILDREN_REMAIN" },
+          states: { $o1: "building" },
+          trail: NO_FACTS,
+        },
+      },
+    )
+    .build();
+
+  return {
+    endEscalation,
+    grantExtraReopen,
+    grantExtraDesignReopen,
+    noNewLeadDebt,
+    refusedWithOpenEscalation,
+  };
+}
+
 export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
     { id: "alpha" },
@@ -1616,6 +1819,8 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const stop = stopScenarios(cfg);
+
   return [
     { fileName: "33-story-12-full-happy-path.scenario.json", scenario: story12 },
     {
@@ -1666,6 +1871,26 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "95-story-18-auto-close-released.scenario.json",
       scenario: autoCloseReleased,
+    },
+    {
+      fileName: "130-story-15-stop-building-end-escalation.scenario.json",
+      scenario: stop.endEscalation,
+    },
+    {
+      fileName: "131-story-15-stop-building-grant-extra-reopen.scenario.json",
+      scenario: stop.grantExtraReopen,
+    },
+    {
+      fileName: "132-story-15-stop-building-grant-extra-design-reopen.scenario.json",
+      scenario: stop.grantExtraDesignReopen,
+    },
+    {
+      fileName: "133-story-15-stop-building-no-new-lead-debt.scenario.json",
+      scenario: stop.noNewLeadDebt,
+    },
+    {
+      fileName: "134-story-15-stop-building-refused-with-open-escalation.scenario.json",
+      scenario: stop.refusedWithOpenEscalation,
     },
   ];
 }

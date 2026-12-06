@@ -181,8 +181,8 @@ export function relayInteractions(
         args === undefined || powers.process({ executable: bbBin(options), args }).exitCode === 0;
       if (sent) inFlight = undefined;
     } else if (newest?.state === "withdrawn") {
-      // The owner closed the consult before the asker withdrew it. Its case has already
-      // returned, so a dialog still pending is asked again on the next pass, never stranded.
+      // A Withdraw on the trail withdrew the consult while the dialog is still pending. Its case
+      // has already returned, so the dialog is asked again on the next pass, never stranded.
       inFlight = undefined;
     } else if (dialog === undefined) {
       if (askCase !== undefined) {

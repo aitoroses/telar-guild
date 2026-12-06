@@ -1388,7 +1388,7 @@ export default guild.config(config);
     expect(replayDrift.stderr).toContain("step 5 telar replay output drifted");
   });
 
-  it("prepares per-seat git worktrees and roots/home via real telar host and removes worktree on seat end", async () => {
+  it("prepares per-seat git worktrees and roots/home via real telar host and keeps the worktree when its thread is lost", async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "worktree-origin");
     mkdirSync(originDir, { recursive: true });
@@ -1474,9 +1474,12 @@ export default guild.config(config);
         '"archivedAt":1796042075000',
       ),
     );
+    // A thread lost under the architect, who still owes the design, is not an end: the worktree
+    // survives for the next thread.
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    expect(existsSync(archWorktree)).toBe(false);
+    expect(pass2.stderr).toContain(`seat ${archSeat}: its thread ended under it; waking a new one`);
+    expect(existsSync(archWorktree)).toBe(true);
     expect(existsSync(homeRoot)).toBe(true);
   });
 
@@ -6410,7 +6413,7 @@ esac
     expect(replayed.stdout).toContain("REPLAY_OK");
   }, 30_000);
 
-  it("delivers a maintainer word sent with telar send to the lead, and the lead's rotated thread still shows it unread", async () => {
+  it("delivers a maintainer word sent with telar send to the lead, whose owing thread continues and shows it unread", async () => {
     const binPath = inject("telarBin");
     const outcome = {
       project: "storefront",
@@ -6592,13 +6595,15 @@ esac
     );
     expect(sent.status, sent.stderr).toBe(0);
 
-    // thread-1 ends its turn and goes idle, so the host rotates the lead to thread-2.
+    // thread-1 ends its turn owing Go and goes idle past its cache lifetime. The wake is
+    // continuing, so the host tells thread-1 instead of rotating the lead.
     writeFileSync(world.stateFile, "idle", "utf8");
     const before = readFileSync(world.logFile, "utf8");
     await hostOnce();
     const slice = readFileSync(world.logFile, "utf8").slice(before.length);
-    expect(slice).toContain(`SPAWN id=thread-2 env=acme/${leadSeat}`);
-    expect(slice).toContain("STOP id=thread-1");
+    expect(slice).toContain(`TELL id=thread-1 env=acme/${leadSeat}`);
+    expect(slice).not.toContain("SPAWN id=thread-2");
+    expect(slice).not.toContain("STOP id=thread-1");
     expect(slice).toMatch(/unread word f-\d+ on case c-000002/);
 
     const shown = await runTelar(binPath, ["show"], world.config, world.home, {
@@ -7845,6 +7850,7 @@ esac
     // Multi-area chief-of-staff has unresolved area -> rejects both zero-areas (allowedAreas: []) and infra-only (restricted), picks global-acct.
     const cosWoke = bbRunner.wake(
       {
+        continuing: false,
         seat: {
           installation: "acme",
           seat: "s-cos",
@@ -7863,6 +7869,7 @@ esac
     try {
       bbRunner.wake(
         {
+          continuing: false,
           seat: {
             installation: "acme",
             seat: "s-maint",
@@ -7988,10 +7995,10 @@ export default guild.config({
     await d4CacheMaterialized();
   });
 
-  it("D4: keeps the cargoTargetCache() file after its seat ends", async () => {
+  it("D4: keeps the cargoTargetCache() file when its seat's thread is lost", async () => {
     const binPath = inject("telarBin");
     const { world, archWorktree, cargoConfigPath } = await d4CacheMaterialized();
-    // End the seat and verify worktree is removed while workspace cache file survives
+    // Lose the seat's thread: the worktree and its workspace cache file both survive
     writeFileSync(
       path.join(world.binDir, "bb"),
       readFileSync(path.join(world.binDir, "bb"), "utf8").replace(
@@ -8001,7 +8008,7 @@ export default guild.config({
     );
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    expect(existsSync(archWorktree)).toBe(false);
+    expect(existsSync(archWorktree)).toBe(true);
     expect(existsSync(cargoConfigPath)).toBe(true);
   });
 

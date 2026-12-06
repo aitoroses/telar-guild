@@ -4,8 +4,8 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 // The runner reads a consult's answer with consult-answer, by the dialog it relays. An answered
 // consult gives its answers, and a consult still asked gives no row. consult-state gives the
-// newest consult of a dialog in any state, so a consult closed before it was withdrawn reads
-// withdrawn and the runner asks its dialog again.
+// newest consult of a dialog in any state, so a consult its asker withdrew reads withdrawn and the
+// runner asks its dialog again.
 
 const question = {
   id: "q1",
@@ -24,7 +24,7 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
   const scenario = driveToBuilding({
     id: "guild/story-12-consult-answer-query",
     title:
-      "Story 12: the architect's answer to a builder's relayed question is read back by its dialog, a question closed early reads withdrawn, and a question still asked reads no answer",
+      "Story 12: the architect's answer to a builder's relayed question is read back by its dialog, a question withdrawn early reads withdrawn, and a question still asked reads no answer",
     stories: ["story-12"],
     config: outcomeConfig([{ id: project }]),
     project,
@@ -42,7 +42,15 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
       { bind: { $c3: bindChild("consult") } },
     )
     .answer(
-      { case: "$c3", seat: "$architect", payload: { _tag: "Close", decisions: [] } },
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: {
+          _tag: "Withdraw",
+          interaction: "pint_closed",
+          resolution: "Settled in the thread",
+        },
+      },
       { expect: { states: { $c3: "withdrawn", $o1: "building" } } },
     )
     .answer(
@@ -51,9 +59,9 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
   const newerFirst = driveToBuilding({
-    id: "guild/story-12-newer-consult-returns-while-older-open",
+    id: "guild/story-12-newer-consult-returns-after-older-withdrawn",
     title:
-      "Story 12: after a withdrawn question, the answer to the newer one returns the outcome to building while the older consult is still open",
+      "Story 12: after a withdrawn question, the answer to the newer one returns the outcome to building",
     stories: ["story-12"],
     config: outcomeConfig([{ id: "pi" }]),
     project: "pi",
@@ -73,12 +81,12 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
     )
     .answer(
       { case: "$c2", seat: "$architect", payload: { _tag: "Answer", answers, decisions: [] } },
-      { expect: { states: { $c1: "asked", $c2: "answered", $o1: "building" } } },
+      { expect: { states: { $c1: "withdrawn", $c2: "answered", $o1: "building" } } },
     )
     .build();
   return [
     {
-      fileName: "120-story-12-newer-consult-returns-while-older-open.scenario.json",
+      fileName: "120-story-12-newer-consult-returns-after-older-withdrawn.scenario.json",
       scenario: newerFirst,
     },
     {

@@ -240,5 +240,4 @@ export type ConsultAnswer =
       readonly answers: readonly [ConsultQuestionAnswer, ...ConsultQuestionAnswer[]];
       readonly decisions: Decisions;
     }
-  | { readonly _tag: "Forward"; readonly decisions: Decisions }
-  | { readonly _tag: "Close"; readonly decisions: Decisions };
+  | { readonly _tag: "Forward"; readonly decisions: Decisions };

@@ -16,7 +16,7 @@ The count triggers bounded nothing that matters: a long-lived role cold-resumed 
 
 ## Consequences
 
-- `continuing` is read from the runner's wake input when telar sets it. telar 0.19.0 does not carry it yet, so until a telar release sets it from the seat's told record, every wake counts as not continuing and a seat idle past its cache lifetime starts a fresh thread.
+- `continuing` is read from the runner's wake input. telar sets it from the seat's told record since 0.20.0 ([telar#403](https://github.com/aitoroses/telar/pull/403)), so a seat that ended its last turn owing resumes its thread even past its cache lifetime (2026-12-06, guild pins telar 0.21.0).
 - A team sets `cacheTtlMs` on each account whose seats should rotate, and drops `rotateAfterTurns`, `rotateAfterUsd`, `rotateAfterCacheRead` and `parkIdleAfterMs` from its seating when it installs this release.
 - The holder no longer records `pollThreadTurns`, `pollThreadUsd`, `pollThreadCacheRead` or `parkedUpdatedAt`.
 

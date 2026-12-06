@@ -10,6 +10,7 @@ import {
   guide,
   literal,
   openChild,
+  parentField,
   protocol,
   protocolRef,
   set,
@@ -109,7 +110,6 @@ export const consultAnswer: Contract<"consult-answer", AnyTypeDef, unknown, Cons
           decisions: decisionsField,
         },
         Forward: { decisions: decisionsField },
-        Close: { decisions: decisionsField },
       },
       { description: "The owner's answer to a relayed question" },
     ),
@@ -134,11 +134,13 @@ const answers = (role: Role<"architect"> | Role<"lead">, variant: ConsultAnswerT
   answer(role, consultAnswer, [variant]);
 const decided = recordDecisions(data.decisions);
 const recordAnswers = [set(data.answers, fromAnswer("answers")), decided];
+// By name: outcome and reading both carry consultAsk.
+const askWithdrawn = parentField({ parentField: "consultAsk", op: "ne", childField: data.ask });
 
 /**
  * One relayed question, owed by the asker's owner: the architect for a builder, who may forward
- * it to the lead, and the lead for a verifier or reviewer. Close ends a consult whose asker
- * withdrew it.
+ * it to the lead, and the lead for a verifier or reviewer. A consult ends withdrawn by itself once
+ * its parent's consultAsk no longer names its ask, which the asker's Withdraw does in its batch.
  */
 export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
   states: ["asked", "lead-asked", "answered", "withdrawn"],
@@ -160,25 +162,11 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
       then: [decided],
       guide: guide`Forward only when the best answer changes the outcome's doneWhen or scope.`,
     }),
-    step("architect-closes", {
-      from: "asked",
-      to: "withdrawn",
-      needs: [answers(architect, "Close"), ownerIs("architect")],
-      then: [decided],
-      guide: guide`Close only a consult whose asker withdrew it.`,
-    }),
     step("lead-answers", {
       from: "asked",
       to: "answered",
       needs: [answers(lead, "Answer"), ownerIs("lead")],
       then: recordAnswers,
-    }),
-    step("lead-closes", {
-      from: "asked",
-      to: "withdrawn",
-      needs: [answers(lead, "Close"), ownerIs("lead")],
-      then: [decided],
-      guide: guide`Close only a consult whose asker withdrew it.`,
     }),
     step("forwarded-answered", {
       from: "lead-asked",
@@ -186,12 +174,15 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
       needs: [answers(lead, "Answer")],
       then: recordAnswers,
     }),
-    step("forwarded-closed", {
+    step("withdrawn-by-asker", {
+      from: "asked",
+      to: "withdrawn",
+      needs: [askWithdrawn],
+    }),
+    step("forwarded-withdrawn-by-asker", {
       from: "lead-asked",
       to: "withdrawn",
-      needs: [answers(lead, "Close")],
-      then: [decided],
-      guide: guide`Close only a consult whose asker withdrew it.`,
+      needs: [askWithdrawn],
     }),
   ],
 });
@@ -230,7 +221,8 @@ interface ConsultStepsInput<From extends string, Consulting extends string> {
 /**
  * ask opens a consult for the owner and waits in consulting, owing no waiting debt. consult-answered
  * returns once the consult this Ask opened ends, never an older one. withdraw returns when the
- * dialog was resolved elsewhere first, and leaves the consult for its owner to close.
+ * dialog was resolved elsewhere first and clears consultAsk, which withdraws the consult in the same
+ * batch.
  */
 export function consultSteps<const From extends string, const Consulting extends string>(
   input: ConsultStepsInput<From, Consulting>,
@@ -283,7 +275,10 @@ export function consultSteps<const From extends string, const Consulting extends
         ...cameFrom,
         ...(input.withdrawGuards ?? []),
       ],
-      then: [set(input.consultResolution, fromAnswer("resolution"))],
+      then: [
+        set(input.consultResolution, fromAnswer("resolution")),
+        set(consultAsk, literal("none")),
+      ],
     }),
   ];
 }

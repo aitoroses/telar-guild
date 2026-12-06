@@ -581,7 +581,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("f3a39cd190ba1030ce4ae3bcc768a425c5c6a120b207ef14a3a34ea24c0e5684");
+    expect(casesHash).toBe("9d8e27baea0e2d0c4d348111cb6aabbbbeefaa5af1dd8369c375131626153809");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1906,7 +1906,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       onLimit: "chief-of-staff",
     });
     expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("telar check --all");
-    expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("holder.thread");
+    expect(fedSpec.roles["chief-of-staff"]?.guide).not.toContain("holder.thread");
     expect(
       delegationTargetEvaluator.evaluate({ targetInstance: "telar", targetCase: "c-000001" }),
     ).toEqual({ holds: true });

@@ -29,7 +29,7 @@ For a published release, run `telar init github:aitoroses/telar-guild@<tag>` ins
 
 Replace `telar.config.ts` with your team name, one [project](../learn/why-guild.md#areas-projects-and-repos), and your [seating](../learn/configuration-and-seating.md#seating-and-runners) by passing a [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) to [`guild.config`](../reference/exports.md#guild). Keep the import path that `telar init` wrote. Single-area teams omit `areas`, `project.area`, and [openings](../learn/configuration-and-seating.md#openings) (`initialCases`).
 
-This example sets `manual: true` on `user` and `chief-of-staff` so `telar host --once` runs without an external runner installed. To run seats automatically with `bb` or Claude Code, configure [`Seating`](../reference/exports.md#seating) for your runner instead (see [Team configuration](../reference/config.md) and [Guild seat runners](../reference/runners.md)).
+This example sets `manual: true` on `user` and `chief-of-staff` so `telar host --once` runs without an external runner installed. It also sets `manual: true` on `maintainer`, as guild's default seating does: the person or outside agent who maintains the installation sends a [word](#send-a-word-to-a-role) as `maintainer` and needs no runner. To run seats automatically with `bb` or Claude Code, configure [`Seating`](../reference/exports.md#seating) for your runner instead (see [Team configuration](../reference/config.md) and [Guild seat runners](../reference/runners.md)).
 
 <!-- x-release-please-start-version -->
 
@@ -57,6 +57,7 @@ export default installation.config({
   seating: {
     roles: {
       user: { manual: true },
+      maintainer: { manual: true },
       "chief-of-staff": { manual: true },
     },
   },
@@ -77,7 +78,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 9551a1acd1310e123637551b8445edcf4db958e290a5bdacad84c6971c3853a7)
+CHECKED acme (2 scenarios, replay ok, cases db53d403f856003704fc765bb626a1092c057b8a1bfaec81f160debe7f8d11ac)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -165,9 +166,87 @@ Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) f
 
 When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000001`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar status`) or set `TELAR_SEAT=acme/<seat>`.
 
+### Send a word to a role
+
+A person or outside agent with no seat reaches a role on a case with a `word`: one Brief that informs and wakes the role's seat and never moves the case. Send it with `telar send` as a manual role, such as `maintainer`. telar binds that role's manual seat if it has none and refuses a role that a runner seats. Never reach a seat through a stored thread id: the seat's thread changes when its runner rotates it, and the word stays unread until the seat reads it.
+
+Write the word to a file, for example `word.json`:
+
+```json
+{
+  "to": "lead",
+  "kind": "word",
+  "payload": {
+    "brief": {
+      "headline": "Builder runs stopped overnight",
+      "context": "The runner parked the builder while two test runs were still going.",
+      "ask": "Restart the runs or reopen the build?",
+      "options": [
+        {
+          "id": "restart",
+          "label": "Restart the runs",
+          "consequence": "The build resumes as it was."
+        },
+        { "id": "reopen", "label": "Reopen the build", "consequence": "The builder starts again." }
+      ],
+      "recommendation": { "optionId": "restart", "reason": "The edits are intact." },
+      "evidence": [],
+      "urgency": "normal"
+    }
+  }
+}
+```
+
+Then send it to the case, adding `--dry-run` first to check it without writing:
+
+```sh
+telar send c-000002 word.json --as maintainer
+```
+
+A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send policy still withholds a word addressed to `user`: a Brief reaches the User only through its clarity step.
+
 ## 7. Upgrade guild on an existing home
 
-When you change the guild version in `telar.config.ts` (for example from `@v0.5.0` to `@v0.5.1`) on a team that already has a trail, update the lock, check the configuration, and run a host pass:
+To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second. The new bundle names the telar release it needs in `telarVersion`.
+
+1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks every instance against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
+2. Run `telar check --all` and make every instance report `"ok": true`. `telar upgrade` checks every registered instance and refuses with `UPGRADE_CHECK_FAILED` when one fails.
+
+   A team created with this guide can keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team, so `telar check --all` reports this for that instance:
+
+   ```text
+   CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme
+   ```
+
+   In `telar status --all`, that instance has the same `configDir` as your team, `"lastPassAt": null` and no seats. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
+
+   ```sh
+   telar retire guild
+   ```
+
+   Never retire the instance your `telar.config.ts` names.
+
+3. When `telarVersion` is newer than `telar --version`, install that telar release:
+
+   ```sh
+   telar upgrade <version>
+   ```
+
+   `telar upgrade` verifies the release, checks and replays every instance with the new binary, and only then swaps the binary in. A running host re-executes itself on its next pass.
+
+   A telar older than `0.17.0` has no `upgrade` verb and prints its usage instead. Install that one release once with telar's install script, which checks the release's sha256, into the folder that holds your current `telar`. Stop the running host first, because it does not re-execute itself after this install. Then check every instance and replay the team's trail with the new binary:
+
+   ```sh
+   curl -fsSL https://github.com/aitoroses/telar/releases/download/v<version>/install.sh \
+     | TELAR_VERSION=v<version> TELAR_INSTALL_DIR="$(dirname "$(command -v telar)")" sh
+   telar --version
+   telar check --all
+   telar replay
+   ```
+
+   Every later release installs with `telar upgrade`.
+
+4. Change the guild import in `telar.config.ts` to the new release. Then update the lock, check the configuration, and run a host pass (or start the host again):
 
 ```sh
 telar update
@@ -187,7 +266,7 @@ To move from `v0.4.0` to `v0.5.0` while retaining the old trail:
 2. Back up and move aside `~/.local/share/telar/<name>`, `~/.config/telar/<name>`, and `~/.local/state/telar/<name>` into an archive directory so `trail.sqlite` stays intact (or pick a new `name` in `telar.config.ts` to leave the old home untouched).
 3. Update `telar.config.ts` to `@v0.5.0`, delete `seating.options.environment` if set (each seat gets its own directory), and start the clean `v0.5.0` home with `telar update`, `telar check`, and `telar host --once`.
 
-Subsequent `v0.5.x` upgrades auto-adopt in place using the three commands at the top of this section.
+Subsequent `v0.5.x` upgrades auto-adopt in place with the steps at the top of this section.
 
 ## Next steps
 

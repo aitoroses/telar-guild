@@ -112,7 +112,7 @@ function builderAsksTwice(): NamedScenarioFile {
               questions: [question],
             },
           },
-          seatDebts: { $builder: [] },
+          seatDebts: { $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
         },
       },
     )
@@ -120,7 +120,12 @@ function builderAsksTwice(): NamedScenarioFile {
     .answer({ case: "$c1", seat: "$lead", payload: ANSWER }, { expect: { ...REFUSED } })
     .answer(
       { case: "$c1", seat: "$architect", payload: FORWARD },
-      { expect: { states: { $c1: "lead-asked", $o1: "consulting" }, seatDebts: { $builder: [] } } },
+      {
+        expect: {
+          states: { $c1: "lead-asked", $o1: "consulting" },
+          seatDebts: { $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
+        },
+      },
     )
     // Once forwarded, the architect no longer answers it.
     .answer({ case: "$c1", seat: "$architect", payload: ANSWER }, { expect: { ...REFUSED } })
@@ -141,7 +146,7 @@ function builderAsksTwice(): NamedScenarioFile {
         expect: {
           states: { $o1: "consulting", $c1: "answered", $c2: "asked" },
           data: { $c2: { asker: "builder", owner: "architect", interaction: "pint_b2" } },
-          seatDebts: { $builder: [] },
+          seatDebts: { $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
         },
       },
     )
@@ -190,7 +195,7 @@ function verifierAsksInProving(): NamedScenarioFile {
             $o1: { consultFrom: "proving" },
             $c1: { project, asker: "verifier", owner: "lead", interaction: "pint_v1" },
           },
-          seatDebts: { $ver: [] },
+          seatDebts: { $ver: [{ case: "$o1", shape: "proof-written" }] },
         },
       },
     )
@@ -230,7 +235,7 @@ function reviewerAsksInReading(): NamedScenarioFile {
         expect: {
           states: { $o1: "reading", $r_rev: "consulting-reviewer", $c1: "asked" },
           data: { $c1: { project, asker: "reviewer", owner: "lead", interaction: "pint_r1" } },
-          seatDebts: { $rev: [] },
+          seatDebts: { $rev: [{ case: "$r_rev", shape: "break-reading" }] },
         },
       },
     )

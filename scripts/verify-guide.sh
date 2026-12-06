@@ -4,7 +4,7 @@ set -euo pipefail
 telar_bin=""
 installation=""
 upgrade_from=""
-upgrade_phase=""
+phase=""
 work_dir=""
 expected_tag=""
 repo="aitoroses/telar-guild"
@@ -18,7 +18,7 @@ while [ $# -gt 0 ]; do
     --telar) telar_bin="$2"; shift 2 ;;
     --installation) installation="$2"; shift 2 ;;
     --upgrade-from) upgrade_from="$2"; shift 2 ;;
-    --upgrade-phase) upgrade_phase="$2"; shift 2 ;;
+    --phase) phase="$2"; shift 2 ;;
     --work) work_dir="$2"; shift 2 ;;
     --tag) expected_tag="$2"; shift 2 ;;
     --repo) repo="$2"; shift 2 ;;
@@ -40,19 +40,34 @@ if [ -z "$installation" ]; then
   printf 'verify-guide: --installation is required\n' >&2
   exit 2
 fi
-if [ -n "$upgrade_phase" ]; then
-  if [ "$upgrade_phase" != "setup" ] && [ "$upgrade_phase" != "adopt" ]; then
-    printf 'verify-guide: --upgrade-phase must be setup or adopt\n' >&2
+case "$phase" in
+  "")
+    if [ -n "$work_dir" ]; then
+      printf 'verify-guide: --work requires --phase\n' >&2
+      exit 2
+    fi
+    ;;
+  init | host | outputs)
+    if [ -n "$upgrade_from" ]; then
+      printf 'verify-guide: --phase %s takes no --upgrade-from\n' "$phase" >&2
+      exit 2
+    fi
+    if [ -z "$work_dir" ]; then
+      printf 'verify-guide: --phase %s requires --work\n' "$phase" >&2
+      exit 2
+    fi
+    ;;
+  upgrade-setup | upgrade-adopt)
+    if [ -z "$upgrade_from" ] || [ -z "$work_dir" ]; then
+      printf 'verify-guide: --phase %s requires --upgrade-from and --work\n' "$phase" >&2
+      exit 2
+    fi
+    ;;
+  *)
+    printf 'verify-guide: --phase must be init, host, outputs, upgrade-setup or upgrade-adopt\n' >&2
     exit 2
-  fi
-  if [ -z "$upgrade_from" ] || [ -z "$work_dir" ]; then
-    printf 'verify-guide: --upgrade-phase requires --upgrade-from and --work\n' >&2
-    exit 2
-  fi
-elif [ -n "$work_dir" ]; then
-  printf 'verify-guide: --work requires --upgrade-phase\n' >&2
-  exit 2
-fi
+    ;;
+esac
 if [ -z "$expected_tag" ]; then
   expected_tag="v$(jq -r '.["."]' "$rp_manifest")"
 fi
@@ -205,25 +220,29 @@ if ! awk '/^telar update$/ { upd = NR } /^telar check$/ { chk = NR } /^telar hos
   exit 1
 fi
 
-if [ -z "$upgrade_phase" ]; then
-  (
-    run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
-    run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
-  ) &
-  readme_job=$!
-
-  run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
-  assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
-  init_import="$(head -n 1 "$work/acme-team/telar.config.ts")"
-fi
-
 guide_first="$(head -n 1 "$guide_config")"
 if [ "$guide_first" != "$expected_guide_import" ]; then
   printf 'verify-guide: step 2 telar.config.ts block must start with %s (got %s)\n' "$expected_guide_import" "$guide_first" >&2
   exit 1
 fi
 
-if [ -z "$upgrade_phase" ]; then
+# Without --phase the guide walk runs whole. With it, one phase runs on a --work dir its
+# earlier phases left.
+in_phase() {
+  [ -z "$phase" ] || [ "$phase" = "$1" ]
+}
+require_phase() {
+  if [ -n "$phase" ] && [ ! -f "$work/guide-$1.done" ]; then
+    printf 'verify-guide: --phase %s needs the --work dir of a finished --phase %s\n' "$phase" "$1" >&2
+    exit 1
+  fi
+}
+
+if in_phase init; then
+  run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
+  assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
+  init_import="$(head -n 1 "$work/acme-team/telar.config.ts")"
+
   if [ ! -f "$installation" ] && [ "$init_import" != "$guide_first" ]; then
     printf 'verify-guide: step 2 import (%s) does not match telar init output (%s)\n' "$guide_first" "$init_import" >&2
     exit 1
@@ -237,6 +256,15 @@ if [ -z "$upgrade_phase" ]; then
   run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
   assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
 
+  if [ -n "$phase" ]; then
+    : > "$work/guide-init.done"
+    printf 'verify-guide: steps 1-3 verified in %s\n' "$work"
+    exit 0
+  fi
+fi
+
+if in_phase host; then
+  require_phase init
   if ! run_telar "$work/acme-team" "$work/guide-home" host --once > "$work/actual-host-1.txt" 2>&1; then
     printf 'verify-guide: step 4 telar host --once failed:\n' >&2
     cat "$work/actual-host-1.txt" >&2
@@ -258,6 +286,23 @@ if [ -z "$upgrade_phase" ]; then
     cat "$work/actual-host-2.txt" >&2
     exit 1
   fi
+
+  if [ -n "$phase" ]; then
+    : > "$work/guide-host.done"
+    printf 'verify-guide: step 4 verified in %s\n' "$work"
+    exit 0
+  fi
+fi
+
+if in_phase outputs; then
+  require_phase host
+  rm -rf "$work/readme-team" "$work/readme-home"
+  mkdir -p "$work/readme-team" "$work/readme-home"
+  (
+    run_telar "$work/readme-team" "$work/readme-home" init "$install_spec" > "$work/readme-init.txt"
+    run_telar "$work/readme-team" "$work/readme-home" check > "$work/readme-check.txt"
+  ) &
+  readme_job=$!
 
   run_telar "$work/acme-team" "$work/guide-home" status > "$work/actual-status-raw.json"
   if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
@@ -314,9 +359,9 @@ fi
 if [ -n "$upgrade_from" ]; then
   prev_spec="$(stage_installation "$upgrade_from" "prev-installation")"
   upgrade_state="$work/upgrade-state.sh"
-  if [ "$upgrade_phase" = "adopt" ]; then
+  if [ "$phase" = "upgrade-adopt" ]; then
     if [ ! -f "$upgrade_state" ]; then
-      printf 'verify-guide: --upgrade-phase adopt needs the --work dir of a finished --upgrade-phase setup\n' >&2
+      printf 'verify-guide: --phase upgrade-adopt needs the --work dir of a finished --phase upgrade-setup\n' >&2
       exit 1
     fi
     . "$upgrade_state"
@@ -325,7 +370,7 @@ if [ -n "$upgrade_from" ]; then
 
     run_telar "$work/upgrade-team" "$work/upgrade-home" init "$prev_spec" > /dev/null
     prev_import="$(head -n 1 "$work/upgrade-team/telar.config.ts")"
-    if [ -n "$upgrade_phase" ]; then
+    if [ -n "$phase" ]; then
       init_import="${prev_import%%"$prev_spec"*}${install_spec}${prev_import#*"$prev_spec"}"
     fi
     cat > "$work/upgrade-team/telar.config.ts" <<EOF
@@ -372,7 +417,7 @@ EOF
       exit 1
     fi
   fi
-  if [ "$upgrade_phase" = "setup" ]; then
+  if [ "$phase" = "upgrade-setup" ]; then
     printf 'init_import=%q\nprev_cases_hash=%q\nuser_seat=%q\ncos_seat=%q\n' \
       "$init_import" "$prev_cases_hash" "$user_seat" "$cos_seat" > "$upgrade_state"
     printf 'verify-guide: step 7 upgrade setup from %s saved in %s\n' "$upgrade_from" "$work"
@@ -479,7 +524,7 @@ EOF
   fi
 fi
 
-if [ -n "$upgrade_phase" ]; then
+if [ "$phase" = "upgrade-adopt" ]; then
   printf 'verify-guide: step 7 upgrade from %s verified under env -i\n' "$upgrade_from"
 else
   printf 'verify-guide: README (%s) and %s verified under env -i\n' "$expected_tag" "$guide"

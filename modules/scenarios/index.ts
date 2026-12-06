@@ -40,6 +40,7 @@ export { buildOutcomeReproveProofScenarios } from "./lib/outcome-reprove-proof-p
 export { buildOutcomeReproveScenarios } from "./lib/outcome-reprove-pack.ts";
 export { buildOutcomeExhaustedReadingProofScenarios } from "./lib/outcome-exhausted-reading-proof-pack.ts";
 export { buildOutcomeMainCheckingProofScenarios } from "./lib/outcome-main-checking-proof-pack.ts";
+export { buildOutcomeMergeRequestedProofScenarios } from "./lib/outcome-merge-requested-proof-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";

@@ -102,11 +102,13 @@ Blind proofs and readings give the lead concrete evidence before merging.
 
 Merging a pull request does not prove the change reached users or works in production. Treating merge as finished hides broken deployments.
 
+The lead answers `Merge` only after the merge command succeeded. When a recorded `Merge` never lands and GitHub reports the pull request not merged, the lead answers `Reopen` from **merge-requested** with the refusal as a finding, so the builder rebases. That reopen shares the merge reopen bound, and past it the lead answers `LoopEscalation` ([ADR 0094](../adr/0094-a-refused-merge-leaves-merge-requested-through-a-reopen.md)).
+
 After the lead merges, an outcome on a repo with CI waits in **main-checking** for CI on its merge commit into the repo's default branch, even when the same head also merged into another branch. Green CI moves it to **released** with no answer from anyone, and a repo without CI passes straight to released. Red CI moves it to **main-failed**, where it cannot close, and the lead answers one of three ways ([ADR 0086](../adr/0086-an-outcome-waits-for-green-ci-on-its-merge-commit.md)):
 
 - `RetryCi` after rerunning the failed runs on the merge commit, when the failure was a flake.
 - `Reopen` with findings, so the builder opens a fix-forward pull request branched from the current default branch.
-- `LoopEscalation` once the retry or reopen bound is reached. The CI retry bound is shared with `ci-failed`, and the merge reopen bound with `merging` and `ci-failed`. Reopens after a reading count against a bound of their own ([ADR 0091](../adr/0091-reading-and-merge-reopens-have-their-own-bounds.md)).
+- `LoopEscalation` once the retry or reopen bound is reached. The CI retry bound is shared with `ci-failed`, and the merge reopen bound with `merging`, `ci-failed` and `merge-requested`. Reopens after a reading count against a bound of their own ([ADR 0091](../adr/0091-reading-and-merge-reopens-have-their-own-bounds.md)).
 
 Once released, moving from released to **seen** depends on whether the project is **production-ready** (at least one of its repos has a live **production check**, and every other repo explains why it has none):
 

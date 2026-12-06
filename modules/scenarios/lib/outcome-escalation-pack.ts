@@ -1404,6 +1404,68 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     })
     .build();
 
+  // The merge reopen bound is spent before merge-requested and a Reopen there reaches it. With no
+  // github.merged observation on the head, LoopEscalation is refused, and the merge then lands.
+  const mergedHeadNeverEscalated = driveReadingRound(
+    driveToMerging({
+      id: "guild/story-17-merge-requested-merged-head-never-escalated",
+      title:
+        "Story 17: LoopEscalation from merge-requested is refused until GitHub reports the head not merged, and a head GitHub then reports merged reaches main-checking",
+      stories: ["story-15", "story-17"],
+      config: cfg,
+      project: "beta",
+      head: "head-q1",
+    }).answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { states: { $o1: "building" } } },
+    ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "q_r2",
+      repo: "beta-svc",
+      head: "head-q2",
+      reviewerPayload: READY_BREAK_FIXED,
+      afterReading: "accept",
+    },
+  )
+    .worldEvent(ciGreen("beta-svc", "head-q2", true, ""))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { result: { ok: false }, states: { $o1: "merge-requested" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "GitHub has not reported the merge yet" },
+      },
+      {
+        expect: {
+          result: { ok: false },
+          states: { $o1: "merge-requested" },
+          trail: { absent: [{ kind: "step-taken", case: "$o1", to: "escalated" }] },
+        },
+      },
+    )
+    .worldEvent(githubMerged("beta-svc", "head-q2"), {
+      expect: { states: { $o1: "main-checking" } },
+    })
+    .build();
+
   return [
     {
       fileName: "91-story-15-escalation-accept-with-waiver.scenario.json",
@@ -1424,6 +1486,10 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     {
       fileName: "96-story-17-merging-conflict-recovery.scenario.json",
       scenario: mergingConflictRecovery,
+    },
+    {
+      fileName: "134-story-17-merge-requested-merged-head-never-escalated.scenario.json",
+      scenario: mergedHeadNeverEscalated,
     },
     ...defaultBoundScenarios(),
   ];

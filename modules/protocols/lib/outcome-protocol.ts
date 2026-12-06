@@ -57,7 +57,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "building" | "reading" | "ci-failed" | "merging" | "main-failed") =>
+  const escalatedFromIs = (origin: "shaped" | "building" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
@@ -277,10 +277,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: bound("waivers", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
       step("grant-extra-reopen", { from: "escalated", to: "building",
-        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "reading", "ci-failed", "merging", or "main-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+        guide: guide`Only when escalatedFrom is "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
         needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
@@ -300,7 +300,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`Always available when escalated. Close this escalated outcome unmerged with the reason why work stops here.` }),
       step("merge", { from: "merging", to: "merge-requested",
         needs: [leadAnswers("Merge"), headCi.green, readingApproved, authorize(merge), noOpenEscalation], then: [decided],
-        guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
+        guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically. Answer Merge only after the merge command succeeded; if GitHub refuses it, do not answer Merge: answer Reopen from merging with the refusal as a finding.` }),
       step("ci-failed", { from: "merging", to: "ci-failed", needs: headCi.failed }),
       step("reopen-merging", { from: "merging", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
@@ -328,6 +328,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       escalateFrom("ci-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
+      step("reopen-merge-requested", { from: "merge-requested", to: "building",
+        needs: [leadAnswers("Reopen"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
+        bound: mergeReopens,
+        guide: guide`When GitHub refused the merge (for example a conflict with the default branch) and the pull request is not merged, answer Reopen with the refusal as a finding and recheck "reviewer", so the builder rebases and pushes a new head.` }),
+      step("merge-requested-loop-escalation", { from: "merge-requested", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merge-requested"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
+        then: [set(escalatedFrom, literal("merge-requested")), escalateReopens],
+        guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       escalateFrom("merge-requested"),
       step("main-green", { from: "main-checking", to: "released", needs: [mainCi.green] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),

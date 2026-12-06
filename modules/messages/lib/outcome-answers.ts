@@ -13,6 +13,7 @@ export type EscalationOrigin =
   | "reading"
   | "ci-failed"
   | "merging"
+  | "merge-requested"
   | "main-failed";
 
 export interface Finding {

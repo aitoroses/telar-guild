@@ -27,7 +27,7 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
-import { proofCheck } from "./outcome-contracts.ts";
+import { proofCheck, proofFinding, proofScenario } from "./outcome-contracts.ts";
 import { architect, lead, reviewer, verifier } from "./roles.ts";
 
 const nonEmpty = t.string({ nonEmpty: true });
@@ -113,7 +113,9 @@ const readingData = fields({
   invariants: engine(t.optional(t.array(nonEmpty)), { allowFromParentEffect: true }),
   outOfScope: engine(t.optional(t.array(nonEmpty)), { allowFromParentEffect: true }),
   priorFindings: engine(t.array(finding), { default: [], allowFromParentEffect: true }),
+  proofScenarios: engine(t.array(proofScenario), { default: [], allowFromParentEffect: true }),
   proofChecks: engine(t.array(proofCheck), { default: [], allowFromParentEffect: true }),
+  proofFindings: engine(t.array(proofFinding), { default: [], allowFromParentEffect: true }),
   priorResolutions: engine(t.optional(t.array(priorResolution)), {
     allowFromParentEffect: false,
   }),

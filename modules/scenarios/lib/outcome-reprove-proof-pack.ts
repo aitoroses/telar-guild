@@ -1,0 +1,308 @@
+import { bindChild, outcomeConfig } from "./outcome-template.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import { storyScenario } from "./story-scenario.ts";
+import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+
+// Proof for the order "Guild reprove: the lead sends a proof that misreads the order back to the
+// verifier" (c-000294), written from its doneWhen, invariants and outOfScope alone. Every payload
+// is spelled out here so the proof does not lean on fixtures the build changes.
+
+const FULL = "full";
+const REPO = "full-svc";
+
+const INVARIANTS = ["Every request reaching dispatch is typed"] as const;
+const OUT_OF_SCOPE = ["Transport retries"] as const;
+
+const DESIGN = {
+  decisions: [],
+  summary: "Require a typed request at the public dispatch boundary",
+  removes: "Removes legacy switch block and duplicate helper",
+  plan: [{ title: "Add typed table and remove switch", estLines: 240 }],
+  estimatedLines: 240,
+  changeKind: "new-shape",
+  invariants: [...INVARIANTS],
+  outOfScope: [...OUT_OF_SCOPE],
+};
+
+const built = (head: string) => ({
+  _tag: "Built",
+  decisions: [],
+  repo: REPO,
+  head,
+  prodChangedLines: 180,
+  totalChangedLines: 360,
+  removedLines: 60,
+  realStartCheck: { command: "just check", result: "All checks passed from a fresh clone" },
+});
+
+const PROOF_SCENARIO = { kind: "case", id: "proof-scenario-1", title: "Typed dispatch proof" };
+const MISREAD_CHECK = {
+  title: "Transport retry is refused",
+  setup: "pnpm install --frozen-lockfile",
+  command: "pnpm exec vitest run dispatch-retry",
+  expected: "1 passed, 0 failed",
+};
+const PROOF = { scenarios: [PROOF_SCENARIO], checks: [MISREAD_CHECK] };
+
+const CHANGED_CHECK = {
+  title: "Untyped request is refused",
+  setup: "pnpm install --frozen-lockfile",
+  command: "pnpm exec vitest run dispatch",
+  expected: "1 passed, 0 failed",
+};
+const CHANGED_PROOF = { scenarios: [PROOF_SCENARIO], checks: [CHANGED_CHECK] };
+
+const PROOF_FINDING = {
+  proof: MISREAD_CHECK.title,
+  order: "Transport retries",
+  detail: "The check proves retries, which the order leaves out of scope",
+};
+const reprove = (findings: readonly unknown[]) => ({ _tag: "Reprove", findings, decisions: [] });
+
+const LEAD_OWES = [{ case: "$o1", shape: "outcome-lead-answer" }] as const;
+
+const cfg = outcomeConfig([{ id: FULL, overrides: { readers: "full" } }]);
+
+// designing -> shaped -> proving, before any proof exists.
+function toProving(id: string, title: string) {
+  return storyScenario({
+    id: scenarioId(id),
+    title,
+    stories: [storyId("story-13")],
+    origin: { kind: "compiled-from-config", config: cfg },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome",
+        scope: FULL,
+        data: {
+          project: FULL,
+          title,
+          doneWhen: "Checks green and observed",
+          subtraction: "Remove superseded code path",
+        },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: FULL })
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$architect", { binding: "field", role: "architect", field: "project", value: FULL })
+    .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
+    .answer(
+      { case: "$o1", seat: "$architect", payload: DESIGN },
+      { expect: { states: { $o1: "shaped" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { expect: { states: { $o1: "proving" } } },
+    );
+}
+
+const writeProof = {
+  expect: { states: { $o1: "building" }, data: { $o1: { proofChecks: [MISREAD_CHECK] } } },
+} as const;
+
+// designing -> shaped -> proving -> building, with the misreading proof on the outcome.
+const toBuilding = (id: string, title: string) =>
+  toProving(id, title).answer({ case: "$o1", seat: "$verifier", payload: PROOF }, writeProof);
+
+// building -> Reprove -> proving -> the verifier's rewritten proof -> building.
+const reproveRound = (id: string, title: string) =>
+  toBuilding(id, title)
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
+      {
+        expect: {
+          states: { $o1: "proving" },
+          data: { $o1: { proofFindings: [PROOF_FINDING] } },
+          seatDebts: { $verifier: [{ case: "$o1", shape: "proof-written" }] },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: CHANGED_PROOF },
+      {
+        expect: {
+          result: { ok: false },
+          states: { $o1: "proving" },
+          data: { $o1: { proofChecks: [MISREAD_CHECK] } },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: built("head-early") },
+      { expect: { result: { ok: false }, states: { $o1: "proving" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$verifier", payload: CHANGED_PROOF },
+      {
+        expect: {
+          states: { $o1: "building" },
+          data: { $o1: { proofChecks: [CHANGED_CHECK], proofScenarios: [PROOF_SCENARIO] } },
+        },
+      },
+    );
+
+export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[] {
+  const returnsToProving = reproveRound(
+    "guild/story-13-proof-reprove-returns-to-proving",
+    "Story 13: while building, the lead's Reprove with one finding returns the outcome to proving, the verifier's changed check replaces the proof, and the next result is read against it",
+  )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: built("head-1") },
+      {
+        bind: {
+          $r_ver: bindChild("reading", "verifier"),
+          $r_rev: bindChild("reading", "reviewer"),
+        },
+        expect: {
+          states: { $o1: "reading" },
+          data: {
+            $r_ver: { proofChecks: [CHANGED_CHECK] },
+            $r_rev: { proofChecks: [CHANGED_CHECK] },
+          },
+        },
+      },
+    )
+    .build();
+
+  const refusals = toProving(
+    "guild/story-13-proof-reprove-refusals",
+    "Story 13: only the lead reproves, only from building, with at least one finding that names the proof and quotes the order, and the builder never writes the proof",
+  )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
+      { expect: { result: { ok: false }, states: { $o1: "proving" } } },
+    )
+    .answer({ case: "$o1", seat: "$verifier", payload: PROOF }, writeProof)
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove([]) },
+      { expect: { result: { ok: false }, states: { $o1: "building" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: reprove([{ proof: PROOF_FINDING.proof, detail: PROOF_FINDING.detail }]),
+      },
+      { expect: { result: { ok: false }, states: { $o1: "building" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: reprove([{ order: PROOF_FINDING.order, detail: PROOF_FINDING.detail }]),
+      },
+      { expect: { result: { ok: false }, states: { $o1: "building" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: reprove([PROOF_FINDING]) },
+      { expect: { result: { ok: false }, states: { $o1: "building" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: CHANGED_PROOF },
+      {
+        expect: {
+          result: { ok: false },
+          states: { $o1: "building" },
+          data: { $o1: { proofChecks: [MISREAD_CHECK] } },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
+      { expect: { states: { $o1: "proving" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$verifier", payload: CHANGED_PROOF },
+      {
+        expect: { states: { $o1: "building" } },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: built("head-1") },
+      { expect: { states: { $o1: "reading" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
+      {
+        expect: {
+          result: { ok: false },
+          states: { $o1: "reading" },
+          data: { $o1: { proofChecks: [CHANGED_CHECK] } },
+        },
+      },
+    )
+    .build();
+
+  const secondReproveEscalates = reproveRound(
+    "guild/story-13-proof-second-reprove-escalates",
+    "Story 13: a second Reprove on one outcome hits its bound, the lead owes the escalation, and a redesign grant answers it from building",
+  )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
+      {
+        expect: {
+          result: { ok: false, code: "BOUND_REACHED" },
+          states: { $o1: "building" },
+          data: { $o1: { proofChecks: [CHANGED_CHECK] } },
+          seatDebts: { $lead: LEAD_OWES },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "The proof still misreads the order" },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "building" } },
+        },
+      },
+    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "The order is unclear, redesign it" },
+      },
+      { expect: { states: { $esc: "closed", $o1: "escalated" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$cos",
+        payload: {
+          _tag: "GrantExtraDesignReopen",
+          findings: [
+            {
+              title: "Order unclear",
+              detail: "Lead and verifier read the order differently twice",
+              evidence: [],
+            },
+          ],
+        },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .build();
+
+  return [
+    {
+      fileName: "122-story-13-reprove-returns-to-proving.scenario.json",
+      scenario: returnsToProving,
+    },
+    { fileName: "123-story-13-reprove-refusals.scenario.json", scenario: refusals },
+    {
+      fileName: "124-story-13-second-reprove-escalates.scenario.json",
+      scenario: secondReproveEscalates,
+    },
+  ];
+}

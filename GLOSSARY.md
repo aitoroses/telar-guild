@@ -136,6 +136,14 @@ _Avoid_: test plan.
 The findings of the reopen that sent an outcome back to building, which the next round's readings carry. The reviewer answers each one in `priorResolutions` as fixed or still open (the User, 2026-12-04, [ADR 0082](docs/adr/0082-later-readings-converge-on-prior-findings.md)).
 _Avoid_: old comments, review history.
 
+**Proof findings**:
+The findings of the lead's `Reprove`, recorded on the outcome as `proofFindings`: each names the proof check or scenario it disputes, quotes the words of the order it contradicts, and says how the proof misreads them. The verifier rewrites only what they name. Proposed: the telar maintainer's, 2026-12-06, not yet decided by the User ([ADR 0089](docs/adr/0089-the-lead-sends-a-proof-that-misreads-the-order-back-to-the-verifier.md)).
+_Avoid_: proof review, proof bug.
+
+**Reprove**:
+The lead's answer that sends a proof which misreads the order from `building` back to `proving`, once per outcome; a second dispute escalates. Proposed: the telar maintainer's, 2026-12-06, not yet decided by the User ([ADR 0089](docs/adr/0089-the-lead-sends-a-proof-that-misreads-the-order-back-to-the-verifier.md)).
+_Avoid_: re-proof, proof reopen.
+
 **Reproduction**:
 A runnable form of a reading's finding, stored with its outcome, that the next round reruns before anyone reads again. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#findings-carry-a-reproduction)).
 _Avoid_: repro script, regression note.

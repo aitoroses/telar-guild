@@ -23,6 +23,12 @@ A proof child ran beside the build, so a builder could open the pull request bef
 
 In `proving` the lead has no exit, the same as in `building`. The lead's only debt there was `LeadEscalation`, which telar counts as a waiting debt, so the host woke the lead on every pass while the verifier wrote the proof. `proof-ready` no longer needs `noOpenEscalation`, because `Go` already requires no open escalation and nothing opens one in `going` or `proving`.
 
+## Amended
+
+Successor: [ADR 0089](0089-the-lead-sends-a-proof-that-misreads-the-order-back-to-the-verifier.md).
+
+The successor lets the lead send a proof that misreads the order back from `building` to `proving`, once per outcome.
+
 ## Status
 
-Accepted
+Amended

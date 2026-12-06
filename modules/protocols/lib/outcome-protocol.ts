@@ -45,7 +45,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
-    priorFindings, proofChecks } = data;
+    priorFindings, proofScenarios, proofChecks, proofFindings } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const outcome = protocolRef("outcome");
@@ -56,18 +56,20 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed" | "merging" | "main-failed") =>
+  const escalatedFromIs = (origin: "shaped" | "building" | "reading" | "ci-failed" | "merging" | "main-failed") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
   const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
+  // Go enters proving exactly here, so only here does a building outcome carry a proof to send back.
+  const proves = [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })];
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
       data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths, invariants,
-        outOfScope, priorFindings, proofChecks },
+        outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
@@ -192,10 +194,18 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided] }),
       step("build", { from: "going", to: "building",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
-      step("prove-before-build", { from: "going", to: "proving",
-        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })] }),
+      step("prove-before-build", { from: "going", to: "proving", needs: proves }),
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer)],
-        then: [set(data.proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
+        then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
+      step("reprove", { from: "building", to: "proving",
+        needs: [leadAnswers("Reprove"), ...proves, noOpenEscalation],
+        then: [set(proofFindings, fromAnswer("findings")), decided],
+        bound: bound("reproves", { max: 1, onLimit: lead }),
+        guide: guide`While building, when the proof misreads the order, answer Reprove with findings naming each proof check or scenario and the words of the order it contradicts; the verifier rewrites the proof. A second dispute uses LoopEscalation.` }),
+      step("reprove-loop-escalation", { from: "building", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("reprove"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("building")), escalateReopens],
+        guide: guide`When the reprove bound is reached and the proof still misreads the order, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
       escalateFrom("shaped", guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.`),
 
       step("result", { from: "building", to: "result-sizing",
@@ -261,10 +271,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "reading", "ci-failed", "merging", or "main-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
-        needs: [escalationAnswered("GrantExtraDesignReopen"), escalatedFromIs("shaped"), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
         bound: bound("extra-design-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "shaped" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
+        guide: guide`Only when escalatedFrom is "shaped" or "building" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
       // One answer has one step per state, so the granted rerun goes back to where CI failed.
       step("grant-extra-ci-retry", { from: "escalated", to: "ci-retry-granted",
         needs: [escalationAnswered("GrantExtraCiRetry"), anyOf(escalatedFromIs("ci-failed"), escalatedFromIs("main-failed")), unusedGuard(extraCiRetryUsed), noOpenEscalation],

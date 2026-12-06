@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0](https://github.com/aitoroses/telar-guild/compare/v0.22.0...v0.23.0) (2026-12-06)
+
+
+### Features
+
+* **outcome:** a refused merge leaves merge-requested through a reopen ([#99](https://github.com/aitoroses/telar-guild/issues/99)) ([85c1b38](https://github.com/aitoroses/telar-guild/commit/85c1b383167eb5b3a24f02065ba1248b4d4bcb78))
+* **outcome:** the lead stops an outcome that cannot finish building ([#98](https://github.com/aitoroses/telar-guild/issues/98)) ([a7fadc5](https://github.com/aitoroses/telar-guild/commit/a7fadc51666f0c1887510becf5eced3afa5f7bb0))
+
 ## [0.22.0](https://github.com/aitoroses/telar-guild/compare/v0.21.0...v0.22.0) (2026-12-06)
 
 

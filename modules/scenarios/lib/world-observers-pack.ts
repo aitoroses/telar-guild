@@ -152,9 +152,34 @@ const MERGED_PULLS_2 = [
     number: 2,
     state: "closed",
     head: { sha: HEAD },
+    base: { ref: "main" },
     html_url: "https://github.com/acme/api/pull/2",
     merged_at: "2026-11-30T10:02:00Z",
     merge_commit_sha: MERGE_SHA_2,
+  },
+];
+
+const MERGE_SHA_RELEASE = "a".repeat(40);
+const MERGE_SHA_MAIN = "b".repeat(40);
+// One head merged twice: #11 into main with red CI, then #10 into a release branch with green CI.
+const MERGED_PULLS_TWO_BASES = [
+  {
+    number: 10,
+    state: "closed",
+    head: { sha: HEAD },
+    base: { ref: "release/1" },
+    html_url: "https://github.com/acme/api/pull/10",
+    merged_at: "2026-12-02T10:00:00Z",
+    merge_commit_sha: MERGE_SHA_RELEASE,
+  },
+  {
+    number: 11,
+    state: "closed",
+    head: { sha: HEAD },
+    base: { ref: "main" },
+    html_url: "https://github.com/acme/api/pull/11",
+    merged_at: "2026-12-01T10:00:00Z",
+    merge_commit_sha: MERGE_SHA_MAIN,
   },
 ];
 
@@ -163,6 +188,7 @@ const MERGED_PULLS_7 = [
     number: 7,
     state: "closed",
     head: { sha: HEAD },
+    base: { ref: "main" },
     html_url: "https://github.com/acme/api/pull/7",
     merged_at: "2026-12-01T10:00:00Z",
     merge_commit_sha: MERGE_SHA_7,
@@ -192,6 +218,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             number: 1,
             state: "open",
             head: { sha: HEAD },
+            base: { ref: "main" },
             html_url: "https://github.com/acme/api/pull/1",
             merged_at: null,
             merge_commit_sha: null,
@@ -312,6 +339,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             number: 9,
             state: "open",
             head: { sha: HEAD },
+            base: { ref: "main" },
             html_url: "https://github.com/acme/api/pull/9",
             merged_at: null,
             merge_commit_sha: null,
@@ -607,6 +635,71 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const releaseGateFollowsDefaultBranch = driveToMerging({
+    id: "guild/story-17-release-gate-follows-default-branch-merge",
+    title:
+      "Two merged pulls share the head: the release gate reads CI on the default-branch merge and fails",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub(MERGED_PULLS_TWO_BASES),
+        pullStub(MERGED_PULLS_TWO_BASES, "?per_page=100&page=1"),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "success" },
+          ],
+          MERGE_SHA_RELEASE,
+        ),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "failure" },
+          ],
+          MERGE_SHA_MAIN,
+        ),
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
+      {
+        expect: {
+          states: { $o1: "main-failed" },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "github.merged",
+                args: { repo: "api", head: HEAD },
+                ok: true,
+                evidence: {
+                  at: "2026-12-01T10:00:00.000Z",
+                  refs: [
+                    { kind: "pull-request", id: "11", url: "https://github.com/acme/api/pull/11" },
+                    { kind: "commit", id: MERGE_SHA_MAIN },
+                  ],
+                },
+              },
+              { kind: "check-observed", ...MAIN_CI, ok: false },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "main-failed" },
+            ],
+            absent: [{ kind: "step-taken", case: "$o1", to: "released" }],
+          },
+        },
+      },
+    )
+    .build();
+
   const mergeRefused = driveToMerging({
     id: "guild/item3-refused-merge-keeps-merge-requested-with-escalation",
     title: "closed unmerged PR leaves case in merge-requested with escalation open",
@@ -627,6 +720,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             number: 8,
             state: "closed",
             head: { sha: HEAD },
+            base: { ref: "main" },
             html_url: "https://github.com/acme/api/pull/8",
             merged_at: null,
             merge_commit_sha: null,
@@ -871,7 +965,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "4f11bd72089170bd4ac8bc360a5f717ddeccee42a666ce0a1dbb40bd1e350fea",
+            "ffd22d999acdaaadbd8ea821b5442221760db66235ccc64b5eb6a8bf5a9e75a9",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },
@@ -882,6 +976,10 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       scenario: waitsForMerged,
     },
     { fileName: "70-item3-github-pull-fake-github-merged.scenario.json", scenario: mergedObserved },
+    {
+      fileName: "76-story-17-release-gate-follows-default-branch-merge.scenario.json",
+      scenario: releaseGateFollowsDefaultBranch,
+    },
     {
       fileName: "71-item3-refused-merge-keeps-merge-requested-with-escalation.scenario.json",
       scenario: mergeRefused,

@@ -581,7 +581,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("71f30c6ee51c3c8085197e863ec5b25641221381d6ecd26f02a5e0312d6e01b0");
+    expect(casesHash).toBe("f3a39cd190ba1030ce4ae3bcc768a425c5c6a120b207ef14a3a34ea24c0e5684");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -645,7 +645,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         at: { $check: "at" },
         failOnMergeConflict: true,
         byRepo: {
-          api: { owner: "acme", name: "api", required: ["build", "test"] },
+          api: { owner: "acme", name: "api", base: "main", required: ["build", "test"] },
         },
       },
     });
@@ -840,8 +840,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         byRepo: {
-          api: { owner: "acme", name: "api" },
-          batch: { owner: "acme", name: "batch" },
+          api: { owner: "acme", name: "api", base: "main" },
+          batch: { owner: "acme", name: "batch", base: "main" },
         },
       },
     });
@@ -987,9 +987,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         byRepo: {
-          "gh-scp": { owner: "acme", name: "scp-app" },
-          "gh-https": { owner: "acme", name: "https-app" },
-          "gh-ssh": { owner: "acme", name: "ssh-app" },
+          "gh-scp": { owner: "acme", name: "scp-app", base: "main" },
+          "gh-https": { owner: "acme", name: "https-app", base: "main" },
+          "gh-ssh": { owner: "acme", name: "ssh-app", base: "main" },
         },
       },
     });
@@ -1002,9 +1002,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         at: { $check: "at" },
         failOnMergeConflict: true,
         byRepo: {
-          "gh-scp": { owner: "acme", name: "scp-app", required: ["build"] },
-          "gh-https": { owner: "acme", name: "https-app", required: ["build"] },
-          "gh-ssh": { owner: "acme", name: "ssh-app", required: ["build"] },
+          "gh-scp": { owner: "acme", name: "scp-app", base: "main", required: ["build"] },
+          "gh-https": { owner: "acme", name: "https-app", base: "main", required: ["build"] },
+          "gh-ssh": { owner: "acme", name: "ssh-app", base: "main", required: ["build"] },
         },
       },
     });
@@ -1100,7 +1100,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
           params: {
             repo: { $check: "repo" },
             head: { $check: "head" },
-            byRepo: { app: { owner: expected.owner, name: expected.name } },
+            byRepo: { app: { owner: expected.owner, name: expected.name, base: "main" } },
           },
         });
         const mergedStep = spec.protocols["outcome"]?.steps.find((s) => s.name === "merged");

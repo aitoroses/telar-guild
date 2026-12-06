@@ -83,7 +83,7 @@ Blind proofs and readings give the lead concrete evidence before merging.
 
 Merging a pull request does not prove the change reached users or works in production. Treating merge as finished hides broken deployments.
 
-After the lead merges, an outcome on a repo with CI waits in **main-checking** for CI on its merge commit. Green CI moves it to **released** with no answer from anyone, and a repo without CI passes straight to released. Red CI moves it to **main-failed**, where it cannot close, and the lead answers one of three ways ([ADR 0086](../adr/0086-an-outcome-waits-for-green-ci-on-its-merge-commit.md)):
+After the lead merges, an outcome on a repo with CI waits in **main-checking** for CI on its merge commit into the repo's default branch, even when the same head also merged into another branch. Green CI moves it to **released** with no answer from anyone, and a repo without CI passes straight to released. Red CI moves it to **main-failed**, where it cannot close, and the lead answers one of three ways ([ADR 0086](../adr/0086-an-outcome-waits-for-green-ci-on-its-merge-commit.md)):
 
 - `RetryCi` after rerunning the failed runs on the merge commit, when the failure was a flake.
 - `Reopen` with findings, so the builder opens a fix-forward pull request branched from the current default branch.

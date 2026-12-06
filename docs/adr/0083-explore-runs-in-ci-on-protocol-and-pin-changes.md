@@ -21,4 +21,10 @@ Before this, a person checked by hand that a protocol change could still move. E
 
 ## Status
 
-Accepted
+Superseded
+
+## Superseded
+
+Successor: [ADR 0087](0087-just-check-explores-at-the-deepest-depth-that-fits.md).
+
+Explore now runs on every change, in `just check` and in `ci.yml`, at the depth `explore_depth` sets.

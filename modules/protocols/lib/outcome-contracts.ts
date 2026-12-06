@@ -561,7 +561,16 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     }),
     ciAfter: engine(t.string(), { default: "" }),
     escalatedFrom: engine(
-      t.enum(["none", "shaped", "building", "reading", "ci-failed", "merging", "main-failed"]),
+      t.enum([
+        "none",
+        "shaped",
+        "building",
+        "reading",
+        "ci-failed",
+        "merging",
+        "merge-requested",
+        "main-failed",
+      ]),
       {
         default: "none",
       },

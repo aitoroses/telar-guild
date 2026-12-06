@@ -8,7 +8,7 @@ The setting sizes three bounds in `outcome`, and each is counted apart:
 
 - **Design reopens:** the lead's `ReopenDesign` from `shaped`.
 - **Reading reopens:** the lead's `Reopen` after the readings.
-- **Merge reopens:** the lead's `Reopen` from `merging`, `ci-failed` or `main-failed`. These three steps share one bound.
+- **Merge reopens:** the lead's `Reopen` from `merging`, `ci-failed`, `merge-requested` or `main-failed`. These steps share one bound. `merge-requested` joined them in [ADR 0094](0094-a-refused-merge-leaves-merge-requested-through-a-reopen.md).
 
 Past each bound the lead answers `LoopEscalation`, as before. The chief of staff's extra reopen stays one-shot and is shared by the reading and merge loops.
 

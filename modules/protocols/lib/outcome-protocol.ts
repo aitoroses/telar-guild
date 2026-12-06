@@ -14,6 +14,7 @@ import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
   user, verifier,
 } from "./roles.ts";
+import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
@@ -81,6 +82,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     onLimit: lead,
     ...(Object.keys(values).length > 0 ? { byField: { field: project, values } } : {}),
   });
+  const consult = (from: "building" | "proving", asker: typeof builder | typeof verifier,
+    owner: typeof architect | typeof lead, shape: typeof resultAnswer | typeof proofAnswer) =>
+    consultSteps({ from, consulting: "consulting", asker, owner, contract: shape, project,
+      consultAsk: data.consultAsk, consultResolution: data.consultResolution, consultFrom: data.consultFrom,
+      withdrawGuards: [noOpenEscalation] });
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
@@ -153,11 +159,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
       "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
-    children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
+    children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
     data,
     steps: [
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
@@ -195,7 +201,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("build", { from: "going", to: "building",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
       step("prove-before-build", { from: "going", to: "proving", needs: proves }),
-      step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer)],
+      step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer, ["Written"])],
         then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
       step("reprove", { from: "building", to: "proving",
         needs: [leadAnswers("Reprove"), ...proves, noOpenEscalation],
@@ -206,6 +212,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), boundReached("reprove"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`When the reprove bound is reached and the proof still misreads the order, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
+      ...consult("proving", verifier, lead, proofAnswer),
+      ...consult("building", builder, architect, resultAnswer),
+      escalateFrom("consulting"),
       escalateFrom("shaped", guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.`),
 
       step("result", { from: "building", to: "result-sizing",

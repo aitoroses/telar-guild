@@ -21,7 +21,7 @@ import {
   nonEmptyStr,
   readPollCursor,
   readRotationCount,
-  readSeatHolder,
+  readSeat,
 } from "./bb-cursor.ts";
 import {
   hasRecordedFailedAccounts,
@@ -156,7 +156,7 @@ export function wakeRoutedBb(input: {
     );
   }
 
-  const existingHolder = readSeatHolder(ref, powers);
+  const existingHolder = readSeat(ref, powers)?.holder;
   const rawFailed = parseFailedAccounts(existingHolder);
   const rawFailedCount = Object.keys(rawFailed).length;
   const currentAccount =

@@ -1,4 +1,4 @@
-import type { RunnerHolder, WorldPowers } from "telar/spec";
+import type { RunnerHolder, ShowSeat, WorldPowers } from "telar/spec";
 import { isRec } from "./bb-cli.ts";
 import type { BbProviderThreadIdRank, BbTranscriptHomes } from "./bb-log.ts";
 import type { BbOptions } from "./bb-options.ts";
@@ -60,16 +60,9 @@ function parseNonNegNum(raw: string | undefined): number | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
-export function readSeatHolder(
-  ref: string,
-  powers: Pick<WorldPowers, "read">,
-): Readonly<Record<string, string>> | undefined {
-  for (const seat of powers.read.seats()) {
-    if (seat.phase === "active" && seat.holder?.["thread"] === ref) {
-      return seat.holder;
-    }
-  }
-  return undefined;
+/** The active seat whose runner holds thread `ref`. */
+export function readSeat(ref: string, powers: Pick<WorldPowers, "read">): ShowSeat | undefined {
+  return powers.read.seats().find((s) => s.phase === "active" && s.holder?.["thread"] === ref);
 }
 
 export function holderOverlayFrom(

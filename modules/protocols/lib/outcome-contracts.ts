@@ -45,11 +45,13 @@ import type {
   ProofCheck,
   ProofFinding,
   ProofScenario,
+  ProofWritten,
   ReadingScope,
   Decision,
   DecisionRecord,
   RealStartCheck,
 } from "../../messages/index.ts";
+import { consultFields, consultVariants } from "./consult.ts";
 import { decisionRecord, decisionsField, someDecisions } from "./decisions.ts";
 import { PROD_LINES_COMMAND } from "./roles.ts";
 
@@ -195,14 +197,14 @@ const proofChecks: TypeDef<readonly [ProofCheck, ...ProofCheck[]]> = t.array(pro
   audience: "person",
   description: "Runnable checks written from the order; they fail today and pass once it is met",
 });
-export const proofAnswer: StructContract<
-  "proof-written",
-  { readonly scenarios: typeof proofScenarios; readonly checks: typeof proofChecks }
-> = contract(
-  "proof-written",
-  { scenarios: proofScenarios, checks: proofChecks },
-  { description: "Proof the verifier writes from the order while the outcome is proving" },
-);
+export const proofAnswer: Contract<"proof-written", AnyTypeDef, unknown, ProofWritten["_tag"]> =
+  contract(
+    "proof-written",
+    t.union(
+      { Written: { scenarios: proofScenarios, checks: proofChecks }, ...consultVariants },
+      { description: "Proof the verifier writes from the order while the outcome is proving" },
+    ),
+  );
 const realStartCheck: TypeDef<RealStartCheck> = t.struct(
   {
     command: engineeringText(500, "Command run from the real start"),
@@ -238,6 +240,7 @@ const resultVariants = {
     head,
     metBy: typedRef,
   },
+  ...consultVariants,
 };
 export const resultAnswer: Contract<
   "outcome-build-result",
@@ -504,6 +507,9 @@ interface OutcomeFields extends FieldTable {
   readonly regressionReason: FieldRef<"regressionReason", string | undefined>;
   readonly abandonedReason: FieldRef<"abandonedReason", string | undefined>;
   readonly decisions: FieldRef<"decisions", readonly DecisionRecord[]>;
+  readonly consultAsk: FieldRef<"consultAsk", string>;
+  readonly consultFrom: FieldRef<"consultFrom", "building" | "proving" | undefined>;
+  readonly consultResolution: FieldRef<"consultResolution", string | undefined>;
 }
 
 export function outcomeFields(projection: OutcomeConfigProjection): OutcomeFields {
@@ -593,6 +599,8 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     regressionReason: engine(t.optional(engineeringText())),
     abandonedReason: engine(t.optional(engineeringText())),
     decisions: engine(t.array(decisionRecord), { default: [], allowFromParentEffect: false }),
+    ...consultFields,
+    consultFrom: engine(t.optional(t.enum(["building", "proving"]))),
   });
 }
 

@@ -42,7 +42,7 @@ const MISREAD_CHECK = {
   command: "pnpm exec vitest run dispatch-retry",
   expected: "1 passed, 0 failed",
 };
-const PROOF = { scenarios: [PROOF_SCENARIO], checks: [MISREAD_CHECK] };
+const PROOF = { _tag: "Written", scenarios: [PROOF_SCENARIO], checks: [MISREAD_CHECK] };
 
 const CHANGED_CHECK = {
   title: "Untyped request is refused",
@@ -50,7 +50,7 @@ const CHANGED_CHECK = {
   command: "pnpm exec vitest run dispatch",
   expected: "1 passed, 0 failed",
 };
-const CHANGED_PROOF = { scenarios: [PROOF_SCENARIO], checks: [CHANGED_CHECK] };
+const CHANGED_PROOF = { _tag: "Written", scenarios: [PROOF_SCENARIO], checks: [CHANGED_CHECK] };
 
 const PROOF_FINDING = {
   proof: MISREAD_CHECK.title,

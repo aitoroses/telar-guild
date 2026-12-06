@@ -38,7 +38,7 @@ const CHECK = {
   expected: "1 passed, 0 failed",
 };
 const SCENARIO = { kind: "case", id: "proof-scenario-1", title: "Typed dispatch proof" };
-const PROOF = { scenarios: [SCENARIO], checks: [CHECK] };
+const PROOF = { _tag: "Written", scenarios: [SCENARIO], checks: [CHECK] };
 const CHECK_FINDING = {
   proof: CHECK.title,
   order: "Transport retries",
@@ -138,7 +138,11 @@ const keepsDisputed = (
   id: string,
   title: string,
   finding: typeof CHECK_FINDING,
-  kept: { scenarios: readonly (typeof SCENARIO)[]; checks: readonly (typeof CHECK)[] },
+  kept: {
+    _tag: "Written";
+    scenarios: readonly (typeof SCENARIO)[];
+    checks: readonly (typeof CHECK)[];
+  },
 ) => {
   const carried = {
     proofScenarios: kept.scenarios,
@@ -194,13 +198,13 @@ export function buildOutcomeReproveScenarios(): readonly NamedScenarioFile[] {
     "guild/story-13-verifier-keeps-a-check-with-a-reason",
     "Story 13: on a reprove the verifier keeps the disputed check and says why in its reply, the outcome records it and the next readings carry it beside the findings",
     CHECK_FINDING,
-    { scenarios: [SCENARIO], checks: [KEPT_CHECK] },
+    { _tag: "Written", scenarios: [SCENARIO], checks: [KEPT_CHECK] },
   );
   const keepsScenario = keepsDisputed(
     "guild/story-13-verifier-keeps-a-scenario-with-a-reason",
     "Story 13: on a reprove the verifier keeps the disputed scenario and says why in its reply, with no reply on the check, the outcome records it and the next readings carry it beside the findings",
     SCENARIO_FINDING,
-    { scenarios: [KEPT_SCENARIO], checks: [CHECK] },
+    { _tag: "Written", scenarios: [KEPT_SCENARIO], checks: [CHECK] },
   );
 
   return [

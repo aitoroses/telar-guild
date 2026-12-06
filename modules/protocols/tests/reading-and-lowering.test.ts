@@ -79,7 +79,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,
-      protocols: [parent, P.readingProtocol],
+      protocols: [parent, P.readingProtocol, P.consultProtocol],
       roster: { seating: {}, caps: {} },
     }),
   );

@@ -22,6 +22,7 @@ The install steps were done by hand. `telar upgrade` verifies the release and re
 - A word with no seat yet for its role is delivered when a seat binds.
 - A role that a runner seats cannot be sent as from outside: telar refuses it with `NOT_A_MANUAL_ROLE`.
 - Background work outliving a turn is enforced by outcome 8's runner change; this ADR only adds its rule row.
+- 2026-12-06: proven live on telar 0.21.0 and guild 0.21.0. A case-bound builder seat started a 1500 s background job and ended its turn owing, and the job's end woke it on the same thread 3 s after the job ended, with no thread stop and no rotation across two host rewakes before the job ended. Evidence: thread `thr_jdsj2zf2cp` (turn start at event seq 180), and the holder facts at trail seq 14391, 14434 and 14450 on case `c-000405`, which all name that thread.
 
 ## Status
 

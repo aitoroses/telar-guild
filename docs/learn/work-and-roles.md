@@ -83,7 +83,13 @@ Blind proofs and readings give the lead concrete evidence before merging.
 
 Merging a pull request does not prove the change reached users or works in production. Treating merge as finished hides broken deployments.
 
-After the lead merges, an outcome enters **released**. Moving from released to **seen** depends on whether the project is **production-ready** (at least one of its repos has a live **production check**, and every other repo explains why it has none):
+After the lead merges, an outcome on a repo with CI waits in **main-checking** for CI on its merge commit into the repo's default branch, even when the same head also merged into another branch. Green CI moves it to **released** with no answer from anyone, and a repo without CI passes straight to released. Red CI moves it to **main-failed**, where it cannot close, and the lead answers one of three ways ([ADR 0086](../adr/0086-an-outcome-waits-for-green-ci-on-its-merge-commit.md)):
+
+- `RetryCi` after rerunning the failed runs on the merge commit, when the failure was a flake.
+- `Reopen` with findings, so the builder opens a fix-forward pull request branched from the current default branch.
+- `LoopEscalation` once the retry or reopen bound is reached. Those bounds are shared with the earlier recovery steps.
+
+Once released, moving from released to **seen** depends on whether the project is **production-ready** (at least one of its repos has a live **production check**, and every other repo explains why it has none):
 
 - On a production-ready project, guild observes the change in production through a repo's production check (an HTTP endpoint, a log query, or an agent check with evidence) before closing.
 - On a project that is not production-ready (`productionReady: false`), the lead explicitly ends the outcome at released (`EndAtReleased`) before closing when the repo declares a `measureCommand`, so closing still checks that no measure regressed.

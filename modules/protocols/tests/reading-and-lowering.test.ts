@@ -188,9 +188,14 @@ describe("T8.1 reading protocol, classes, and config projection", () => {
       routing: [],
     });
     expect(rebased.rules).not.toEqual(original.rules);
-    const { roster: _r1, rules: _u1, ...cases1 } = original;
-    const { roster: _r2, rules: _u2, ...cases2 } = rebased;
+    // defaultBranch also reaches the GitHub observers as base, and nothing else in the cases part.
+    const { roster: _r1, rules: _u1, checks: checks1, ...cases1 } = original;
+    const { roster: _r2, rules: _u2, checks: checks2, ...cases2 } = rebased;
     expect(cases2).toEqual(cases1);
+    const withoutBase = (checks: typeof checks1): unknown =>
+      JSON.parse(JSON.stringify(checks).replaceAll(/"base":"[^"]*"/g, '"base":""'));
+    expect(JSON.stringify(checks2)).toContain('"base":"trunk"');
+    expect(withoutBase(checks2)).toEqual(withoutBase(checks1));
   });
 
   it("projects extended accounts (including providerOptions) and routing into rules without changing cases", () => {

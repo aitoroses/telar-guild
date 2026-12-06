@@ -538,10 +538,11 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
       ...(o.reviewerPayload !== undefined ? { reviewerPayload: o.reviewerPayload } : {}),
       afterReading: "accept",
     })
-      .worldEvent(checkEv("ci.green", { repo, head: o.head, after: "" }))
+      .worldEvent(checkEv("ci.green", { repo, head: o.head, after: "", at: "head" }))
       .answer({ case: "$c", seat: "$lead", payload: { _tag: "Merge", decisions: [] } })
+      .worldEvent(checkEv("github.merged", { repo, head: o.head }))
       .worldEvent(
-        checkEv("github.merged", { repo, head: o.head }),
+        checkEv("ci.green", { repo, head: o.head, after: "", at: "merge-commit" }),
         o.afterMerge !== undefined ? { expect: { states: { $c: o.afterMerge } } } : {},
       );
     if (o.to === "released") return merged;

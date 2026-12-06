@@ -79,7 +79,7 @@ const LEAD_ESCALATION = {
 };
 
 const ciGreen = (repo: string, head: string, ok: boolean) =>
-  ({ kind: "check", check: "ci.green", args: { repo, head, after: "" }, ok }) as const;
+  ({ kind: "check", check: "ci.green", args: { repo, head, after: "", at: "head" }, ok }) as const;
 
 // Reopens while reading, merging and after CI failed share one bound, so alpha allows two.
 const cfg = outcomeConfig([

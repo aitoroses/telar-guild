@@ -56,7 +56,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed" | "merging") =>
+  const escalatedFromIs = (origin: "shaped" | "reading" | "ci-failed" | "merging" | "main-failed") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
@@ -120,11 +120,16 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           ...restNaRepos.map((naRepo) => compareString({ left: repo, op: "eq", right: naRepo })),
         );
   };
-  const mergeCiNeed = repoCheckNeed(ciGreen({ repo, head, after: ciAfter }), ciNotApplicableRepos);
-  const ciFailedNeed = [
-    checkFailed(ciGreen({ repo, head, after: ciAfter })),
-    ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
-  ];
+  // CI on the reviewed head gates the merge; CI on its merge commit gates release.
+  const ciNeeds = (at: "head" | "merge-commit") => ({
+    green: repoCheckNeed(ciGreen({ repo, head, after: ciAfter, at }), ciNotApplicableRepos),
+    failed: [
+      checkFailed(ciGreen({ repo, head, after: ciAfter, at })),
+      ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+    ],
+  });
+  const headCi = ciNeeds("head");
+  const mainCi = ciNeeds("merge-commit");
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
   const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
   const [firstHealthNa, secondHealthNa, ...restHealthNa] = healthNotApplicableRepos.map((naRepo) =>
@@ -147,8 +152,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
       "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
-      "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
-      "escalated", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
+      "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+      "escalated", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
     children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol],
     data,
@@ -251,28 +256,31 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: bound("waivers", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
       step("grant-extra-reopen", { from: "escalated", to: "building",
-        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "reading", "ci-failed", or "merging" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+        guide: guide`Only when escalatedFrom is "reading", "ci-failed", "merging", or "main-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
         needs: [escalationAnswered("GrantExtraDesignReopen"), escalatedFromIs("shaped"), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
         bound: bound("extra-design-reopens", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "shaped" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
-      step("grant-extra-ci-retry", { from: "escalated", to: "merging",
-        needs: [escalationAnswered("GrantExtraCiRetry"), escalatedFromIs("ci-failed"), unusedGuard(extraCiRetryUsed), noOpenEscalation],
+      // One answer has one step per state, so the granted rerun goes back to where CI failed.
+      step("grant-extra-ci-retry", { from: "escalated", to: "ci-retry-granted",
+        needs: [escalationAnswered("GrantExtraCiRetry"), anyOf(escalatedFromIs("ci-failed"), escalatedFromIs("main-failed")), unusedGuard(extraCiRetryUsed), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after")), set(extraCiRetryUsed, cause.fact)],
         bound: bound("extra-ci-retries", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "ci-failed" and extraCiRetryUsed is "none" (one-shot). Grant one final CI rerun on the same head, passing a UTC ISO-8601 timestamp captured right before triggering the rerun in after.` }),
+        guide: guide`Only when escalatedFrom is "ci-failed" or "main-failed" and extraCiRetryUsed is "none" (one-shot). Grant one final CI rerun on the same head or its merge commit, passing a UTC ISO-8601 timestamp captured right before triggering the rerun in after.` }),
+      step("extra-ci-retry-head", { from: "ci-retry-granted", to: "merging", needs: [escalatedFromIs("ci-failed")] }),
+      step("extra-ci-retry-main", { from: "ci-retry-granted", to: "main-checking", needs: [escalatedFromIs("main-failed")] }),
       step("end-escalation", { from: "escalated", to: "escalation-closed",
         needs: [escalationAnswered("EndEscalation"), noOpenEscalation],
         then: [set(data.abandonedReason, fromAnswer("reason"))],
         guide: guide`Always available when escalated. Close this escalated outcome unmerged with the reason why work stops here.` }),
       step("merge", { from: "merging", to: "merge-requested",
-        needs: [leadAnswers("Merge"), mergeCiNeed, readingApproved, authorize(merge), noOpenEscalation], then: [decided],
+        needs: [leadAnswers("Merge"), headCi.green, readingApproved, authorize(merge), noOpenEscalation], then: [decided],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.` }),
-      step("ci-failed", { from: "merging", to: "ci-failed", needs: ciFailedNeed }),
+      step("ci-failed", { from: "merging", to: "ci-failed", needs: headCi.failed }),
       step("reopen-merging", { from: "merging", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
@@ -298,8 +306,26 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(escalatedFrom, literal("ci-failed")), escalateReopens],
         guide: guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       escalateFrom("ci-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
-      step("merged", { from: "merge-requested", to: "released", needs: [mergedNeed] }),
+      step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
       escalateFrom("merge-requested"),
+      step("main-green", { from: "main-checking", to: "released", needs: [mainCi.green] }),
+      step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
+      escalateFrom("main-checking"),
+      step("retry-main-ci", { from: "main-failed", to: "main-checking",
+        needs: [leadAnswers("RetryCi"), noOpenEscalation],
+        then: [set(ciAfter, fromAnswer("after"))],
+        bound: bound("ci-retries", { max: 3, onLimit: lead }),
+        guide: guide`CI failed on the merge commit. On a flake, capture a UTC ISO-8601 timestamp right before rerunning the failed runs on the merge commit (e.g. gh run rerun <run> --failed --repo <repo>), then answer RetryCi with that timestamp in after.` }),
+      step("reopen-main-failed", { from: "main-failed", to: "building",
+        needs: [leadAnswers("Reopen"), noOpenEscalation],
+        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
+        bound: bound("reopens", reopen),
+        guide: guide`When CI on the merge commit failed on a genuine defect, answer Reopen with findings and recheck so the builder opens a fix-forward pull request branched from the current default branch.` }),
+      step("main-loop-escalation", { from: "main-failed", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-main-ci"), boundReached("reopen-main-failed")), noOpenEscalation],
+        then: [set(escalatedFrom, literal("main-failed")), escalateReopens],
+        guide: guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+      escalateFrom("main-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
 
       step("await-seen-check", { from: "released", to: "seen-checking",
         needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),

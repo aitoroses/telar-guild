@@ -23,6 +23,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
     {
       readonly owner: string;
       readonly name: string;
+      readonly base: string;
       readonly required?: readonly string[];
       readonly requiredPrefixes?: readonly string[];
       readonly allReported?: boolean;
@@ -30,7 +31,12 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
       readonly exclude?: readonly string[];
     }
   > = {};
-  const mergedByRepo: Record<string, { readonly owner: string; readonly name: string }> = {};
+  // Both observers read only pulls merged into the default branch, so github.merged and
+  // ci.green at the merge commit name the same merge.
+  const mergedByRepo: Record<
+    string,
+    { readonly owner: string; readonly name: string; readonly base: string }
+  > = {};
   const endpointByProject: Record<
     string,
     { readonly url: string; readonly expectStatus: number; readonly versionField?: string }
@@ -72,12 +78,14 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
         mergedByRepo[repo.data.id] = Object.freeze({
           owner: parsed.owner,
           name: parsed.name,
+          base: repo.data.defaultBranch,
         });
         if (repo.data.ci["_tag"] === "Checks") {
           const ci = repo.data.ci;
           ciByRepo[repo.data.id] = Object.freeze({
             owner: parsed.owner,
             name: parsed.name,
+            base: repo.data.defaultBranch,
             ...(ci.requiredChecks !== undefined
               ? { required: Object.freeze([...ci.requiredChecks]) }
               : {}),
@@ -108,6 +116,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
             after: Object.freeze({ $check: "after" }),
+            at: Object.freeze({ $check: "at" }),
             failOnMergeConflict: true,
             byRepo: Object.freeze(ciByRepo),
           }),

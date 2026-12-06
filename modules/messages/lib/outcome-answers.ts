@@ -6,7 +6,13 @@ import type { Head } from "./refs.ts";
 export type ChangedLines = number;
 export type ChangeKind = "move" | "same-shape" | "new-shape";
 export type ReadingScope = "full" | "verifier-and-reviewer" | "reviewer";
-export type EscalationOrigin = "none" | "shaped" | "reading" | "ci-failed" | "merging";
+export type EscalationOrigin =
+  | "none"
+  | "shaped"
+  | "reading"
+  | "ci-failed"
+  | "merging"
+  | "main-failed";
 
 export interface Finding {
   readonly title: string;

@@ -88,7 +88,7 @@ describe("guildWorld", () => {
               {
                 id: repoId("app-matrix"),
                 remote: "git@github.com:acme/app-matrix.git",
-                defaultBranch: "main",
+                defaultBranch: "trunk",
                 idealPath: "IDEAL.md",
                 ci: {
                   _tag: "Checks",
@@ -114,17 +114,20 @@ describe("guildWorld", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         after: { $check: "after" },
+        at: { $check: "at" },
         failOnMergeConflict: true,
         byRepo: {
           "app-default": {
             owner: "acme",
             name: "app-default",
+            base: "main",
             allReported: true,
             minChecks: 1,
           },
           "app-matrix": {
             owner: "acme",
             name: "app-matrix",
+            base: "trunk",
             required: ["lint"],
             requiredPrefixes: ["test / "],
             allReported: true,
@@ -133,6 +136,10 @@ describe("guildWorld", () => {
           },
         },
       },
+    });
+    expect(observers.mergedObserve?.params["byRepo"]).toEqual({
+      "app-default": { owner: "acme", name: "app-default", base: "main" },
+      "app-matrix": { owner: "acme", name: "app-matrix", base: "trunk" },
     });
 
     const grantsWithMeasure = guildRosterGrants(withMeasure.success);

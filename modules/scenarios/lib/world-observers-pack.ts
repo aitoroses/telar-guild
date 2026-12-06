@@ -13,6 +13,12 @@ import { READY_BREAK, bindChild, driveToMerging, driveToReading } from "./outcom
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const HEAD = "abc1234";
+const MERGE_SHA_2 = "2".repeat(40);
+const MERGE_SHA_7 = "7".repeat(40);
+const MAIN_CI = {
+  check: "ci.green",
+  args: { repo: "api", head: HEAD, after: "", at: "merge-commit" },
+} as const;
 
 function fakeGithubConfig(remote = "git@github.com:acme/api.git"): AdmittedGuildConfig {
   const base = testConfigInput();
@@ -109,13 +115,13 @@ function fakeGithubSeenConfig(): AdmittedGuildConfig {
   });
 }
 
-function checkRunStubs(checkRuns: readonly Readonly<Record<string, unknown>>[]) {
+function checkRunStubs(checkRuns: readonly Readonly<Record<string, unknown>>[], sha = HEAD) {
   return [
     {
       scheme: "https" as const,
       authority: "api.github.com",
       method: "GET" as const,
-      path: `/repos/acme/api/commits/${HEAD}/check-runs`,
+      path: `/repos/acme/api/commits/${sha}/check-runs`,
       status: 200,
       body: { check_runs: checkRuns },
     },
@@ -123,23 +129,71 @@ function checkRunStubs(checkRuns: readonly Readonly<Record<string, unknown>>[]) 
       scheme: "https" as const,
       authority: "api.github.com",
       method: "GET" as const,
-      path: `/repos/acme/api/commits/${HEAD}/status`,
+      path: `/repos/acme/api/commits/${sha}/status`,
       status: 200,
       body: { statuses: [] },
     },
   ];
 }
 
-function pullStub(pulls: readonly Readonly<Record<string, unknown>>[]) {
+function pullStub(pulls: readonly Readonly<Record<string, unknown>>[], query = "") {
   return {
     scheme: "https" as const,
     authority: "api.github.com",
     method: "GET" as const,
-    path: `/repos/acme/api/commits/${HEAD}/pulls`,
+    path: `/repos/acme/api/commits/${HEAD}/pulls${query}`,
     status: 200,
     body: pulls,
   };
 }
+
+const MERGED_PULLS_2 = [
+  {
+    number: 2,
+    state: "closed",
+    head: { sha: HEAD },
+    base: { ref: "main" },
+    html_url: "https://github.com/acme/api/pull/2",
+    merged_at: "2026-11-30T10:02:00Z",
+    merge_commit_sha: MERGE_SHA_2,
+  },
+];
+
+const MERGE_SHA_RELEASE = "a".repeat(40);
+const MERGE_SHA_MAIN = "b".repeat(40);
+// One head merged twice: #11 into main with red CI, then #10 into a release branch with green CI.
+const MERGED_PULLS_TWO_BASES = [
+  {
+    number: 10,
+    state: "closed",
+    head: { sha: HEAD },
+    base: { ref: "release/1" },
+    html_url: "https://github.com/acme/api/pull/10",
+    merged_at: "2026-12-02T10:00:00Z",
+    merge_commit_sha: MERGE_SHA_RELEASE,
+  },
+  {
+    number: 11,
+    state: "closed",
+    head: { sha: HEAD },
+    base: { ref: "main" },
+    html_url: "https://github.com/acme/api/pull/11",
+    merged_at: "2026-12-01T10:00:00Z",
+    merge_commit_sha: MERGE_SHA_MAIN,
+  },
+];
+
+const MERGED_PULLS_7 = [
+  {
+    number: 7,
+    state: "closed",
+    head: { sha: HEAD },
+    base: { ref: "main" },
+    html_url: "https://github.com/acme/api/pull/7",
+    merged_at: "2026-12-01T10:00:00Z",
+    merge_commit_sha: MERGE_SHA_7,
+  },
+];
 
 export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
   const cfg = fakeGithubConfig();
@@ -164,6 +218,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             number: 1,
             state: "open",
             head: { sha: HEAD },
+            base: { ref: "main" },
             html_url: "https://github.com/acme/api/pull/1",
             merged_at: null,
             merge_commit_sha: null,
@@ -185,7 +240,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD, after: "" },
+                args: { repo: "api", head: HEAD, after: "", at: "head" },
                 ok: true,
               },
             ],
@@ -237,7 +292,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD, after: "" },
+                args: { repo: "api", head: HEAD, after: "", at: "head" },
                 ok: false,
               },
               {
@@ -284,6 +339,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             number: 9,
             state: "open",
             head: { sha: HEAD },
+            base: { ref: "main" },
             html_url: "https://github.com/acme/api/pull/9",
             merged_at: null,
             merge_commit_sha: null,
@@ -305,7 +361,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD, after: "" },
+                args: { repo: "api", head: HEAD, after: "", at: "head" },
                 ok: true,
               },
             ],
@@ -340,7 +396,9 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           result: { ok: false, code: "UNSATISFIED_NEED" },
           states: { $o1: "merging" },
           world: {
-            awaitedChecks: [{ check: "ci.green", args: { repo: "api", head: HEAD, after: "" } }],
+            awaitedChecks: [
+              { check: "ci.green", args: { repo: "api", head: HEAD, after: "", at: "head" } },
+            ],
           },
           trail: {
             scope: "all",
@@ -382,16 +440,15 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             completed_at: "2026-11-30T10:01:30Z",
           },
         ]),
-        pullStub([
-          {
-            number: 2,
-            state: "closed",
-            head: { sha: HEAD },
-            html_url: "https://github.com/acme/api/pull/2",
-            merged_at: "2026-11-30T10:02:00Z",
-            merge_commit_sha: "merge222",
-          },
-        ]),
+        pullStub(MERGED_PULLS_2),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "success" },
+          ],
+          MERGE_SHA_2,
+        ),
+        pullStub(MERGED_PULLS_2, "?per_page=100&page=1"),
         {
           scheme: "https" as const,
           authority: "api.acme.example",
@@ -413,7 +470,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
               {
                 kind: "check-observed",
                 check: "ci.green",
-                args: { repo: "api", head: HEAD, after: "" },
+                args: { repo: "api", head: HEAD, after: "", at: "head" },
                 ok: true,
                 evidence: {
                   durationMs: 90_000,
@@ -440,7 +497,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
                   at: "2026-11-30T10:02:00.000Z",
                   refs: [
                     { kind: "pull-request", id: "2", url: "https://github.com/acme/api/pull/2" },
-                    { kind: "commit", id: "merge222" },
+                    { kind: "commit", id: MERGE_SHA_2 },
                   ],
                 },
               },
@@ -473,7 +530,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     .worldEvent({
       kind: "check",
       check: "ci.green",
-      args: { repo: "api", head: HEAD, after: "" },
+      args: { repo: "api", head: HEAD, after: "", at: "head" },
       ok: true,
     })
     .answer(
@@ -495,11 +552,26 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
       {
         expect: {
+          states: { $o1: "main-checking" },
+          world: { awaitedChecks: [MAIN_CI] },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
+            ],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", ...MAIN_CI, ok: true },
+      {
+        expect: {
           states: { $o1: "closed" },
           trail: {
             scope: "step",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "released" },
               { kind: "step-taken", case: "$o1", from: "released", to: "closed" },
             ],
           },
@@ -523,16 +595,15 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           { name: "build", status: "completed", conclusion: "success" },
           { name: "test", status: "completed", conclusion: "success" },
         ]),
-        pullStub([
-          {
-            number: 7,
-            state: "closed",
-            head: { sha: HEAD },
-            html_url: "https://github.com/acme/api/pull/7",
-            merged_at: "2026-12-01T10:00:00Z",
-            merge_commit_sha: "merge999",
-          },
-        ]),
+        pullStub(MERGED_PULLS_7),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "success" },
+          ],
+          MERGE_SHA_7,
+        ),
+        pullStub(MERGED_PULLS_7, "?per_page=100&page=1"),
       ],
     })
     .answer(
@@ -552,11 +623,77 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
                   at: "2026-12-01T10:00:00.000Z",
                   refs: [
                     { kind: "pull-request", id: "7", url: "https://github.com/acme/api/pull/7" },
-                    { kind: "commit", id: "merge999" },
+                    { kind: "commit", id: MERGE_SHA_7 },
                   ],
                 },
               },
+              { kind: "check-observed", ...MAIN_CI, ok: true },
             ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const releaseGateFollowsDefaultBranch = driveToMerging({
+    id: "guild/story-17-release-gate-follows-default-branch-merge",
+    title:
+      "Two merged pulls share the head: the release gate reads CI on the default-branch merge and fails",
+    stories: ["story-17"],
+    config: cfg,
+    project: "api-proj",
+    repo: "api",
+    head: HEAD,
+  })
+    .world({
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "success" },
+        ]),
+        pullStub(MERGED_PULLS_TWO_BASES),
+        pullStub(MERGED_PULLS_TWO_BASES, "?per_page=100&page=1"),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "success" },
+          ],
+          MERGE_SHA_RELEASE,
+        ),
+        ...checkRunStubs(
+          [
+            { name: "build", status: "completed", conclusion: "success" },
+            { name: "test", status: "completed", conclusion: "failure" },
+          ],
+          MERGE_SHA_MAIN,
+        ),
+      ],
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
+      {
+        expect: {
+          states: { $o1: "main-failed" },
+          trail: {
+            scope: "all",
+            contains: [
+              {
+                kind: "check-observed",
+                check: "github.merged",
+                args: { repo: "api", head: HEAD },
+                ok: true,
+                evidence: {
+                  at: "2026-12-01T10:00:00.000Z",
+                  refs: [
+                    { kind: "pull-request", id: "11", url: "https://github.com/acme/api/pull/11" },
+                    { kind: "commit", id: MERGE_SHA_MAIN },
+                  ],
+                },
+              },
+              { kind: "check-observed", ...MAIN_CI, ok: false },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "main-failed" },
+            ],
+            absent: [{ kind: "step-taken", case: "$o1", to: "released" }],
           },
         },
       },
@@ -583,6 +720,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             number: 8,
             state: "closed",
             head: { sha: HEAD },
+            base: { ref: "main" },
             html_url: "https://github.com/acme/api/pull/8",
             merged_at: null,
             merge_commit_sha: null,
@@ -650,9 +788,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           trail: {
             scope: "all",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "released" },
             ],
-            absent: [{ kind: "check-observed", check: "github.merged" }],
+            absent: [
+              { kind: "check-observed", check: "github.merged" },
+              { kind: "check-observed", check: "ci.green" },
+            ],
           },
         },
       },
@@ -677,9 +819,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           trail: {
             scope: "all",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "released" },
             ],
-            absent: [{ kind: "check-observed", check: "github.merged" }],
+            absent: [
+              { kind: "check-observed", check: "github.merged" },
+              { kind: "check-observed", check: "ci.green" },
+            ],
           },
         },
       },
@@ -698,7 +844,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     .worldEvent({
       kind: "check",
       check: "ci.green",
-      args: { repo: "api", head: HEAD, after: "" },
+      args: { repo: "api", head: HEAD, after: "", at: "head" },
       ok: true,
     })
     .answer(
@@ -720,12 +866,25 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
       {
         expect: {
-          states: { $o1: "closed" },
+          states: { $o1: "main-checking" },
+          world: { awaitedChecks: [MAIN_CI] },
           trail: {
             scope: "step",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
             ],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", ...MAIN_CI, ok: true },
+      {
+        expect: {
+          states: { $o1: "closed" },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "step-taken", case: "$o1", from: "main-checking", to: "released" }],
           },
         },
       },
@@ -744,7 +903,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     .worldEvent({
       kind: "check",
       check: "ci.green",
-      args: { repo: "api", head: HEAD, after: "" },
+      args: { repo: "api", head: HEAD, after: "", at: "head" },
       ok: true,
     })
     .answer(
@@ -766,12 +925,25 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", check: "github.merged", args: { repo: "api", head: HEAD }, ok: true },
       {
         expect: {
-          states: { $o1: "closed" },
+          states: { $o1: "main-checking" },
+          world: { awaitedChecks: [MAIN_CI] },
           trail: {
             scope: "step",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
             ],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", ...MAIN_CI, ok: true },
+      {
+        expect: {
+          states: { $o1: "closed" },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "step-taken", case: "$o1", from: "main-checking", to: "released" }],
           },
         },
       },
@@ -793,7 +965,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "4f11bd72089170bd4ac8bc360a5f717ddeccee42a666ce0a1dbb40bd1e350fea",
+            "ffd22d999acdaaadbd8ea821b5442221760db66235ccc64b5eb6a8bf5a9e75a9",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },
@@ -804,6 +976,10 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       scenario: waitsForMerged,
     },
     { fileName: "70-item3-github-pull-fake-github-merged.scenario.json", scenario: mergedObserved },
+    {
+      fileName: "76-story-17-release-gate-follows-default-branch-merge.scenario.json",
+      scenario: releaseGateFollowsDefaultBranch,
+    },
     {
       fileName: "71-item3-refused-merge-keeps-merge-requested-with-escalation.scenario.json",
       scenario: mergeRefused,

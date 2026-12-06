@@ -6277,6 +6277,209 @@ esac
     expect(replayed.stdout).toContain("REPLAY_OK");
   }, 30_000);
 
+  it("delivers a maintainer word sent with telar send to the lead, and the lead's rotated thread still shows it unread", async () => {
+    const binPath = inject("telarBin");
+    const outcome = {
+      project: "storefront",
+      title: "Word survives rotation",
+      doneWhen: "The lead reads the maintainer's word",
+      subtraction: "Drop stored thread ids.",
+    };
+    const seating = {
+      runner: "guild/runner/bb/1",
+      roles: {
+        area: { manual: true },
+        "chief-of-staff": { manual: true },
+        architect: { manual: true },
+        builder: { manual: true },
+        reviewer: { manual: true },
+        user: { manual: true },
+        maintainer: { manual: true },
+        lead: { runner: "guild/runner/bb/1", options: { rotateAfterTurns: 1 } },
+      },
+    };
+    const originDir = path.join(scratch, "word-rotation-origin");
+    mkdirSync(originDir, { recursive: true });
+    const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: originDir, env: gitEnv });
+    execFileSync(
+      "git",
+      ["-c", "user.name=Guild Test", "-c", "user.email=guild@example.com"].concat([
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "initial",
+      ]),
+      { cwd: originDir, env: gitEnv },
+    );
+    const world = openingWorld("host-word-rotation", [], checkedRoot);
+    const [storefront] = ACME_CONFIG.projects;
+    const repo = { ...storefront.repos[0], remote: originDir };
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        projects: [{ ...storefront, repos: [repo] }],
+        initialCases: [outcome],
+        seating,
+      }),
+    );
+    const seqFile = path.join(world.root, "bb-seq.txt");
+    const logDir = path.join(world.root, "thread-logs");
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(seqFile, "0", "utf8");
+    writeFileSync(
+      path.join(logDir, "thread-1.json"),
+      JSON.stringify([
+        {
+          id: "e1",
+          seq: 1,
+          type: "turn/started",
+          threadId: "thread-1",
+          createdAt: 1796200001000,
+          scope: { kind: "turn", turnId: "t1" },
+          data: {},
+        },
+        {
+          id: "e2",
+          seq: 2,
+          type: "turn/completed",
+          threadId: "thread-1",
+          createdAt: 1796200009000,
+          scope: { kind: "turn", turnId: "t1" },
+          data: { status: "completed" },
+        },
+      ]),
+      "utf8",
+    );
+    writeFileSync(
+      path.join(world.binDir, "bb"),
+      `#!/bin/sh
+set -eu
+LOG=${JSON.stringify(world.logFile)}
+STATE=${JSON.stringify(world.stateFile)}
+SEQ=${JSON.stringify(seqFile)}
+LOG_DIR=${JSON.stringify(logDir)}
+case "\${1:-} \${2:-}" in
+  "project create") printf '{"id":"proj_fake_1"}\\n' ;;
+  "thread section")
+    case "\${3:-}" in
+      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
+      *) printf '{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}\\n' ;;
+    esac
+    ;;
+  "thread spawn")
+    n=$(($(cat "$SEQ") + 1))
+    printf '%s' "$n" > "$SEQ"
+    printf 'SPAWN id=thread-%s env=%s\\n' "$n" "\${TELAR_SEAT:-}" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do printf '  %s\\n' "$line" >> "$LOG"; done
+    printf '{"id":"thread-%s"}\\n' "$n"
+    ;;
+  "thread tell")
+    printf 'TELL id=%s env=%s\\n' "$3" "\${TELAR_SEAT:-}" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do printf '  %s\\n' "$line" >> "$LOG"; done
+    printf '{"ok":true}\\n'
+    ;;
+  "thread show")
+    st="$(cat "$STATE")"
+    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-claude","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796200000000,"updatedAt":1796200010000,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
+    ;;
+  "thread log")
+    if [ -f "$LOG_DIR/$3.json" ]; then cat "$LOG_DIR/$3.json"; else printf '[]'; fi
+    printf '\\n'
+    ;;
+  "thread stop") printf 'STOP id=%s\\n' "$3" >> "$LOG"; printf '{"ok":true}\\n' ;;
+  "thread archive") printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"; printf '{"ok":true}\\n' ;;
+  *) exit 0 ;;
+esac
+`,
+    );
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+    };
+    const statusView = async () => {
+      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      expect(res.status, res.stderr).toBe(0);
+      return parseView(res.stdout);
+    };
+
+    // The architect designs, so the runner-seated lead owes Go and its first thread spawns.
+    await hostOnce();
+    const designPath = path.join(world.root, "design.json");
+    writeFileSync(
+      designPath,
+      JSON.stringify({
+        decisions: [],
+        summary: "Word survives rotation",
+        removes: "Stored thread ids",
+        plan: [{ title: "Send a word", estLines: 5 }],
+        estimatedLines: 5,
+        changeKind: "same-shape",
+        invariants: ["A word never moves a case"],
+        outOfScope: [],
+      }),
+    );
+    const archSeat = seatOf(await statusView(), "architect");
+    const designed = await runTelar(
+      binPath,
+      ["answer", "c-000002", designPath],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
+    );
+    expect(designed.status, designed.stderr).toBe(0);
+    await hostOnce();
+    const leadSeat = seatOf(await statusView(), "lead");
+    expect(readFileSync(world.logFile, "utf8")).toContain(`SPAWN id=thread-1 env=acme/${leadSeat}`);
+
+    // The maintainer sends a word while thread-1 is still working on its turn.
+    const word = {
+      headline: "Builder runs stopped overnight",
+      context: "The runner parked the builder while two test runs were still going.",
+      ask: "Restart the runs or reopen the build?",
+      options: [
+        { id: "restart", label: "Restart the runs", consequence: "The build resumes as it was." },
+        { id: "reopen", label: "Reopen the build", consequence: "The builder starts again." },
+      ],
+      recommendation: { optionId: "restart", reason: "The edits are intact." },
+      evidence: [],
+      urgency: "normal",
+    };
+    const wordPath = path.join(world.root, "word.json");
+    writeFileSync(wordPath, JSON.stringify({ to: "lead", kind: "word", payload: { brief: word } }));
+    const sent = await runTelar(
+      binPath,
+      ["send", "c-000002", wordPath, "--as", "maintainer"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(sent.status, sent.stderr).toBe(0);
+
+    // thread-1 ends its turn and goes idle, so the host rotates the lead to thread-2.
+    writeFileSync(world.stateFile, "idle", "utf8");
+    const before = readFileSync(world.logFile, "utf8");
+    await hostOnce();
+    const slice = readFileSync(world.logFile, "utf8").slice(before.length);
+    expect(slice).toContain(`SPAWN id=thread-2 env=acme/${leadSeat}`);
+    expect(slice).toContain("STOP id=thread-1");
+    expect(slice).toMatch(/unread word f-\d+ on case c-000002/);
+
+    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${leadSeat}`,
+    });
+    expect(shown.status, shown.stderr).toBe(0);
+    const leadView: unknown = JSON.parse(shown.stdout);
+    const messages =
+      isJsonRecord(leadView) && Array.isArray(leadView["messages"]) ? leadView["messages"] : [];
+    expect(messages).toEqual([
+      expect.objectContaining({ kind: "word", case: "c-000002", read: false }),
+    ]);
+  }, 30_000);
+
   const liveRouting = checkpoint(async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("host-d2-routing-replay", [], checkedRoot);

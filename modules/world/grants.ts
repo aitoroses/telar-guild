@@ -60,6 +60,7 @@ export const DEFAULT_GUILD_SEATING: GuildSeating = {
   runner: BB_RUNNER_ID,
   roles: {
     user: { manual: true },
+    maintainer: { manual: true },
   },
 };
 

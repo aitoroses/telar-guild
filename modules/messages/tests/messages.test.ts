@@ -66,6 +66,10 @@ describe("Message guides and acknowledgements", () => {
       within: HOUR_MS,
       onMiss: defaultMissPolicy(m.MISSED_ACK, role("chief-of-staff", { view: "all" })),
     });
+    expect(m.WordMessageKind.name).toBe("word");
+    expect(m.WordMessageKind.template.template).toBe("{{brief}}");
+    expect(m.WordMessageKind.payload.fields.brief).toBe(m.WordMessageKind.template.holes[0]);
+    expect(m.WordMessageKind.ack).toEqual({ kind: "none" });
     expect(m.missedAckAnswer).toBe(missedAckAnswer);
     expect(Object.keys(m).filter((k) => k.toLowerCase().includes("render"))).toEqual([]);
   });

@@ -724,6 +724,105 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const word = { brief: TRACER_VALID_BRIEF };
+  const wordToLead = storyScenario({
+    id: scenarioId("messages-pack/maintainer-word-reaches-lead"),
+    title:
+      "Story 43: a manual maintainer's word reaches the lead on an outcome and moves no case nor debt",
+    stories: [storyId("story-43")],
+    origin,
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome",
+        scope: "demo-app",
+        data: {
+          project: "demo-app",
+          title: "Word to the lead",
+          doneWhen: "Checks green",
+          subtraction: "Remove legacy path",
+        },
+      },
+      { id: "open-outcome", expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$maintainer", { binding: "all", role: "maintainer" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "demo-app" })
+    .message(
+      { case: "$o1", seat: "$maintainer", toRole: "lead", messageKind: "word", payload: word },
+      {
+        id: "maintainer-word-to-lead",
+        bind: { $mWord: { kind: "message", messageKind: "word", case: "$o1" } },
+        expect: {
+          result: { ok: true },
+          states: { $o1: "designing" },
+          seatDebts: { $lead: [] },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                case_id: "$o1",
+                message_kind: "word",
+                to_role: "lead",
+                rendered: TRACER_VALID_BRIEF_MARKDOWN,
+              },
+              { kind: "message-delivered", message: "$mWord", seat_id: "$lead", attempt: 1 },
+            ],
+            absent: [{ kind: "message-withheld", message: "$mWord" }],
+          },
+        },
+      },
+    )
+    .clock(
+      { advanceMs: 24 * HOUR_MS },
+      {
+        id: "word-runs-no-miss",
+        expect: {
+          states: { $o1: "designing" },
+          trail: { scope: "step", absent: [{ kind: "ack-missed", message: "$mWord" }] },
+        },
+      },
+    )
+    .read({ seat: "$lead", message: "$mWord" }, { id: "lead-reads-word" })
+    .build();
+
+  const wordToUser = start(
+    "messages-pack/word-to-user-refused",
+    "Story 39: a word addressed to the user is withheld by the send policy",
+    "story-39",
+  )
+    .bindSeat("$maintainer", { binding: "all", role: "maintainer" })
+    .message(
+      { case: "$c1", seat: "$maintainer", toRole: "user", messageKind: "word", payload: word },
+      {
+        id: "word-to-user-withheld",
+        bind: { $mWord: { kind: "message", messageKind: "word", case: "$c1" } },
+        expect: {
+          states: { $c1: "talking" },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-withheld",
+                message: "$mWord",
+                seat_id: "$user",
+                attempt: 1,
+                reason: BRIEF_ORIGIN_DENY_REASON,
+              },
+            ],
+            absent: [{ kind: "message-delivered", message: "$mWord" }],
+          },
+        },
+      },
+    )
+    .read(
+      { seat: "$user", message: "$mWord" },
+      { id: "word-read-refused", expect: { result: { ok: false, code: "MESSAGE_NOT_DELIVERED" } } },
+    )
+    .build();
+
   return [
     { fileName: "10-story-8-brief-renders.scenario.json", scenario: story8 },
     { fileName: "11-story-9-bare-id-refused.scenario.json", scenario: story9 },
@@ -735,5 +834,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       scenario: story39,
     },
     { fileName: "15-story-42-unclear-brief-returns.scenario.json", scenario: story42 },
+    { fileName: "16-maintainer-word-reaches-lead.scenario.json", scenario: wordToLead },
+    { fileName: "17-word-to-user-refused.scenario.json", scenario: wordToUser },
   ];
 }

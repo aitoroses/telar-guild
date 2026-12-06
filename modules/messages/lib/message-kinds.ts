@@ -32,6 +32,15 @@ export const AskBriefMessageKind: MessageKind<
   ack: ack.read({ within: 4 * HOUR_MS, onMiss: followUp }),
 });
 
+export const WordMessageKind: MessageKind<
+  "word",
+  StructContract<string, { readonly brief: typeof stdBrief }>
+> = message("word", {
+  payload: contract("word-payload", { brief: stdBrief }),
+  template: (payload) => guide`${payload.brief}`,
+  ack: ack.none(),
+});
+
 export const ConversationAnsweredMessageKind: MessageKind<
   "conversation-answered",
   StructContract<string, { readonly title: TypeDef<string>; readonly said: TypeDef<string> }>

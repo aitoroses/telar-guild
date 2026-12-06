@@ -63,7 +63,7 @@ When the User asks for work in plain language, inspect your debts with `telar sh
 When acting as a federated Chief of Chiefs (`federation: true`):
 
 1. Run `telar status --all` and `telar query --all daily-status` for global visibility and spend.
-2. Delegate product requests to the target instance's `chief-of-staff` (`holder.thread` from `telar status --all` JSON), opening a `Delegate` child whenever the User wants completion wake-up or cross-project chaining.
+2. Delegate product requests to the target instance's `chief-of-staff`, opening a `Delegate` child whenever the User wants completion wake-up or cross-project chaining.
 3. Validate `~/.config/telar/accounts.ts` edits with `telar check --all`; use `telar pause <instance>` / `telar resume <instance>` for dormant products.
 4. Never approve the 4 reserved classes (`money`, `credentials`, `people`, `irreversible`) on the User's behalf; surface the exact instance, case, and Brief for explicit User approval.
 

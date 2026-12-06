@@ -51,7 +51,7 @@ guild enforces three rules on messages:
 
 - Every text a person reads is a **Brief**: headline, context, the ask, options with consequences, a recommendation with its reason, evidence, and urgency. Before an `ask-brief` reaches the User, `clarity` checks it; a `missing` judgment emits `brief-returned` back to `chief-of-staff`.
 - A **typed ref** (`{ kind, id, title }`) is the only way an ID appears in person-facing text. Renderers turn it into a titled link, and guild's send hook (`hook:guild.send`, dispatched through [`call`](../reference/exports.md#call)) rejects bare IDs.
-- Each message kind declares an **ack** policy (`none`, `read`, or a typed `answer`) with a `within` deadline and an `onMiss` handler. `ask-brief` requires a `read` ack within four hours, and `brief-returned` requires an `ack` answer within one hour. Missing a deadline opens a `missed-ack` case for `chief-of-staff`.
+- Each message kind declares an **ack** policy (`none`, `read`, or a typed `answer`) with a `within` deadline and an `onMiss` handler. `ask-brief` requires a `read` ack within four hours, `brief-returned` requires an `ack` answer within one hour, and a [`word`](../how-to/configure-your-team.md#send-a-word-to-a-role) from an outsider has ack `none`. Missing a deadline opens a `missed-ack` case for `chief-of-staff`.
 - A **notification** goes out to the User through a channel plugin only for something that blocks on the User, such as an `ask-brief` or a reserved-class approval.
 
 <details>

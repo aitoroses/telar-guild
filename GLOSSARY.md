@@ -212,6 +212,10 @@ _Avoid_: bare id, link.
 The acknowledgement a message kind or a protocol declares, resolved by specificity: none, read, an answer of std's `Ack` shape (understood, will-do, or cannot with a reason), or a shape of its own, with a deadline (`within`) and a policy for a miss (`onMiss`). Sent, delivered, read and acked are facts (the User, 2026-11-27, decision 65; [ADR 0031](docs/adr/0031-each-message-kind-declares-its-ack.md)).
 _Avoid_: receipt, callback.
 
+**Word**:
+The message kind an outsider (the User or the maintainer) sends to a role on a case with `telar send`: one Brief that informs and wakes the role's seat, with ack none, and never moves the case. It replaces reaching a seat through a stored thread id (the User, 2026-12-05; [ADR 0085](docs/adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
+_Avoid_: ping, direct message.
+
 **Notification**:
 A message to the User, by a channel plugin, about something that blocks on the User: a question work depends on, or an approval (the User, 2026-11-27, decision 52; [ADR 0026](docs/adr/0026-notifications-go-out-only-for-what-blocks.md)).
 _Avoid_: notice, ping, wake.

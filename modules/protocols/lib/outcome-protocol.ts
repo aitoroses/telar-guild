@@ -45,7 +45,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
-    priorFindings, proofChecks, proofFindings } = data;
+    priorFindings, proofScenarios, proofChecks, proofFindings } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const outcome = protocolRef("outcome");
@@ -69,7 +69,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     openChild(reading, {
       for: reader,
       data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths, invariants,
-        outOfScope, priorFindings, proofChecks, proofFindings },
+        outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
@@ -196,7 +196,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
       step("prove-before-build", { from: "going", to: "proving", needs: proves }),
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer)],
-        then: [set(data.proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
+        then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
       step("reprove", { from: "building", to: "proving",
         needs: [leadAnswers("Reprove"), ...proves, noOpenEscalation],
         then: [set(proofFindings, fromAnswer("findings")), decided],

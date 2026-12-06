@@ -3,8 +3,8 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Reprove sends back an existing proof only, and the verifier can keep a disputed check with a
-// reason on the check that the outcome records and the next readings carry (ADR 0089).
+// Reprove sends back an existing proof only, and the verifier can keep a disputed check or scenario
+// with a reason on it that the outcome records and the next readings carry (ADR 0089).
 
 const FULL = "full";
 const ALPHA = "alpha";
@@ -37,11 +37,9 @@ const CHECK = {
   command: "pnpm exec vitest run dispatch",
   expected: "1 passed, 0 failed",
 };
-const PROOF = {
-  scenarios: [{ kind: "case", id: "proof-scenario-1", title: "Typed dispatch proof" }],
-  checks: [CHECK],
-};
-const FINDING = {
+const SCENARIO = { kind: "case", id: "proof-scenario-1", title: "Typed dispatch proof" };
+const PROOF = { scenarios: [SCENARIO], checks: [CHECK] };
+const CHECK_FINDING = {
   proof: CHECK.title,
   order: "Transport retries",
   detail: "The check exercises retries, which the order leaves out of scope",
@@ -51,7 +49,21 @@ const KEPT_CHECK = {
   reply:
     "Kept: the check sends one untyped request and never retries, so it proves the typed boundary the invariant names.",
 };
-const REPROVE = { _tag: "Reprove", findings: [FINDING], decisions: [] };
+const SCENARIO_FINDING = {
+  proof: SCENARIO.title,
+  order: "Transport retries",
+  detail: "The scenario replays a dropped request, which the order leaves out of scope",
+};
+const KEPT_SCENARIO = {
+  ...SCENARIO,
+  reply:
+    "Kept: the scenario sends each request once and asserts only that an untyped one is refused at dispatch.",
+};
+const reprove = (finding: typeof CHECK_FINDING) => ({
+  _tag: "Reprove",
+  findings: [finding],
+  decisions: [],
+});
 
 const cfg = outcomeConfig([{ id: FULL, overrides: { readers: "full" } }]);
 
@@ -109,7 +121,7 @@ const skipsProving = (
       { expect: { states: { $o1: "building" } } },
     )
     .answer(
-      { case: "$o1", seat: "$lead", payload: REPROVE },
+      { case: "$o1", seat: "$lead", payload: reprove(CHECK_FINDING) },
       {
         expect: {
           result: { ok: false, code: "UNSATISFIED_NEED" },
@@ -119,6 +131,50 @@ const skipsProving = (
       },
     )
     .build();
+
+// The lead disputes one proof item, the verifier keeps it with a reply, and the outcome and both
+// readings carry the kept proof beside the finding.
+const keepsDisputed = (
+  id: string,
+  title: string,
+  finding: typeof CHECK_FINDING,
+  kept: { scenarios: readonly (typeof SCENARIO)[]; checks: readonly (typeof CHECK)[] },
+) => {
+  const carried = {
+    proofScenarios: kept.scenarios,
+    proofChecks: kept.checks,
+    proofFindings: [finding],
+  };
+  return toShaped(id, title, FULL, "new-shape")
+    .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { expect: { states: { $o1: "proving" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$verifier", payload: PROOF },
+      { expect: { states: { $o1: "building" }, data: { $o1: { proofChecks: [CHECK] } } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: reprove(finding) },
+      { expect: { states: { $o1: "proving" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$verifier", payload: kept },
+      { expect: { states: { $o1: "building" }, data: { $o1: carried } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: BUILT },
+      {
+        bind: {
+          $r_ver: bindChild("reading", "verifier"),
+          $r_rev: bindChild("reading", "reviewer"),
+        },
+        expect: { states: { $o1: "reading" }, data: { $r_ver: carried, $r_rev: carried } },
+      },
+    )
+    .build();
+};
 
 export function buildOutcomeReproveScenarios(): readonly NamedScenarioFile[] {
   const sameShape = skipsProving(
@@ -134,51 +190,18 @@ export function buildOutcomeReproveScenarios(): readonly NamedScenarioFile[] {
     "new-shape",
   );
 
-  const keepsCheck = toShaped(
+  const keepsCheck = keepsDisputed(
     "guild/story-13-verifier-keeps-a-check-with-a-reason",
     "Story 13: on a reprove the verifier keeps the disputed check and says why in its reply, the outcome records it and the next readings carry it beside the findings",
-    FULL,
-    "new-shape",
-  )
-    .bindSeat("$verifier", { binding: "case", role: "verifier", case: "$o1" })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-      { expect: { states: { $o1: "proving" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$verifier", payload: PROOF },
-      { expect: { states: { $o1: "building" }, data: { $o1: { proofChecks: [CHECK] } } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: REPROVE },
-      { expect: { states: { $o1: "proving" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$verifier", payload: { ...PROOF, checks: [KEPT_CHECK] } },
-      {
-        expect: {
-          states: { $o1: "building" },
-          data: { $o1: { proofChecks: [KEPT_CHECK], proofFindings: [FINDING] } },
-        },
-      },
-    )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: BUILT },
-      {
-        bind: {
-          $r_ver: bindChild("reading", "verifier"),
-          $r_rev: bindChild("reading", "reviewer"),
-        },
-        expect: {
-          states: { $o1: "reading" },
-          data: {
-            $r_ver: { proofChecks: [KEPT_CHECK], proofFindings: [FINDING] },
-            $r_rev: { proofChecks: [KEPT_CHECK], proofFindings: [FINDING] },
-          },
-        },
-      },
-    )
-    .build();
+    CHECK_FINDING,
+    { scenarios: [SCENARIO], checks: [KEPT_CHECK] },
+  );
+  const keepsScenario = keepsDisputed(
+    "guild/story-13-verifier-keeps-a-scenario-with-a-reason",
+    "Story 13: on a reprove the verifier keeps the disputed scenario and says why in its reply, with no reply on the check, the outcome records it and the next readings carry it beside the findings",
+    SCENARIO_FINDING,
+    { scenarios: [KEPT_SCENARIO], checks: [CHECK] },
+  );
 
   return [
     { fileName: "125-story-13-reprove-refused-on-same-shape.scenario.json", scenario: sameShape },
@@ -189,6 +212,10 @@ export function buildOutcomeReproveScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "127-story-13-verifier-keeps-a-check-with-a-reason.scenario.json",
       scenario: keepsCheck,
+    },
+    {
+      fileName: "128-story-13-verifier-keeps-a-scenario-with-a-reason.scenario.json",
+      scenario: keepsScenario,
     },
   ];
 }

@@ -44,6 +44,7 @@ import type {
   OutcomeBuildResult,
   ProofCheck,
   ProofFinding,
+  ProofScenario,
   ReadingScope,
   Decision,
   DecisionRecord,
@@ -155,11 +156,40 @@ export const proofFinding: TypeDef<ProofFinding> = t.struct(
   },
   { description: "One proof check or scenario that misreads the order" },
 );
-const proofScenarios: TypeDef<readonly [StdTypedRef, ...StdTypedRef[]]> = t.array(typedRef, {
-  nonEmpty: true,
-  audience: "person",
-  description: "Typed references to proof scenarios written from the order",
-});
+export const proofScenario: TypeDef<ProofScenario> = t.struct(
+  {
+    kind: t.string({
+      nonEmpty: true,
+      audience: "agent",
+      description: "Kind of referenced resource",
+    }),
+    id: t.string({
+      nonEmpty: true,
+      audience: "agent",
+      description: "Identifier of the proof scenario",
+    }),
+    title: t.string({
+      nonEmpty: true,
+      audience: "person",
+      description: "One-line title shown as the link label",
+    }),
+    reply: t.optional(
+      engineeringText(
+        2000,
+        "On a reprove, why this scenario stays as written against the proof finding that disputes it",
+      ),
+    ),
+  },
+  { description: "Typed reference to one proof scenario the verifier writes from the order" },
+);
+const proofScenarios: TypeDef<readonly [ProofScenario, ...ProofScenario[]]> = t.array(
+  proofScenario,
+  {
+    nonEmpty: true,
+    audience: "person",
+    description: "Typed references to proof scenarios written from the order",
+  },
+);
 const proofChecks: TypeDef<readonly [ProofCheck, ...ProofCheck[]]> = t.array(proofCheck, {
   nonEmpty: true,
   audience: "person",
@@ -461,10 +491,7 @@ interface OutcomeFields extends FieldTable {
   readonly prodChangedLines: FieldRef<"prodChangedLines", number | undefined>;
   readonly totalChangedLines: FieldRef<"totalChangedLines", number | undefined>;
   readonly realStartCheck: FieldRef<"realStartCheck", RealStartCheck | undefined>;
-  readonly proofScenarios: FieldRef<
-    "proofScenarios",
-    readonly [StdTypedRef, ...StdTypedRef[]] | undefined
-  >;
+  readonly proofScenarios: FieldRef<"proofScenarios", readonly ProofScenario[]>;
   readonly proofChecks: FieldRef<"proofChecks", readonly ProofCheck[]>;
   readonly proofFindings: FieldRef<"proofFindings", readonly ProofFinding[]>;
   readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
@@ -553,7 +580,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     prodChangedLines: engine(t.optional(prodLines)),
     totalChangedLines: engine(t.optional(lines)),
     realStartCheck: engine(t.optional(realStartCheck)),
-    proofScenarios: engine(t.optional(proofScenarios)),
+    proofScenarios: engine(t.array(proofScenario), { default: [] }),
     proofChecks: engine(t.array(proofCheck), { default: [] }),
     proofFindings: engine(t.array(proofFinding), { default: [] }),
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),

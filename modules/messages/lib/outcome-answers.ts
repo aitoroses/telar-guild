@@ -37,6 +37,10 @@ export interface ProofCheck {
   readonly reply?: string;
 }
 
+export interface ProofScenario extends StdTypedRef {
+  readonly reply?: string;
+}
+
 export interface ProofFinding {
   readonly proof: string;
   readonly order: string;
@@ -44,7 +48,7 @@ export interface ProofFinding {
 }
 
 export interface ProofWritten {
-  readonly scenarios: readonly [StdTypedRef, ...StdTypedRef[]];
+  readonly scenarios: readonly [ProofScenario, ...ProofScenario[]];
   readonly checks: readonly [ProofCheck, ...ProofCheck[]];
 }
 

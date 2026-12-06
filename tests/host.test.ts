@@ -8508,11 +8508,17 @@ esac
       }),
     );
 
-    for (const dir of [alphaDir, betaDir]) {
+    for (const [instance, dir] of [
+      ["alpha", alphaDir],
+      ["beta", betaDir],
+    ] as const) {
       const upd = await runTelar(binPath, ["update"], dir, home, env);
       expect(upd.status, upd.stderr).toBe(0);
       const chk = await runTelar(binPath, ["check"], dir, home, env);
       expect(chk.status, chk.stderr).toBe(0);
+      // A new registration starts paused; only telar resume lets telar host --all run it.
+      const res = await runTelar(binPath, ["resume", instance], root, home, env);
+      expect(res.status, res.stderr).toBe(0);
     }
     return { root, home, env, stateFile, alphaDir, betaDir };
   });

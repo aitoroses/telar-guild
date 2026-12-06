@@ -61,7 +61,7 @@ export function buildDelegationScenarios(): readonly NamedScenarioFile[] {
       expect: {
         states: { $c1: "talking", $d1: "tracking" },
         caseData: { $d1: { targetInstance: "telar", targetCase: "c-000012", title: DEL.title } },
-        debts: { $d1: debts(["CloseDelegation"]) },
+        debts: { $d1: {} },
         world: { awaitedChecks: [{ check: "instance.case", args: ARGS }] },
         trail: { scope: "step", absent: [msgRec("$d1", "delegation-completed")] },
       },
@@ -83,7 +83,7 @@ export function buildDelegationScenarios(): readonly NamedScenarioFile[] {
   )
     .answer({ case: "$c1", seat: "$cos", payload: DEL }, { bind: { $d1: bindChildOn("$c1", "delegation", "chief-of-staff") }, expect: { states: { $d1: "tracking" } } })
     .worldEvent(checkEv(false), { expect: { states: { $d1: "attention" }, world: { awaitedChecks: [] }, debts: { $d1: debts(["CloseDelegation", "ResumeTracking"]) } } })
-    .answer({ case: "$d1", seat: "$cos", payload: { _tag: "ResumeTracking" } }, { expect: { states: { $d1: "tracking" }, debts: { $d1: debts(["CloseDelegation"]) }, world: { awaitedChecks: [{ check: "instance.case", args: ARGS }] } } })
+    .answer({ case: "$d1", seat: "$cos", payload: { _tag: "ResumeTracking" } }, { expect: { states: { $d1: "tracking" }, debts: { $d1: {} }, world: { awaitedChecks: [{ check: "instance.case", args: ARGS }] } } })
     .worldEvent(checkEv(true), { expect: { states: { $d1: "done" }, trail: { scope: "step", contains: [msgRec("$d1", "delegation-completed")] } } })
     .build();
 

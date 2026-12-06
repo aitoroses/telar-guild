@@ -112,7 +112,7 @@ function builderAsksTwice(): NamedScenarioFile {
               questions: [question],
             },
           },
-          seatDebts: { $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
+          seatDebts: { $builder: [] },
         },
       },
     )
@@ -123,7 +123,7 @@ function builderAsksTwice(): NamedScenarioFile {
       {
         expect: {
           states: { $c1: "lead-asked", $o1: "consulting" },
-          seatDebts: { $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
+          seatDebts: { $builder: [] },
         },
       },
     )
@@ -146,7 +146,7 @@ function builderAsksTwice(): NamedScenarioFile {
         expect: {
           states: { $o1: "consulting", $c1: "answered", $c2: "asked" },
           data: { $c2: { asker: "builder", owner: "architect", interaction: "pint_b2" } },
-          seatDebts: { $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
+          seatDebts: { $builder: [] },
         },
       },
     )
@@ -195,7 +195,7 @@ function verifierAsksInProving(): NamedScenarioFile {
             $o1: { consultFrom: "proving" },
             $c1: { project, asker: "verifier", owner: "lead", interaction: "pint_v1" },
           },
-          seatDebts: { $ver: [{ case: "$o1", shape: "proof-written" }] },
+          seatDebts: { $ver: [] },
         },
       },
     )
@@ -235,7 +235,7 @@ function reviewerAsksInReading(): NamedScenarioFile {
         expect: {
           states: { $o1: "reading", $r_rev: "consulting-reviewer", $c1: "asked" },
           data: { $c1: { project, asker: "reviewer", owner: "lead", interaction: "pint_r1" } },
-          seatDebts: { $rev: [{ case: "$r_rev", shape: "break-reading" }] },
+          seatDebts: { $rev: [] },
         },
       },
     )

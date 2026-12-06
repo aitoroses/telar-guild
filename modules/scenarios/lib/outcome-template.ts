@@ -81,9 +81,10 @@ export const PROOF_CHECK: Readonly<{
 });
 
 export const PROOF_ANSWER: Readonly<{
+  _tag: "Written";
   scenarios: readonly [typeof PROOF_REF];
   checks: readonly [typeof PROOF_CHECK];
-}> = Object.freeze({ scenarios: [PROOF_REF], checks: [PROOF_CHECK] });
+}> = Object.freeze({ _tag: "Written", scenarios: [PROOF_REF], checks: [PROOF_CHECK] } as const);
 
 export const FINDING: Readonly<{
   title: string;

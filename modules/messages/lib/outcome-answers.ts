@@ -47,10 +47,41 @@ export interface ProofFinding {
   readonly detail: string;
 }
 
-export interface ProofWritten {
-  readonly scenarios: readonly [ProofScenario, ...ProofScenario[]];
-  readonly checks: readonly [ProofCheck, ...ProofCheck[]];
-}
+export type ConsultOption = {
+  readonly label: string;
+  readonly detail: string;
+};
+
+/** One question of a provider dialog, as the asking seat's runner relays it. */
+export type ConsultQuestion = {
+  readonly id: string;
+  readonly prompt: string;
+  readonly options: readonly ConsultOption[];
+  readonly multiSelect: boolean;
+};
+
+/** A case-bound seat's dialog, relayed as its own answer: it opens a consult on its case. */
+export type Ask = {
+  readonly _tag: "Ask";
+  readonly interaction: string;
+  readonly questions: readonly [ConsultQuestion, ...ConsultQuestion[]];
+};
+
+/** The dialog was resolved elsewhere first, so its case stops waiting on the consult. */
+export type Withdraw = {
+  readonly _tag: "Withdraw";
+  readonly interaction: string;
+  readonly resolution: string;
+};
+
+export type ProofWritten =
+  | {
+      readonly _tag: "Written";
+      readonly scenarios: readonly [ProofScenario, ...ProofScenario[]];
+      readonly checks: readonly [ProofCheck, ...ProofCheck[]];
+    }
+  | Ask
+  | Withdraw;
 
 export interface PriorResolution {
   readonly title: string;
@@ -72,7 +103,9 @@ export type ProofReading =
       readonly _tag: "Reopen";
       readonly findings: readonly [Finding, ...Finding[]];
       readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
-    };
+    }
+  | Ask
+  | Withdraw;
 
 export type BreakReading =
   | {
@@ -86,7 +119,9 @@ export type BreakReading =
       readonly findings: readonly [Finding, ...Finding[]];
       readonly testFindings: readonly TestFinding[];
       readonly priorResolutions: readonly PriorResolution[];
-    };
+    }
+  | Ask
+  | Withdraw;
 
 export interface DesignPlanItem {
   readonly title: string;
@@ -125,7 +160,9 @@ export type OutcomeBuildResult =
       readonly repo: string;
       readonly head: Head;
       readonly metBy: StdTypedRef;
-    };
+    }
+  | Ask
+  | Withdraw;
 
 type Decisions = readonly Decision[];
 
@@ -189,3 +226,19 @@ export type EscalationResolutionAnswer =
     }
   | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
   | { readonly _tag: "EndEscalation"; readonly reason: string };
+
+/** The owner's answer to one relayed question: chosen option labels, free text, or both. */
+export interface ConsultQuestionAnswer {
+  readonly questionId: string;
+  readonly choice?: readonly string[];
+  readonly text?: string;
+}
+
+export type ConsultAnswer =
+  | {
+      readonly _tag: "Answer";
+      readonly answers: readonly [ConsultQuestionAnswer, ...ConsultQuestionAnswer[]];
+      readonly decisions: Decisions;
+    }
+  | { readonly _tag: "Forward"; readonly decisions: Decisions }
+  | { readonly _tag: "Close"; readonly decisions: Decisions };

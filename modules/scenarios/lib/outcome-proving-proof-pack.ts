@@ -43,7 +43,7 @@ const PROOF_CHECK = {
   command: "pnpm exec vitest run dispatch",
   expected: "1 passed, 0 failed",
 };
-const PROOF_ANSWER = { scenarios: [PROOF_SCENARIO], checks: [PROOF_CHECK] };
+const PROOF_ANSWER = { _tag: "Written", scenarios: [PROOF_SCENARIO], checks: [PROOF_CHECK] };
 
 const FINDING = {
   title: "Edge case missing in handler",

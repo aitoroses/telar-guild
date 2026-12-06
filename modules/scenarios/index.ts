@@ -34,6 +34,8 @@ export { buildOutcomeEscalationScenarios } from "./lib/outcome-escalation-pack.t
 export { buildOutcomeScenarios } from "./lib/outcome-pack.ts";
 export { buildOutcomeProdLinesProofScenarios } from "./lib/outcome-prod-lines-proof-pack.ts";
 export { buildOutcomeProvingProofScenarios } from "./lib/outcome-proving-proof-pack.ts";
+export { buildOutcomeConsultProofScenarios } from "./lib/outcome-consult-proof-pack.ts";
+export { buildOutcomeConsultScenarios } from "./lib/outcome-consult-pack.ts";
 export { buildOutcomeReproveProofScenarios } from "./lib/outcome-reprove-proof-pack.ts";
 export { buildOutcomeReproveScenarios } from "./lib/outcome-reprove-pack.ts";
 export { buildOutcomeExhaustedReadingProofScenarios } from "./lib/outcome-exhausted-reading-proof-pack.ts";

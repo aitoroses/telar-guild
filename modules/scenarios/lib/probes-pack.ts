@@ -191,16 +191,19 @@ function readingProofLowering(): TelarScenarioV1 {
       }),
     ],
   });
-  const spec = compile(
+  const compiled = compile(
     installation({
       name: "t8-pr1-proof",
       roles: P.guildRoles,
       classes: P.guildClasses,
       root: parent,
-      protocols: [parent, P.readingProtocol],
+      protocols: [parent, P.readingProtocol, P.consultProtocol],
       roster: { seating: {}, caps: {} },
     }),
   );
+  // A consult's decision records refer to schemas the conversation protocol declares.
+  const guildSchemas = guildInstallation(testConfig()).schemas;
+  const spec = { ...compiled, schemas: { ...guildSchemas, ...compiled.schemas } };
 
   const ref = { kind: "case", id: "sc-1", title: "Order proof scenario" };
   return scenario({

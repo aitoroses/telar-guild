@@ -47,7 +47,7 @@ interface FakeThread {
   readonly status: "active" | "idle";
   readonly createdAt: number;
   readonly environmentPath?: string;
-  readonly parentThreadId?: string;
+  readonly parentThreadId?: string | number;
   readonly lifecycleOwnerThreadId?: string;
 }
 
@@ -268,52 +268,73 @@ describe("guild/runner/bb one thread per seat", () => {
     expect(worktreeAdds(w)).toBe(1);
   });
 
-  it("T2 archives only unheld idle runner threads past the grace window and removes a closed seat's workspace", () => {
+  it("T2 a spawn never archives another seat's thread it cannot see, and archives only its own idle childless duplicates", () => {
     const w = createWorld();
     const rules = rulesFor(w.remote);
-    const prepared = gitWorkspace(w.powers({ rules }), w.roots).prepare({
-      seat: "s-000003",
-      branch: "seat/acme/s-000003",
-      repos: [{ id: "app", url: w.remote, base: "main" }],
+    const otherDir =
+      gitWorkspace(w.powers({ rules }), w.roots).prepare({
+        seat: "s-000003",
+        branch: "seat/acme/s-000003",
+        repos: [{ id: "app", url: w.remote, base: "main" }],
+      }).repos[0]?.dir ?? "";
+    expect(existsSync(otherDir)).toBe(true);
+    const ownDir = join(w.roots.workspaces, "s-000007", "app");
+    const ownDuplicate = (id: string) => ({
+      id,
+      title: BUILDER_TITLE,
+      status: "idle" as const,
+      createdAt: OLD,
+      environmentPath: ownDir,
     });
-    const closedDir = prepared.repos[0]?.dir ?? "";
-    expect(existsSync(closedDir)).toBe(true);
     w.threads.push(
       {
-        id: "thr_leftover",
+        id: "thr_other",
         title: "reviewer · shop · c-000009",
         status: "idle",
         createdAt: OLD,
-        environmentPath: closedDir,
+        environmentPath: otherDir,
       },
-      { id: "thr_held", title: "lead · shop", status: "idle", createdAt: OLD },
-      { id: "thr_running", title: "reviewer · shop · c-000011", status: "active", createdAt: OLD },
+      ownDuplicate("thr_dup"),
+      ownDuplicate("thr_dupparent"),
+      { ...leftoverThread("thr_dupkid", "thr_dupparent"), environmentPath: otherDir },
+      { ...ownDuplicate("thr_duprunning"), status: "active" },
+    );
+
+    // The spawning seat's view lists only itself: s-000003, which holds thr_other, is invisible.
+    bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({ cases: [outcome], rules, seats: [activeSeat("s-000007")] }),
+    );
+
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
+      "thr_dup",
+    ]);
+    expect(existsSync(otherDir)).toBe(true);
+    expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
+  });
+
+  it("T10 a malformed thread relation in the listing archives nothing", () => {
+    const w = createWorld();
+    w.threads.push(
       {
-        id: "thr_young",
-        title: "verifier · shop · c-000012",
+        id: "thr_dup",
+        title: BUILDER_TITLE,
         status: "idle",
-        createdAt: NOW_MS - 5 * MIN,
+        createdAt: OLD,
+        environmentPath: join(w.roots.workspaces, "s-000007", "app"),
       },
-      { id: "thr_person", title: "Design chat", status: "idle", createdAt: OLD },
+      { ...leftoverThread("thr_kid"), parentThreadId: 7 },
     );
 
     bbRunner.wake(
       { seat: builder, prompt: "build", options: { project: "p1" } },
-      w.powers({
-        cases: [outcome],
-        rules,
-        seats: [activeSeat("s-000007"), activeSeat("s-000001", { thread: "thr_held" })],
-      }),
+      w.powers({ cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] }),
     );
 
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
-      "thr_leftover",
-    ]);
-    expect(existsSync(join(w.roots.workspaces, "s-000003"))).toBe(false);
-    expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive")).toEqual([]);
   });
 
-  it("T3 rotation re-parents a held idle child, leaves an unheld idle child to the archive cascade", () => {
+  it("T3 rotation re-parents every child of the old thread, held or not, before archiving it", () => {
     const w = createWorld();
     w.threads.push(
       {
@@ -352,7 +373,7 @@ describe("guild/runner/bb one thread per seat", () => {
 
     expect(woke.ref).toBe("thread-3");
     const reparented = w.bbCalls.filter((c) => c.args?.[1] === "update").map((c) => c.args?.[2]);
-    expect(reparented).toEqual(["thr_childheld"]);
+    expect(reparented).toEqual(["thr_childheld", "thr_childleft"]);
     expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
       "thr_old",
     ]);
@@ -420,31 +441,8 @@ describe("guild/runner/bb one thread per seat", () => {
     expect(runnerError?.message).toContain("refs/heads/feat/other");
     expect(worktreeAdds(w)).toBe(1);
   });
-  it("T6 archives a subtree only when every thread in it is a leftover, on spawn and on rotation", () => {
+  it("T6 rotation re-parents only the old thread's children, and keeps it when a child is lifecycle-owned", () => {
     const w = createWorld();
-    w.threads.push(
-      leftoverThread("thr_heldparent"),
-      { ...leftoverThread("thr_heldkid", "thr_heldparent"), status: "active" },
-      leftoverThread("thr_personparent"),
-      { ...leftoverThread("thr_personkid", "thr_personparent"), title: "Design chat" },
-      leftoverThread("thr_ownerparent"),
-      { ...leftoverThread("thr_ownedkid", undefined, "thr_ownerparent"), createdAt: NOW_MS - MIN },
-      leftoverThread("thr_deadparent"),
-      leftoverThread("thr_deadkid", "thr_deadparent"),
-    );
-    const seats = [activeSeat("s-000007"), activeSeat("s-000004", { thread: "thr_heldkid" })];
-
-    bbRunner.wake(
-      { seat: builder, prompt: "build", options: { project: "p1" } },
-      w.powers({ cases: [outcome], rules: rulesFor(w.remote), seats }),
-    );
-
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
-      "thr_deadparent",
-    ]);
-
-    w.threads.length = 0;
-    w.bbCalls.length = 0;
     w.threads.push(
       leftoverThread("thr_mid", "thr_old"),
       leftoverThread("thr_grandkid", "thr_mid"),
@@ -457,23 +455,33 @@ describe("guild/runner/bb one thread per seat", () => {
       role: "lead",
       binding: { kind: "all" } as const,
     };
-    const holder = idleRoutedHolder("thr_old");
-    bbRunner.wake(
-      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
-      w.powers({
-        rules: routedRules("lead"),
-        seats: [
-          { ...activeSeat("s-000002", holder), role: "lead", binding: { kind: "all" } },
-          activeSeat("s-000005", { thread: "thr_grandkid" }),
-        ],
-      }),
-    );
+    const rotate = (): void => {
+      w.bbCalls.length = 0;
+      bbRunner.wake(
+        { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
+        w.powers({
+          rules: routedRules("lead"),
+          seats: [
+            {
+              ...activeSeat("s-000002", idleRoutedHolder("thr_old")),
+              role: "lead",
+              binding: { kind: "all" },
+            },
+          ],
+        }),
+      );
+    };
+    const archived = (): unknown[] =>
+      w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2]);
 
+    rotate();
     const reparented = w.bbCalls.filter((c) => c.args?.[1] === "update").map((c) => c.args?.[2]);
-    expect(reparented).toEqual(["thr_mid", "thr_person"]);
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
-      "thr_old",
-    ]);
+    expect(reparented).toEqual(["thr_mid", "thr_person", "thr_leftover"]);
+    expect(archived()).toEqual(["thr_old"]);
+
+    w.threads.splice(0, w.threads.length, leftoverThread("thr_owned", undefined, "thr_old"));
+    rotate();
+    expect(archived()).toEqual([]);
   });
 
   it("T7 never adopts a thread of another seat with the same title", () => {
@@ -537,7 +545,7 @@ describe("guild/runner/bb one thread per seat", () => {
     );
   });
 
-  it("T9 a shared-home seat with a closed predecessor spawns again, and the next spawn archives its orphan after the grace window", () => {
+  it("T9 a shared-home seat with a closed predecessor spawns again, and another seat's spawn never archives its orphan", () => {
     const w = createWorld();
     const chief = {
       installation: "acme",
@@ -590,9 +598,7 @@ describe("guild/runner/bb one thread per seat", () => {
       }),
     );
 
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
-      "thread-1",
-    ]);
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive")).toEqual([]);
   });
 
   it("T8 prepares only the repo that lacks the seat's worktree and keeps the detached one", () => {

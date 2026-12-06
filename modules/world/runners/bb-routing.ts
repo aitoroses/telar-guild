@@ -275,12 +275,6 @@ export function existingSeatEnvironment(
   };
 }
 
-/** Every repo id the adopted rules name, across projects. */
-export function ruleRepoIds(powers: WorldPowers): readonly string[] {
-  const projects = Object.values(readGuildRules(powers.read).projects ?? {});
-  return [...new Set(projects.flatMap((p) => p.repos.map((r) => r.id)))];
-}
-
 /**
  * The repos that still need this seat's worktree. A repo whose worktree is on the seat branch or
  * detached is kept as is. Throws `WORKSPACE_FOREIGN_BRANCH` when one sits on another branch.

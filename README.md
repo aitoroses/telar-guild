@@ -25,7 +25,7 @@ Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a
 
 To verify changes in this repository, run `just check`. It runs `telar explore` at the depth `explore_depth` in the `justfile` sets, and CI runs it on every change ([ADR 0087](docs/adr/0087-just-check-explores-at-the-deepest-depth-that-fits.md)).
 
-`just check` runs the telar release that `telar-pin.json` pins. On first use it downloads the asset for your machine with `gh`, checks its sha256 and verifies its build attestation. To develop against a telar checkout instead, build it there: `cargo build` gives `<checkout>/target/debug/telar`, and `pnpm --dir packages/telar build` builds the SDK. Then, in guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN=<checkout>/target/debug/telar`. guild has no build step for telar, and CI refuses `TELAR_BIN`.
+`just check` runs the telar release that `telar-pin.json` pins. On first use it downloads the asset for your machine with `gh`, checks its sha256 and verifies its build attestation. Every 10 minutes `.github/workflows/telar-pin.yml` runs `scripts/bump-telar-pin.sh`, which opens a PR that moves `telar-pin.json` to each new verified telar release and runs its CI; a person or a guild outcome merges it ([ADR 0092](docs/adr/0092-guild-opens-a-pin-bump-pr-for-each-telar-release.md)). To develop against a telar checkout instead, build it there: `cargo build` gives `<checkout>/target/debug/telar`, and `pnpm --dir packages/telar build` builds the SDK. Then, in guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN=<checkout>/target/debug/telar`. guild has no build step for telar, and CI refuses `TELAR_BIN`.
 
 <a id="how-to-read-guild"></a>
 <a id="reading-order"></a>

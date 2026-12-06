@@ -51,7 +51,7 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
     "Passed as `--project <id>` on `bb thread spawn`. When unset, `bb project create --name <installation> --root <roots/config> --json` ensures a project automatically.",
   ),
   parentThread: optStr(
-    "Passed as `--parent-thread <id>` on `bb thread spawn`. When unset, derived from active parent seat holders (`lead`, `area`, or `chief-of-staff`).",
+    "Passed as `--parent-thread <id>` on `bb thread spawn`. When unset, derived from the `ref` of an active parent seat holder (`lead`, `area`, or `chief-of-staff`). A seat with no `ref` has lost its thread and is skipped.",
   ),
   section: optStr(
     "Human section name override for top-level threads (`bb thread section list` and `create`, passed as `--section <id>` on `bb thread spawn`). Ignored for child threads with a parent thread.",

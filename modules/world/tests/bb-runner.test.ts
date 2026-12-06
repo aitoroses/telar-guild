@@ -1032,7 +1032,7 @@ describe("guild/runner/bb/1", () => {
       binding: { kind: "all" },
       labels: {},
       phase: "active",
-      holder: { runner: "bb", thread: "thr_cos" },
+      holder: { runner: "bb", thread: "thr_cos", ref: "thr_cos" },
       eligibleFor: ["c-area", "c-topic", "c-out", "c-read"],
     };
     const areaSeat: FakeReadSeat = {
@@ -1041,7 +1041,7 @@ describe("guild/runner/bb/1", () => {
       binding: { kind: "ancestor", protocol: "area", case: "c-area" },
       labels: {},
       phase: "active",
-      holder: { runner: "bb", thread: "thr_area" },
+      holder: { runner: "bb", thread: "thr_area", ref: "thr_area" },
       eligibleFor: ["c-area", "c-topic"],
     };
     const leadSeat: FakeReadSeat = {
@@ -1050,7 +1050,7 @@ describe("guild/runner/bb/1", () => {
       binding: { kind: "field", field: "project", value: "storefront" },
       labels: {},
       phase: "active",
-      holder: { runner: "bb", thread: "thr_lead" },
+      holder: { runner: "bb", thread: "thr_lead", ref: "thr_lead" },
       eligibleFor: ["c-out", "c-read"],
     };
 
@@ -1167,6 +1167,50 @@ describe("guild/runner/bb/1", () => {
         withAll,
       ),
     ).toBe("thr_override");
+  });
+
+  it("spawns under a seat's thread only while that seat holds a ref", () => {
+    const cosSeat: FakeReadSeat = {
+      id: "s-cos",
+      role: "chief-of-staff",
+      binding: { kind: "all" },
+      labels: {},
+      phase: "active",
+      holder: { runner: "bb", thread: "thr_cos", ref: "thr_cos" },
+      eligibleFor: ["c-out"],
+    };
+    const lead: FakeReadSeat = {
+      id: "s-lead",
+      role: "lead",
+      binding: { kind: "field", field: "project", value: "storefront" },
+      labels: {},
+      phase: "active",
+      holder: {},
+      eligibleFor: ["c-out"],
+    };
+    const builder = {
+      installation: "acme",
+      seat: "s-builder",
+      role: "builder",
+      binding: { kind: "case", case_id: "c-out" },
+    } as const;
+    const spawnParent = (leadHolder: FakeReadSeat["holder"]): string | undefined => {
+      const box = createWorkspaceBox();
+      try {
+        const seats = [cosSeat, { ...lead, holder: leadHolder }];
+        bbRunner.wake(
+          { seat: builder, prompt: "build", options: { project: "bb_proj" } },
+          box.powers({ seats }),
+        );
+        const spawn = box.bbCalls.find((c) => c.args?.[0] === "thread" && c.args[1] === "spawn");
+        return flagArgOf(spawn?.args, "--parent-thread");
+      } finally {
+        box.cleanup();
+      }
+    };
+
+    expect(spawnParent({ runner: "bb", thread: "thr_lead_gone" })).toBe("thr_cos");
+    expect(spawnParent({ runner: "bb", thread: "thr_lead", ref: "thr_lead" })).toBe("thr_lead");
   });
 
   it("projects bb sections idempotently for top-level seats, omits --section on child threads, and nests multi-area projects under their area seat", () => {
@@ -1302,7 +1346,7 @@ describe("guild/runner/bb/1", () => {
         binding: { kind: "all" },
         labels: {},
         phase: "active",
-        holder: { runner: "bb", thread: "thr_cos" },
+        holder: { runner: "bb", thread: "thr_cos", ref: "thr_cos" },
         eligibleFor: ["c-area-web", "c-area-infra"],
       };
       const activeAreaWeb: FakeReadSeat = {
@@ -1311,7 +1355,7 @@ describe("guild/runner/bb/1", () => {
         binding: { kind: "ancestor", protocol: "area", case: "c-area-web" },
         labels: {},
         phase: "active",
-        holder: { runner: "bb", thread: "thread_area_web" },
+        holder: { runner: "bb", thread: "thread_area_web", ref: "thread_area_web" },
         eligibleFor: ["c-area-web"],
       };
 

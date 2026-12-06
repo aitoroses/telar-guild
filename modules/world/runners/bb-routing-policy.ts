@@ -15,6 +15,7 @@ export interface AdoptedAccount {
   readonly defaultEffort?: BbEffort | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
   readonly allowedAreas?: readonly string[] | undefined;
+  readonly cacheTtlMs?: number | undefined;
   readonly enabled: boolean;
 }
 
@@ -135,6 +136,7 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
         parseStringRecord(item["providerOptions"]),
         filterNonEmptyStrings(item["allowedAreas"]),
       ];
+      const cacheTtlMs = item["cacheTtlMs"];
       accounts.set(id, {
         id,
         provider,
@@ -143,6 +145,9 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
         ...(defaultEffort !== undefined ? { defaultEffort } : {}),
         ...(providerOptions !== undefined ? { providerOptions } : {}),
         ...(allowedAreas !== undefined ? { allowedAreas } : {}),
+        ...(Number.isSafeInteger(cacheTtlMs) && Number(cacheTtlMs) > 0
+          ? { cacheTtlMs: Number(cacheTtlMs) }
+          : {}),
       });
     }
   }

@@ -18,11 +18,7 @@ export interface BbOptions {
   readonly model?: string;
   readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
   readonly providerOptions?: Readonly<Record<string, string>>;
-  readonly rotateAfterTurns?: number;
-  readonly rotateAfterUsd?: number;
-  readonly rotateAfterCacheRead?: number;
   readonly failoverCooldownMs?: number;
-  readonly parkIdleAfterMs?: number;
 }
 
 export type GuildRunnerChoice =
@@ -76,6 +72,7 @@ export interface GuildHostConfigInput {
     readonly cap: number;
     readonly allowedAreas?: readonly string[];
     readonly enabled?: boolean;
+    readonly cacheTtlMs?: number;
   }[];
   readonly routing?: readonly {
     readonly match: {

@@ -2,7 +2,7 @@
 
 import { parseIsoUtc, type RunnerSeatRef, type WorldPowers } from "telar/spec";
 import { gitWorkspace } from "telar/std";
-import { bbArchiveArgs, bbShowArgs, isRec, optNum, optStr, parseBbShow } from "./bb-cli.ts";
+import { bbArchiveArgs, isRec, optNum, optStr } from "./bb-cli.ts";
 import { bbBin, type BbOptions } from "./bb-options.ts";
 import { ruleRepoIds, workspaceRoots } from "./bb-routing.ts";
 
@@ -85,17 +85,6 @@ function heldThreads(read: WorldPowers["read"]): ReadonlySet<string> {
 
 const isRunnerMade = (title: string | undefined): boolean =>
   title !== undefined && /^[a-z-]+ · /.test(title);
-
-/** `bb thread show` says the thread is running a turn. A failed show counts as not active. */
-export function threadIsActive(ref: string, options: BbOptions, powers: WorldPowers): boolean {
-  const stdout = tryBb(options, bbShowArgs(ref), powers);
-  if (stdout === undefined) return false;
-  try {
-    return parseBbShow(stdout, ref).state === "working";
-  } catch {
-    return false;
-  }
-}
 
 /**
  * One listing of every thread on the host. `subtree(id)` is the thread and everything `bb thread

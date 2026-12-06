@@ -305,26 +305,6 @@ export function collectBbWork(
     (evictedCount > 0 && orderedRecent.slice(0, evictedCount).some((t) => t.hasFixedUsd));
   const persistedRecentTurns =
     orderedRecent.length > 0 ? orderedRecent.slice(-MAX_RECENT_TURNS) : undefined;
-  let addedUsd = 0;
-  let addedCacheRead = 0;
-  for (const item of work) {
-    const r = item.evidence?.readings;
-    if (r === undefined) continue;
-    const usd = r["usd"];
-    if (typeof usd === "number" && Number.isFinite(usd) && usd > 0) {
-      addedUsd = roundUsd(addedUsd + usd);
-    }
-    const cacheRead = r["tokens.cacheRead"];
-    if (typeof cacheRead === "number" && Number.isFinite(cacheRead) && cacheRead > 0) {
-      addedCacheRead += cacheRead;
-    }
-  }
-  const nextThreadTurns =
-    parsed.turns.length > 0 ? (cursor.threadTurns ?? 0) + parsed.turns.length : cursor.threadTurns;
-  const nextThreadUsd =
-    addedUsd > 0 ? roundUsd((cursor.threadUsd ?? 0) + addedUsd) : cursor.threadUsd;
-  const nextThreadCacheRead =
-    addedCacheRead > 0 ? (cursor.threadCacheRead ?? 0) + addedCacheRead : cursor.threadCacheRead;
   const nextCursor: BbPollCursor = {
     ...(shown.updatedAt !== undefined
       ? { updatedAt: String(shown.updatedAt) }
@@ -340,9 +320,6 @@ export function collectBbWork(
       : {}),
     ...(transcriptHomes !== undefined ? { transcriptHomes } : {}),
     ...(nextHasEvictedFixedUsd ? { hasEvictedFixedUsd: true } : {}),
-    ...(nextThreadTurns !== undefined ? { threadTurns: nextThreadTurns } : {}),
-    ...(nextThreadUsd !== undefined ? { threadUsd: nextThreadUsd } : {}),
-    ...(nextThreadCacheRead !== undefined ? { threadCacheRead: nextThreadCacheRead } : {}),
   };
   const overlay = buildOverlay(parsed, transcriptUsage?.holder?.model, existingOverlay);
   return {

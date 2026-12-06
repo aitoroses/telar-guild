@@ -155,6 +155,7 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
       ? { providerOptions: { ...account.providerOptions } }
       : {}),
     ...(account.allowedAreas !== undefined ? { allowedAreas: [...account.allowedAreas] } : {}),
+    ...(account.cacheTtlMs !== undefined ? { cacheTtlMs: account.cacheTtlMs } : {}),
   }));
   const routing: readonly JsonObject[] = (config.data.routing ?? []).map((rule) => ({
     match: {

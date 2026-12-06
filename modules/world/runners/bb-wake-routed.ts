@@ -31,13 +31,7 @@ import {
   serializeFailedAccounts,
 } from "./bb-failover.ts";
 import { failoverCooldownMs, type BbOptions } from "./bb-options.ts";
-import {
-  evaluateRotation,
-  hasRotationPolicy,
-  rotateBbThread,
-  type BbSpawnOverrides,
-} from "./bb-rotate.ts";
-import { threadIsActive } from "./bb-seat-threads.ts";
+import { idleRotation, rotateBbThread, type BbSpawnOverrides } from "./bb-rotate.ts";
 import {
   decideRoutedFollowUp,
   requireEligibleCandidate,
@@ -129,6 +123,7 @@ export function wakeRoutedBb(input: {
   readonly seat: RunnerSeatRef;
   readonly prompt: string;
   readonly ref: string | undefined;
+  readonly continuing: boolean;
   readonly options: BbOptions;
   readonly powers: WorldPowers;
   readonly adoptedRules: AdoptedRoutingRules;
@@ -136,7 +131,8 @@ export function wakeRoutedBb(input: {
   readonly rule: AdoptedRoutingRule;
   readonly deps: RoutedWakeDeps;
 }): RunnerReport {
-  const { seat, prompt, ref, options, powers, adoptedRules, context, rule, deps } = input;
+  const { seat, prompt, ref, continuing, options, powers, adoptedRules, context, rule, deps } =
+    input;
   const { runBbRaw, runBb, ensureBbSection, spawnFreshSeat } = deps;
 
   if (ref === undefined) {
@@ -261,28 +257,33 @@ export function wakeRoutedBb(input: {
     return rotateTo(target, decision.reason, decision.routedPrefer, prunedFailed);
   }
 
-  if (hasRotationPolicy(options)) {
-    const cursor = readPollCursor(ref, existingHolder);
-    const trigger = evaluateRotation(cursor, options);
-    if (trigger !== undefined && !threadIsActive(ref, options, powers)) {
-      const probed = ensureProbe();
-      const effectiveNowMs = nowMs ?? probed.nowMs;
-      const prunedFailed =
-        effectiveNowMs !== undefined
-          ? parseFailedAccounts(existingHolder, effectiveNowMs)
-          : decision.failedAccounts;
-      const reResolved = resolveEligibleCandidates({
-        rule,
-        rules: adoptedRules,
-        context,
-        failedAccounts: prunedFailed,
-        nowMs: effectiveNowMs,
-        providerAvailability: probed.availability,
-      });
-      const sameAccount = reResolved.eligible.find((c) => c.account === decision.candidate.account);
-      const target = sameAccount ?? requireEligibleCandidate(seat, reResolved);
-      return rotateTo(target, trigger.reason, decision.routedPrefer, prunedFailed);
-    }
+  const trigger = idleRotation({
+    ref,
+    cursor: readPollCursor(ref, existingHolder),
+    cacheTtlMs: adoptedRules.accounts.get(decision.candidate.account)?.cacheTtlMs,
+    continuing,
+    options,
+    powers,
+    runBbRaw,
+  });
+  if (trigger !== undefined) {
+    const probed = ensureProbe();
+    const effectiveNowMs = nowMs ?? probed.nowMs;
+    const prunedFailed =
+      effectiveNowMs !== undefined
+        ? parseFailedAccounts(existingHolder, effectiveNowMs)
+        : decision.failedAccounts;
+    const reResolved = resolveEligibleCandidates({
+      rule,
+      rules: adoptedRules,
+      context,
+      failedAccounts: prunedFailed,
+      nowMs: effectiveNowMs,
+      providerAvailability: probed.availability,
+    });
+    const sameAccount = reResolved.eligible.find((c) => c.account === decision.candidate.account);
+    const target = sameAccount ?? requireEligibleCandidate(seat, reResolved);
+    return rotateTo(target, trigger.reason, decision.routedPrefer, prunedFailed);
   }
 
   if (decision.modelChanged || decision.effortChanged) {

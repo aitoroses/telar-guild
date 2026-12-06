@@ -35,7 +35,6 @@ import {
   holderOverlayFrom,
   nonEmptyStr,
   readPollCursor,
-  readRotationCount,
   readSeatHolder,
 } from "./bb-cursor.ts";
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
@@ -52,9 +51,6 @@ import {
 import {
   HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
-  evaluateRotation,
-  hasRotationPolicy,
-  parkIdleBb,
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
@@ -74,7 +70,7 @@ import {
   seatProject,
   workspaceRoots,
 } from "./bb-routing.ts";
-import { settleSeatThreads, threadIsActive } from "./bb-seat-threads.ts";
+import { settleSeatThreads } from "./bb-seat-threads.ts";
 import { collectBbWork } from "./bb-usage.ts";
 import { wakeRoutedBb } from "./bb-wake-routed.ts";
 
@@ -89,7 +85,6 @@ export {
 export {
   HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
-  evaluateRotation,
   existingSeatEnvironment,
   resolveParentThread,
   resolveSectionName,
@@ -203,6 +198,7 @@ function wakeBb(
   seat: RunnerSeatRef,
   prompt: string,
   ref: string | undefined,
+  continuing: boolean,
   options: BbOptions,
   powers: WorldPowers,
 ): RunnerReport {
@@ -213,6 +209,7 @@ function wakeBb(
       seat,
       prompt,
       ref,
+      continuing,
       options,
       powers,
       adoptedRules,
@@ -222,24 +219,6 @@ function wakeBb(
     });
   }
   if (ref !== undefined) {
-    if (hasRotationPolicy(options)) {
-      const existingHolder = readSeatHolder(ref, powers);
-      const cursor = readPollCursor(ref, existingHolder);
-      const trigger = evaluateRotation(cursor, options);
-      if (trigger !== undefined && !threadIsActive(ref, options, powers)) {
-        return rotateBbThread({
-          seat,
-          oldRef: ref,
-          reason: trigger.reason,
-          prompt,
-          options,
-          powers,
-          rotationCount: readRotationCount(existingHolder),
-          runBb,
-          ensureBbSection,
-        });
-      }
-    }
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
     return { ref, state: "working" };
   }
@@ -260,17 +239,9 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
     existingHolder !== undefined &&
     nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
     existingHolder["pollThread"] !== shown.id;
-  const prevParkedUpdatedAt = resetFromOldThread
-    ? undefined
-    : nonEmptyStr(existingHolder?.["parkedUpdatedAt"]);
   if (shown.state === "working") {
     const clearFields =
-      prevFailedEvidence !== undefined || prevParkedUpdatedAt !== undefined
-        ? {
-            ...(prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : {}),
-            ...(prevParkedUpdatedAt !== undefined ? { parkedUpdatedAt: CURSOR_CLEARED } : {}),
-          }
-        : undefined;
+      prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined;
     return {
       ref: shown.id,
       state: shown.state,
@@ -278,44 +249,11 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
     };
   }
   const showNowMs = parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt);
-  const shouldParkIdle =
-    options.parkIdleAfterMs !== undefined &&
-    shown.state === "idle" &&
-    !showFailure.isError &&
-    shown.updatedAt !== undefined &&
-    showNowMs !== undefined &&
-    showNowMs - shown.updatedAt >= options.parkIdleAfterMs &&
-    prevParkedUpdatedAt !== String(shown.updatedAt);
   const cursor = readPollCursor(ref, existingHolder);
   const preKey = pollFailureKey(shown.id, shown.updatedAt, cursor.lastSeq);
   const sameUpdatedAt =
     shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt;
   if (sameUpdatedAt && (!showFailure.isError || prevFailedEvidence === preKey)) {
-    if (shouldParkIdle && shown.updatedAt !== undefined) {
-      const parked = parkIdleBb({
-        shown,
-        updatedAt: shown.updatedAt,
-        options,
-        powers,
-        cursor,
-        overlay: existingOverlay,
-        resetFromOldThread,
-      });
-      if (parked !== undefined) {
-        return {
-          ref: shown.id,
-          state: shown.state,
-          holder: buildHolder(
-            shown.id,
-            options,
-            shown.providerId,
-            parked.overlay ?? existingOverlay,
-            parked.holderFields,
-          ),
-          ...(parked.work !== undefined && parked.work.length > 0 ? { work: parked.work } : {}),
-        };
-      }
-    }
     return { ref: shown.id, state: shown.state };
   }
   const collected = collectBbWork(shown, options, powers, cursor, existingOverlay);
@@ -348,38 +286,15 @@ function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerRep
     cooldownMs: failoverCooldownMs(options),
     rawLog: collected.rawLog,
   });
-  const parked =
-    shouldParkIdle && collected.cursor !== undefined && shown.updatedAt !== undefined
-      ? parkIdleBb({
-          shown,
-          updatedAt: shown.updatedAt,
-          options,
-          powers,
-          cursor: collected.cursor,
-          overlay: collected.overlay,
-          resetFromOldThread: false,
-        })
-      : undefined;
   const extraFields =
-    cursorFields !== undefined || failureFields !== undefined || parked !== undefined
-      ? {
-          ...cursorFields,
-          ...failureFields,
-          ...parked?.holderFields,
-        }
+    cursorFields !== undefined || failureFields !== undefined
+      ? { ...cursorFields, ...failureFields }
       : undefined;
-  const allWork = [...(collected.work ?? []), ...(parked?.work ?? [])];
   return {
     ref: shown.id,
     state: shown.state,
-    holder: buildHolder(
-      shown.id,
-      options,
-      shown.providerId,
-      parked?.overlay ?? collected.overlay,
-      extraFields,
-    ),
-    ...(allWork.length > 0 ? { work: allWork } : {}),
+    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, extraFields),
+    ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
   };
 }
 
@@ -401,7 +316,16 @@ export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
   options: Schema.toStandardSchemaV1(BbOptionsSchema, {
     parseOptions: { onExcessProperty: "error" },
   }),
-  wake: ({ seat, prompt, ref, options }, powers) => wakeBb(seat, prompt, ref, options, powers),
+  wake: (input, powers) =>
+    wakeBb(
+      input.seat,
+      input.prompt,
+      input.ref,
+      // telar sets `continuing` once it ships the field; until then it is absent and false.
+      "continuing" in input && input.continuing === true,
+      input.options,
+      powers,
+    ),
   poll: ({ ref, options }, powers) => pollBb(ref, options, powers),
   end: ({ seat, ref, options }, powers) => endBb(seat, ref, options, powers),
 });

@@ -103,6 +103,21 @@ function processResult(exitCode: number, stdout: string, stderr = ""): WorldProc
   return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
 }
 
+function testRunBb(
+  _options: unknown,
+  args: readonly string[],
+  powers: WorldPowers,
+  extra?: { stdin?: string },
+): string {
+  const out = powers.process({
+    executable: "bb",
+    args,
+    ...(extra?.stdin !== undefined ? { stdin: extra.stdin } : {}),
+  });
+  if (out.exitCode !== 0) throw new RunnerError("RUNNER_ERROR", out.stderr);
+  return out.stdout;
+}
+
 function timedResult(
   at: string,
   exitCode: number,
@@ -112,17 +127,24 @@ function timedResult(
   return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
 }
 
-function cosSeatWithHolder(holder: Readonly<Record<string, string>>): FakeReadSeat {
-  return {
-    id: "s-cos",
-    role: "chief-of-staff",
-    phase: "active",
-    binding: { kind: "all" },
-    eligibleFor: [],
-    labels: {},
-    holder,
-  };
-}
+// A routed chief-of-staff on its second rotation whose last turn ended at `endedAt`.
+const routedCosHolder = (endedAt: string): Record<string, string> => ({
+  runner: "bb",
+  thread: "thread-1",
+  account: "claude-1",
+  routedAccount: "claude-1",
+  routedPrefer: "claude-1",
+  provider: "acp-claude-1",
+  model: "(none)",
+  routedModel: "(none)",
+  effort: "(none)",
+  routedEffort: "(none)",
+  pollThread: "thread-1",
+  rotationCount: "2",
+  pollRecentTurns: JSON.stringify([
+    { id: "t-1", startedAt: "2026-11-30T07:00:00.000Z", endedAt, hasFixedUsd: false },
+  ]),
+});
 
 function makeCase(id: string, protocol: string, data: Readonly<Record<string, unknown>>): ShowCase {
   return {
@@ -2073,9 +2095,6 @@ describe("guild/runner/bb/1", () => {
         pollUpdatedAt: "1796157000000",
         pollLastSeq: "10",
         pollLastUsd: "0.1",
-        pollThreadTurns: "1",
-        pollThreadUsd: "0.1",
-        pollThreadCacheRead: "100000",
         pollProviderThreadId: "conv-merge",
         pollProviderThreadIdRank: "provider",
         pollRecentTurns: JSON.stringify([
@@ -2198,8 +2217,6 @@ describe("guild/runner/bb/1", () => {
           pollUpdatedAt: "1796158000000",
           pollLastSeq: "3",
           pollLastUsd: "0.18",
-          pollThreadTurns: "1",
-          pollThreadUsd: "0.18",
           pollProviderThreadId: "sess-soft",
           pollProviderThreadIdRank: "provider",
           pollRecentTurns: JSON.stringify([
@@ -3260,35 +3277,7 @@ describe("guild/runner/bb/1", () => {
     }
   });
 
-  it("admits positive rotation thresholds and rejects zero, negative, non-integer, or non-finite values", () => {
-    expect(
-      bbRunner.admitOptions({
-        rotateAfterTurns: 1,
-        rotateAfterUsd: 2.5,
-        rotateAfterCacheRead: 2_000_000,
-      }),
-    ).toEqual({
-      ok: true,
-      value: {
-        rotateAfterTurns: 1,
-        rotateAfterUsd: 2.5,
-        rotateAfterCacheRead: 2_000_000,
-      },
-    });
-    for (const invalid of [
-      { rotateAfterTurns: 0 },
-      { rotateAfterTurns: -1 },
-      { rotateAfterTurns: 1.5 },
-      { rotateAfterUsd: 0 },
-      { rotateAfterUsd: -0.5 },
-      { rotateAfterUsd: Number.NaN },
-      { rotateAfterUsd: Number.POSITIVE_INFINITY },
-      { rotateAfterCacheRead: 0 },
-      { rotateAfterCacheRead: -100 },
-      { rotateAfterCacheRead: 10.5 },
-    ]) {
-      expect(bbRunner.admitOptions(invalid)).toMatchObject({ ok: false });
-    }
+  it("parses the bb thread listing and builds its list and reparent args", () => {
     expect(bbThreadListArgs).toEqual(["thread", "list", "--include-hidden", "--json"]);
     expect(bbThreadReparentArgs("thr_child", "thr_new")).toEqual([
       "thread",
@@ -3335,7 +3324,7 @@ describe("guild/runner/bb/1", () => {
     expect(parseBbThreadList('[{"archivedAt":null}]')).toBeUndefined();
   });
 
-  it("rotates a project builder in-worktree on rotateAfterTurns: 1 without gitWorkspace.prepare, preserves custom branch and dirty edits, re-parents live children before archive, and resets poll cursors", () => {
+  it("rotates a project builder in-worktree without gitWorkspace.prepare, preserves custom branch and dirty edits, re-parents live children before archive, and resets poll cursors", () => {
     const box = createWorkspaceBox();
     try {
       const originUrl = box.origin("app");
@@ -3360,7 +3349,7 @@ describe("guild/runner/bb/1", () => {
         {
           seat,
           prompt: "Build round 1",
-          options: { project: "p1", model: "sonnet", rotateAfterTurns: 1 },
+          options: { project: "p1", model: "sonnet" },
         },
         basePowers,
       );
@@ -3408,9 +3397,6 @@ describe("guild/runner/bb/1", () => {
         pollProviderThreadIdRank: "provider",
         pollTranscriptHomes: JSON.stringify({ claude: "/tmp/old-claude" }),
         pollEvictedFixedUsd: "1",
-        pollThreadTurns: "1",
-        pollThreadUsd: "5.73",
-        pollThreadCacheRead: "4200000",
       };
 
       const rotationPowers: WorldPowers = {
@@ -3518,15 +3504,17 @@ describe("guild/runner/bb/1", () => {
         },
       };
 
-      const rotated = bbRunner.wake(
-        {
-          seat,
-          prompt: "Fix blocking reviewer findings.",
-          ref: "thread-1",
-          options: { project: "p1", model: "sonnet", rotateAfterTurns: 1 },
-        },
-        rotationPowers,
-      );
+      const rotated = rotateBbThread({
+        seat,
+        oldRef: "thread-1",
+        reason: "idle=120m>=ttl=60m",
+        prompt: "Fix blocking reviewer findings.",
+        options: { project: "p1", model: "sonnet" },
+        powers: rotationPowers,
+        rotationCount: 0,
+        runBb: testRunBb,
+        ensureBbSection: () => "sec-1",
+      });
 
       // Zero git/rmdir calls; custom branch, commits, and uncommitted files are untouched.
       expect(box.gitCalls.length).toBe(gitCallsBeforeRotation);
@@ -3536,28 +3524,26 @@ describe("guild/runner/bb/1", () => {
       expect(readFileSync(join(worktreeDir, "committed.txt"), "utf8")).toBe("round-1-commit\n");
       expect(readFileSync(join(worktreeDir, "dirty-wip.txt"), "utf8")).toBe("uncommitted-edit\n");
 
-      // Strict ordering: show old (not active) -> spawn -> list children -> reparent live child
-      // -> stop old -> archive old.
+      // Strict ordering: spawn -> list children -> reparent live child -> stop old -> archive old.
       expect(rotationBbCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "thread show",
         "thread spawn",
         "thread list",
         "thread update",
         "thread stop",
         "thread archive",
       ]);
-      const spawnCall = rotationBbCalls[1];
+      const spawnCall = rotationBbCalls[0];
       expect(envArgOf(spawnCall?.args)).toBe(worktreeDir);
       expect(flagArgOf(spawnCall?.args, "--title")).toBe(
         "builder · shop · c-000010: Add checkout retry · r1",
       );
       expect(spawnCall?.stdin).toContain("acme/s-000007 (builder)");
-      expect(spawnCall?.stdin).toContain("thread-1 (turns=1>=1)");
+      expect(spawnCall?.stdin).toContain("thread-1 (idle=120m>=ttl=60m)");
       expect(spawnCall?.stdin).toContain("Work directly in this seat worktree");
       expect(spawnCall?.stdin).toContain("`git status` / `git diff`");
       expect(spawnCall?.stdin).toContain("Fix blocking reviewer findings.");
-      expect(rotationBbCalls[2]?.args).toEqual(bbThreadListArgs);
-      expect(rotationBbCalls[3]?.args).toEqual([
+      expect(rotationBbCalls[1]?.args).toEqual(bbThreadListArgs);
+      expect(rotationBbCalls[2]?.args).toEqual([
         "thread",
         "update",
         "child-live-1",
@@ -3565,10 +3551,10 @@ describe("guild/runner/bb/1", () => {
         "thread-2",
         "--json",
       ]);
-      expect(rotationBbCalls[4]?.args).toEqual(["thread", "stop", "thread-1", "--json"]);
-      expect(rotationBbCalls[5]?.args).toEqual(["thread", "archive", "thread-1", "--json"]);
+      expect(rotationBbCalls[3]?.args).toEqual(["thread", "stop", "thread-1", "--json"]);
+      expect(rotationBbCalls[4]?.args).toEqual(["thread", "archive", "thread-1", "--json"]);
 
-      // Returned report rebinds atomically and resets every per-thread cursor/counter field.
+      // Returned report rebinds atomically and resets every per-thread cursor field.
       expect(rotated).toEqual({
         ref: "thread-2",
         state: "working",
@@ -3585,11 +3571,7 @@ describe("guild/runner/bb/1", () => {
           pollProviderThreadIdRank: "(none)",
           pollTranscriptHomes: "{}",
           pollEvictedFixedUsd: "0",
-          pollThreadTurns: "0",
-          pollThreadUsd: "0",
-          pollThreadCacheRead: "0",
           pollFailedEvidence: "(none)",
-          parkedUpdatedAt: "(none)",
           rotationCount: "1",
         },
       });
@@ -3623,23 +3605,27 @@ describe("guild/runner/bb/1", () => {
       );
       expect(thread2LogArgs).toEqual(["thread", "log", "thread-2", "--json", "--all"]);
       expect(polled.holder?.["pollProviderThreadId"]).toBe("prov-new");
-      expect(polled.holder?.["pollThreadTurns"]).toBe("1");
-      expect(polled.holder?.["pollThreadUsd"]).toBe("0.85");
-      expect(polled.holder?.["pollThreadCacheRead"]).toBe("20000");
       expect(polled.work).toHaveLength(1);
     } finally {
       box.cleanup();
     }
   });
 
-  it("triggers rotation on rotateAfterUsd and rotateAfterCacheRead, keeps bb thread tell below thresholds, and supports non-project and multi-repo environments", () => {
+  it("rotates a routed seat idle past its account's cacheTtlMs into roots.home with the idle reason, and tells inside it", () => {
     const baseSeat = {
       installation: "acme",
       seat: "s-000001",
       role: "chief-of-staff",
       binding: { kind: "all" } as const,
     };
-    const makePowers = (holder: Record<string, string>, rules?: unknown, cases?: ShowCase[]) => {
+    // processResult runs at 2026-11-30T10:00Z; the account keeps its cache for one hour.
+    const rules = {
+      accounts: [
+        { id: "claude-1", provider: "acp-claude-1", enabled: true, cacheTtlMs: 3_600_000 },
+      ],
+      routing: [{ match: { role: "chief-of-staff" }, prefer: { account: "claude-1" } }],
+    };
+    const makePowers = (holder: Record<string, string>) => {
       const calls: WorldProcessRequest[] = [];
       const powers: WorldPowers = {
         roots: {
@@ -3649,8 +3635,7 @@ describe("guild/runner/bb/1", () => {
           workspaces: "/r/workspaces",
         },
         read: fakeRead({
-          ...(rules !== undefined ? { rules } : {}),
-          ...(cases !== undefined ? { cases } : {}),
+          rules,
           seats: [
             {
               id: "s-000001",
@@ -3673,6 +3658,14 @@ describe("guild/runner/bb/1", () => {
           if (group === "thread" && sub === "section" && sub2 === "list") {
             return processResult(0, '[{"id":"sec-1","name":"acme"}]');
           }
+          if (group === "thread" && sub === "show") {
+            return processResult(
+              0,
+              JSON.stringify({
+                thread: { id: "thread-1", status: "idle", archivedAt: null, deletedAt: null },
+              }),
+            );
+          }
           if (group === "thread" && sub === "spawn") {
             return processResult(0, JSON.stringify({ id: "thread-new" }));
           }
@@ -3682,77 +3675,31 @@ describe("guild/runner/bb/1", () => {
       return { calls, powers };
     };
 
-    // Below all thresholds -> normal bb thread tell (zero spurious rotation).
-    const below = makePowers({
-      runner: "bb",
-      thread: "thread-1",
-      pollThread: "thread-1",
-      pollThreadTurns: "1",
-      pollThreadUsd: "2.49",
-      pollThreadCacheRead: "1999999",
-    });
+    // Last turn ended 59 minutes ago: inside the cache lifetime, the wake tells the same thread.
+    const inside = makePowers(routedCosHolder("2026-11-30T09:01:00.000Z"));
     const tellReport = bbRunner.wake(
-      {
-        seat: baseSeat,
-        prompt: "Continue",
-        ref: "thread-1",
-        options: {
-          project: "p1",
-          rotateAfterTurns: 2,
-          rotateAfterUsd: 2.5,
-          rotateAfterCacheRead: 2_000_000,
-        },
-      },
-      below.powers,
+      { seat: baseSeat, prompt: "Continue", ref: "thread-1", options: { project: "p1" } },
+      inside.powers,
     );
-    expect(tellReport).toEqual({ ref: "thread-1", state: "working" });
-    expect(below.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread tell"]);
+    expect(tellReport.ref).toBe("thread-1");
+    expect(inside.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread show",
+      "thread tell",
+    ]);
 
-    // rotateAfterUsd triggers on >= 2.5 (non-project seat rotates into roots.home without worktree preface).
-    const usdRun = makePowers({
-      runner: "bb",
-      thread: "thread-1",
-      pollThread: "thread-1",
-      pollThreadTurns: "1",
-      pollThreadUsd: "2.5",
-      rotationCount: "2",
-    });
-    const usdReport = bbRunner.wake(
-      {
-        seat: baseSeat,
-        prompt: "Next debt",
-        ref: "thread-1",
-        options: { project: "p1", rotateAfterUsd: 2.5 },
-      },
-      usdRun.powers,
+    // Last turn ended exactly one hour ago: a non-project seat rotates into roots.home.
+    const past = makePowers(routedCosHolder("2026-11-30T09:00:00.000Z"));
+    const rotated = bbRunner.wake(
+      { seat: baseSeat, prompt: "Next debt", ref: "thread-1", options: { project: "p1" } },
+      past.powers,
     );
-    expect(usdReport.ref).toBe("thread-new");
-    expect(usdReport.holder?.["rotationCount"]).toBe("3");
-    const usdSpawn = usdRun.calls.find((c) => c.args?.[1] === "spawn");
-    expect(envArgOf(usdSpawn?.args)).toBe("/r/home");
-    expect(flagArgOf(usdSpawn?.args, "--title")).toBe("acme · chief-of-staff · r3");
-    expect(usdSpawn?.stdin).toContain("usd=2.50>=2.50");
-    expect(usdSpawn?.stdin).not.toContain("Work directly in this seat worktree");
-
-    // rotateAfterCacheRead triggers on >= 2_000_000.
-    const cacheRun = makePowers({
-      runner: "bb",
-      thread: "thread-1",
-      pollThread: "thread-1",
-      pollThreadCacheRead: "2000000",
-    });
-    const cacheReport = bbRunner.wake(
-      {
-        seat: baseSeat,
-        prompt: "Next debt",
-        ref: "thread-1",
-        options: { project: "p1", rotateAfterCacheRead: 2_000_000 },
-      },
-      cacheRun.powers,
-    );
-    expect(cacheReport.ref).toBe("thread-new");
-    const cacheSpawn = cacheRun.calls.find((c) => c.args?.[1] === "spawn");
-    expect(cacheSpawn?.stdin).toContain("cacheRead=2000000>=2000000");
+    expect(rotated.ref).toBe("thread-new");
+    expect(rotated.holder?.["rotationCount"]).toBe("3");
+    const spawn = past.calls.find((c) => c.args?.[1] === "spawn");
+    expect(envArgOf(spawn?.args)).toBe("/r/home");
+    expect(flagArgOf(spawn?.args, "--title")).toBe("acme · chief-of-staff · r3");
+    expect(spawn?.stdin).toContain("thread-1 (idle=60m>=ttl=60m)");
+    expect(spawn?.stdin).not.toContain("Work directly in this seat worktree");
 
     // Multi-repo project resolves to workspaces/<seat>.
     const multiRepoSeat = {
@@ -3814,7 +3761,6 @@ describe("guild/runner/bb/1", () => {
       account: "claude-acct",
       runtime: "claude-rt",
       pollThread: "thread-old",
-      pollThreadTurns: "1",
     };
 
     // 1. Spawn failure: oldRef is NEVER listed/stopped/archived and RunnerError surfaces.
@@ -3851,20 +3797,19 @@ describe("guild/runner/bb/1", () => {
       },
     };
     expect(() =>
-      bbRunner.wake(
-        {
-          seat,
-          prompt: "retry",
-          ref: "thread-old",
-          options: { project: "p1", rotateAfterTurns: 1 },
-        },
-        failingSpawnPowers,
-      ),
+      rotateBbThread({
+        seat,
+        oldRef: "thread-old",
+        reason: "idle=120m>=ttl=60m",
+        prompt: "retry",
+        options: { project: "p1" },
+        powers: failingSpawnPowers,
+        rotationCount: 0,
+        runBb: testRunBb,
+        ensureBbSection: () => "sec-1",
+      }),
     ).toThrow(RunnerError);
-    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread show",
-      "thread spawn",
-    ]);
+    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread spawn"]);
 
     // 2. Post-spawn stop/archive failures are swallowed after clean child discovery AND spawnOverrides switches provider/model cleanly.
     const overrideCalls: WorldProcessRequest[] = [];
@@ -3901,15 +3846,7 @@ describe("guild/runner/bb/1", () => {
         effort: "high",
         providerOptions: undefined,
       },
-      runBb(_opts, args, powers, extra) {
-        const out = powers.process({
-          executable: "bb",
-          args,
-          ...(extra?.stdin !== undefined ? { stdin: extra.stdin } : {}),
-        });
-        if (out.exitCode !== 0) throw new RunnerError("RUNNER_ERROR", out.stderr);
-        return out.stdout;
-      },
+      runBb: testRunBb,
       ensureBbSection: () => "sec-1",
     });
 
@@ -3925,9 +3862,6 @@ describe("guild/runner/bb/1", () => {
       pollThread: "thread-migrated",
       pollUpdatedAt: "(none)",
       pollLastSeq: "-1",
-      pollThreadTurns: "0",
-      pollThreadUsd: "0",
-      pollThreadCacheRead: "0",
     });
     const migratedSpawn = overrideCalls[0];
     expect(envArgOf(migratedSpawn?.args)).toBe("/r/workspaces/s-000007/app");
@@ -3961,7 +3895,6 @@ describe("guild/runner/bb/1", () => {
       runner: "bb",
       thread: "thread-parent-old",
       pollThread: "thread-parent-old",
-      pollThreadTurns: "1",
     };
 
     const runScenario = (
@@ -4037,15 +3970,17 @@ describe("guild/runner/bb/1", () => {
           return processResult(0, '{"ok":true}');
         },
       };
-      const report = bbRunner.wake(
-        {
-          seat,
-          prompt: "Continue lead work",
-          ref: "thread-parent-old",
-          options: { project: "p1", rotateAfterTurns: 1 },
-        },
+      const report = rotateBbThread({
+        seat,
+        oldRef: "thread-parent-old",
+        reason: "idle=120m>=ttl=60m",
+        prompt: "Continue lead work",
+        options: { project: "p1" },
         powers,
-      );
+        rotationCount: 0,
+        runBb: testRunBb,
+        ensureBbSection: () => "sec-1",
+      });
       return { calls, report };
     };
 
@@ -4054,12 +3989,11 @@ describe("guild/runner/bb/1", () => {
     expect(listErr.report.ref).toBe("thread-parent-new");
     expect(listErr.report.state).toBe("working");
     expect(listErr.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread show",
       "thread spawn",
       "thread list",
       "thread stop",
     ]);
-    expect(listErr.calls[2]?.args).toEqual(bbThreadListArgs);
+    expect(listErr.calls[1]?.args).toEqual(bbThreadListArgs);
 
     // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> archive is skipped.
     for (const badStdout of ["not-json", "{}", "[42]", '[{"archivedAt":null}]']) {
@@ -4067,7 +4001,6 @@ describe("guild/runner/bb/1", () => {
       expect(malformed.report.ref).toBe("thread-parent-new");
       expect(malformed.report.state).toBe("working");
       expect(malformed.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "thread show",
         "thread spawn",
         "thread list",
         "thread stop",
@@ -4079,14 +4012,13 @@ describe("guild/runner/bb/1", () => {
     expect(reparentFail.report.ref).toBe("thread-parent-new");
     expect(reparentFail.report.state).toBe("working");
     expect(reparentFail.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread show",
       "thread spawn",
       "thread list",
       "thread update",
       "thread update",
       "thread stop",
     ]);
-    expect(reparentFail.calls[3]?.args).toEqual([
+    expect(reparentFail.calls[2]?.args).toEqual([
       "thread",
       "update",
       "child-fail",
@@ -4094,7 +4026,7 @@ describe("guild/runner/bb/1", () => {
       "thread-parent-new",
       "--json",
     ]);
-    expect(reparentFail.calls[4]?.args).toEqual([
+    expect(reparentFail.calls[3]?.args).toEqual([
       "thread",
       "update",
       "child-ok",
@@ -5460,469 +5392,6 @@ describe("guild/runner/bb/1", () => {
       const spawnReq = spawnCalls.find((c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn");
       expect(flagArgOf(spawnReq?.args, "--provider")).toBe(entry.expectedProvider);
     }
-  });
-
-  it("parks idle bb threads once after parkIdleAfterMs, handles post-stop updatedAt bumps, and clears on working", () => {
-    const baseUpdatedAt = Date.parse("2026-12-01T10:00:00.000Z");
-    const parkIdleAfterMs = 900_000; // 15 minutes
-    const showPayload = (o: { status: string; updatedAt: number; error?: string }): string =>
-      JSON.stringify({
-        thread: {
-          id: "thread-park-1",
-          projectId: "proj_1",
-          environmentId: "env_1",
-          providerId: "acp-antigravity",
-          title: "acme · chief-of-staff",
-          status: o.status,
-          parentThreadId: null,
-          archivedAt: null,
-          deletedAt: null,
-          createdAt: baseUpdatedAt - 60_000,
-          updatedAt: o.updatedAt,
-          ...(o.error !== undefined ? { error: o.error } : {}),
-        },
-      });
-    const seatWithHolder = cosSeatWithHolder;
-
-    // 1. Does not park before parkIdleAfterMs elapses, while working, or when status === "error".
-    const callsBefore: WorldProcessRequest[] = [];
-    const pollBefore = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollUpdatedAt: String(baseUpdatedAt),
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsBefore.push(req);
-          return timedResult(
-            "2026-12-01T10:14:59.000Z",
-            0,
-            showPayload({ status: "idle", updatedAt: baseUpdatedAt }),
-          );
-        },
-      },
-    );
-    expect(pollBefore).toEqual({ ref: "thread-park-1", state: "idle" });
-    expect(callsBefore.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
-
-    const callsWorking: WorldProcessRequest[] = [];
-    const pollWorking = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [seatWithHolder({ runner: "bb", thread: "thread-park-1" })],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsWorking.push(req);
-          return timedResult(
-            "2026-12-01T10:30:00.000Z",
-            0,
-            showPayload({ status: "active", updatedAt: baseUpdatedAt }),
-          );
-        },
-      },
-    );
-    expect(pollWorking.state).toBe("working");
-    expect(callsWorking.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
-
-    const callsError: WorldProcessRequest[] = [];
-    const pollError = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollUpdatedAt: String(baseUpdatedAt),
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsError.push(req);
-          const [g, s] = req.args ?? [];
-          if (g === "thread" && s === "show") {
-            return timedResult(
-              "2026-12-01T10:30:00.000Z",
-              0,
-              showPayload({ status: "error", updatedAt: baseUpdatedAt, error: "transient error" }),
-            );
-          }
-          return timedResult("2026-12-01T10:30:00.000Z", 0, "[]");
-        },
-      },
-    );
-    expect(pollError.state).toBe("idle");
-    expect(callsError.some((c) => c.args?.[1] === "stop")).toBe(false);
-
-    // 2a. Best-effort stop failure: does not fail the poll and does not stamp parkedUpdatedAt.
-    const callsStopFail: WorldProcessRequest[] = [];
-    const pollStopFail = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollUpdatedAt: String(baseUpdatedAt),
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsStopFail.push(req);
-          const [g, s] = req.args ?? [];
-          if (g === "thread" && s === "show") {
-            return timedResult(
-              "2026-12-01T10:15:00.000Z",
-              0,
-              showPayload({ status: "idle", updatedAt: baseUpdatedAt }),
-            );
-          }
-          return timedResult("2026-12-01T10:15:00.000Z", 1, "", "stop transient failure");
-        },
-      },
-    );
-    expect(pollStopFail).toEqual({ ref: "thread-park-1", state: "idle" });
-    expect(callsStopFail.map((c) => c.args?.slice(0, 2))).toEqual([
-      ["thread", "show"],
-      ["thread", "stop"],
-    ]);
-
-    // 2b. Parks once after parkIdleAfterMs, handles post-stop updatedAt bump without re-stopping or re-polling log.
-    // 2b. Parks once after parkIdleAfterMs; when stop bumps updatedAt and flushes a late turn/usage event,
-    // reconciles that flushed usage via bb thread log, advances pollLastSeq, and stamps pollUpdatedAt + parkedUpdatedAt.
-    const postStopUpdatedAt = baseUpdatedAt + 900_500;
-    let showCount = 0;
-    const callsPark: WorldProcessRequest[] = [];
-    const pollParked = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollUpdatedAt: String(baseUpdatedAt),
-              pollLastSeq: "10",
-              pollRecentTurns: JSON.stringify([
-                {
-                  id: "t-prev",
-                  startedAt: "2026-12-01T09:59:00.000Z",
-                  endedAt: "2026-12-01T10:00:00.000Z",
-                  hasFixedUsd: false,
-                },
-              ]),
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsPark.push(req);
-          const [g, s] = req.args ?? [];
-          if (g === "thread" && s === "show") {
-            showCount += 1;
-            return timedResult(
-              "2026-12-01T10:15:00.000Z",
-              0,
-              showPayload({
-                status: "idle",
-                updatedAt: showCount === 1 ? baseUpdatedAt : postStopUpdatedAt,
-              }),
-            );
-          }
-          if (g === "thread" && s === "log") {
-            return timedResult(
-              "2026-12-01T10:15:00.000Z",
-              0,
-              JSON.stringify({
-                events: [
-                  {
-                    id: "e12",
-                    seq: 12,
-                    type: "turn/usage",
-                    threadId: "thread-park-1",
-                    createdAt: postStopUpdatedAt,
-                    scope: { kind: "turn", turnId: "t-prev" },
-                    data: {
-                      costUsd: 0.08,
-                      inputTokens: 400,
-                      outputTokens: 60,
-                    },
-                  },
-                ],
-              }),
-            );
-          }
-          return timedResult("2026-12-01T10:15:00.000Z", 0, '{"ok":true}');
-        },
-      },
-    );
-    expect(callsPark.map((c) => c.args?.slice(0, 2))).toEqual([
-      ["thread", "show"],
-      ["thread", "stop"],
-      ["thread", "show"],
-      ["thread", "log"],
-    ]);
-    expect(flagArgOf(callsPark[3]?.args, "--after-seq")).toBe("10");
-    expect(pollParked.state).toBe("idle");
-    expect(pollParked.work).toEqual([
-      {
-        id: "t-prev:cost:usage:12",
-        startedAt: "2026-12-01T09:59:00.000Z",
-        endedAt: "2026-12-01T10:00:00.000Z",
-        evidence: {
-          readings: {
-            usd: 0.08,
-            "tokens.input": 400,
-            "tokens.output": 60,
-          },
-        },
-      },
-    ]);
-    expect(pollParked.holder).toMatchObject({
-      pollThread: "thread-park-1",
-      pollLastSeq: "12",
-      pollUpdatedAt: String(postStopUpdatedAt),
-      parkedUpdatedAt: String(postStopUpdatedAt),
-    });
-
-    // Subsequent idle poll with postStopUpdatedAt short-circuits with zero stop and zero log calls.
-    const callsAfterPark: WorldProcessRequest[] = [];
-    const pollAfterPark = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollLastSeq: "12",
-              pollUpdatedAt: String(postStopUpdatedAt),
-              parkedUpdatedAt: String(postStopUpdatedAt),
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsAfterPark.push(req);
-          return timedResult(
-            "2026-12-01T11:00:00.000Z",
-            0,
-            showPayload({ status: "idle", updatedAt: postStopUpdatedAt }),
-          );
-        },
-      },
-    );
-    expect(pollAfterPark).toEqual({ ref: "thread-park-1", state: "idle" });
-    expect(callsAfterPark.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
-
-    // 2c. When work has not yet been collected for updatedAt, collects work first and then parks on the same pass
-    // (and skips extra post-stop log when stop does not bump updatedAt).
-    const freshUpdatedAt = Date.parse("2026-12-01T12:00:00.000Z");
-    const callsCollectThenPark: WorldProcessRequest[] = [];
-    const pollCollectThenPark = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [seatWithHolder({ runner: "bb", thread: "thread-park-1" })],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsCollectThenPark.push(req);
-          const [g, s] = req.args ?? [];
-          if (g === "thread" && s === "show") {
-            return timedResult(
-              "2026-12-01T12:16:00.000Z",
-              0,
-              showPayload({
-                status: "idle",
-                updatedAt: freshUpdatedAt,
-              }),
-            );
-          }
-          if (g === "thread" && s === "log") {
-            return timedResult(
-              "2026-12-01T12:16:00.000Z",
-              0,
-              JSON.stringify({
-                events: [
-                  {
-                    id: "e1",
-                    seq: 1,
-                    type: "turn/started",
-                    threadId: "thread-park-1",
-                    createdAt: freshUpdatedAt - 60_000,
-                    scope: { kind: "turn", turnId: "t-1" },
-                    data: {},
-                  },
-                  {
-                    id: "e2",
-                    seq: 2,
-                    type: "turn/usage",
-                    threadId: "thread-park-1",
-                    createdAt: freshUpdatedAt - 1000,
-                    scope: { kind: "turn", turnId: "t-1" },
-                    data: {
-                      costUsd: 0.05,
-                      inputTokens: 100,
-                      outputTokens: 20,
-                    },
-                  },
-                  {
-                    id: "e3",
-                    seq: 3,
-                    type: "turn/completed",
-                    threadId: "thread-park-1",
-                    createdAt: freshUpdatedAt,
-                    scope: { kind: "turn", turnId: "t-1" },
-                    data: { status: "completed" },
-                  },
-                ],
-              }),
-            );
-          }
-          return timedResult("2026-12-01T12:16:00.000Z", 0, '{"ok":true}');
-        },
-      },
-    );
-    expect(callsCollectThenPark.map((c) => c.args?.slice(0, 2))).toEqual([
-      ["thread", "show"],
-      ["thread", "log"],
-      ["thread", "stop"],
-      ["thread", "show"],
-    ]);
-    expect(pollCollectThenPark.work).toHaveLength(1);
-    expect(pollCollectThenPark.holder).toMatchObject({
-      pollUpdatedAt: String(freshUpdatedAt),
-      parkedUpdatedAt: String(freshUpdatedAt),
-    });
-
-    // 3. Clears parkedUpdatedAt on next working poll so a later idle window parks again.
-    const pollResumed = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollUpdatedAt: String(postStopUpdatedAt),
-              parkedUpdatedAt: String(postStopUpdatedAt),
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process() {
-          return timedResult(
-            "2026-12-01T13:00:00.000Z",
-            0,
-            showPayload({ status: "active", updatedAt: postStopUpdatedAt + 1000 }),
-          );
-        },
-      },
-    );
-    expect(pollResumed.state).toBe("working");
-    expect(pollResumed.holder).toMatchObject({ parkedUpdatedAt: "(none)" });
-
-    const laterUpdatedAt = Date.parse("2026-12-01T13:05:00.000Z");
-    const callsLaterPark: WorldProcessRequest[] = [];
-    const pollLaterPark = bbRunner.poll(
-      { ref: "thread-park-1", options: { parkIdleAfterMs } },
-      {
-        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-        read: fakeRead({
-          seats: [
-            seatWithHolder({
-              runner: "bb",
-              thread: "thread-park-1",
-              pollThread: "thread-park-1",
-              pollUpdatedAt: String(laterUpdatedAt),
-              parkedUpdatedAt: "(none)",
-            }),
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req) {
-          callsLaterPark.push(req);
-          const [g, s] = req.args ?? [];
-          if (g === "thread" && s === "show") {
-            return timedResult(
-              "2026-12-01T13:20:00.000Z",
-              0,
-              showPayload({ status: "idle", updatedAt: laterUpdatedAt }),
-            );
-          }
-          return timedResult("2026-12-01T13:20:00.000Z", 0, '{"ok":true}');
-        },
-      },
-    );
-    expect(callsLaterPark.map((c) => c.args?.slice(0, 2))).toEqual([
-      ["thread", "show"],
-      ["thread", "stop"],
-      ["thread", "show"],
-    ]);
-    expect(pollLaterPark.holder).toMatchObject({
-      pollUpdatedAt: String(laterUpdatedAt),
-      parkedUpdatedAt: String(laterUpdatedAt),
-    });
-
-    // Rejects invalid parkIdleAfterMs option values.
-    const badZero = bbRunner.options?.["~standard"].validate({ parkIdleAfterMs: 0 });
-    expect(badZero && "issues" in badZero && badZero.issues).toBeTruthy();
-    const badFloat = bbRunner.options?.["~standard"].validate({ parkIdleAfterMs: 1.5 });
-    expect(badFloat && "issues" in badFloat && badFloat.issues).toBeTruthy();
   });
 
   it("materializes workspaceCacheFiles idempotently via powers.files with {{cache}} expansion, TOML/JSON control-char escaping, and unquoted control-char refusal", () => {

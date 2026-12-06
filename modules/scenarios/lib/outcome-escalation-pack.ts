@@ -150,6 +150,8 @@ function defaultBoundScenarios(): readonly NamedScenarioFile[] {
     )
     .worldEvent(githubMerged("beta-svc", "head-d3"), {
       expect: {
+        states: { $o1: "main-checking" },
+        data: { $o1: { head: "head-d3" } },
         trail: { scope: "all", counts: [{ match: ESCALATION_OPENED, equals: 0 }] },
       },
     })

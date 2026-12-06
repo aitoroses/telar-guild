@@ -9,6 +9,7 @@ export type ReadingScope = "full" | "verifier-and-reviewer" | "reviewer";
 export type EscalationOrigin =
   | "none"
   | "shaped"
+  | "building"
   | "reading"
   | "ci-failed"
   | "merging"
@@ -33,6 +34,12 @@ export interface ProofCheck {
   readonly setup: string;
   readonly command: string;
   readonly expected: string;
+}
+
+export interface ProofFinding {
+  readonly proof: string;
+  readonly order: string;
+  readonly detail: string;
 }
 
 export interface ProofWritten {
@@ -128,6 +135,11 @@ export type LeadAnswer =
       readonly _tag: "Reopen";
       readonly findings: readonly [Finding, ...Finding[]];
       readonly recheck: ReadingScope;
+      readonly decisions: Decisions;
+    }
+  | {
+      readonly _tag: "Reprove";
+      readonly findings: readonly [ProofFinding, ...ProofFinding[]];
       readonly decisions: Decisions;
     }
   | { readonly _tag: "LoopEscalation"; readonly question: string }

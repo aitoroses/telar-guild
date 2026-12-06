@@ -43,6 +43,7 @@ import type {
   LeadAnswer,
   OutcomeBuildResult,
   ProofCheck,
+  ProofFinding,
   ReadingScope,
   Decision,
   DecisionRecord,
@@ -134,6 +135,20 @@ export const proofCheck: TypeDef<ProofCheck> = t.struct(
   },
   { description: "One runnable check the verifier writes from the order before the build" },
 );
+const proofFinding: TypeDef<ProofFinding> = t.struct(
+  {
+    proof: engineeringText(
+      200,
+      "Title of the proof check, or of the proof scenario, this finding disputes",
+    ),
+    order: engineeringText(
+      2000,
+      "The words of the order (doneWhen, invariants or outOfScope) the proof contradicts, quoted",
+    ),
+    detail: engineeringText(2000, "How the proof misreads those words"),
+  },
+  { description: "One proof check or scenario that misreads the order" },
+);
 const proofScenarios: TypeDef<readonly [StdTypedRef, ...StdTypedRef[]]> = t.array(typedRef, {
   nonEmpty: true,
   audience: "person",
@@ -220,6 +235,15 @@ const leadVariants = {
       audience: "agent",
       description:
         'Readings to reopen on the next round: "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, "full" when architect reopened or boundaries/APIs/contracts changed',
+    }),
+    decisions: decisionsField,
+  },
+  Reprove: {
+    findings: t.array(proofFinding, {
+      nonEmpty: true,
+      audience: "person",
+      description:
+        "Proof checks or scenarios that misread the order, each with the words it contradicts",
     }),
     decisions: decisionsField,
   },
@@ -436,6 +460,7 @@ interface OutcomeFields extends FieldTable {
     readonly [StdTypedRef, ...StdTypedRef[]] | undefined
   >;
   readonly proofChecks: FieldRef<"proofChecks", readonly ProofCheck[]>;
+  readonly proofFindings: FieldRef<"proofFindings", readonly ProofFinding[]>;
   readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly round: FieldRef<"round", string | undefined>;
@@ -497,7 +522,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     }),
     ciAfter: engine(t.string(), { default: "" }),
     escalatedFrom: engine(
-      t.enum(["none", "shaped", "reading", "ci-failed", "merging", "main-failed"]),
+      t.enum(["none", "shaped", "building", "reading", "ci-failed", "merging", "main-failed"]),
       {
         default: "none",
       },
@@ -524,6 +549,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     realStartCheck: engine(t.optional(realStartCheck)),
     proofScenarios: engine(t.optional(proofScenarios)),
     proofChecks: engine(t.array(proofCheck), { default: [] }),
+    proofFindings: engine(t.array(proofFinding), { default: [] }),
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
     metBy: engine(t.optional(typedRef)),
     round: engine(t.optional(text)),

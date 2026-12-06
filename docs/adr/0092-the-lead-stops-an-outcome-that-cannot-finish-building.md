@@ -17,7 +17,7 @@ On 2026-12-06 two outcomes could not finish building: their builder's workspace 
 
 ## Consequences
 
-- `GrantExtraReopen` from `building` also records the grant's findings and `recheck` on the outcome, as it does from `reading`.
+- `GrantExtraReopen` from `building` records the grant's findings, but keeps the reading scope and ignores its `recheck`. The resumed build has delivered no result yet, so its first result gets every reading the outcome requires. telar allows one step per answer variant in a state, so the grant first moves the outcome to `reopen-granted` and keeps the `recheck` in `grantedRecheck`. One step then resumes the build. The other applies `grantedRecheck` as the reading scope for every origin that already has a result.
 - `stop-building` is an optional step, so the lead never owes, waits on or is woken for `Stop` while the builder works. This relies on telar 0.23.0, the first release whose optional steps open no debt.
 - `proving` has the same gap and keeps it: resuming `proving` would need its own grant.
 

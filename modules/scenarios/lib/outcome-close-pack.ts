@@ -373,7 +373,51 @@ function stopScenarios(cfg: Parameters<typeof driveToBuilding>[0]["config"]) {
     )
     .build();
 
+  const resumeKeepsFullReadings = driveToProving({
+    id: "guild/story-15-stopped-build-resume-keeps-full-readings",
+    title:
+      "Story 15: on a proven outcome, GrantExtraReopen with recheck reviewer resumes a stopped build without narrowing its readings, so the first result opens all three",
+    stories: ["story-15"],
+    config: cfg,
+    project: "full",
+  })
+    .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$o1" })
+    .answer(
+      { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
+      { expect: { states: { $o1: "building" } } },
+    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: stopPayload(STOP_QUESTION) },
+      { bind: { $esc: bindChild("escalation") }, expect: STOPPED },
+    )
+    .answer({ case: "$esc", seat: "$cos", payload: closeRequest("Resume the build") })
+    .answer(
+      { case: "$o1", seat: "$cos", payload: GRANT_EXTRA_REOPEN },
+      { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "full" } } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-resumed") },
+      {
+        bind: FULL_READING_BIND,
+        expect: {
+          states: {
+            $o1: "reading",
+            $r_arch: "reading-architect",
+            $r_ver: "reading-verifier",
+            $r_rev: "reading-reviewer",
+          },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+          },
+        },
+      },
+    )
+    .build();
+
   return {
+    resumeKeepsFullReadings,
     endEscalation,
     grantExtraReopen,
     grantExtraDesignReopen,
@@ -1887,6 +1931,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "133-story-15-stop-building-no-new-lead-debt.scenario.json",
       scenario: stop.noNewLeadDebt,
+    },
+    {
+      fileName: "135-story-15-stopped-build-resume-keeps-full-readings.scenario.json",
+      scenario: stop.resumeKeepsFullReadings,
     },
     {
       fileName: "134-story-15-stop-building-refused-with-open-escalation.scenario.json",

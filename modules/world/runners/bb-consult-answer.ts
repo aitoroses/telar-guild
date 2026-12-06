@@ -22,9 +22,9 @@ export const ConsultAnswerRowSchema: Schema.Struct<{
 });
 export type ConsultAnswerRow = typeof ConsultAnswerRowSchema.Type;
 
-// The answered consult of one relayed dialog, for its runner to put back into the dialog. A
-// dialog is relayed once, so at most one consult carries its interaction; the newest wins. It
-// lives beside the runner that reads it, because world sits below queries (lint/module-seams).
+// The answered consult of one relayed dialog, for its runner to put back into the dialog; the
+// newest wins. It lives beside the runner that reads it, because world sits below queries
+// (lint/module-seams).
 const SQL = `
 SELECT id AS "case", json(json_extract(data, '$.answers')) AS answers
 FROM cases
@@ -45,4 +45,28 @@ export const consultAnswer: Query<ConsultAnswerRow, { readonly interaction: Quer
     args: { interaction },
     row: Schema.toStandardSchemaV1(ConsultAnswerRowSchema),
     sql: SQL,
+  });
+
+export const ConsultStateRowSchema: Schema.Struct<{
+  readonly case: typeof Schema.NonEmptyString;
+  readonly state: typeof Schema.NonEmptyString;
+}> = Schema.Struct({ case: NE, state: NE });
+export type ConsultStateRow = typeof ConsultStateRowSchema.Type;
+
+// The newest consult of one relayed dialog and its state. A consult closed before its asker
+// withdrew it ends withdrawn while the dialog is still pending, and the runner asks it again.
+const STATE_SQL = `
+SELECT id AS "case", state
+FROM cases
+WHERE protocol = 'consult' AND json_extract(data, '$.interaction') = :interaction
+ORDER BY id DESC
+LIMIT 1
+`;
+
+export const consultState: Query<ConsultStateRow, { readonly interaction: QueryArg<string> }> =
+  defineQuery({
+    name: "consult-state",
+    args: { interaction },
+    row: Schema.toStandardSchemaV1(ConsultStateRowSchema),
+    sql: STATE_SQL,
   });

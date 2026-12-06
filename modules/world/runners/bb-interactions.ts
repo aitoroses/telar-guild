@@ -1,6 +1,6 @@
 import type { RunnerAnswer, RunnerReport, ShowSeat, WorldPowers } from "telar/spec";
 import type { Ask, ConsultQuestion, Withdraw } from "../../messages/index.ts";
-import { consultAnswer, type ConsultAnswerRow } from "./bb-consult-answer.ts";
+import { consultAnswer, consultState, type ConsultAnswerRow } from "./bb-consult-answer.ts";
 import { isRec, optStr, type Rec } from "./bb-cli.ts";
 import { CURSOR_CLEARED, nonEmptyStr } from "./bb-cursor.ts";
 import { bbBin, type BbOptions } from "./bb-options.ts";
@@ -53,8 +53,8 @@ const recs = (value: unknown): readonly Rec[] =>
 
 /**
  * A question's options as the consult shows them, each with its bb value. A label is clipped to
- * the consult's 200 characters and numbered when the clip makes it collide, so each label maps
- * back to exactly one bb value.
+ * the consult's 200 characters and numbered until it differs from every earlier label, numbered
+ * ones included, so each label maps back to exactly one bb value.
  */
 function consultOptions(
   question: Rec,
@@ -64,8 +64,8 @@ function consultOptions(
     const label = optStr(o, "label");
     const value = optStr(o, "value");
     if (label === undefined || value === undefined) return [];
-    const clipped = clip(label, 200);
-    const unique = seen.has(clipped) ? `${clip(label, 190)} (${String(index + 1)})` : clipped;
+    let unique = clip(label, 200);
+    for (let n = index + 1; seen.has(unique); n++) unique = `${clip(label, 190)} (${String(n)})`;
     seen.add(unique);
     return [{ label: unique, value, detail: clip(optStr(o, "description") ?? label, 1000) }];
   });
@@ -87,7 +87,7 @@ function askOf(interaction: BbInteraction): Ask | undefined {
 
 /**
  * The bb answer command for an answered consult, or undefined when a chosen label maps to no
- * option of the dialog: the runner never sends a partial answer.
+ * option of the dialog or to more than one: the runner never sends a partial or guessed answer.
  */
 export function interactionsAnswerArgs(
   interaction: BbInteraction,
@@ -99,8 +99,8 @@ export function interactionsAnswerArgs(
     const question = recs(interaction.payload["questions"]).find((q) => q["id"] === a.questionId);
     const options = question === undefined ? [] : consultOptions(question);
     for (const label of a.choice ?? []) {
-      const option = options.find((o) => o.label === label);
-      if (option === undefined) return undefined;
+      const [option, ...others] = options.filter((o) => o.label === label);
+      if (option === undefined || others.length > 0) return undefined;
       flags.push("--choice", `${a.questionId}=${option.value}`);
     }
     if (a.text !== undefined) flags.push("--text", `${a.questionId}=${a.text}`);
@@ -162,6 +162,7 @@ export function relayInteractions(
   if (relayed !== undefined) {
     const dialog = pending.find((i) => i.id === relayed);
     const [answered] = powers.read.query(consultAnswer, { interaction: relayed });
+    const [newest] = powers.read.query(consultState, { interaction: relayed });
     const args =
       answered !== undefined && dialog !== undefined
         ? interactionsAnswerArgs(dialog, report.ref, answered)
@@ -179,6 +180,10 @@ export function relayInteractions(
       const sent =
         args === undefined || powers.process({ executable: bbBin(options), args }).exitCode === 0;
       if (sent) inFlight = undefined;
+    } else if (newest?.state === "withdrawn") {
+      // The owner closed the consult before the asker withdrew it. Its case has already
+      // returned, so a dialog still pending is asked again on the next pass, never stranded.
+      inFlight = undefined;
     } else if (dialog === undefined) {
       if (askCase !== undefined) {
         const withdraw: Withdraw = {

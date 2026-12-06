@@ -10,7 +10,7 @@ import { bbRunner } from "../index.ts";
 
 // The relay's answer path (ADR 0088): an answered consult goes back into the dialog through
 // `bb thread interactions answer`, retried until bb takes it, and only when every chosen label
-// maps onto one option of the dialog.
+// maps onto one option of the dialog. A consult closed before its asker withdrew it asks again.
 
 const THREAD = "thr_relay_1";
 const CASE = "c-000020";
@@ -62,16 +62,22 @@ function poll(o: {
   readonly labels: readonly string[];
   readonly choice?: readonly string[];
   readonly answerExit?: number;
+  readonly consult?: string;
+  readonly dialogs?: readonly ReturnType<typeof question>[];
 }): { readonly report: RunnerReport; readonly answerCalls: readonly WorldProcessRequest[] } {
   const calls: WorldProcessRequest[] = [];
-  const rows =
-    o.choice === undefined
+  const rows = {
+    ...(o.choice === undefined
       ? {}
       : {
           "consult-answer": [
             { case: "c-000021", answers: JSON.stringify([{ questionId: "q1", choice: o.choice }]) },
           ],
-        };
+        }),
+    ...(o.consult === undefined
+      ? {}
+      : { "consult-state": [{ case: "c-000021", state: o.consult }] }),
+  };
   const report = bbRunner.poll(
     { ref: THREAD, options: {} },
     {
@@ -86,7 +92,7 @@ function poll(o: {
         const [group, sub, verb] = req.args ?? [];
         if (group === "thread" && sub === "show") return result(0, showJson);
         if (group === "thread" && sub === "interactions" && verb === "list")
-          return result(0, JSON.stringify([question("pint_r1", o.labels)]));
+          return result(0, JSON.stringify(o.dialogs ?? [question("pint_r1", o.labels)]));
         if (group === "thread" && sub === "interactions" && verb === "answer")
           return result(o.answerExit ?? 0, "{}");
         return result(0, "{}");
@@ -154,5 +160,53 @@ describe("the relay answers a consult back into its dialog", () => {
     expect(report.holder?.["skippedInteraction"]).toBe("pint_r1");
     expect(cleared(report.holder?.["relayedInteraction"])).toBe(true);
     expect(report.holder?.["pendingInteraction"]).toBe("user_question");
+  });
+
+  it("labels each option apart from every earlier label, numbered ones included", () => {
+    const x = "x".repeat(189);
+    const labels = [`${x}… (3)`, `${x}${"y".repeat(20)}a`, `${x}${"y".repeat(20)}b`];
+    const third = `${x}… (4)`;
+    const asked = poll({ holder: {}, labels });
+    expect(asked.report.answers?.[0]?.payload).toMatchObject({
+      questions: [
+        {
+          options: [{ label: `${x}… (3)` }, { label: `${x}${"y".repeat(10)}…` }, { label: third }],
+        },
+      ],
+    });
+
+    const answered = poll({ holder: { relayedInteraction: "pint_r1" }, labels, choice: [third] });
+    expect(choices(answered.answerCalls[0])).toEqual(["q1=v2"]);
+  });
+
+  it("asks again for a dialog still pending whose consult was closed before it was withdrawn", () => {
+    const closed = poll({
+      holder: { relayedInteraction: "pint_r1" },
+      labels: ["Speed up"],
+      consult: "withdrawn",
+    });
+    expect(closed.answerCalls).toEqual([]);
+    expect(closed.report.answers ?? []).toEqual([]);
+    expect(closed.report.holder?.["relayedInteraction"]).toBe("(none)");
+    expect(closed.report.holder?.["skippedInteraction"]).toBeUndefined();
+
+    const again = poll({ holder: {}, labels: ["Speed up"] });
+    expect(again.report.answers?.[0]?.payload).toMatchObject({
+      _tag: "Ask",
+      interaction: "pint_r1",
+    });
+    expect(again.report.holder?.["relayedInteraction"]).toBe("pint_r1");
+  });
+
+  it("withdraws nothing when a closed consult's dialog is gone, since its case already returned", () => {
+    const { report, answerCalls } = poll({
+      holder: { relayedInteraction: "pint_r1" },
+      labels: [],
+      consult: "withdrawn",
+      dialogs: [],
+    });
+    expect(answerCalls).toEqual([]);
+    expect(report.answers ?? []).toEqual([]);
+    expect(report.holder?.["relayedInteraction"]).toBe("(none)");
   });
 });

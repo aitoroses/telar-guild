@@ -107,6 +107,7 @@ import {
   GUILD_RUNNERS,
   admitRunnerSurfaces,
   consultAnswer,
+  consultState,
   guildWorld,
   type GuildGrantOptions,
   type GuildRunners,
@@ -672,6 +673,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     dailyStatusQuery,
     decisions,
     consultAnswer,
+    consultState,
     ...VITAL_SIGN_QUERIES,
   ],
   evaluators: [

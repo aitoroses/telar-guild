@@ -1,9 +1,11 @@
-import { consultAnswer } from "../../world/index.ts";
+import { consultAnswer, consultState } from "../../world/index.ts";
 import { bindChild, driveToBuilding, outcomeConfig } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 // The runner reads a consult's answer with consult-answer, by the dialog it relays. An answered
-// consult gives its answers, and a consult still asked gives no row.
+// consult gives its answers, and a consult still asked gives no row. consult-state gives the
+// newest consult of a dialog in any state, so a consult closed before it was withdrawn reads
+// withdrawn and the runner asks its dialog again.
 
 const question = {
   id: "q1",
@@ -22,7 +24,7 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
   const scenario = driveToBuilding({
     id: "guild/story-12-consult-answer-query",
     title:
-      "Story 12: the architect's answer to a builder's relayed question is read back by its dialog, and a question still asked reads nothing",
+      "Story 12: the architect's answer to a builder's relayed question is read back by its dialog, a question closed early reads withdrawn, and a question still asked reads no answer",
     stories: ["story-12"],
     config: outcomeConfig([{ id: project }]),
     project,
@@ -34,6 +36,14 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
     .answer(
       { case: "$c1", seat: "$architect", payload: { _tag: "Answer", answers, decisions: [] } },
       { expect: { states: { $c1: "answered", $o1: "building" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: ask("pint_closed") },
+      { bind: { $c3: bindChild("consult") } },
+    )
+    .answer(
+      { case: "$c3", seat: "$architect", payload: { _tag: "Close", decisions: [] } },
+      { expect: { states: { $c3: "withdrawn", $o1: "building" } } },
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: ask("pint_open") },
@@ -81,6 +91,21 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
           rows: [{ case: "c-000002", answers }],
         },
         { query: consultAnswer, args: { interaction: "pint_open" }, rows: [] },
+        {
+          query: consultState,
+          args: { interaction: "pint_answered" },
+          rows: [{ case: "c-000002", state: "answered" }],
+        },
+        {
+          query: consultState,
+          args: { interaction: "pint_closed" },
+          rows: [{ case: "c-000003", state: "withdrawn" }],
+        },
+        {
+          query: consultState,
+          args: { interaction: "pint_open" },
+          rows: [{ case: "c-000004", state: "asked" }],
+        },
       ],
     },
   ];

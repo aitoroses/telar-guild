@@ -1194,16 +1194,23 @@ describe("guild/runner/bb/1", () => {
       role: "builder",
       binding: { kind: "case", case_id: "c-out" },
     } as const;
+    const spawnParent = (leadHolder: FakeReadSeat["holder"]): string | undefined => {
+      const box = createWorkspaceBox();
+      try {
+        const seats = [cosSeat, { ...lead, holder: leadHolder }];
+        bbRunner.wake(
+          { seat: builder, prompt: "build", options: { project: "bb_proj" } },
+          box.powers({ seats }),
+        );
+        const spawn = box.bbCalls.find((c) => c.args?.[0] === "thread" && c.args[1] === "spawn");
+        return flagArgOf(spawn?.args, "--parent-thread");
+      } finally {
+        box.cleanup();
+      }
+    };
 
-    const lostThread = { ...lead, holder: { runner: "bb", thread: "thr_lead_gone" } };
-    expect(
-      resolveParentThread(builder, {}, { read: fakeRead({ seats: [cosSeat, lostThread] }) }),
-    ).toBe("thr_cos");
-
-    const held = { ...lead, holder: { runner: "bb", thread: "thr_lead", ref: "thr_lead" } };
-    expect(resolveParentThread(builder, {}, { read: fakeRead({ seats: [cosSeat, held] }) })).toBe(
-      "thr_lead",
-    );
+    expect(spawnParent({ runner: "bb", thread: "thr_lead_gone" })).toBe("thr_cos");
+    expect(spawnParent({ runner: "bb", thread: "thr_lead", ref: "thr_lead" })).toBe("thr_lead");
   });
 
   it("projects bb sections idempotently for top-level seats, omits --section on child threads, and nests multi-area projects under their area seat", () => {

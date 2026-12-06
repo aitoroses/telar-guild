@@ -26,6 +26,7 @@ import { testConfig } from "../../config/index.ts";
 import {
   BB_RUNNER_ID,
   HANDOFF_OUTPUT_MAX_CHARS,
+  ORPHAN_RENAME_GRANT,
   TRANSCRIPT_COLLECTOR_GRANT,
   bbArchiveArgs,
   bbProjectCreateArgs,
@@ -344,6 +345,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
+        ORPHAN_RENAME_GRANT,
       ],
       std: [],
     });
@@ -364,6 +366,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "custom-bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
+        ORPHAN_RENAME_GRANT,
       ],
       std: [{ executable: "claude", argsPrefix: [] }],
     });
@@ -382,6 +385,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "bb", argsPrefix: ["provider", "list"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
+        ORPHAN_RENAME_GRANT,
       ],
     });
   });

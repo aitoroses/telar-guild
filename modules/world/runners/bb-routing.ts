@@ -1,6 +1,11 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { RunnerError, type RunnerSeatRef, type WorldPowers } from "telar/spec";
+import {
+  RunnerError,
+  type ProcessGrantDecl,
+  type RunnerSeatRef,
+  type WorldPowers,
+} from "telar/spec";
 import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 import type { BbOptions } from "./bb-options.ts";
 
@@ -320,6 +325,43 @@ function reposWithoutSeatWorktree(
   });
 }
 
+/** The one process grant the orphan rename needs: `mv` that never overwrites its target. */
+export const ORPHAN_RENAME_GRANT: ProcessGrantDecl = Object.freeze({
+  executable: "mv",
+  argsPrefix: Object.freeze(["-n", "--"]),
+});
+
+/**
+ * Renames each repo dir under the seat whose `.git` file no longer resolves (its worktree admin
+ * entry was pruned) to `<dir>.orphan-<UTC>`, so `gitWorkspace.prepare` can add a fresh worktree.
+ * A valid worktree and an absent dir are left alone, and nothing is deleted.
+ */
+function renameOrphanedSeatDirs(
+  seat: RunnerSeatRef,
+  repos: readonly ProjectRepoRule[],
+  powers: WorldPowers,
+): void {
+  const cwd = requireRoot(powers, "workspaces");
+  for (const repo of repos) {
+    const dir = `${seat.seat}/${repo.id}`;
+    const git = (...args: string[]) => powers.process({ executable: "git", args, cwd });
+    const resolved = git("rev-parse", "--resolve-git-dir", `${dir}/.git`);
+    if (resolved.exitCode === 0 || git("hash-object", "--", `${dir}/.git`).exitCode !== 0) continue;
+    const utc = resolved.startedAt.replace(/\.\d+/, "").replaceAll(/[-:]/g, "");
+    const mv = powers.process({
+      executable: "mv",
+      args: ["-n", "--", dir, `${dir}.orphan-${utc}`],
+      cwd,
+    });
+    if (mv.exitCode !== 0) {
+      throw new RunnerError(
+        "RUNNER_ERROR",
+        `cannot rename orphaned seat directory ${dir}: ${mv.stderr.trim()}`,
+      );
+    }
+  }
+}
+
 export function prepareSeatEnvironment(
   seat: RunnerSeatRef,
   powers: WorldPowers,
@@ -335,6 +377,7 @@ export function prepareSeatEnvironment(
   materializeWorkspaceCacheFiles(repoRules.success, powers);
   const missing = reposWithoutSeatWorktree(seat, repoRules.success, powers);
   if (missing.length > 0) {
+    renameOrphanedSeatDirs(seat, missing, powers);
     gitWorkspace(powers, workspaceRoots(powers)).prepare({
       seat: seat.seat,
       branch: `seat/${seat.installation}/${seat.seat}`,

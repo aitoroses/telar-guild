@@ -11,6 +11,7 @@ import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, claudeCodeRunner } from "te
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
+import { ORPHAN_RENAME_GRANT } from "./runners/bb-routing.ts";
 import { TRANSCRIPT_COLLECTOR_GRANT } from "./runners/bb-transcript-collect.ts";
 import { BB_RUNNER_ID, bbRunner } from "./runners/bb.ts";
 
@@ -143,7 +144,12 @@ export function deriveRunnerProcessGrants(
     ]);
   const guild =
     bbProcess.length > 0
-      ? Object.freeze([...bbProcess, TRANSCRIPT_COLLECTOR_GRANT, ...GIT_WORKSPACE_GRANT])
+      ? Object.freeze([
+          ...bbProcess,
+          TRANSCRIPT_COLLECTOR_GRANT,
+          ...GIT_WORKSPACE_GRANT,
+          ORPHAN_RENAME_GRANT,
+        ])
       : Object.freeze([]);
   const std = usesClaude
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]

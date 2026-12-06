@@ -177,6 +177,7 @@ export {
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 };
+export { ORPHAN_RENAME_GRANT } from "./runners/bb-routing.ts";
 export { renderRunnersReference } from "./runners-doc.ts";
 
 export interface GuildWorldOptions {

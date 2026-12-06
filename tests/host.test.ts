@@ -190,6 +190,13 @@ const ACME_CONFIG = {
   ],
 } as const;
 
+// One account that keeps its prompt cache for a minute, preferred by `role`. The fake bb logs
+// its turns days before the host's clock, so the role's next wake after a turn rotates.
+const idleRotationRouting = (role: string) => ({
+  accounts: [{ id: "claude-1", provider: "acp-claude", cap: 0.9, cacheTtlMs: 60_000 }],
+  routing: [{ match: { role }, prefer: { account: "claude-1" } }],
+});
+
 function teamConfigSource(config: object): string {
   return `import { guild } from "../installation/installation.mjs";
 
@@ -6058,12 +6065,10 @@ esac
             lead: { manual: true },
             reviewer: { manual: true },
             user: { manual: true },
-            builder: {
-              runner: "guild/runner/bb/1",
-              options: { rotateAfterTurns: 1 },
-            },
+            builder: { runner: "guild/runner/bb/1" },
           },
         },
+        ...idleRotationRouting("builder"),
       }),
     );
 
@@ -6146,7 +6151,7 @@ esac
     writeFileSync(world.stateFile, "idle", "utf8");
     writeFileSync(updatedAtFile, "1796200010000", "utf8");
 
-    // Pass 4: host polls thread-1 (idle) -> commits $5.73 + pollThreadTurns=1, opens reading.
+    // Pass 4: host polls thread-1 (idle) -> commits $5.73, opens reading.
     await hostOnce();
     const view4 = await statusView();
     const reviewerSeat = seatOf(view4, "reviewer");
@@ -6193,7 +6198,7 @@ esac
     expect(rotateSlice).toContain("SPAWN id=thread-2");
     expect(rotateSlice).toContain(`--environment ${worktreeDir}`);
     expect(rotateSlice).toContain("· r1");
-    expect(rotateSlice).toContain("turns=1>=1");
+    expect(rotateSlice).toMatch(/idle=\d+m>=ttl=1m/);
     expect(rotateSlice).toContain("STOP id=thread-1");
     expect(rotateSlice).toContain("ARCHIVE id=thread-1");
     expect(rotateSlice).not.toContain("TELL id=thread-1");
@@ -6242,14 +6247,13 @@ esac
     const db = new DatabaseSync(trailPath, { readOnly: true });
     const boundRows = db
       .prepare(
-        "SELECT json_extract(payload, '$.holder.thread') AS thread, json_extract(payload, '$.holder.rotationCount') AS rot, json_extract(payload, '$.holder.pollThreadTurns') AS turns FROM facts WHERE kind = 'seat-bound' AND json_extract(payload, '$.seat_id') = ? ORDER BY seq ASC",
+        "SELECT json_extract(payload, '$.holder.thread') AS thread, json_extract(payload, '$.holder.rotationCount') AS rot FROM facts WHERE kind = 'seat-bound' AND json_extract(payload, '$.seat_id') = ? ORDER BY seq ASC",
       )
       .all(builderSeat);
     db.close();
     const lastBound = boundRows.at(-1);
     expect(lastBound?.["thread"]).toBe("thread-2");
     expect(lastBound?.["rot"]).toBe("1");
-    expect(lastBound?.["turns"]).toBe("1");
 
     const costs = await runTelar(
       binPath,
@@ -6295,7 +6299,7 @@ esac
         reviewer: { manual: true },
         user: { manual: true },
         maintainer: { manual: true },
-        lead: { runner: "guild/runner/bb/1", options: { rotateAfterTurns: 1 } },
+        lead: { runner: "guild/runner/bb/1" },
       },
     };
     const originDir = path.join(scratch, "word-rotation-origin");
@@ -6323,6 +6327,7 @@ esac
         projects: [{ ...storefront, repos: [repo] }],
         initialCases: [outcome],
         seating,
+        ...idleRotationRouting("lead"),
       }),
     );
     const seqFile = path.join(world.root, "bb-seq.txt");

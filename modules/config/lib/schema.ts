@@ -501,6 +501,7 @@ export interface AccountConfig {
   readonly cap: number;
   readonly allowedAreas?: readonly AreaId[];
   readonly enabled?: boolean;
+  readonly cacheTtlMs?: number;
 }
 export const AccountConfigSchema: Schema.Decoder<AccountConfig> = Schema.Struct({
   id: AccountId,
@@ -511,6 +512,7 @@ export const AccountConfigSchema: Schema.Decoder<AccountConfig> = Schema.Struct(
   cap: AccountCap,
   allowedAreas: opt(Schema.Array(AreaId)),
   enabled: opt(Schema.Boolean),
+  cacheTtlMs: opt(PositiveInt),
 });
 
 export type TopicKind = "subject" | "person" | "ritual";

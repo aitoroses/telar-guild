@@ -19,11 +19,7 @@ export interface BbOptions {
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
-  readonly rotateAfterTurns?: number | undefined;
-  readonly rotateAfterUsd?: number | undefined;
-  readonly rotateAfterCacheRead?: number | undefined;
   readonly failoverCooldownMs?: number | undefined;
-  readonly parkIdleAfterMs?: number | undefined;
 }
 
 export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
@@ -31,7 +27,6 @@ export const failoverCooldownMs = (options: BbOptions): number =>
   options.failoverCooldownMs ?? DEFAULT_FAILOVER_COOLDOWN_MS;
 
 const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
-const PositiveFinite = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
 
 const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
 
@@ -89,44 +84,12 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
       ),
     ),
   ),
-  rotateAfterTurns: Schema.optionalKey(
-    PositiveInt.pipe(
-      Schema.annotate({
-        description:
-          "Optional positive integer threshold. On wake of an existing thread whose cumulative completed turns reach or exceed this count, rotates to a fresh `bb` thread in the same seat worktree before delivering the prompt (for example `1` on `builder` so every reopen round starts with clean context).",
-      }),
-    ),
-  ),
-  rotateAfterUsd: Schema.optionalKey(
-    PositiveFinite.pipe(
-      Schema.annotate({
-        description:
-          "Optional positive USD threshold. On wake of an existing thread whose cumulative recorded spend reaches or exceeds this amount, rotates to a fresh `bb` thread in the same seat worktree before delivering the prompt.",
-      }),
-    ),
-  ),
-  rotateAfterCacheRead: Schema.optionalKey(
-    PositiveInt.pipe(
-      Schema.annotate({
-        description:
-          "Optional positive integer token threshold. On wake of an existing thread whose cumulative recorded `tokens.cacheRead` reaches or exceeds this count, rotates to a fresh `bb` thread in the same seat worktree before delivering the prompt.",
-      }),
-    ),
-  ),
   failoverCooldownMs: Schema.optionalKey(
     PositiveInt.pipe(
       Schema.annotate({
         description:
           "Optional positive integer milliseconds to keep a failed account in cooldown after a provider-level error before retrying it during routing failover.",
         default: DEFAULT_FAILOVER_COOLDOWN_MS,
-      }),
-    ),
-  ),
-  parkIdleAfterMs: Schema.optionalKey(
-    PositiveInt.pipe(
-      Schema.annotate({
-        description:
-          "Optional positive integer milliseconds after which an idle `bb` thread is best-effort parked via `bb thread stop` once per idle period to release agent memory while preserving thread history (resumed transparently on the next `bb thread tell`).",
       }),
     ),
   ),

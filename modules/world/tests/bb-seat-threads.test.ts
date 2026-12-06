@@ -167,6 +167,35 @@ const rulesFor = (remote: string) => ({
   projects: { shop: { repos: [{ id: "app", remote, defaultBranch: "main" }] } },
 });
 
+// A routed seat whose last turn ended two cache lifetimes ago: its next wake rotates.
+const CACHE_TTL_MS = 60 * MIN;
+const routedRules = (role: string, rest: object = {}) => ({
+  ...rest,
+  accounts: [{ id: "claude-1", provider: "acp-claude-1", enabled: true, cacheTtlMs: CACHE_TTL_MS }],
+  routing: [{ match: { role }, prefer: { account: "claude-1" } }],
+});
+const idleRoutedHolder = (thread: string): Readonly<Record<string, string>> => ({
+  runner: "bb",
+  thread,
+  pollThread: thread,
+  account: "claude-1",
+  routedAccount: "claude-1",
+  routedPrefer: "claude-1",
+  provider: "acp-claude-1",
+  model: "(none)",
+  routedModel: "(none)",
+  effort: "(none)",
+  routedEffort: "(none)",
+  pollRecentTurns: JSON.stringify([
+    {
+      id: "t-1",
+      startedAt: new Date(NOW_MS - 3 * CACHE_TTL_MS).toISOString(),
+      endedAt: new Date(NOW_MS - 2 * CACHE_TTL_MS).toISOString(),
+      hasFixedUsd: false,
+    },
+  ]),
+});
+
 const outcome: ShowCase = {
   id: "c-000010",
   protocol: "outcome",
@@ -308,11 +337,12 @@ describe("guild/runner/bb one thread per seat", () => {
       role: "lead",
       binding: { kind: "all" } as const,
     };
-    const holder = { runner: "bb", thread: "thr_old", pollThread: "thr_old", pollThreadTurns: "1" };
+    const holder = idleRoutedHolder("thr_old");
 
     const woke = bbRunner.wake(
-      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1", rotateAfterTurns: 1 } },
+      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
       w.powers({
+        rules: routedRules("lead"),
         seats: [
           { ...activeSeat("s-000002", holder), role: "lead", binding: { kind: "all" } },
           activeSeat("s-000005", { thread: "thr_childheld" }),
@@ -328,66 +358,31 @@ describe("guild/runner/bb one thread per seat", () => {
     ]);
   });
 
-  it("T4 tells instead of rotating while the held thread is active, on the plain and the routed path", () => {
+  it("T4 tells instead of rotating while the held thread is active, idle past its cache TTL", () => {
     const w = createWorld();
     w.showStatus = "active";
     const architect = {
       installation: "acme",
       seat: "s-arch",
       role: "architect",
-      binding: { kind: "field", field: "project", value: "shop" } as const,
-    };
-    const holder = {
-      runner: "bb",
-      thread: "thr_busy",
-      pollThread: "thr_busy",
-      pollThreadTurns: "5",
-      account: "claude-1",
-      routedPrefer: "claude-1",
-      provider: "acp-claude-1",
-      model: "opus",
-      effort: "high",
+      binding: { kind: "all" } as const,
     };
     const seats = [
-      { ...activeSeat("s-arch", holder), role: "architect", binding: { kind: "all" } as const },
+      {
+        ...activeSeat("s-arch", idleRoutedHolder("thr_busy")),
+        role: "architect",
+        binding: { kind: "all" } as const,
+      },
     ];
-    const plainRules = rulesFor(w.remote);
-    const routedRules = {
-      ...plainRules,
-      accounts: [
-        {
-          id: "claude-1",
-          provider: "acp-claude-1",
-          defaultModel: "opus",
-          defaultEffort: "high",
-          enabled: true,
-        },
-      ],
-      routing: [
-        {
-          match: { project: "shop", role: "architect" },
-          prefer: { account: "claude-1", model: "opus", effort: "high" },
-        },
-      ],
-    };
-
-    for (const rules of [plainRules, routedRules]) {
-      w.bbCalls.length = 0;
-      const woke = bbRunner.wake(
-        {
-          seat: architect,
-          prompt: "next",
-          ref: "thr_busy",
-          options: { project: "p1", rotateAfterTurns: 1 },
-        },
-        w.powers({ rules, seats }),
-      );
-      expect(woke.ref).toBe("thr_busy");
-      expect(ops(w.bbCalls)).not.toContain("thread spawn");
-      expect(w.bbCalls.filter((c) => c.args?.[1] === "tell").map((c) => c.args?.[2])).toEqual([
-        "thr_busy",
-      ]);
-    }
+    const woke = bbRunner.wake(
+      { seat: architect, prompt: "next", ref: "thr_busy", options: { project: "p1" } },
+      w.powers({ rules: routedRules("architect", rulesFor(w.remote)), seats }),
+    );
+    expect(woke.ref).toBe("thr_busy");
+    expect(ops(w.bbCalls)).not.toContain("thread spawn");
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "tell").map((c) => c.args?.[2])).toEqual([
+      "thr_busy",
+    ]);
   });
 
   it("T5 prepare reuses the seat's own worktree on its branch or detached, and refuses another branch", () => {
@@ -462,10 +457,11 @@ describe("guild/runner/bb one thread per seat", () => {
       role: "lead",
       binding: { kind: "all" } as const,
     };
-    const holder = { runner: "bb", thread: "thr_old", pollThread: "thr_old", pollThreadTurns: "1" };
+    const holder = idleRoutedHolder("thr_old");
     bbRunner.wake(
-      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1", rotateAfterTurns: 1 } },
+      { seat: lead, prompt: "go", ref: "thr_old", options: { project: "p1" } },
       w.powers({
+        rules: routedRules("lead"),
         seats: [
           { ...activeSeat("s-000002", holder), role: "lead", binding: { kind: "all" } },
           activeSeat("s-000005", { thread: "thr_grandkid" }),

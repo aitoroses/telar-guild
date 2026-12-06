@@ -45,7 +45,8 @@ See [Guild seat runners](../reference/runners.md) for every [`BbOptions`](../ref
 
 Teams with multiple model accounts need hard area boundaries and automatic failover when an account hits a rate limit.
 
-- An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas`, and `enabled` flag.
+- An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas`, `enabled` flag, and `cacheTtlMs`.
+- An account's `cacheTtlMs` is how long its provider keeps a prompt cache. A routed seat whose last turn ended at least that long ago wakes on a fresh thread, because resuming would pay for the whole context again. A seat that is still continuing its work always resumes its thread, and an account without `cacheTtlMs` never rotates a seat for being idle. The runner never stops a seat's thread for being idle, so work the seat started in the background keeps running.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
 
 ## Federation
@@ -69,7 +70,13 @@ export default guild.config({
   name: "acme",
   defaults: { readers: "reviewer", maxReopenRounds: 1 },
   accounts: [
-    { id: "primary", provider: "anthropic", cap: 0.8, allowedAreas: ["acme"] },
+    {
+      id: "primary",
+      provider: "anthropic",
+      cap: 0.8,
+      allowedAreas: ["acme"],
+      cacheTtlMs: 3_600_000,
+    },
     { id: "backup", provider: "anthropic", cap: 0.8, allowedAreas: ["acme"] },
   ],
   routing: [
@@ -98,10 +105,8 @@ export default guild.config({
   ],
   seating: {
     runner: "guild/runner/bb/1",
-    options: { parkIdleAfterMs: 300_000 },
     roles: {
       user: { manual: true },
-      builder: { runner: "guild/runner/bb/1", options: { rotateAfterTurns: 1 } },
     },
   },
 });

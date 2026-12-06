@@ -1,4 +1,10 @@
-import type { RunnerReport, RunnerSeatRef, RunnerWork, WorldPowers } from "telar/spec";
+import {
+  parseIsoUtc,
+  type RunnerReport,
+  type RunnerSeatRef,
+  type WorldPowers,
+  type WorldProcessResult,
+} from "telar/spec";
 import {
   bbArchiveArgs,
   bbProjectCreateArgs,
@@ -11,15 +17,8 @@ import {
   parseBbProjectCreate,
   parseBbShow,
   parseBbSpawn,
-  type BbShowResult,
 } from "./bb-cli.ts";
-import {
-  buildHolder,
-  cursorHolderFields,
-  resetCursorHolderFields,
-  type BbHolderOverlay,
-  type BbPollCursor,
-} from "./bb-cursor.ts";
+import { buildHolder, resetCursorHolderFields, type BbPollCursor } from "./bb-cursor.ts";
 import type { BbEffort, BbOptions } from "./bb-options.ts";
 import {
   BB_WORKTREE_PREFACE,
@@ -29,7 +28,6 @@ import {
   resolveSectionName,
 } from "./bb-routing.ts";
 import { listBbThreadGraph, tryBb } from "./bb-seat-threads.ts";
-import { collectBbWork } from "./bb-usage.ts";
 
 export interface BbSpawnOverrides {
   readonly provider?: string | undefined;
@@ -93,38 +91,44 @@ export function truncateHandoffOutput(
   return `${trimmed.slice(0, cut).trimEnd()}${suffix}`;
 }
 
-const formatUsdThreshold = (n: number): string => (n >= 0.01 || n === 0 ? n.toFixed(2) : String(n));
+const minutes = (ms: number): number => Math.floor(ms / 60_000);
 
-export const hasRotationPolicy = (options: BbOptions): boolean =>
-  options.rotateAfterTurns !== undefined ||
-  options.rotateAfterUsd !== undefined ||
-  options.rotateAfterCacheRead !== undefined;
-
-export function evaluateRotation(
-  cursor: BbPollCursor,
-  options: BbOptions,
-): BbRotationTrigger | undefined {
-  if (options.rotateAfterTurns !== undefined) {
-    const turns = cursor.threadTurns ?? 0;
-    if (turns >= options.rotateAfterTurns) {
-      return { reason: `turns=${turns}>=${options.rotateAfterTurns}` };
-    }
+/**
+ * The one idle rule: a seat's thread rotates when its last turn ended at least the account's
+ * `cacheTtlMs` ago, unless the wake is continuing, the account sets no `cacheTtlMs`, or the thread
+ * is running a turn. The host clock is the `bb thread show` process time.
+ */
+export function idleRotation(input: {
+  readonly ref: string;
+  readonly cursor: BbPollCursor;
+  readonly cacheTtlMs: number | undefined;
+  readonly continuing: boolean;
+  readonly options: BbOptions;
+  readonly powers: WorldPowers;
+  readonly runBbRaw: (
+    options: BbOptions,
+    args: readonly string[],
+    powers: WorldPowers,
+  ) => WorldProcessResult;
+}): BbRotationTrigger | undefined {
+  const { ref, cursor, cacheTtlMs, continuing, options, powers, runBbRaw } = input;
+  if (continuing || cacheTtlMs === undefined) return undefined;
+  const ended = (cursor.recentTurns ?? []).flatMap((t) => {
+    const ms = parseIsoUtc(t.endedAt);
+    return ms === undefined ? [] : [ms];
+  });
+  if (ended.length === 0) return undefined;
+  const lastEnded = Math.max(...ended);
+  let out: WorldProcessResult;
+  try {
+    out = runBbRaw(options, bbShowArgs(ref), powers);
+    if (out.exitCode !== 0 || parseBbShow(out.stdout, ref).state === "working") return undefined;
+  } catch {
+    return undefined;
   }
-  if (options.rotateAfterUsd !== undefined) {
-    const usd = cursor.threadUsd ?? 0;
-    if (usd >= options.rotateAfterUsd) {
-      return {
-        reason: `usd=${formatUsdThreshold(usd)}>=${formatUsdThreshold(options.rotateAfterUsd)}`,
-      };
-    }
-  }
-  if (options.rotateAfterCacheRead !== undefined) {
-    const cacheRead = cursor.threadCacheRead ?? 0;
-    if (cacheRead >= options.rotateAfterCacheRead) {
-      return { reason: `cacheRead=${cacheRead}>=${options.rotateAfterCacheRead}` };
-    }
-  }
-  return undefined;
+  const nowMs = parseIsoUtc(out.endedAt) ?? parseIsoUtc(out.startedAt);
+  if (nowMs === undefined || nowMs - lastEnded < cacheTtlMs) return undefined;
+  return { reason: `idle=${minutes(nowMs - lastEnded)}m>=ttl=${minutes(cacheTtlMs)}m` };
 }
 
 export function buildRotatedPrompt(
@@ -155,65 +159,6 @@ function applyOverrides(options: BbOptions, overrides: BbSpawnOverrides | undefi
     ...("model" in overrides ? { model: overrides.model } : {}),
     ...("effort" in overrides ? { effort: overrides.effort } : {}),
     ...("providerOptions" in overrides ? { providerOptions: overrides.providerOptions } : {}),
-  };
-}
-
-export interface BbParkResult {
-  readonly work?: readonly RunnerWork[] | undefined;
-  readonly overlay?: BbHolderOverlay | undefined;
-  readonly holderFields: Readonly<Record<string, string>>;
-}
-
-export function parkIdleBb(input: {
-  readonly shown: BbShowResult;
-  readonly updatedAt: number;
-  readonly options: BbOptions;
-  readonly powers: WorldPowers;
-  readonly cursor: BbPollCursor;
-  readonly overlay: BbHolderOverlay | undefined;
-  readonly resetFromOldThread: boolean;
-}): BbParkResult | undefined {
-  const { shown, updatedAt, options, powers, cursor, overlay, resetFromOldThread } = input;
-  if (tryBb(options, bbStopArgs(shown.id), powers) === undefined) return undefined;
-  const afterStdout = tryBb(options, bbShowArgs(shown.id), powers);
-  let afterShown: BbShowResult | undefined;
-  if (afterStdout !== undefined) {
-    try {
-      afterShown = parseBbShow(afterStdout, shown.id);
-    } catch {
-      afterShown = undefined;
-    }
-  }
-  const postStopUpdatedAt = afterShown?.updatedAt;
-  const stamp = String(postStopUpdatedAt ?? updatedAt);
-  if (
-    afterShown !== undefined &&
-    postStopUpdatedAt !== undefined &&
-    postStopUpdatedAt !== updatedAt
-  ) {
-    const collected = collectBbWork(afterShown, options, powers, cursor, overlay);
-    if (collected.cursor !== undefined) {
-      return {
-        ...(collected.work !== undefined && collected.work.length > 0
-          ? { work: collected.work }
-          : {}),
-        ...(collected.overlay !== undefined ? { overlay: collected.overlay } : {}),
-        holderFields: {
-          ...cursorHolderFields(shown.id, collected.cursor, resetFromOldThread),
-          pollThread: shown.id,
-          pollUpdatedAt: stamp,
-          parkedUpdatedAt: stamp,
-        },
-      };
-    }
-    return {
-      ...(overlay !== undefined ? { overlay } : {}),
-      holderFields: { pollThread: shown.id, parkedUpdatedAt: stamp },
-    };
-  }
-  return {
-    ...(overlay !== undefined ? { overlay } : {}),
-    holderFields: { pollThread: shown.id, pollUpdatedAt: stamp, parkedUpdatedAt: stamp },
   };
 }
 

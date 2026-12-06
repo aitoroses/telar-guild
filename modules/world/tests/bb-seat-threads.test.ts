@@ -47,7 +47,7 @@ interface FakeThread {
   readonly status: "active" | "idle";
   readonly createdAt: number;
   readonly environmentPath?: string;
-  readonly parentThreadId?: string;
+  readonly parentThreadId?: string | number;
   readonly lifecycleOwnerThreadId?: string;
 }
 
@@ -311,6 +311,27 @@ describe("guild/runner/bb one thread per seat", () => {
     ]);
     expect(existsSync(otherDir)).toBe(true);
     expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
+  });
+
+  it("T10 a malformed thread relation in the listing archives nothing", () => {
+    const w = createWorld();
+    w.threads.push(
+      {
+        id: "thr_dup",
+        title: BUILDER_TITLE,
+        status: "idle",
+        createdAt: OLD,
+        environmentPath: join(w.roots.workspaces, "s-000007", "app"),
+      },
+      { ...leftoverThread("thr_kid"), parentThreadId: 7 },
+    );
+
+    bbRunner.wake(
+      { seat: builder, prompt: "build", options: { project: "p1" } },
+      w.powers({ cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] }),
+    );
+
+    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive")).toEqual([]);
   });
 
   it("T3 rotation re-parents every child of the old thread, held or not, before archiving it", () => {

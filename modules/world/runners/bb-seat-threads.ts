@@ -20,7 +20,10 @@ export interface BbListedThread {
 /** Every unarchived thread on the bb host: archive cascades cross projects, so cleanup reads them all. */
 export const bbThreadListArgs: readonly string[] = ["thread", "list", "--include-hidden", "--json"];
 
-/** Parses `bb thread list --json`, skipping archived and deleted threads. `undefined` on any malformed item. */
+/**
+ * Parses `bb thread list --json`, skipping archived and deleted threads. `undefined` on any
+ * malformed item, including a parent or lifecycle owner that is present but not a string.
+ */
 export function parseBbThreadList(stdout: string): readonly BbListedThread[] | undefined {
   let parsed: unknown;
   try {
@@ -45,6 +48,11 @@ export function parseBbThreadList(stdout: string): readonly BbListedThread[] | u
     }
     const id = optStr(item, "id");
     if (id === undefined) return undefined;
+    // A relation that does not decode would hide a child from the archive cascade check.
+    for (const k of ["parentThreadId", "lifecycleOwnerThreadId"]) {
+      if (item[k] !== undefined && item[k] !== null && typeof item[k] !== "string")
+        return undefined;
+    }
     threads.push({
       id,
       projectId: optStr(item, "projectId"),

@@ -7,7 +7,7 @@ An outsider is a person or outside agent with no runner-seated role: the User or
 - **A word.** guild declares one message kind for an outsider, `word`, with the payload `{ brief: Brief }` ([ADR 0029](0029-every-text-a-person-reads-is-a-brief.md)). No protocol step needs it, so it never moves a case: it informs the role's seat and wakes it. Its ack is `none` ([ADR 0031](0031-each-message-kind-declares-its-ack.md)): an unread word already keeps the seat's nudge, and no `missed-ack` case opens. guild's send policy is unchanged, so a word to `user` is withheld. A Brief reaches the User only through its clarity step.
 - **The maintainer is a manual role.** guild's default seating and the configuration doc seat `maintainer` with `manual: true`, beside `user`. The maintainer sends a word with `telar send <case> word.json --as maintainer`. The User sends as `user`.
 - **No stored thread ids.** The chief of staff's guide and the guild skill no longer tell a seat to reach another installation's chief of staff through its stored thread id. Delegation is the `Delegate` child, and a word is `telar send`. `telar status` still shows the holder's thread for diagnosis.
-- **One install path.** A guild release is installed with `telar upgrade <version>` when its bundle needs a newer telar (the bundle's `telarVersion`), then `telar update`, `telar check` and a host pass. guild adds no command of its own.
+- **One install path.** A guild release is installed in two steps. First, with the old guild import and lock unchanged, `telar upgrade <version>` installs the telar its bundle needs (the bundle's `telarVersion`). Then the import changes to the new release, followed by `telar update`, `telar check` and a host pass. guild adds no command of its own. A telar older than 0.17.0 has no `upgrade` verb, so it moves to 0.17.0 once through telar's checksum-verified install script, with the host stopped, then `telar check --all` and `telar replay`.
 - **The rule rows.** guild's `AGENTS.md` carries four rows that cite this ADR: a word by `telar send`, never a stored thread id; background work a seat started outlives the seat's turn and wakes it; releases install with `telar upgrade` and `telar update` only; a claim carries its evidence.
 
 ## Why
@@ -18,6 +18,7 @@ The install steps were done by hand. `telar upgrade` verifies the release and re
 
 ## Consequences
 
+- Editing the guild import before the binary upgrade makes the upgrade's own `check --all` refuse with `LOCK_STALE`, so the configuration guide orders the binary first.
 - A word with no seat yet for its role is delivered when a seat binds.
 - A role that a runner seats cannot be sent as from outside: telar refuses it with `NOT_A_MANUAL_ROLE`.
 - Background work outliving a turn is enforced by outcome 8's runner change; this ADR only adds its rule row.

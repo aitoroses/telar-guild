@@ -207,7 +207,30 @@ A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send 
 
 ## 7. Upgrade guild on an existing home
 
-When you change the guild version in `telar.config.ts` (for example from `@v0.5.0` to `@v0.5.1`) on a team that already has a trail, first install the telar release the new bundle needs. The bundle names it in `telarVersion`. When it is newer than `telar --version`, run `telar upgrade <version>`: it verifies the release, checks and replays every instance with the new binary, and only then swaps the binary in, and a running host re-executes itself on its next pass. Then update the lock, check the configuration, and run a host pass:
+To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second. The new bundle names the telar release it needs in `telarVersion`.
+
+1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks every instance against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
+2. When `telarVersion` is newer than `telar --version`, install that telar release:
+
+   ```sh
+   telar upgrade <version>
+   ```
+
+   `telar upgrade` verifies the release, checks and replays every instance with the new binary, and only then swaps the binary in. A running host re-executes itself on its next pass.
+
+   A telar older than `0.17.0` has no `upgrade` verb and prints its usage instead. Install that one release once with telar's install script, which checks the release's sha256, into the folder that holds your current `telar`. Stop the running host first, because it does not re-execute itself after this install. Then check every instance and replay the team's trail with the new binary:
+
+   ```sh
+   curl -fsSL https://github.com/aitoroses/telar/releases/download/v<version>/install.sh \
+     | TELAR_VERSION=v<version> TELAR_INSTALL_DIR="$(dirname "$(command -v telar)")" sh
+   telar --version
+   telar check --all
+   telar replay
+   ```
+
+   Every later release installs with `telar upgrade`.
+
+3. Change the guild import in `telar.config.ts` to the new release. Then update the lock, check the configuration, and run a host pass (or start the host again):
 
 ```sh
 telar update
@@ -227,7 +250,7 @@ To move from `v0.4.0` to `v0.5.0` while retaining the old trail:
 2. Back up and move aside `~/.local/share/telar/<name>`, `~/.config/telar/<name>`, and `~/.local/state/telar/<name>` into an archive directory so `trail.sqlite` stays intact (or pick a new `name` in `telar.config.ts` to leave the old home untouched).
 3. Update `telar.config.ts` to `@v0.5.0`, delete `seating.options.environment` if set (each seat gets its own directory), and start the clean `v0.5.0` home with `telar update`, `telar check`, and `telar host --once`.
 
-Subsequent `v0.5.x` upgrades auto-adopt in place using the three commands at the top of this section.
+Subsequent `v0.5.x` upgrades auto-adopt in place with the steps at the top of this section.
 
 ## Next steps
 

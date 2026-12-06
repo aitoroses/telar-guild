@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.22.0](https://github.com/aitoroses/telar-guild/compare/v0.21.0...v0.22.0) (2026-12-06)
+
+
+### Features
+
+* guild on telar 0.21.0, a consult ends itself on its asker's Withdraw, explore at depth 3 ([3660683](https://github.com/aitoroses/telar-guild/commit/3660683fcf3eee796567693aea5e405d1526451c))
+* **outcome:** two reading reopens by default, and merge reopens get their own bound ([#92](https://github.com/aitoroses/telar-guild/issues/92)) ([2fa5908](https://github.com/aitoroses/telar-guild/commit/2fa5908aeea5cae1eda1d2970017a6f0b13aeb83))
+
+
+### Bug Fixes
+
+* **bb:** spawn parent is the thread of a seat that holds a ref ([#96](https://github.com/aitoroses/telar-guild/issues/96)) ([af45957](https://github.com/aitoroses/telar-guild/commit/af4595705eae854821f4d4bf48737923f1217078))
+
 ## [0.21.0](https://github.com/aitoroses/telar-guild/compare/v0.20.0...v0.21.0) (2026-12-06)
 
 

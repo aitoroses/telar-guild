@@ -1,4 +1,5 @@
 import type { ScenarioBuilder } from "telar/scenario";
+import { testConfigInput } from "../../config/index.ts";
 import {
   FINDING,
   READY_BREAK_FIXED,
@@ -83,6 +84,223 @@ function exhaustReadingReopen(
       },
       { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "reading" } } },
     );
+}
+
+const ESCALATION_OPENED = { kind: "case-opened", protocol: "escalation" } as const;
+
+// Two reading Reopens on a config that leaves maxReopenRounds at the guild default.
+function twoReadingReopens(id: string, title: string, stories: readonly [string, ...string[]]) {
+  const { maxReopenRounds: _teamBound, ...defaults } = testConfigInput().defaults ?? {};
+  return driveReadingRound(
+    driveToReading({
+      id,
+      title,
+      stories,
+      config: outcomeConfig([{ id: "beta" }], defaults),
+      project: "beta",
+      head: "head-d1",
+    })
+      .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
+      .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
+      .answer(
+        {
+          case: "$o1",
+          seat: "$lead",
+          payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+        },
+        { expect: { states: { $o1: "building" } } },
+      ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "d_r2",
+      repo: "beta-svc",
+      head: "head-d2",
+      reviewerPayload: REOPEN_BREAK_STILL_OPEN,
+      afterReading: "reopen",
+      expectReading: true,
+    },
+  );
+}
+
+function defaultBoundScenarios(): readonly NamedScenarioFile[] {
+  const twoRoundsMerge = driveReadingRound(
+    twoReadingReopens(
+      "guild/story-15-default-bound-two-reading-rounds-merge",
+      "Story 15: with the default reopen bound an outcome takes two reading fix rounds and merges with no escalation",
+      ["story-15"],
+    ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "d_r3",
+      repo: "beta-svc",
+      head: "head-d3",
+      reviewerPayload: READY_BREAK_FIXED,
+      afterReading: "accept",
+      expectReading: true,
+    },
+  )
+    .worldEvent(ciGreen("beta-svc", "head-d3"))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .worldEvent(githubMerged("beta-svc", "head-d3"), {
+      expect: {
+        states: { $o1: "main-checking" },
+        data: { $o1: { head: "head-d3" } },
+        trail: { scope: "all", counts: [{ match: ESCALATION_OPENED, equals: 0 }] },
+      },
+    })
+    .build();
+
+  const thirdReopenEscalates = driveReadingRound(
+    twoReadingReopens(
+      "guild/story-15-default-bound-third-reading-reopen-escalates",
+      "Story 15: with the default reopen bound a third reading Reopen is refused and the lead escalates the loop",
+      ["story-15"],
+    ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "d_r3",
+      repo: "beta-svc",
+      head: "head-d3",
+      reviewerPayload: REOPEN_BREAK_STILL_OPEN,
+      expectReading: true,
+    },
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "reading" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Third reading round still finds a defect" },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "reading" } },
+          trail: { scope: "all", counts: [{ match: ESCALATION_OPENED, equals: 1 }] },
+        },
+      },
+    )
+    .build();
+
+  const mergeReopenAfterReadingReopens = driveReadingRound(
+    twoReadingReopens(
+      "guild/story-17-default-bound-merge-reopen-after-two-reading-reopens",
+      "Story 17: after two reading reopens a merge conflict still reopens from merging, and the merge reopen bound then escalates on its own",
+      ["story-15", "story-17"],
+    ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "d_r3",
+      repo: "beta-svc",
+      head: "head-d3",
+      reviewerPayload: READY_BREAK_FIXED,
+      afterReading: "accept",
+      expectReading: true,
+    },
+  ).answer(
+    {
+      case: "$o1",
+      seat: "$lead",
+      payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+    },
+    {
+      expect: {
+        states: { $o1: "building" },
+        trail: { scope: "all", counts: [{ match: ESCALATION_OPENED, equals: 0 }] },
+      },
+    },
+  );
+  const mergeBoundEscalates = driveReadingRound(
+    driveReadingRound(mergeReopenAfterReadingReopens, {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "d_r4",
+      repo: "beta-svc",
+      head: "head-d4",
+      reviewerPayload: READY_BREAK_FIXED,
+      afterReading: "accept",
+      expectReading: true,
+    }).answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { states: { $o1: "building" } } },
+    ),
+    {
+      case: "$o1",
+      lead: "$lead",
+      builder: "$builder",
+      prefix: "d_r5",
+      repo: "beta-svc",
+      head: "head-d5",
+      reviewerPayload: READY_BREAK_FIXED,
+      afterReading: "accept",
+      expectReading: true,
+    },
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "merging" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LoopEscalation",
+          question: "Third merge conflict past the merge reopen bound",
+        },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "merging" } },
+        },
+      },
+    )
+    .build();
+
+  return [
+    {
+      fileName: "97-story-15-default-bound-two-reading-rounds-merge.scenario.json",
+      scenario: twoRoundsMerge,
+    },
+    {
+      fileName: "98-story-15-default-bound-third-reading-reopen-escalates.scenario.json",
+      scenario: thirdReopenEscalates,
+    },
+    {
+      fileName: "99-story-17-default-bound-merge-reopen-after-two-reading-reopens.scenario.json",
+      scenario: mergeBoundEscalates,
+    },
+  ];
 }
 
 export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] {
@@ -255,7 +473,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         data: {
           project: "beta",
           title: "Waiver is one-shot and never carries over to a later round",
-          doneWhen: "Waiver cannot be reused after CI fail and extra reopen",
+          doneWhen: "Waiver cannot be reused after CI fail and a merge reopen",
           subtraction: "Remove stale fallback",
         },
       },
@@ -336,27 +554,18 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           seat: "$lead",
           payload: {
             _tag: "LoopEscalation",
-            question: "CI failed on waived head and reopen bound reached",
+            question: "CI failed on waived head after the reading reopen bound",
           },
         },
         {
-          bind: { $esc_w2b: bindChildOn("$o2", "escalation") },
-          expect: { states: { $o2: "escalated" } },
+          expect: { result: { ok: false, code: "UNSATISFIED_NEED" }, states: { $o2: "ci-failed" } },
         },
-      )
-      .answer(
-        {
-          case: "$esc_w2b",
-          seat: "$cos",
-          payload: { _tag: "CloseRequest", reason: "Grant extra reopen to fix CI" },
-        },
-        { expect: { states: { $esc_w2b: "closed", $o2: "escalated" } } },
       )
       .answer(
         {
           case: "$o2",
-          seat: "$cos",
-          payload: { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" },
+          seat: "$lead",
+          payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
         },
         { expect: { states: { $o2: "building" } } },
       ),
@@ -392,7 +601,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       {
         case: "$esc_w2c",
         seat: "$cos",
-        payload: { _tag: "CloseRequest", reason: "No waiver or extra reopen left" },
+        payload: { _tag: "CloseRequest", reason: "No waiver left" },
       },
       {
         expect: {
@@ -423,7 +632,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       {
         case: "$o2",
         seat: "$cos",
-        payload: { _tag: "EndEscalation", reason: "Both waiver and extra reopen exhausted" },
+        payload: { _tag: "EndEscalation", reason: "Waiver already spent" },
       },
       { expect: { states: { $o2: "escalation-closed" } } },
     )
@@ -1208,5 +1417,6 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       fileName: "96-story-17-merging-conflict-recovery.scenario.json",
       scenario: mergingConflictRecovery,
     },
+    ...defaultBoundScenarios(),
   ];
 }

@@ -260,7 +260,7 @@ export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.S
 });
 
 export const GUILD_DEFAULT_SETTINGS: ResolvedSettings = Object.freeze({
-  maxReopenRounds: 1,
+  maxReopenRounds: 2,
   readers: "reviewer",
   maxExchangesPerConversation: 50,
   allowNoRegressionOverride: false,

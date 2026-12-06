@@ -27,4 +27,10 @@ Three readings and a design reading cost more than they caught on most outcomes.
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0091](0091-reading-and-merge-reopens-have-their-own-bounds.md).
+
+The reopen bound defaults to 2, and reading and merge reopens are counted apart.

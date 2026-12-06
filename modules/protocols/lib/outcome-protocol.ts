@@ -88,6 +88,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       consultAsk: data.consultAsk, consultResolution: data.consultResolution, consultFrom: data.consultFrom,
       withdrawGuards: [noOpenEscalation] });
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
+  const readingReopens = bound("reopens", reopen);
+  const mergeReopens = bound("merge-reopens", reopen);
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
   const escalateFrom = <const S extends string>(from: S, stepGuide?: Guide) =>
@@ -257,13 +259,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("reopen", { from: "reading", to: "building",
         needs: [leadAnswers("Reopen"), readingsEnded, noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
-        bound: bound("reopens", reopen),
+        bound: readingReopens,
         guide: guide`Reserve Reopen for blocking defects or a Reopen reading; do not spend Reopen on non-blocking polish. Set recheck to "reviewer" for a local fix preserving shape and spec behavior, "verifier-and-reviewer" when verifier reopened or behavior/proofs changed, or "full" when architect reopened or boundaries/APIs/contracts changed.` }),
       step("loop-escalation", { from: "reading", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
         then: [set(escalatedFrom, literal("reading")), escalateReopens],
-        guide: guide`When the reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
-      escalateFrom("reading", guide`When the reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.`),
+        guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
+      escalateFrom("reading", guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.`),
       // Recovery steps use one-shot `*Used == "none"` guards for strict single use and `max: 2` bounds
       // to satisfy static cycle-boundedness without tripping telar's FirstHit/pending_bound trap on a
       // rejected duplicate attempt (count stays at 1 forever once `*Used` is stamped).
@@ -303,13 +305,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("reopen-merging", { from: "merging", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
-        bound: bound("reopens", reopen),
+        bound: mergeReopens,
         guide: guide`When a pull request has merge conflicts or needs changes while merging, answer Reopen with findings and recheck (for example "reviewer" for a merge-conflict rebase) so the builder updates the branch and pushes a new head.` }),
       step("merging-loop-escalation", { from: "merging", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merging"), noOpenEscalation],
         then: [set(escalatedFrom, literal("merging")), escalateReopens],
-        guide: guide`When the reopen bound is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
-      escalateFrom("merging", guide`When the reopen bound is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.`),
+        guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
+      escalateFrom("merging", guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.`),
       step("retry-ci", { from: "ci-failed", to: "merging",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],
@@ -318,13 +320,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("reopen-ci-failed", { from: "ci-failed", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
-        bound: bound("reopens", reopen),
+        bound: mergeReopens,
         guide: guide`When CI failed on a genuine defect rather than transient infrastructure, answer Reopen with findings and recheck so the builder fixes the failure and pushes a new head.` }),
       step("ci-loop-escalation", { from: "ci-failed", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-ci"), boundReached("reopen-ci-failed")), noOpenEscalation],
         then: [set(escalatedFrom, literal("ci-failed")), escalateReopens],
-        guide: guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
-      escalateFrom("ci-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
+        guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+      escalateFrom("ci-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
       escalateFrom("merge-requested"),
       step("main-green", { from: "main-checking", to: "released", needs: [mainCi.green] }),
@@ -338,13 +340,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("reopen-main-failed", { from: "main-failed", to: "building",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
-        bound: bound("reopens", reopen),
+        bound: mergeReopens,
         guide: guide`When CI on the merge commit failed on a genuine defect, answer Reopen with findings and recheck so the builder opens a fix-forward pull request branched from the current default branch.` }),
       step("main-loop-escalation", { from: "main-failed", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-main-ci"), boundReached("reopen-main-failed")), noOpenEscalation],
         then: [set(escalatedFrom, literal("main-failed")), escalateReopens],
-        guide: guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
-      escalateFrom("main-failed", guide`When the retry or reopen bound is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
+        guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+      escalateFrom("main-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
 
       step("await-seen-check", { from: "released", to: "seen-checking",
         needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),

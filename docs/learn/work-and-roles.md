@@ -92,6 +92,8 @@ When the lead gives go on an outcome, guild proves and reads the result blindly:
 
 When a reader answers `Reopen`, each finding records a title, detail, and supporting evidence. When the lead reopens the outcome, those findings become its `priorFindings`, and the next round's readings carry them. The reviewer answers `priorResolutions` with one entry per prior finding, `fixed` or `still-open`. A verdict that misses a prior finding, or a `Ready` that leaves one `still-open`, returns the reading to the reviewer. The reviewer reopens only on still-open findings or defects the fix introduced, so later rounds converge instead of reviewing the change from scratch ([ADR 0082](../adr/0082-later-readings-converge-on-prior-findings.md)). Storing runnable reproductions with findings is an undecided proposal and is not implemented; see **Reproduction** in [GLOSSARY.md](../../GLOSSARY.md#work).
 
+By default the lead may reopen after readings twice. A third `Reopen` is refused, and the lead answers `LoopEscalation` so the chief of staff or the User decides. `defaults.maxReopenRounds` in [Team configuration](../reference/config.md#defaults-and-scoped-settings) sets this bound, and a team or project may set it to 1 ([ADR 0091](../adr/0091-reading-and-merge-reopens-have-their-own-bounds.md)).
+
 </details>
 
 Blind proofs and readings give the lead concrete evidence before merging.
@@ -104,7 +106,7 @@ After the lead merges, an outcome on a repo with CI waits in **main-checking** f
 
 - `RetryCi` after rerunning the failed runs on the merge commit, when the failure was a flake.
 - `Reopen` with findings, so the builder opens a fix-forward pull request branched from the current default branch.
-- `LoopEscalation` once the retry or reopen bound is reached. Those bounds are shared with the earlier recovery steps.
+- `LoopEscalation` once the retry or reopen bound is reached. The CI retry bound is shared with `ci-failed`, and the merge reopen bound with `merging` and `ci-failed`. Reopens after a reading count against a bound of their own ([ADR 0091](../adr/0091-reading-and-merge-reopens-have-their-own-bounds.md)).
 
 Once released, moving from released to **seen** depends on whether the project is **production-ready** (at least one of its repos has a live **production check**, and every other repo explains why it has none):
 

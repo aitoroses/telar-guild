@@ -40,7 +40,37 @@ export function buildOutcomeConsultScenarios(): readonly NamedScenarioFile[] {
       { bind: { $c2: bindChild("consult") }, expect: { states: { $c2: "asked" } } },
     )
     .build();
+  const newerFirst = driveToBuilding({
+    id: "guild/story-12-newer-consult-returns-while-older-open",
+    title:
+      "Story 12: after a withdrawn question, the answer to the newer one returns the outcome to building while the older consult is still open",
+    stories: ["story-12"],
+    config: outcomeConfig([{ id: "pi" }]),
+    project: "pi",
+  })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: ask("pint_old") },
+      { bind: { $c1: bindChild("consult") } },
+    )
+    .answer({
+      case: "$o1",
+      seat: "$builder",
+      payload: { _tag: "Withdraw", interaction: "pint_old", resolution: "Answered in the thread" },
+    })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: ask("pint_new") },
+      { bind: { $c2: bindChild("consult") } },
+    )
+    .answer(
+      { case: "$c2", seat: "$architect", payload: { _tag: "Answer", answers, decisions: [] } },
+      { expect: { states: { $c1: "asked", $c2: "answered", $o1: "building" } } },
+    )
+    .build();
   return [
+    {
+      fileName: "120-story-12-newer-consult-returns-while-older-open.scenario.json",
+      scenario: newerFirst,
+    },
     {
       fileName: "119-story-12-consult-answer-query.scenario.json",
       scenario,

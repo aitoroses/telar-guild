@@ -1108,7 +1108,7 @@ export default guild.config(config);
     expect(replayed.stdout).toContain("REPLAY_OK acme");
   });
 
-  const provingAfterGo = checkpoint(async () => {
+  const provingDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
     const outcome = {
       project: "storefront",
@@ -1177,7 +1177,15 @@ export default guild.config(config);
       { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
     );
     expect(designed.status, designed.stderr).toBe(0);
+    return world;
+  });
+  it("records the architect's new-shape design on an outcome with full readers", async () => {
+    await provingDesigned();
+  });
 
+  const provingAfterGo = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const world = await provingDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -1222,8 +1230,31 @@ export default guild.config(config);
     expect(leadTells, passLog).toEqual([]);
   });
 
+  const guideInit = checkpoint(async () => {
+    const work = path.join(scratch, "guide-phases");
+    const ok = await runGuideVerify(inject("telarBin"), ["--phase", "init", "--work", work]);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toBe(`verify-guide: steps 1-3 verified in ${work}\n`);
+    return work;
+  });
+  it("verifies steps 1-3 of configure-your-team.md under env -i", async () => {
+    await guideInit();
+  });
+
+  const guideHost = checkpoint(async () => {
+    const work = await guideInit();
+    const ok = await runGuideVerify(inject("telarBin"), ["--phase", "host", "--work", work]);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toBe(`verify-guide: step 4 verified in ${work}\n`);
+    return work;
+  });
+  it("verifies step 4 of configure-your-team.md under env -i", async () => {
+    await guideHost();
+  });
+
   it("verifies README and configure-your-team.md under env -i", async () => {
-    const ok = await runGuideVerify(inject("telarBin"), []);
+    const work = await guideHost();
+    const ok = await runGuideVerify(inject("telarBin"), ["--phase", "outputs", "--work", work]);
     expect(ok.status, ok.stderr).toBe(0);
     expect(ok.stdout).toContain("configure-your-team.md verified under env -i");
   });
@@ -1234,8 +1265,8 @@ export default guild.config(config);
     const ok = await runGuideVerify(inject("telarBin"), [
       "--upgrade-from",
       upgradeFrom,
-      "--upgrade-phase",
-      "setup",
+      "--phase",
+      "upgrade-setup",
       "--work",
       work,
     ]);
@@ -1245,17 +1276,17 @@ export default guild.config(config);
     );
     return { upgradeFrom, work };
   });
-  it("saves the pre-upgrade home under env -i with --upgrade-phase setup", async () => {
+  it("saves the pre-upgrade home under env -i with --phase upgrade-setup", async () => {
     await upgradeSetup();
   });
 
-  it("verifies auto-adopt after a config change under env -i with --upgrade-phase adopt", async () => {
+  it("verifies auto-adopt after a config change under env -i with --phase upgrade-adopt", async () => {
     const { upgradeFrom, work } = await upgradeSetup();
     const ok = await runGuideVerify(inject("telarBin"), [
       "--upgrade-from",
       upgradeFrom,
-      "--upgrade-phase",
-      "adopt",
+      "--phase",
+      "upgrade-adopt",
       "--work",
       work,
     ]);
@@ -1265,11 +1296,11 @@ export default guild.config(config);
     );
   });
 
-  it("refuses verify-guide.sh --upgrade-phase without --upgrade-from and --work", async () => {
-    const refused = await runGuideVerify(inject("telarBin"), ["--upgrade-phase", "setup"]);
+  it("refuses verify-guide.sh --phase upgrade-setup without --upgrade-from and --work", async () => {
+    const refused = await runGuideVerify(inject("telarBin"), ["--phase", "upgrade-setup"]);
     expect(refused.status).toBe(2);
     expect(refused.stderr).toBe(
-      "verify-guide: --upgrade-phase requires --upgrade-from and --work\n",
+      "verify-guide: --phase upgrade-setup requires --upgrade-from and --work\n",
     );
   });
 
@@ -1319,7 +1350,14 @@ export default guild.config(config);
       staleStatusGuide,
       guideSource.replace('"role": "chief-of-staff"', '"role": "topic"'),
     );
-    const statusDrift = await runGuideVerify(binPath, ["--guide", staleStatusGuide]);
+    const statusDrift = await runGuideVerify(binPath, [
+      "--phase",
+      "outputs",
+      "--work",
+      await guideHost(),
+      "--guide",
+      staleStatusGuide,
+    ]);
     expect(statusDrift.status).not.toBe(0);
     expect(statusDrift.stderr).toContain("step 5 telar status output drifted");
   });
@@ -1338,7 +1376,14 @@ export default guild.config(config);
       staleReplayGuide,
       guideSource.replace("1 cases, 7 entries", "2 cases, 7 entries"),
     );
-    const replayDrift = await runGuideVerify(binPath, ["--guide", staleReplayGuide]);
+    const replayDrift = await runGuideVerify(binPath, [
+      "--phase",
+      "outputs",
+      "--work",
+      await guideHost(),
+      "--guide",
+      staleReplayGuide,
+    ]);
     expect(replayDrift.status).not.toBe(0);
     expect(replayDrift.stderr).toContain("step 5 telar replay output drifted");
   });
@@ -1435,7 +1480,7 @@ export default guild.config(config);
     expect(existsSync(homeRoot)).toBe(true);
   });
 
-  const droppedProject = checkpoint(async () => {
+  const droppedProjectDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "dropped-project-origin");
     mkdirSync(originDir, { recursive: true });
@@ -1527,14 +1572,31 @@ export default guild.config(config);
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],
     });
+    return { world, seating, answerJson };
+  });
+  it("records the architect's design on a project outcome before its project is dropped", async () => {
+    await droppedProjectDesigned();
+  });
 
+  const droppedProjectWent = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const designed = await droppedProjectDesigned();
+    const { world, answerJson } = designed;
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseView(status2.stdout), "lead");
     await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    return designed;
+  });
+  it("records the lead's Go on a project outcome before its project is dropped", async () => {
+    await droppedProjectWent();
+  });
 
+  const droppedProject = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const { world, seating, answerJson } = await droppedProjectWent();
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
@@ -2375,7 +2437,7 @@ export default {
     expect(finalReplay.stdout).toContain("REPLAY_OK acme");
   });
 
-  it("refuses in-place upgrade on a v0.4.0-shaped home with only an open area case reaching clarity, and succeeds on a fresh home", async () => {
+  const openAreaOldHome = checkpoint(async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "upgrade-refuse-open-area");
     const configDir = path.join(root, "acme");
@@ -2594,7 +2656,24 @@ export default {
     expect(replayBeforeUpgrade.status, replayBeforeUpgrade.stderr).toBe(0);
     expect(replayBeforeUpgrade.stdout).toContain("REPLAY_OK acme");
     expect(replayBeforeUpgrade.stdout).toContain(": 1 cases,");
+    return {
+      configDir,
+      home,
+      archiveDir,
+      configPath,
+      newConfigSource,
+      oldCasesHash,
+      replayBefore: replayBeforeUpgrade.stdout,
+    };
+  });
+  it("hosts a v0.4.0-shaped home with only an open area case reaching clarity", async () => {
+    await openAreaOldHome();
+  });
 
+  const openAreaRefused = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const old = await openAreaOldHome();
+    const { configDir, home, configPath, newConfigSource, oldCasesHash } = old;
     writeFileSync(configPath, newConfigSource, "utf8");
     expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
 
@@ -2624,8 +2703,16 @@ export default {
 
     const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
-    expect(replayAfterRefusal.stdout).toBe(replayBeforeUpgrade.stdout);
+    expect(replayAfterRefusal.stdout).toBe(old.replayBefore);
+    return old;
+  });
+  it("refuses in-place upgrade on a v0.4.0-shaped home with only an open area case reaching clarity", async () => {
+    await openAreaRefused();
+  });
 
+  it("refuses in-place upgrade on a v0.4.0-shaped home with only an open area case reaching clarity, and succeeds on a fresh home", async () => {
+    const binPath = inject("telarBin");
+    const { configDir, home, archiveDir } = await openAreaRefused();
     for (const [label, dir] of [
       ["share", path.join(home, ".local", "share", "telar", "acme")],
       ["config", path.join(home, ".config", "telar", "acme")],
@@ -3905,7 +3992,7 @@ esac
     );
   });
 
-  it("records late native bb USD on a subsequent host pass without double-counting idle-wakes", async () => {
+  const lateNativeTurn = checkpoint(async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-f2-late-native-usd", [], checkedRoot);
     const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
@@ -4010,7 +4097,15 @@ esac
       world.env,
     );
     expect(turnPass.status, turnPass.stderr).toBe(0);
+    return { world, updatedAtFile, logPassFile, callLog };
+  });
+  it("records a bb turn completion before its native USD arrives", async () => {
+    await lateNativeTurn();
+  });
 
+  it("records late native bb USD on a subsequent host pass without double-counting idle-wakes", async () => {
+    const binPath = inject("telarBin");
+    const { world, updatedAtFile, logPassFile, callLog } = await lateNativeTurn();
     writeFileSync(updatedAtFile, "1796155215000", "utf8");
     writeFileSync(
       logPassFile,
@@ -4439,15 +4534,12 @@ esac
     });
   });
 
-  it("attributes a late scoped native bb USD event to turn A after turn B receives fixed USD without inflating idle-wakes", async () => {
+  const lateScopedTurnA = checkpoint(async () => {
     const binPath = inject("telarBin");
     const world = openingWorld("bb-f4-late-scoped-turn", [], checkedRoot);
 
     const tAStart = 1796155183000;
     const tAEnd = 1796155208000;
-    const tBStart = 1796155220000;
-    const tBEnd = 1796155245000;
-    const tLateAt = 1796155260000;
 
     const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
     const logPassFile = path.join(world.root, "bb-thread-log.json");
@@ -4554,6 +4646,18 @@ esac
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
+    return { world, updatedAtFile, logPassFile, events, tAStart, tAEnd };
+  });
+  it("records bb turn A before turn B and a late scoped native USD event arrive", async () => {
+    await lateScopedTurnA();
+  });
+
+  it("attributes a late scoped native bb USD event to turn A after turn B receives fixed USD without inflating idle-wakes", async () => {
+    const binPath = inject("telarBin");
+    const { world, updatedAtFile, logPassFile, events, tAStart, tAEnd } = await lateScopedTurnA();
+    const tBStart = 1796155220000;
+    const tBEnd = 1796155245000;
+    const tLateAt = 1796155260000;
 
     writeFileSync(updatedAtFile, "1796155246000", "utf8");
     events.push(
@@ -5880,7 +5984,7 @@ export default guild.config({
     }
   }, 30_000);
 
-  it("rotates builder in-worktree across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD from both threads, and REPLAY_OK", async () => {
+  const rotationReopened = checkpoint(async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "r8-f2-rotation-origin");
     mkdirSync(originDir, { recursive: true });
@@ -6206,7 +6310,16 @@ esac
       recheck: "reviewer",
     });
     expect(leadReopen.status, leadReopen.stderr).toBe(0);
+    return { world, git, worktreeDir, builderSeat, updatedAtFile, answerJson, hostOnce };
+  });
+  it("reopens a builder's round 1 in its custom-branch worktree through the reviewer and the lead", async () => {
+    await rotationReopened();
+  }, 30_000);
 
+  it("rotates builder in-worktree across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD from both threads, and REPLAY_OK", async () => {
+    const binPath = inject("telarBin");
+    const { world, git, worktreeDir, builderSeat, updatedAtFile, answerJson, hostOnce } =
+      await rotationReopened();
     // Pass 5: host wakes builder -> rotates thread-1 -> thread-2 in the EXACT same worktree!
     const logBeforeRotate = readFileSync(world.logFile, "utf8");
     await hostOnce();
@@ -8589,18 +8702,14 @@ esac
     }
   });
 
-  const federatedHosted = checkpoint(async () => {
+  const federatedHub = checkpoint(async () => {
     const binPath = inject("telarBin");
     const root = path.join(scratch, "federated-wake");
     const home = path.join(root, "home");
     const [hubDir, workerDir] = [path.join(root, "hub"), path.join(root, "worker")];
     for (const d of [home, hubDir, workerDir]) mkdirSync(d, { recursive: true });
     cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
-    const seating = { roles: { user: { manual: true }, "chief-of-staff": { manual: true } } };
-    for (const [dir, name, federation] of [
-      [hubDir, "hub", true],
-      [workerDir, "worker", false],
-    ] as const) {
+    const hostOnce = async (dir: string, name: string, federation: boolean): Promise<void> => {
       writeFileSync(
         path.join(dir, "telar.config.ts"),
         teamConfigSource({
@@ -8608,14 +8717,24 @@ esac
           ...(federation ? { federation: true } : {}),
           areas: [{ id: name }],
           initialCases: [{ area: name, title: `${name} topic`, question: "Track" }],
-          seating,
+          seating: { roles: { user: { manual: true }, "chief-of-staff": { manual: true } } },
         }),
       );
       for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {
         const res = await runTelar(binPath, cmd, dir, home);
         expect(res.status, res.stderr).toBe(0);
       }
-    }
+    };
+    await hostOnce(hubDir, "hub", true);
+    return { root, home, hubDir, workerDir, hostOnce };
+  });
+  it("updates, checks and hosts a federated hub installation once", async () => {
+    await federatedHub();
+  });
+
+  const federatedHosted = checkpoint(async () => {
+    const { root, home, hubDir, workerDir, hostOnce } = await federatedHub();
+    await hostOnce(workerDir, "worker", false);
     return { root, home, hubDir, workerDir };
   });
   it("updates, checks and hosts a federated hub and a worker installation once each", async () => {
@@ -8671,11 +8790,10 @@ esac
     await federated();
   });
 
-  it("wakes federated hub chief-of-staff on remote completion with zero wakes during quiet tracking", async () => {
+  const federatedDelegated = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson } =
-      await federated();
-
+    const hub = await federated();
+    const { home, hubDir, hubCos, submit, showJson } = hub;
     // Valid Delegate stays quiet while worker/c-000002 is open (0 unread messages, 0 wakes)
     const okDel = await submit(hubDir, hubCos, "c-000002", {
       _tag: "Delegate",
@@ -8692,6 +8810,16 @@ esac
     expect(JSON.parse((await runTelar(binPath, ["status"], hubDir, home)).stdout)).toMatchObject({
       unreadSeats: [],
     });
+    return hub;
+  });
+  it("keeps the federated hub chief-of-staff quiet while a valid Delegate tracks an open worker case", async () => {
+    await federatedDelegated();
+  });
+
+  it("wakes federated hub chief-of-staff on remote completion with zero wakes during quiet tracking", async () => {
+    const binPath = inject("telarBin");
+    const { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson } =
+      await federatedDelegated();
 
     // Closing worker/c-000002 completes tracker and delivers 1 durable delegation-completed wake
     const closed = await submit(workerDir, workerCos, "c-000002", {

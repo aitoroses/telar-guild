@@ -299,7 +299,7 @@ const leadVariants = {
   Merge: t.struct(
     { decisions: decisionsField },
     {
-      guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically.`,
+      guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. \`gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>\`) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically. Answer Merge only after the merge command succeeded; if GitHub refuses it, do not answer Merge: answer Reopen from merging with the refusal as a finding.`,
     },
   ),
   RetryCi: t.struct(

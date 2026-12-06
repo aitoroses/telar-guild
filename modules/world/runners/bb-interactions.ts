@@ -51,16 +51,32 @@ function parseInteractions(stdout: string): readonly BbInteraction[] | undefined
 const recs = (value: unknown): readonly Rec[] =>
   Array.isArray(value) ? value.filter((v): v is Rec => isRec(v)) : [];
 
+/**
+ * A question's options as the consult shows them, each with its bb value. A label is clipped to
+ * the consult's 200 characters and numbered when the clip makes it collide, so each label maps
+ * back to exactly one bb value.
+ */
+function consultOptions(
+  question: Rec,
+): readonly { readonly label: string; readonly value: string; readonly detail: string }[] {
+  const seen = new Set<string>();
+  return recs(question["options"]).flatMap((o, index) => {
+    const label = optStr(o, "label");
+    const value = optStr(o, "value");
+    if (label === undefined || value === undefined) return [];
+    const clipped = clip(label, 200);
+    const unique = seen.has(clipped) ? `${clip(label, 190)} (${String(index + 1)})` : clipped;
+    seen.add(unique);
+    return [{ label: unique, value, detail: clip(optStr(o, "description") ?? label, 1000) }];
+  });
+}
+
 function askOf(interaction: BbInteraction): Ask | undefined {
   const questions = recs(interaction.payload["questions"]).flatMap((q): ConsultQuestion[] => {
     const id = optStr(q, "id");
     const prompt = optStr(q, "prompt");
     if (id === undefined || prompt === undefined) return [];
-    const options = recs(q["options"]).flatMap((o) => {
-      const label = optStr(o, "label");
-      if (label === undefined) return [];
-      return [{ label: clip(label, 200), detail: clip(optStr(o, "description") ?? label, 1000) }];
-    });
+    const options = consultOptions(q).map(({ label, detail }) => ({ label, detail }));
     return [{ id, prompt: clip(prompt, 2000), options, multiSelect: q["multiSelect"] === true }];
   });
   const [first, ...rest] = questions;
@@ -69,25 +85,26 @@ function askOf(interaction: BbInteraction): Ask | undefined {
     : { _tag: "Ask", interaction: interaction.id, questions: [first, ...rest] };
 }
 
-/** Option label to bb value, per question, from the dialog as bb shows it. */
-function optionValue(interaction: BbInteraction, questionId: string, label: string) {
-  const question = recs(interaction.payload["questions"]).find((q) => q["id"] === questionId);
-  const option = recs(question?.["options"]).find((o) => o["label"] === label);
-  return option === undefined ? undefined : optStr(option, "value");
-}
-
+/**
+ * The bb answer command for an answered consult, or undefined when a chosen label maps to no
+ * option of the dialog: the runner never sends a partial answer.
+ */
 export function interactionsAnswerArgs(
   interaction: BbInteraction,
   ref: string,
   row: ConsultAnswerRow,
-): readonly string[] {
-  const flags = row.answers.flatMap((a) => [
-    ...(a.choice ?? []).flatMap((label) => {
-      const value = optionValue(interaction, a.questionId, label);
-      return value === undefined ? [] : ["--choice", `${a.questionId}=${value}`];
-    }),
-    ...(a.text !== undefined ? ["--text", `${a.questionId}=${a.text}`] : []),
-  ]);
+): readonly string[] | undefined {
+  const flags: string[] = [];
+  for (const a of row.answers) {
+    const question = recs(interaction.payload["questions"]).find((q) => q["id"] === a.questionId);
+    const options = question === undefined ? [] : consultOptions(question);
+    for (const label of a.choice ?? []) {
+      const option = options.find((o) => o.label === label);
+      if (option === undefined) return undefined;
+      flags.push("--choice", `${a.questionId}=${option.value}`);
+    }
+    if (a.text !== undefined) flags.push("--text", `${a.questionId}=${a.text}`);
+  }
   return ["thread", "interactions", "answer", interaction.id, ref, "--json", ...flags];
 }
 
@@ -145,17 +162,23 @@ export function relayInteractions(
   if (relayed !== undefined) {
     const dialog = pending.find((i) => i.id === relayed);
     const [answered] = powers.read.query(consultAnswer, { interaction: relayed });
-    if (nonEmptyStr(holder["relayRefused"]) !== undefined) {
+    const args =
+      answered !== undefined && dialog !== undefined
+        ? interactionsAnswerArgs(dialog, report.ref, answered)
+        : undefined;
+    if (
+      nonEmptyStr(holder["relayRefused"]) !== undefined ||
+      (answered !== undefined && dialog !== undefined && args === undefined)
+    ) {
+      // A refused relay, or an answer that does not map onto the dialog, leaves the dialog to a
+      // person: it is skipped and shown as pending.
       fields["skippedInteraction"] = relayed;
       inFlight = undefined;
     } else if (answered !== undefined) {
-      if (dialog !== undefined) {
-        powers.process({
-          executable: bbBin(options),
-          args: interactionsAnswerArgs(dialog, report.ref, answered),
-        });
-      }
-      inFlight = undefined;
+      // The relay stays until bb takes the answer, so a failed call is retried next pass.
+      const sent =
+        args === undefined || powers.process({ executable: bbBin(options), args }).exitCode === 0;
+      if (sent) inFlight = undefined;
     } else if (dialog === undefined) {
       if (askCase !== undefined) {
         const withdraw: Withdraw = {

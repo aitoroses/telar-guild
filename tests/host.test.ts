@@ -5761,11 +5761,11 @@ export default guild.config({
       const statusAfterStale = await statusJson();
       expect(statusAfterStale.awaitedChecks).toContainEqual({
         check: "ci.green",
-        args: { repo: "api", head: HEAD_GREEN, after: T2 },
+        args: { repo: "api", head: HEAD_GREEN, after: T2, at: "head" },
       });
       expect(statusAfterStale.awaitedChecks).toContainEqual({
         check: "ci.green",
-        args: { repo: "api", head: HEAD_FAIL, after: T2 },
+        args: { repo: "api", head: HEAD_FAIL, after: T2, at: "head" },
       });
 
       // Pass 2: Sequence 1 has a new pending rerun (started_at: T3 > T2);

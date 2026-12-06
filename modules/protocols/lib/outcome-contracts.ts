@@ -496,9 +496,12 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: "full",
     }),
     ciAfter: engine(t.string(), { default: "" }),
-    escalatedFrom: engine(t.enum(["none", "shaped", "reading", "ci-failed", "merging"]), {
-      default: "none",
-    }),
+    escalatedFrom: engine(
+      t.enum(["none", "shaped", "reading", "ci-failed", "merging", "main-failed"]),
+      {
+        default: "none",
+      },
+    ),
     waivedRound: engine(t.string(), { default: "none" }),
     waivedReason: engine(t.optional(engineeringText())),
     waivedFollowUp: engine(t.optional(engineeringText())),
@@ -544,10 +547,16 @@ type CiHeadCheck = StructContract<
     readonly repo: TypeDef<string>;
     readonly head: TypeDef<string>;
     readonly after: TypeDef<string>;
+    readonly at: TypeDef<"head" | "merge-commit">;
   }
 >;
 const repoHead = contract("repo-head-check", { repo: text, head: text });
-const repoHeadCi = contract("repo-head-ci-check", { repo: text, head: text, after: t.string() });
+const repoHeadCi = contract("repo-head-ci-check", {
+  repo: text,
+  head: text,
+  after: t.string(),
+  at: t.enum(["head", "merge-commit"]),
+});
 const projectHead = contract("project-head-check", { project: text, head: text });
 export const ciGreen: Check<"ci.green", CiHeadCheck> = check("ci.green", {
   input: repoHeadCi,

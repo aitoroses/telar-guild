@@ -642,6 +642,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         after: { $check: "after" },
+        at: { $check: "at" },
         failOnMergeConflict: true,
         byRepo: {
           api: { owner: "acme", name: "api", required: ["build", "test"] },
@@ -677,6 +678,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
             repo: { $field: "repo" },
             head: { $field: "head" },
             after: { $field: "ciAfter" },
+            at: { $literal: "head" },
           },
         },
         {
@@ -859,7 +861,24 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(spec.roles["lead"]?.guide).toContain("github.merged");
     const mergedStep = outcome?.steps.find((s) => s.name === "merged");
     expect(mergedStep?.from).toBe("merge-requested");
-    expect(mergedStep?.to).toBe("released");
+    expect(mergedStep?.to).toBe("main-checking");
+    const mainGreenStep = outcome?.steps.find((s) => s.name === "main-green");
+    expect(mainGreenStep?.from).toBe("main-checking");
+    expect(mainGreenStep?.to).toBe("released");
+    const [mainGreenNeed] = mainGreenStep?.needs ?? [];
+    expect(mainGreenNeed?.kind).toBe("any");
+    if (mainGreenNeed?.kind === "any") {
+      expect(mainGreenNeed.of).toContainEqual({
+        kind: "check",
+        check: "ci.green",
+        args: {
+          repo: { $field: "repo" },
+          head: { $field: "head" },
+          after: { $field: "ciAfter" },
+          at: { $literal: "merge-commit" },
+        },
+      });
+    }
     expect(mergedStep?.needs).toEqual([
       {
         kind: "any",
@@ -980,6 +999,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         repo: { $check: "repo" },
         head: { $check: "head" },
         after: { $check: "after" },
+        at: { $check: "at" },
         failOnMergeConflict: true,
         byRepo: {
           "gh-scp": { owner: "acme", name: "scp-app", required: ["build"] },
@@ -1454,7 +1474,12 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       {
         kind: "check",
         check: "ci.green",
-        args: { repo: { $field: "repo" }, head: { $field: "head" }, after: { $field: "ciAfter" } },
+        args: {
+          repo: { $field: "repo" },
+          head: { $field: "head" },
+          after: { $field: "ciAfter" },
+          at: { $literal: "head" },
+        },
         expect: false,
       },
       {

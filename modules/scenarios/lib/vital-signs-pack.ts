@@ -261,7 +261,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .worldEvent({
       kind: "check",
       check: "ci.green",
-      args: { repo: "beta-svc", head: "head-b2", after: "" },
+      args: { repo: "beta-svc", head: "head-b2", after: "", at: "head" },
       ok: true,
     })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Merge", decisions: [] } })
@@ -269,6 +269,12 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       kind: "check",
       check: "github.merged",
       args: { repo: "beta-svc", head: "head-b2" },
+      ok: true,
+    })
+    .worldEvent({
+      kind: "check",
+      check: "ci.green",
+      args: { repo: "beta-svc", head: "head-b2", after: "", at: "merge-commit" },
       ok: true,
     })
     .answer({

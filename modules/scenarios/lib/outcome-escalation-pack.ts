@@ -23,7 +23,14 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
 const NO_FACTS = { scope: "step", absent: [{}] } as const;
 const ciGreen = (repo: string, head: string, ok = true, after = "") =>
-  ({ kind: "check", check: "ci.green", args: { repo, head, after }, ok }) as const;
+  ({ kind: "check", check: "ci.green", args: { repo, head, after, at: "head" }, ok }) as const;
+const mainGreen = (repo: string, head: string, after = "") =>
+  ({
+    kind: "check",
+    check: "ci.green",
+    args: { repo, head, after, at: "merge-commit" },
+    ok: true,
+  }) as const;
 const githubMerged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
@@ -223,7 +230,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         },
       },
     )
-    .worldEvent(githubMerged("beta-svc", "head-w2"), {
+    .worldEvent(githubMerged("beta-svc", "head-w2"))
+    .worldEvent(mainGreen("beta-svc", "head-w2"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .worldEvent(prodSeen("beta", "head-w2"), {
@@ -698,6 +706,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     .worldEvent(ciGreen("beta-svc", "head-o2-3"))
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Merge", decisions: [] } })
     .worldEvent(githubMerged("beta-svc", "head-o2-3"))
+    .worldEvent(mainGreen("beta-svc", "head-o2-3"))
     .worldEvent(prodSeen("beta", "head-o2-3"))
     .worldEvent(noRegression("beta-svc", "head-o2-3", true))
     .answer(
@@ -956,7 +965,12 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
             awaitedChecks: [
               {
                 check: "ci.green",
-                args: { repo: "beta-svc", head: "head-ci-esc", after: "2026-01-01T00:25:00Z" },
+                args: {
+                  repo: "beta-svc",
+                  head: "head-ci-esc",
+                  after: "2026-01-01T00:25:00Z",
+                  at: "head",
+                },
               },
             ],
           },
@@ -1024,7 +1038,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       { expect: { states: { $o1: "merge-requested" } } },
     )
-    .worldEvent(githubMerged("beta-svc", "head-ci-esc-fixed"), {
+    .worldEvent(githubMerged("beta-svc", "head-ci-esc-fixed"))
+    .worldEvent(mainGreen("beta-svc", "head-ci-esc-fixed"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .build();
@@ -1166,7 +1181,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
       { expect: { states: { $o1: "merge-requested" } } },
     )
-    .worldEvent(githubMerged("beta-svc", "head-m3"), {
+    .worldEvent(githubMerged("beta-svc", "head-m3"))
+    .worldEvent(mainGreen("beta-svc", "head-m3"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .build();

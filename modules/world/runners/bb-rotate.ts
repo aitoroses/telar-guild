@@ -216,14 +216,13 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
   );
 
   // Best-effort post-spawn cleanup: `bb thread archive` cascades to descendants, so before archiving
-  // oldRef re-parent every child whose subtree is not disposable (it holds a seat's thread, a running
-  // thread, a thread no runner made, or one inside the grace window). A lifecycle-owned child cannot
-  // be re-parented. Always attempt `bb thread stop`, but skip `bb thread archive` whenever the
-  // listing or any rescue fails.
+  // oldRef re-parent every child to the new thread. A lifecycle-owned child cannot be re-parented.
+  // Always attempt `bb thread stop`, but skip `bb thread archive` whenever the listing or any
+  // re-parent fails.
   const graph = listBbThreadGraph(effectiveOptions, powers);
   let safeToArchive = graph !== undefined;
   for (const child of graph?.children(oldRef) ?? []) {
-    if (child.id === oldRef || child.id === newId || graph?.disposable(child.id) === true) continue;
+    if (child.id === oldRef || child.id === newId) continue;
     if (
       child.lifecycleOwnerId === oldRef ||
       tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined

@@ -1,4 +1,4 @@
-explore_depth := "1"
+explore_depth := "2"
 export NODE_COMPILE_CACHE := justfile_directory() / "node_modules/.cache/node-compile"
 
 check: fmt-check lint typecheck test hygiene

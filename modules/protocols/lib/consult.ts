@@ -103,7 +103,8 @@ export const consultAnswer: Contract<"consult-answer", AnyTypeDef, unknown, Cons
           answers: t.array(questionAnswer, {
             nonEmpty: true,
             audience: "agent",
-            description: "One answer per question the dialog asked",
+            description:
+              "One answer per question the owner answers. Leave out bb's free-text Other question when you choose an offered option",
           }),
           decisions: decisionsField,
         },

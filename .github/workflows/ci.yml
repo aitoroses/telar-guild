@@ -68,10 +68,16 @@ jobs:
         include:
           - name: test-modules
             run: just test-ci modules
+            timeout: 9
           - name: test-rest
             run: just test-ci repo
+            timeout: 9
           - name: scenarios
             run: just test-ci scenarios
+            timeout: 9
+          - name: explore
+            run: just test-ci explore
+            timeout: 3
     name: telar (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,4 +121,5 @@ jobs:
         name: Download and verify the pinned telar release
         run: node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; resolvePinnedTelarBin();'
       - if: steps.affected.outputs.code == 'true'
+        timeout-minutes: ${{ matrix.timeout }}
         run: ${{ matrix.run }}

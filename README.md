@@ -23,7 +23,7 @@ Each release carries `guild.telar.json` (the bundle `telar build` packs), `insta
 
 Follow [Configure your team](docs/how-to/configure-your-team.md) to initialize a team configuration with `telar`, validate it with `telar check`, and run your first `telar host --once` pass. Daily teams omit `initialCases` and talk directly to `chief-of-staff` in `bb`; `initialCases` is optional for scripted demos or automated benchmarks. Browse the full documentation index in [docs/README.md](docs/README.md).
 
-To verify changes in this repository, run `just check`. CI also runs `telar explore --depth 1` when a change touches `modules/protocols/**` or `telar-pin.json` ([ADR 0083](docs/adr/0083-explore-runs-in-ci-on-protocol-and-pin-changes.md)).
+To verify changes in this repository, run `just check`. It runs `telar explore` at the depth `explore_depth` in the `justfile` sets, and CI runs it on every change ([ADR 0087](docs/adr/0087-just-check-explores-at-the-deepest-depth-that-fits.md)).
 
 `just check` runs the telar release that `telar-pin.json` pins. On first use it downloads the asset for your machine with `gh`, checks its sha256 and verifies its build attestation. To develop against a telar checkout instead, build it there: `cargo build` gives `<checkout>/target/debug/telar`, and `pnpm --dir packages/telar build` builds the SDK. Then, in guild, run `pnpm add -D telar@link:<checkout>/packages/telar` and set `TELAR_BIN=<checkout>/target/debug/telar`. guild has no build step for telar, and CI refuses `TELAR_BIN`.
 

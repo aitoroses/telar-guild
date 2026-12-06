@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/aitoroses/telar-guild/compare/v0.20.0...v0.21.0) (2026-12-06)
+
+
+### Features
+
+* **consult:** a case-bound seat's provider dialog becomes a consult, answered back into the dialog ([#86](https://github.com/aitoroses/telar-guild/issues/86)) ([7718dbb](https://github.com/aitoroses/telar-guild/commit/7718dbbeab32e687ccf8b3055d40fe334c7272d9))
+
 ## [0.20.0](https://github.com/aitoroses/telar-guild/compare/v0.19.0...v0.20.0) (2026-12-06)
 
 

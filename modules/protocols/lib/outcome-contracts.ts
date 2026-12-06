@@ -132,10 +132,16 @@ export const proofCheck: TypeDef<ProofCheck> = t.struct(
     setup: engineeringText(1000, "Commands run from the repo root before the check"),
     command: engineeringText(500, "Command run from the repo root at the head"),
     expected: engineeringText(1000, "Output the command shows once the order is met"),
+    reply: t.optional(
+      engineeringText(
+        2000,
+        "On a reprove, why this check stays as written against the proof finding that disputes it",
+      ),
+    ),
   },
   { description: "One runnable check the verifier writes from the order before the build" },
 );
-const proofFinding: TypeDef<ProofFinding> = t.struct(
+export const proofFinding: TypeDef<ProofFinding> = t.struct(
   {
     proof: engineeringText(
       200,

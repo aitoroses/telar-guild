@@ -34,6 +34,7 @@ export interface ProofCheck {
   readonly setup: string;
   readonly command: string;
   readonly expected: string;
+  readonly reply?: string;
 }
 
 export interface ProofFinding {

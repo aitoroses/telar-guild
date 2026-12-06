@@ -45,7 +45,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
-    priorFindings, proofChecks } = data;
+    priorFindings, proofChecks, proofFindings } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
   const reading = protocolRef("reading");
   const outcome = protocolRef("outcome");
@@ -63,11 +63,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
   const allChildrenEnded = childrenEnded({ allowEmpty: true });
   const readersAre = (value: "reviewer" | "full") => compareString({ left: readers, op: "eq", right: value });
+  // Go enters proving exactly here, so only here does a building outcome carry a proof to send back.
+  const proves = [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })];
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
       data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths, invariants,
-        outOfScope, priorFindings, proofChecks },
+        outOfScope, priorFindings, proofChecks, proofFindings },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [
     set(seenAttempt, attempt),
@@ -192,13 +194,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided] }),
       step("build", { from: "going", to: "building",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
-      step("prove-before-build", { from: "going", to: "proving",
-        needs: [readersAre("full"), compareString({ left: changeKind, op: "eq", right: "new-shape" })] }),
+      step("prove-before-build", { from: "going", to: "proving", needs: proves }),
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer)],
         then: [set(data.proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
       step("reprove", { from: "building", to: "proving",
-        needs: [leadAnswers("Reprove"), noOpenEscalation],
-        then: [set(data.proofFindings, fromAnswer("findings")), decided],
+        needs: [leadAnswers("Reprove"), ...proves, noOpenEscalation],
+        then: [set(proofFindings, fromAnswer("findings")), decided],
         bound: bound("reproves", { max: 1, onLimit: lead }),
         guide: guide`While building, when the proof misreads the order, answer Reprove with findings naming each proof check or scenario and the words of the order it contradicts; the verifier rewrites the proof. A second dispute uses LoopEscalation.` }),
       step("reprove-loop-escalation", { from: "building", to: "escalated",

@@ -33,6 +33,10 @@ A User decision that lives anywhere else is written into an ADR before work reli
 - Every change deletes what it replaces in the same PR; a second way to do one thing is a defect, also in tooling: a new check is a step inside an existing just recipe, never a new recipe (User 2026-11-29; project-defaults; [ADR](docs/adr/0067-a-change-deletes-what-it-replaces-and-a-second-way-is-a-defect.md)).
 - No builder starts without the architect's design and the lead's go ([ADR](docs/adr/0047-no-builder-starts-without-a-reviewed-design.md), [ADR](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
 - A decision that is hard to reverse, would surprise a reader, or was a real trade-off gets an ADR in `docs/adr/`. A new term goes in `GLOSSARY.md` with the User's dated decision, or marked proposed ([ADR](docs/adr/0038-the-architecture-lives-in-the-repos-as-a-glossary-and-adrs.md)).
+- An outsider (the User, the maintainer) reaches a role with a `word` sent by `telar send`, never a stored thread id ([ADR](docs/adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
+- Background work a seat started outlives the seat's turn and wakes it: the runner stops a thread only at `end`, and never rotates a seat that ended its turn owing ([ADR](docs/adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
+- telar and guild releases are installed with `telar upgrade` and `telar update` only ([ADR](docs/adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
+- A claim carries its evidence: the command and what it showed. The reviewer and the lead judge it ([ADR](docs/adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
 - Never build ad-hoc external wrapper CLIs to work around missing `telar` ergonomics; propose the generic seam in `telar` instead so the single `telar` CLI stays cohesive for both humans and agents. For documentation changes or audits, follow the `perfect-docs` skill.
 
 ## Repository rules

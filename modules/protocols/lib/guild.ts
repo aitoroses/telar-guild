@@ -75,6 +75,7 @@ import {
   DelegationCompletedMessageKind,
   DelegationRejectedMessageKind,
   MISSED_ACK,
+  WordMessageKind,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
@@ -100,6 +101,7 @@ const defaultMessages: readonly AnyMessageKind[] = [
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
+  WordMessageKind,
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
   user: ["user"],

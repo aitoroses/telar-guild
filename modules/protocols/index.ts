@@ -23,6 +23,7 @@ export {
 export * from "./lib/outcome-protocol.ts";
 export type { OutcomeConfigProjection } from "./lib/outcome-contracts.ts";
 export * from "./lib/reading.ts";
+export { CONSULT_PROTOCOL_NAME, consultProtocol } from "./lib/consult.ts";
 export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";
 export * from "./lib/send-policy.ts";

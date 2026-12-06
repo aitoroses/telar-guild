@@ -128,6 +128,13 @@ _Avoid_: request, brief.
 What a role decides while it answers, as typed fields of that answer: what was decided, why, the evidence, and the earlier decision it supersedes. It is recorded once, on the case the answer is on, and read through each seat's lineage. Its id is the answer's fact id and its index (the User, 2026-12-05, the production-ready design D; [ADR 0084](docs/adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
 _Avoid_: governing decision, rationale, deviation note.
 
+**Consult**:
+A question a builder, verifier or reviewer asked through its provider dialog, opened as a case under the asker's case and owed by a named role: the architect for a builder, who may forward it to the lead, and the lead for a verifier or reviewer. Its answer goes back into the dialog (the User, 2026-12-05, the production-ready design F8; [ADR 0088](docs/adr/0088-a-case-bound-seats-dialog-becomes-a-consult.md)).
+_Avoid_: user question, clarification.
+
+**Default answer rule**:
+The system answers its own doubts: the default answer is the one that keeps the system's quality and health, the best design, within the outcome's doneWhen and outOfScope, with the decisions already on the trail applied. A doubt it settles ends as a decision, never as a consult (the User, 2026-12-05; [ADR 0088](docs/adr/0088-a-case-bound-seats-dialog-becomes-a-consult.md)).
+
 **Proof**:
 The evidence that an outcome does what its order asks, which the verifier writes from the order on the outcome while it is proving, before the build, and runs as a reading, with `readers: "full"`: proof scenarios and `proofChecks`, each a setup, a command and its expected output (the User, 2026-11-27, decision 19; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md); amended by the User, 2026-12-04, [ADR 0081](docs/adr/0081-the-verifier-proves-on-the-outcome-before-the-build.md)). It is not telar's check, a need a program pays.
 _Avoid_: test plan.

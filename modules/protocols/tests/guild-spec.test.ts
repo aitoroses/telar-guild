@@ -1906,7 +1906,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       onLimit: "chief-of-staff",
     });
     expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("telar check --all");
-    expect(fedSpec.roles["chief-of-staff"]?.guide).not.toContain("holder.thread");
+    expect(fedSpec.roles["chief-of-staff"]?.guide).toContain("holder.thread");
     expect(
       delegationTargetEvaluator.evaluate({ targetInstance: "telar", targetCase: "c-000001" }),
     ).toEqual({ holds: true });

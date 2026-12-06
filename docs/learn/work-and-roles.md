@@ -48,18 +48,35 @@ A decision written in prose, or copied onto a case when it opens, never reaches 
 
 A **decision** is a typed field of the answer that makes it: `decision`, `why`, `evidence` (typed refs), and `supersedes` when it replaces an earlier one. These answers carry a `decisions` array, which is `[]` when the answer decides nothing:
 
-| Role             | Answers                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| `architect`      | the outcome design                                                                        |
-| `lead`           | `Go`, `ReopenDesign`, `Accept`, `Reopen`, `Merge`, `SplitPart`, `EndAtReleased`, `Decide` |
-| `builder`        | `Built`, where each deviation from the design goes                                        |
-| `chief-of-staff` | `Order`, and `Decide*` and `ResolveDecision`, which must carry at least one decision      |
+| Role                | Answers                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `architect`         | the outcome design                                                                        |
+| `lead`              | `Go`, `ReopenDesign`, `Accept`, `Reopen`, `Merge`, `SplitPart`, `EndAtReleased`, `Decide` |
+| `builder`           | `Built`, where each deviation from the design goes                                        |
+| `chief-of-staff`    | `Order`, and `Decide*` and `ResolveDecision`, which must carry at least one decision      |
+| `architect`, `lead` | a consult's `Answer`, `Forward` and `Close`                                               |
 
 Readers carry none: their verdicts are findings, and their view is blind.
 
 Each such answer appends one record to the `decisions` field of the case it answers, and nowhere else. A decision's id is `<answer fact id>#<index>`, which the trail fixes and no seat stores. A `lineage` view shows a case's ancestors' data, so `telar show` prints every decision of the seat's lineage. A decision recorded on a conversation after its `Order` reaches the open outcome at once. Split parts are siblings and do not see each other. When a part's `Built.decisions` binds later parts, the lead records it on the parent with `Decide`, and every part reads it there.
 
 `telar query decisions` lists the decisions as rows. A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+
+## Consults
+
+A question a seat asks through its provider dialog waits for a person to click, and its case waits with it.
+
+Each seat first answers its own doubts by the **default answer rule**: the default answer is the one that keeps the system's quality and health, the best design, within the outcome's `doneWhen` and `outOfScope`, with the decisions already on the trail applied. The builder records that choice as a decision in `Built.decisions`. Only a doubt the rule does not settle is asked: every option changes `doneWhen` or scope, or the options differ in scope with no difference in quality.
+
+A question a `builder`, `verifier` or `reviewer` asks becomes a **consult**. The runner relays the dialog as the seat's `Ask` on its case, which moves to `consulting` and opens a `consult` that a named role owes:
+
+| Asker      | Asked while            | Owed by                                         |
+| ---------- | ---------------------- | ----------------------------------------------- |
+| `builder`  | `building`             | `architect`, who may `Forward` it to the `lead` |
+| `verifier` | `proving`, its reading | `lead`                                          |
+| `reviewer` | its reading            | `lead`                                          |
+
+The owner answers `Answer` with one answer per question and its decisions. The case returns once the consult its latest `Ask` opened ends, and the runner puts the answer back into the dialog, so the blocked turn continues. A dialog answered in the thread first is relayed as `Withdraw`, which returns the case at once, and the owner closes the moot consult with `Close`. The runner never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0088](../adr/0088-a-case-bound-seats-dialog-becomes-a-consult.md)).
 
 ## Proofs and readings
 

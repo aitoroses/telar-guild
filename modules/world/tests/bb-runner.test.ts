@@ -5540,7 +5540,11 @@ describe("guild/runner/bb/1", () => {
       },
     );
     expect(pollWorking.state).toBe("working");
-    expect(callsWorking.map((c) => c.args?.slice(0, 2))).toEqual([["thread", "show"]]);
+    // A working thread reads no log; it only lists its dialogs for the consult relay.
+    expect(callsWorking.map((c) => c.args?.slice(0, 2))).toEqual([
+      ["thread", "show"],
+      ["thread", "interactions"],
+    ]);
 
     const callsError: WorldProcessRequest[] = [];
     const pollError = bbRunner.poll(

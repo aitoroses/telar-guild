@@ -36,9 +36,10 @@ import {
   nonEmptyStr,
   readPollCursor,
   readRotationCount,
-  readSeatHolder,
+  readSeat,
 } from "./bb-cursor.ts";
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
+import { relayInteractions } from "./bb-interactions.ts";
 import {
   BB_RUNNER_ID,
   BbEffortSchema,
@@ -223,7 +224,7 @@ function wakeBb(
   }
   if (ref !== undefined) {
     if (hasRotationPolicy(options)) {
-      const existingHolder = readSeatHolder(ref, powers);
+      const existingHolder = readSeat(ref, powers)?.holder;
       const cursor = readPollCursor(ref, existingHolder);
       const trigger = evaluateRotation(cursor, options);
       if (trigger !== undefined && !threadIsActive(ref, options, powers)) {
@@ -247,13 +248,23 @@ function wakeBb(
 }
 
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
+  const seat = readSeat(ref, powers);
+  const report = pollThread(ref, options, powers, seat?.holder);
+  return seat === undefined ? report : relayInteractions(report, seat, options, powers);
+}
+
+function pollThread(
+  ref: string,
+  options: BbOptions,
+  powers: WorldPowers,
+  existingHolder: Readonly<Record<string, string>> | undefined,
+): RunnerReport {
   const showOut = runBbRaw(options, bbShowArgs(ref), powers);
   if (showOut.exitCode !== 0) {
     throw new RunnerError("RUNNER_ERROR", `bb thread show failed: ${showOut.stderr.trim()}`);
   }
   const shown = parseBbShow(showOut.stdout, ref);
   const showFailure = parseBbShowFailure(showOut.stdout);
-  const existingHolder = readSeatHolder(ref, powers);
   const existingOverlay = holderOverlayFrom(existingHolder);
   const prevFailedEvidence = nonEmptyStr(existingHolder?.["pollFailedEvidence"]);
   const resetFromOldThread =

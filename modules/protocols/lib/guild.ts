@@ -81,6 +81,7 @@ import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
 import { buildAreaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
+import { consultProtocol } from "./consult.ts";
 import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { delegationProtocol } from "./delegation.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
@@ -279,6 +280,7 @@ export function guildInstallation(
         outcome,
         ...outcomeJudgments.protocols,
         readingProtocol,
+        consultProtocol,
         missedAck,
         ...(options?.extraProtocols ?? []),
       ],

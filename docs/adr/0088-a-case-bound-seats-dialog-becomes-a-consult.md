@@ -1,0 +1,28 @@
+# A case-bound seat's dialog becomes a consult
+
+2026-12-06 · User decision (2026-12-05, the production-ready design F8, outcome 13).
+
+A seat's provider dialog used to block its case until a person clicked, because the runner read only the thread's status. A builder, verifier or reviewer that asks a question now opens a consult that a named role owes, and the answer goes back into the dialog:
+
+- **The asker's answer gains `Ask` and `Withdraw`.** The builder's `outcome-build-result`, the verifier's `proof-written` and `proof-reading`, and the reviewer's `break-reading` carry `Ask {interaction, questions}` and `Withdraw {interaction, resolution}`. `proof-written` becomes a union, so the written proof is `Written {scenarios, checks}`.
+- **`Ask` opens a `consult` and waits.** On the outcome, `ask` moves `building` or `proving` to `consulting`, sets `consultAsk` to the answer's fact and `consultFrom` to the state it came from, and opens a `consult` child. On a reading, `ask` moves `reading-verifier` or `reading-reviewer` to `consulting-verifier` or `consulting-reviewer`. `consult-answered` returns automatically once the consult whose `ask` equals `consultAsk` ends, so an older consult never returns the case for a newer question. Each case relays at most 10 questions (`consults`, owed by the lead on its limit).
+- **Who owes it follows the asker's role.** The architect owes a builder's question: it answers `Answer` or `Forward`s it to the lead when the best answer changes `doneWhen` or scope. The lead owes a verifier's or reviewer's question, never the architect, because readers are blind ([ADR 0009](0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md)). The lead escalates with `LeadEscalation` from `consulting` only for the reserved classes or to stop the outcome.
+- **`consult` states.** `asked` (the owner owes `Answer`, `Forward` or `Close`), `lead-asked` (the lead owes `Answer` or `Close`), `answered` and `withdrawn`. `Answer {answers: [{questionId, choice?, text?}], decisions}` records its answers and its decisions on the consult ([ADR 0084](0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+- **The runner relays only questions, only from case-bound seats.** Each poll, the bb runner lists the thread's interactions. On a builder, verifier or reviewer thread, the first pending `user_question` becomes `Ask` on the seat's binding case through `RunnerReport.answers` ([telar ADR 0056](https://github.com/aitoroses/telar/blob/main/docs/adr/0056-a-runner-relays-its-seats-answers-through-the-answer-path.md)), and the holder records `relayedInteraction`. Once the `consult-answer` query returns the consult's answers, the runner runs `bb thread interactions answer` with each chosen label's option value and each text, then clears it. A dialog no longer pending in bb is relayed as `Withdraw`. A refused relay moves the dialog to `skippedInteraction`. Every other pending dialog, and any dialog on a lead, architect or User-facing thread, only sets `pendingInteraction` to its kind: the runner never approves, grants, denies or answers it.
+- **The default answer rule.** The system answers its own doubts. The default answer is the one that keeps the system's quality and health, the best design, within the outcome's `doneWhen` and `outOfScope`, with the decisions already on the trail applied. The builder, architect and lead guides carry it, and so does the guild skill. A doubt the rule settles ends as a `Decision` on the asker's answer, never as a consult.
+
+## Why
+
+telar admits a case-bound seat only on its own case, so the asker cannot answer on the consult. `Withdraw` therefore goes on the asker's case, which returns at once, and the owner closes the moot consult with `Close`.
+
+The `consult-answer` query lives in `modules/world`, beside the runner that reads it, because `world` sits below `queries` in the module seams.
+
+## Consequences
+
+- While consulting, the asker holds one debt that is not waiting: `Withdraw`. telar lists every answerable step as a debt, but it binds and wakes a seat only for a waiting debt, so the asker is not woken.
+- A dialog that expires before its consult is answered is withdrawn, and the answer stays on the trail for the asker's next wake.
+- Project-bound seats' dialogs are shown as `pendingInteraction` and stay the User's.
+
+## Status
+
+Accepted

@@ -27,6 +27,7 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
+import { consultFields, consultRef, consultSteps, consultVariants } from "./consult.ts";
 import { proofCheck } from "./outcome-contracts.ts";
 import { architect, lead, reviewer, verifier } from "./roles.ts";
 
@@ -84,13 +85,19 @@ const reopenFindings = personArray(
   "Blocking findings explaining why the outcome must reopen",
   true,
 );
-const verdict = (name: string, description: string, extra: FieldSchemaMap = {}) =>
+const verdict = (
+  name: string,
+  description: string,
+  extra: FieldSchemaMap = {},
+  consults: Partial<typeof consultVariants> = {},
+) =>
   contract(
     name,
     t.union(
       {
         Ready: { findings: readyFindings, ...extra },
         Reopen: { findings: reopenFindings, ...extra },
+        ...consults,
       },
       { description },
     ),
@@ -119,6 +126,7 @@ const readingData = fields({
   }),
   unresolvedVerdicts: engine(t.array(nonEmpty), { default: [] }),
   abandonedReason: engine(t.optional(engineeringText())),
+  ...consultFields,
 });
 
 export const READING_HEAD_FIELD: { readonly field: string; readonly required: boolean } = {
@@ -230,6 +238,35 @@ const resolutionsFixed = check("guild.prior-resolutions-fixed", {
 /** Ready settles only when every prior finding is fixed. Reopen settles once each is answered. */
 const settles = { ready: resolutionsFixed, reopen: resolutionsCover } as const;
 
+// Readers are blind, so a verifier's or reviewer's question is owed by the lead (ADR 0088).
+const proofReading = verdict(
+  "proof-reading",
+  "Verifier proof reading verdict",
+  { ran: ranProofs },
+  consultVariants,
+);
+const breakReading = verdict(
+  "break-reading",
+  "Reviewer break reading verdict",
+  { testFindings: reviewerTests, priorResolutions },
+  consultVariants,
+);
+const readerConsult = (asker: typeof verifier | typeof reviewer, shape: typeof proofReading) =>
+  consultSteps({
+    from: `reading-${asker.name}`,
+    consulting: `consulting-${asker.name}`,
+    asker,
+    owner: lead,
+    contract: shape,
+    project: readingData.project,
+    consultAsk: readingData.consultAsk,
+    consultResolution: readingData.consultResolution,
+  });
+const consultingSteps = [
+  ...readerConsult(verifier, proofReading),
+  ...readerConsult(reviewer, breakReading),
+];
+
 const stdReading = stdReadingProtocol({
   name: "reading",
   data: readingData,
@@ -245,16 +282,13 @@ const stdReading = stdReadingProtocol({
     },
     {
       role: verifier,
-      answerShape: verdict("proof-reading", "Verifier proof reading verdict", { ran: ranProofs }),
+      answerShape: proofReading,
       recordFields: [readingData.findings, readingData.ran],
       verdictToState,
     },
     {
       role: reviewer,
-      answerShape: verdict("break-reading", "Reviewer break reading verdict", {
-        testFindings: reviewerTests,
-        priorResolutions,
-      }),
+      answerShape: breakReading,
       recordFields: [readingData.findings, readingData.testFindings, readingData.priorResolutions],
       verdictToState,
     },
@@ -319,11 +353,19 @@ const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => 
  */
 export const readingProtocol: AnyProtocol = {
   ...stdReading,
-  states: [...stdReading.states, ...Object.values(verdictToState).map(resolving), ABANDONED],
+  states: [
+    ...stdReading.states,
+    ...Object.values(verdictToState).map(resolving),
+    ABANDONED,
+    "consulting-verifier",
+    "consulting-reviewer",
+  ],
   final: [...stdReading.final, ABANDONED],
+  children: [...stdReading.children, consultRef],
   steps: [
     throughResolving(stdReading.steps[0]),
     ...stdReading.steps.slice(1).map(throughResolving),
     ...resolutionSteps,
+    ...consultingSteps,
   ],
 };

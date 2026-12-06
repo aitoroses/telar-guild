@@ -1556,7 +1556,7 @@ export default guild.config(config);
     await droppedProject();
   });
 
-  it("closes a project seat on end after adopting rules that drop its project", async () => {
+  const droppedProjectReviewed = checkpoint(async () => {
     const binPath = inject("telarBin");
     const { world, seating, answerJson } = await droppedProject();
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -1575,7 +1575,15 @@ export default guild.config(config);
       testFindings: [],
       priorResolutions: [],
     });
+    return { world, seating, reviewerSeat, reviewerWorktree };
+  });
+  it("seats the reviewer in its project worktree and records its Ready", async () => {
+    await droppedProjectReviewed();
+  });
 
+  const droppedProjectAdopted = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const { world, seating, reviewerSeat, reviewerWorktree } = await droppedProjectReviewed();
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       teamConfigSource({
@@ -1590,7 +1598,15 @@ export default guild.config(config);
     expect(checked.status, checked.stderr).toBe(0);
     expect(checked.stdout).toMatch(/^rules [0-9a-f]+ -> [0-9a-f]+$/m);
     expect(checked.stdout).toContain("open cases:");
+    return { world, reviewerSeat, reviewerWorktree };
+  });
+  it("adopts rules that drop a project with open cases through telar check", async () => {
+    await droppedProjectAdopted();
+  });
 
+  it("closes a project seat on end after adopting rules that drop its project", async () => {
+    const binPath = inject("telarBin");
+    const { world, reviewerSeat, reviewerWorktree } = await droppedProjectAdopted();
     const pass5 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass5.status, pass5.stderr).toBe(0);
     const pass6 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);

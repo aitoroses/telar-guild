@@ -174,21 +174,6 @@ function readingProofLowering(): TelarScenarioV1 {
           }),
         ],
       }),
-      step("drop", {
-        from: "open",
-        to: "done",
-        needs: [
-          answer(
-            P.lead,
-            contract("probe-parent-drop", {
-              reason: engineeringText(
-                2000,
-                "Why the lead ends the probe parent without its readings",
-              ),
-            }),
-          ),
-        ],
-      }),
     ],
   });
   const spec = compile(

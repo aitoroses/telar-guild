@@ -292,6 +292,12 @@ const leadVariants = {
       "Question for the conversation after hitting the reopen limit",
     ),
   },
+  Stop: {
+    question: engineeringText(
+      ENGINEERING_TEXT_MAX,
+      "Why the work cannot finish and what is lost, for the chief of staff",
+    ),
+  },
   Go: { decisions: decisionsField },
   Decide: {
     decisions: someDecisions,
@@ -472,6 +478,7 @@ interface OutcomeFields extends FieldTable {
   readonly approvedDesignSize: FieldRef<"approvedDesignSize", number>;
   readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
   readonly readingScope: FieldRef<"readingScope", ReadingScope>;
+  readonly grantedRecheck: FieldRef<"grantedRecheck", ReadingScope>;
   readonly ciAfter: FieldRef<"ciAfter", string>;
   readonly escalatedFrom: FieldRef<"escalatedFrom", EscalationOrigin>;
   readonly waivedRound: FieldRef<"waivedRound", string>;
@@ -557,6 +564,9 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       allowFromParentEffect: true,
     }),
     readingScope: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
+      default: "full",
+    }),
+    grantedRecheck: engine(t.enum(["full", "verifier-and-reviewer", "reviewer"]), {
       default: "full",
     }),
     ciAfter: engine(t.string(), { default: "" }),

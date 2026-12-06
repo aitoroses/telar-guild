@@ -62,6 +62,11 @@ import {
   truncateHandoffOutput,
 } from "../index.ts";
 
+/** Executables gitWorkspace runs; the fake world runs them for real inside its roots. */
+const GIT_WORKSPACE_EXECUTABLES: ReadonlySet<string> = new Set(
+  GIT_WORKSPACE_GRANT.map((grant) => grant.executable),
+);
+
 const GIT_ENV = {
   ...process.env,
   GIT_CONFIG_GLOBAL: "/dev/null",
@@ -230,7 +235,7 @@ function createWorkspaceBox(): WorkspaceBox {
       throw new Error("the bb runner makes no network call");
     },
     process(req): WorldProcessResult {
-      if (req.executable === "git" || req.executable === "rmdir") {
+      if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
         gitCalls.push(req);
         const cwd = req.cwd ?? "";
         const inside = [roots.repos, roots.workspaces].some(
@@ -3490,7 +3495,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
-          if (req.executable === "git" || req.executable === "rmdir") {
+          if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             box.gitCalls.push(req);
             throw new Error(`unexpected git/rmdir call during rotation: ${req.executable}`);
           }
@@ -4311,7 +4316,7 @@ describe("guild/runner/bb/1", () => {
       const powers2: WorldPowers = {
         ...basePowers2,
         process(req) {
-          if (req.executable === "git" || req.executable === "rmdir") {
+          if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             throw new Error("hot migration must NEVER invoke gitWorkspace prepare/remove");
           }
           calls2.push(req);
@@ -4649,7 +4654,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req) {
-          if (req.executable === "git" || req.executable === "rmdir") {
+          if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             throw new Error("failover must NEVER remove or recreate worktree");
           }
           const res = handler(req);
@@ -5582,6 +5587,9 @@ describe("guild/runner/bb/1", () => {
               ? "0123456789abcdef0123456789abcdef01234567\n"
               : "";
           return { exitCode: 0, stdout, stderr: "", startedAt: at, endedAt: at };
+        }
+        if (req.executable === "test") {
+          return { exitCode: 1, stdout: "", stderr: "", startedAt: at, endedAt: at };
         }
         const [g, s] = req.args ?? [];
         if (g === "thread" && s === "spawn") {

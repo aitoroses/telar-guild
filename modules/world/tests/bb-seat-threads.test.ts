@@ -13,8 +13,13 @@ import {
   type WorldProcessRequest,
   type WorldProcessResult,
 } from "telar/spec";
-import { gitWorkspace } from "telar/std";
+import { GIT_WORKSPACE_GRANT, gitWorkspace } from "telar/std";
 import { bbRunner } from "../index.ts";
+
+/** Executables gitWorkspace runs; the fake world runs them for real inside its roots. */
+const GIT_WORKSPACE_EXECUTABLES: ReadonlySet<string> = new Set(
+  GIT_WORKSPACE_GRANT.map((grant) => grant.executable),
+);
 
 const GIT_ENV = {
   ...process.env,
@@ -105,7 +110,7 @@ function createWorld(): World {
         throw new Error("no network");
       },
       process(req): WorldProcessResult {
-        if (req.executable === "git" || req.executable === "rmdir") {
+        if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
           world.gitCalls.push(req);
           const out = spawnSync(req.executable, [...(req.args ?? [])], {
             cwd: req.cwd,

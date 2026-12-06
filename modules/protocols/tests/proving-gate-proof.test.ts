@@ -31,8 +31,11 @@ describe("proving gate and convergent readings proof", () => {
   it("records priorFindings on every reopen into building", () => {
     for (const name of ["reopen", "reopen-ci-failed", "reopen-merging", "grant-extra-reopen"]) {
       const step = stepNamed(name);
-      expect(step?.to, name).toBe("building");
       expect(JSON.stringify(step?.then), name).toContain('"targetField":"priorFindings"');
+      // A granted reopen waits in reopen-granted, and every step out of it goes to building.
+      const next = outcome.steps.filter((s) => s.from === step?.to && step?.to !== "building");
+      expect([step?.to, ...next.map((s) => s.to)].at(-1), name).toBe("building");
+      expect(new Set(next.map((s) => s.to)).size, name).toBeLessThanOrEqual(1);
     }
   });
 

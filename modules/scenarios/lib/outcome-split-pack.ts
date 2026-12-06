@@ -725,9 +725,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         bind: { $p2: bindChild("outcome") },
         expect: {
           states: { $o1: "parts-open", $p1: "designing", $p2: "ordered" },
-          debts: {
-            $p2: { lead: { shape: "outcome-lead-answer", variants: ["AbandonParts"] } },
-          },
+          debts: { $p2: {} },
         },
       },
     )
@@ -736,9 +734,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         expect: {
           states: { $o1: "waiting-parts", $p2: "ordered" },
-          debts: {
-            $p2: { lead: { shape: "outcome-lead-answer", variants: ["AbandonParts"] } },
-          },
+          debts: { $p2: {} },
         },
       },
     );
@@ -800,9 +796,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         bind: { $p1: bindChild("outcome") },
         expect: {
           states: { $o1: "parts-open", $p1: "ordered" },
-          debts: {
-            $p1: { lead: { shape: "outcome-lead-answer", variants: ["AbandonParts"] } },
-          },
+          debts: { $p1: {} },
         },
       },
     )

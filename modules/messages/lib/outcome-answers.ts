@@ -186,6 +186,7 @@ export type LeadAnswer =
       readonly decisions: Decisions;
     }
   | { readonly _tag: "LoopEscalation"; readonly question: string }
+  | { readonly _tag: "Stop"; readonly question: string }
   | { readonly _tag: "Go"; readonly decisions: Decisions }
   | { readonly _tag: "Merge"; readonly decisions: Decisions }
   | { readonly _tag: "Decide"; readonly decisions: readonly [Decision, ...Decision[]] }

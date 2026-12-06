@@ -44,7 +44,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
-    readingScope, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
+    readingScope, grantedRecheck, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
     priorFindings, proofScenarios, proofChecks, proofFindings } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
@@ -59,6 +59,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
   const escalatedFromIs = (origin: "shaped" | "building" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
+  // Origins whose GrantExtraReopen grants a fix round on a result already read.
+  const fixRoundOrigin = anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"),
+    escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed"));
   const unusedGuard = (field: FieldRef<string, string>) =>
     compareString({ left: field, op: "eq", right: "none" });
   const noOpenEscalation = childrenEnded({ protocol: escalation, allowEmpty: true });
@@ -163,7 +166,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     states: [
       "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "merging", "ci-failed", "merge-requested",
       "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
-      "escalated", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
+      "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
     children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
     data,
@@ -214,6 +217,10 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), boundReached("reprove"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`When the reprove bound is reached and the proof still misreads the order, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
+      step("stop-building", { from: "building", to: "escalated", optional: true,
+        needs: [leadAnswers("Stop"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("building")), escalateReopens],
+        guide: guide`While building, when the work cannot finish (its workspace or premise is gone), answer Stop with a question for the chief of staff; never ask the builder for a result that was not built.` }),
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
       escalateFrom("consulting"),
@@ -276,11 +283,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           set(waiverUsed, cause.fact)],
         bound: bound("waivers", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
-      step("grant-extra-reopen", { from: "escalated", to: "building",
-        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
-        then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
+      // One answer has one step per state, so the grant waits in reopen-granted and the origin picks the reading scope.
+      step("grant-extra-reopen", { from: "escalated", to: "reopen-granted",
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("building"), escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        then: [set(grantedRecheck, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). Grant one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+        guide: guide`Only when escalatedFrom is "building", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [escalatedFromIs("building")] }),
+      step("extra-reopen-round", { from: "reopen-granted", to: "building",
+        needs: [fixRoundOrigin], then: [set(readingScope, grantedRecheck)] }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
         needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],

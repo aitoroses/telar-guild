@@ -58,8 +58,8 @@ export function resolveParentThread(
     });
     for (const s of seats) {
       if (s.id === seat.seat) continue;
-      const thread = s.holder?.["thread"];
-      if (typeof thread === "string" && thread.length > 0) return thread;
+      const ref = s.holder?.["ref"];
+      if (typeof ref === "string" && ref.length > 0) return ref;
     }
     return undefined;
   };
@@ -68,8 +68,8 @@ export function resolveParentThread(
     for (const s of powers.read.seats({ role: "area" })) {
       if (s.id === seat.seat || s.binding.kind !== "ancestor") continue;
       if (powers.read.case(s.binding.case)?.data["area"] !== areaId) continue;
-      const thread = s.holder?.["thread"];
-      if (typeof thread === "string" && thread.length > 0) return thread;
+      const ref = s.holder?.["ref"];
+      if (typeof ref === "string" && ref.length > 0) return ref;
     }
     return undefined;
   };

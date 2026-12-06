@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/aitoroses/telar-guild/compare/v0.18.0...v0.19.0) (2026-12-05)
+
+
+### Features
+
+* **decisions:** decisions are typed answer fields recorded on their own case ([#76](https://github.com/aitoroses/telar-guild/issues/76)) ([0540d27](https://github.com/aitoroses/telar-guild/commit/0540d27ae9b3310e650ca756d327c8368afe1799))
+
 ## [0.18.0](https://github.com/aitoroses/telar-guild/compare/v0.17.0...v0.18.0) (2026-12-05)
 
 

@@ -56,7 +56,7 @@ See [Vital-sign measures](../reference/measures.md) for every ready query and ro
 
 Look up the measure you want to move in [Team configuration](../reference/config.md). The **Measured by** column maps each configuration field to the vital signs that read it.
 
-For example, `defaults.maxReopenRounds` drives the design and build reopen bounds in [outcome](../learn/work-and-roles.md#outcomes-and-orders) and is read by `first-pass-rate`, `reopen-rate`, and `review-rounds`.
+For example, `defaults.maxReopenRounds` drives the design, reading and merge reopen bounds in [outcome](../learn/work-and-roles.md#outcomes-and-orders) and is read by `first-pass-rate`, `reopen-rate`, and `review-rounds`.
 
 ## 3. Change one configuration field and check it
 

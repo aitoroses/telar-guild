@@ -581,7 +581,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("f5b06f05d1bb446cb43060eb1bd83fe8e1c138a568d0f0ec6a73ed9f31c4e0f2");
+    expect(casesHash).toBe("26fbb97dac3d776a667f9d50c1fc3a478553859c9e3351302ff8aaf1692374cc");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1521,7 +1521,13 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const reopenCiStep = outcome.steps.find((s) => s.name === "reopen-ci-failed");
     expect(reopenCiStep?.from).toBe("ci-failed");
     expect(reopenCiStep?.to).toBe("building");
-    expect(reopenCiStep?.bound).toEqual({ ref: "reopens" });
+    expect(reopenCiStep?.bound).toEqual({ ref: "merge-reopens" });
+    for (const stepName of ["reopen-merging", "reopen-main-failed"] as const) {
+      expect(outcome.steps.find((s) => s.name === stepName)?.bound, stepName).toEqual({
+        ref: "merge-reopens",
+      });
+    }
+    expect(outcome.bounds?.["merge-reopens"]).toEqual(outcome.bounds?.["reopens"]);
     expect(reopenCiStep?.then).toContainEqual({
       kind: "record-data",
       mode: "set",

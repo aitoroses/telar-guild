@@ -297,13 +297,13 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     )
     .build();
 
-  // The default reopen bound is one. A reading-stage Reopen spends it, so Reopen at main-failed
-  // reaches the bound and LoopEscalation from main-failed recovers through GrantExtraReopen.
+  // The team bound is one. A Reopen from merging spends the merge reopen bound, so Reopen at
+  // main-failed reaches it and LoopEscalation from main-failed recovers through GrantExtraReopen.
   const reopenBound = driveReadingRound(
     driveToMerging({
       id: "guild/story-17-main-failed-shared-reopen-bound",
       title:
-        "Story 17: reopens share one bound across reading and main-failed, LoopEscalation from main-failed recovers through an extra reopen, and that extra reopen is one-shot",
+        "Story 17: merge reopens share one bound across merging and main-failed, LoopEscalation from main-failed recovers through an extra reopen, and that extra reopen is one-shot",
       stories: ["story-15", "story-17"],
       config: cfg,
       project: "alpha",

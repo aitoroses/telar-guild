@@ -28,12 +28,16 @@ export interface OutcomeProjectSpec {
   readonly overrides?: ScopedSettings;
 }
 
-export function outcomeConfig(projects: readonly OutcomeProjectSpec[]): AdmittedGuildConfig {
+export function outcomeConfig(
+  projects: readonly OutcomeProjectSpec[],
+  defaults?: ScopedSettings,
+): AdmittedGuildConfig {
   const base = testConfigInput();
   const baseRepo = base.projects[0]?.repos[0];
   if (baseRepo === undefined) throw new Error("base config missing repo");
   const areas = [...new Set(projects.map((p) => p.area ?? p.id))];
   return testConfig({
+    ...(defaults !== undefined ? { defaults } : {}),
     accounts: base.accounts.map((a) =>
       a.allowedAreas ? { ...a, allowedAreas: areas.map(areaId) } : a,
     ),

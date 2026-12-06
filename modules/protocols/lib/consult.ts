@@ -227,7 +227,7 @@ interface ConsultStepsInput<From extends string, Consulting extends string> {
 }
 
 /**
- * ask opens a consult for the owner and waits in consulting, owing nothing. consult-answered
+ * ask opens a consult for the owner and waits in consulting, owing no waiting debt. consult-answered
  * returns once the consult this Ask opened ends, never an older one. withdraw returns when the
  * dialog was resolved elsewhere first, and leaves the consult for its owner to close.
  */

@@ -76,7 +76,7 @@ A question a `builder`, `verifier` or `reviewer` asks becomes a **consult**. The
 | `verifier` | `proving`, its reading | `lead`                                          |
 | `reviewer` | its reading            | `lead`                                          |
 
-The owner answers `Answer` with one answer per question and its decisions. The case returns once the consult its latest `Ask` opened ends, and the runner puts the answer back into the dialog, so the blocked turn continues. A dialog answered in the thread first is relayed as `Withdraw`, which returns the case at once, and the owner closes the moot consult with `Close`. The runner never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0088](../adr/0088-a-case-bound-seats-dialog-becomes-a-consult.md)).
+The owner answers `Answer` with one answer per question and its decisions. The case returns once the consult its latest `Ask` opened ends, and the runner puts the answer back into the dialog, retrying until bb takes it, so the blocked turn continues. An answer that names no option of the dialog is never sent, and the dialog is shown as pending instead. A dialog answered in the thread first is relayed as `Withdraw`, which returns the case at once, and the owner closes the moot consult with `Close`. The runner never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0088](../adr/0088-a-case-bound-seats-dialog-becomes-a-consult.md)).
 
 ## Proofs and readings
 

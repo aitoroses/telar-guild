@@ -122,12 +122,11 @@ describe("the relay answers a consult back into its dialog", () => {
 
   it("maps a label clipped to 200 characters back to its option", () => {
     const labels = [`${LONG}a`, "Short"];
+    const label = `${"x".repeat(199)}…`;
     const asked = poll({ holder: {}, labels });
-    const shown = asked.report.answers?.[0]?.payload as {
-      readonly questions: readonly { readonly options: readonly { readonly label: string }[] }[];
-    };
-    const label = shown.questions[0]?.options[0]?.label ?? "";
-    expect(label).toHaveLength(200);
+    expect(asked.report.answers?.[0]?.payload).toMatchObject({
+      questions: [{ options: [{ label }, { label: "Short" }] }],
+    });
 
     const answered = poll({ holder: { relayedInteraction: "pint_r1" }, labels, choice: [label] });
     expect(choices(answered.answerCalls[0])).toEqual(["q1=v0"]);
@@ -135,18 +134,13 @@ describe("the relay answers a consult back into its dialog", () => {
 
   it("gives labels that clip to the same text distinct choices", () => {
     const labels = [`${LONG}a`, `${LONG}b`];
+    const second = `${"x".repeat(189)}… (2)`;
     const asked = poll({ holder: {}, labels });
-    const shown = asked.report.answers?.[0]?.payload as {
-      readonly questions: readonly { readonly options: readonly { readonly label: string }[] }[];
-    };
-    const [first, second] = shown.questions[0]?.options.map((o) => o.label) ?? [];
-    expect(first).not.toBe(second);
-
-    const answered = poll({
-      holder: { relayedInteraction: "pint_r1" },
-      labels,
-      choice: [second ?? ""],
+    expect(asked.report.answers?.[0]?.payload).toMatchObject({
+      questions: [{ options: [{ label: `${"x".repeat(199)}…` }, { label: second }] }],
     });
+
+    const answered = poll({ holder: { relayedInteraction: "pint_r1" }, labels, choice: [second] });
     expect(choices(answered.answerCalls[0])).toEqual(["q1=v1"]);
   });
 

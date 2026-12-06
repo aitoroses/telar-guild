@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.20.0](https://github.com/aitoroses/telar-guild/compare/v0.19.0...v0.20.0) (2026-12-06)
+
+
+### Features
+
+* **explore:** just check explores at the deepest depth that fits, on every change ([#78](https://github.com/aitoroses/telar-guild/issues/78)) ([8fd412d](https://github.com/aitoroses/telar-guild/commit/8fd412dce00434284c4f3e987be62ac4618568b1))
+* **messages:** an outsider reaches a role with a word; pin telar 0.17.0 ([#80](https://github.com/aitoroses/telar-guild/issues/80)) ([5e7efe1](https://github.com/aitoroses/telar-guild/commit/5e7efe1f69840662789c01966671361ea43ec492))
+* **outcome:** an outcome waits for green CI on its merge commit ([#81](https://github.com/aitoroses/telar-guild/issues/81)) ([c9ba331](https://github.com/aitoroses/telar-guild/commit/c9ba331bcfa802122cf58d3c71d0439edff19be6))
+* **outcome:** the lead sends a proof that misreads the order back to the verifier ([#84](https://github.com/aitoroses/telar-guild/issues/84)) ([45bd2ca](https://github.com/aitoroses/telar-guild/commit/45bd2caff92df7cd65b6b5b88fc59ae99ba58ccd))
+* **runner:** a seat rotates only when idle past its account's cache lifetime ([#85](https://github.com/aitoroses/telar-guild/issues/85)) ([6066035](https://github.com/aitoroses/telar-guild/commit/60660359690992f1d07b9c57dbe36cdcc933fe3c))
+
 ## [0.19.0](https://github.com/aitoroses/telar-guild/compare/v0.18.0...v0.19.0) (2026-12-05)
 
 

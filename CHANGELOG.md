@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.24.0](https://github.com/aitoroses/telar-guild/compare/v0.23.0...v0.24.0) (2026-12-07)
+
+
+### Features
+
+* **consult:** no dialogs, every question is an Ask ([#105](https://github.com/aitoroses/telar-guild/issues/105)) ([4f56f60](https://github.com/aitoroses/telar-guild/commit/4f56f60bb40b8ec3c2df029ec863fe7eac5090b0))
+* **conversation:** standing conversation and area steps owe nothing ([#103](https://github.com/aitoroses/telar-guild/issues/103)) ([3e1058b](https://github.com/aitoroses/telar-guild/commit/3e1058be8b52cdf477ff28bb4e0dbbef99772dc0))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 0.23.1 ([3f5951e](https://github.com/aitoroses/telar-guild/commit/3f5951e11367137f3d4295a31cf3ddf9f0e65ef3))
+* **deps:** pin telar 0.23.1 ([66f5217](https://github.com/aitoroses/telar-guild/commit/66f521785bcf09ddfc1893aa6e1178c6460808bd))
+
 ## [0.23.0](https://github.com/aitoroses/telar-guild/compare/v0.22.0...v0.23.0) (2026-12-06)
 
 

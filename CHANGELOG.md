@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/aitoroses/telar-guild/compare/v0.27.0...v0.28.0) (2026-12-07)
+
+
+### Features
+
+* **config:** route a seat by its case's design size with routing match maxEstimatedLines ([#124](https://github.com/aitoroses/telar-guild/issues/124)) ([d9b3295](https://github.com/aitoroses/telar-guild/commit/d9b329555e106b5d9781814388089a30a2098ee9))
+
 ## [0.27.0](https://github.com/aitoroses/telar-guild/compare/v0.26.0...v0.27.0) (2026-12-07)
 
 

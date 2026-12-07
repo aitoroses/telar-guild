@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/aitoroses/telar-guild/compare/v0.28.2...v0.29.0) (2026-12-07)
+
+
+### Features
+
+* **conversation:** a held note waits on the trail for the cases it names ([#130](https://github.com/aitoroses/telar-guild/issues/130)) ([ea4674a](https://github.com/aitoroses/telar-guild/commit/ea4674a3f719382fbb7a645876c908bb196c40f1))
+
 ## [0.28.2](https://github.com/aitoroses/telar-guild/compare/v0.28.1...v0.28.2) (2026-12-07)
 
 

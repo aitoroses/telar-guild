@@ -18,6 +18,7 @@ import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
+import { outcomeUpcaster } from "./upcasters.ts";
 
 interface OutcomeProtocolOptions {
   readonly defaultMaxExchanges: number;
@@ -170,6 +171,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     ],
     children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
     data,
+    upcaster: outcomeUpcaster.id,
     steps: [
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
       step("abandon-ordered", { from: "ordered", to: "abandoned", optional: true,

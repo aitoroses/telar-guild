@@ -28,3 +28,4 @@ export * from "./lib/sizing.ts";
 export * from "./lib/guild.ts";
 export * from "./lib/send-policy.ts";
 export * from "./lib/check-evaluators.ts";
+export * from "./lib/upcasters.ts";

@@ -33,7 +33,7 @@ jobs:
       actions: write
       contents: write
       pull-requests: write
-    uses: aitoroses/telar/.github/workflows/release-pr.yml@c0c1a47e324671b22bc7a2fdc4fe901c104af5e0
+    uses: aitoroses/telar/.github/workflows/release-pr.yml@a28f1fd6853c60e1fdbd5655855c9621c1a720c8
 
   build:
     needs: release

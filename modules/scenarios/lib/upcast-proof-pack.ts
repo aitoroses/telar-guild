@@ -23,9 +23,24 @@ const REPO = "beta-svc";
 const HEAD = "head-main";
 const step = (from: string, to: string) => ({ kind: "step-taken", case: "$o1", from, to }) as const;
 
-const clone = (value: unknown): Rec => JSON.parse(JSON.stringify(value)) as Rec;
-const rec = (value: unknown): Rec => value as Rec;
-const list = (value: unknown): Rec[] => value as Rec[];
+const isRec = (value: unknown): value is Rec =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const rec = (value: unknown): Rec => {
+  if (!isRec(value)) throw new Error("upcast proof: expected an object in the compiled spec");
+  return value;
+};
+const list = (value: unknown): Rec[] => {
+  if (!Array.isArray(value) || !value.every(isRec)) {
+    throw new Error("upcast proof: expected a list of objects in the compiled spec");
+  }
+  return value;
+};
+const strings = (value: unknown): string[] => {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
+    throw new Error("upcast proof: expected a list of strings in the compiled spec");
+  }
+  return value;
+};
 
 /** The current compiled spec of the guild installation, upcasters included. */
 export function currentSpec(): TelarSpecV1 {
@@ -34,9 +49,9 @@ export function currentSpec(): TelarSpecV1 {
 
 /** The current spec with one protocol's upcaster removed: the case it governs stays pinned. */
 export function withoutUpcaster(protocol: "outcome" | "conversation"): TelarSpecV1 {
-  const spec = clone(currentSpec());
-  delete rec(rec(spec["protocols"])[protocol])["upcaster"];
-  return spec as unknown as TelarSpecV1;
+  const spec = structuredClone(currentSpec());
+  delete rec(rec(rec(spec)["protocols"])[protocol])["upcaster"];
+  return spec;
 }
 
 const OUTCOME_ONLY_FIELDS = ["awaits", "awaitReason", "resultKind"];
@@ -51,16 +66,16 @@ function legacyOutcome(spec: Rec): void {
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
   const gone = new Set(["await", "awaited", "stop-awaiting", "already-met-released"]);
-  outcome["states"] = (outcome["states"] as string[]).filter((s) => s !== "awaiting");
+  outcome["states"] = strings(outcome["states"]).filter((s) => s !== "awaiting");
   outcome["steps"] = list(outcome["steps"])
-    .filter((s) => !gone.has(s["name"] as string))
+    .filter((s) => !gone.has(String(s["name"])))
     .map((s) => {
       if (s["name"] === "to-merge") return { ...s, needs: [] };
       const then = list(s["then"] ?? []).filter(
-        (t) => !OUTCOME_ONLY_FIELDS.includes(t["targetField"] as string),
+        (t) => !OUTCOME_ONLY_FIELDS.includes(String(t["targetField"])),
       );
       const mapped = then.map((t) => {
-        const map = t["dataMap"] as Rec | undefined;
+        const map = t["dataMap"] === undefined ? undefined : rec(t["dataMap"]);
         return map === undefined || map["resultKind"] === undefined
           ? t
           : { ...t, dataMap: { ...map, resultKind: { $literal: "already-met" } } };
@@ -128,10 +143,10 @@ function legacyConversation(spec: Rec): void {
 
 /** The current compiled spec patched back to the data shapes the live cases were written under. */
 export function legacySpec(): TelarSpecV1 {
-  const spec = clone(currentSpec());
-  legacyOutcome(spec);
-  legacyConversation(spec);
-  return spec as unknown as TelarSpecV1;
+  const spec = structuredClone(currentSpec());
+  legacyOutcome(rec(spec));
+  legacyConversation(rec(spec));
+  return spec;
 }
 
 const metBy = { kind: "commit", id: HEAD, title: "Order already met on the default branch" };

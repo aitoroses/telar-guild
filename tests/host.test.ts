@@ -794,7 +794,13 @@ export default guild.config(config);
     );
     const hosted = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(hosted.status, hosted.stderr).toBe(0);
-    const status = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status.status, status.stderr).toBe(0);
     const view = parseView(status.stdout);
     expect(view.seats).toEqual([
@@ -920,7 +926,13 @@ export default guild.config(config);
     const binPath = inject("telarBin");
     const world = await bbLifecycleSpawned();
     // Each spawned seat reads the area-opened message it was spawned for, as its first turn does.
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const unread: unknown = JSON.parse(status1.stdout);
     const unreadSeats =
@@ -947,7 +959,13 @@ export default guild.config(config);
     const logAfter2 = readFileSync(world.logFile, "utf8");
     expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(3);
     expect(tellCalls(logAfter2)).toEqual([]);
-    const statusIdle = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusIdle = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusIdle.status, statusIdle.stderr).toBe(0);
     const idleView = parseView(statusIdle.stdout);
     expect(idleView.stuckSeats).toEqual([]);
@@ -994,7 +1012,13 @@ export default guild.config(config);
     );
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const cosSeat = seatOf(view1, "chief-of-staff");
@@ -1015,7 +1039,13 @@ export default guild.config(config);
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     expect(view1.unseatedDebts).toEqual([]);
@@ -1060,7 +1090,13 @@ export default guild.config(config);
     const { world, cosSeat, userSeat } = await defaultSeatingDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const view2 = parseView(status2.stdout);
     expect(view2.unseatedDebts).toEqual([]);
@@ -1090,7 +1126,13 @@ export default guild.config(config);
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     const view3 = parseView(status3.stdout);
     expect(view3.unseatedDebts).toEqual([]);
@@ -1192,7 +1234,13 @@ export default guild.config(config);
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const archSeat = seatOf(parseView(status1.stdout), "architect");
 
@@ -1229,7 +1277,13 @@ export default guild.config(config);
     const world = await provingDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseView(status2.stdout), "lead");
 
@@ -1490,7 +1544,13 @@ export default guild.config(config);
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const archSeat = seatOf(view1, "architect");
@@ -1591,7 +1651,13 @@ export default guild.config(config);
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const archSeat = seatOf(view1, "architect");
@@ -1628,7 +1694,13 @@ export default guild.config(config);
     const { world, answerJson } = designed;
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseView(status2.stdout), "lead");
     await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
@@ -1643,7 +1715,13 @@ export default guild.config(config);
     const { world, seating, answerJson } = await droppedProjectWent();
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     const builderSeat = seatOf(parseView(status3.stdout), "builder");
     await answerJson("c-000002", builderSeat, "built", {
@@ -1667,7 +1745,13 @@ export default guild.config(config);
     const { world, seating, answerJson } = await droppedProject();
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
-    const status4 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status4 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status4.status, status4.stderr).toBe(0);
     const reviewerSeat = seatOf(parseView(status4.stdout), "reviewer");
 
@@ -1718,7 +1802,13 @@ export default guild.config(config);
     const pass6 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass6.status, pass6.stderr).toBe(0);
 
-    const statusFinal = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusFinal = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusFinal.status, statusFinal.stderr).toBe(0);
     const finalJson: unknown = JSON.parse(statusFinal.stdout);
     expect(finalJson).toMatchObject({ endedSeats: [], hostRunning: false });
@@ -1919,7 +2009,13 @@ esac
     writeTwoProjectConfig([outcome1]);
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const cosSeat = seatOf(view1, "chief-of-staff");
@@ -1985,7 +2081,13 @@ esac
       world.env,
     );
     expect(passLead.status, passLead.stderr).toBe(0);
-    const statusLead = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusLead = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusLead.status, statusLead.stderr).toBe(0);
     const storefrontLead = seatOf(parseView(statusLead.stdout), "lead");
     const logAfterLead = readFileSync(world.logFile, "utf8");
@@ -2008,7 +2110,13 @@ esac
       world.env,
     );
     expect(passBuilder.status, passBuilder.stderr).toBe(0);
-    const statusBuilder = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusBuilder = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusBuilder.status, statusBuilder.stderr).toBe(0);
     const builderSeat = seatOf(parseView(statusBuilder.stdout), "builder");
     await answerJson("c-000002", builderSeat, "built-o1", {
@@ -2040,7 +2148,13 @@ esac
       world.env,
     );
     expect(passReviewer.status, passReviewer.stderr).toBe(0);
-    const statusReviewer = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusReviewer = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusReviewer.status, statusReviewer.stderr).toBe(0);
     const reviewerSeat = seatOf(parseView(statusReviewer.stdout), "reviewer");
     await answerJson("c-000003", reviewerSeat, "ready-o1", {
@@ -2062,7 +2176,13 @@ esac
       world.env,
     );
     expect(passGap.status, passGap.stderr).toBe(0);
-    const statusGap = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusGap = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusGap.status, statusGap.stderr).toBe(0);
     const gapJson: unknown = JSON.parse(statusGap.stdout);
     expect(gapJson).toMatchObject({ endedSeats: [] });
@@ -2101,7 +2221,13 @@ esac
     writeTwoProjectConfig([outcome1, outcome2, outcome3]);
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const view2 = parseView(status2.stdout);
     const archSeats = view2.seats.filter((s) => s.role === "architect");
@@ -2136,7 +2262,13 @@ esac
       world.env,
     );
     expect(passLead2.status, passLead2.stderr).toBe(0);
-    const statusLead2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const statusLead2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(statusLead2.status, statusLead2.stderr).toBe(0);
     expect(parseView(statusLead2.stdout).seats.filter((s) => s.role === "lead")).toEqual([
       { seat: storefrontLead, role: "lead" },
@@ -2312,7 +2444,7 @@ export default {
 
     const oldPass1 = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(oldPass1.status, oldPass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], configDir, home);
+    const status1 = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(status1.status, status1.stderr).toBe(0);
     const cheapSeat = seatOf(parseView(status1.stdout), "reviewer");
 
@@ -2400,7 +2532,7 @@ export default {
     expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
     const oldPass2 = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(oldPass2.status, oldPass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], configDir, home);
+    const status2 = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(status2.status, status2.stderr).toBe(0);
     const strongArchSeat = seatOf(parseView(status2.stdout), "architect");
 
@@ -2444,7 +2576,7 @@ export default {
     expect(adoptedHost.status, adoptedHost.stderr).toBe(0);
     expect(adoptedHost.stdout).toBe("");
 
-    const finalStatus = await runTelar(binPath, ["status"], configDir, home);
+    const finalStatus = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(finalStatus.status, finalStatus.stderr).toBe(0);
     const finalView = parseView(finalStatus.stdout);
     const userSeat = seatOf(finalView, "user");
@@ -2692,7 +2824,7 @@ export default {
 
     const oldPass = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(oldPass.status, oldPass.stderr).toBe(0);
-    const oldStatus = await runTelar(binPath, ["status"], configDir, home);
+    const oldStatus = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(oldStatus.status, oldStatus.stderr).toBe(0);
     expect(parseView(oldStatus.stdout).seats.map((s) => s.role)).toEqual(["area"]);
 
@@ -2902,7 +3034,13 @@ esac
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const cosSeat = seatOf(view1, "chief-of-staff");
@@ -2986,7 +3124,13 @@ esac
     const { world, cosThread, logAfter1 } = await zeroInitial();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const view2 = parseView(status2.stdout);
     const archSeat = seatOf(view2, "architect");
@@ -3056,7 +3200,13 @@ esac
 
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     const view3 = parseView(status3.stdout);
     const leadSeat = seatOf(view3, "lead");
@@ -3234,7 +3384,13 @@ esac
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     expect(view1.unseatedDebts).toEqual([]);
@@ -3351,7 +3507,13 @@ esac
 
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const view2 = parseView(status2.stdout);
     expect(view2.unseatedDebts).toEqual([]);
@@ -3494,7 +3656,13 @@ esac
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     expect(view1.unseatedDebts).toEqual([]);
@@ -3563,7 +3731,13 @@ esac
 
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const view2 = parseView(status2.stdout);
     const archSeat = seatOf(view2, "architect");
@@ -3635,7 +3809,13 @@ esac
 
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     const view3 = parseView(status3.stdout);
     const leadSeat = seatOf(view3, "lead");
@@ -4999,7 +5179,13 @@ esac
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const archSeat = seatOf(parseView(status1.stdout), "architect");
 
@@ -5031,7 +5217,13 @@ esac
 
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const revSeat = seatOf(parseView(status2.stdout), "reviewer");
     return { world, revSeat };
@@ -5065,7 +5257,13 @@ esac
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
 
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     expect(parseView(status3.stdout).seats.find((s) => s.seat === revSeat)).toBeUndefined();
 
@@ -5228,7 +5426,13 @@ esac
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const archSeat = seatOf(parseView(status1.stdout), "architect");
 
@@ -5253,7 +5457,13 @@ esac
     const { world, answerJson, archSeat } = await designSizeDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const status2 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status2 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseView(status2.stdout), "lead");
     const logAfterLead = readFileSync(world.logFile, "utf8");
@@ -5299,7 +5509,13 @@ esac
     const { world, answerJson, leadThread } = await designSizeLead();
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     const revSeat = seatOf(parseView(status3.stdout), "reviewer");
 
@@ -5402,7 +5618,7 @@ esac
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
     const view1 = parseView(
-      (await runTelar(binPath, ["status"], world.config, world.home, world.env)).stdout,
+      (await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env)).stdout,
     );
     const cosSeat = seatOf(view1, "chief-of-staff");
     const archSeat = seatOf(view1, "architect");
@@ -5430,7 +5646,7 @@ esac
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const view2 = parseView(
-      (await runTelar(binPath, ["status"], world.config, world.home, world.env)).stdout,
+      (await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env)).stdout,
     );
     const leadSeat = seatOf(view2, "lead");
 
@@ -5472,7 +5688,13 @@ esac
     const logBeforePass3 = readFileSync(world.logFile, "utf8");
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status3 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status3.status, status3.stderr).toBe(0);
     const view3 = parseView(status3.stdout);
     expect(view3.stuckSeats).toEqual([]);
@@ -5497,7 +5719,13 @@ esac
     const logBeforePass4 = readFileSync(world.logFile, "utf8");
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
-    const status4 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status4 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status4.status, status4.stderr).toBe(0);
     expect(parseView(status4.stdout).stuckSeats).toEqual([]);
     const pass4Log = readFileSync(world.logFile, "utf8").slice(logBeforePass4.length);
@@ -5713,7 +5941,7 @@ export default guild.config({
         expect(res.status, res.stderr).toBe(0);
       };
       const statusJson = async () => {
-        const res = await runTelar(binPath, ["status"], teamDir, home);
+        const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
         expect(res.status, res.stderr).toBe(0);
         const view = parseView(res.stdout);
         const parsed: unknown = JSON.parse(res.stdout);
@@ -6249,7 +6477,13 @@ esac
       expect(res.status, res.stderr).toBe(0);
     };
     const statusView = async () => {
-      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      const res = await runTelar(
+        binPath,
+        ["status", "--json"],
+        world.config,
+        world.home,
+        world.env,
+      );
       expect(res.status, res.stderr).toBe(0);
       return parseView(res.stdout);
     };
@@ -6578,7 +6812,13 @@ esac
       expect(res.status, res.stderr).toBe(0);
     };
     const statusView = async () => {
-      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      const res = await runTelar(
+        binPath,
+        ["status", "--json"],
+        world.config,
+        world.home,
+        world.env,
+      );
       expect(res.status, res.stderr).toBe(0);
       return parseView(res.stdout);
     };
@@ -7153,7 +7393,13 @@ esac
       expect(res.status, res.stderr).toBe(0);
     };
     const statusView = async () => {
-      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      const res = await runTelar(
+        binPath,
+        ["status", "--json"],
+        world.config,
+        world.home,
+        world.env,
+      );
       expect(res.status, res.stderr).toBe(0);
       return parseView(res.stdout);
     };
@@ -7580,7 +7826,13 @@ esac
       expect(res.status, res.stderr).toBe(0);
     };
     const statusView = async () => {
-      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      const res = await runTelar(
+        binPath,
+        ["status", "--json"],
+        world.config,
+        world.home,
+        world.env,
+      );
       expect(res.status, res.stderr).toBe(0);
       return parseView(res.stdout);
     };
@@ -8001,7 +8253,13 @@ export default guild.config({
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    const status1 = await runTelar(
+      binPath,
+      ["status", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseView(status1.stdout);
     const archSeat = seatOf(view1, "architect");
@@ -8140,7 +8398,13 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
       expect(res.status, res.stderr).toBe(0);
     };
     const statusJson = async () => {
-      const res = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+      const res = await runTelar(
+        binPath,
+        ["status", "--json"],
+        world.config,
+        world.home,
+        world.env,
+      );
       expect(res.status, res.stderr).toBe(0);
       return parseView(res.stdout);
     };
@@ -8589,7 +8853,7 @@ esac
     expect(hostAll2.status, hostAll2.stderr).toBe(0);
 
     // telar status --all returns both installations natively as JSON with holder.thread
-    const statusAll = await runTelar(binPath, ["status", "--all"], root, home, env);
+    const statusAll = await runTelar(binPath, ["status", "--all", "--json"], root, home, env);
     expect(statusAll.status, statusAll.stderr).toBe(0);
     const statusParsed: unknown = JSON.parse(statusAll.stdout);
     expect(statusParsed).toMatchObject({
@@ -8681,14 +8945,20 @@ esac
     const binPath = inject("telarBin");
     const { root, home, env } = await multiInstance();
     // Cross-instance seat guard: chief-of-staff (view: "all") allowed, architect (view: "lineage") refused
-    const alphaStatus = await runTelar(binPath, ["-i", "alpha", "status"], root, home, env);
+    const alphaStatus = await runTelar(
+      binPath,
+      ["-i", "alpha", "status", "--json"],
+      root,
+      home,
+      env,
+    );
     expect(alphaStatus.status, alphaStatus.stderr).toBe(0);
     const alphaView = parseView(alphaStatus.stdout);
     const alphaCosSeat = seatOf(alphaView, "chief-of-staff");
     const alphaArchSeat = seatOf(alphaView, "architect");
 
     const cosEnv = { ...env, TELAR_SEAT: `alpha/${alphaCosSeat}` };
-    const cosStatusAll = await runTelar(binPath, ["status", "--all"], root, home, cosEnv);
+    const cosStatusAll = await runTelar(binPath, ["status", "--all", "--json"], root, home, cosEnv);
     expect(cosStatusAll.status, cosStatusAll.stderr).toBe(0);
     const cosQueryAll = await runTelar(
       binPath,
@@ -8736,7 +9006,7 @@ esac
     const paused = await runTelar(binPath, ["pause", "beta"], root, home, cosEnv);
     expect(paused.status, paused.stderr).toBe(0);
     expect(paused.stdout.trim()).toBe("PAUSED beta");
-    const statusPaused = await runTelar(binPath, ["status", "--all"], root, home, env);
+    const statusPaused = await runTelar(binPath, ["status", "--all", "--json"], root, home, env);
     expect(statusPaused.status, statusPaused.stderr).toBe(0);
     expect(JSON.parse(statusPaused.stdout)).toMatchObject({
       instances: [
@@ -8799,11 +9069,11 @@ esac
     const binPath = inject("telarBin");
     const { root, home, hubDir, workerDir } = await federatedHosted();
     const hubCosSeat = seatOf(
-      parseView((await runTelar(binPath, ["status"], hubDir, home)).stdout),
+      parseView((await runTelar(binPath, ["status", "--json"], hubDir, home)).stdout),
       "chief-of-staff",
     );
     const workerCosSeat = seatOf(
-      parseView((await runTelar(binPath, ["status"], workerDir, home)).stdout),
+      parseView((await runTelar(binPath, ["status", "--json"], workerDir, home)).stdout),
       "chief-of-staff",
     );
     const hubCos = { TELAR_SEAT: `hub/${hubCosSeat}` };
@@ -8877,7 +9147,9 @@ esac
         { kind: "delegation-rejected", read: true },
       ],
     });
-    expect(JSON.parse((await runTelar(binPath, ["status"], hubDir, home)).stdout)).toMatchObject({
+    expect(
+      JSON.parse((await runTelar(binPath, ["status", "--json"], hubDir, home)).stdout),
+    ).toMatchObject({
       unreadSeats: [],
     });
     return hub;
@@ -8898,7 +9170,9 @@ esac
     });
     expect(closed.status, closed.stderr).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
-    expect(JSON.parse((await runTelar(binPath, ["status"], hubDir, home)).stdout)).toMatchObject({
+    expect(
+      JSON.parse((await runTelar(binPath, ["status", "--json"], hubDir, home)).stdout),
+    ).toMatchObject({
       unreadSeats: [{ seat: hubCosSeat, messages: [{ case: "c-000003" }] }],
     });
     expect(await showJson(hubDir, hubCos)).toMatchObject({

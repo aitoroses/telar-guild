@@ -62,9 +62,11 @@ import {
 import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
   composeGuildSendPolicy,
+  conversationUpcaster,
   delegationTargetEvaluator,
   guildInstallation,
   majorityEvaluator,
+  outcomeUpcaster,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
   scoreEvaluator,
@@ -696,6 +698,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     priorResolutionsFixedEvaluator,
     unresolvedExhaustedEvaluator,
   ],
+  upcasters: [outcomeUpcaster, conversationUpcaster],
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);

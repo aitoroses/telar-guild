@@ -82,7 +82,7 @@ Run one host pass (or let a running `telar host` complete its next pass) to auto
 telar host --once
 ```
 
-Open cases finish on the spec version they started on. New cases run on the adopted `specVersion`.
+New cases run on the adopted `specVersion`, and the host moves each open case that fits it ([Upgrade guild on an existing home](configure-your-team.md#7-upgrade-guild-on-an-existing-home)).
 
 ## 5. Run the same query again and compare
 

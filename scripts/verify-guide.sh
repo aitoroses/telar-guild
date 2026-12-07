@@ -304,7 +304,7 @@ if in_phase outputs; then
   ) &
   readme_job=$!
 
-  run_telar "$work/acme-team" "$work/guide-home" status > "$work/actual-status-raw.json"
+  run_telar "$work/acme-team" "$work/guide-home" status --json > "$work/actual-status-raw.json"
   if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
     printf 'verify-guide: step 5 telar status must report hostRunning=false and numeric lastPassAt:\n' >&2
     cat "$work/actual-status-raw.json" >&2
@@ -405,7 +405,7 @@ EOF
     fi
     run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-    upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status)"
+    upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status --json)"
     user_seat="$(jq -r '.seats[] | select(.role == "user") | .seat' <<<"$upgrade_status")"
     if [ -z "$user_seat" ]; then
       printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2

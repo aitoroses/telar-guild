@@ -16,7 +16,7 @@ An open area and a talking conversation owe nothing, so they never wake the chie
 
 Talking about a change does not guarantee it gets designed, reviewed, and verified before landing. Delivery needs its own lifecycle separate from the conversation that asked for it.
 
-An **outcome** is one unit of software delivery for a [project](why-guild.md#areas-projects-and-repos). An **order** opens an outcome with a `title`, a `doneWhen`, and a `subtraction` stating what the change removes or simplifies. Every outcome moves through design, build, review, merge, and close, or splits into flat child outcomes when a design or result exceeds the size limit.
+An **outcome** is one unit of software delivery for a [project](why-guild.md#areas-projects-and-repos). An **order** opens an outcome with a `title`, a `doneWhen`, and a `subtraction` stating what the change removes or simplifies. Every outcome moves through design, build, review, merge, and close, or splits into flat child outcomes when a design or result exceeds the size limit. An outcome whose order is already met on the default branch skips the merge.
 
 Separating outcomes from conversations lets one conversation start several independent changes while waiting for all of them to finish.
 
@@ -109,6 +109,8 @@ Blind proofs and readings give the lead concrete evidence before merging.
 Merging a pull request does not prove the change reached users or works in production. Treating merge as finished hides broken deployments.
 
 The lead answers `Merge` only after the merge command succeeded. When a recorded `Merge` never lands and GitHub reports the pull request not merged, the lead answers `Reopen` from **merge-requested** with the refusal as a finding, so the builder rebases. That reopen shares the merge reopen bound, and past it the lead answers `LoopEscalation` ([ADR 0094](../adr/0094-a-refused-merge-leaves-merge-requested-through-a-reopen.md)).
+
+An `Accept` moves the outcome to **accepted**, which it leaves at once by the kind of result. A `Built` result moves to **merging**. An `AlreadyMet` result has nothing to merge, because its head is already on the default branch, so it moves straight to **released** with no `Merge`, no `github.merged` and no CI on a merge commit ([ADR 0097](../adr/0097-an-already-met-result-skips-the-merge-path.md)).
 
 After the lead merges, an outcome on a repo with CI waits in **main-checking** for CI on its merge commit into the repo's default branch, even when the same head also merged into another branch. Green CI moves it to **released** with no answer from anyone, and a repo without CI passes straight to released. Red CI moves it to **main-failed**, where it cannot close, and the lead answers one of three ways ([ADR 0086](../adr/0086-an-outcome-waits-for-green-ci-on-its-merge-commit.md)):
 

@@ -50,7 +50,7 @@ export const reopenRate: Query<MeasureRow> = defineMeasureQuery(
             ORDER BY a.seq DESC LIMIT 1) AS ans_seq
     FROM facts st
     WHERE st.kind = 'step-taken' AND json_extract(st.payload, '$.from') = 'reading'
-      AND json_extract(st.payload, '$.to') IN ('building', 'merging')
+      AND json_extract(st.payload, '$.to') IN ('building', 'accepted', 'merging')
   )
   SELECT 'reopen-rate' AS measure, CASE WHEN e.next_state = 'building' THEN 1.0 ELSE 0.0 END AS value,
          e.at_ms AS at, e.case_id AS "case", cd.project, cd.repo, s.role,

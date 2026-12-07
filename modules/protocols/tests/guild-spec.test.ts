@@ -39,6 +39,11 @@ function splitParts(spec: TelarSpecV1) {
   return { cases: casesPart, roster, rules };
 }
 
+const resultKindIs = (kind: string) => ({
+  kind: "check",
+  check: "guild.compare-string",
+  args: { left: { $field: "resultKind" }, op: { $literal: "eq" }, right: { $literal: kind } },
+});
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
 
 const twoAreaInput = (alphaMax: number) =>
@@ -581,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("1b183618ff7bd4977041fa96948278792bc966219b29d09ece719d039aa232e9");
+    expect(casesHash).toBe("cb1d763171918d6213c20714686f4057c613eb2fd3aca94eb66bb17fb0172318");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1694,7 +1699,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
 
     const acceptWaiver = outcome.steps.find((s) => s.name === "accept-with-waiver");
-    expect(acceptWaiver?.to).toBe("merging");
+    expect(acceptWaiver?.to).toBe("accepted");
     expect(acceptWaiver?.bound).toEqual({ ref: "waivers" });
     expect(acceptWaiver?.then).toContainEqual({
       kind: "record-data",
@@ -1759,6 +1764,98 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`GrantExtraDesignReopen`");
     expect(skillText).toContain("`GrantExtraCiRetry`");
     expect(skillText).toContain("`EndEscalation`");
+  });
+
+  it("forks accepted by resultKind so only a Built result enters the merge path", () => {
+    const outcome = guildInstallation(testConfig()).protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+    expect(outcome.engineManagedFields?.["resultKind"]).toEqual({
+      default: "built",
+      allowFromParentEffect: false,
+    });
+    const setsResultKind = (stepName: string, kind: string) =>
+      expect(outcome.steps.find((s) => s.name === stepName)?.then, stepName).toContainEqual({
+        kind: "record-data",
+        mode: "set",
+        targetField: "resultKind",
+        value: { $literal: kind },
+      });
+    setsResultKind("result", "built");
+    setsResultKind("already-met", "already-met");
+    for (const stepName of ["accept", "accept-with-waiver"]) {
+      expect(outcome.steps.find((s) => s.name === stepName)?.to, stepName).toBe("accepted");
+    }
+    expect(
+      outcome.steps
+        .filter((s) => s.from === "accepted")
+        .map((s) => ({ name: s.name, to: s.to, needs: s.needs })),
+    ).toEqual([
+      { name: "to-merge", to: "merging", needs: [resultKindIs("built")] },
+      { name: "already-met-released", to: "released", needs: [resultKindIs("already-met")] },
+    ]);
+    const intoReleased = outcome.steps.filter((s) => s.to === "released" && s.from !== "released");
+    expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
+      ["already-met-released", "accepted"],
+      ["main-green", "main-checking"],
+    ]);
+  });
+
+  it("guards an AlreadyMet head to the default branch in its contract, readers, waiver and lead guides", () => {
+    const spec = guildInstallation(testConfig());
+    const outcome = spec.protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+    const result = spec.schemas["outcome-build-result"];
+    expect(result?.kind).toBe("union");
+    if (result?.kind === "union") {
+      const alreadyMet = result.variants["AlreadyMet"];
+      expect(alreadyMet?.kind).toBe("struct");
+      if (alreadyMet?.kind === "struct") {
+        expect(alreadyMet.fields["head"]?.schema).toMatchObject({
+          description:
+            "Commit id already on the repo's default branch that meets the order; a head not on the default branch is answered Built with a pull request instead",
+        });
+      }
+    }
+    for (const stepName of [
+      "open-reviewer-reading",
+      "open-verifier-reviewer-readings",
+      "open-full-readings",
+    ]) {
+      for (const effect of outcome.steps.find((s) => s.name === stepName)?.then ?? []) {
+        if (effect.kind === "open-child") {
+          expect(effect.dataMap["resultKind"], stepName).toEqual({ $field: "resultKind" });
+        }
+      }
+    }
+    expect(spec.protocols["reading"]?.engineManagedFields?.["resultKind"]).toEqual({
+      default: "built",
+      allowFromParentEffect: true,
+    });
+    const isAncestor =
+      "git fetch origin && git merge-base --is-ancestor <head> origin/<defaultBranch>";
+    expect(spec.roles["reviewer"]?.guide).toContain(
+      `When your reading case's resultKind is "already-met", verify that its head is on the repo's default branch (${isAncestor}) and answer Reopen when it is not.`,
+    );
+    expect(spec.roles["architect"]?.guide).toContain(
+      `On an architect reading whose resultKind is "already-met", verify that its head is on the repo's default branch (${isAncestor}) and answer Reopen when it is not.`,
+    );
+    expect(spec.roles["lead"]?.guide).toContain(
+      "After Accept on an AlreadyMet result no Merge is owed: the outcome moves to released by itself.",
+    );
+    expect(outcome.steps.find((s) => s.name === "accept-with-waiver")?.guide).toContain(
+      "A waiver on an AlreadyMet round never waives that its head is on the default branch.",
+    );
+    const resolution = spec.schemas["outcome-escalation-resolution"];
+    if (resolution?.kind === "union") {
+      const waiver = resolution.variants["AcceptWithWaiver"];
+      if (waiver?.kind === "struct") {
+        expect(waiver.fields["reason"]?.schema).toMatchObject({
+          description: "Why accepting this reviewed result with these deferred findings is safe",
+        });
+      }
+    }
   });
 
   it("exposes required kind enum on OpenTopic and forwards it to the child conversation", () => {

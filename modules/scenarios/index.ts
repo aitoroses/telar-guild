@@ -43,6 +43,7 @@ export { buildOutcomeMainCheckingProofScenarios } from "./lib/outcome-main-check
 export { buildOutcomeMergeRequestedProofScenarios } from "./lib/outcome-merge-requested-proof-pack.ts";
 export { buildStandingStepsProofScenarios } from "./lib/standing-steps-proof-pack.ts";
 export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
+export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";

@@ -64,6 +64,13 @@ export const head: TypeDef<Brand<string, "Head">> = t.string({
   audience: "agent",
   description: "Commit id of the outcome result",
 });
+const alreadyMetHead: TypeDef<Brand<string, "Head">> = t.string({
+  nonEmpty: true,
+  brand: "Head",
+  audience: "agent",
+  description:
+    "Commit id already on the repo's default branch that meets the order; a head not on the default branch is answered Built with a pull request instead",
+});
 const lines = t.int({
   min: 0,
   audience: "agent",
@@ -237,7 +244,7 @@ const resultVariants = {
   },
   AlreadyMet: {
     repo: agentText("Repository id whose head already meets the order"),
-    head,
+    head: alreadyMetHead,
     metBy: typedRef,
   },
   ...consultVariants,
@@ -383,7 +390,7 @@ const escalationResolutionVariants = {
     ),
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
-      "Why merging this reviewed head with these deferred findings is safe",
+      "Why accepting this reviewed result with these deferred findings is safe",
     ),
   },
   GrantExtraReopen: {
@@ -506,6 +513,7 @@ interface OutcomeFields extends FieldTable {
   readonly proofFindings: FieldRef<"proofFindings", readonly ProofFinding[]>;
   readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
+  readonly resultKind: FieldRef<"resultKind", "built" | "already-met">;
   readonly round: FieldRef<"round", string | undefined>;
   readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
   readonly endAtReleasedReason: FieldRef<"endAtReleasedReason", string | undefined>;
@@ -610,6 +618,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     proofFindings: engine(t.array(proofFinding), { default: [] }),
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
     metBy: engine(t.optional(typedRef)),
+    resultKind: engine(t.enum(["built", "already-met"]), { default: "built" }),
     round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),
     endAtReleasedReason: engine(t.optional(engineeringText())),

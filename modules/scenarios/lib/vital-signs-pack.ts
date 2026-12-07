@@ -65,7 +65,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "6bf903f561175fcfefdc40f1973d28793bf21f5ecd23f0b5cd38e70759ba0be4";
+const VITAL_SIGNS_SPEC = "2aea83b00619e016e996f86ca07d4b6da31481da4902f87ce99ff018f0df9cad";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_ROWS = measureTable(

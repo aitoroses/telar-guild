@@ -53,7 +53,8 @@ const baseQuestionIds = (interaction: BbInteraction): readonly string[] => {
 
 /**
  * Answers the first pending question dialog not yet redirected with the fixed text, once. A call
- * bb refuses changes no holder field, so the next poll tries again.
+ * bb refuses leaves the report as it was, so the next poll tries again. A redirected question bb
+ * still lists is neither answered again nor shown as pendingInteraction.
  */
 export function redirectQuestions(
   report: RunnerReport,
@@ -74,25 +75,28 @@ export function redirectQuestions(
   const pending = interactions.filter((i) => i.status === "pending");
   const fields: Record<string, string> = {};
 
-  const redirected = nonEmptyStr(holder["redirectedInteraction"]);
+  // Every redirected question bb still lists stays ineligible; ids bb no longer lists are dropped.
+  const held = (nonEmptyStr(holder["redirectedInteractions"]) ?? "").split(" ").filter(Boolean);
+  const redirected = held.filter((id) => pending.some((i) => i.id === id));
   const question = pending.find(
-    (i) => i.kind === QUESTION_KIND && i.id !== redirected && baseQuestionIds(i).length > 0,
+    (i) => i.kind === QUESTION_KIND && !held.includes(i.id) && baseQuestionIds(i).length > 0,
   );
-  let answered: string | undefined;
   if (question !== undefined) {
     const text = CONVERSATION_ROLES.has(seat.role) ? CONVERSATION_REDIRECT_TEXT : REDIRECT_TEXT;
     const ids = baseQuestionIds(question);
     const args = ["thread", "interactions", "answer", question.id, report.ref, "--json"];
     for (const id of ids) args.push("--text", `${id}${CUSTOM_SUFFIX}=${text}`);
-    if (powers.process({ executable: bbBin(options), args }).exitCode === 0) {
-      answered = question.id;
-      const before = Number.parseInt(holder["redirectedQuestions"] ?? "", 10);
-      fields["redirectedInteraction"] = question.id;
-      fields["redirectedQuestions"] = String((Number.isNaN(before) ? 0 : before) + ids.length);
-    }
+    if (powers.process({ executable: bbBin(options), args }).exitCode !== 0) return report;
+    redirected.push(question.id);
+    const before = Number.parseInt(holder["redirectedQuestions"] ?? "", 10);
+    fields["redirectedQuestions"] = String((Number.isNaN(before) ? 0 : before) + ids.length);
+  }
+  if (redirected.join(" ") !== held.join(" ")) {
+    fields["redirectedInteractions"] =
+      redirected.length > 0 ? redirected.join(" ") : CURSOR_CLEARED;
   }
 
-  const unseen = pending.find((i) => i.id !== answered);
+  const unseen = pending.find((i) => !redirected.includes(i.id));
   if (unseen !== undefined) fields["pendingInteraction"] = unseen.kind;
   else if (shown !== undefined) fields["pendingInteraction"] = CURSOR_CLEARED;
 

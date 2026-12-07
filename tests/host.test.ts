@@ -424,6 +424,8 @@ describe("guild installation for telar host", () => {
         "evaluator:guild/evaluator/prior-resolutions/1",
         "evaluator:guild/evaluator/prior-resolutions-fixed/1",
         "evaluator:guild/evaluator/unresolved-exhausted/1",
+        "upcaster:guild/upcaster/outcome/1",
+        "upcaster:guild/upcaster/conversation/1",
         "observer:observe",
       ],
     });

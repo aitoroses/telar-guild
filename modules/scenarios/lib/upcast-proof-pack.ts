@@ -47,9 +47,17 @@ export function currentSpec(): TelarSpecV1 {
   return guildInstallation(cfg);
 }
 
+const isSpec = (value: unknown): value is TelarSpecV1 =>
+  isRec(value) && isRec(value["protocols"]) && isRec(value["schemas"]);
+const cloneSpec = (): TelarSpecV1 => {
+  const copy: unknown = JSON.parse(JSON.stringify(currentSpec()));
+  if (!isSpec(copy)) throw new Error("upcast proof: the compiled spec is not a spec");
+  return copy;
+};
+
 /** The current spec with one protocol's upcaster removed: the case it governs stays pinned. */
 export function withoutUpcaster(protocol: "outcome" | "conversation"): TelarSpecV1 {
-  const spec = structuredClone(currentSpec());
+  const spec = cloneSpec();
   delete rec(rec(rec(spec)["protocols"])[protocol])["upcaster"];
   return spec;
 }
@@ -143,7 +151,7 @@ function legacyConversation(spec: Rec): void {
 
 /** The current compiled spec patched back to the data shapes the live cases were written under. */
 export function legacySpec(): TelarSpecV1 {
-  const spec = structuredClone(currentSpec());
+  const spec = cloneSpec();
   legacyOutcome(rec(spec));
   legacyConversation(rec(spec));
   return spec;

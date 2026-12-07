@@ -47,6 +47,7 @@ export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-
 export { buildOutcomeAwaitProofScenarios } from "./lib/outcome-await-proof-pack.ts";
 export { buildUpcastProofScenarios } from "./lib/upcast-proof-pack.ts";
 export { buildUpcastMergeRequestedScenarios } from "./lib/upcast-merge-requested-pack.ts";
+export { buildRoutingSizeBoundProofScenarios } from "./lib/routing-size-bound-proof-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";
 export { buildTracerScenarios } from "./lib/tracer-pack.ts";

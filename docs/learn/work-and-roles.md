@@ -66,11 +66,11 @@ Each such answer appends one record to the `decisions` field of the case it answ
 
 ## Consults
 
-A question a seat asks through its provider dialog waits for a person to click, and its case waits with it.
+A question a seat asks through its provider dialog waits for a person to click, and its case waits with it. So no seat asks that way: every question goes through the seat's own answer.
 
 Each seat first answers its own doubts by the **default answer rule**: the default answer is the one that keeps the system's quality and health, the best design, within the outcome's `doneWhen` and `outOfScope`, with the decisions already on the trail applied. The builder records that choice as a decision in `Built.decisions`. Only a doubt the rule does not settle is asked: every option changes `doneWhen` or scope, or the options differ in scope with no difference in quality.
 
-A question a `builder`, `verifier` or `reviewer` asks becomes a **consult**. The runner relays the dialog as the seat's `Ask` on its case, which moves to `consulting` and opens a `consult` that a named role owes:
+A `builder`, `verifier` or `reviewer` asks by answering `Ask` on its case with `telar answer`. The case moves to `consulting` and opens a **consult** that a named role owes:
 
 | Asker      | Asked while            | Owed by                                         |
 | ---------- | ---------------------- | ----------------------------------------------- |
@@ -78,7 +78,11 @@ A question a `builder`, `verifier` or `reviewer` asks becomes a **consult**. The
 | `verifier` | `proving`, its reading | `lead`                                          |
 | `reviewer` | its reading            | `lead`                                          |
 
-The owner answers `Answer` with an answer for each question it answers, and its decisions. bb adds a free-text Other question with no options to every dialog. Leave it out when you choose an offered option, because the runner sends the text of every answer it is given. The case returns once the consult its latest `Ask` opened ends, and the runner puts the answer back into the dialog, retrying until bb takes it, so the blocked turn continues. An answer that names no option of the dialog is never sent, and the dialog is shown as pending instead. A dialog answered in the thread first is relayed as `Withdraw`, which returns the case at once and withdraws its consult in the same batch, so the owner owes nothing on it. The runner never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0090](../adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md)).
+The owner answers `Answer` with an answer for each question it answers, and its decisions. The case returns once the consult its latest `Ask` opened ends. An asker that settles its question first answers `Withdraw`, which returns its case at once. The consult stays owed, and its owner answers `Close` with the reason ([ADR 0090](../adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md)).
+
+The other roles ask elsewhere. The `lead` answers `LeadEscalation`. The `architect` asks no one: it decides by the default answer rule and forwards a builder's consult to the lead. The chief of staff, an area and a topic ask the User with the conversation's `Ask`, such as `AskNonReserved`.
+
+The runner answers any question a provider dialog still raises, once, on its free-text field, with a fixed text that points the seat at its own `Ask`. It never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0096](../adr/0096-every-question-is-an-ask-and-the-runner-redirects-every-dialog.md)).
 
 ## Proofs and readings
 

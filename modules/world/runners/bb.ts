@@ -38,7 +38,7 @@ import {
   readSeat,
 } from "./bb-cursor.ts";
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
-import { relayInteractions } from "./bb-interactions.ts";
+import { redirectQuestions } from "./bb-interactions.ts";
 import {
   BB_RUNNER_ID,
   BbEffortSchema,
@@ -229,7 +229,7 @@ function wakeBb(
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
   const seat = readSeat(ref, powers);
   const report = pollThread(ref, options, powers, seat?.holder);
-  return seat === undefined ? report : relayInteractions(report, seat, options, powers);
+  return seat === undefined ? report : redirectQuestions(report, seat, options, powers);
 }
 
 function pollThread(

@@ -53,7 +53,7 @@ export type ConsultOption = {
   readonly detail: string;
 };
 
-/** One question of a provider dialog, as the asking seat's runner relays it. */
+/** One question a seat asks in its Ask. */
 export type ConsultQuestion = {
   readonly id: string;
   readonly prompt: string;
@@ -61,17 +61,15 @@ export type ConsultQuestion = {
   readonly multiSelect: boolean;
 };
 
-/** A case-bound seat's dialog, relayed as its own answer: it opens a consult on its case. */
+/** A case-bound seat's question, its own answer: it opens a consult on its case. */
 export type Ask = {
   readonly _tag: "Ask";
-  readonly interaction: string;
   readonly questions: readonly [ConsultQuestion, ...ConsultQuestion[]];
 };
 
-/** The dialog was resolved elsewhere first, so its case stops waiting on the consult. */
+/** The asker settled its question itself, so its case stops waiting on the consult. */
 export type Withdraw = {
   readonly _tag: "Withdraw";
-  readonly interaction: string;
   readonly resolution: string;
 };
 
@@ -229,7 +227,7 @@ export type EscalationResolutionAnswer =
   | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
   | { readonly _tag: "EndEscalation"; readonly reason: string };
 
-/** The owner's answer to one relayed question: chosen option labels, free text, or both. */
+/** The owner's answer to one question: chosen option labels, free text, or both. */
 export interface ConsultQuestionAnswer {
   readonly questionId: string;
   readonly choice?: readonly string[];
@@ -242,4 +240,5 @@ export type ConsultAnswer =
       readonly answers: readonly [ConsultQuestionAnswer, ...ConsultQuestionAnswer[]];
       readonly decisions: Decisions;
     }
-  | { readonly _tag: "Forward"; readonly decisions: Decisions };
+  | { readonly _tag: "Forward"; readonly decisions: Decisions }
+  | { readonly _tag: "Close"; readonly reason: string; readonly decisions: Decisions };

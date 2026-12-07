@@ -7,7 +7,8 @@ An open area and a talking conversation are standing states. Their steps no long
 - **Optional steps.** On a root `conversation`, every step from `talking` (`exchange`, the `decide-*` and `ask-*` routes, `order-outcome`, `delegate` and `begin-close`) is `optional`. On the `area`, `open-topic` and `begin-close` are `optional`. telar 0.23.0 never lists, waits on or wakes for an optional step, and still accepts its answer.
 - **Escalations stay owed.** On an `escalation`, the same steps keep their debts, because the lead's outcome waits on the chief of staff's answer ([ADR 0071](0071-an-answer-on-an-escalation-reaches-its-lead-as-a-message.md)).
 - **A User reply tells the chief of staff.** `user-answers` emits `conversation-answered` to `chief-of-staff` with the conversation's title and the reply. `UserReply.reply` is engineering text, so it fits the message's `said` field.
-- **area-opened.** The area starts in `opening` and its `start` step moves it to `open` and emits `area-opened` to `chief-of-staff`, and to `area` on a multi-area team. The message has ack `none`.
+- **area-opened.** The area starts in `opening` and its `start` step moves it to `open` and emits `area-opened` to `chief-of-staff`, and to `area` on a multi-area team. The message has ack `none`, and it tells the seat that the User talks to it here and that `OpenTopic` on this case opens a topic.
+- **No length cap on carried ids.** `area-opened.area` and `conversation-answered.title` take any non-empty string, because area ids and conversation titles have no cap. The chief-of-staff guide says conversation and area answers are never owed.
 
 ## Why
 

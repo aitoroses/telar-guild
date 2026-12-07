@@ -19,6 +19,9 @@ import {
   stdBrief,
 } from "telar/std";
 
+const agentString = (description: string): TypeDef<string> =>
+  t.string({ nonEmpty: true, audience: "agent", description });
+
 export const MISSED_ACK: ProtocolRef<"missed-ack"> = protocolRef("missed-ack");
 
 const followUp = defaultMissPolicy(MISSED_ACK, role("chief-of-staff", { view: "all" }));
@@ -46,7 +49,7 @@ export const ConversationAnsweredMessageKind: MessageKind<
   StructContract<string, { readonly title: TypeDef<string>; readonly said: TypeDef<string> }>
 > = message("conversation-answered", {
   payload: contract("conversation-answered-payload", {
-    title: engineeringText(200, "Title of the conversation that was answered"),
+    title: agentString("Title of the conversation that was answered"),
     said: engineeringText(
       ENGINEERING_TEXT_MAX,
       "What the conversation's answer recorded: a note, an order's title, a close reason or the User's reply",
@@ -61,9 +64,10 @@ export const AreaOpenedMessageKind: MessageKind<
   StructContract<string, { readonly area: TypeDef<string> }>
 > = message("area-opened", {
   payload: contract("area-opened-payload", {
-    area: engineeringText(200, "Id of the area that opened"),
+    area: agentString("Id of the area that opened"),
   }),
-  template: (payload) => guide`Area ${payload.area} is open.`,
+  template: (payload) =>
+    guide`Area ${payload.area} is open. The User talks to you here: answer OpenTopic on this case to open a topic.`,
   ack: ack.none(),
 });
 
@@ -80,9 +84,6 @@ export const BriefReturnedMessageKind: MessageKind<
   template: (payload) => guide`${payload.missing}`,
   ack: ack.answer({ shape: "ack", within: HOUR_MS, onMiss: followUp }),
 });
-
-const agentString = (description: string): TypeDef<string> =>
-  t.string({ nonEmpty: true, audience: "agent", description });
 
 type DelegationTargetPayload = {
   readonly targetInstance: TypeDef<string>;

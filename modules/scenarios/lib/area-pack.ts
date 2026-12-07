@@ -1,7 +1,11 @@
 import { bindChildOn, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
-import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+import {
+  CLARITY_CLEAR_ANSWER,
+  TRACER_VALID_BRIEF,
+  type NamedScenarioFile,
+} from "./tracer-fixtures.ts";
 
 const openTopic = {
   _tag: "OpenTopic",
@@ -106,7 +110,79 @@ export function buildAreaScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  // Ids and titles have no length cap, so the messages that carry them must take any length.
+  const longArea = "a".repeat(201);
+  const longTitle = `Long topic ${"t".repeat(200)}`;
+  const longIds = storyScenario({
+    id: scenarioId("guild/area-opened-and-user-reply-carry-long-ids"),
+    title:
+      "An area with a 201-character id opens and tells its chief of staff, and a User reply on a topic with a 201-character title reaches the chief of staff",
+    stories: [storyId("story-10")],
+    origin: {
+      kind: "compiled-from-config",
+      config: outcomeConfig([{ id: "alpha", area: longArea }]),
+    },
+  })
+    .open(
+      "$a",
+      { protocol: "area", data: { area: longArea } },
+      {
+        expect: {
+          states: { $a: "open" },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "message-recorded", message_kind: "area-opened", to_role: "chief-of-staff" },
+            ],
+          },
+        },
+      },
+    )
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .answer(
+      { case: "$a", seat: "$cos", payload: { ...openTopic, title: longTitle } },
+      { bind: { $t: bindChildOn("$a", "conversation", "topic") } },
+    )
+    .answer(
+      {
+        case: "$t",
+        seat: "$cos",
+        payload: {
+          _tag: "AskNonReserved",
+          brief: TRACER_VALID_BRIEF,
+          operation: { _tag: "AcceptScope", project: "alpha", scopeId: "v2" },
+        },
+      },
+      { bind: { $cl: { kind: "case", protocol: "clarity", parent: "$t", index: -1 } } },
+    )
+    .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$cl", labels: { rung: "cheap" } })
+    .answer(
+      { case: "$cl", seat: "$rev", payload: CLARITY_CLEAR_ANSWER },
+      { expect: { states: { $t: "waiting-on-you" } } },
+    )
+    .answer(
+      { case: "$t", seat: "$user", payload: { _tag: "UserReply", reply: "Ship on Thursday" } },
+      {
+        expect: {
+          states: { $t: "talking" },
+          trail: {
+            scope: "step",
+            contains: [
+              {
+                kind: "message-recorded",
+                message_kind: "conversation-answered",
+                to_role: "chief-of-staff",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "area-opens-topic-only-in-its-area.scenario.json", scenario: topicInItsArea },
+    { fileName: "area-opened-and-user-reply-carry-long-ids.scenario.json", scenario: longIds },
   ];
 }

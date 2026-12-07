@@ -979,6 +979,30 @@ export default guild.config(config);
     expect(logAfter3).toContain("STOP id=thread-1");
   });
 
+  it("starts a fresh host on an area whose id is 201 characters and tells its chief of staff", async () => {
+    const binPath = inject("telarBin");
+    const longArea = "a".repeat(201);
+    const world = openingWorld("long-area-id", [], checkedRoot);
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        areas: [{ id: longArea }],
+        projects: [{ ...ACME_CONFIG.projects[0], area: longArea }],
+        initialCases: [],
+      }),
+    );
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const cosSeat = seatOf(view1, "chief-of-staff");
+    expect(JSON.parse(status1.stdout)).toMatchObject({
+      unreadSeats: [{ seat: cosSeat, messages: [{ case: "c-000001" }] }],
+    });
+  });
+
   const defaultSeatingDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
     const outcome = {

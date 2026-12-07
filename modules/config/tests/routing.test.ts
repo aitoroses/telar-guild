@@ -104,4 +104,59 @@ describe("routing specificity and deterministic rule resolution", () => {
     expect(resolveRoutingRule([], { role: "lead" })).toBeUndefined();
     expect(resolveRoutingRule(undefined, { role: "lead" })).toBeUndefined();
   });
+
+  it("matches a size-bounded rule only when estimatedLines is known and at most the bound", () => {
+    const big: RoutingRule = {
+      match: { role: "builder" },
+      prefer: { account: accountId("opus-acct") },
+    };
+    const small: RoutingRule = {
+      match: { role: "builder", maxEstimatedLines: 150 },
+      prefer: { account: accountId("sonnet-acct") },
+    };
+    for (const rules of [
+      [big, small],
+      [small, big],
+    ]) {
+      const pick = (estimatedLines: number | undefined) =>
+        resolveRoutingRule(rules, { role: "builder", estimatedLines })?.prefer.account;
+      expect(pick(150)).toBe("sonnet-acct");
+      expect(pick(151)).toBe("opus-acct");
+      expect(pick(0)).toBe("sonnet-acct");
+      expect(pick(undefined)).toBe("opus-acct");
+    }
+  });
+
+  it("prefers the smallest matching bound and keeps project scope above size, whatever the rule order", () => {
+    const tier150: RoutingRule = {
+      match: { role: "builder", maxEstimatedLines: 150 },
+      prefer: { account: accountId("acct-150") },
+    };
+    const tier400: RoutingRule = {
+      match: { role: "builder", maxEstimatedLines: 400 },
+      prefer: { account: accountId("acct-400") },
+    };
+    const project: RoutingRule = {
+      match: { role: "builder", project: projectId("demo-app") },
+      prefer: { account: accountId("acct-project") },
+    };
+    for (const rules of [
+      [tier150, tier400],
+      [tier400, tier150],
+    ]) {
+      expect(
+        resolveRoutingRule(rules, { role: "builder", estimatedLines: 120 })?.prefer.account,
+      ).toBe("acct-150");
+      expect(
+        resolveRoutingRule(rules, { role: "builder", estimatedLines: 300 })?.prefer.account,
+      ).toBe("acct-400");
+      expect(
+        resolveRoutingRule([...rules, project], {
+          role: "builder",
+          project: "demo-app",
+          estimatedLines: 10,
+        })?.prefer.account,
+      ).toBe("acct-project");
+    }
+  });
 });

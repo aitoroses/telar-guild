@@ -166,6 +166,9 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
       ...(rule.match.project !== undefined ? { project: rule.match.project } : {}),
       ...(rule.match.topicKind !== undefined ? { topicKind: rule.match.topicKind } : {}),
       ...(rule.match.role !== undefined ? { role: rule.match.role } : {}),
+      ...(rule.match.maxEstimatedLines !== undefined
+        ? { maxEstimatedLines: rule.match.maxEstimatedLines }
+        : {}),
     },
     prefer: projectRouteTarget(rule.prefer),
     ...(rule.fallback !== undefined ? { fallback: rule.fallback.map(projectRouteTarget) } : {}),

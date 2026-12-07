@@ -71,7 +71,7 @@ The declared accounts (`accounts[]`) of a team's configuration, with their provi
 _Avoid_: account list, quota.
 
 **Routing rule**:
-An entry in `routing[]` pairing a `match` scope (`area`, `project`, `topicKind`, `role`) with a preferred account/model/effort target (`prefer`) and an ordered `fallback` chain, resolved deterministically by specificity (`project` > `area` > `topicKind` > `role`) and projected into adopted `rules` (the User, 2026-12-02, [ADR 0078](docs/adr/0078-scoped-routing-and-account-definitions-live-in-team-configuration.md)).
+An entry in `routing[]` pairing a `match` scope (`area`, `project`, `topicKind`, `role`) with a preferred account/model/effort target (`prefer`) and an ordered `fallback` chain, resolved deterministically by specificity (`project` > `area` > `topicKind` > `role`) and projected into adopted `rules` (the User, 2026-12-02, [ADR 0078](docs/adr/0078-scoped-routing-and-account-definitions-live-in-team-configuration.md)). An optional `maxEstimatedLines` bound matches only a seat whose bound case's design has `estimatedLines` at most it, and breaks ties between equally specific rules (the maintainer, 2026-12-07, [ADR 0101](docs/adr/0101-a-routing-rule-can-match-a-design-size.md)).
 _Avoid_: pool (for routing preferences), triage (which picks a protocol).
 
 **Priority role**:

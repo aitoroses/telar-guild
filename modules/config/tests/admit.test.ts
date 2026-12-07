@@ -33,6 +33,13 @@ function constructSameClass(target: object, args: readonly unknown[]): unknown {
   return typeof ctor === "function" ? Reflect.construct(ctor, args) : undefined;
 }
 
+function boundedBuilderRule(maxEstimatedLines: unknown) {
+  return {
+    match: { role: "builder", maxEstimatedLines },
+    prefer: { account: accountId("account-primary") },
+  };
+}
+
 describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
   it("admits every ProductionCheck, RepoCiConfig, RecipeCommand, ScopedSettings, and ProjectDraft shape", () => {
     const naRecipe = { _tag: "NotApplicable", reason: "not needed" } as const;
@@ -1313,6 +1320,49 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           code: "DisallowedAccountArea",
         }),
       );
+    }
+  });
+
+  it("admits a size-bounded builder rule beside the unbounded one and refuses a duplicate or invalid bound", () => {
+    const base = testConfigInput();
+    const unbounded = {
+      match: { role: "builder" },
+      prefer: { account: accountId("account-primary") },
+    };
+
+    const both = admitGuildConfig({ ...base, routing: [unbounded, boundedBuilderRule(150)] });
+    expect(Result.isSuccess(both)).toBe(true);
+    if (Result.isSuccess(both)) {
+      expect(both.success.data.routing?.[1]?.match.maxEstimatedLines).toBe(150);
+    }
+
+    const dup = admitGuildConfig({
+      ...base,
+      routing: [unbounded, boundedBuilderRule(150), boundedBuilderRule(150)],
+    });
+    expect(Result.isFailure(dup)).toBe(true);
+    if (Result.isFailure(dup)) {
+      expect(dup.failure).toContainEqual(
+        expect.objectContaining({ path: ["routing", 2, "match"], code: "DuplicateRoutingScope" }),
+      );
+    }
+
+    for (const [label, value, code] of [
+      ["negative", -1, "InvalidValue"],
+      ["fractional", 1.5, "InvalidValue"],
+      ["non-numeric", "150", "InvalidType"],
+    ] as const) {
+      const res = admitGuildConfig({ ...base, routing: [boundedBuilderRule(value)] });
+      expect(Result.isFailure(res), label).toBe(true);
+      if (Result.isFailure(res)) {
+        expect(res.failure, label).toContainEqual(
+          expect.objectContaining({
+            path: ["routing", 0, "match", "maxEstimatedLines"],
+            code,
+            fix: "Set maxEstimatedLines to a non-negative integer",
+          }),
+        );
+      }
     }
   });
 

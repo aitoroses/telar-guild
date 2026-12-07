@@ -222,6 +222,7 @@ function fixForSchemaIssue(
   if (leaf === "providerOptions") {
     return 'Use non-empty string keys without whitespace, "=", NUL, or reserved names (__proto__, constructor, prototype), and non-empty string values without NUL';
   }
+  if (leaf === "maxEstimatedLines") return "Set maxEstimatedLines to a non-negative integer";
   if (leaf === "maxReopenRounds") return "Set maxReopenRounds to an integer between 1 and 2";
   if (leaf === "readers") return 'Set readers to "reviewer" or "full"';
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
@@ -773,6 +774,7 @@ export function admitGuildConfig(
       match.project ?? null,
       match.topicKind ?? null,
       match.role ?? null,
+      match.maxEstimatedLines ?? null,
     ]);
     const priorIdx = seenRoutingScopes.get(scopeKey);
     if (priorIdx !== undefined) {

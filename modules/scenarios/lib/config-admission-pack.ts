@@ -372,6 +372,81 @@ function routingAndAccountsAdmission(): TelarScenarioV1 {
     .build();
 }
 
+function badSizeBound(index: number, code: string) {
+  return {
+    stage: "schema",
+    path: ["routing", index, "match", "maxEstimatedLines"],
+    code,
+    fix: "Set maxEstimatedLines to a non-negative integer",
+  };
+}
+
+function routingSizeBoundAdmission(): TelarScenarioV1 {
+  const base = testConfigInput();
+  const acct0 = base.accounts[0];
+  const acct1 = base.accounts[1];
+  if (acct0 === undefined || acct1 === undefined) {
+    throw new Error("testConfigInput missing base accounts");
+  }
+  const unbounded = { match: { role: "builder" }, prefer: { account: acct0.id } };
+  const bounded = (maxEstimatedLines: unknown) => ({
+    match: { role: "builder", maxEstimatedLines },
+    prefer: { account: acct1.id, effort: "high" },
+  });
+  return storyScenario({
+    id: scenarioId("config/routing-size-bound-admission"),
+    title:
+      "Story 45: admission accepts routing match maxEstimatedLines beside the unbounded rule, refuses a duplicate bound and refuses a negative, fractional or non-numeric bound",
+    stories: [storyId("story-45")],
+    origin: { kind: "plugin-config", config: testConfig(), spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      { kind: "guild.config-check", rawConfig: { ...base, routing: [unbounded, bounded(150)] } },
+      {
+        id: "admit-size-bound-beside-unbounded",
+        note: "a builder rule bounded at 150 lines and the unbounded builder rule are distinct scopes",
+        expect: { extensions: { "guild.config-errors": [] } },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: { ...base, routing: [unbounded, bounded(150), bounded(150)] },
+      },
+      {
+        id: "refuse-duplicate-size-bound",
+        note: "two builder rules with the same bound are one scope declared twice",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              { stage: "semantic", path: ["routing", 2, "match"], code: "DuplicateRoutingScope" },
+            ],
+          },
+        },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: { ...base, routing: [bounded(-1), bounded(1.5), bounded("150")] },
+      },
+      {
+        id: "refuse-invalid-size-bound",
+        note: "a negative, fractional or non-numeric bound fails schema validation",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              badSizeBound(0, "InvalidValue"),
+              badSizeBound(1, "InvalidValue"),
+              badSizeBound(2, "InvalidType"),
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
 function sharedRepoHealthMeasureRefused(): TelarScenarioV1 {
   const base = testConfigInput();
   const baseProj = base.projects[0];
@@ -481,6 +556,10 @@ export function buildConfigAdmissionScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "11-routing-and-accounts-admission.scenario.json",
       scenario: routingAndAccountsAdmission(),
+    },
+    {
+      fileName: "11-routing-size-bound-admission.scenario.json",
+      scenario: routingSizeBoundAdmission(),
     },
     {
       fileName: "13-shared-repo-health-measure-refused.scenario.json",

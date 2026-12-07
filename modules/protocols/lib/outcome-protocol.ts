@@ -42,7 +42,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
-  const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
+  const { project, title, doneWhen, subtraction, after, awaits, awaitReason, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, grantedRecheck, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
@@ -164,7 +164,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: ["closed", "abandoned", "escalation-closed"],
     states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
+      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "awaiting", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
       "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
       "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
     ],
@@ -221,6 +221,17 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`While building, when the work cannot finish (its workspace or premise is gone), answer Stop with a question for the chief of staff; never ask the builder for a result that was not built.` }),
+      step("await", { from: "building", to: "awaiting",
+        needs: [answer(builder, resultAnswer, ["Await"]), noOpenEscalation],
+        then: [set(awaits, fromAnswer("cases")), set(awaitReason, fromAnswer("reason")), decided],
+        bound: bound("awaits", { max: 10, onLimit: lead }),
+        guide: guide`When the build must wait for another case to land, answer Await with its case ids and the reason, and end the turn; the host wakes you when every awaited case has ended. A private background poll is not a wait: nothing on the trail says you wait, so nothing wakes you. Never await your own case or an ancestor.` }),
+      step("awaited", { from: "awaiting", to: "building", needs: [casesEnded({ field: awaits })],
+        then: [set(awaits, literal([]))] }),
+      step("stop-awaiting", { from: "awaiting", to: "escalated", optional: true,
+        needs: [leadAnswers("Stop"), noOpenEscalation],
+        then: [set(awaits, literal([])), set(escalatedFrom, literal("building")), escalateReopens],
+        guide: guide`While the build awaits another case that can never end (an unknown id or its own ancestor), answer Stop with a question for the chief of staff.` }),
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
       escalateFrom("consulting"),

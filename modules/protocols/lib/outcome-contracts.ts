@@ -247,6 +247,15 @@ const resultVariants = {
     head: alreadyMetHead,
     metBy: typedRef,
   },
+  Await: {
+    cases: t.array(caseRef, {
+      nonEmpty: true,
+      audience: "agent",
+      description: "Case ids this build waits on; it resumes when every one has ended",
+    }),
+    reason: engineeringText(2000, "What the build needs from those cases"),
+    decisions: decisionsField,
+  },
   ...consultVariants,
 };
 export const resultAnswer: Contract<
@@ -476,6 +485,8 @@ interface OutcomeFields extends FieldTable {
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
   readonly after: FieldRef<"after", readonly CaseRef[]>;
+  readonly awaits: FieldRef<"awaits", readonly CaseRef[]>;
+  readonly awaitReason: FieldRef<"awaitReason", string | undefined>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
   readonly readers: FieldRef<"readers", Readers>;
@@ -537,6 +548,8 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: [],
       allowFromParentEffect: true,
     }),
+    awaits: engine(t.array(caseRef), { default: [] }),
+    awaitReason: engine(t.optional(engineeringText())),
     area: engine.byField(text, {
       field: "project",
       values: projection.areaByProject,

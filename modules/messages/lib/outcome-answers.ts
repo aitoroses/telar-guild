@@ -160,6 +160,12 @@ export type OutcomeBuildResult =
       readonly head: Head;
       readonly metBy: StdTypedRef;
     }
+  | {
+      readonly _tag: "Await";
+      readonly cases: readonly [CaseRef, ...CaseRef[]];
+      readonly reason: string;
+      readonly decisions: readonly Decision[];
+    }
   | Ask
   | Withdraw;
 

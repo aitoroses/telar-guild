@@ -84,6 +84,14 @@ The other roles ask elsewhere. The `lead` answers `LeadEscalation`. The `archite
 
 The runner answers any question a provider dialog still raises, once, on its free-text field, with a fixed text that points the seat at its own `Ask`. It never answers any other dialog: it shows it as `pendingInteraction` in `telar status` ([ADR 0096](../adr/0096-every-question-is-an-ask-and-the-runner-redirects-every-dialog.md)).
 
+## Waiting on another case
+
+A builder whose build needs another case to land first answers `Await` with the case ids and the reason, and ends its turn. The outcome moves to `awaiting`, where the builder owes nothing. When every awaited case has ended, the outcome returns to `building` by itself, the builder owes its result again, and the host wakes it.
+
+A private background poll is not a wait. Nothing on the trail says the builder waits, so nothing wakes it when the other case lands.
+
+If an awaited case can never end, the lead answers `Stop` from `awaiting`, and the chief of staff resumes the build with `GrantExtraReopen` or ends it with `EndEscalation` ([ADR 0098](../adr/0098-a-builder-that-waits-on-another-case-answers-await.md)).
+
 ## Proofs and readings
 
 Tests written only by the builder confirm what the builder remembered to check. Reviews that rely on the builder's walkthrough miss defects the diff itself exposes.

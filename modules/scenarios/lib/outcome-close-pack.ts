@@ -184,7 +184,7 @@ const stopPayload = (question: string) => ({ _tag: "Stop", question }) as const;
 const closeRequest = (reason: string) => ({ _tag: "CloseRequest", reason }) as const;
 const GRANT_EXTRA_REOPEN = { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" };
 const BUILDING_DEBTS = {
-  builder: { shape: "outcome-build-result", variants: ["AlreadyMet", "Ask", "Built"] },
+  builder: { shape: "outcome-build-result", variants: ["AlreadyMet", "Ask", "Await", "Built"] },
 };
 const STOPPED = { states: { $o1: "escalated" }, data: { $o1: { escalatedFrom: "building" } } };
 

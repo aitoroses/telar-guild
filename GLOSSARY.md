@@ -155,6 +155,10 @@ _Avoid_: re-proof, proof reopen.
 The lead's answer that stops an outcome in `building` whose work cannot finish and escalates it to the chief of staff, who ends it with `EndEscalation` or resumes it with `GrantExtraReopen` or `GrantExtraDesignReopen`. A stopped outcome records no result. Proposed: the telar maintainer's, 2026-12-06, not yet decided by the User ([ADR 0092](docs/adr/0092-the-lead-stops-an-outcome-that-cannot-finish-building.md)).
 _Avoid_: abort, cancel build.
 
+**Await**:
+The builder's result that says its build waits on other cases. The outcome waits in `awaiting`, owing nothing, until every awaited case has ended, then returns to `building` by itself. A private poll is not a wait. Proposed: the lead's, 2026-12-07, not yet decided by the User ([ADR 0098](docs/adr/0098-a-builder-that-waits-on-another-case-answers-await.md)).
+_Avoid_: poll, sleep, blocked.
+
 **Reproduction**:
 A runnable form of a reading's finding, stored with its outcome, that the next round reruns before anyone reads again. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#findings-carry-a-reproduction)).
 _Avoid_: repro script, regression note.

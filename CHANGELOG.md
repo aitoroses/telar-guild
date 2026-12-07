@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/aitoroses/telar-guild/compare/v0.24.0...v0.25.0) (2026-12-07)
+
+
+### Features
+
+* **outcome:** an already-met result skips the merge path ([#110](https://github.com/aitoroses/telar-guild/issues/110)) ([cb4a42f](https://github.com/aitoroses/telar-guild/commit/cb4a42fa6131c2938f69b13fbf1dcb4a885158b4))
+
 ## [0.24.0](https://github.com/aitoroses/telar-guild/compare/v0.23.0...v0.24.0) (2026-12-07)
 
 

@@ -48,26 +48,33 @@ function mergeProviderThreadId(
 }
 
 /**
- * Stream usd per turn, and the proof a baseline closed its turn. A turn is closed when its own
- * stream delta covers the usd its turn/usage reported, so a delta measured from its snapshot holds
- * no part of it. A later turn's stream delta counts only from the thread's start, from within
- * itself, or from a closed predecessor.
+ * Stream usd per turn, and the proof a baseline closed its turn. A turn is closed when the usd its
+ * own snapshots cover (its stream delta, plus a restarted session's first snapshot) covers the usd
+ * its turn/usage reported, so a delta measured from its snapshot holds no part of it. A later
+ * turn's stream delta counts only from the thread's start, from within itself, or from a closed
+ * predecessor.
  */
 class StreamLedger {
   readonly #stream = new Map<string, number>();
+  readonly #covered = new Map<string, number>();
   readonly #usage = new Map<string, number>();
 
   constructor(recent: readonly BbRecentTurn[], parsed: BbCompletedTurnsResult) {
     for (const t of recent) {
-      if (t.streamUsd !== undefined) this.#stream.set(t.id, t.streamUsd);
+      if (t.snapshotUsd !== undefined) this.#covered.set(t.id, t.snapshotUsd);
       if (t.usageUsd !== undefined) this.#usage.set(t.id, t.usageUsd);
     }
     for (const ev of parsed.trailingNativeUsageEvents ?? []) this.#noteUsage(ev.turnId, ev.usage);
     for (const turn of parsed.turns) {
       this.#noteUsage(turn.id, turn.nativeUsage);
+      if (turn.restartUsd !== undefined) this.#cover(turn.id, turn.restartUsd);
       if (turn.nativeUsd !== undefined && this.counts(turn.nativeUsdFrom, turn.id))
-        this.#stream.set(turn.id, turn.nativeUsd);
+        this.addStream(turn.id, turn.nativeUsd);
     }
+  }
+
+  #cover(turnId: string, usd: number): void {
+    this.#covered.set(turnId, roundUsd((this.#covered.get(turnId) ?? 0) + usd));
   }
 
   #noteUsage(turnId: string, usage: BbNativeTurnUsage | undefined): void {
@@ -78,8 +85,9 @@ class StreamLedger {
   /** Whether a stream delta measured from `from`'s snapshot belongs to `turnId` alone. */
   counts(from: string | undefined, turnId: string): boolean {
     if (from === THREAD_START || from === turnId) return true;
-    const [stream, usage] = [from && this.#stream.get(from), from && this.#usage.get(from)];
-    return typeof stream === "number" && typeof usage === "number" && stream >= usage - 1e-9;
+    if (from === undefined) return false;
+    const [covered, usage] = [this.#covered.get(from), this.#usage.get(from)];
+    return covered !== undefined && usage !== undefined && covered >= usage - 1e-9;
   }
 
   streamUsd(turnId: string): number | undefined {
@@ -88,13 +96,14 @@ class StreamLedger {
 
   addStream(turnId: string, usd: number): void {
     this.#stream.set(turnId, roundUsd((this.#stream.get(turnId) ?? 0) + usd));
+    this.#cover(turnId, usd);
   }
 
   persist(turn: BbRecentTurn): BbRecentTurn {
-    const [streamUsd, usageUsd] = [this.#stream.get(turn.id), this.#usage.get(turn.id)];
+    const [snapshotUsd, usageUsd] = [this.#covered.get(turn.id), this.#usage.get(turn.id)];
     return {
       ...turn,
-      ...(streamUsd !== undefined ? { streamUsd } : {}),
+      ...(snapshotUsd !== undefined ? { snapshotUsd } : {}),
       ...(usageUsd !== undefined ? { usageUsd } : {}),
     };
   }

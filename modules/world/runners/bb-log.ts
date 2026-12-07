@@ -17,6 +17,8 @@ export interface BbCompletedTurn {
   readonly nativeUsd?: number | undefined;
   /** The turn whose snapshot `nativeUsd` was measured from: this turn, its predecessor, or `THREAD_START`. */
   readonly nativeUsdFrom?: string | undefined;
+  /** A provider session restarted in this turn: the new session's first snapshot, charged to no turn. */
+  readonly restartUsd?: number | undefined;
   readonly nativeUsage?: BbNativeTurnUsage | undefined;
 }
 
@@ -280,10 +282,11 @@ export function parseBbCompletedTurns(
   let lastSeenTurn = priorTurnIds.at(-1);
   let turnInProgress: string | undefined;
 
-  const [starts, pendingByTurn, pendingFrom, turnIndexById] = [
+  const [starts, pendingByTurn, pendingFrom, restartByTurn, turnIndexById] = [
     new Map<string, string>(),
     new Map<string, number>(),
     new Map<string, string>(),
+    new Map<string, number>(),
     new Map<string, number>(),
   ];
   const [nativeUsageByTurn, trailingUsageByTurn] = [
@@ -358,6 +361,8 @@ export function parseBbCompletedTurns(
         from !== undefined &&
         (from === turn || from === predecessorOf(turn));
       const deltaUsd = roundUsd(usd - baseline.usd);
+      if (usd < baseline.usd && turn !== undefined && !seenCompleted.has(turn))
+        restartByTurn.set(turn, usd);
       baseline = { usd, turn };
       if (!charges || turn === undefined || from === undefined) continue;
       if (batchCompletedIds.has(turn) && !seenCompleted.has(turn)) {
@@ -382,6 +387,7 @@ export function parseBbCompletedTurns(
         if (turnInProgress === turnId) turnInProgress = undefined;
         const turnDelta = pendingByTurn.get(turnId) ?? 0;
         const nativeUsdFrom = pendingFrom.get(turnId);
+        const restartUsd = restartByTurn.get(turnId);
         pendingByTurn.delete(turnId);
         const nativeUsd = turnDelta > 0 ? turnDelta : undefined;
         const completedUsage = data !== undefined ? extractNativeTurnUsage(data, false) : undefined;
@@ -395,6 +401,7 @@ export function parseBbCompletedTurns(
           startedAt: starts.get(turnId) ?? endedAt,
           endedAt,
           ...(nativeUsd !== undefined ? { nativeUsd, nativeUsdFrom } : {}),
+          ...(restartUsd !== undefined ? { restartUsd } : {}),
           ...(nativeUsage !== undefined ? { nativeUsage } : {}),
         });
       }

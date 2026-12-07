@@ -22,8 +22,8 @@ export interface BbRecentTurn {
   readonly hasFixedUsd: boolean;
   readonly recordedKeys?: readonly string[] | undefined;
   readonly recordedUsd?: number | undefined;
-  /** The stream usd delta charged to this turn. */
-  readonly streamUsd?: number | undefined;
+  /** The usd this turn's own snapshots cover: its stream delta, plus a restarted session's first snapshot. */
+  readonly snapshotUsd?: number | undefined;
   /** The turn's own usd from turn/usage, which proves whether its stream delta covered it. */
   readonly usageUsd?: number | undefined;
 }
@@ -127,8 +127,8 @@ function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | un
       startedAt,
       endedAt,
       hasFixedUsd: item["hasFixedUsd"] === true || item["hasAdapterUsd"] === true,
-      ...(nonNegNum(item["streamUsd"]) !== undefined
-        ? { streamUsd: nonNegNum(item["streamUsd"]) }
+      ...(nonNegNum(item["snapshotUsd"]) !== undefined
+        ? { snapshotUsd: nonNegNum(item["snapshotUsd"]) }
         : {}),
       ...(nonNegNum(item["usageUsd"]) !== undefined
         ? { usageUsd: nonNegNum(item["usageUsd"]) }

@@ -17,6 +17,7 @@ import {
   set,
   step,
   type AnyProtocol,
+  type UpcasterId,
 } from "telar/spec";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import { recordDecisions } from "./decisions.ts";
@@ -34,6 +35,7 @@ import {
   waitingAnswer,
 } from "./conversation-contracts.ts";
 import { chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
+import { conversationUpcaster } from "./upcasters.ts";
 
 export const CONVERSATION_PROTOCOL_NAME = "conversation";
 export const ESCALATION_PROTOCOL_NAME = "escalation";
@@ -53,6 +55,7 @@ function buildDialogProtocol(
   name: typeof CONVERSATION_PROTOCOL_NAME | typeof ESCALATION_PROTOCOL_NAME,
   data: typeof conversationData | typeof federatedConversationData | typeof escalationData,
   opts: ConversationProtocolOptions & { readonly notifyLead: boolean },
+  upcaster?: UpcasterId,
 ): AnyProtocol {
   const allowDelegation = !opts.notifyLead && opts.federation === true;
   const talking = talkingAnswer(opts.projectIds, opts.federation === true);
@@ -145,6 +148,7 @@ function buildDialogProtocol(
     start: "open",
     final: ["closed"],
     ...(opts.notifyLead ? {} : { standing: ["talking"] }),
+    ...(upcaster === undefined ? {} : { upcaster }),
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
@@ -312,6 +316,7 @@ export function conversationProtocol(opts: ConversationProtocolOptions): AnyProt
       ...opts,
       notifyLead: false,
     },
+    conversationUpcaster.id,
   );
 }
 

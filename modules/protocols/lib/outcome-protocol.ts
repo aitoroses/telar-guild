@@ -18,6 +18,7 @@ import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
+import { outcomeUpcaster } from "./upcasters.ts";
 
 interface OutcomeProtocolOptions {
   readonly defaultMaxExchanges: number;
@@ -170,6 +171,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     ],
     children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
     data,
+    upcaster: outcomeUpcaster.id,
     steps: [
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
       step("abandon-ordered", { from: "ordered", to: "abandoned", optional: true,
@@ -357,6 +359,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       escalateFrom("ci-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
+      // An AlreadyMet outcome that recorded Merge before already-met-released existed has no pull request to merge.
+      step("already-met-merge-requested-released", { from: "merge-requested", to: "released",
+        needs: [compareString({ left: data.resultKind, op: "eq", right: "already-met" })] }),
       step("reopen-merge-requested", { from: "merge-requested", to: "building",
         needs: [leadAnswers("Reopen"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],

@@ -1,0 +1,400 @@
+import type { TelarScenarioV1 } from "telar/scenario";
+import type { TelarSpecV1 } from "telar/spec";
+import { decisions } from "../../queries/index.ts";
+import { guildInstallation } from "../../protocols/index.ts";
+import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
+import { storyScenario } from "./story-scenario.ts";
+import { scenarioId, storyId } from "./stories.ts";
+import type { NamedScenarioFile } from "./tracer-fixtures.ts";
+
+// Proof for the order "guild declares upcasters so the last pinned cases move", written from its
+// doneWhen, invariants and outOfScope alone. A case written under the previous guild spec adopts
+// the current spec only with its upcaster. Each scenario starts under legacySpec(), the current
+// compiled spec patched back to the old data shapes, drives a case to the shape c-000502 and
+// c-000126 have on the live trail, adopts the current spec, and then carries on under it. A mutant
+// adopts the same spec with the protocol's upcaster removed and must fail, because the case then
+// stays pinned to the old spec.
+
+type Rec = Record<string, unknown>;
+
+const cfg = outcomeConfig([{ id: "beta" }]);
+const PROJECT = "beta";
+const REPO = "beta-svc";
+const HEAD = "head-main";
+const step = (from: string, to: string) => ({ kind: "step-taken", case: "$o1", from, to }) as const;
+
+const isRec = (value: unknown): value is Rec =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const rec = (value: unknown): Rec => {
+  if (!isRec(value)) throw new Error("upcast proof: expected an object in the compiled spec");
+  return value;
+};
+const list = (value: unknown): Rec[] => {
+  if (!Array.isArray(value) || !value.every(isRec)) {
+    throw new Error("upcast proof: expected a list of objects in the compiled spec");
+  }
+  return value;
+};
+const strings = (value: unknown): string[] => {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
+    throw new Error("upcast proof: expected a list of strings in the compiled spec");
+  }
+  return value;
+};
+
+/** The current compiled spec of the guild installation, upcasters included. */
+export function currentSpec(): TelarSpecV1 {
+  return guildInstallation(cfg);
+}
+
+const isSpec = (value: unknown): value is TelarSpecV1 =>
+  isRec(value) && isRec(value["protocols"]) && isRec(value["schemas"]);
+const cloneSpec = (): TelarSpecV1 => {
+  const copy: unknown = JSON.parse(JSON.stringify(currentSpec()));
+  if (!isSpec(copy)) throw new Error("upcast proof: the compiled spec is not a spec");
+  return copy;
+};
+
+/** The current spec with one protocol's upcaster removed: the case it governs stays pinned. */
+export function withoutUpcaster(protocol: "outcome" | "conversation"): TelarSpecV1 {
+  const spec = cloneSpec();
+  delete rec(rec(rec(spec)["protocols"])[protocol])["upcaster"];
+  return spec;
+}
+
+const OUTCOME_ONLY_FIELDS = ["awaits", "awaitReason", "resultKind"];
+
+/**
+ * The outcome protocol as it was before an outcome could await another case and before it kept
+ * its result kind: no awaits, awaitReason or resultKind, no awaiting state, and an AlreadyMet
+ * result that goes on to merging like a built one.
+ */
+function legacyOutcome(spec: Rec): void {
+  const protocols = rec(spec["protocols"]);
+  const outcome = rec(protocols["outcome"]);
+  delete outcome["upcaster"];
+  const gone = new Set([
+    "await",
+    "awaited",
+    "stop-awaiting",
+    "already-met-released",
+    "already-met-merge-requested-released",
+  ]);
+  outcome["states"] = strings(outcome["states"]).filter((s) => s !== "awaiting");
+  outcome["steps"] = list(outcome["steps"])
+    .filter((s) => !gone.has(String(s["name"])))
+    .map((s) => {
+      if (s["name"] === "to-merge") return { ...s, needs: [] };
+      const then = list(s["then"] ?? []).filter(
+        (t) => !OUTCOME_ONLY_FIELDS.includes(String(t["targetField"])),
+      );
+      const mapped = then.map((t) => {
+        const map = t["dataMap"] === undefined ? undefined : rec(t["dataMap"]);
+        return map === undefined || map["resultKind"] === undefined
+          ? t
+          : { ...t, dataMap: { ...map, resultKind: { $literal: "already-met" } } };
+      });
+      return { ...s, then: mapped };
+    });
+  const schemas = rec(spec["schemas"]);
+  const fields = rec(rec(schemas["outcome-data"])["fields"]);
+  const managed = rec(outcome["engineManagedFields"]);
+  for (const name of OUTCOME_ONLY_FIELDS) {
+    delete fields[name];
+    delete managed[name];
+  }
+}
+
+/**
+ * The conversation protocol as it was before decisions were typed answer fields: a decision row
+ * is {operation, outcome, rationale, class}, with no fact, role or decisions list, and the
+ * deciding answers carry a rationale instead of decisions.
+ */
+function legacyConversation(spec: Rec): void {
+  const protocols = rec(spec["protocols"]);
+  const schemas = rec(spec["schemas"]);
+  const text = { schema: { kind: "string", nonEmpty: true } };
+  schemas["legacy-decision-row"] = {
+    kind: "struct",
+    fields: {
+      operation: { schema: { kind: "ref", schema: "pending-op" }, optional: true },
+      outcome: { schema: { kind: "enum", values: ["approve", "reject"] }, optional: true },
+      rationale: text,
+      class: { schema: { kind: "ref", schema: "decision-class" }, optional: true },
+    },
+  };
+  for (const [name, data] of [
+    ["conversation", "conversation-data"],
+    ["escalation", "escalation-data"],
+  ] as const) {
+    const protocol = rec(protocols[name]);
+    delete protocol["upcaster"];
+    rec(rec(rec(schemas[data])["fields"])["decisions"])["schema"] = {
+      kind: "array",
+      item: { kind: "ref", schema: "legacy-decision-row" },
+    };
+    protocol["steps"] = list(protocol["steps"]).map((s) => ({
+      ...s,
+      then: list(s["then"] ?? []).flatMap((t) => {
+        if (t["targetField"] !== "decisions") return [t];
+        const map = rec(t["valueMap"]);
+        if (map["operation"] === undefined) return [];
+        const { fact: _fact, role: _role, decisions: _decisions, ...rest } = map;
+        return [{ ...t, valueMap: { ...rest, rationale: { $answer: "rationale" } } }];
+      }),
+    }));
+  }
+  for (const answer of ["talking-answer", "waiting-on-you-answer"]) {
+    const variants = rec(rec(schemas[answer])["variants"]);
+    for (const variant of Object.values(variants)) {
+      const fields = rec(rec(variant)["fields"]);
+      if (fields["decisions"] === undefined || fields["outcome"] === undefined) continue;
+      delete fields["decisions"];
+      fields["rationale"] = text;
+    }
+  }
+}
+
+/** The current compiled spec patched back to the data shapes the live cases were written under. */
+export function legacySpec(): TelarSpecV1 {
+  const spec = cloneSpec();
+  legacyOutcome(rec(spec));
+  legacyConversation(rec(spec));
+  return spec;
+}
+
+const metBy = { kind: "commit", id: HEAD, title: "Order already met on the default branch" };
+const ALREADY_MET = { _tag: "AlreadyMet", repo: REPO, head: HEAD, metBy } as const;
+const ACCEPT = { _tag: "Accept", decisions: [] } as const;
+
+/** An AlreadyMet outcome in `reading` under the legacy spec, then the adoption of `target`. */
+function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+  return storyScenario({
+    id: scenarioId(id),
+    title,
+    stories: [storyId("story-12")],
+    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome",
+        scope: PROJECT,
+        data: {
+          project: PROJECT,
+          title,
+          doneWhen: "Checks green and observed",
+          subtraction: "Remove superseded code path",
+        },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: PROJECT })
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: PROJECT,
+    })
+    .answer(
+      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { expect: { states: { $o1: "shaped" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
+      { expect: { states: { $o1: "building" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: ALREADY_MET },
+      {
+        bind: { $m_rev: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading" },
+          // The old shape: the case holds neither awaits nor resultKind.
+          data: { $o1: { head: HEAD, metBy } },
+        },
+      },
+    )
+    .adopt(
+      { spec: target },
+      {
+        expect: {
+          states: { $o1: "reading" },
+          data: { $o1: { awaits: [], resultKind: "already-met", head: HEAD, metBy } },
+        },
+      },
+    )
+    .bindSeat("$rev_m", { binding: "case", role: "reviewer", case: "$m_rev" })
+    .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: ACCEPT },
+      {
+        expect: {
+          states: { $o1: "seen-checking" },
+          trail: {
+            scope: "step",
+            contains: [step("reading", "accepted"), step("accepted", "released")],
+            absent: [
+              { kind: "step-taken", case: "$o1", to: "merging" },
+              { kind: "step-taken", case: "$o1", to: "merge-requested" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
+const SET_PRIORITY = { _tag: "SetPriority", project: PROJECT, level: "high" } as const;
+const SCHEDULE = { _tag: "ScheduleWindow", project: PROJECT, window: "next" } as const;
+
+/** A conversation with two old decision rows, decided by two roles, then the adoption of `target`. */
+function conversationWithOldRows(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+  return storyScenario({
+    id: scenarioId(id),
+    title,
+    stories: [storyId("story-3")],
+    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$c1", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Priorities",
+        doneWhen: "Priorities decided",
+        area: PROJECT,
+        notes: [],
+      },
+    })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$user", { binding: "all", role: "user" })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$user",
+        payload: {
+          _tag: "DecideNonReserved",
+          operation: SET_PRIORITY,
+          outcome: "approve",
+          rationale: "Beta reliability comes first",
+        },
+      },
+      { expect: { states: { $c1: "talking" } } },
+    )
+    .roleAvailability({ role: "user", available: false, reason: "away" })
+    .answer(
+      {
+        case: "$c1",
+        seat: "$cos",
+        payload: {
+          _tag: "DecideNonReserved",
+          operation: SCHEDULE,
+          outcome: "reject",
+          rationale: "Not before the release",
+        },
+      },
+      { expect: { states: { $c1: "talking" } } },
+    )
+    .adopt(
+      { spec: target },
+      {
+        expect: {
+          states: { $c1: "talking" },
+          data: {
+            $c1: {
+              decisions: [
+                {
+                  fact: "f-000006",
+                  role: "user",
+                  decisions: [
+                    { decision: "approve SetPriority", why: "Beta reliability comes first" },
+                  ],
+                  operation: SET_PRIORITY,
+                  outcome: "approve",
+                  class: "decide-as-user",
+                },
+                {
+                  fact: "f-000011",
+                  role: "chief-of-staff",
+                  decisions: [{ decision: "reject ScheduleWindow", why: "Not before the release" }],
+                  operation: SCHEDULE,
+                  outcome: "reject",
+                  class: "decide-as-user",
+                },
+              ],
+            },
+          },
+        },
+      },
+    )
+    .build();
+}
+
+const OUTCOME_ID = "guild/story-12-upcast-moves-an-already-met-outcome-and-accept-releases-it";
+const OUTCOME_TITLE =
+  "Story 12: an AlreadyMet outcome written before awaits and resultKind adopts the current spec with its upcaster, and Accept then releases it";
+const CONVERSATION_ID = "guild/story-3-upcast-maps-old-decision-rows-keeping-who-and-which-answer";
+const CONVERSATION_TITLE =
+  "Story 3: a conversation with old decision rows adopts the current spec with its upcaster, and each row keeps who decided and which answer";
+
+export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
+  return [
+    {
+      fileName: "611-story-12-upcast-moves-an-already-met-outcome.scenario.json",
+      scenario: alreadyMetOutcome(OUTCOME_ID, OUTCOME_TITLE, currentSpec()),
+    },
+    {
+      fileName: "612-story-3-upcast-maps-old-decision-rows.scenario.json",
+      scenario: conversationWithOldRows(CONVERSATION_ID, CONVERSATION_TITLE, currentSpec()),
+      queryProofs: [
+        {
+          query: decisions,
+          rows: [
+            {
+              ts: 1767225600000,
+              case: "c-000001",
+              role: "user",
+              id: "f-000006#0",
+              decision: "approve SetPriority",
+              why: "Beta reliability comes first",
+              evidence: "[]",
+              supersedes: null,
+            },
+            {
+              ts: 1767225600000,
+              case: "c-000001",
+              role: "chief-of-staff",
+              id: "f-000011#0",
+              decision: "reject ScheduleWindow",
+              why: "Not before the release",
+              evidence: "[]",
+              supersedes: null,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      fileName: "613-story-12-mutant-no-outcome-upcaster-leaves-the-outcome-pinned.scenario.json",
+      scenario: alreadyMetOutcome(
+        `${OUTCOME_ID}-mutant`,
+        `${OUTCOME_TITLE} (mutant without the upcaster)`,
+        withoutUpcaster("outcome"),
+      ),
+      failsWith: "steps[7] data.$o1:",
+    },
+    {
+      fileName:
+        "614-story-3-mutant-no-conversation-upcaster-leaves-the-conversation-pinned.scenario.json",
+      scenario: conversationWithOldRows(
+        `${CONVERSATION_ID}-mutant`,
+        `${CONVERSATION_TITLE} (mutant without the upcaster)`,
+        withoutUpcaster("conversation"),
+      ),
+      failsWith: "steps[6] data.$c1:",
+    },
+  ];
+}

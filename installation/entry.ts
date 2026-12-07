@@ -62,9 +62,11 @@ import {
 import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
   composeGuildSendPolicy,
+  conversationUpcaster,
   delegationTargetEvaluator,
   guildInstallation,
   majorityEvaluator,
+  outcomeUpcaster,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
   scoreEvaluator,
@@ -96,6 +98,8 @@ import {
   buildNoDialogsProofScenarios,
   buildOutcomeAlreadyMetProofScenarios,
   buildOutcomeAwaitProofScenarios,
+  buildUpcastProofScenarios,
+  buildUpcastMergeRequestedScenarios,
   buildOutcomeSplitScenarios,
   buildProbeScenarios,
   buildTracerScenarios,
@@ -295,6 +299,8 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildNoDialogsProofScenarios,
   buildOutcomeAlreadyMetProofScenarios,
   buildOutcomeAwaitProofScenarios,
+  buildUpcastProofScenarios,
+  buildUpcastMergeRequestedScenarios,
   buildAckScenarios,
   buildAreaScenarios,
   buildConfigScenarios,
@@ -694,6 +700,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     priorResolutionsFixedEvaluator,
     unresolvedExhaustedEvaluator,
   ],
+  upcasters: [outcomeUpcaster, conversationUpcaster],
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);

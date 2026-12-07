@@ -304,7 +304,7 @@ if in_phase outputs; then
   ) &
   readme_job=$!
 
-  run_telar "$work/acme-team" "$work/guide-home" status > "$work/actual-status-raw.json"
+  run_telar "$work/acme-team" "$work/guide-home" status --json > "$work/actual-status-raw.json"
   if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
     printf 'verify-guide: step 5 telar status must report hostRunning=false and numeric lastPassAt:\n' >&2
     cat "$work/actual-status-raw.json" >&2
@@ -405,7 +405,7 @@ EOF
     fi
     run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-    upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status)"
+    upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status --json)"
     user_seat="$(jq -r '.seats[] | select(.role == "user") | .seat' <<<"$upgrade_status")"
     if [ -z "$user_seat" ]; then
       printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
@@ -493,8 +493,8 @@ EOF
 
   child_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
   old_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000002") | .specVersion' <<<"$child_view")"
-  if [ "$old_case_spec" != "$prev_cases_hash" ]; then
-    printf 'verify-guide: pre-upgrade case c-000002 moved to %s instead of staying on %s\n' "${old_case_spec:-missing}" "$prev_cases_hash" >&2
+  if [ "$old_case_spec" != "$checked_hash" ]; then
+    printf 'verify-guide: pre-upgrade case c-000002 is on %s instead of moving to adopted %s\n' "${old_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
   new_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000003") | .specVersion' <<<"$child_view")"
@@ -503,8 +503,8 @@ EOF
     exit 1
   fi
   root_area_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000001") | .specVersion' <<<"$child_view")"
-  if [ "$root_area_spec" != "$prev_cases_hash" ]; then
-    printf 'verify-guide: pre-upgrade root area c-000001 moved to %s instead of staying on %s\n' "${root_area_spec:-missing}" "$prev_cases_hash" >&2
+  if [ "$root_area_spec" != "$checked_hash" ]; then
+    printf 'verify-guide: pre-upgrade root area c-000001 is on %s instead of moving to adopted %s\n' "${root_area_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
   child_parent="$(jq -r '.cases[] | select(.id == "c-000004") | .parent' <<<"$child_view")"

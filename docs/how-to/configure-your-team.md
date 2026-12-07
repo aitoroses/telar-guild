@@ -78,7 +78,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases da1c535bcd0f31cdbb67829691f13ed3b5ee5d5fdceafef7712e0c5a2e92bbed)
+CHECKED acme (2 scenarios, replay ok, cases daf607ab8e87240856f0fe58f40cd19b5906f1e8a19a260fdc676f12e32d16c4)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -118,7 +118,7 @@ Running `telar host --once` again does not duplicate cases. The area case and an
 Read the host view without running a host pass:
 
 ```sh
-telar status
+telar status --json
 ```
 
 ```json
@@ -225,7 +225,7 @@ To move a team that already has a trail to a new guild release (for example from
    CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme
    ```
 
-   In `telar status --all`, that instance has the same `configDir` as your team, `"lastPassAt": null` and no seats. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
+   In `telar status --all --json`, that instance has the same `configDir` as your team, `"lastPassAt": null` and no seats. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
 
    ```sh
    telar retire guild
@@ -261,7 +261,9 @@ telar check
 telar host --once
 ```
 
-`telar check` prints the `cases`, `roster`, and `rules` version delta against the existing trail and checks whether open cases are compatible with the new bindings, refusing with `ADOPTION_REFUSED` if not. `telar host --once` (or a running `telar host` on its next pass) auto-adopts compatible changes onto the trail. Open cases finish on the spec version they started on. New cases open on the adopted version.
+`telar check` prints the `cases`, `roster`, and `rules` version delta against the existing trail and checks whether open cases are compatible with the new bindings, refusing with `ADOPTION_REFUSED` if not. `telar host --once` (or a running `telar host` on its next pass) auto-adopts compatible changes onto the trail. New cases open on the adopted version.
+
+The same host pass moves each open case to the adopted version when its data, state and checks fit it. When a release changes the shape of a protocol's data, guild declares an upcaster that fills the new fields from the case's data and trail, so the case moves too ([ADR 0100](../adr/0100-guild-declares-an-upcaster-for-each-data-shape-change.md)). A case that cannot move stays on its version: `telar check` prints a `PINNED <case> <why>` line for it, and `telar status` lists it under `pinned cases` with the reason.
 
 ### Upgrading from `v0.4.0` to `v0.5.0`
 

@@ -2,6 +2,7 @@ import { RunnerError, formatIsoUtc, type RunnerWork, type WorldPowers } from "te
 import { bbLogArgs, type BbShowResult } from "./bb-cli.ts";
 import {
   MAX_RECENT_TURNS,
+  THREAD_START,
   mergeRecentTurns,
   type BbHolderOverlay,
   type BbPollCursor,
@@ -18,6 +19,10 @@ import { bbBin, type BbOptions } from "./bb-options.ts";
 import { collectSeatTranscriptUsage } from "./bb-transcript-collect.ts";
 
 const roundUsd = (n: number): number => Number(n.toFixed(10));
+
+/** Every reading the runner reports is its own turn's, never a running total. */
+const turnEvidence = (readings: Readonly<Record<string, number>>) =>
+  ({ readings, readingsScope: "turn" }) as const;
 
 const THREAD_ID_RANK: Readonly<Record<BbProviderThreadIdRank, number>> = {
   generic: 1,
@@ -110,7 +115,16 @@ export function collectBbWork(
   }
   let parsed: BbCompletedTurnsResult;
   try {
-    parsed = parseBbCompletedTurns(logOut.stdout, cursor.lastUsd ?? 0, cursor.lastSeq);
+    parsed = parseBbCompletedTurns(
+      logOut.stdout,
+      {
+        usd: cursor.lastUsd ?? 0,
+        // No snapshot has moved a zero baseline yet: it still stands at the thread's start.
+        turn: cursor.lastUsdTurn ?? ((cursor.lastUsd ?? 0) === 0 ? THREAD_START : undefined),
+      },
+      cursor.lastSeq,
+      (cursor.recentTurns ?? []).map((t) => t.id),
+    );
   } catch (err) {
     if (err instanceof RunnerError) return { overlay: existingOverlay };
     throw err;
@@ -162,7 +176,7 @@ export function collectBbWork(
       id: turn.id,
       startedAt: turn.startedAt,
       endedAt: turn.endedAt,
-      ...(recordedKeys.length > 0 ? { evidence: { readings } } : {}),
+      ...(recordedKeys.length > 0 ? { evidence: turnEvidence(readings) } : {}),
     });
     addedTurns.push({
       id: turn.id,
@@ -176,7 +190,6 @@ export function collectBbWork(
 
   const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
   const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
-  const lastTurnId = allRecentTurns?.at(-1)?.id;
   const fallbackAt = (at?: string): string | undefined =>
     at ?? (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
 
@@ -216,7 +229,7 @@ export function collectBbWork(
           id: `${matched.id}:cost:usage:${usageSeq}`,
           startedAt: matched.startedAt,
           endedAt: matched.endedAt,
-          evidence: { readings: deltaReadings },
+          evidence: turnEvidence(deltaReadings),
         });
       }
     } else {
@@ -231,7 +244,7 @@ export function collectBbWork(
           id: `${ev.turnId}:cost:usage:${usageSeq}`,
           startedAt: at,
           endedAt: at,
-          evidence: { readings },
+          evidence: turnEvidence(readings),
         });
       }
     }
@@ -243,7 +256,7 @@ export function collectBbWork(
       id: `${turn.id}:cost:${costSeq}`,
       startedAt: turn.startedAt,
       endedAt: turn.endedAt,
-      evidence: { readings: { usd: deltaUsd } },
+      evidence: turnEvidence({ usd: deltaUsd }),
     });
     const seen = new Set(turn.recordedKeys ?? []);
     seen.add("usd");
@@ -254,32 +267,20 @@ export function collectBbWork(
     });
   };
 
-  let hasUnconsumedTrailing = false;
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
     if (ev.deltaUsd <= 0) continue;
     const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
-    if (ev.turnId !== undefined) {
-      const matched = recentById.get(ev.turnId);
-      if (matched !== undefined) {
-        recordLateUsd(matched, costSeq, ev.deltaUsd);
-      } else if (!cursor.hasEvictedFixedUsd) {
-        const at = fallbackAt(ev.at);
-        if (at !== undefined) {
-          work.push({
-            id: `${ev.turnId}:cost:${costSeq}`,
-            startedAt: at,
-            endedAt: at,
-            evidence: { readings: { usd: ev.deltaUsd } },
-          });
-        } else {
-          hasUnconsumedTrailing = true;
-        }
-      }
-    } else if (lastTurnId !== undefined) {
-      const lastTurn = recentById.get(lastTurnId);
-      if (lastTurn !== undefined) recordLateUsd(lastTurn, costSeq, ev.deltaUsd);
-    } else {
-      hasUnconsumedTrailing = true;
+    const matched = recentById.get(ev.turnId);
+    const at = fallbackAt(ev.at);
+    if (matched !== undefined) {
+      recordLateUsd(matched, costSeq, ev.deltaUsd);
+    } else if (!cursor.hasEvictedFixedUsd && at !== undefined) {
+      work.push({
+        id: `${ev.turnId}:cost:${costSeq}`,
+        startedAt: at,
+        endedAt: at,
+        evidence: turnEvidence({ usd: ev.deltaUsd }),
+      });
     }
   }
 
@@ -289,15 +290,6 @@ export function collectBbWork(
         ? Math.max(cursor.lastSeq, parsed.lastSeq)
         : parsed.lastSeq
       : cursor.lastSeq;
-  const candidateUsd = !hasUnconsumedTrailing
-    ? (parsed.streamCumulativeUsd ?? parsed.lastCumulativeUsd)
-    : parsed.lastCumulativeUsd;
-  const nextUsd =
-    candidateUsd !== undefined
-      ? cursor.lastUsd !== undefined
-        ? Math.max(cursor.lastUsd, candidateUsd)
-        : candidateUsd
-      : cursor.lastUsd;
   const orderedRecent = Array.from(recentById.values());
   const evictedCount = Math.max(0, orderedRecent.length - MAX_RECENT_TURNS);
   const nextHasEvictedFixedUsd =
@@ -312,7 +304,11 @@ export function collectBbWork(
         ? { updatedAt: cursor.updatedAt }
         : {}),
     ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
-    ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
+    ...(parsed.baseline !== undefined
+      ? { lastUsd: parsed.baseline.usd, lastUsdTurn: parsed.baseline.turn }
+      : cursor.lastUsd !== undefined
+        ? { lastUsd: cursor.lastUsd, lastUsdTurn: cursor.lastUsdTurn }
+        : {}),
     ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
     ...(providerThreadId !== undefined && providerThreadIdRank !== undefined

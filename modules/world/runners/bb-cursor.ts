@@ -12,6 +12,9 @@ export interface BbHolderOverlay {
 
 export const MAX_RECENT_TURNS = 32;
 
+/** The usd baseline's turn before the thread's first turn. */
+export const THREAD_START = "thread-start";
+
 export interface BbRecentTurn {
   readonly id: string;
   readonly startedAt: string;
@@ -25,6 +28,8 @@ export interface BbPollCursor {
   readonly updatedAt?: string | undefined;
   readonly lastSeq?: number | undefined;
   readonly lastUsd?: number | undefined;
+  /** The turn whose snapshot `lastUsd` is, or `thread-start`; a usd delta is charged only across one turn. */
+  readonly lastUsdTurn?: string | undefined;
   readonly recentTurns?: readonly BbRecentTurn[] | undefined;
   readonly providerThreadId?: string | undefined;
   readonly providerThreadIdRank?: BbProviderThreadIdRank | undefined;
@@ -177,6 +182,7 @@ export function readPollCursor(
   const updatedAt = nonEmptyStr(holder["pollUpdatedAt"]);
   const lastSeq = parseNonNegInt(holder["pollLastSeq"]);
   const lastUsd = parseNonNegNum(holder["pollLastUsd"]);
+  const lastUsdTurn = nonEmptyStr(holder["pollLastUsdTurn"]);
   const recentTurns = parseRecentTurns(holder["pollRecentTurns"]);
   const providerThreadId = nonEmptyStr(holder["pollProviderThreadId"]);
   const providerThreadIdRank =
@@ -189,6 +195,7 @@ export function readPollCursor(
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(lastSeq !== undefined ? { lastSeq } : {}),
     ...(lastUsd !== undefined ? { lastUsd } : {}),
+    ...(lastUsdTurn !== undefined ? { lastUsdTurn } : {}),
     ...(recentTurns !== undefined ? { recentTurns } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
     ...(providerThreadIdRank !== undefined ? { providerThreadIdRank } : {}),
@@ -206,6 +213,7 @@ export function resetCursorHolderFields(
     pollUpdatedAt: CURSOR_CLEARED,
     pollLastSeq: "-1",
     pollLastUsd: "0",
+    pollLastUsdTurn: THREAD_START,
     pollRecentTurns: "[]",
     pollProviderThreadId: CURSOR_CLEARED,
     pollProviderThreadIdRank: CURSOR_CLEARED,
@@ -247,9 +255,12 @@ export function cursorHolderFields(
         ? { pollLastSeq: "-1" }
         : {}),
     ...(cursor.lastUsd !== undefined
-      ? { pollLastUsd: String(cursor.lastUsd) }
+      ? {
+          pollLastUsd: String(cursor.lastUsd),
+          pollLastUsdTurn: cursor.lastUsdTurn ?? CURSOR_CLEARED,
+        }
       : resetFromOldThread
-        ? { pollLastUsd: "0" }
+        ? { pollLastUsd: "0", pollLastUsdTurn: THREAD_START }
         : {}),
     ...(hasRecentTurns
       ? { pollRecentTurns: JSON.stringify(cursor.recentTurns) }

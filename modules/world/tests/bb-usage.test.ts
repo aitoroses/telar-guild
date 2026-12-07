@@ -466,7 +466,7 @@ const rd = (i: number, o: number, cr?: number, cw?: number, usd?: number) => ({
   ...(usd !== undefined ? { usd } : {}),
 });
 const pLog = (events: unknown, afterSeq?: number) =>
-  parseBbCompletedTurns(JSON.stringify(events), 0, afterSeq);
+  parseBbCompletedTurns(JSON.stringify(events), undefined, afterSeq);
 const codexMeta = (id?: string) => ({
   type: "session_meta",
   timestamp: ts("10:00:00"),
@@ -1077,7 +1077,8 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
       );
       expect(rNat.holder).toMatchObject({ model: "claude-sonnet-5-5", account: "acct-nat" });
 
-      // 2) Partial native tokens + native-only contextWindowUsage merge cleanly without double USD
+      // 2) Partial native tokens + native-only contextWindowUsage merge cleanly without double USD.
+      // t3's snapshot also covers t2, which closed no snapshot, so t3 keeps its transcript usd.
       const hPart = makePollHarness("thread-part", "acp-claude-primary", ws);
       const rPart = hPart.poll(100, [
         ...hdr,
@@ -1091,7 +1092,7 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
       expect(hPart.pyCount()).toBe(1);
       expect(rPart.work?.map((w) => w.evidence?.readings)).toEqual([
         rd(12_345, 2_000, undefined, undefined, 0.08),
-        rd(10_000, 2_000, undefined, undefined, 0.05),
+        rd(10_000, 2_000, undefined, undefined, 0.08),
       ]);
 
       // 3) Late turn/usage across polls reconciles per measure (no double USD or tokens)
@@ -1115,7 +1116,7 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
             id: "t-late:cost:usage:4",
             startedAt: ts("10:04:00.000"),
             endedAt: ts("10:04:05.000"),
-            evidence: { readings: rd(800, 120, undefined, undefined, 0.05) },
+            evidence: { readings: rd(800, 120, undefined, undefined, 0.05), readingsScope: "turn" },
           },
         ],
       ]);
@@ -1126,7 +1127,7 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
           id: "t-late:cost:usage:6",
           startedAt: ts("10:04:00.000"),
           endedAt: ts("10:04:05.000"),
-          evidence: { readings: { "tokens.cacheRead": 400 } },
+          evidence: { readings: { "tokens.cacheRead": 400 }, readingsScope: "turn" },
         },
       ]);
     });
@@ -1264,7 +1265,10 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
         id: "t-old:cost:usage:4",
         startedAt: ts("10:00:00.000"),
         endedAt: ts("10:00:10.000"),
-        evidence: { readings: { "tokens.input": 1_200, "tokens.output": 300 } },
+        evidence: {
+          readings: { "tokens.input": 1_200, "tokens.output": 300 },
+          readingsScope: "turn",
+        },
       },
     ]);
     expect(rep.holder?.["pollLastUsd"]).toBe("0.42");
@@ -1432,13 +1436,16 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
         id: `t-zero-b:cost:usage:${seqB}`,
         startedAt: ts("10:05:00.000"),
         endedAt: ts("10:05:00.000"),
-        evidence: { readings: { "tokens.input": 800, "tokens.output": 120 } },
+        evidence: {
+          readings: { "tokens.input": 800, "tokens.output": 120 },
+          readingsScope: "turn",
+        },
       },
       {
         id: `t-evicted-c:cost:usage:${seqMix}`,
         startedAt: ts("10:05:03.000"),
         endedAt: ts("10:05:03.000"),
-        evidence: { readings: { "tokens.input": 300, "tokens.output": 50 } },
+        evidence: { readings: { "tokens.input": 300, "tokens.output": 50 }, readingsScope: "turn" },
       },
     ]);
   });

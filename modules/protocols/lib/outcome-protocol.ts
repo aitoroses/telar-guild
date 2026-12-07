@@ -359,6 +359,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       escalateFrom("ci-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
+      // An AlreadyMet outcome that recorded Merge before already-met-released existed has no pull request to merge.
+      step("already-met-merge-requested-released", { from: "merge-requested", to: "released",
+        needs: [compareString({ left: data.resultKind, op: "eq", right: "already-met" })] }),
       step("reopen-merge-requested", { from: "merge-requested", to: "building",
         needs: [leadAnswers("Reopen"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],

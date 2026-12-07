@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("25367be9682ea0b06e59a351a6abf740b791b742bf68aec2da7f59adbfb548bd");
+    expect(casesHash).toBe("97c151f2d149b1c332966d6c610335908f8ad364145f3caee928e10fd2d69889");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1797,8 +1797,13 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const intoReleased = outcome.steps.filter((s) => s.to === "released" && s.from !== "released");
     expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
       ["already-met-released", "accepted"],
+      ["already-met-merge-requested-released", "merge-requested"],
       ["main-green", "main-checking"],
     ]);
+    // Only an AlreadyMet outcome leaves merge-requested without github.merged.
+    expect(
+      outcome.steps.find((s) => s.name === "already-met-merge-requested-released")?.needs,
+    ).toEqual([resultKindIs("already-met")]);
   });
 
   it("guards an AlreadyMet head to the default branch in its contract, readers, waiver and lead guides", () => {

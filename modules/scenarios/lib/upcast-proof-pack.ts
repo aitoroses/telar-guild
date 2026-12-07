@@ -73,7 +73,13 @@ function legacyOutcome(spec: Rec): void {
   const protocols = rec(spec["protocols"]);
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
-  const gone = new Set(["await", "awaited", "stop-awaiting", "already-met-released"]);
+  const gone = new Set([
+    "await",
+    "awaited",
+    "stop-awaiting",
+    "already-met-released",
+    "already-met-merge-requested-released",
+  ]);
   outcome["states"] = strings(outcome["states"]).filter((s) => s !== "awaiting");
   outcome["steps"] = list(outcome["steps"])
     .filter((s) => !gone.has(String(s["name"])))

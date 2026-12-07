@@ -8,6 +8,7 @@ Since telar 1.2, a host pass moves each open case to the adopted spec version wh
 - **An upcaster fills only the fields the adopted schema rejects, from the case's data and facts.** It reads no clock, network, file or configuration. telar refuses an upcast that changes any other field.
 - **The outcome upcaster** sets a missing `awaits` to `[]`, because no old version has the state `awaiting`. It sets a missing `resultKind` to `already-met` when the case's last builder result is `AlreadyMet`, and to `built` otherwise, the engine default.
 - **The conversation upcaster** maps each old row to the typed row the decisions query already reads from it. The row keeps the answer that decided it (`fact`) and who decided (`role`), both taken from the first answer in the batch that appended the row. Its decision is `<outcome> <operation._tag>` with the rationale as `why`.
+- **An AlreadyMet outcome already in `merge-requested` leaves for `released`.** Before ADR 0097, an AlreadyMet result went on to merging, and its `Merge` waited for `github.merged`, which only a pull request whose head matches the result can meet. The step `already-met-merge-requested-released` takes such an outcome to `released` once its upcast `resultKind` is `already-met`. The `github.merged` gate stays for a Built result, and a new AlreadyMet outcome never reaches `merge-requested`.
 - **A row an upcaster cannot map keeps the case pinned.** An old row with no matching append, or an append whose batch has no answer, throws `UpcasterError` `UNMAPPED_DECISION`. The upcaster never invents a fact id or a role, and `telar status` lists the case under `pinned cases` with the reason.
 
 ## Why
@@ -19,6 +20,7 @@ Without an upcaster, a guild release that adds a required field strands every op
 - A later change to a protocol's data shape ships with an upcaster that fills the new fields, or accepts that open cases of that protocol stay pinned.
 - The decisions query keeps its branch for old rows, because old `case-data-recorded` facts stay on the trail.
 - The scenarios `guild/story-12-upcast-moves-an-already-met-outcome-and-accept-releases-it` and `guild/story-3-upcast-maps-old-decision-rows-keeping-who-and-which-answer` prove both moves. Their mutants, without the upcaster, leave the case pinned.
+- `guild/story-12-already-met-outcome-upcast-out-of-merge-requested` proves the exit from `merge-requested`. Its mutant, without the step, leaves the outcome in `merge-requested`.
 
 ## Status
 

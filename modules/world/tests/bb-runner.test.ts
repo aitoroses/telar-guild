@@ -1692,12 +1692,12 @@ describe("guild/runner/bb/1", () => {
       "20",
       "--all",
     ]);
+    // t1 reported no turn/usage usd, so its snapshot is not proven to close it: t2 takes no stream delta.
     expect(poll2.work).toEqual([
       {
         id: "t2",
         startedAt: new Date(1796155250000).toISOString(),
         endedAt: new Date(1796155308000).toISOString(),
-        evidence: { readings: { usd: 0.35 }, readingsScope: "turn" },
       },
     ]);
     expect(poll2.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
@@ -1768,11 +1768,11 @@ describe("guild/runner/bb/1", () => {
       ref: "thread-cost-1",
       state: "ended",
       work: [
+        // t2 reported no turn/usage usd either, so t3 takes no stream delta.
         {
           id: "t3",
           startedAt: new Date(1796155350000).toISOString(),
           endedAt: new Date(1796155408000).toISOString(),
-          evidence: { readings: { usd: 0.15 }, readingsScope: "turn" },
         },
       ],
     });
@@ -2046,12 +2046,12 @@ describe("guild/runner/bb/1", () => {
       "25",
       "--all",
     ]);
+    // t-late reported no turn/usage usd, so its snapshot is not proven to close it.
     expect(pass3.work).toEqual([
       {
         id: "t-next",
         startedAt: new Date(1796159050000).toISOString(),
         endedAt: new Date(1796159095000).toISOString(),
-        evidence: { readings: { usd: 0.35 }, readingsScope: "turn" },
       },
     ]);
   });
@@ -2178,6 +2178,7 @@ describe("guild/runner/bb/1", () => {
             hasFixedUsd: false,
             recordedKeys: ["tokens.input", "tokens.output", "tokens.cacheRead", "usd"],
             recordedUsd: 0.1,
+            streamUsd: 0.1,
           },
         ]),
         runner: "bb",
@@ -2302,6 +2303,7 @@ describe("guild/runner/bb/1", () => {
               hasFixedUsd: false,
               recordedKeys: ["usd"],
               recordedUsd: 0.18,
+              streamUsd: 0.18,
             },
           ]),
           runner: "bb",
@@ -2498,15 +2500,12 @@ describe("guild/runner/bb/1", () => {
           },
         ]);
       }
-      // A transcript usd on t1 shows its 0.25 snapshot may not close it, so t2 takes no stream delta.
+      // t1 reported no turn/usage usd, so its 0.25 snapshot is not proven to close it.
       expect(pass3.work).toEqual([
         {
           id: "t2",
           startedAt: new Date(1796160050000).toISOString(),
           endedAt: new Date(1796160095000).toISOString(),
-          ...(mode === "has-usd"
-            ? {}
-            : { evidence: { readings: { usd: 0.35 }, readingsScope: "turn" } }),
         },
       ]);
     }
@@ -2639,7 +2638,8 @@ describe("guild/runner/bb/1", () => {
         threadId: "thread-f3-poll",
         createdAt: t1End,
         scope: { kind: "turn", turnId: "t1" },
-        data: { status: "completed" },
+        // t1's turn/usage equals its stream delta, so its snapshot closed it.
+        data: { status: "completed", usage: { costUsd: 0.1 } },
       },
       {
         id: "e3",
@@ -2968,14 +2968,8 @@ describe("guild/runner/bb/1", () => {
       { ref: withoutBAdapter.threadId, options: withoutBAdapter.options },
       withoutBAdapter.makePowers(),
     );
-    expect(passUnscoped.work).toEqual([
-      {
-        id: "B:cost:55",
-        startedAt: new Date(tBStart).toISOString(),
-        endedAt: new Date(tBEnd).toISOString(),
-        evidence: { readings: { usd: 0.15 }, readingsScope: "turn" },
-      },
-    ]);
+    // A reported no turn/usage usd, so 0.25 -> 0.4 is not proven to be B's alone.
+    expect(passUnscoped.work).toBeUndefined();
 
     const withAAdapter = runScenario("a-has-adapter-usd");
     expect(withAAdapter.pass3.work).toBeUndefined();

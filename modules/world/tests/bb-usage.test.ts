@@ -1280,6 +1280,7 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
         endedAt: ts("10:00:10.000"),
         hasFixedUsd: true,
         recordedKeys: ["tokens.input", "tokens.output"],
+        usageUsd: 0.42,
       },
     ]);
   });
@@ -1504,31 +1505,44 @@ describe("bbRunner.poll charges a stream usd delta only from a baseline that clo
     expect(usdRows(second)).toEqual([["p:cost:usage:6", 0.15]]);
   });
 
-  it("a predecessor's turn/usage arriving after its successor took the stream delta never lifts the thread above its latest snapshot", () => {
+  it("a predecessor with no turn/usage yet gives its successor no stream delta, and its late turn/usage tops up only itself", () => {
     const h = makePollHarness("thread-late-after-succ", "acp-claude-primary");
-    const rows = [
-      ...usdRows(
-        h.poll(100, [
-          ...idHdr("sess-late-after-succ", {}),
-          logEv(3, "turn/started", undefined, "p", "10:00:00"),
-          ctxCost(4, "p", "10:00:05", 0.1),
-          logEv(5, "turn/completed", undefined, "p", "10:00:10"),
-        ]),
-      ),
-      ...usdRows(
-        h.poll(200, [
-          logEv(6, "turn/started", undefined, "t", "10:01:00"),
-          ctxCost(7, "t", "10:01:05", 0.37),
-          logEv(8, "turn/completed", undefined, "t", "10:01:10"),
-        ]),
-      ),
-      ...usdRows(h.poll(300, [logEv(9, "turn/usage", { costUsd: 0.25 }, "p", "10:01:20")])),
+    const polls = [
+      h.poll(100, [
+        ...idHdr("sess-late-after-succ", {}),
+        logEv(3, "turn/started", undefined, "p", "10:00:00"),
+        ctxCost(4, "p", "10:00:05", 0.1),
+        logEv(5, "turn/completed", undefined, "p", "10:00:10"),
+      ]),
+      h.poll(200, [
+        logEv(6, "turn/started", undefined, "t", "10:01:00"),
+        ctxCost(7, "t", "10:01:05", 0.37),
+        logEv(8, "turn/completed", undefined, "t", "10:01:10"),
+      ]),
+      h.poll(300, [logEv(9, "turn/usage", { costUsd: 0.25 }, "p", "10:01:20")]),
     ];
-    expect(rows).toEqual([
-      ["p", 0.1],
-      ["t", 0.27],
-    ]);
+    expect(polls.map(usdRows)).toEqual([[["p", 0.1]], [], [["p:cost:usage:9", 0.15]]]);
+    const rows = polls.flatMap(usdRows);
     expect(rows.reduce((sum, [, usd]) => sum + usd, 0)).toBeLessThanOrEqual(0.37 + 1e-9);
+  });
+
+  it("a predecessor whose stream delta covers its turn/usage gives its successor the stream delta", () => {
+    const h = makePollHarness("thread-closed-pred", "acp-claude-primary");
+    const first = h.poll(100, [
+      ...idHdr("sess-closed-pred", {}),
+      logEv(3, "turn/started", undefined, "p", "10:00:00"),
+      ctxCost(4, "p", "10:00:05", 0.25),
+      logEv(5, "turn/completed", { usage: { costUsd: 0.25 } }, "p", "10:00:10"),
+    ]);
+    const second = h.poll(200, [
+      logEv(6, "turn/started", undefined, "t", "10:01:00"),
+      ctxCost(7, "t", "10:01:05", 0.37),
+      logEv(8, "turn/completed", undefined, "t", "10:01:10"),
+    ]);
+    expect([...usdRows(first), ...usdRows(second)]).toEqual([
+      ["p", 0.25],
+      ["t", 0.12],
+    ]);
   });
 
   it("an unscoped snapshot between turns goes to the completed turn however polls group the events", () => {

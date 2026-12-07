@@ -22,8 +22,10 @@ export interface BbRecentTurn {
   readonly hasFixedUsd: boolean;
   readonly recordedKeys?: readonly string[] | undefined;
   readonly recordedUsd?: number | undefined;
-  /** A later turn's stream delta was measured from this turn's snapshot, so its usd is final. */
-  readonly streamClosed?: boolean | undefined;
+  /** The stream usd delta charged to this turn. */
+  readonly streamUsd?: number | undefined;
+  /** The turn's own usd from turn/usage, which proves whether its stream delta covered it. */
+  readonly usageUsd?: number | undefined;
 }
 
 export interface BbPollCursor {
@@ -96,6 +98,9 @@ export function holderOverlayFrom(
   };
 }
 
+const nonNegNum = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
+
 function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | undefined {
   if (raw === undefined || raw.length === 0) return undefined;
   let parsed: unknown;
@@ -116,15 +121,18 @@ function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | un
     const recordedKeys = Array.isArray(rawKeys)
       ? rawKeys.filter((k): k is string => typeof k === "string" && USAGE_READING_KEYS.has(k))
       : [];
-    const rawUsd = item["recordedUsd"];
-    const recordedUsd =
-      typeof rawUsd === "number" && Number.isFinite(rawUsd) && rawUsd >= 0 ? rawUsd : undefined;
+    const recordedUsd = nonNegNum(item["recordedUsd"]);
     turns.push({
       id,
       startedAt,
       endedAt,
       hasFixedUsd: item["hasFixedUsd"] === true || item["hasAdapterUsd"] === true,
-      ...(item["streamClosed"] === true ? { streamClosed: true } : {}),
+      ...(nonNegNum(item["streamUsd"]) !== undefined
+        ? { streamUsd: nonNegNum(item["streamUsd"]) }
+        : {}),
+      ...(nonNegNum(item["usageUsd"]) !== undefined
+        ? { usageUsd: nonNegNum(item["usageUsd"]) }
+        : {}),
       ...(recordedKeys.length > 0 ? { recordedKeys } : {}),
       ...(recordedUsd !== undefined ? { recordedUsd } : {}),
     });

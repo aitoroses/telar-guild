@@ -10,6 +10,7 @@ import {
 } from "./bb-cursor.ts";
 import {
   parseBbCompletedTurns,
+  type BbNativeTurnUsage,
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
   type BbProviderThreadIdRank,
@@ -47,21 +48,63 @@ function mergeProviderThreadId(
 }
 
 /**
- * The turn's stream usd, kept only when its baseline's turn recorded stream usd or none. A fixed
- * usd there (turn/usage or transcript) shows the baseline snapshot did not close that turn.
+ * Stream usd per turn, and the proof a baseline closed its turn. A turn is closed when its own
+ * stream delta covers the usd its turn/usage reported, so a delta measured from its snapshot holds
+ * no part of it. A later turn's stream delta counts only from the thread's start, from within
+ * itself, or from a closed predecessor.
  */
-function streamUsdOf(turn: BbCompletedTurn, fixedUsd: ReadonlySet<string>): number | undefined {
-  const from = turn.nativeUsdFrom;
-  return from === turn.id || (from !== undefined && !fixedUsd.has(from))
-    ? turn.nativeUsd
-    : undefined;
+class StreamLedger {
+  readonly #stream = new Map<string, number>();
+  readonly #usage = new Map<string, number>();
+
+  constructor(recent: readonly BbRecentTurn[], parsed: BbCompletedTurnsResult) {
+    for (const t of recent) {
+      if (t.streamUsd !== undefined) this.#stream.set(t.id, t.streamUsd);
+      if (t.usageUsd !== undefined) this.#usage.set(t.id, t.usageUsd);
+    }
+    for (const ev of parsed.trailingNativeUsageEvents ?? []) this.#noteUsage(ev.turnId, ev.usage);
+    for (const turn of parsed.turns) {
+      this.#noteUsage(turn.id, turn.nativeUsage);
+      if (turn.nativeUsd !== undefined && this.counts(turn.nativeUsdFrom, turn.id))
+        this.#stream.set(turn.id, turn.nativeUsd);
+    }
+  }
+
+  #noteUsage(turnId: string, usage: BbNativeTurnUsage | undefined): void {
+    const usd = usage?.readings["usd"];
+    if (usd !== undefined) this.#usage.set(turnId, usd);
+  }
+
+  /** Whether a stream delta measured from `from`'s snapshot belongs to `turnId` alone. */
+  counts(from: string | undefined, turnId: string): boolean {
+    if (from === THREAD_START || from === turnId) return true;
+    const [stream, usage] = [from && this.#stream.get(from), from && this.#usage.get(from)];
+    return typeof stream === "number" && typeof usage === "number" && stream >= usage - 1e-9;
+  }
+
+  streamUsd(turnId: string): number | undefined {
+    return this.#stream.get(turnId);
+  }
+
+  addStream(turnId: string, usd: number): void {
+    this.#stream.set(turnId, roundUsd((this.#stream.get(turnId) ?? 0) + usd));
+  }
+
+  persist(turn: BbRecentTurn): BbRecentTurn {
+    const [streamUsd, usageUsd] = [this.#stream.get(turn.id), this.#usage.get(turn.id)];
+    return {
+      ...turn,
+      ...(streamUsd !== undefined ? { streamUsd } : {}),
+      ...(usageUsd !== undefined ? { usageUsd } : {}),
+    };
+  }
 }
 
-function isCompleteNativeTurn(turn: BbCompletedTurn, fixedUsd: ReadonlySet<string>): boolean {
+function isCompleteNativeTurn(turn: BbCompletedTurn, ledger: StreamLedger): boolean {
   const r = turn.nativeUsage?.readings;
   return (
     r !== undefined &&
-    (r["usd"] !== undefined || streamUsdOf(turn, fixedUsd) !== undefined) &&
+    (r["usd"] !== undefined || ledger.streamUsd(turn.id) !== undefined) &&
     r["tokens.input"] !== undefined &&
     r["tokens.output"] !== undefined
   );
@@ -152,14 +195,8 @@ export function collectBbWork(
       ? { ...cursor.transcriptHomes, ...parsed.transcriptHomes }
       : undefined;
 
-  const fixedUsd = new Set<string>([
-    ...(cursor.recentTurns ?? []).filter((t) => t.hasFixedUsd).map((t) => t.id),
-    ...parsed.turns.filter((t) => t.nativeUsage?.readings["usd"] !== undefined).map((t) => t.id),
-    ...(parsed.trailingNativeUsageEvents ?? [])
-      .filter((ev) => ev.usage.readings["usd"] !== undefined)
-      .map((ev) => ev.turnId),
-  ]);
-  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn, fixedUsd))
+  const ledger = new StreamLedger(cursor.recentTurns ?? [], parsed);
+  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn, ledger))
     ? collectSeatTranscriptUsage(
         {
           providerId: shown.providerId ?? options.provider,
@@ -175,14 +212,9 @@ export function collectBbWork(
 
   const work: RunnerWork[] = [];
   const addedTurns: BbRecentTurn[] = [];
-  // Turns whose snapshot a charged stream delta was measured from: their usd is final.
-  const streamBases = new Set<string>();
-  const markBase = (from: string | undefined, turnId: string): void => {
-    if (from !== undefined && from !== turnId && from !== THREAD_START) streamBases.add(from);
-  };
   for (const turn of parsed.turns) {
-    const streamUsd = streamUsdOf(turn, fixedUsd);
-    const fromTranscript = isCompleteNativeTurn(turn, fixedUsd)
+    const streamUsd = ledger.streamUsd(turn.id);
+    const fromTranscript = isCompleteNativeTurn(turn, ledger)
       ? undefined
       : transcriptUsage?.readingsByTurn.get(turn.id);
     const nativeReadings = turn.nativeUsage?.readings;
@@ -195,8 +227,6 @@ export function collectBbWork(
     const hasFixedUsd =
       nativeReadings?.["usd"] !== undefined ||
       (streamUsd === undefined && fromTranscript?.["usd"] !== undefined);
-    if (hasFixedUsd) fixedUsd.add(turn.id);
-    if (streamUsd !== undefined) markBase(turn.nativeUsdFrom, turn.id);
     const recordedUsd = !hasFixedUsd && streamUsd !== undefined ? streamUsd : undefined;
     work.push({
       id: turn.id,
@@ -230,11 +260,9 @@ export function collectBbWork(
       for (const [key, val] of Object.entries(ev.usage.readings)) {
         if (key === "usd") {
           if (!matched.hasFixedUsd) {
-            // A later turn's stream delta already holds whatever this turn's snapshot missed.
-            const closed = matched.streamClosed === true || streamBases.has(matched.id);
             const deltaUsd =
               matched.recordedUsd === undefined ? val : roundUsd(val - matched.recordedUsd);
-            if (!closed && (matched.recordedUsd === undefined || deltaUsd > 0)) {
+            if (matched.recordedUsd === undefined || deltaUsd > 0) {
               deltaReadings["usd"] = deltaUsd;
               nextRecordedUsd = roundUsd((matched.recordedUsd ?? 0) + deltaUsd);
             }
@@ -278,9 +306,9 @@ export function collectBbWork(
     }
   }
 
-  const recordLateUsd = (turn: BbRecentTurn, costSeq: number, deltaUsd: number, from: string) => {
+  const recordLateUsd = (turn: BbRecentTurn, costSeq: number, deltaUsd: number): void => {
     if (turn.hasFixedUsd) return;
-    markBase(from, turn.id);
+    ledger.addStream(turn.id, deltaUsd);
     work.push({
       id: `${turn.id}:cost:${costSeq}`,
       startedAt: turn.startedAt,
@@ -297,14 +325,14 @@ export function collectBbWork(
   };
 
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
-    if (ev.deltaUsd <= 0 || (ev.from !== ev.turnId && fixedUsd.has(ev.from))) continue;
+    if (ev.deltaUsd <= 0 || !ledger.counts(ev.from, ev.turnId)) continue;
     const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
     const matched = recentById.get(ev.turnId);
     const at = fallbackAt(ev.at);
     if (matched !== undefined) {
-      recordLateUsd(matched, costSeq, ev.deltaUsd, ev.from);
+      recordLateUsd(matched, costSeq, ev.deltaUsd);
     } else if (!cursor.hasEvictedFixedUsd && at !== undefined) {
-      markBase(ev.from, ev.turnId);
+      ledger.addStream(ev.turnId, ev.deltaUsd);
       work.push({
         id: `${ev.turnId}:cost:${costSeq}`,
         startedAt: at,
@@ -320,9 +348,7 @@ export function collectBbWork(
         ? Math.max(cursor.lastSeq, parsed.lastSeq)
         : parsed.lastSeq
       : cursor.lastSeq;
-  const orderedRecent = Array.from(recentById.values(), (t) =>
-    streamBases.has(t.id) ? { ...t, streamClosed: true } : t,
-  );
+  const orderedRecent = Array.from(recentById.values(), (t) => ledger.persist(t));
   const evictedCount = Math.max(0, orderedRecent.length - MAX_RECENT_TURNS);
   const nextHasEvictedFixedUsd =
     cursor.hasEvictedFixedUsd === true ||

@@ -109,6 +109,10 @@ const readingData = fields({
   round: nonEmpty,
   head,
   changeKind: t.enum(["move", "same-shape", "new-shape"]),
+  resultKind: engine(t.enum(["built", "already-met"]), {
+    default: "built",
+    allowFromParentEffect: true,
+  }),
   repo: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
   docsPaths: engine(t.array(t.struct({ repo: nonEmpty, docsPath: nonEmpty })), {
     default: [],

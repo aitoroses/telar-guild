@@ -64,6 +64,13 @@ export const head: TypeDef<Brand<string, "Head">> = t.string({
   audience: "agent",
   description: "Commit id of the outcome result",
 });
+const alreadyMetHead: TypeDef<Brand<string, "Head">> = t.string({
+  nonEmpty: true,
+  brand: "Head",
+  audience: "agent",
+  description:
+    "Commit id already on the repo's default branch that meets the order; a head not on the default branch is answered Built with a pull request instead",
+});
 const lines = t.int({
   min: 0,
   audience: "agent",
@@ -237,7 +244,7 @@ const resultVariants = {
   },
   AlreadyMet: {
     repo: agentText("Repository id whose head already meets the order"),
-    head,
+    head: alreadyMetHead,
     metBy: typedRef,
   },
   ...consultVariants,
@@ -383,7 +390,7 @@ const escalationResolutionVariants = {
     ),
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
-      "Why merging this reviewed head with these deferred findings is safe",
+      "Why accepting this reviewed result with these deferred findings is safe",
     ),
   },
   GrantExtraReopen: {

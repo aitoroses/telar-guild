@@ -394,6 +394,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         bind: { $m_rev: bindChild("reading", "reviewer") },
         expect: {
           states: { $o1: "reading" },
+          data: { $m_rev: { resultKind: "already-met" } },
           views: {
             $lead: {
               caseData: {

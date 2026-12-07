@@ -16,7 +16,7 @@ An open area and a talking conversation owe nothing, so they never wake the chie
 
 Talking about a change does not guarantee it gets designed, reviewed, and verified before landing. Delivery needs its own lifecycle separate from the conversation that asked for it.
 
-An **outcome** is one unit of software delivery for a [project](why-guild.md#areas-projects-and-repos). An **order** opens an outcome with a `title`, a `doneWhen`, and a `subtraction` stating what the change removes or simplifies. Every outcome moves through design, build, review, merge, and close, or splits into flat child outcomes when a design or result exceeds the size limit.
+An **outcome** is one unit of software delivery for a [project](why-guild.md#areas-projects-and-repos). An **order** opens an outcome with a `title`, a `doneWhen`, and a `subtraction` stating what the change removes or simplifies. Every outcome moves through design, build, review, merge, and close, or splits into flat child outcomes when a design or result exceeds the size limit. An outcome whose order is already met on the default branch skips the merge.
 
 Separating outcomes from conversations lets one conversation start several independent changes while waiting for all of them to finish.
 

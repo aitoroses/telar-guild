@@ -72,7 +72,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
-      data: { project, reader: reader.name, round, head, changeKind, repo, docsPaths, invariants,
+      data: { project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
         outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [
@@ -284,7 +284,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           set(data.waivedFollowUp, fromAnswer("followUp")), set(data.waivedReason, fromAnswer("reason")),
           set(waiverUsed, cause.fact)],
         bound: bound("waivers", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed head for merging with explicitly waived blocking reading findings. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression.` }),
+        guide: guide`Only when escalatedFrom is "reading" and waiverUsed is "none" (one-shot). Accept the reviewed result with explicitly waived blocking reading findings: a Built result goes on to merging and an AlreadyMet result to released. This only lifts readingReady for this exact reviewed round and never bypasses ci.green, merge authorization, or health.no-regression. A waiver on an AlreadyMet round never waives that its head is on the default branch.` }),
       // Accept has one step per state, so accepted forks by resultKind: an already-met head has nothing to merge.
       step("to-merge", { from: "accepted", to: "merging",
         needs: [compareString({ left: data.resultKind, op: "eq", right: "built" })] }),

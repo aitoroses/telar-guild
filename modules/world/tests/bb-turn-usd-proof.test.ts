@@ -215,7 +215,8 @@ describe("a work-recorded reading is the delta of its own turn (c-000577)", () =
     expect(second.map((w) => w.id)).toEqual(["t2"]);
     expect(usdOf(second[0])).toBeUndefined();
     for (const w of [...first, ...second]) {
-      if (evidenceOf(w)["readings"] !== undefined) expect(evidenceOf(w)["readingsScope"]).toBe("turn");
+      if (evidenceOf(w)["readings"] !== undefined)
+        expect(evidenceOf(w)["readingsScope"]).toBe("turn");
     }
     expect(sum([...numbers(first), ...numbers(second)])).toBeLessThanOrEqual(6.4012435 + 1e-9);
   });
@@ -244,7 +245,8 @@ describe("a work-recorded reading is the delta of its own turn (c-000577)", () =
         expect(numbers(second)).toHaveLength(1);
         expect(numbers(second)[0]).toBeCloseTo(p2, 6);
         for (const w of [...first, ...second]) {
-          if (evidenceOf(w)["readings"] !== undefined) expect(evidenceOf(w)["readingsScope"]).toBe("turn");
+          if (evidenceOf(w)["readings"] !== undefined)
+            expect(evidenceOf(w)["readingsScope"]).toBe("turn");
         }
       },
     );

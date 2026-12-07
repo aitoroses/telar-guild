@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/aitoroses/telar-guild/compare/v0.25.1...v0.26.0) (2026-12-07)
+
+
+### Features
+
+* **outcome:** a builder that waits on another case answers Await ([#115](https://github.com/aitoroses/telar-guild/issues/115)) ([747e45c](https://github.com/aitoroses/telar-guild/commit/747e45ccd16171f8b50e16e7a27c03f8780eda10))
+
 ## [0.25.1](https://github.com/aitoroses/telar-guild/compare/v0.25.0...v0.25.1) (2026-12-07)
 
 

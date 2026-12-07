@@ -39,8 +39,8 @@ A User decision that lives anywhere else is written into an ADR before work reli
 - A claim carries its evidence: the command and what it showed. The reviewer and the lead judge it ([ADR](docs/adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
 - Never build ad-hoc external wrapper CLIs to work around missing `telar` ergonomics; propose the generic seam in `telar` instead so the single `telar` CLI stays cohesive for both humans and agents. For documentation changes or audits, follow the `perfect-docs` skill.
 
-| Rule | Enforced by | Decision |
-|---|---|---|
+| Rule                                                                                                                                                                              | Enforced by                                          | Decision                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Workflows use only GITHUB_TOKEN; a PR a workflow opens gets CI by workflow_dispatch; releases go through the shared release workflow (telar's `.github/workflows/release-pr.yml`) | `just lint`: the pinned telar's `scripts/ci-lint.sh` | User 2026-12-07, [ADR](docs/adr/0097-guild-releases-through-telars-shared-release-workflow.md) |
 
 ## Repository rules

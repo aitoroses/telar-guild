@@ -221,9 +221,16 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
     expect(checked.status, checked.stderr).toBe(0);
   });
 
-  const building = checkpoint(async () => {
+  const architectSeated = checkpoint(async () => {
     await hostOnce();
-    const architect = await seatOf("architect");
+    return seatOf("architect");
+  });
+  it("seats the architect through bb on the first host pass", async () => {
+    await architectSeated();
+  });
+
+  const designed = checkpoint(async () => {
+    const architect = await architectSeated();
     await answerAs(architect, "c-000002", "design", {
       decisions: [],
       summary: "Short design",
@@ -235,11 +242,19 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
       outOfScope: [],
     });
     await hostOnce();
+    return architect;
+  });
+  it("records the architect's design", async () => {
+    await designed();
+  });
+
+  const building = checkpoint(async () => {
+    const architect = await designed();
     await answerAs(await seatOf("lead"), "c-000002", "go", { _tag: "Go", decisions: [] });
     await hostOnce();
     return { architect, builder: await seatOf("builder") };
   });
-  it("walks the outcome to building with a bb-seated architect", async () => {
+  it("walks the outcome to building on the lead's go", async () => {
     await building();
   });
 

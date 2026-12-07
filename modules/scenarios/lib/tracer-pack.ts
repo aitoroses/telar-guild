@@ -249,7 +249,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
       { binding: "all", role: "chief-of-staff" },
       {
         expect: {
-          seatDebts: { $cos2: [{ case: "$c1", shape: "talking-answer" }] },
+          seatDebts: { $cos2: [] },
           views: {
             $cos2: {
               visibleCases: ["$c1"],
@@ -313,7 +313,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
   const story2Move = {
     ...story2,
     id: scenarioId("guild/story-2-debt-moves-on-handover"),
-    title: "Story 2: the open debt moves to the fresh seat, live and on replay",
+    title: "Story 2: the fresh seat sees the conversation and its notes, live and on replay",
     steps: [moveFirst, ...moveRest] as const,
   };
 

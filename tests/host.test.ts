@@ -919,6 +919,26 @@ export default guild.config(config);
   const bbLifecycleIdle = checkpoint(async () => {
     const binPath = inject("telarBin");
     const world = await bbLifecycleSpawned();
+    // Each spawned seat reads the area-opened message it was spawned for, as its first turn does.
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const unread: unknown = JSON.parse(status1.stdout);
+    const unreadSeats =
+      isJsonRecord(unread) && Array.isArray(unread["unreadSeats"]) ? unread["unreadSeats"] : [];
+    expect(unreadSeats).toHaveLength(3);
+    for (const entry of unreadSeats) {
+      const seat = isJsonRecord(entry) ? String(entry["seat"]) : "";
+      const messages =
+        isJsonRecord(entry) && Array.isArray(entry["messages"]) ? entry["messages"] : [];
+      for (const m of messages) {
+        const id = isJsonRecord(m) ? String(m["message"]) : "";
+        const read = await runTelar(binPath, ["read", id], world.config, world.home, {
+          ...world.env,
+          TELAR_SEAT: `acme/${seat}`,
+        });
+        expect(read.status, read.stderr).toBe(0);
+      }
+    }
     writeFileSync(world.stateFile, "idle", "utf8");
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
@@ -957,6 +977,30 @@ export default guild.config(config);
     const logAfter3 = readFileSync(world.logFile, "utf8");
     expect(logAfter3).toContain("ARCHIVE id=thread-1");
     expect(logAfter3).toContain("STOP id=thread-1");
+  });
+
+  it("starts a fresh host on an area whose id is 201 characters and tells its chief of staff", async () => {
+    const binPath = inject("telarBin");
+    const longArea = "a".repeat(201);
+    const world = openingWorld("long-area-id", [], checkedRoot);
+    writeFileSync(
+      path.join(world.config, "telar.config.ts"),
+      teamConfigSource({
+        ...ACME_CONFIG,
+        areas: [{ id: longArea }],
+        projects: [{ ...ACME_CONFIG.projects[0], area: longArea }],
+        initialCases: [],
+      }),
+    );
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, pass1.stderr).toBe(0);
+    const status1 = await runTelar(binPath, ["status"], world.config, world.home, world.env);
+    expect(status1.status, status1.stderr).toBe(0);
+    const view1 = parseView(status1.stdout);
+    const cosSeat = seatOf(view1, "chief-of-staff");
+    expect(JSON.parse(status1.stdout)).toMatchObject({
+      unreadSeats: [{ seat: cosSeat, messages: [{ case: "c-000001" }] }],
+    });
   });
 
   const defaultSeatingDesigned = checkpoint(async () => {
@@ -1076,10 +1120,7 @@ export default guild.config(config);
       seat: { id: cosSeat, role: "chief-of-staff" },
       brief: {
         guide: {
-          cases: [
-            { case: "c-000001", protocol: "area" },
-            { case: "c-000003", protocol: "escalation" },
-          ],
+          cases: [{ case: "c-000003", protocol: "escalation" }],
         },
       },
     });
@@ -1374,7 +1415,7 @@ export default guild.config(config);
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
       staleReplayGuide,
-      guideSource.replace("1 cases, 7 entries", "2 cases, 7 entries"),
+      guideSource.replace("1 cases, 11 entries", "2 cases, 11 entries"),
     );
     const replayDrift = await runGuideVerify(binPath, [
       "--phase",
@@ -8776,6 +8817,17 @@ esac
     const showJson = async (dir: string, env: Record<string, string>): Promise<unknown> =>
       JSON.parse((await runTelar(binPath, ["show"], dir, home, env)).stdout);
 
+    // The hub chief of staff reads the area-opened message its first spawn came from
+    const openedShow = await showJson(hubDir, hubCos);
+    expect(openedShow).toMatchObject({ messages: [{ kind: "area-opened", read: false }] });
+    const openedMsgs =
+      isJsonRecord(openedShow) && Array.isArray(openedShow["messages"])
+        ? openedShow["messages"]
+        : [];
+    const openedId = isJsonRecord(openedMsgs[0]) ? String(openedMsgs[0]["message"]) : "";
+    const readOpened = await runTelar(binPath, ["read", openedId], hubDir, home, hubCos);
+    expect(readOpened.status, readOpened.stderr).toBe(0);
+
     // Malformed Delegate creates 0 delegation children and delivers delegation-rejected
     const badDel = await submit(hubDir, hubCos, "c-000002", {
       _tag: "Delegate",
@@ -8786,7 +8838,9 @@ esac
     });
     expect(badDel.status, badDel.stderr).toBe(0);
     const badShow = await showJson(hubDir, hubCos);
-    expect(badShow).toMatchObject({ messages: [{ kind: "delegation-rejected" }] });
+    expect(badShow).toMatchObject({
+      messages: [{ kind: "area-opened" }, { kind: "delegation-rejected" }],
+    });
     const badMsgs =
       isJsonRecord(badShow) && Array.isArray(badShow["messages"]) ? badShow["messages"] : [];
     const badCases =
@@ -8794,7 +8848,7 @@ esac
     expect(badCases.filter((c) => isJsonRecord(c) && c["protocol"] === "delegation")).toHaveLength(
       0,
     );
-    const rejId = isJsonRecord(badMsgs[0]) ? String(badMsgs[0]["message"]) : "";
+    const rejId = isJsonRecord(badMsgs[1]) ? String(badMsgs[1]["message"]) : "";
     const readRej = await runTelar(binPath, ["read", rejId], hubDir, home, hubCos);
     expect(readRej.status, readRej.stderr).toBe(0);
     return { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson };
@@ -8818,7 +8872,10 @@ esac
     expect(okDel.status, okDel.stderr).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
     expect(await showJson(hubDir, hubCos)).toMatchObject({
-      messages: [{ kind: "delegation-rejected", read: true }],
+      messages: [
+        { kind: "area-opened", read: true },
+        { kind: "delegation-rejected", read: true },
+      ],
     });
     expect(JSON.parse((await runTelar(binPath, ["status"], hubDir, home)).stdout)).toMatchObject({
       unreadSeats: [],
@@ -8846,6 +8903,7 @@ esac
     });
     expect(await showJson(hubDir, hubCos)).toMatchObject({
       messages: [
+        { kind: "area-opened", read: true },
         { kind: "delegation-rejected", read: true },
         {
           kind: "delegation-completed",

@@ -280,7 +280,9 @@ export const waitingAnswer: Contract<
 > = contract(
   "waiting-on-you-answer",
   t.union({
-    UserReply: { reply: agentText("The User's reply to the pending question") },
+    UserReply: {
+      reply: engineeringText(ENGINEERING_TEXT_MAX, "The User's reply to the pending question"),
+    },
     ResolveDecision: {
       outcome: decisionOutcome,
       decisions: someDecisions,

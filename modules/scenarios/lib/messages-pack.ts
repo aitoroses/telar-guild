@@ -155,73 +155,83 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     origin,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .open("$c1", convData("Schema instructions", "Debts carry descriptions and audiences"), {
-      expect: {
-        states: { $c1: "talking" },
-        debts: {
-          $c1: {
-            "chief-of-staff": {
-              shape: "talking-answer",
-              instructions: {
-                fields: [
-                  {
-                    path: "/brief/headline",
-                    description: "What happened, in one line",
-                    kind: "string",
-                    required: true,
-                    audience: "person",
-                  },
-                  {
-                    path: "/brief/context",
-                    description: "Why it matters, with no id outside evidence",
-                    kind: "string",
-                    required: true,
-                    audience: "person",
-                  },
-                  {
-                    path: "/subtraction",
-                    description: "What this outcome removes or simplifies",
-                    kind: "string",
-                    required: true,
-                    audience: "agent",
-                  },
-                  {
-                    path: "/understood",
-                    description: "What the chief of staff understood from the conversation",
-                    kind: "string",
-                    required: true,
-                    audience: "agent",
-                  },
-                ],
+    .open(
+      "$c1",
+      {
+        protocol: "escalation",
+        data: {
+          ...convData("Schema instructions", "Debts carry descriptions and audiences").data,
+          project: "demo-app",
+        },
+      },
+      {
+        expect: {
+          states: { $c1: "talking" },
+          debts: {
+            $c1: {
+              "chief-of-staff": {
+                shape: "talking-answer",
+                instructions: {
+                  fields: [
+                    {
+                      path: "/brief/headline",
+                      description: "What happened, in one line",
+                      kind: "string",
+                      required: true,
+                      audience: "person",
+                    },
+                    {
+                      path: "/brief/context",
+                      description: "Why it matters, with no id outside evidence",
+                      kind: "string",
+                      required: true,
+                      audience: "person",
+                    },
+                    {
+                      path: "/subtraction",
+                      description: "What this outcome removes or simplifies",
+                      kind: "string",
+                      required: true,
+                      audience: "agent",
+                    },
+                    {
+                      path: "/understood",
+                      description: "What the chief of staff understood from the conversation",
+                      kind: "string",
+                      required: true,
+                      audience: "agent",
+                    },
+                  ],
+                },
               },
-            },
-            user: {
-              shape: "talking-answer",
-              variants: [
-                "CloseRequest",
-                "DecideCredential",
-                "DecideExternalMessage",
-                "DecideIrreversible",
-                "DecideNonReserved",
-                "DecideSpend",
-              ],
-              instructions: {
-                fields: [
-                  {
-                    path: "/reason",
-                    description:
-                      "Final answer or rationale closing this conversation (on an escalation, delivered to the lead as the answer)",
-                    kind: "string",
-                    required: true,
-                    audience: "agent",
-                  },
+              user: {
+                shape: "talking-answer",
+                variants: [
+                  "CloseRequest",
+                  "DecideCredential",
+                  "DecideExternalMessage",
+                  "DecideIrreversible",
+                  "DecideNonReserved",
+                  "DecideSpend",
                 ],
+                instructions: {
+                  fields: [
+                    {
+                      path: "/reason",
+                      description:
+                        "Final answer or rationale closing this conversation (on an escalation, delivered to the lead as the answer)",
+                      kind: "string",
+                      required: true,
+                      audience: "agent",
+                    },
+                  ],
+                },
               },
             },
           },
         },
       },
-    })
+    )
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(ask(TRACER_VALID_BRIEF), {
@@ -471,7 +481,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         bind: { $mDirect: { kind: "message", messageKind: "ask-brief", case: "$c1" } },
         expect: {
           result: { ok: true },
-          seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
+          seatDebts: { $user: [] },
           trail: {
             scope: "step",
             contains: [
@@ -507,7 +517,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       {
         id: "direct-brief-no-miss",
         expect: {
-          seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
+          seatDebts: { $user: [] },
           trail: {
             scope: "step",
             contains: [{ kind: "ack-missed", message: "$mLead", attempt: 1, action: "redeliver" }],
@@ -610,7 +620,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $cl1: "settled-missing", $c1: "talking" },
           phases: { $cl1: "closed", $c1: "open" },
-          seatDebts: { $user: [{ case: "$c1", shape: "talking-answer" }] },
+          seatDebts: { $user: [] },
           trail: {
             scope: "step",
             contains: [

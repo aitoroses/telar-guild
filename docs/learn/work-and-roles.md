@@ -10,6 +10,8 @@ A **topic** is a **conversation** case opened inside an [area](why-guild.md#area
 
 This structure isolates one goal per conversation and connects every change back to the discussion that started it.
 
+An open area and a talking conversation owe nothing, so they never wake the chief of staff by themselves. A new area tells the chief of staff with an `area-opened` message, and a User's reply on a conversation reaches it as a `conversation-answered` message. An escalation is the exception: its chief-of-staff answers stay owed, because the lead's outcome waits on them ([ADR 0095](../adr/0095-standing-conversation-and-area-steps-owe-nothing.md)).
+
 ## Outcomes and orders
 
 Talking about a change does not guarantee it gets designed, reviewed, and verified before landing. Delivery needs its own lifecycle separate from the conversation that asked for it.

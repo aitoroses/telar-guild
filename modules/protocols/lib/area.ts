@@ -3,6 +3,7 @@ import {
   bound,
   childrenEnded,
   contract,
+  emit,
   fields,
   fromAnswer,
   guide,
@@ -13,6 +14,7 @@ import {
   t,
   type AnyProtocol,
 } from "telar/spec";
+import { AreaOpenedMessageKind } from "../../messages/index.ts";
 import { CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
 import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic, user } from "./roles.ts";
 
@@ -45,17 +47,28 @@ export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }
   const openers = multiArea
     ? ([area, user, chiefOfStaff] as const)
     : ([user, chiefOfStaff] as const);
+  // The area's steps are optional, so nothing is owed on a fresh area. This message is what
+  // spawns the seats that open its topics on the first pass.
+  const told = multiArea ? ([area, chiefOfStaff] as const) : ([chiefOfStaff] as const);
   return protocol(AREA_PROTOCOL_NAME, {
-    states: ["open", "closing", "closed"],
-    start: "open",
+    states: ["opening", "open", "closing", "closed"],
+    start: "opening",
     final: ["closed"],
     standing: ["open"],
     data: areaData,
     children: [protocolRef(CONVERSATION_PROTOCOL_NAME)],
     steps: [
+      step("start", {
+        from: "opening",
+        to: "open",
+        then: told.map((to) =>
+          emit(AreaOpenedMessageKind, { to, payload: { area: areaData.area } }),
+        ),
+      }),
       step("open-topic", {
         from: "open",
         to: "open",
+        optional: true,
         needs: [answer(openers, openAnswer, ["OpenTopic"])],
         then: [
           openChild(protocolRef(CONVERSATION_PROTOCOL_NAME), {
@@ -76,6 +89,7 @@ export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }
       step("begin-close", {
         from: "open",
         to: "closing",
+        optional: true,
         needs: [answer(user, openAnswer, ["CloseArea"])],
       }),
       step("finish", {

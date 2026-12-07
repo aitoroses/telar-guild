@@ -92,6 +92,8 @@ A private background poll is not a wait. Nothing on the trail says the builder w
 
 If an awaited case can never end, the lead answers `Stop` from `awaiting`, and the chief of staff resumes the build with `GrantExtraReopen` or ends it with `EndEscalation` ([ADR 0098](../adr/0098-a-builder-that-waits-on-another-case-answers-await.md)).
 
+The chief of staff queues work behind other cases the same way. On a root conversation it answers `Hold` with the note in `understood` and the case ids in `after`. The note is appended to the conversation's notes, and a `hold` case opens that waits for every named case to end. On the pass that ends the last of them, the hold sends the chief of staff one `note-due` message carrying the note, and the chief acts on it. If a named case can never end, such as the conversation itself, the chief answers `Drop` on the hold, which ends it and sends nothing. A plain `Note` waits for nothing and opens nothing ([ADR 0102](../adr/0102-a-held-note-waits-on-the-trail-for-the-cases-it-names.md)).
+
 ## Proofs and readings
 
 Tests written only by the builder confirm what the builder remembered to check. Reviews that rely on the builder's walkthrough miss defects the diff itself exposes.

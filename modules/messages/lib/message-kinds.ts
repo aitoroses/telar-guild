@@ -1,11 +1,13 @@
 import {
   ack,
+  caseRef,
   contract,
   guide,
   message,
   protocolRef,
   role,
   t,
+  type CaseRef,
   type MessageKind,
   type ProtocolRef,
   type StructContract,
@@ -56,6 +58,29 @@ export const ConversationAnsweredMessageKind: MessageKind<
     ),
   }),
   template: (payload) => guide`${payload.title}: ${payload.said}`,
+  ack: ack.none(),
+});
+
+type NoteDuePayload = {
+  readonly title: TypeDef<string>;
+  readonly note: TypeDef<string>;
+  readonly after: TypeDef<readonly CaseRef[]>;
+};
+
+export const NoteDueMessageKind: MessageKind<
+  "note-due",
+  StructContract<string, NoteDuePayload>
+> = message("note-due", {
+  payload: contract("note-due-payload", {
+    title: agentString("Title of the conversation that holds the note"),
+    note: engineeringText(ENGINEERING_TEXT_MAX, "The held note to act on now"),
+    after: t.array(caseRef, {
+      audience: "agent",
+      description: "Cases the note waited for, all of them now ended",
+    }),
+  }),
+  template: (payload) =>
+    guide`${payload.title}: the cases this note waited for have ended. ${payload.note}`,
   ack: ack.none(),
 });
 

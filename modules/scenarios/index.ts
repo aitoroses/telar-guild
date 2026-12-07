@@ -46,6 +46,7 @@ export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
 export { buildOutcomeAwaitProofScenarios } from "./lib/outcome-await-proof-pack.ts";
 export { buildNoteHoldProofScenarios } from "./lib/note-hold-proof-pack.ts";
+export { buildNoteHoldDropScenarios } from "./lib/note-hold-drop-pack.ts";
 export { buildUpcastProofScenarios } from "./lib/upcast-proof-pack.ts";
 export { buildUpcastMergeRequestedScenarios } from "./lib/upcast-merge-requested-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";

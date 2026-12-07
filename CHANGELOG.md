@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/aitoroses/telar-guild/compare/v0.25.0...v0.25.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **release:** breaking commits on 0.x bump the minor (bump-minor-pre-major) ([#114](https://github.com/aitoroses/telar-guild/issues/114)) ([d878abf](https://github.com/aitoroses/telar-guild/commit/d878abfda3995e52f20bd0c6e04aac39de6fc1f4))
+
 ## [0.25.0](https://github.com/aitoroses/telar-guild/compare/v0.24.0...v0.25.0) (2026-12-07)
 
 

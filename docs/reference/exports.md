@@ -11,7 +11,7 @@ import {
   guild,
   type GuildHostConfig,
   type GuildHostConfigInput,
-} from "github:aitoroses/telar-guild@v0.25.0";
+} from "github:aitoroses/telar-guild@v0.25.1";
 import type { DeclareFrame, InstallationCallReply } from "telar/spec";
 
 export const checkGuild: {
@@ -29,7 +29,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Configuration and se
 ## cargoTargetCache
 
 ```ts
-import { cargoTargetCache, type WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.25.0";
+import { cargoTargetCache, type WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.25.1";
 
 export const checkCargoTargetCache: () => WorkspaceCacheFile = cargoTargetCache;
 ```
@@ -41,7 +41,7 @@ Learn: [Workspaces and caches](../learn/configuration-and-seating.md#workspaces-
 ## declare
 
 ```ts
-import { declare } from "github:aitoroses/telar-guild@v0.25.0";
+import { declare } from "github:aitoroses/telar-guild@v0.25.1";
 import type { DeclareFrame } from "telar/spec";
 
 export const checkDeclare: DeclareFrame<"guild"> = declare;
@@ -54,7 +54,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Seating and runners]
 ## call
 
 ```ts
-import { call } from "github:aitoroses/telar-guild@v0.25.0";
+import { call } from "github:aitoroses/telar-guild@v0.25.1";
 import type { InstallationCallReply } from "telar/spec";
 
 export const checkCall: (frame: unknown) => InstallationCallReply = call;
@@ -67,7 +67,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Briefs, typed refs, 
 ## GuildHostConfigInput
 
 ```ts
-import type { GuildHostConfigInput, Seating } from "github:aitoroses/telar-guild@v0.25.0";
+import type { GuildHostConfigInput, Seating } from "github:aitoroses/telar-guild@v0.25.1";
 import type { NetworkGrantDecl, ProcessGrantDecl } from "telar/spec";
 
 export const checkGuildHostConfigInput = (
@@ -101,7 +101,7 @@ import type {
   GuildHostConfig,
   GuildHostConfigInput,
   OpeningInput,
-} from "github:aitoroses/telar-guild@v0.25.0";
+} from "github:aitoroses/telar-guild@v0.25.1";
 import type { TelarSpecV1 } from "telar/spec";
 
 export const checkGuildHostConfig = (
@@ -120,7 +120,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Openings](../learn/c
 ## OpeningInput
 
 ```ts
-import type { OpeningInput } from "github:aitoroses/telar-guild@v0.25.0";
+import type { OpeningInput } from "github:aitoroses/telar-guild@v0.25.1";
 
 type OpeningInputShape = {
   readonly kind: "open";
@@ -140,7 +140,7 @@ Learn: [Openings](../learn/configuration-and-seating.md#openings).
 ## Seating
 
 ```ts
-import type { GuildRunnerChoice, RoleSeating, Seating } from "github:aitoroses/telar-guild@v0.25.0";
+import type { GuildRunnerChoice, RoleSeating, Seating } from "github:aitoroses/telar-guild@v0.25.1";
 
 export const checkSeating = (
   seating: Seating,
@@ -156,7 +156,7 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## RoleSeating
 
 ```ts
-import type { GuildRunnerChoice, RoleSeating } from "github:aitoroses/telar-guild@v0.25.0";
+import type { GuildRunnerChoice, RoleSeating } from "github:aitoroses/telar-guild@v0.25.1";
 
 export const checkRoleSeating = (
   roleSeating: RoleSeating,
@@ -170,7 +170,7 @@ Learn: [Roles](../learn/work-and-roles.md#roles), [Seating and runners](../learn
 ## GuildRunnerChoice
 
 ```ts
-import type { BbOptions, GuildRunnerChoice } from "github:aitoroses/telar-guild@v0.25.0";
+import type { BbOptions, GuildRunnerChoice } from "github:aitoroses/telar-guild@v0.25.1";
 import type { ClaudeCodeRunnerId, ClaudeCodeRunnerOptions } from "telar/std";
 
 export const checkGuildRunnerChoice = (
@@ -189,7 +189,7 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## BbOptions
 
 ```ts
-import type { BbOptions } from "github:aitoroses/telar-guild@v0.25.0";
+import type { BbOptions } from "github:aitoroses/telar-guild@v0.25.1";
 
 export const checkBbOptions = (
   options: BbOptions,
@@ -213,7 +213,7 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## WorkspaceCacheFile
 
 ```ts
-import type { WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.25.0";
+import type { WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.25.1";
 
 export const checkWorkspaceCacheFile = (
   file: WorkspaceCacheFile,

@@ -1059,7 +1059,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "e80ac889c6b8352a2ba46171052789bd321521f94deb50c737af3a0fddf54ca3",
+            "cde266b10d582da250f0fb8d5927d4391d111c1be735d17e4b800ee8c2096f37",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

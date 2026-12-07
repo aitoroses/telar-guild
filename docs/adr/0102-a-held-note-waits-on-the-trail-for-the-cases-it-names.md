@@ -24,8 +24,9 @@ The design needs no telar change, and conversation data gains no field, so no up
 - A conversation with a hold still waiting stays in `closing` until the hold is due or dropped, because `finish` needs its children ended. The chief can reopen-close.
 - Escalations accept no `Hold`: only root conversations queue work.
 - A held note cannot be edited. Dropping it is the only way to end it early.
-- Notes already queued on a live trail stay plain notes. The chief re-records each as a `Hold`.
-- Conversations already open keep their opening spec version ([telar ADR 0008](https://github.com/aitoroses/telar/blob/main/docs/adr/0008-a-version-is-a-content-hash-and-open-cases-end-on-theirs.md)) and cannot answer `Hold`.
+- Conversations already open adopt the release on a host pass, like any open case whose data, state and checks fit the new version ([ADR 0100](0100-guild-declares-an-upcaster-for-each-data-shape-change.md)). Conversation data gains no field, so an open conversation fits, and once adopted it can answer `Hold`. A conversation that stays on its old version is listed under `pinned cases` in `telar status`, with the reason.
+- Notes already queued on a live trail are not migrated: they stay plain notes and wake no one. The chief re-records each one as a `Hold`, on its own conversation once that conversation has adopted the release, or on a new or adopted root conversation if its own stays pinned.
+- `Hold` takes a note of at most 2,000 characters, the limit `note-due` carries, so a note the wake cannot carry is refused when it is held, not on the pass that ends the awaited case.
 
 ## Status
 

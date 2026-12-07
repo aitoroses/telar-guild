@@ -159,6 +159,10 @@ _Avoid_: abort, cancel build.
 The builder's result that says its build waits on other cases. The outcome waits in `awaiting`, owing nothing, until every awaited case has ended, then returns to `building` by itself. A private poll is not a wait. Proposed: the lead's, 2026-12-07, not yet decided by the User ([ADR 0098](docs/adr/0098-a-builder-that-waits-on-another-case-answers-await.md)).
 _Avoid_: poll, sleep, blocked.
 
+**Held note**:
+The chief of staff's `Hold` answer on a root conversation: a note to act on once the cases it names in `after` have ended. It opens a `hold` case that waits on the trail and sends the chief of staff one `note-due` message on the pass that ends the last named case. The chief's `Drop` ends a hold that can never come due. A plain `Note` waits for nothing. Proposed: the lead's, 2026-12-08, on outcome c-000602, not yet decided by the User ([ADR 0102](docs/adr/0102-a-held-note-waits-on-the-trail-for-the-cases-it-names.md)).
+_Avoid_: queued note, reminder, follow-up.
+
 **Reproduction**:
 A runnable form of a reading's finding, stored with its outcome, that the next round reruns before anyone reads again. Proposed: the maintainer's, 2026-11-28, not yet decided by the User ([ADR 0009](docs/adr/0009-an-outcome-runs-from-order-to-seen-with-three-blind-readings.md#findings-carry-a-reproduction)).
 _Avoid_: repro script, regression note.

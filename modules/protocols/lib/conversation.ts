@@ -22,6 +22,7 @@ import {
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import { recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
+import { HOLD_PROTOCOL_NAME } from "./hold.ts";
 import {
   askBrief,
   conversationAnswered,
@@ -43,6 +44,7 @@ export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
 const outcomeRef = protocolRef("outcome");
 const delegationRef = protocolRef(DELEGATION_PROTOCOL_NAME);
+const holdRef = protocolRef(HOLD_PROTOCOL_NAME);
 
 export interface ConversationProtocolOptions {
   readonly defaultMaxExchanges: number;
@@ -132,6 +134,30 @@ function buildDialogProtocol(
         }),
       ]
     : [];
+  // Only a root conversation queues work behind other cases: a held note opens a hold child that
+  // wakes the chief of staff when every case it names has ended.
+  const holdSteps = opts.notifyLead
+    ? []
+    : [
+        step("hold-note", {
+          from: "talking",
+          to: "talking",
+          ...standing,
+          needs: [answer(chiefOfStaff, talking, ["Hold"])],
+          then: [
+            append(data.notes, fromAnswer("understood")),
+            openChild(holdRef, {
+              for: chiefOfStaff,
+              data: {
+                title: data.title,
+                note: fromAnswer("understood"),
+                after: fromAnswer("after"),
+              },
+            }),
+          ],
+          bound: exchanges,
+        }),
+      ];
 
   return protocol(name, {
     states: allowDelegation
@@ -152,9 +178,12 @@ function buildDialogProtocol(
     data,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
-    children: allowDelegation
-      ? [outcomeRef, delegationRef, clarityJudgment.protocol]
-      : [outcomeRef, clarityJudgment.protocol],
+    children: [
+      outcomeRef,
+      ...(allowDelegation ? [delegationRef] : []),
+      ...(opts.notifyLead ? [] : [holdRef]),
+      clarityJudgment.protocol,
+    ],
     steps: [
       step("start", { from: "open", to: "talking" }),
       step("exchange", {
@@ -208,6 +237,7 @@ function buildDialogProtocol(
         bound: exchanges,
       }),
       ...delegationSteps,
+      ...holdSteps,
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",

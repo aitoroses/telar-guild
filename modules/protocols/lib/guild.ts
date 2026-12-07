@@ -76,6 +76,7 @@ import {
   DelegationCompletedMessageKind,
   DelegationRejectedMessageKind,
   MISSED_ACK,
+  NoteDueMessageKind,
   WordMessageKind,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
@@ -85,6 +86,7 @@ import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { consultProtocol } from "./consult.ts";
 import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { delegationProtocol } from "./delegation.ts";
+import { holdProtocol } from "./hold.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { outcomeProtocol } from "./outcome-protocol.ts";
 import { readingProtocol } from "./reading.ts";
@@ -104,6 +106,7 @@ const defaultMessages: readonly AnyMessageKind[] = [
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
+  NoteDueMessageKind,
   WordMessageKind,
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
@@ -281,6 +284,7 @@ export function guildInstallation(
         conversation,
         escalation,
         ...delegation,
+        holdProtocol(),
         clarityJudgment.protocol,
         clarityOverride,
         outcome,

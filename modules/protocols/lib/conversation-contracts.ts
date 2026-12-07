@@ -1,4 +1,5 @@
 import {
+  caseRef,
   contract,
   engine,
   fields,
@@ -220,6 +221,19 @@ export function talkingAnswer(
             audience: "agent",
           }),
         ),
+      },
+      Hold: {
+        // The same limit as note-due's note, so a note the wake cannot carry is refused here.
+        understood: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "The note to act on once the named cases end",
+        ),
+        after: t.array(caseRef, {
+          nonEmpty: true,
+          audience: "agent",
+          description:
+            "Case ids this note waits for; the chief of staff is woken when all have ended",
+        }),
       },
       Reply: {
         summary: agentText("Concise summary of the reply"),

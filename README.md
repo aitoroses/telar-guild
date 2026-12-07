@@ -57,7 +57,7 @@ Protocol walkthroughs live in [Learn](docs/learn/work-and-roles.md):
 Once you have read Learn, start in these files to inspect the implementation. telar compiles guild into its wire spec, so guild holds no compiler.
 
 - [modules/protocols/lib/guild.ts](modules/protocols/lib/guild.ts): the compiled installation spec (`guildInstallation`), roles ([roles.ts](modules/protocols/lib/roles.ts)), classes ([classes.ts](modules/protocols/lib/classes.ts)), protocols ([conversation.ts](modules/protocols/lib/conversation.ts), [outcome-protocol.ts](modules/protocols/lib/outcome-protocol.ts), [reading.ts](modules/protocols/lib/reading.ts)), and judgments ([clarity.ts](modules/protocols/lib/clarity.ts), [sizing.ts](modules/protocols/lib/sizing.ts)).
-- [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): typed answers and person-facing message kinds (`ask-brief`, `brief-returned`, `conversation-answered`).
+- [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): typed answers and person-facing message kinds (`area-opened`, `ask-brief`, `brief-returned`, `conversation-answered`).
 - [modules/config/lib/admit.ts](modules/config/lib/admit.ts): team configuration schemas ([schema.ts](modules/config/lib/schema.ts)), project kinds ([kinds.ts](modules/config/lib/kinds.ts)), and `admitGuildConfig`.
 - [installation/entry.ts](installation/entry.ts): the published entry point (`guild.config`, `declare`, `call`, `cargoTargetCache`) and its generated declarations ([installation/installation.d.mts](installation/installation.d.mts)).
 - [modules/queries/index.ts](modules/queries/index.ts): vital-sign, ack-measure, and daily-status queries.

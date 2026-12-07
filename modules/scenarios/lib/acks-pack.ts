@@ -120,8 +120,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "cfdb547e725a66e5cf259c347126c470cbe1bc2a54f6165550117dac41b3d66f";
-const CLOCK_REWIND_SPEC = "4f5383e6a3a31df76f19676ee51cca54b2add9fd967c06abc81df1ec062a52ee";
+const STORY_44_SPEC = "6c5f5c6e0b2fa011bd7adc17125f3bce6f6767869b9256acb714730a99dfe1a1";
+const CLOCK_REWIND_SPEC = "a8d2bdd29d4f0ee491fdcdaf72cffd083b148a66f8184293829a588917926a11";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -385,14 +385,8 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
         expect: {
           phases: { $cl1: "closed" },
           seatDebts: {
-            $cos_a: [
-              { case: "$c1", shape: "talking-answer" },
-              { case: "$cl1", shape: "ack" },
-            ],
-            $cos_b: [
-              { case: "$c1", shape: "talking-answer" },
-              { case: "$cl1", shape: "ack" },
-            ],
+            $cos_a: [{ case: "$cl1", shape: "ack" }],
+            $cos_b: [{ case: "$cl1", shape: "ack" }],
           },
         },
       },

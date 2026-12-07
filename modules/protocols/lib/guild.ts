@@ -69,6 +69,7 @@ import {
   type RouteTarget,
 } from "../../config/index.ts";
 import {
+  AreaOpenedMessageKind,
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
@@ -99,6 +100,7 @@ export {
 export { projectOutcomeConfig } from "./outcome-contracts.ts";
 
 const defaultMessages: readonly AnyMessageKind[] = [
+  AreaOpenedMessageKind,
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,

@@ -78,7 +78,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases b4b25d3a32366aca043918068a14522877f850a6644c47b1defc17779e43007f)
+CHECKED acme (2 scenarios, replay ok, cases 40a2f02360c0115ed64b1898f8e2d7ca64188a3753397864f838d1f04c3db718)
 ```
 
 If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -136,11 +136,18 @@ telar status
     { "role": "user", "seat": "s-000002" }
   ],
   "stuckSeats": [],
-  "unreadSeats": [],
+  "unreadSeats": [
+    {
+      "messages": [{ "case": "c-000001", "message": "f-000005" }],
+      "seat": "s-000001"
+    }
+  ],
   "unseatedDebts": [],
   "view": "host"
 }
 ```
+
+The chief of staff's unread message is `area-opened`: the area owes nothing, and this message is what brings the chief of staff to its first turn.
 
 Replay [the trail](../learn/why-guild.md#three-layers) from the installation home to confirm every stored fact is valid:
 
@@ -149,7 +156,7 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 7 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 11 entries
 ```
 
 ## 6. Inspect a seat view

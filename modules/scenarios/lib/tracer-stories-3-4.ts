@@ -149,12 +149,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       { advanceMs: 8 * 60 * 60 * 1000 + 1 },
       {
         expect: {
-          debts: {
-            $c1: {
-              "chief-of-staff": { shape: "talking-answer" },
-              user: { shape: "talking-answer" },
-            },
-          },
+          debts: { $c1: {} },
           trail: {
             scope: "all",
             absent: [

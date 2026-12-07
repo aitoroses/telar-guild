@@ -49,10 +49,21 @@ export const ConversationAnsweredMessageKind: MessageKind<
     title: engineeringText(200, "Title of the conversation that was answered"),
     said: engineeringText(
       ENGINEERING_TEXT_MAX,
-      "What the conversation's answer recorded: a note, an order's title or a close reason",
+      "What the conversation's answer recorded: a note, an order's title, a close reason or the User's reply",
     ),
   }),
   template: (payload) => guide`${payload.title}: ${payload.said}`,
+  ack: ack.none(),
+});
+
+export const AreaOpenedMessageKind: MessageKind<
+  "area-opened",
+  StructContract<string, { readonly area: TypeDef<string> }>
+> = message("area-opened", {
+  payload: contract("area-opened-payload", {
+    area: engineeringText(200, "Id of the area that opened"),
+  }),
+  template: (payload) => guide`Area ${payload.area} is open.`,
   ack: ack.none(),
 });
 

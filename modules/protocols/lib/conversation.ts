@@ -63,6 +63,9 @@ function buildDialogProtocol(
       : {}),
     onLimit: chiefOfStaff,
   });
+  // A root conversation's talking steps owe nothing: a message wakes the chief of staff instead.
+  // An escalation's stay owed, because the lead waits on them.
+  const standing = opts.notifyLead ? {} : { optional: true as const };
   const answered = (said: string) =>
     opts.notifyLead
       ? [
@@ -83,6 +86,7 @@ function buildDialogProtocol(
         step("delegate", {
           from: "talking",
           to: "checking-delegation",
+          ...standing,
           needs: [answer([user, chiefOfStaff], talking, ["Delegate"])],
           then: [
             set(fed.pendingTargetInstance, fromAnswer("targetInstance")),
@@ -152,6 +156,7 @@ function buildDialogProtocol(
       step("exchange", {
         from: "talking",
         to: "talking",
+        ...standing,
         needs: [answer(chiefOfStaff, talking, ["Note", "Reply"])],
         then: [append(data.notes, fromAnswer("understood")), ...answered("understood")],
         bound: exchanges,
@@ -165,6 +170,7 @@ function buildDialogProtocol(
         step(`decide-${suffix}`, {
           from: "talking",
           to: "talking",
+          ...standing,
           needs: [answer([user, chiefOfStaff], talking, [decide]), authorize(cls)],
           then: [
             recordDecisions(data.decisions, {
@@ -179,6 +185,7 @@ function buildDialogProtocol(
       step("order-outcome", {
         from: "talking",
         to: "talking",
+        ...standing,
         needs: [answer(chiefOfStaff, talking, ["Order"])],
         then: [
           openChild(outcomeRef, {
@@ -201,6 +208,7 @@ function buildDialogProtocol(
         step(`ask-${suffix}`, {
           from: "talking",
           to: "checking-brief",
+          ...standing,
           needs: [answer(chiefOfStaff, talking, [ask])],
           then: [
             set(data.pendingOperation, fromAnswer("operation")),
@@ -246,7 +254,13 @@ function buildDialogProtocol(
         from: "waiting-on-you",
         to: "talking",
         needs: [answer(user, waitingAnswer, ["UserReply"])],
-        then: [append(data.notes, fromAnswer("reply"))],
+        then: [
+          append(data.notes, fromAnswer("reply")),
+          emit(conversationAnswered, {
+            to: chiefOfStaff,
+            payload: { title: data.title, said: fromAnswer("reply") },
+          }),
+        ],
       }),
       step("resolve-pending-decision", {
         from: "waiting-on-you",
@@ -266,6 +280,7 @@ function buildDialogProtocol(
       step("begin-close", {
         from: "talking",
         to: "closing",
+        ...standing,
         needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
         ...(opts.notifyLead
           ? {

@@ -195,7 +195,9 @@ describe("a work-recorded reading is the delta of its own turn (c-000577)", () =
     );
   });
 
-  it("(b) two turns in two polls: the second records the stream delta of its own turn", () => {
+  it("(b) two turns in two polls, t1 closed with only a stream snapshot: t2 records no usd", () => {
+    // t1's cost report (turn/usage) may still arrive a poll later, so t2's stream delta could carry
+    // t1's tail. With no transcript and no t1 turn/usage the delta is not known to be t2's own.
     const h = harness();
     const first = h.poll([
       ...header("sess-1", {}),
@@ -203,11 +205,66 @@ describe("a work-recorded reading is the delta of its own turn (c-000577)", () =
       snapshot(4, "t1", "10:00:08", 6.2816574),
       done(5, "t1", "10:00:10"),
     ]);
-    expect(numbers(first)).toEqual([6.2816574]);
+    expect(numbers(first)).toHaveLength(1);
+    expect(numbers(first)[0]).toBeCloseTo(6.2816574, 6);
     const second = h.poll([
       started(6, "t2", "10:01:00"),
       snapshot(7, "t2", "10:01:08", 6.4012435),
       done(8, "t2", "10:01:10"),
+    ]);
+    expect(second.map((w) => w.id)).toEqual(["t2"]);
+    expect(usdOf(second[0])).toBeUndefined();
+    for (const w of [...first, ...second]) {
+      if (evidenceOf(w)["readings"] !== undefined) expect(evidenceOf(w)["readingsScope"]).toBe("turn");
+    }
+    expect(sum([...numbers(first), ...numbers(second)])).toBeLessThanOrEqual(6.4012435 + 1e-9);
+  });
+
+  it("(b2) t2 has a transcript per-turn usd: t2 records that value, not the stream delta", () => {
+    const p2 = priced(10_000, 2_000);
+    withClaudeTranscript(
+      [
+        ["10:00:05", "m1", 500_000, 40_000],
+        ["10:01:05", "m2", 10_000, 2_000],
+      ],
+      (ws, env) => {
+        const h = harness(ws);
+        const first = h.poll([
+          ...header("sess-1", env),
+          started(3, "t1", "10:00:00"),
+          snapshot(4, "t1", "10:00:08", 6.2816574),
+          done(5, "t1", "10:00:10"),
+        ]);
+        const second = h.poll([
+          started(6, "t2", "10:01:00"),
+          snapshot(7, "t2", "10:01:08", 6.4012435),
+          done(8, "t2", "10:01:10"),
+        ]);
+        expect(second.map((w) => w.id)).toEqual(["t2"]);
+        expect(numbers(second)).toHaveLength(1);
+        expect(numbers(second)[0]).toBeCloseTo(p2, 6);
+        for (const w of [...first, ...second]) {
+          if (evidenceOf(w)["readings"] !== undefined) expect(evidenceOf(w)["readingsScope"]).toBe("turn");
+        }
+      },
+    );
+  });
+
+  it("(b3) t1's turn/usage is seen before the baseline snapshot: t2 records the stream delta of its own turn", () => {
+    const h = harness();
+    const first = h.poll([
+      ...header("sess-1", {}),
+      started(3, "t1", "10:00:00"),
+      ev(4, "turn/usage", "t1", "10:00:07", { cost: { amount: 6.2816574, currency: "USD" } }),
+      snapshot(5, "t1", "10:00:08", 6.2816574),
+      done(6, "t1", "10:00:10"),
+    ]);
+    expect(numbers(first)).toHaveLength(1);
+    expect(numbers(first)[0]).toBeCloseTo(6.2816574, 6);
+    const second = h.poll([
+      started(7, "t2", "10:01:00"),
+      snapshot(8, "t2", "10:01:08", 6.4012435),
+      done(9, "t2", "10:01:10"),
     ]);
     expect(second.map((w) => w.id)).toEqual(["t2"]);
     expect(numbers(second)).toHaveLength(1);
@@ -216,7 +273,7 @@ describe("a work-recorded reading is the delta of its own turn (c-000577)", () =
     expect(sum([...numbers(first), ...numbers(second)])).toBeLessThanOrEqual(6.4012435 + 1e-9);
   });
 
-  it("(c) a snapshot below the baseline never produces a negative usd and the next turn charges against it", () => {
+  it("(c) a snapshot below the baseline never produces a negative usd, and t3 without t2's turn/usage records no usd", () => {
     const h = harness();
     h.poll([
       ...header("sess-1", {}),
@@ -230,12 +287,38 @@ describe("a work-recorded reading is the delta of its own turn (c-000577)", () =
       done(8, "t2", "10:01:10"),
     ]);
     for (const usd of numbers(restart)) expect(usd).toBeGreaterThanOrEqual(0);
-    expect(numbers(restart).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(0.5 + 1e-9);
+    expect(sum(numbers(restart))).toBeLessThanOrEqual(0.5 + 1e-9);
     expect(usdOf(restart[0])).toBeUndefined();
+    // t2 has no turn/usage, so 0.5 is not a known closing total of t2: t3 cannot be charged against it.
     const after = h.poll([
       started(9, "t3", "10:02:00"),
       snapshot(10, "t3", "10:02:08", 0.62),
       done(11, "t3", "10:02:10"),
+    ]);
+    expect(after.map((w) => w.id)).toEqual(["t3"]);
+    expect(usdOf(after[0])).toBeUndefined();
+  });
+
+  it("(c2) t2's turn/usage (0.5) is seen before its restart snapshot: t3 records 0.12 from the stream", () => {
+    const h = harness();
+    h.poll([
+      ...header("sess-1", {}),
+      started(3, "t1", "10:00:00"),
+      snapshot(4, "t1", "10:00:08", 6.4),
+      done(5, "t1", "10:00:10"),
+    ]);
+    const restart = h.poll([
+      started(6, "t2", "10:01:00"),
+      ev(7, "turn/usage", "t2", "10:01:07", { cost: { amount: 0.5, currency: "USD" } }),
+      snapshot(8, "t2", "10:01:08", 0.5),
+      done(9, "t2", "10:01:10"),
+    ]);
+    for (const usd of numbers(restart)) expect(usd).toBeGreaterThanOrEqual(0);
+    expect(sum(numbers(restart))).toBeLessThanOrEqual(0.5 + 1e-9);
+    const after = h.poll([
+      started(10, "t3", "10:02:00"),
+      snapshot(11, "t3", "10:02:08", 0.62),
+      done(12, "t3", "10:02:10"),
     ]);
     expect(numbers(after)).toHaveLength(1);
     expect(numbers(after)[0]).toBeCloseTo(0.12, 6);

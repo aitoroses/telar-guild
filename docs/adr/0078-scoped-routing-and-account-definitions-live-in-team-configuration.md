@@ -23,4 +23,10 @@ Conflating account pools with per-role seating left provider options, model defa
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0101](0101-a-routing-rule-can-match-a-design-size.md).
+
+The successor adds an optional design-size bound, `match.maxEstimatedLines`, that breaks ties between rules of equal specificity.

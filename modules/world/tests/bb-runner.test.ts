@@ -5517,6 +5517,69 @@ describe("guild/runner/bb/1", () => {
     }
   });
 
+  it("wakes a case-bound builder on the size-bounded rule at estimatedLines 150 and on the unbounded rule at 151", () => {
+    const rules = {
+      areas: ["home"],
+      projects: {},
+      accounts: [
+        { id: "opus-acct", provider: "acp-claude", enabled: true },
+        { id: "sonnet-acct", provider: "acp-claude", enabled: true },
+      ],
+      routing: [
+        {
+          match: { role: "builder" },
+          prefer: { account: "opus-acct", model: "opus", effort: "xhigh" },
+        },
+        {
+          match: { role: "builder", maxEstimatedLines: 150 },
+          prefer: { account: "sonnet-acct", model: "sonnet", effort: "high" },
+        },
+      ],
+    };
+    for (const [estimatedLines, account, model, effort] of [
+      [150, "sonnet-acct", "sonnet", "high"],
+      [151, "opus-acct", "opus", "xhigh"],
+    ] as const) {
+      const seat = {
+        installation: "home",
+        seat: `s-${estimatedLines}`,
+        role: "builder",
+        binding: { kind: "case" as const, case_id: "c-000201" },
+      };
+      const read = fakeRead({
+        rules,
+        cases: [makeCase("c-000201", "outcome", { title: "Small build", estimatedLines })],
+      });
+      const spawnCalls: WorldProcessRequest[] = [];
+      const report = bbRunner.wake(
+        { continuing: false, seat, prompt: "Build", options: { project: "p-home" } },
+        {
+          roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+          read,
+          files: fakeFiles(),
+          network() {
+            throw new Error("no network");
+          },
+          process(req) {
+            spawnCalls.push(req);
+            const [g, s] = req.args ?? [];
+            if (g === "provider" && s === "list") {
+              return processResult(0, JSON.stringify([{ id: "acp-claude", available: true }]));
+            }
+            if (g === "thread" && s === "section")
+              return processResult(0, '[{"id":"s1","name":"home"}]');
+            if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-build"}');
+            return processResult(0, "{}");
+          },
+        },
+      );
+      expect(report.holder, String(estimatedLines)).toMatchObject({ account, model, effort });
+      const spawnReq = spawnCalls.find((c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn");
+      expect(flagArgOf(spawnReq?.args, "--model"), String(estimatedLines)).toBe(model);
+      expect(flagArgOf(spawnReq?.args, "--reasoning-level"), String(estimatedLines)).toBe(effort);
+    }
+  });
+
   it("materializes workspaceCacheFiles idempotently via powers.files with {{cache}} expansion, TOML/JSON control-char escaping, and unquoted control-char refusal", () => {
     const backing = fakeFiles({ roots: { workspaces: {}, cache: {} } });
     const writes: Array<{

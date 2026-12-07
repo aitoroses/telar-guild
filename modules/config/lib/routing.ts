@@ -3,6 +3,8 @@ export interface RouteScopeLike {
   readonly project?: string | undefined;
   readonly topicKind?: string | undefined;
   readonly role?: string | undefined;
+  /** Matches only a seat whose bound case's design has `estimatedLines` at most this bound. */
+  readonly maxEstimatedLines?: number | undefined;
 }
 
 export interface RouteContext {
@@ -10,6 +12,7 @@ export interface RouteContext {
   readonly project?: string | undefined;
   readonly topicKind?: string | undefined;
   readonly role?: string | undefined;
+  readonly estimatedLines?: number | undefined;
 }
 
 export interface RoutingRuleLike<R extends RouteScopeLike = RouteScopeLike> {
@@ -31,7 +34,20 @@ export function routeScopeMatches(match: RouteScopeLike, context: RouteContext):
   if (match.area !== undefined && match.area !== context.area) return false;
   if (match.topicKind !== undefined && match.topicKind !== context.topicKind) return false;
   if (match.role !== undefined && match.role !== context.role) return false;
+  if (match.maxEstimatedLines !== undefined) {
+    if (context.estimatedLines === undefined || context.estimatedLines > match.maxEstimatedLines) {
+      return false;
+    }
+  }
   return true;
+}
+
+/** On equal specificity a bounded rule beats an unbounded one, and the smaller bound wins. */
+function narrowerBound(candidate: RouteScopeLike, best: RouteScopeLike): boolean {
+  if (candidate.maxEstimatedLines === undefined) return false;
+  return (
+    best.maxEstimatedLines === undefined || candidate.maxEstimatedLines < best.maxEstimatedLines
+  );
 }
 
 export function resolveRoutingRule<Rule extends RoutingRuleLike>(
@@ -44,7 +60,10 @@ export function resolveRoutingRule<Rule extends RoutingRuleLike>(
   for (const rule of routing) {
     if (!routeScopeMatches(rule.match, context)) continue;
     const score = routeSpecificity(rule.match);
-    if (score > bestScore) {
+    if (
+      score > bestScore ||
+      (score === bestScore && best !== undefined && narrowerBound(rule.match, best.match))
+    ) {
       best = rule;
       bestScore = score;
     }

@@ -1,7 +1,7 @@
 /** Runtime account/provider routing policy for bb-hosted seats (QuickJS-pure). */
 
 import { RunnerError, parseIsoUtc, type RunnerSeatRef, type WorldPowers } from "telar/spec";
-import { resolveRoutingRule, type RouteContext } from "../../config/index.ts";
+import { resolveRoutingRule, type RouteContext, type RouteScopeLike } from "../../config/index.ts";
 import { isRec, optStr, type Rec } from "./bb-cli.ts";
 import { CURSOR_CLEARED, nonEmptyStr } from "./bb-cursor.ts";
 import { serializeFailedAccounts } from "./bb-failover.ts";
@@ -26,7 +26,7 @@ export interface AdoptedRouteTarget {
 }
 
 export interface AdoptedRoutingRule {
-  readonly match: RouteContext;
+  readonly match: RouteScopeLike;
   readonly prefer: AdoptedRouteTarget;
   readonly fallback?: readonly AdoptedRouteTarget[] | undefined;
 }
@@ -162,6 +162,7 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
         optStr(rawMatch, "topicKind"),
         optStr(rawMatch, "role"),
       ];
+      const maxEstimatedLines = nonNegativeInt(rawMatch["maxEstimatedLines"]);
       const fallback = Array.isArray(item["fallback"])
         ? item["fallback"]
             .map(parseRouteTarget)
@@ -173,6 +174,7 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
           ...(project !== undefined ? { project } : {}),
           ...(topicKind !== undefined ? { topicKind } : {}),
           ...(role !== undefined ? { role } : {}),
+          ...(maxEstimatedLines !== undefined ? { maxEstimatedLines } : {}),
         },
         prefer,
         ...(fallback !== undefined && fallback.length > 0 ? { fallback } : {}),
@@ -182,7 +184,11 @@ export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRouti
   return { ...(areas !== undefined ? { areas } : {}), projectAreas, accounts, routing };
 }
 
-/** Resolves `(area, project, topicKind, role)` for a seat from its binding and adopted rules (§3.1). */
+function nonNegativeInt(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** Resolves `(area, project, topicKind, role, estimatedLines)` for a seat from its binding and adopted rules (§3.1). */
 export function resolveSeatRouteContext(
   seat: RunnerSeatRef,
   rules: AdoptedRoutingRules,
@@ -191,12 +197,17 @@ export function resolveSeatRouteContext(
   const project = seatProject(seat, powers);
   let area: string | undefined = project !== undefined ? rules.projectAreas[project] : undefined;
   let topicKind: string | undefined;
+  let estimatedLines: number | undefined;
   if (seat.binding.kind === "case" || seat.binding.kind === "ancestor") {
     const boundCase = powers.read.case(seat.binding.case_id);
     if (boundCase !== undefined) {
       area ??= optStr(boundCase.data, "area");
       if (seat.binding.kind === "case" && boundCase.protocol === "conversation") {
         topicKind = optStr(boundCase.data, "kind");
+      }
+      if (seat.binding.kind === "case") {
+        const size = boundCase.data["estimatedLines"];
+        if (typeof size === "number" && Number.isFinite(size) && size >= 0) estimatedLines = size;
       }
     }
   }
@@ -206,6 +217,7 @@ export function resolveSeatRouteContext(
     ...(project !== undefined ? { project } : {}),
     ...(area !== undefined ? { area } : {}),
     ...(topicKind !== undefined ? { topicKind } : {}),
+    ...(estimatedLines !== undefined ? { estimatedLines } : {}),
   };
 }
 

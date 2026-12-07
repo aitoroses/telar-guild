@@ -101,6 +101,10 @@ export const PositiveInt: typeof Schema.Int = Schema.Int.pipe(
   Schema.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
 );
 export type PositiveInt = typeof PositiveInt.Type;
+export const NonNegativeInt: typeof Schema.Int = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+  Schema.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+);
 export const MaxReopenRounds: typeof Schema.Int = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThanOrEqualTo(1)),
   Schema.check(Schema.isLessThanOrEqualTo(2)),
@@ -535,12 +539,14 @@ export interface RouteScope {
   readonly project?: ProjectId;
   readonly topicKind?: TopicKind;
   readonly role?: GuildRole;
+  readonly maxEstimatedLines?: number;
 }
 export const RouteScopeSchema: Schema.Decoder<RouteScope> = Schema.Struct({
   area: opt(AreaId),
   project: opt(ProjectId),
   topicKind: opt(TopicKindSchema),
   role: opt(GuildRoleSchema),
+  maxEstimatedLines: opt(NonNegativeInt),
 });
 
 export interface RoutingRule {

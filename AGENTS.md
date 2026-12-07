@@ -41,7 +41,7 @@ A User decision that lives anywhere else is written into an ADR before work reli
 
 | Rule                                                                                                                                                                              | Enforced by                                          | Decision                                                                                       |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Workflows use only GITHUB_TOKEN; a PR a workflow opens gets CI by workflow_dispatch; releases go through the shared release workflow (telar's `.github/workflows/release-pr.yml`) | `just lint`: the pinned telar's `scripts/ci-lint.sh` | User 2026-12-07, [ADR](docs/adr/0097-guild-releases-through-telars-shared-release-workflow.md) |
+| Workflows use only GITHUB_TOKEN; a PR a workflow opens gets CI by workflow_dispatch; releases go through the shared release workflow (telar's `.github/workflows/release-pr.yml`) | `just lint`: the pinned telar's `scripts/ci-lint.sh` | User 2026-12-07, [ADR](docs/adr/0099-guild-releases-through-telars-shared-release-workflow.md) |
 
 ## Repository rules
 

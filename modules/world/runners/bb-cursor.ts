@@ -22,6 +22,8 @@ export interface BbRecentTurn {
   readonly hasFixedUsd: boolean;
   readonly recordedKeys?: readonly string[] | undefined;
   readonly recordedUsd?: number | undefined;
+  /** A later turn's stream delta was measured from this turn's snapshot, so its usd is final. */
+  readonly streamClosed?: boolean | undefined;
 }
 
 export interface BbPollCursor {
@@ -122,6 +124,7 @@ function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | un
       startedAt,
       endedAt,
       hasFixedUsd: item["hasFixedUsd"] === true || item["hasAdapterUsd"] === true,
+      ...(item["streamClosed"] === true ? { streamClosed: true } : {}),
       ...(recordedKeys.length > 0 ? { recordedKeys } : {}),
       ...(recordedUsd !== undefined ? { recordedUsd } : {}),
     });

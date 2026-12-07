@@ -175,6 +175,11 @@ export function collectBbWork(
 
   const work: RunnerWork[] = [];
   const addedTurns: BbRecentTurn[] = [];
+  // Turns whose snapshot a charged stream delta was measured from: their usd is final.
+  const streamBases = new Set<string>();
+  const markBase = (from: string | undefined, turnId: string): void => {
+    if (from !== undefined && from !== turnId && from !== THREAD_START) streamBases.add(from);
+  };
   for (const turn of parsed.turns) {
     const streamUsd = streamUsdOf(turn, fixedUsd);
     const fromTranscript = isCompleteNativeTurn(turn, fixedUsd)
@@ -191,6 +196,7 @@ export function collectBbWork(
       nativeReadings?.["usd"] !== undefined ||
       (streamUsd === undefined && fromTranscript?.["usd"] !== undefined);
     if (hasFixedUsd) fixedUsd.add(turn.id);
+    if (streamUsd !== undefined) markBase(turn.nativeUsdFrom, turn.id);
     const recordedUsd = !hasFixedUsd && streamUsd !== undefined ? streamUsd : undefined;
     work.push({
       id: turn.id,
@@ -224,9 +230,11 @@ export function collectBbWork(
       for (const [key, val] of Object.entries(ev.usage.readings)) {
         if (key === "usd") {
           if (!matched.hasFixedUsd) {
+            // A later turn's stream delta already holds whatever this turn's snapshot missed.
+            const closed = matched.streamClosed === true || streamBases.has(matched.id);
             const deltaUsd =
               matched.recordedUsd === undefined ? val : roundUsd(val - matched.recordedUsd);
-            if (matched.recordedUsd === undefined || deltaUsd > 0) {
+            if (!closed && (matched.recordedUsd === undefined || deltaUsd > 0)) {
               deltaReadings["usd"] = deltaUsd;
               nextRecordedUsd = roundUsd((matched.recordedUsd ?? 0) + deltaUsd);
             }
@@ -270,8 +278,9 @@ export function collectBbWork(
     }
   }
 
-  const recordLateUsd = (turn: BbRecentTurn, costSeq: number, deltaUsd: number): void => {
+  const recordLateUsd = (turn: BbRecentTurn, costSeq: number, deltaUsd: number, from: string) => {
     if (turn.hasFixedUsd) return;
+    markBase(from, turn.id);
     work.push({
       id: `${turn.id}:cost:${costSeq}`,
       startedAt: turn.startedAt,
@@ -293,8 +302,9 @@ export function collectBbWork(
     const matched = recentById.get(ev.turnId);
     const at = fallbackAt(ev.at);
     if (matched !== undefined) {
-      recordLateUsd(matched, costSeq, ev.deltaUsd);
+      recordLateUsd(matched, costSeq, ev.deltaUsd, ev.from);
     } else if (!cursor.hasEvictedFixedUsd && at !== undefined) {
+      markBase(ev.from, ev.turnId);
       work.push({
         id: `${ev.turnId}:cost:${costSeq}`,
         startedAt: at,
@@ -310,7 +320,9 @@ export function collectBbWork(
         ? Math.max(cursor.lastSeq, parsed.lastSeq)
         : parsed.lastSeq
       : cursor.lastSeq;
-  const orderedRecent = Array.from(recentById.values());
+  const orderedRecent = Array.from(recentById.values(), (t) =>
+    streamBases.has(t.id) ? { ...t, streamClosed: true } : t,
+  );
   const evictedCount = Math.max(0, orderedRecent.length - MAX_RECENT_TURNS);
   const nextHasEvictedFixedUsd =
     cursor.hasEvictedFixedUsd === true ||

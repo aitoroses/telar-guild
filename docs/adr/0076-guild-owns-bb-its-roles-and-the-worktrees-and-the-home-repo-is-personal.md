@@ -2,6 +2,8 @@
 
 The User, 2026-11-30 (W71, UX v3 items A to K, with the architect's notes N1 to N3). Follows [telar ADR 0051](https://github.com/aitoroses/telar/blob/main/docs/adr/0051-telar-is-generic-the-boundary-with-installations-and-the-home-repo.md), which makes telar generic. Amends [ADR 0035](0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md) and [ADR 0062](0062-the-team-configuration-has-a-private-home.md).
 
+Amended in place 2026-12-07 (§7): `release-please-config.json` sets `"bump-minor-pre-major": true`, so a breaking commit on 0.x proposes a minor and a new major stays the User's call. guild's `release.yml` never merges a release PR by itself. It takes the hold on a release PR that changes the major ([telar ADR 0064](https://github.com/aitoroses/telar/blob/main/docs/adr/0064-one-reusable-release-workflow-merges-release-and-workflow-prs-with-github-token.md) §6) when it calls telar's shared `release-pr.yml`.
+
 telar knows no Git, bb, project, repo or kind of role. What telar gives up, guild takes, because guild is the way of working that needs it.
 
 1. **The Home Repo is personal.** A person's Home Repo holds their `AGENTS.md`, docs, glossaries, skills and project map, with `telar.config.ts` and `telar.lock` beside them. It replaces the private `telar-guild-config` repository as the configuration's home. telar never writes it, and the CLI does not need it as its working directory. Clones under `~/code/<project>/` are personal too, and neither telar nor guild touches them.

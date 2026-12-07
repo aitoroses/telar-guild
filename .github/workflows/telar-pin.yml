@@ -37,7 +37,7 @@ jobs:
         name: Skip a telar release that already has a pin-bump PR
         run: |
           tag="$(gh release view --repo aitoroses/telar --json tagName --jq .tagName)"
-          prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "telar-pin/$tag" --state all --json number --jq length)"
+          prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "auto/telar-pin/$tag" --state all --json number --jq length)"
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
           echo "open=$([ "$prs" = 0 ] && echo false || echo true)" >>"$GITHUB_OUTPUT"
       - if: steps.latest.outputs.open == 'false'
@@ -57,7 +57,7 @@ jobs:
             echo "telar-pin: nothing to pin for $TAG" >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          branch="telar-pin/$TAG"
+          branch="auto/telar-pin/$TAG"
           parent="$(gh api "repos/aitoroses/telar/commits/$TAG" --jq '.parents[0].sha')"
           merged="$(gh api "repos/aitoroses/telar/commits/$parent" --jq .commit.committer.date)"
           minutes=$(( ($(date -u +%s) - $(date -u -d "$merged" +%s)) / 60 ))
@@ -68,9 +68,9 @@ jobs:
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
           url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "fix(deps): pin telar ${TAG#v}" \
-            --body "Pins [telar $TAG](https://github.com/aitoroses/telar/releases/tag/$TAG) after each asset's sha256 and build attestation verified at the tag commit. merge-to-PR: $minutes min (from the telar merge $parent). A person or a guild outcome merges this PR once its CI is green.")"
+            --body "Pins [telar $TAG](https://github.com/aitoroses/telar/releases/tag/$TAG) after each asset's sha256 and build attestation verified at the tag commit. merge-to-PR: $minutes min (from the telar merge $parent). The release workflow merges it once this CI run is green.")"
           gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName \
-            --jq ".[] | select(.headRefName | startswith(\"telar-pin/\")) | select(.headRefName != \"$branch\") | .number" |
+            --jq ".[] | select(.headRefName | startswith(\"auto/telar-pin/\")) | select(.headRefName != \"$branch\") | .number" |
             while read -r old; do
               gh pr close "$old" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by $url"
             done

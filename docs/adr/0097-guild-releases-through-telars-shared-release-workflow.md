@@ -1,0 +1,18 @@
+# guild releases through telar's shared release workflow
+
+2026-12-07 · outcome c-000497 (design f-018552, accepted by the lead with binding additions in f-018572, on the User's decision f-018443); [telar ADR 0064](https://github.com/aitoroses/telar/blob/main/docs/adr/0064-one-reusable-release-workflow-merges-release-and-workflow-prs-with-github-token.md). Amends [ADR 0092](0092-guild-opens-a-pin-bump-pr-for-each-telar-release.md).
+
+guild's release PR #104 and pin PR #106 had no checks until a person closed and reopened them, and guild's `release.yml` ran its own release-please job with no merge. telar's release workflow had already drifted from it. The User decided that `GITHUB_TOKEN` is the only credential and that both repos release through one shared workflow. guild now follows telar ADR 0064:
+
+- **`release.yml` calls telar's `release-pr.yml`** at the commit of the pinned telar tag, as its job `release`, and has no release-please job of its own. It runs on push to main, every 10 minutes and on dispatch, in the group `release-${{ github.ref }}`. The shared workflow merges the release PR once `ci.yml` passed on main's unchanged head and dispatches the cut on the merge commit. guild's build, publish and verify jobs run in that cut run.
+- **The pin-bump PR merges itself.** `telar-pin.yml` opens it on `auto/telar-pin/<tag>` and dispatches `ci.yml` on that branch. The shared workflow merges it with `--match-head-commit` once that run is green, then dispatches `ci.yml` on main. This replaces ADR 0092's "a pin-bump PR is never merged automatically".
+- **One pin moves both.** `scripts/bump-telar-pin.sh` also moves `release.yml`'s `uses:` commit to the new tag's commit, so guild's release job and its pinned telar never disagree.
+- **`just lint` holds the rule** by running the pinned telar's `scripts/ci-lint.sh` on guild's workflows. It refuses release-please outside the shared workflow, any credential but `GITHUB_TOKEN`, and a workflow PR without an `auto/` branch or a `ci.yml` dispatch.
+
+## Why
+
+One definition serves both repos, so a fix to the release path lands once and reaches guild with the next pin. A workflow can only reach another repo's file through `uses:`, and the pin already names the telar commit guild trusts, so the call uses that commit.
+
+## Status
+
+Accepted

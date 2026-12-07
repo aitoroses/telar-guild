@@ -11,4 +11,10 @@ A guild outcome that needed a telar fix waited for a person to bump `telar-pin.j
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0097](0097-guild-releases-through-telars-shared-release-workflow.md).
+
+The pin-bump PR now opens on `auto/telar-pin/<tag>`, and telar's shared release workflow merges it once its dispatched `ci.yml` run is green. The bump also moves `release.yml`'s call of that workflow to the new tag's commit.

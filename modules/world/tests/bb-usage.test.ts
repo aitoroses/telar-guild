@@ -7,6 +7,7 @@ import {
   RunnerError,
   fakeFiles,
   fakeRead,
+  type RunnerWork,
   type WorldPowers,
   type WorldProcessRequest,
   type WorldProcessResult,
@@ -1448,5 +1449,88 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
         evidence: { readings: { "tokens.input": 300, "tokens.output": 50 }, readingsScope: "turn" },
       },
     ]);
+  });
+});
+
+const usdRows = (rep: { readonly work?: readonly RunnerWork[] | undefined }) =>
+  (rep.work ?? []).flatMap((w) => {
+    const usd = w.evidence?.readings?.["usd"];
+    return usd === undefined ? [] : [[w.id, usd] as const];
+  });
+const unscopedCost = (seq: number, hms: string, amount: number) =>
+  logEv(
+    seq,
+    "thread/contextWindowUsage/updated",
+    {
+      contextWindowUsage: { cost: { amount, currency: "USD" } },
+    },
+    undefined,
+    hms,
+  );
+
+describe("bbRunner.poll charges a stream usd delta only from a baseline that closed its turn (c-000577)", () => {
+  it("a predecessor whose turn/usage fixed a usd above its stream snapshot gives the next turn no stream usd", () => {
+    const h = makePollHarness("thread-fixed-pred", "acp-claude-primary");
+    const first = h.poll(100, [
+      ...idHdr("sess-fixed-pred", {}),
+      logEv(3, "turn/started", undefined, "p", "10:00:00"),
+      ctxCost(4, "p", "10:00:05", 0.1),
+      logEv(5, "turn/completed", { usage: { costUsd: 0.25 } }, "p", "10:00:10"),
+    ]);
+    expect(usdRows(first)).toEqual([["p", 0.25]]);
+    const second = h.poll(200, [
+      logEv(6, "turn/started", undefined, "t", "10:01:00"),
+      ctxCost(7, "t", "10:01:05", 0.37),
+      logEv(8, "turn/completed", undefined, "t", "10:01:10"),
+    ]);
+    expect(usdRows(second)).toEqual([]);
+  });
+
+  it("a late turn/usage that fixes the predecessor's usd in the next poll keeps the next turn from double counting", () => {
+    const h = makePollHarness("thread-late-pred", "acp-claude-primary");
+    const first = h.poll(100, [
+      ...idHdr("sess-late-pred", {}),
+      logEv(3, "turn/started", undefined, "p", "10:00:00"),
+      ctxCost(4, "p", "10:00:05", 0.1),
+      logEv(5, "turn/completed", undefined, "p", "10:00:10"),
+    ]);
+    expect(usdRows(first)).toEqual([["p", 0.1]]);
+    const second = h.poll(200, [
+      logEv(6, "turn/usage", { costUsd: 0.25 }, "p", "10:00:20"),
+      logEv(7, "turn/started", undefined, "t", "10:01:00"),
+      ctxCost(8, "t", "10:01:05", 0.37),
+      logEv(9, "turn/completed", undefined, "t", "10:01:10"),
+    ]);
+    expect(usdRows(second)).toEqual([["p:cost:usage:6", 0.15]]);
+  });
+
+  it("an unscoped snapshot between turns goes to the completed turn however polls group the events", () => {
+    const head = [
+      ...idHdr("sess-unscoped", {}),
+      logEv(3, "turn/started", undefined, "t1", "10:00:00"),
+      ctxCost(4, "t1", "10:00:05", 0.1),
+      logEv(5, "turn/completed", undefined, "t1", "10:00:10"),
+    ];
+    const snap = unscopedCost(6, "10:00:30", 0.25);
+    const next = [
+      logEv(7, "turn/started", undefined, "t2", "10:01:00"),
+      logEv(8, "turn/completed", undefined, "t2", "10:01:10"),
+    ];
+
+    const apart = makePollHarness("thread-unscoped-apart", "acp-claude-primary");
+    apart.poll(100, head);
+    const apartRows = [
+      ...usdRows(apart.poll(200, [...head, snap])),
+      ...usdRows(apart.poll(300, [...head, snap, ...next])),
+    ];
+
+    const together = makePollHarness("thread-unscoped-together", "acp-claude-primary");
+    together.poll(100, head);
+    const togetherRep = together.poll(200, [...head, snap, ...next]);
+
+    expect(apartRows).toEqual([["t1:cost:6", 0.15]]);
+    expect(usdRows(togetherRep)).toEqual(apartRows);
+    // t2 has no known cost: its row carries no reading, never an invented 0.
+    expect(togetherRep.work?.find((w) => w.id === "t2")?.evidence).toBeUndefined();
   });
 });

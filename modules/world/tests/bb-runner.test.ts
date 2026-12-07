@@ -2498,12 +2498,15 @@ describe("guild/runner/bb/1", () => {
           },
         ]);
       }
+      // A transcript usd on t1 shows its 0.25 snapshot may not close it, so t2 takes no stream delta.
       expect(pass3.work).toEqual([
         {
           id: "t2",
           startedAt: new Date(1796160050000).toISOString(),
           endedAt: new Date(1796160095000).toISOString(),
-          evidence: { readings: { usd: 0.35 }, readingsScope: "turn" },
+          ...(mode === "has-usd"
+            ? {}
+            : { evidence: { readings: { usd: 0.35 }, readingsScope: "turn" } }),
         },
       ]);
     }

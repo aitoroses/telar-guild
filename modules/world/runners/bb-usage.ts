@@ -46,11 +46,22 @@ function mergeProviderThreadId(
   return nextScore >= currentScore ? { id: nextId, rank: nextRank } : { id: curId, rank: curRank };
 }
 
-function isCompleteNativeTurn(turn: BbCompletedTurn): boolean {
+/**
+ * The turn's stream usd, kept only when its baseline's turn recorded stream usd or none. A fixed
+ * usd there (turn/usage or transcript) shows the baseline snapshot did not close that turn.
+ */
+function streamUsdOf(turn: BbCompletedTurn, fixedUsd: ReadonlySet<string>): number | undefined {
+  const from = turn.nativeUsdFrom;
+  return from === turn.id || (from !== undefined && !fixedUsd.has(from))
+    ? turn.nativeUsd
+    : undefined;
+}
+
+function isCompleteNativeTurn(turn: BbCompletedTurn, fixedUsd: ReadonlySet<string>): boolean {
   const r = turn.nativeUsage?.readings;
   return (
     r !== undefined &&
-    (r["usd"] !== undefined || turn.nativeUsd !== undefined) &&
+    (r["usd"] !== undefined || streamUsdOf(turn, fixedUsd) !== undefined) &&
     r["tokens.input"] !== undefined &&
     r["tokens.output"] !== undefined
   );
@@ -141,7 +152,14 @@ export function collectBbWork(
       ? { ...cursor.transcriptHomes, ...parsed.transcriptHomes }
       : undefined;
 
-  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn))
+  const fixedUsd = new Set<string>([
+    ...(cursor.recentTurns ?? []).filter((t) => t.hasFixedUsd).map((t) => t.id),
+    ...parsed.turns.filter((t) => t.nativeUsage?.readings["usd"] !== undefined).map((t) => t.id),
+    ...(parsed.trailingNativeUsageEvents ?? [])
+      .filter((ev) => ev.usage.readings["usd"] !== undefined)
+      .map((ev) => ev.turnId),
+  ]);
+  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn, fixedUsd))
     ? collectSeatTranscriptUsage(
         {
           providerId: shown.providerId ?? options.provider,
@@ -158,20 +176,22 @@ export function collectBbWork(
   const work: RunnerWork[] = [];
   const addedTurns: BbRecentTurn[] = [];
   for (const turn of parsed.turns) {
-    const fromTranscript = isCompleteNativeTurn(turn)
+    const streamUsd = streamUsdOf(turn, fixedUsd);
+    const fromTranscript = isCompleteNativeTurn(turn, fixedUsd)
       ? undefined
       : transcriptUsage?.readingsByTurn.get(turn.id);
     const nativeReadings = turn.nativeUsage?.readings;
     const readings: Record<string, number> = {
       ...fromTranscript,
-      ...(turn.nativeUsd !== undefined ? { usd: turn.nativeUsd } : {}),
+      ...(streamUsd !== undefined ? { usd: streamUsd } : {}),
       ...nativeReadings,
     };
     const recordedKeys = Object.keys(readings);
     const hasFixedUsd =
       nativeReadings?.["usd"] !== undefined ||
-      (turn.nativeUsd === undefined && fromTranscript?.["usd"] !== undefined);
-    const recordedUsd = !hasFixedUsd && turn.nativeUsd !== undefined ? turn.nativeUsd : undefined;
+      (streamUsd === undefined && fromTranscript?.["usd"] !== undefined);
+    if (hasFixedUsd) fixedUsd.add(turn.id);
+    const recordedUsd = !hasFixedUsd && streamUsd !== undefined ? streamUsd : undefined;
     work.push({
       id: turn.id,
       startedAt: turn.startedAt,
@@ -268,7 +288,7 @@ export function collectBbWork(
   };
 
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
-    if (ev.deltaUsd <= 0) continue;
+    if (ev.deltaUsd <= 0 || (ev.from !== ev.turnId && fixedUsd.has(ev.from))) continue;
     const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
     const matched = recentById.get(ev.turnId);
     const at = fallbackAt(ev.at);

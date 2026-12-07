@@ -15,6 +15,8 @@ export interface BbCompletedTurn {
   readonly startedAt: string;
   readonly endedAt: string;
   readonly nativeUsd?: number | undefined;
+  /** The turn whose snapshot `nativeUsd` was measured from: this turn, its predecessor, or `THREAD_START`. */
+  readonly nativeUsdFrom?: string | undefined;
   readonly nativeUsage?: BbNativeTurnUsage | undefined;
 }
 
@@ -23,6 +25,8 @@ export interface BbTrailingNativeUsd {
   readonly deltaUsd: number;
   readonly at?: string | undefined;
   readonly turnId: string;
+  /** The turn whose snapshot the delta was measured from. */
+  readonly from: string;
 }
 
 export interface BbTrailingNativeUsage {
@@ -253,8 +257,6 @@ export function parseBbCompletedTurns(
   }
 
   const batchCompletedIds = new Set<string>();
-  const batchCompletions: { readonly id: string; readonly index: number }[] = [];
-  let lastCompletedIndex = -1;
   for (let i = 0; i < rawEvents.length; i++) {
     const item = rawEvents[i];
     if (!isRec(item) || optStr(item, "type") !== "turn/completed") continue;
@@ -264,11 +266,7 @@ export function parseBbCompletedTurns(
     if (afterSeq !== undefined && seq !== undefined && seq <= afterSeq) continue;
     const turnId = scopeTurnId(item);
     const endedAt = toIsoUtc(item["createdAt"]);
-    if (turnId !== undefined && endedAt !== undefined) {
-      if (!batchCompletedIds.has(turnId)) batchCompletions.push({ id: turnId, index: i });
-      batchCompletedIds.add(turnId);
-      lastCompletedIndex = i;
-    }
+    if (turnId !== undefined && endedAt !== undefined) batchCompletedIds.add(turnId);
   }
   const turnOrder = [
     ...priorTurnIds.filter((id) => !batchCompletedIds.has(id)),
@@ -280,10 +278,12 @@ export function parseBbCompletedTurns(
     return k === 0 && priorTurnIds.length < MAX_RECENT_TURNS ? THREAD_START : undefined;
   };
   let lastSeenTurn = priorTurnIds.at(-1);
+  let turnInProgress: string | undefined;
 
-  const [starts, pendingByTurn, turnIndexById] = [
+  const [starts, pendingByTurn, pendingFrom, turnIndexById] = [
     new Map<string, string>(),
     new Map<string, number>(),
+    new Map<string, string>(),
     new Map<string, number>(),
   ];
   const [nativeUsageByTurn, trailingUsageByTurn] = [
@@ -323,6 +323,8 @@ export function parseBbCompletedTurns(
     if (type === "turn/started") {
       const at = toIsoUtc(item["createdAt"]);
       if (turnId !== undefined && at !== undefined && !starts.has(turnId)) starts.set(turnId, at);
+      if (turnId !== undefined && batchCompletedIds.has(turnId) && !seenCompleted.has(turnId))
+        turnInProgress = turnId;
     } else if (type === "turn/usage" && data !== undefined) {
       const tid = turnId ?? optStr(data, "turnId");
       const extracted = tid !== undefined ? extractNativeTurnUsage(data, true) : undefined;
@@ -346,27 +348,27 @@ export function parseBbCompletedTurns(
     } else if (type === "thread/contextWindowUsage/updated") {
       const usd = contextWindowUsd(item);
       if (usd === undefined) continue;
-      // An unscoped snapshot belongs to the turn in progress, else to the latest completed one.
-      const turn =
-        turnId ??
-        (i < lastCompletedIndex
-          ? batchCompletions.find((c) => c.index > i && !seenCompleted.has(c.id))?.id
-          : lastSeenTurn);
+      // An unscoped snapshot belongs to the turn started and not yet completed, else to the
+      // latest completed one, so the same log gives the same turn however polls group it.
+      const turn = turnId ?? turnInProgress ?? lastSeenTurn;
+      const from = baseline.turn;
       const charges =
         usd > baseline.usd &&
         turn !== undefined &&
-        baseline.turn !== undefined &&
-        (baseline.turn === turn || baseline.turn === predecessorOf(turn));
+        from !== undefined &&
+        (from === turn || from === predecessorOf(turn));
       const deltaUsd = roundUsd(usd - baseline.usd);
       baseline = { usd, turn };
-      if (!charges || turn === undefined) continue;
+      if (!charges || turn === undefined || from === undefined) continue;
       if (batchCompletedIds.has(turn) && !seenCompleted.has(turn)) {
         pendingByTurn.set(turn, roundUsd((pendingByTurn.get(turn) ?? 0) + deltaUsd));
+        if (!pendingFrom.has(turn)) pendingFrom.set(turn, from);
       } else {
         const at = toIsoUtc(item["createdAt"]);
         trailingNativeUsdEvents.push({
           deltaUsd,
           turnId: turn,
+          from,
           ...(seq !== undefined ? { seq } : {}),
           ...(at !== undefined ? { at } : {}),
         });
@@ -377,7 +379,9 @@ export function parseBbCompletedTurns(
       if (turnId !== undefined && endedAt !== undefined && !seenCompleted.has(turnId)) {
         seenCompleted.add(turnId);
         lastSeenTurn = turnId;
+        if (turnInProgress === turnId) turnInProgress = undefined;
         const turnDelta = pendingByTurn.get(turnId) ?? 0;
+        const nativeUsdFrom = pendingFrom.get(turnId);
         pendingByTurn.delete(turnId);
         const nativeUsd = turnDelta > 0 ? turnDelta : undefined;
         const completedUsage = data !== undefined ? extractNativeTurnUsage(data, false) : undefined;
@@ -390,7 +394,7 @@ export function parseBbCompletedTurns(
           id: turnId,
           startedAt: starts.get(turnId) ?? endedAt,
           endedAt,
-          ...(nativeUsd !== undefined ? { nativeUsd } : {}),
+          ...(nativeUsd !== undefined ? { nativeUsd, nativeUsdFrom } : {}),
           ...(nativeUsage !== undefined ? { nativeUsage } : {}),
         });
       }

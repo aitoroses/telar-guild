@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.2](https://github.com/aitoroses/telar-guild/compare/v0.28.1...v0.28.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **runner:** the bb runner records each turn's own cost, never the running total ([#126](https://github.com/aitoroses/telar-guild/issues/126)) ([d21e55e](https://github.com/aitoroses/telar-guild/commit/d21e55e5b2f6003d5f2b0cee77ae5434787b2ff6))
+
 ## [0.28.1](https://github.com/aitoroses/telar-guild/compare/v0.28.0...v0.28.1) (2026-12-07)
 
 

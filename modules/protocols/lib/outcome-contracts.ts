@@ -506,6 +506,7 @@ interface OutcomeFields extends FieldTable {
   readonly proofFindings: FieldRef<"proofFindings", readonly ProofFinding[]>;
   readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
+  readonly resultKind: FieldRef<"resultKind", "built" | "already-met">;
   readonly round: FieldRef<"round", string | undefined>;
   readonly seenAttempt: FieldRef<"seenAttempt", string | undefined>;
   readonly endAtReleasedReason: FieldRef<"endAtReleasedReason", string | undefined>;
@@ -610,6 +611,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     proofFindings: engine(t.array(proofFinding), { default: [] }),
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
     metBy: engine(t.optional(typedRef)),
+    resultKind: engine(t.enum(["built", "already-met"]), { default: "built" }),
     round: engine(t.optional(text)),
     seenAttempt: engine(t.optional(text)),
     endAtReleasedReason: engine(t.optional(engineeringText())),

@@ -368,7 +368,8 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
   const metBy = { kind: "pull-request", id: "beta-svc#41", title: "Typed dispatch already merged" };
   const alreadyMet = driveToReading({
     id: "guild/story-12-already-met-result",
-    title: "Story 12: a reopened build answers already met on main and closes through readings",
+    title:
+      "Story 12: a reopened build answers already met on main and closes through readings without a merge",
     stories: ["story-12"],
     config: cfg,
     project: "beta",
@@ -413,18 +414,11 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
     .answer({ case: "$m_rev", seat: "$rev_m", payload: READY_BREAK_FIXED })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "Accept", decisions: [] } },
-      { expect: { states: { $o1: "merging" } } },
-    )
-    .worldEvent(check("ci.green", { repo: "beta-svc", head: "head-main", after: "", at: "head" }))
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
-      { expect: { states: { $o1: "merge-requested" } } },
-    )
-    .worldEvent(check("github.merged", { repo: "beta-svc", head: "head-main" }))
-    .worldEvent(
-      check("ci.green", { repo: "beta-svc", head: "head-main", after: "", at: "merge-commit" }),
       {
-        expect: { states: { $o1: "seen-checking" } },
+        expect: {
+          states: { $o1: "seen-checking" },
+          debts: { $o1: { lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation"] } } },
+        },
       },
     )
     .worldEvent(check("production.seen", { project: "beta", head: "head-main" }))

@@ -39,6 +39,11 @@ function splitParts(spec: TelarSpecV1) {
   return { cases: casesPart, roster, rules };
 }
 
+const resultKindIs = (kind: string) => ({
+  kind: "check",
+  check: "guild.compare-string",
+  args: { left: { $field: "resultKind" }, op: { $literal: "eq" }, right: { $literal: kind } },
+});
 const RETIRED_WORDS = ["hub", "notice", "callback", "tell", "wake", "card", "lane"] as const;
 
 const twoAreaInput = (alphaMax: number) =>
@@ -581,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("1b183618ff7bd4977041fa96948278792bc966219b29d09ece719d039aa232e9");
+    expect(casesHash).toBe("394a5381e41bc350c3e0ebf42dbd1e6e892601399ad1c4ae0b11025a41b8ebfd");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1694,7 +1699,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
 
     const acceptWaiver = outcome.steps.find((s) => s.name === "accept-with-waiver");
-    expect(acceptWaiver?.to).toBe("merging");
+    expect(acceptWaiver?.to).toBe("accepted");
     expect(acceptWaiver?.bound).toEqual({ ref: "waivers" });
     expect(acceptWaiver?.then).toContainEqual({
       kind: "record-data",
@@ -1759,6 +1764,41 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`GrantExtraDesignReopen`");
     expect(skillText).toContain("`GrantExtraCiRetry`");
     expect(skillText).toContain("`EndEscalation`");
+  });
+
+  it("forks accepted by resultKind so only a Built result enters the merge path", () => {
+    const outcome = guildInstallation(testConfig()).protocols["outcome"];
+    expect(outcome).toBeDefined();
+    if (outcome === undefined) return;
+    expect(outcome.engineManagedFields?.["resultKind"]).toEqual({
+      default: "built",
+      allowFromParentEffect: false,
+    });
+    const setsResultKind = (stepName: string, kind: string) =>
+      expect(outcome.steps.find((s) => s.name === stepName)?.then, stepName).toContainEqual({
+        kind: "record-data",
+        mode: "set",
+        targetField: "resultKind",
+        value: { $literal: kind },
+      });
+    setsResultKind("result", "built");
+    setsResultKind("already-met", "already-met");
+    for (const stepName of ["accept", "accept-with-waiver"]) {
+      expect(outcome.steps.find((s) => s.name === stepName)?.to, stepName).toBe("accepted");
+    }
+    expect(
+      outcome.steps
+        .filter((s) => s.from === "accepted")
+        .map((s) => ({ name: s.name, to: s.to, needs: s.needs })),
+    ).toEqual([
+      { name: "to-merge", to: "merging", needs: [resultKindIs("built")] },
+      { name: "already-met-released", to: "released", needs: [resultKindIs("already-met")] },
+    ]);
+    const intoReleased = outcome.steps.filter((s) => s.to === "released" && s.from !== "released");
+    expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
+      ["already-met-released", "accepted"],
+      ["main-green", "main-checking"],
+    ]);
   });
 
   it("exposes required kind enum on OpenTopic and forwards it to the child conversation", () => {

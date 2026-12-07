@@ -12,6 +12,9 @@ export interface BbHolderOverlay {
 
 export const MAX_RECENT_TURNS = 32;
 
+/** The usd baseline's turn before the thread's first turn. */
+export const THREAD_START = "thread-start";
+
 export interface BbRecentTurn {
   readonly id: string;
   readonly startedAt: string;
@@ -19,12 +22,18 @@ export interface BbRecentTurn {
   readonly hasFixedUsd: boolean;
   readonly recordedKeys?: readonly string[] | undefined;
   readonly recordedUsd?: number | undefined;
+  /** The usd this turn's own snapshots cover: its stream delta, plus a restarted session's first snapshot. */
+  readonly snapshotUsd?: number | undefined;
+  /** The turn's own usd from turn/usage, which proves whether its stream delta covered it. */
+  readonly usageUsd?: number | undefined;
 }
 
 export interface BbPollCursor {
   readonly updatedAt?: string | undefined;
   readonly lastSeq?: number | undefined;
   readonly lastUsd?: number | undefined;
+  /** The turn whose snapshot `lastUsd` is, or `thread-start`; a usd delta is charged only across one turn. */
+  readonly lastUsdTurn?: string | undefined;
   readonly recentTurns?: readonly BbRecentTurn[] | undefined;
   readonly providerThreadId?: string | undefined;
   readonly providerThreadIdRank?: BbProviderThreadIdRank | undefined;
@@ -89,6 +98,9 @@ export function holderOverlayFrom(
   };
 }
 
+const nonNegNum = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
+
 function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | undefined {
   if (raw === undefined || raw.length === 0) return undefined;
   let parsed: unknown;
@@ -109,14 +121,18 @@ function parseRecentTurns(raw: string | undefined): readonly BbRecentTurn[] | un
     const recordedKeys = Array.isArray(rawKeys)
       ? rawKeys.filter((k): k is string => typeof k === "string" && USAGE_READING_KEYS.has(k))
       : [];
-    const rawUsd = item["recordedUsd"];
-    const recordedUsd =
-      typeof rawUsd === "number" && Number.isFinite(rawUsd) && rawUsd >= 0 ? rawUsd : undefined;
+    const recordedUsd = nonNegNum(item["recordedUsd"]);
     turns.push({
       id,
       startedAt,
       endedAt,
       hasFixedUsd: item["hasFixedUsd"] === true || item["hasAdapterUsd"] === true,
+      ...(nonNegNum(item["snapshotUsd"]) !== undefined
+        ? { snapshotUsd: nonNegNum(item["snapshotUsd"]) }
+        : {}),
+      ...(nonNegNum(item["usageUsd"]) !== undefined
+        ? { usageUsd: nonNegNum(item["usageUsd"]) }
+        : {}),
       ...(recordedKeys.length > 0 ? { recordedKeys } : {}),
       ...(recordedUsd !== undefined ? { recordedUsd } : {}),
     });
@@ -177,6 +193,7 @@ export function readPollCursor(
   const updatedAt = nonEmptyStr(holder["pollUpdatedAt"]);
   const lastSeq = parseNonNegInt(holder["pollLastSeq"]);
   const lastUsd = parseNonNegNum(holder["pollLastUsd"]);
+  const lastUsdTurn = nonEmptyStr(holder["pollLastUsdTurn"]);
   const recentTurns = parseRecentTurns(holder["pollRecentTurns"]);
   const providerThreadId = nonEmptyStr(holder["pollProviderThreadId"]);
   const providerThreadIdRank =
@@ -189,6 +206,7 @@ export function readPollCursor(
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(lastSeq !== undefined ? { lastSeq } : {}),
     ...(lastUsd !== undefined ? { lastUsd } : {}),
+    ...(lastUsdTurn !== undefined ? { lastUsdTurn } : {}),
     ...(recentTurns !== undefined ? { recentTurns } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
     ...(providerThreadIdRank !== undefined ? { providerThreadIdRank } : {}),
@@ -206,6 +224,7 @@ export function resetCursorHolderFields(
     pollUpdatedAt: CURSOR_CLEARED,
     pollLastSeq: "-1",
     pollLastUsd: "0",
+    pollLastUsdTurn: THREAD_START,
     pollRecentTurns: "[]",
     pollProviderThreadId: CURSOR_CLEARED,
     pollProviderThreadIdRank: CURSOR_CLEARED,
@@ -247,9 +266,12 @@ export function cursorHolderFields(
         ? { pollLastSeq: "-1" }
         : {}),
     ...(cursor.lastUsd !== undefined
-      ? { pollLastUsd: String(cursor.lastUsd) }
+      ? {
+          pollLastUsd: String(cursor.lastUsd),
+          pollLastUsdTurn: cursor.lastUsdTurn ?? CURSOR_CLEARED,
+        }
       : resetFromOldThread
-        ? { pollLastUsd: "0" }
+        ? { pollLastUsd: "0", pollLastUsdTurn: THREAD_START }
         : {}),
     ...(hasRecentTurns
       ? { pollRecentTurns: JSON.stringify(cursor.recentTurns) }

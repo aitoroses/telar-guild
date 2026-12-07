@@ -8612,6 +8612,8 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
           threadId: "thread-alpha",
           createdAt: yesterdayEnd,
           scope: { kind: "turn", turnId: "turn-yest" },
+          // Its turn/usage matches its snapshot, so turn-today's delta is its own.
+          data: { status: "completed", usage: { costUsd: 1.5 } },
         },
         {
           id: "a4",

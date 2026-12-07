@@ -1640,7 +1640,7 @@ describe("guild/runner/bb/1", () => {
         id: "t1",
         startedAt: new Date(1796155180000).toISOString(),
         endedAt: new Date(1796155208000).toISOString(),
-        evidence: { readings: { usd: 0.25 } },
+        evidence: { readings: { usd: 0.25 }, readingsScope: "turn" },
       },
     ]);
     expect(poll1.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
@@ -1692,12 +1692,12 @@ describe("guild/runner/bb/1", () => {
       "20",
       "--all",
     ]);
+    // t1 reported no turn/usage usd, so its snapshot is not proven to close it: t2 takes no stream delta.
     expect(poll2.work).toEqual([
       {
         id: "t2",
         startedAt: new Date(1796155250000).toISOString(),
         endedAt: new Date(1796155308000).toISOString(),
-        evidence: { readings: { usd: 0.35 } },
       },
     ]);
     expect(poll2.work?.[0]?.evidence?.readings?.["tokens.input"]).toBeUndefined();
@@ -1768,11 +1768,11 @@ describe("guild/runner/bb/1", () => {
       ref: "thread-cost-1",
       state: "ended",
       work: [
+        // t2 reported no turn/usage usd either, so t3 takes no stream delta.
         {
           id: "t3",
           startedAt: new Date(1796155350000).toISOString(),
           endedAt: new Date(1796155408000).toISOString(),
-          evidence: { readings: { usd: 0.15 } },
         },
       ],
     });
@@ -2000,7 +2000,7 @@ describe("guild/runner/bb/1", () => {
         id: "t-late:cost:25",
         startedAt: new Date(1796158900000).toISOString(),
         endedAt: new Date(1796158990000).toISOString(),
-        evidence: { readings: { usd: 0.25 } },
+        evidence: { readings: { usd: 0.25 }, readingsScope: "turn" },
       },
     ]);
 
@@ -2046,12 +2046,12 @@ describe("guild/runner/bb/1", () => {
       "25",
       "--all",
     ]);
+    // t-late reported no turn/usage usd, so its snapshot is not proven to close it.
     expect(pass3.work).toEqual([
       {
         id: "t-next",
         startedAt: new Date(1796159050000).toISOString(),
         endedAt: new Date(1796159095000).toISOString(),
-        evidence: { readings: { usd: 0.35 } },
       },
     ]);
   });
@@ -2167,6 +2167,7 @@ describe("guild/runner/bb/1", () => {
         pollUpdatedAt: "1796157000000",
         pollLastSeq: "10",
         pollLastUsd: "0.1",
+        pollLastUsdTurn: "t-merge",
         pollProviderThreadId: "conv-merge",
         pollProviderThreadIdRank: "provider",
         pollRecentTurns: JSON.stringify([
@@ -2177,6 +2178,7 @@ describe("guild/runner/bb/1", () => {
             hasFixedUsd: false,
             recordedKeys: ["tokens.input", "tokens.output", "tokens.cacheRead", "usd"],
             recordedUsd: 0.1,
+            snapshotUsd: 0.1,
           },
         ]),
         runner: "bb",
@@ -2196,6 +2198,7 @@ describe("guild/runner/bb/1", () => {
               "tokens.output": 4_000,
               "tokens.cacheRead": 100_000,
             },
+            readingsScope: "turn",
           },
         },
       ],
@@ -2289,6 +2292,7 @@ describe("guild/runner/bb/1", () => {
           pollUpdatedAt: "1796158000000",
           pollLastSeq: "3",
           pollLastUsd: "0.18",
+          pollLastUsdTurn: "t-soft",
           pollProviderThreadId: "sess-soft",
           pollProviderThreadIdRank: "provider",
           pollRecentTurns: JSON.stringify([
@@ -2299,6 +2303,7 @@ describe("guild/runner/bb/1", () => {
               hasFixedUsd: false,
               recordedKeys: ["usd"],
               recordedUsd: 0.18,
+              snapshotUsd: 0.18,
             },
           ]),
           runner: "bb",
@@ -2310,7 +2315,7 @@ describe("guild/runner/bb/1", () => {
             id: "t-soft",
             startedAt: new Date(1796157900000).toISOString(),
             endedAt: new Date(1796157990000).toISOString(),
-            evidence: { readings: { usd: 0.18 } },
+            evidence: { readings: { usd: 0.18 }, readingsScope: "turn" },
           },
         ],
       });
@@ -2491,16 +2496,16 @@ describe("guild/runner/bb/1", () => {
             id: "t1:cost:25",
             startedAt: new Date(1796159900000).toISOString(),
             endedAt: new Date(1796159990000).toISOString(),
-            evidence: { readings: { usd: 0.25 } },
+            evidence: { readings: { usd: 0.25 }, readingsScope: "turn" },
           },
         ]);
       }
+      // t1 reported no turn/usage usd, so its 0.25 snapshot is not proven to close it.
       expect(pass3.work).toEqual([
         {
           id: "t2",
           startedAt: new Date(1796160050000).toISOString(),
           endedAt: new Date(1796160095000).toISOString(),
-          evidence: { readings: { usd: 0.35 } },
         },
       ]);
     }
@@ -2563,7 +2568,7 @@ describe("guild/runner/bb/1", () => {
     ]);
     expect(splitResult.lastSeq).toBe(20);
     expect(splitResult.trailingNativeUsdEvents).toBeUndefined();
-    expect(splitResult.streamCumulativeUsd).toBeUndefined();
+    expect(splitResult.baseline).toBeUndefined();
 
     const onlyPending = parseBbCompletedTurns(
       JSON.stringify([
@@ -2577,7 +2582,7 @@ describe("guild/runner/bb/1", () => {
           data: {},
         },
       ]),
-      0,
+      undefined,
       20,
     );
     expect(onlyPending.turns).toEqual([]);
@@ -2616,13 +2621,25 @@ describe("guild/runner/bb/1", () => {
         data: {},
       },
       {
+        id: "e1b",
+        seq: 15,
+        type: "thread/contextWindowUsage/updated",
+        threadId: "thread-f3-poll",
+        createdAt: t1Start + 5000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {
+          contextWindowUsage: { usedTokens: 10000, cost: { amount: 0.1, currency: "USD" } },
+        },
+      },
+      {
         id: "e2",
         seq: 20,
         type: "turn/completed",
         threadId: "thread-f3-poll",
         createdAt: t1End,
         scope: { kind: "turn", turnId: "t1" },
-        data: { status: "completed" },
+        // t1's turn/usage equals its stream delta, so its snapshot closed it.
+        data: { status: "completed", usage: { costUsd: 0.1 } },
       },
       {
         id: "e3",
@@ -2707,6 +2724,7 @@ describe("guild/runner/bb/1", () => {
         id: "t1",
         startedAt: new Date(t1Start).toISOString(),
         endedAt: new Date(t1End).toISOString(),
+        evidence: { readings: { usd: 0.1 }, readingsScope: "turn" },
       },
     ]);
 
@@ -2727,7 +2745,7 @@ describe("guild/runner/bb/1", () => {
         id: "t2",
         startedAt: new Date(t2Start).toISOString(),
         endedAt: new Date(t2End).toISOString(),
-        evidence: { readings: { usd: 0.4 } },
+        evidence: { readings: { usd: 0.3 }, readingsScope: "turn" },
       },
     ]);
     const claudeStdins = usageStdins
@@ -2899,7 +2917,7 @@ describe("guild/runner/bb/1", () => {
         id: "A:cost:45",
         startedAt: new Date(tAStart).toISOString(),
         endedAt: new Date(tAEnd).toISOString(),
-        evidence: { readings: { usd: 0.25 } },
+        evidence: { readings: { usd: 0.25 }, readingsScope: "turn" },
       },
     ]);
 
@@ -2920,15 +2938,10 @@ describe("guild/runner/bb/1", () => {
       withBAdapter.makePowers(),
     );
     withBAdapter.mergeHolder(pass4.holder);
-    expect(pass4.work).toEqual([
-      {
-        id: "turn-evicted:cost:50",
-        startedAt: new Date(tOldAt).toISOString(),
-        endedAt: new Date(tOldAt).toISOString(),
-        evidence: { readings: { usd: 0.1 } },
-      },
-    ]);
+    // The baseline closed A, not this unknown turn or its predecessor: the delta is not charged.
+    expect(pass4.work).toBeUndefined();
     expect(pass4.holder?.["pollLastUsd"]).toBe("0.35");
+    expect(pass4.holder?.["pollLastUsdTurn"]).toBe("turn-evicted");
 
     const withoutBAdapter = runScenario("b-no-adapter-usd");
     expect(withoutBAdapter.pass3.work).toEqual([
@@ -2936,7 +2949,7 @@ describe("guild/runner/bb/1", () => {
         id: "A:cost:45",
         startedAt: new Date(tAStart).toISOString(),
         endedAt: new Date(tAEnd).toISOString(),
-        evidence: { readings: { usd: 0.25 } },
+        evidence: { readings: { usd: 0.25 }, readingsScope: "turn" },
       },
     ]);
     withoutBAdapter.setUpdatedAt(1796162061000);
@@ -2955,14 +2968,8 @@ describe("guild/runner/bb/1", () => {
       { ref: withoutBAdapter.threadId, options: withoutBAdapter.options },
       withoutBAdapter.makePowers(),
     );
-    expect(passUnscoped.work).toEqual([
-      {
-        id: "B:cost:55",
-        startedAt: new Date(tBStart).toISOString(),
-        endedAt: new Date(tBEnd).toISOString(),
-        evidence: { readings: { usd: 0.15 } },
-      },
-    ]);
+    // A reported no turn/usage usd, so 0.25 -> 0.4 is not proven to be B's alone.
+    expect(passUnscoped.work).toBeUndefined();
 
     const withAAdapter = runScenario("a-has-adapter-usd");
     expect(withAAdapter.pass3.work).toBeUndefined();
@@ -3002,12 +3009,12 @@ describe("guild/runner/bb/1", () => {
       { ref: withAAdapter.threadId, options: withAAdapter.options },
       withAAdapter.makePowers(),
     );
+    // The baseline closed A, so 0.25 -> 0.6 spans B and C: C records no usd rather than both turns'.
     expect(passAfterSkipped.work).toEqual([
       {
         id: "C",
         startedAt: new Date(tCStart).toISOString(),
         endedAt: new Date(tCEnd).toISOString(),
-        evidence: { readings: { usd: 0.35 } },
       },
     ]);
   });
@@ -3199,19 +3206,9 @@ describe("guild/runner/bb/1", () => {
       const pass2 = bbRunner.poll({ ref: threadId, options: {} }, makePowers());
       mergeHolder(pass2.holder);
 
-      if (withFixedUsd) {
-        expect(pass2.work).toBeUndefined();
-        expect(pass2.holder?.["pollLastUsd"]).toBe("0.25");
-      } else {
-        expect(pass2.work).toEqual([
-          {
-            id: `turn-1:cost:${evictedLateSeq}`,
-            startedAt: new Date(evictedLateAt).toISOString(),
-            endedAt: new Date(evictedLateAt).toISOString(),
-            evidence: { readings: { usd: 0.25 } },
-          },
-        ]);
-      }
+      // The evicted turn's predecessor is unknown, so a 33-turn snapshot is never charged to it.
+      expect(pass2.work).toBeUndefined();
+      expect(pass2.holder?.["pollLastUsd"]).toBe("0.25");
     }
   });
 
@@ -3640,6 +3637,7 @@ describe("guild/runner/bb/1", () => {
           pollUpdatedAt: "(none)",
           pollLastSeq: "-1",
           pollLastUsd: "0",
+          pollLastUsdTurn: "thread-start",
           pollRecentTurns: "[]",
           pollProviderThreadId: "(none)",
           pollProviderThreadIdRank: "(none)",

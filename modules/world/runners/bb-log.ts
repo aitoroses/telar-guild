@@ -1,5 +1,6 @@
 import { RunnerError, formatIsoUtc, parseIsoUtc } from "telar/spec";
 import { isRec, optNum, optStr, type Rec } from "./bb-cli.ts";
+import { MAX_RECENT_TURNS, THREAD_START } from "./bb-cursor.ts";
 
 export interface BbNativeTurnUsage {
   readonly readings: Readonly<Record<string, number>>;
@@ -14,6 +15,10 @@ export interface BbCompletedTurn {
   readonly startedAt: string;
   readonly endedAt: string;
   readonly nativeUsd?: number | undefined;
+  /** The turn whose snapshot `nativeUsd` was measured from: this turn, its predecessor, or `THREAD_START`. */
+  readonly nativeUsdFrom?: string | undefined;
+  /** A provider session restarted in this turn: the new session's first snapshot, charged to no turn. */
+  readonly restartUsd?: number | undefined;
   readonly nativeUsage?: BbNativeTurnUsage | undefined;
 }
 
@@ -21,7 +26,9 @@ export interface BbTrailingNativeUsd {
   readonly seq?: number | undefined;
   readonly deltaUsd: number;
   readonly at?: string | undefined;
-  readonly turnId?: string | undefined;
+  readonly turnId: string;
+  /** The turn whose snapshot the delta was measured from. */
+  readonly from: string;
 }
 
 export interface BbTrailingNativeUsage {
@@ -37,13 +44,20 @@ export type BbTranscriptHomes = Readonly<
 
 export type BbProviderThreadIdRank = "provider" | "session" | "generic";
 
+/** The stream usd snapshot the next delta is measured from, and the turn that snapshot closed. */
+export interface BbUsdBaseline {
+  readonly usd: number;
+  /** A turn id, `THREAD_START`, or undefined when the runner cannot know it. */
+  readonly turn?: string | undefined;
+}
+
 export interface BbCompletedTurnsResult {
   readonly turns: readonly BbCompletedTurn[];
   readonly lastSeq?: number | undefined;
-  readonly lastCumulativeUsd?: number | undefined;
+  /** Present once a snapshot moved the baseline. */
+  readonly baseline?: BbUsdBaseline | undefined;
   readonly trailingNativeUsdEvents?: readonly BbTrailingNativeUsd[] | undefined;
   readonly trailingNativeUsageEvents?: readonly BbTrailingNativeUsage[] | undefined;
-  readonly streamCumulativeUsd?: number | undefined;
   readonly providerThreadId?: string | undefined;
   readonly providerThreadIdRank?: BbProviderThreadIdRank | undefined;
   readonly transcriptHome?: string | undefined;
@@ -199,10 +213,16 @@ const mergeUsage = (
     ? next
     : { ...prev, ...next, readings: { ...prev.readings, ...next.readings } };
 
+/**
+ * Pairs completed turns and their usage. A stream usd snapshot charges `usd - baseline.usd` to its
+ * turn T only when the baseline closed T or T's predecessor, so a delta never spans turns.
+ * `priorTurnIds` are the thread's earlier completed turns, oldest first.
+ */
 export function parseBbCompletedTurns(
   stdout: string,
-  initialCumulativeUsd = 0,
+  initialBaseline: BbUsdBaseline = { usd: 0, turn: THREAD_START },
   afterSeq?: number,
+  priorTurnIds: readonly string[] = [],
 ): BbCompletedTurnsResult {
   let parsed: unknown;
   try {
@@ -239,7 +259,6 @@ export function parseBbCompletedTurns(
   }
 
   const batchCompletedIds = new Set<string>();
-  let lastCompletedIndex = -1;
   for (let i = 0; i < rawEvents.length; i++) {
     const item = rawEvents[i];
     if (!isRec(item) || optStr(item, "type") !== "turn/completed") continue;
@@ -249,13 +268,23 @@ export function parseBbCompletedTurns(
     if (afterSeq !== undefined && seq !== undefined && seq <= afterSeq) continue;
     const turnId = scopeTurnId(item);
     const endedAt = toIsoUtc(item["createdAt"]);
-    if (turnId !== undefined && endedAt !== undefined) {
-      batchCompletedIds.add(turnId);
-      lastCompletedIndex = i;
-    }
+    if (turnId !== undefined && endedAt !== undefined) batchCompletedIds.add(turnId);
   }
+  const turnOrder = [
+    ...priorTurnIds.filter((id) => !batchCompletedIds.has(id)),
+    ...batchCompletedIds,
+  ];
+  const predecessorOf = (turn: string): string | undefined => {
+    const k = turnOrder.indexOf(turn);
+    if (k > 0) return turnOrder[k - 1];
+    return k === 0 && priorTurnIds.length < MAX_RECENT_TURNS ? THREAD_START : undefined;
+  };
+  let lastSeenTurn = priorTurnIds.at(-1);
+  let turnInProgress: string | undefined;
 
-  const [starts, pendingByTurn, turnIndexById] = [
+  const [starts, pendingByTurn, pendingFrom, restartByTurn, turnIndexById] = [
+    new Map<string, string>(),
+    new Map<string, number>(),
     new Map<string, string>(),
     new Map<string, number>(),
     new Map<string, number>(),
@@ -267,11 +296,7 @@ export function parseBbCompletedTurns(
   const [turns, trailingNativeUsdEvents]: [BbCompletedTurn[], BbTrailingNativeUsd[]] = [[], []];
   const seenCompleted = new Set<string>();
   const transcriptHomes: Record<string, string> = {};
-  let [streamUsd, turnConsumedUsd, pendingUnscoped] = [
-    initialCumulativeUsd,
-    initialCumulativeUsd,
-    0,
-  ];
+  let baseline = initialBaseline;
   let lastSeq: number | undefined;
   let [explicitThreadId, sessionThreadId, fallbackThreadId, executionModel]: (
     | string
@@ -301,6 +326,8 @@ export function parseBbCompletedTurns(
     if (type === "turn/started") {
       const at = toIsoUtc(item["createdAt"]);
       if (turnId !== undefined && at !== undefined && !starts.has(turnId)) starts.set(turnId, at);
+      if (turnId !== undefined && batchCompletedIds.has(turnId) && !seenCompleted.has(turnId))
+        turnInProgress = turnId;
     } else if (type === "turn/usage" && data !== undefined) {
       const tid = turnId ?? optStr(data, "turnId");
       const extracted = tid !== undefined ? extractNativeTurnUsage(data, true) : undefined;
@@ -323,36 +350,46 @@ export function parseBbCompletedTurns(
       }
     } else if (type === "thread/contextWindowUsage/updated") {
       const usd = contextWindowUsd(item);
-      if (usd !== undefined && usd > streamUsd) {
-        const deltaUsd = roundUsd(usd - streamUsd);
-        streamUsd = usd;
-        if (turnId !== undefined && batchCompletedIds.has(turnId) && !seenCompleted.has(turnId)) {
-          pendingByTurn.set(turnId, roundUsd((pendingByTurn.get(turnId) ?? 0) + deltaUsd));
-        } else if (turnId === undefined && i < lastCompletedIndex) {
-          pendingUnscoped = roundUsd(pendingUnscoped + deltaUsd);
-        } else {
-          const at = toIsoUtc(item["createdAt"]);
-          trailingNativeUsdEvents.push({
-            deltaUsd,
-            ...(seq !== undefined ? { seq } : {}),
-            ...(at !== undefined ? { at } : {}),
-            ...(turnId !== undefined ? { turnId } : {}),
-          });
-        }
+      if (usd === undefined) continue;
+      // An unscoped snapshot belongs to the turn started and not yet completed, else to the
+      // latest completed one, so the same log gives the same turn however polls group it.
+      const turn = turnId ?? turnInProgress ?? lastSeenTurn;
+      const from = baseline.turn;
+      const charges =
+        usd > baseline.usd &&
+        turn !== undefined &&
+        from !== undefined &&
+        (from === turn || from === predecessorOf(turn));
+      const deltaUsd = roundUsd(usd - baseline.usd);
+      if (usd < baseline.usd && turn !== undefined && !seenCompleted.has(turn))
+        restartByTurn.set(turn, usd);
+      baseline = { usd, turn };
+      if (!charges || turn === undefined || from === undefined) continue;
+      if (batchCompletedIds.has(turn) && !seenCompleted.has(turn)) {
+        pendingByTurn.set(turn, roundUsd((pendingByTurn.get(turn) ?? 0) + deltaUsd));
+        if (!pendingFrom.has(turn)) pendingFrom.set(turn, from);
+      } else {
+        const at = toIsoUtc(item["createdAt"]);
+        trailingNativeUsdEvents.push({
+          deltaUsd,
+          turnId: turn,
+          from,
+          ...(seq !== undefined ? { seq } : {}),
+          ...(at !== undefined ? { at } : {}),
+        });
       }
     } else if (type === "turn/completed") {
       if (afterSeq !== undefined && seq !== undefined && seq <= afterSeq) continue;
       const endedAt = toIsoUtc(item["createdAt"]);
       if (turnId !== undefined && endedAt !== undefined && !seenCompleted.has(turnId)) {
         seenCompleted.add(turnId);
-        const turnDelta = roundUsd((pendingByTurn.get(turnId) ?? 0) + pendingUnscoped);
+        lastSeenTurn = turnId;
+        if (turnInProgress === turnId) turnInProgress = undefined;
+        const turnDelta = pendingByTurn.get(turnId) ?? 0;
+        const nativeUsdFrom = pendingFrom.get(turnId);
+        const restartUsd = restartByTurn.get(turnId);
         pendingByTurn.delete(turnId);
-        pendingUnscoped = 0;
-        let nativeUsd: number | undefined;
-        if (turnDelta > 0) {
-          nativeUsd = turnDelta;
-          turnConsumedUsd = roundUsd(turnConsumedUsd + turnDelta);
-        }
+        const nativeUsd = turnDelta > 0 ? turnDelta : undefined;
         const completedUsage = data !== undefined ? extractNativeTurnUsage(data, false) : undefined;
         const prevUsage = nativeUsageByTurn.get(turnId);
         const nativeUsage =
@@ -363,7 +400,8 @@ export function parseBbCompletedTurns(
           id: turnId,
           startedAt: starts.get(turnId) ?? endedAt,
           endedAt,
-          ...(nativeUsd !== undefined ? { nativeUsd } : {}),
+          ...(nativeUsd !== undefined ? { nativeUsd, nativeUsdFrom } : {}),
+          ...(restartUsd !== undefined ? { restartUsd } : {}),
           ...(nativeUsage !== undefined ? { nativeUsage } : {}),
         });
       }
@@ -384,10 +422,9 @@ export function parseBbCompletedTurns(
   return {
     turns,
     ...(lastSeq !== undefined ? { lastSeq } : {}),
-    ...(turnConsumedUsd > 0 ? { lastCumulativeUsd: turnConsumedUsd } : {}),
+    ...(baseline !== initialBaseline ? { baseline } : {}),
     ...(trailingNativeUsdEvents.length > 0 ? { trailingNativeUsdEvents } : {}),
     ...(trailingNativeUsageEvents.length > 0 ? { trailingNativeUsageEvents } : {}),
-    ...(streamUsd > 0 ? { streamCumulativeUsd: streamUsd } : {}),
     ...(threadIdentity !== undefined
       ? { providerThreadId: threadIdentity[0], providerThreadIdRank: threadIdentity[1] }
       : {}),

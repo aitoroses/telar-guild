@@ -2,6 +2,7 @@ import { RunnerError, formatIsoUtc, type RunnerWork, type WorldPowers } from "te
 import { bbLogArgs, type BbShowResult } from "./bb-cli.ts";
 import {
   MAX_RECENT_TURNS,
+  THREAD_START,
   mergeRecentTurns,
   type BbHolderOverlay,
   type BbPollCursor,
@@ -9,6 +10,7 @@ import {
 } from "./bb-cursor.ts";
 import {
   parseBbCompletedTurns,
+  type BbNativeTurnUsage,
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
   type BbProviderThreadIdRank,
@@ -18,6 +20,10 @@ import { bbBin, type BbOptions } from "./bb-options.ts";
 import { collectSeatTranscriptUsage } from "./bb-transcript-collect.ts";
 
 const roundUsd = (n: number): number => Number(n.toFixed(10));
+
+/** Every reading the runner reports is its own turn's, never a running total. */
+const turnEvidence = (readings: Readonly<Record<string, number>>) =>
+  ({ readings, readingsScope: "turn" }) as const;
 
 const THREAD_ID_RANK: Readonly<Record<BbProviderThreadIdRank, number>> = {
   generic: 1,
@@ -41,11 +47,73 @@ function mergeProviderThreadId(
   return nextScore >= currentScore ? { id: nextId, rank: nextRank } : { id: curId, rank: curRank };
 }
 
-function isCompleteNativeTurn(turn: BbCompletedTurn): boolean {
+/**
+ * Stream usd per turn, and the proof a baseline closed its turn. A turn is closed when the usd its
+ * own snapshots cover (its stream delta, plus a restarted session's first snapshot) covers the usd
+ * its turn/usage reported, so a delta measured from its snapshot holds no part of it. A later
+ * turn's stream delta counts only from the thread's start, from within itself, or from a closed
+ * predecessor.
+ */
+class StreamLedger {
+  readonly #stream = new Map<string, number>();
+  readonly #covered = new Map<string, number>();
+  readonly #usage = new Map<string, number>();
+
+  constructor(recent: readonly BbRecentTurn[], parsed: BbCompletedTurnsResult) {
+    for (const t of recent) {
+      if (t.snapshotUsd !== undefined) this.#covered.set(t.id, t.snapshotUsd);
+      if (t.usageUsd !== undefined) this.#usage.set(t.id, t.usageUsd);
+    }
+    for (const ev of parsed.trailingNativeUsageEvents ?? []) this.#noteUsage(ev.turnId, ev.usage);
+    for (const turn of parsed.turns) {
+      this.#noteUsage(turn.id, turn.nativeUsage);
+      if (turn.restartUsd !== undefined) this.#cover(turn.id, turn.restartUsd);
+      if (turn.nativeUsd !== undefined && this.counts(turn.nativeUsdFrom, turn.id))
+        this.addStream(turn.id, turn.nativeUsd);
+    }
+  }
+
+  #cover(turnId: string, usd: number): void {
+    this.#covered.set(turnId, roundUsd((this.#covered.get(turnId) ?? 0) + usd));
+  }
+
+  #noteUsage(turnId: string, usage: BbNativeTurnUsage | undefined): void {
+    const usd = usage?.readings["usd"];
+    if (usd !== undefined) this.#usage.set(turnId, usd);
+  }
+
+  /** Whether a stream delta measured from `from`'s snapshot belongs to `turnId` alone. */
+  counts(from: string | undefined, turnId: string): boolean {
+    if (from === THREAD_START || from === turnId) return true;
+    if (from === undefined) return false;
+    const [covered, usage] = [this.#covered.get(from), this.#usage.get(from)];
+    return covered !== undefined && usage !== undefined && covered >= usage - 1e-9;
+  }
+
+  streamUsd(turnId: string): number | undefined {
+    return this.#stream.get(turnId);
+  }
+
+  addStream(turnId: string, usd: number): void {
+    this.#stream.set(turnId, roundUsd((this.#stream.get(turnId) ?? 0) + usd));
+    this.#cover(turnId, usd);
+  }
+
+  persist(turn: BbRecentTurn): BbRecentTurn {
+    const [snapshotUsd, usageUsd] = [this.#covered.get(turn.id), this.#usage.get(turn.id)];
+    return {
+      ...turn,
+      ...(snapshotUsd !== undefined ? { snapshotUsd } : {}),
+      ...(usageUsd !== undefined ? { usageUsd } : {}),
+    };
+  }
+}
+
+function isCompleteNativeTurn(turn: BbCompletedTurn, ledger: StreamLedger): boolean {
   const r = turn.nativeUsage?.readings;
   return (
     r !== undefined &&
-    (r["usd"] !== undefined || turn.nativeUsd !== undefined) &&
+    (r["usd"] !== undefined || ledger.streamUsd(turn.id) !== undefined) &&
     r["tokens.input"] !== undefined &&
     r["tokens.output"] !== undefined
   );
@@ -110,7 +178,16 @@ export function collectBbWork(
   }
   let parsed: BbCompletedTurnsResult;
   try {
-    parsed = parseBbCompletedTurns(logOut.stdout, cursor.lastUsd ?? 0, cursor.lastSeq);
+    parsed = parseBbCompletedTurns(
+      logOut.stdout,
+      {
+        usd: cursor.lastUsd ?? 0,
+        // No snapshot has moved a zero baseline yet: it still stands at the thread's start.
+        turn: cursor.lastUsdTurn ?? ((cursor.lastUsd ?? 0) === 0 ? THREAD_START : undefined),
+      },
+      cursor.lastSeq,
+      (cursor.recentTurns ?? []).map((t) => t.id),
+    );
   } catch (err) {
     if (err instanceof RunnerError) return { overlay: existingOverlay };
     throw err;
@@ -127,7 +204,8 @@ export function collectBbWork(
       ? { ...cursor.transcriptHomes, ...parsed.transcriptHomes }
       : undefined;
 
-  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn))
+  const ledger = new StreamLedger(cursor.recentTurns ?? [], parsed);
+  const transcriptUsage = parsed.turns.some((turn) => !isCompleteNativeTurn(turn, ledger))
     ? collectSeatTranscriptUsage(
         {
           providerId: shown.providerId ?? options.provider,
@@ -144,25 +222,26 @@ export function collectBbWork(
   const work: RunnerWork[] = [];
   const addedTurns: BbRecentTurn[] = [];
   for (const turn of parsed.turns) {
-    const fromTranscript = isCompleteNativeTurn(turn)
+    const streamUsd = ledger.streamUsd(turn.id);
+    const fromTranscript = isCompleteNativeTurn(turn, ledger)
       ? undefined
       : transcriptUsage?.readingsByTurn.get(turn.id);
     const nativeReadings = turn.nativeUsage?.readings;
     const readings: Record<string, number> = {
       ...fromTranscript,
-      ...(turn.nativeUsd !== undefined ? { usd: turn.nativeUsd } : {}),
+      ...(streamUsd !== undefined ? { usd: streamUsd } : {}),
       ...nativeReadings,
     };
     const recordedKeys = Object.keys(readings);
     const hasFixedUsd =
       nativeReadings?.["usd"] !== undefined ||
-      (turn.nativeUsd === undefined && fromTranscript?.["usd"] !== undefined);
-    const recordedUsd = !hasFixedUsd && turn.nativeUsd !== undefined ? turn.nativeUsd : undefined;
+      (streamUsd === undefined && fromTranscript?.["usd"] !== undefined);
+    const recordedUsd = !hasFixedUsd && streamUsd !== undefined ? streamUsd : undefined;
     work.push({
       id: turn.id,
       startedAt: turn.startedAt,
       endedAt: turn.endedAt,
-      ...(recordedKeys.length > 0 ? { evidence: { readings } } : {}),
+      ...(recordedKeys.length > 0 ? { evidence: turnEvidence(readings) } : {}),
     });
     addedTurns.push({
       id: turn.id,
@@ -176,7 +255,6 @@ export function collectBbWork(
 
   const allRecentTurns = mergeRecentTurns(cursor.recentTurns, addedTurns);
   const recentById = new Map((allRecentTurns ?? []).map((t) => [t.id, t]));
-  const lastTurnId = allRecentTurns?.at(-1)?.id;
   const fallbackAt = (at?: string): string | undefined =>
     at ?? (shown.updatedAt !== undefined ? formatIsoUtc(Math.trunc(shown.updatedAt)) : undefined);
 
@@ -216,7 +294,7 @@ export function collectBbWork(
           id: `${matched.id}:cost:usage:${usageSeq}`,
           startedAt: matched.startedAt,
           endedAt: matched.endedAt,
-          evidence: { readings: deltaReadings },
+          evidence: turnEvidence(deltaReadings),
         });
       }
     } else {
@@ -231,7 +309,7 @@ export function collectBbWork(
           id: `${ev.turnId}:cost:usage:${usageSeq}`,
           startedAt: at,
           endedAt: at,
-          evidence: { readings },
+          evidence: turnEvidence(readings),
         });
       }
     }
@@ -239,11 +317,12 @@ export function collectBbWork(
 
   const recordLateUsd = (turn: BbRecentTurn, costSeq: number, deltaUsd: number): void => {
     if (turn.hasFixedUsd) return;
+    ledger.addStream(turn.id, deltaUsd);
     work.push({
       id: `${turn.id}:cost:${costSeq}`,
       startedAt: turn.startedAt,
       endedAt: turn.endedAt,
-      evidence: { readings: { usd: deltaUsd } },
+      evidence: turnEvidence({ usd: deltaUsd }),
     });
     const seen = new Set(turn.recordedKeys ?? []);
     seen.add("usd");
@@ -254,32 +333,21 @@ export function collectBbWork(
     });
   };
 
-  let hasUnconsumedTrailing = false;
   for (const ev of parsed.trailingNativeUsdEvents ?? []) {
-    if (ev.deltaUsd <= 0) continue;
+    if (ev.deltaUsd <= 0 || !ledger.counts(ev.from, ev.turnId)) continue;
     const costSeq = ev.seq ?? parsed.lastSeq ?? shown.updatedAt ?? 0;
-    if (ev.turnId !== undefined) {
-      const matched = recentById.get(ev.turnId);
-      if (matched !== undefined) {
-        recordLateUsd(matched, costSeq, ev.deltaUsd);
-      } else if (!cursor.hasEvictedFixedUsd) {
-        const at = fallbackAt(ev.at);
-        if (at !== undefined) {
-          work.push({
-            id: `${ev.turnId}:cost:${costSeq}`,
-            startedAt: at,
-            endedAt: at,
-            evidence: { readings: { usd: ev.deltaUsd } },
-          });
-        } else {
-          hasUnconsumedTrailing = true;
-        }
-      }
-    } else if (lastTurnId !== undefined) {
-      const lastTurn = recentById.get(lastTurnId);
-      if (lastTurn !== undefined) recordLateUsd(lastTurn, costSeq, ev.deltaUsd);
-    } else {
-      hasUnconsumedTrailing = true;
+    const matched = recentById.get(ev.turnId);
+    const at = fallbackAt(ev.at);
+    if (matched !== undefined) {
+      recordLateUsd(matched, costSeq, ev.deltaUsd);
+    } else if (!cursor.hasEvictedFixedUsd && at !== undefined) {
+      ledger.addStream(ev.turnId, ev.deltaUsd);
+      work.push({
+        id: `${ev.turnId}:cost:${costSeq}`,
+        startedAt: at,
+        endedAt: at,
+        evidence: turnEvidence({ usd: ev.deltaUsd }),
+      });
     }
   }
 
@@ -289,16 +357,7 @@ export function collectBbWork(
         ? Math.max(cursor.lastSeq, parsed.lastSeq)
         : parsed.lastSeq
       : cursor.lastSeq;
-  const candidateUsd = !hasUnconsumedTrailing
-    ? (parsed.streamCumulativeUsd ?? parsed.lastCumulativeUsd)
-    : parsed.lastCumulativeUsd;
-  const nextUsd =
-    candidateUsd !== undefined
-      ? cursor.lastUsd !== undefined
-        ? Math.max(cursor.lastUsd, candidateUsd)
-        : candidateUsd
-      : cursor.lastUsd;
-  const orderedRecent = Array.from(recentById.values());
+  const orderedRecent = Array.from(recentById.values(), (t) => ledger.persist(t));
   const evictedCount = Math.max(0, orderedRecent.length - MAX_RECENT_TURNS);
   const nextHasEvictedFixedUsd =
     cursor.hasEvictedFixedUsd === true ||
@@ -312,7 +371,11 @@ export function collectBbWork(
         ? { updatedAt: cursor.updatedAt }
         : {}),
     ...(nextSeq !== undefined ? { lastSeq: nextSeq } : {}),
-    ...(nextUsd !== undefined ? { lastUsd: nextUsd } : {}),
+    ...(parsed.baseline !== undefined
+      ? { lastUsd: parsed.baseline.usd, lastUsdTurn: parsed.baseline.turn }
+      : cursor.lastUsd !== undefined
+        ? { lastUsd: cursor.lastUsd, lastUsdTurn: cursor.lastUsdTurn }
+        : {}),
     ...(persistedRecentTurns !== undefined ? { recentTurns: persistedRecentTurns } : {}),
     ...(providerThreadId !== undefined ? { providerThreadId } : {}),
     ...(providerThreadId !== undefined && providerThreadIdRank !== undefined

@@ -10,7 +10,6 @@ import {
   guide,
   literal,
   openChild,
-  parentField,
   protocol,
   protocolRef,
   set,
@@ -47,11 +46,11 @@ const agentText = (description: string) =>
 
 const question: TypeDef<ConsultQuestion> = t.struct(
   {
-    id: agentText("Id of the question within its dialog"),
+    id: agentText("Short id of the question, such as q1, that the owner's answer names"),
     prompt: engineeringText(2000, "The question as the asking seat put it"),
     options: t.array(
       t.struct({
-        label: engineeringText(200, "Label of one option, as the dialog shows it"),
+        label: engineeringText(200, "Label of one option"),
         detail: engineeringText(1000, "What choosing this option means"),
       }),
       { audience: "agent", description: "Options offered; empty for a free-text question" },
@@ -61,25 +60,25 @@ const question: TypeDef<ConsultQuestion> = t.struct(
       description: "Whether more than one option may be chosen",
     }),
   },
-  { audience: "agent", description: "One question of a relayed provider dialog" },
+  { audience: "agent", description: "One question the asker puts to its owner" },
 );
 const questions: TypeDef<readonly [ConsultQuestion, ...ConsultQuestion[]]> = t.array(question, {
   nonEmpty: true,
   audience: "agent",
-  description: "The dialog's questions",
+  description: "The questions asked",
 });
 const label = agentText("Label of a chosen option");
-const interaction = agentText("Id of the provider dialog the answer goes back to");
-
-/** The Ask and Withdraw variants a case-bound seat's answer shape gains (ADR 0090). */
+/** The Ask and Withdraw variants a case-bound seat's answer shape gains (ADR 0090, ADR 0096). */
 export const consultVariants: {
   readonly Ask: FieldSchemaMap;
   readonly Withdraw: FieldSchemaMap;
 } = {
-  Ask: { interaction, questions },
+  Ask: { questions },
   Withdraw: {
-    interaction,
-    resolution: engineeringText(2000, "How the dialog was resolved before its consult answered"),
+    resolution: engineeringText(
+      2000,
+      "How the asker settled its question before the consult answered",
+    ),
   },
 };
 
@@ -104,14 +103,17 @@ export const consultAnswer: Contract<"consult-answer", AnyTypeDef, unknown, Cons
           answers: t.array(questionAnswer, {
             nonEmpty: true,
             audience: "agent",
-            description:
-              "One answer per question the owner answers. Leave out bb's free-text Other question when you choose an offered option",
+            description: "One answer per question the owner answers",
           }),
           decisions: decisionsField,
         },
         Forward: { decisions: decisionsField },
+        Close: {
+          reason: engineeringText(2000, "Why the consult ends unanswered"),
+          decisions: decisionsField,
+        },
       },
-      { description: "The owner's answer to a relayed question" },
+      { description: "The owner's answer to an asked question" },
     ),
   );
 
@@ -120,9 +122,9 @@ const data = fields({
   asker: t.enum(["builder", "verifier", "reviewer"]),
   owner: t.enum(["architect", "lead"]),
   ask: text,
-  interaction: text,
   questions,
   answers: engine(t.array(questionAnswer), { default: [] }),
+  closeReason: engine(t.optional(engineeringText())),
   decisions: engine(t.array(decisionRecord), { default: [], allowFromParentEffect: false }),
 });
 
@@ -134,13 +136,13 @@ const answers = (role: Role<"architect"> | Role<"lead">, variant: ConsultAnswerT
   answer(role, consultAnswer, [variant]);
 const decided = recordDecisions(data.decisions);
 const recordAnswers = [set(data.answers, fromAnswer("answers")), decided];
-// By name: outcome and reading both carry consultAsk.
-const askWithdrawn = parentField({ parentField: "consultAsk", op: "ne", childField: data.ask });
+const recordClose = [set(data.closeReason, fromAnswer("reason")), decided];
+const CLOSE_GUIDE = guide`Close only a consult its asker withdrew: the asker's case no longer waits on this ask.`;
 
 /**
- * One relayed question, owed by the asker's owner: the architect for a builder, who may forward
- * it to the lead, and the lead for a verifier or reviewer. A consult ends withdrawn by itself once
- * its parent's consultAsk no longer names its ask, which the asker's Withdraw does in its batch.
+ * One asked question, owed by the asker's owner: the architect for a builder, who may forward it
+ * to the lead, and the lead for a verifier or reviewer. Every step waits only on the owner's
+ * answer, so the owner always holds a waiting debt; once the asker withdraws, the owner closes it.
  */
 export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
   states: ["asked", "lead-asked", "answered", "withdrawn"],
@@ -174,15 +176,26 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
       needs: [answers(lead, "Answer")],
       then: recordAnswers,
     }),
-    step("withdrawn-by-asker", {
+    step("architect-closes", {
       from: "asked",
       to: "withdrawn",
-      needs: [askWithdrawn],
+      needs: [answers(architect, "Close"), ownerIs("architect")],
+      then: recordClose,
+      guide: CLOSE_GUIDE,
     }),
-    step("forwarded-withdrawn-by-asker", {
+    step("lead-closes", {
+      from: "asked",
+      to: "withdrawn",
+      needs: [answers(lead, "Close"), ownerIs("lead")],
+      then: recordClose,
+      guide: CLOSE_GUIDE,
+    }),
+    step("forwarded-closed", {
       from: "lead-asked",
       to: "withdrawn",
-      needs: [askWithdrawn],
+      needs: [answers(lead, "Close")],
+      then: recordClose,
+      guide: CLOSE_GUIDE,
     }),
   ],
 });
@@ -199,7 +212,7 @@ export const consultFields: {
   consultResolution: engine(t.optional(engineeringText())),
 };
 
-/** Questions one case may relay before its lead is asked why it keeps asking. */
+/** Questions one case may ask before its lead is asked why it keeps asking. */
 export const MAX_CONSULTS = 10;
 const consults = bound("consults", { max: MAX_CONSULTS, onLimit: lead });
 
@@ -221,8 +234,8 @@ interface ConsultStepsInput<From extends string, Consulting extends string> {
 /**
  * ask opens a consult for the owner and waits in consulting, owing no waiting debt. consult-answered
  * returns once the consult this Ask opened ends, never an older one. withdraw returns when the
- * dialog was resolved elsewhere first and clears consultAsk, which withdraws the consult in the same
- * batch.
+ * asker settled its question itself and clears consultAsk; the consult stays owed until its owner
+ * closes it.
  */
 export function consultSteps<const From extends string, const Consulting extends string>(
   input: ConsultStepsInput<From, Consulting>,
@@ -247,7 +260,6 @@ export function consultSteps<const From extends string, const Consulting extends
             asker: literal(asker.name),
             owner: literal(owner.name),
             ask: cause.fact,
-            interaction: fromAnswer("interaction"),
             questions: fromAnswer("questions"),
           },
         }),

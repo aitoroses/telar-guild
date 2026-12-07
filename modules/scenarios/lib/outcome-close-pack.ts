@@ -319,7 +319,6 @@ function stopScenarios(cfg: Parameters<typeof driveToBuilding>[0]["config"]) {
         seat: "$builder",
         payload: {
           _tag: "Ask",
-          interaction: "stop_ask",
           questions: [
             {
               id: "q1",

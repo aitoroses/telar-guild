@@ -27,4 +27,10 @@ The `consult-answer` and `consult-state` queries live in `modules/world`, beside
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0096](0096-every-question-is-an-ask-and-the-runner-redirects-every-dialog.md).
+
+The successor removes the relay, the answer back into the dialog, the `consult-answer` and `consult-state` queries, the `interaction` field and the `parentField` withdraw steps. `Ask`, `consult`, its owners and the default answer rule stay.

@@ -581,7 +581,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("b2c32211ee072ef3df40115769d37439b75fb931549468631c31e9d4226aeccb");
+    expect(casesHash).toBe("1b183618ff7bd4977041fa96948278792bc966219b29d09ece719d039aa232e9");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1218,6 +1218,33 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(builderGuide).toContain("bloat context");
   });
 
+  it("guides every asking role to its own question path, never a provider dialog", () => {
+    const spec = guildInstallation(testConfig());
+    const roles = [
+      "builder",
+      "verifier",
+      "reviewer",
+      "lead",
+      "architect",
+      "chief-of-staff",
+      "area",
+      "topic",
+    ];
+    for (const name of roles) {
+      expect(spec.roles[name]?.guide, name).toContain("never a provider dialog");
+    }
+    expect(spec.roles["builder"]?.guide).toContain("Answer Ask with telar answer");
+    expect(spec.roles["builder"]?.guide).toContain("data.priorFindings");
+    expect(spec.roles["lead"]?.guide).toContain("LeadEscalation, never a provider dialog");
+    expect(spec.roles["topic"]?.guide).toContain("the conversation's Ask");
+    const skill = readFileSync(
+      path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md"),
+      "utf8",
+    );
+    expect(skill).toContain("never a provider dialog");
+    expect(skill).toContain("`data.priorFindings`");
+  });
+
   it("guides reviewers not to reopen verbatim move PRs solely for exceeding the default diff-size cap", () => {
     const spec = guildInstallation(testConfig());
     const reviewerGuide = spec.roles["reviewer"]?.guide;
@@ -1269,6 +1296,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       /\bbb\s+thread\b/i,
       /\bformal or mutation\b/i,
       /\borigin\/main\b/i,
+      /relayed/i,
     ];
     for (const entry of guideEntries) {
       for (const pattern of forbidden) {

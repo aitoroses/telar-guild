@@ -53,14 +53,6 @@ export {
 };
 export { guildObservers, type GuildObservers };
 export {
-  ConsultAnswerRowSchema,
-  ConsultStateRowSchema,
-  consultAnswer,
-  consultState,
-  type ConsultAnswerRow,
-  type ConsultStateRow,
-} from "./runners/bb-consult-answer.ts";
-export {
   bbArchiveArgs,
   bbLogArgs,
   bbProjectCreateArgs,

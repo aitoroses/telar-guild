@@ -129,7 +129,7 @@ What a role decides while it answers, as typed fields of that answer: what was d
 _Avoid_: governing decision, rationale, deviation note.
 
 **Consult**:
-A question a builder, verifier or reviewer asked through its provider dialog, opened as a case under the asker's case and owed by a named role: the architect for a builder, who may forward it to the lead, and the lead for a verifier or reviewer. Its answer goes back into the dialog (the User, 2026-12-05, the production-ready design F8; [ADR 0090](docs/adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md)).
+A question a builder, verifier or reviewer asked with its own `Ask`, opened as a case under the asker's case and owed by a named role: the architect for a builder, who may forward it to the lead, and the lead for a verifier or reviewer. The owner answers it, or closes it once the asker withdrew it (the User, 2026-12-05, the production-ready design F8; [ADR 0090](docs/adr/0090-a-case-bound-seats-dialog-becomes-a-consult.md); lead decision 2026-12-07, [ADR 0096](docs/adr/0096-every-question-is-an-ask-and-the-runner-redirects-every-dialog.md)).
 _Avoid_: user question, clarification.
 
 **Default answer rule**:

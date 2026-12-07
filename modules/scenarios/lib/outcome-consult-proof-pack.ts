@@ -10,17 +10,16 @@ import {
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Proof for the order "a case-bound seat's provider dialog becomes a consult, answered back into
-// the dialog" (c-000268), written from its doneWhen, invariants and outOfScope before any build.
-// A relayed dialog is the asking seat's own answer, so each scenario answers Ask as that seat.
-// Every payload is spelled out here so the proof does not lean on fixtures the build changes.
+// Proof for the order "a case-bound seat's question becomes a consult" (c-000268), revised by
+// c-000481: a seat writes Ask itself, and the owner closes a consult its asker withdrew. Every
+// payload is spelled out here so the proof does not lean on fixtures the build changes.
 //
 // Invariants proved here:
 // - A builder's question is owed by the architect, who may Forward it to the lead.
 // - A verifier's or reviewer's question is owed by the lead, never the architect.
 // - The asker owes nothing while its case is consulting.
 // - An older consult never returns the asker's case for a newer question.
-// - The asker's Withdraw withdraws its consult in the same batch and leaves its owner no debt.
+// - The asker's Withdraw returns its case at once; the consult stays owed until its owner closes it.
 // - A doubt settled by the default answer rule ends as a Decision on Built, never as a consult.
 
 const question = {
@@ -33,7 +32,7 @@ const question = {
   multiSelect: false,
 } as const;
 
-const ask = (interaction: string) => ({ _tag: "Ask", interaction, questions: [question] }) as const;
+const ASK = { _tag: "Ask", questions: [question] } as const;
 
 const ANSWER = {
   _tag: "Answer",
@@ -47,12 +46,11 @@ const ANSWER = {
   ],
 } as const;
 const FORWARD = { _tag: "Forward", decisions: [] } as const;
-const withdraw = (interaction: string) =>
-  ({
-    _tag: "Withdraw",
-    interaction,
-    resolution: "The User chose Speed up the script in the thread",
-  }) as const;
+const WITHDRAW = {
+  _tag: "Withdraw",
+  resolution: "Settled by the default answer rule: speed up the script",
+} as const;
+const CLOSE = { _tag: "Close", reason: "The asker withdrew the question", decisions: [] } as const;
 
 const SPEED_UP = {
   decision: "Speed up verify-guide.sh",
@@ -91,13 +89,13 @@ function builderAsksTwice(): NamedScenarioFile {
   const scenario = driveToBuilding({
     id: "guild/story-12-builder-ask-consult-forwarded-then-asked-again",
     title:
-      "Story 12: a builder's relayed question opens a consult the architect owes and forwards to the lead, the answer returns the outcome to building, and a second question repeats the cycle",
+      "Story 12: a builder's question opens a consult the architect owes and forwards to the lead, the answer returns the outcome to building, and a second question repeats the cycle",
     stories: ["story-12"],
     config: outcomeConfig([{ id: project }]),
     project,
   })
     .answer(
-      { case: "$o1", seat: "$builder", payload: ask("pint_b1") },
+      { case: "$o1", seat: "$builder", payload: ASK },
       {
         bind: { $c1: bindChild("consult") },
         expect: {
@@ -108,7 +106,6 @@ function builderAsksTwice(): NamedScenarioFile {
               project,
               asker: "builder",
               owner: "architect",
-              interaction: "pint_b1",
               questions: [question],
             },
           },
@@ -140,12 +137,12 @@ function builderAsksTwice(): NamedScenarioFile {
     )
     // A second question opens a new consult; the answered one does not return the outcome.
     .answer(
-      { case: "$o1", seat: "$builder", payload: ask("pint_b2") },
+      { case: "$o1", seat: "$builder", payload: ASK },
       {
         bind: { $c2: bindChild("consult") },
         expect: {
           states: { $o1: "consulting", $c1: "answered", $c2: "asked" },
-          data: { $c2: { asker: "builder", owner: "architect", interaction: "pint_b2" } },
+          data: { $c2: { asker: "builder", owner: "architect" } },
           seatDebts: { $builder: [] },
         },
       },
@@ -179,21 +176,21 @@ function verifierAsksInProving(): NamedScenarioFile {
   const scenario = driveToProving({
     id: "guild/story-13-verifier-ask-in-proving-owed-by-lead",
     title:
-      "Story 13: a verifier's relayed question while proving opens a consult the lead owes and the architect cannot answer, and its answer returns the outcome to proving",
+      "Story 13: a verifier's question while proving opens a consult the lead owes and the architect cannot answer, and its answer returns the outcome to proving",
     stories: ["story-13", "story-12"],
     config: outcomeConfig([{ id: project, overrides: { readers: "full" } }]),
     project,
   })
     .bindSeat("$ver", { binding: "case", role: "verifier", case: "$o1" })
     .answer(
-      { case: "$o1", seat: "$ver", payload: ask("pint_v1") },
+      { case: "$o1", seat: "$ver", payload: ASK },
       {
         bind: { $c1: bindChild("consult") },
         expect: {
           states: { $o1: "consulting", $c1: "asked" },
           data: {
             $o1: { consultFrom: "proving" },
-            $c1: { project, asker: "verifier", owner: "lead", interaction: "pint_v1" },
+            $c1: { project, asker: "verifier", owner: "lead" },
           },
           seatDebts: { $ver: [] },
         },
@@ -222,19 +219,19 @@ function reviewerAsksInReading(): NamedScenarioFile {
   const scenario = driveToReading({
     id: "guild/story-14-reviewer-ask-in-reading-owed-by-lead",
     title:
-      "Story 14: a reviewer's relayed question opens a consult on its reading that the lead owes and the architect cannot answer, and its answer returns the reading to the reviewer",
+      "Story 14: a reviewer's question opens a consult on its reading that the lead owes and the architect cannot answer, and its answer returns the reading to the reviewer",
     stories: ["story-14", "story-12"],
     config: outcomeConfig([{ id: project }]),
     project,
   })
     .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
-      { case: "$r_rev", seat: "$rev", payload: ask("pint_r1") },
+      { case: "$r_rev", seat: "$rev", payload: ASK },
       {
         bind: { $c1: bindChildOn("$r_rev", "consult") },
         expect: {
           states: { $o1: "reading", $r_rev: "consulting-reviewer", $c1: "asked" },
-          data: { $c1: { project, asker: "reviewer", owner: "lead", interaction: "pint_r1" } },
+          data: { $c1: { project, asker: "reviewer", owner: "lead" } },
           seatDebts: { $rev: [] },
         },
       },
@@ -255,50 +252,104 @@ function reviewerAsksInReading(): NamedScenarioFile {
   };
 }
 
+function leadClosesReviewerConsult(): NamedScenarioFile {
+  const project = "rho";
+  const scenario = driveToReading({
+    id: "guild/story-14-lead-closes-a-withdrawn-reviewer-consult",
+    title:
+      "Story 14: a reviewer withdraws its question and its reading returns at once, and the lead closes the consult it still owes",
+    stories: ["story-14", "story-12"],
+    config: outcomeConfig([{ id: project }]),
+    project,
+  })
+    .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
+    .answer(
+      { case: "$r_rev", seat: "$rev", payload: ASK },
+      { bind: { $c1: bindChildOn("$r_rev", "consult") } },
+    )
+    .answer(
+      { case: "$r_rev", seat: "$rev", payload: WITHDRAW },
+      {
+        expect: {
+          states: { $r_rev: "reading-reviewer", $c1: "asked" },
+          debts: { $c1: { lead: { shape: "consult-answer" } } },
+        },
+      },
+    )
+    .answer({ case: "$c1", seat: "$architect", payload: CLOSE }, { expect: { ...REFUSED } })
+    .answer(
+      { case: "$c1", seat: "$lead", payload: CLOSE },
+      {
+        expect: {
+          states: { $c1: "withdrawn", $r_rev: "reading-reviewer" },
+          debts: { $c1: {} },
+          trail: {
+            scope: "step",
+            contains: [{ kind: "step-taken", case: "$c1", step: "lead-closes", to: "withdrawn" }],
+          },
+        },
+      },
+    )
+    .build();
+  return {
+    fileName: "131-story-14-lead-closes-a-withdrawn-reviewer-consult.scenario.json",
+    scenario,
+  };
+}
+
 function builderWithdrawsThenAsksAgain(): NamedScenarioFile {
   const project = "nu";
   const scenario = driveToBuilding({
-    id: "guild/story-12-asker-withdraw-ends-its-consult-in-the-same-batch",
+    id: "guild/story-12-asker-withdraw-leaves-the-consult-to-its-owner",
     title:
-      "Story 12: an Ask opens a consult, the asker withdraws, and the consult is withdrawn in the same batch with no owner debt left; a newer question's answer returns the outcome",
+      "Story 12: an Ask opens a consult, the asker withdraws and its outcome returns at once, the consult stays owed until the architect closes it, and a newer question's answer returns the outcome",
     stories: ["story-12"],
     config: outcomeConfig([{ id: project }]),
     project,
   })
     .answer(
-      { case: "$o1", seat: "$builder", payload: ask("pint_w1") },
+      { case: "$o1", seat: "$builder", payload: ASK },
       { bind: { $c1: bindChild("consult") }, expect: { states: { $o1: "consulting" } } },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: withdraw("pint_w1") },
+      { case: "$o1", seat: "$builder", payload: WITHDRAW },
       {
         expect: {
-          states: { $o1: "building", $c1: "withdrawn" },
-          debts: { $c1: {} },
-          trail: {
-            scope: "step",
-            contains: [
-              { kind: "step-taken", case: "$o1", from: "consulting", to: "building" },
-              { kind: "step-taken", case: "$c1", step: "withdrawn-by-asker", to: "withdrawn" },
-            ],
-          },
+          states: { $o1: "building", $c1: "asked" },
+          debts: { $c1: { architect: { shape: "consult-answer" } } },
         },
       },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: ask("pint_w2") },
+      { case: "$o1", seat: "$builder", payload: ASK },
       {
         bind: { $c2: bindChild("consult") },
-        expect: { states: { $o1: "consulting", $c1: "withdrawn", $c2: "asked" } },
+        expect: { states: { $o1: "consulting", $c1: "asked", $c2: "asked" } },
       },
     )
     .answer(
       { case: "$c2", seat: "$architect", payload: ANSWER },
       { expect: { states: { $c2: "answered", $o1: "building" } } },
     )
+    .answer(
+      { case: "$c1", seat: "$architect", payload: CLOSE },
+      {
+        expect: {
+          states: { $c1: "withdrawn", $o1: "building" },
+          debts: { $c1: {} },
+          data: { $c1: { closeReason: CLOSE.reason } },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$c1", step: "architect-closes", to: "withdrawn" },
+            ],
+          },
+        },
+      },
+    )
     .build();
   return {
-    fileName: "117-story-12-asker-withdraw-ends-its-consult-in-the-same-batch.scenario.json",
+    fileName: "117-story-12-asker-withdraw-leaves-the-consult-to-its-owner.scenario.json",
     scenario,
   };
 }
@@ -306,15 +357,15 @@ function builderWithdrawsThenAsksAgain(): NamedScenarioFile {
 function builderWithdrawsForwardedConsult(): NamedScenarioFile {
   const project = "omicron";
   const scenario = driveToBuilding({
-    id: "guild/story-12-asker-withdraw-ends-a-forwarded-consult",
+    id: "guild/story-12-lead-closes-a-withdrawn-forwarded-consult",
     title:
-      "Story 12: a builder's consult forwarded to the lead is withdrawn in the asker's Withdraw batch, with no lead debt left",
+      "Story 12: a builder's consult forwarded to the lead stays owed by the lead after the builder withdraws, until the lead closes it",
     stories: ["story-12"],
     config: outcomeConfig([{ id: project }]),
     project,
   })
     .answer(
-      { case: "$o1", seat: "$builder", payload: ask("pint_f1") },
+      { case: "$o1", seat: "$builder", payload: ASK },
       { bind: { $c1: bindChild("consult") }, expect: { states: { $o1: "consulting" } } },
     )
     .answer(
@@ -322,21 +373,25 @@ function builderWithdrawsForwardedConsult(): NamedScenarioFile {
       { expect: { states: { $c1: "lead-asked", $o1: "consulting" } } },
     )
     .answer(
-      { case: "$o1", seat: "$builder", payload: withdraw("pint_f1") },
+      { case: "$o1", seat: "$builder", payload: WITHDRAW },
       {
         expect: {
-          states: { $o1: "building", $c1: "withdrawn" },
+          states: { $o1: "building", $c1: "lead-asked" },
+          debts: { $c1: { lead: { shape: "consult-answer" } } },
+        },
+      },
+    )
+    .answer({ case: "$c1", seat: "$architect", payload: CLOSE }, { expect: { ...REFUSED } })
+    .answer(
+      { case: "$c1", seat: "$lead", payload: CLOSE },
+      {
+        expect: {
+          states: { $c1: "withdrawn", $o1: "building" },
           debts: { $c1: {} },
           trail: {
             scope: "step",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "consulting", to: "building" },
-              {
-                kind: "step-taken",
-                case: "$c1",
-                step: "forwarded-withdrawn-by-asker",
-                to: "withdrawn",
-              },
+              { kind: "step-taken", case: "$c1", step: "forwarded-closed", to: "withdrawn" },
             ],
           },
         },
@@ -344,7 +399,7 @@ function builderWithdrawsForwardedConsult(): NamedScenarioFile {
     )
     .build();
   return {
-    fileName: "130-story-12-asker-withdraw-ends-a-forwarded-consult.scenario.json",
+    fileName: "130-story-12-lead-closes-a-withdrawn-forwarded-consult.scenario.json",
     scenario,
   };
 }
@@ -392,6 +447,7 @@ export function buildOutcomeConsultProofScenarios(): readonly NamedScenarioFile[
     reviewerAsksInReading(),
     builderWithdrawsThenAsksAgain(),
     builderWithdrawsForwardedConsult(),
+    leadClosesReviewerConsult(),
     defaultRuleDecidesOnBuilt(),
   ];
 }

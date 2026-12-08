@@ -46,15 +46,15 @@ jobs:
           current="$(gh api "repos/$GITHUB_REPOSITORY/contents/telar-pin.json?ref=main" -H 'Accept: application/vnd.github.raw+json' | jq -r .tag)"
           tag="$(gh release view --repo aitoroses/telar --json tagName --jq .tagName)"
           if [ "$DRY_RUN" != true ]; then
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-              --jq '.[] | select(.head.repo != null and .head.repo.id == .base.repo.id and .user.login == "github-actions[bot]" and (.head.ref | startswith("auto/telar-pin/"))) | "\(.number)\t\(.head.ref | sub("^auto/telar-pin/"; ""))"' |
-              while IFS=$'\t' read -r num pr_tag; do
-                [ -n "$num" ] && [ -n "$pr_tag" ] || continue
-                if version_le "$pr_tag" "$current"; then
-                  gh pr close "$num" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded: main already pins $current."
-                  echo "telar-pin: closed obsolete PR #$num ($pr_tag); main already pins $current" >>"$GITHUB_STEP_SUMMARY"
-                fi
-              done
+            candidates="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+              --jq '.[] | select(.head.repo != null and .head.repo.id == .base.repo.id and .user.login == "github-actions[bot]" and (.head.ref | startswith("auto/telar-pin/"))) | "\(.number)\t\(.head.ref | sub("^auto/telar-pin/"; ""))"')"
+            while IFS=$'\t' read -r num pr_tag; do
+              [ -n "$num" ] && [ -n "$pr_tag" ] || continue
+              if version_le "$pr_tag" "$current"; then
+                gh pr close "$num" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded: main already pins $current."
+                echo "telar-pin: closed obsolete PR #$num ($pr_tag); main already pins $current" >>"$GITHUB_STEP_SUMMARY"
+              fi
+            done <<<"$candidates"
           fi
           if version_le "$tag" "$current"; then
             echo "telar-pin: main already pins $current (latest telar release is $tag)" >>"$GITHUB_STEP_SUMMARY"
@@ -103,11 +103,11 @@ jobs:
           url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "fix(deps): pin telar ${TAG#v}" \
             --body "Pins [telar $TAG](https://github.com/aitoroses/telar/releases/tag/$TAG) after each asset's sha256 and build attestation verified at the tag commit. merge-to-PR: $minutes min (from the telar merge $parent). The release workflow merges it once this CI run is green.")"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[] | select(.head.repo != null and .head.repo.id == .base.repo.id and .user.login == "github-actions[bot]" and (.head.ref | startswith("auto/telar-pin/"))) | "\(.number)\t\(.head.ref)"' |
-            while IFS=$'\t' read -r old old_ref; do
-              [ -n "$old" ] && [ "$old_ref" != "$branch" ] || continue
-              gh pr close "$old" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by $url"
-            done
+          candidates="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.repo != null and .head.repo.id == .base.repo.id and .user.login == "github-actions[bot]" and (.head.ref | startswith("auto/telar-pin/"))) | "\(.number)\t\(.head.ref)"')"
+          while IFS=$'\t' read -r old old_ref; do
+            [ -n "$old" ] && [ "$old_ref" != "$branch" ] || continue
+            gh pr close "$old" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by $url"
+          done <<<"$candidates"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
           echo "telar-pin: $url, merge-to-PR $minutes min" >>"$GITHUB_STEP_SUMMARY"

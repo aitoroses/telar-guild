@@ -7999,15 +7999,6 @@ esac
             endedAt: at,
           };
         }
-        if (g === "thread" && s === "section") {
-          return {
-            exitCode: 0,
-            stdout: '[{"id":"s1","name":"acme"}]',
-            stderr: "",
-            startedAt: at,
-            endedAt: at,
-          };
-        }
         if (g === "thread" && s === "spawn") {
           return {
             exitCode: 0,

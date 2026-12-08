@@ -3,6 +3,7 @@ import {
   fakeFiles,
   fakeRead,
   type FakeReadSeat,
+  type RunnerDebt,
   type WorldPowers,
   type WorldProcessRequest,
   type WorldProcessResult,
@@ -218,7 +219,11 @@ function fakeBb(o: {
 
 const wake = (
   f: FakeBb,
-  o: { readonly continuing?: boolean; readonly fresh?: boolean; readonly debts?: unknown } = {},
+  o: {
+    readonly continuing?: boolean;
+    readonly fresh?: boolean;
+    readonly debts?: readonly RunnerDebt[];
+  } = {},
 ) =>
   bbRunner.wake(
     {
@@ -227,8 +232,8 @@ const wake = (
       ...(o.fresh === true ? {} : { ref: OLD }),
       continuing: o.continuing ?? false,
       options: {},
-      // `debts` is the telar wake input that names the seat's open debts (prerequisite c-000632).
-      ...(o.debts !== undefined ? { debts: o.debts } : {}),
+      // telar 2.0.0 always sends the seat's open debts; a test that sets none gets [].
+      debts: o.debts ?? [],
     },
     f.powers,
   );
@@ -446,7 +451,9 @@ describe("guild outcome c-000630 proof: one thread per seat", () => {
   });
 
   describe("(6) the first prompt of a new or compacted context names every pending finding", () => {
-    const DEBTS = [{ case: "c-000577", shape: "proof-written" }];
+    const DEBTS: readonly RunnerDebt[] = [
+      { case: "c-000577", role: "verifier", shape: "proof-written" },
+    ];
     const ROWS = {
       "pending-findings": [
         {

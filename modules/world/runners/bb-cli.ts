@@ -295,10 +295,13 @@ export function parseBbShowFailure(stdout: string): BbShowFailure {
   return { isError, ...(errorText !== undefined ? { errorText } : {}) };
 }
 
-/** Parses `bb provider list --json` into a map of `providerId -> available`. Fails soft (`undefined`). */
-export function parseBbProviderAvailability(
-  stdout: string,
-): ReadonlyMap<string, boolean> | undefined {
+export interface BbProviderInventory {
+  readonly availability: ReadonlyMap<string, boolean>;
+  readonly compaction: ReadonlyMap<string, boolean>;
+}
+
+/** Parses `bb provider list --json` into availability and optional compaction capability maps. Fails soft (`undefined`). */
+export function parseBbProviderInventory(stdout: string): BbProviderInventory | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -311,16 +314,32 @@ export function parseBbProviderAvailability(
       ? parsed["providers"]
       : undefined;
   if (rawList === undefined) return undefined;
-  const map = new Map<string, boolean>();
+  const availability = new Map<string, boolean>();
+  const compaction = new Map<string, boolean>();
   for (const item of rawList) {
     if (!isRec(item)) continue;
     const id = optStr(item, "id");
+    if (id === undefined) continue;
     const available = item["available"];
-    if (id !== undefined && typeof available === "boolean") {
-      map.set(id, available);
+    if (typeof available === "boolean") {
+      availability.set(id, available);
+    }
+    const info = isRec(item["info"]) ? item["info"] : undefined;
+    const caps =
+      info !== undefined && isRec(info["capabilities"]) ? info["capabilities"] : undefined;
+    const supportsCompaction = caps?.["supportsCompaction"];
+    if (typeof supportsCompaction === "boolean") {
+      compaction.set(id, supportsCompaction);
     }
   }
-  return map;
+  return { availability, compaction };
+}
+
+/** Parses `bb provider list --json` into a map of `providerId -> available`. Fails soft (`undefined`). */
+export function parseBbProviderAvailability(
+  stdout: string,
+): ReadonlyMap<string, boolean> | undefined {
+  return parseBbProviderInventory(stdout)?.availability;
 }
 
 export interface BbProviderDefault {

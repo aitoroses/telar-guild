@@ -74,9 +74,21 @@ export function recordFailedAccount(
   return merged;
 }
 
+const COMPACTION_UNSUPPORTED_ALLOWLIST: readonly RegExp[] = [
+  /\bcompaction_unsupported\b/i,
+  /\bdoes not support manual (?:context )?compaction\b/i,
+  /\bmanual (?:context )?compaction is not supported\b/i,
+];
+
 export function isProviderLevelError(text: string | undefined): boolean {
   if (text === undefined || text.trim().length === 0) return false;
   return PROVIDER_ERROR_PATTERNS.some((re) => re.test(text));
+}
+
+export function isCompactionUnsupportedError(text: string | undefined): boolean {
+  if (text === undefined || text.trim().length === 0) return false;
+  if (isProviderLevelError(text)) return false;
+  return COMPACTION_UNSUPPORTED_ALLOWLIST.some((re) => re.test(text));
 }
 
 function readEventErrorText(data: Rec | undefined): string | undefined {

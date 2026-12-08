@@ -66,9 +66,11 @@ export {
   bbThreadUpdateModelArgs,
   parseBbProjectCreate,
   parseBbProviderAvailability,
+  parseBbProviderInventory,
   parseBbShow,
   parseBbShowFailure,
   parseBbSpawn,
+  type BbProviderInventory,
   type BbShowFailure,
   type BbShowResult,
 } from "./runners/bb-cli.ts";
@@ -81,6 +83,7 @@ export {
 export {
   extractBbLogErrorText,
   hasRecordedFailedAccounts,
+  isCompactionUnsupportedError,
   isProviderLevelError,
   parseFailedAccounts,
   recordFailedAccount,

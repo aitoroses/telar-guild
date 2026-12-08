@@ -8,14 +8,14 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // maxInFlightOutcomes at 2 and five outcomes that got Go, two build and three wait in going with no
 // debt and no stuck seat, and each starts, in the order of its Go, as a slot frees. A project limit
 // holds per project. A slot frees when an outcome leaves building or proving (a built result,
-// awaiting, withdrawn) and a move from proving to building keeps it. With no limit set, every Go
+// awaiting, stopped) and a move from proving to building keeps it. With no limit set, every Go
 // builds at once, as before.
 
 const ALPHA = "alpha";
 const BETA = "beta";
 const FULL = "full";
 const GO = { _tag: "Go", decisions: [] } as const;
-const WITHDRAW = { _tag: "Withdraw", reason: "Nobody wants this work any more" } as const;
+const STOP = { _tag: "Stop", question: "Is this work still wanted" } as const;
 const HEAD = "head-a";
 
 const limited = (limit: number) => outcomeConfig([{ id: ALPHA }], { maxInFlightOutcomes: limit });
@@ -275,10 +275,10 @@ export function buildWipLimitProofScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  // Withdraw frees the slot of a building outcome.
-  const withdrawn = start(
-    "guild/story-12-wip-limit-withdraw-frees-the-slot",
-    "Story 12: withdrawing a building outcome frees its slot and the next waiting outcome builds",
+  // Stop frees the slot of a building outcome: it leaves building for escalated.
+  const stopped = start(
+    "guild/story-12-wip-limit-stop-frees-the-slot",
+    "Story 12: the lead stopping a building outcome frees its slot and the next waiting outcome builds",
     limited(2),
   )
     .open("$o1", order("one", ALPHA), designing("$o1"))
@@ -286,7 +286,6 @@ export function buildWipLimitProofScenarios(): readonly NamedScenarioFile[] {
     .open("$o3", order("three", ALPHA), designing("$o3"))
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: ALPHA })
     .bindSeat("$architect", { binding: "field", role: "architect", field: "project", value: ALPHA })
-    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer({ case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } }, shaped("$o1"))
     .answer({ case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN } }, shaped("$o2"))
     .answer({ case: "$o3", seat: "$architect", payload: { ...SMALL_DESIGN } }, shaped("$o3"))
@@ -303,8 +302,8 @@ export function buildWipLimitProofScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o1: "building", $o2: "building", $o3: "going" } } },
     )
     .answer(
-      { case: "$o1", seat: "$cos", payload: WITHDRAW },
-      { expect: { states: { $o1: "withdrawn", $o2: "building", $o3: "building" } } },
+      { case: "$o1", seat: "$lead", payload: STOP },
+      { expect: { states: { $o1: "escalated", $o2: "building", $o3: "building" } } },
     )
     .build();
 
@@ -350,7 +349,7 @@ export function buildWipLimitProofScenarios(): readonly NamedScenarioFile[] {
     { fileName: "802-story-12-wip-limit-unset-builds-all.scenario.json", scenario: unlimited },
     { fileName: "803-story-12-wip-limit-per-project.scenario.json", scenario: perProject },
     { fileName: "804-story-12-wip-limit-await-frees-slot.scenario.json", scenario: awaiting },
-    { fileName: "805-story-12-wip-limit-withdraw-frees-slot.scenario.json", scenario: withdrawn },
+    { fileName: "805-story-12-wip-limit-stop-frees-slot.scenario.json", scenario: stopped },
     { fileName: "806-story-12-wip-limit-proving-keeps-slot.scenario.json", scenario: proving },
   ];
 }

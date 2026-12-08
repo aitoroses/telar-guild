@@ -443,6 +443,8 @@ describe("guild installation for telar host", () => {
         "evaluator:guild/evaluator/unresolved-exhausted/1",
         "upcaster:guild/upcaster/outcome/1",
         "upcaster:guild/upcaster/conversation/1",
+        "upcaster:guild/upcaster/escalation/1",
+        "upcaster:guild/upcaster/consult/1",
         "observer:observe",
       ],
     });
@@ -9265,5 +9267,197 @@ esac
       ],
     });
     expect((await runTelar(binPath, ["replay"], hubDir, home)).stdout).toContain("REPLAY_OK hub");
+  });
+
+  const preAwaitsOutcome = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const root = mkdtempSync(path.join(scratch, "pre-awaits-esc-"));
+    const home = path.join(root, "home");
+    const configDir = path.join(root, "inst");
+    const xdgEnv = {
+      XDG_CONFIG_HOME: path.join(root, "xdg-config"),
+      XDG_STATE_HOME: path.join(root, "xdg-state"),
+      XDG_DATA_HOME: path.join(root, "xdg-data"),
+    };
+    mkdirSync(home, { recursive: true });
+    mkdirSync(configDir, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+
+    const teamOpts = {
+      ...ACME_CONFIG,
+      name: "esc-upcast",
+      initialCases: [{ area: "web", title: "Release prep", question: "Track" }],
+      seating: {
+        roles: {
+          user: { manual: true },
+          "chief-of-staff": { manual: true },
+          lead: { manual: true },
+          architect: { manual: true },
+        },
+      },
+    };
+    const writeCfg = (transform: string) => {
+      writeFileSync(
+        path.join(configDir, "telar.config.ts"),
+        `import { guild } from "../installation/installation.mjs";
+const cfg = guild.config(${JSON.stringify(teamOpts, null, 2)});
+${transform}
+export default cfg;
+`,
+      );
+    };
+
+    // Pre-0.30.0 spec: escalation and consult without awaits, awaitReason, awaiting, or upcaster.
+    writeCfg(`
+if (cfg.spec !== undefined) {
+  const spec = cfg.spec as unknown as {
+    protocols: Record<string, { upcaster?: string; states: string[]; steps: { name: string; then?: { targetField?: string }[] }[]; engineManagedFields: Record<string, unknown> }>;
+    schemas: Record<string, { fields: Record<string, unknown> }>;
+  };
+  const AWAIT_FIELDS = ["awaits", "awaitReason"];
+  const AWAIT_STATES = new Set(["awaiting", "lead-awaiting"]);
+  const AWAIT_STEPS = new Set(["await", "awaited", "close-awaiting", "architect-awaits", "lead-awaits", "forwarded-awaits", "forwarded-awaited", "architect-closes-awaiting", "lead-closes-awaiting", "forwarded-closed-awaiting"]);
+  for (const [name, data] of [["escalation", "escalation-data"], ["consult", "consult-data"]] as const) {
+    const p = spec.protocols[name];
+    const s = spec.schemas[data];
+    if (p !== undefined && s !== undefined) {
+      delete p.upcaster;
+      p.states = p.states.filter((st) => !AWAIT_STATES.has(st));
+      p.steps = p.steps.filter((st) => !AWAIT_STEPS.has(st.name)).map((st) => ({
+        ...st,
+        then: (st.then ?? []).filter((t) => !AWAIT_FIELDS.includes(String(t.targetField))),
+      }));
+      for (const f of AWAIT_FIELDS) {
+        delete p.engineManagedFields[f];
+        delete s.fields[f];
+      }
+    }
+  }
+}`);
+    for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {
+      const res = await runTelar(binPath, cmd, configDir, home, xdgEnv);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    }
+
+    const status1 = parseView(
+      (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+    );
+    const cosSeat = seatOf(status1, "chief-of-staff");
+    const orderFile = path.join(root, "order.json");
+    writeFileSync(
+      orderFile,
+      JSON.stringify({
+        _tag: "Order",
+        project: "storefront",
+        title: "Ship checkout fix",
+        doneWhen: "Tests pass",
+        subtraction: "Remove old path",
+        decisions: [],
+      }),
+    );
+    const ordered = await runTelar(binPath, ["answer", "c-000002", orderFile], configDir, home, {
+      ...xdgEnv,
+      TELAR_SEAT: `esc-upcast/${cosSeat}`,
+    });
+    expect(ordered.status, `${ordered.stdout}\n${ordered.stderr}`).toBe(0);
+    expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
+
+    return { root, home, configDir, xdgEnv, writeCfg };
+  });
+
+  it("opens a pre-0.30.0 outcome on an isolated scratch trail", async () => {
+    await preAwaitsOutcome();
+  });
+
+  const preAwaitsEscalation = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const state = await preAwaitsOutcome();
+    const { root, home, configDir, xdgEnv } = state;
+
+    const status2 = parseView(
+      (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+    );
+    const archSeat = seatOf(status2, "architect");
+    const designFile = path.join(root, "design.json");
+    writeFileSync(
+      designFile,
+      JSON.stringify({
+        summary: "Small change in storefront",
+        removes: "Remove old path",
+        plan: [{ title: "Fix checkout", estLines: 30 }],
+        estimatedLines: 30,
+        changeKind: "same-shape",
+        invariants: ["Checkout keeps existing contract"],
+        outOfScope: ["Unrelated billing routes"],
+        decisions: [],
+      }),
+    );
+    const designed = await runTelar(binPath, ["answer", "c-000003", designFile], configDir, home, {
+      ...xdgEnv,
+      TELAR_SEAT: `esc-upcast/${archSeat}`,
+    });
+    expect(designed.status, `${designed.stdout}\n${designed.stderr}`).toBe(0);
+    expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
+
+    const status3 = parseView(
+      (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+    );
+    const leadSeat = seatOf(status3, "lead");
+    const escFile = path.join(root, "esc.json");
+    writeFileSync(
+      escFile,
+      JSON.stringify({
+        _tag: "LeadEscalation",
+        area: "web",
+        title: "Cutover window",
+        doneWhen: "Cutover window decided",
+        question: "Approve cutover window",
+      }),
+    );
+    const escalated = await runTelar(binPath, ["answer", "c-000003", escFile], configDir, home, {
+      ...xdgEnv,
+      TELAR_SEAT: `esc-upcast/${leadSeat}`,
+    });
+    expect(escalated.status, `${escalated.stdout}\n${escalated.stderr}`).toBe(0);
+
+    return state;
+  });
+
+  it("opens a pre-0.30.0 escalation missing awaits on an isolated scratch trail", async () => {
+    await preAwaitsEscalation();
+  });
+
+  it("telar check prints PINNED for a pre-0.30.0 escalation missing awaits without the escalation upcaster", async () => {
+    const binPath = inject("telarBin");
+    const { home, configDir, xdgEnv, writeCfg } = await preAwaitsEscalation();
+
+    writeCfg(`
+if (cfg.spec !== undefined) {
+  const esc = (cfg.spec as unknown as { protocols: Record<string, { upcaster?: string }> }).protocols["escalation"];
+  if (esc !== undefined) delete esc.upcaster;
+}`);
+    const updated = await runTelar(binPath, ["update"], configDir, home, xdgEnv);
+    expect(updated.status, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+    const checked = await runTelar(binPath, ["check"], configDir, home, xdgEnv);
+    expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
+    expect(checked.stdout).toMatch(/PINNED c-\d+ .*awaits: missing field "awaits"/);
+  });
+
+  it("telar check prints zero PINNED lines once the escalation upcaster is declared and registered", async () => {
+    const binPath = inject("telarBin");
+    const { home, configDir, xdgEnv, writeCfg } = await preAwaitsEscalation();
+
+    writeCfg("");
+    const updated = await runTelar(binPath, ["update"], configDir, home, xdgEnv);
+    expect(updated.status, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+    const checked = await runTelar(binPath, ["check"], configDir, home, xdgEnv);
+    expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
+    expect(checked.stdout).not.toContain("PINNED");
+
+    const adopted = await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv);
+    expect(adopted.status, `${adopted.stdout}\n${adopted.stderr}`).toBe(0);
+    const replayed = await runTelar(binPath, ["replay"], configDir, home, xdgEnv);
+    expect(replayed.status, `${replayed.stdout}\n${replayed.stderr}`).toBe(0);
+    expect(replayed.stdout).toContain("REPLAY_OK esc-upcast");
   });
 });

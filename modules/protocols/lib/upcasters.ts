@@ -1,4 +1,11 @@
-import { UpcasterError, defineUpcaster, type UpcastFact, type Upcaster } from "telar/spec";
+import {
+  UpcasterError,
+  defineUpcaster,
+  type AnyUpcaster,
+  type UpcastData,
+  type UpcastFact,
+  type Upcaster,
+} from "telar/spec";
 
 // Upcasters move an open case written under an older guild spec to the adopted one (ADR 0100).
 // Each fills only the fields the adopted schema rejects, from the case's own data and facts.
@@ -58,6 +65,46 @@ const isOldAppend = (f: UpcastFact): boolean =>
   field(f.payload, "mode") === "append" &&
   isOldRow(field(f.payload, "value"));
 
+function upcastDecisionRows(
+  caseId: string,
+  data: UpcastData,
+  facts: readonly UpcastFact[],
+): UpcastData {
+  const rows = data["decisions"];
+  if (!Array.isArray(rows) || !rows.some(isOldRow)) return data;
+  const appends = facts.filter(isOldAppend);
+  let k = 0;
+  const decisions = rows.map((row: unknown, index) => {
+    if (!isOldRow(row)) return row;
+    const unmapped = (why: string) =>
+      new UpcasterError("UNMAPPED_DECISION", `${caseId} decisions[${index}]: ${why}`);
+    const append = appends[k++];
+    if (append === undefined || !deepEqual(field(append.payload, "value"), row)) {
+      throw unmapped("no decisions append on the trail holds this row");
+    }
+    const answer = facts.find((f) => f.batch === append.batch && f.kind === "answer-recorded");
+    const role = field(answer?.payload, "role");
+    if (answer === undefined || typeof role !== "string") {
+      throw unmapped(`batch ${append.batch} records no answer`);
+    }
+    const { rationale, ...kept } = row;
+    const operation = field(row, "operation");
+    return {
+      fact: answer.id,
+      role,
+      decisions: [
+        {
+          decision: `${String(row["outcome"])} ${String(field(operation, "_tag"))}`,
+          why: rationale,
+          evidence: [],
+        },
+      ],
+      ...kept,
+    };
+  });
+  return { ...data, decisions };
+}
+
 /**
  * A conversation written before decisions were typed: each old row {operation, outcome, rationale,
  * class} becomes the typed row, keeping which answer decided it (fact) and who (role), with the
@@ -65,39 +112,43 @@ const isOldAppend = (f: UpcastFact): boolean =>
  */
 export const conversationUpcaster: Upcaster<"guild/upcaster/conversation/1"> = defineUpcaster({
   id: "guild/upcaster/conversation/1",
+  upcast: ({ case: caseId, data, facts }) => ({
+    data: upcastDecisionRows(caseId, data, facts),
+  }),
+});
+
+/**
+ * An escalation written before awaits (or before decisions were typed): maps any old decision rows
+ * with the same trail-provenance rules as conversation, and sets a missing awaits to [].
+ */
+export const escalationUpcaster: Upcaster<"guild/upcaster/escalation/1"> = defineUpcaster({
+  id: "guild/upcaster/escalation/1",
   upcast: ({ case: caseId, data, facts }) => {
-    const appends = facts.filter(isOldAppend);
-    const rows = data["decisions"];
-    if (!Array.isArray(rows)) return { data };
-    let k = 0;
-    const decisions = rows.map((row: unknown, index) => {
-      if (!isOldRow(row)) return row;
-      const unmapped = (why: string) =>
-        new UpcasterError("UNMAPPED_DECISION", `${caseId} decisions[${index}]: ${why}`);
-      const append = appends[k++];
-      if (append === undefined || !deepEqual(field(append.payload, "value"), row)) {
-        throw unmapped("no decisions append on the trail holds this row");
-      }
-      const answer = facts.find((f) => f.batch === append.batch && f.kind === "answer-recorded");
-      const role = field(answer?.payload, "role");
-      if (answer === undefined || typeof role !== "string") {
-        throw unmapped(`batch ${append.batch} records no answer`);
-      }
-      const { rationale, ...kept } = row;
-      const operation = field(row, "operation");
-      return {
-        fact: answer.id,
-        role,
-        decisions: [
-          {
-            decision: `${String(row["outcome"])} ${String(field(operation, "_tag"))}`,
-            why: rationale,
-            evidence: [],
-          },
-        ],
-        ...kept,
-      };
-    });
-    return { data: { ...data, decisions } };
+    const mapped = upcastDecisionRows(caseId, data, facts);
+    return {
+      data: {
+        ...mapped,
+        ...(mapped["awaits"] === undefined ? { awaits: [] } : {}),
+      },
+    };
   },
 });
+
+/** A consult written before awaits: sets a missing awaits to []. */
+export const consultUpcaster: Upcaster<"guild/upcaster/consult/1"> = defineUpcaster({
+  id: "guild/upcaster/consult/1",
+  upcast: ({ data }) => ({
+    data: {
+      ...data,
+      ...(data["awaits"] === undefined ? { awaits: [] } : {}),
+    },
+  }),
+});
+
+/** Every upcaster guild declares, in registration order. */
+export const GUILD_UPCASTERS: readonly AnyUpcaster[] = [
+  outcomeUpcaster,
+  conversationUpcaster,
+  escalationUpcaster,
+  consultUpcaster,
+];

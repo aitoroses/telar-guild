@@ -5734,11 +5734,14 @@ esac
   });
 
   // The lead's forwarded consult awaits the escalation it opened (ADR 0105).
-  const consultAwaiting = checkpoint(async () => {
+  const consultDesigned = checkpoint(() => designedForEscalation("host-consult-awaits-escalation"));
+  it("seats the chief of staff and architect and records the design before a consult awaits an escalation", async () => {
+    await consultDesigned();
+  });
+
+  const consultForwarded = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const { world, cosSeat, archSeat, answerJson } = await designedForEscalation(
-      "host-consult-awaits-escalation",
-    );
+    const { world, cosSeat, archSeat, answerJson } = await consultDesigned();
     const host = async () => {
       const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
       expect(pass.status, pass.stderr).toBe(0);
@@ -5764,6 +5767,14 @@ esac
       questions: [{ id: "q1", prompt: "Keep the helper?", options: [], multiSelect: false }],
     });
     await ok("c-000003", archSeat, "forward", { _tag: "Forward", decisions: [] });
+    return { world, cosSeat, leadSeat, answerJson, host, ok };
+  });
+  it("forwards the builder's consult to the lead before awaiting an escalation", async () => {
+    await consultForwarded();
+  });
+
+  const consultAwaiting = checkpoint(async () => {
+    const { world, cosSeat, leadSeat, answerJson, host, ok } = await consultForwarded();
     await ok("c-000002", leadSeat, "escalate", {
       _tag: "LeadEscalation",
       title: "Keep the helper?",

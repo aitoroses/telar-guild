@@ -8892,7 +8892,13 @@ esac
     }
 
     // telar query --all daily-status returns open-outcome and spend-by-project rows with todayUsd
-    const queryAll = await runTelar(binPath, ["query", "--all", "daily-status"], root, home, env);
+    const queryAll = await runTelar(
+      binPath,
+      ["query", "--all", "--json", "daily-status"],
+      root,
+      home,
+      env,
+    );
     expect(queryAll.status, queryAll.stderr).toBe(0);
     const queryParsed: unknown = JSON.parse(queryAll.stdout);
     expect(queryParsed).toMatchObject({
@@ -8995,7 +9001,7 @@ esac
       archEnv,
     );
     expect(archDenied.status).not.toBe(0);
-    expect(archDenied.stderr).toContain("SEAT_VIEW_REFUSED");
+    expect(`${archDenied.stdout}${archDenied.stderr}`).toContain("SEAT_VIEW_REFUSED");
     return cosEnv;
   });
   it("allows the chief of staff and refuses the architect across installations", async () => {

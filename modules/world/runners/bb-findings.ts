@@ -28,7 +28,7 @@ export type PendingFindingRow = typeof PendingFindingRowSchema.Type;
 // One row per finding a seat owing on :case still has to act on: the current value of
 // priorFindings, proofFindings and findings on :case and on each child case of its current round,
 // open or opened since :case last changed state (a reading that answered and closed while its
-// outcome waits on the lead). A field's
+// outcome waits on the lead). A step that keeps the state, such as escalate-reading, is no change. A field's
 // current value is its latest set record, or the value the case opened with. A finding a reading
 // copied from its outcome is one row, on the case nearest :case. A proof finding's title is the
 // proof check or scenario it disputes.
@@ -41,6 +41,7 @@ WITH own AS (
 last_step AS (
   SELECT st.seq, st.batch_id FROM facts st
   WHERE st.case_id = :case AND st.kind = 'step-taken'
+    AND json_extract(st.payload, '$.from') IS NOT json_extract(st.payload, '$.to')
   ORDER BY st.seq DESC LIMIT 1
 ),
 scope AS (

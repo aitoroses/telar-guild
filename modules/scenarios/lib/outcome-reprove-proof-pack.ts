@@ -341,6 +341,27 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
       { expect: { states: { $o1: "building" } } },
     )
     .build();
+  // escalate-reading keeps the outcome in reading: it is no state change, so the closed readings'
+  // findings stay pending after it.
+  const pendingAfterEscalation = judging(
+    "guild/story-13-proof-pending-findings-after-escalate-reading",
+    "Story 13: after the lead escalates while judging a round, the outcome's pending findings still name the proof finding and the closed reading's finding once each",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Clarify scope",
+          doneWhen: "Chief of staff clarifies",
+          area: "alpha",
+          question: "Should checkout include refunds?",
+        },
+      },
+      { bind: { $esc: bindChild("escalation") }, expect: { states: { $o1: "reading" } } },
+    )
+    .build();
   const proofRow = {
     case: "c-000001",
     field: "proofFindings",
@@ -378,6 +399,20 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
               detail: FINDING.detail,
             },
             proofRow,
+          ],
+        },
+      ],
+    },
+    {
+      fileName: "138-story-13-pending-findings-after-escalate-reading.scenario.json",
+      scenario: pendingAfterEscalation,
+      queryProofs: [
+        {
+          query: pendingFindings,
+          args: { case: "c-000001" },
+          rows: [
+            proofRow,
+            { case: "c-000004", field: "findings", title: FINDING.title, detail: FINDING.detail },
           ],
         },
       ],

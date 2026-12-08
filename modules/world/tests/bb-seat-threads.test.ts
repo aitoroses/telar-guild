@@ -66,6 +66,8 @@ interface World {
   readonly gitCalls: WorldProcessRequest[];
   showStatus: "active" | "idle";
   spawnThrows: boolean;
+  /** A bb call this returns true for exits 1. */
+  failBb: (args: readonly string[]) => boolean;
   readonly powers: (read: {
     readonly cases?: readonly ShowCase[];
     readonly seats?: readonly FakeReadSeat[];
@@ -102,6 +104,7 @@ function createWorld(): World {
     gitCalls: [],
     showStatus: "idle",
     spawnThrows: false,
+    failBb: () => false,
     powers: (read) => ({
       roots,
       read: fakeRead(read),
@@ -128,6 +131,7 @@ function createWorld(): World {
         }
         world.bbCalls.push(req);
         const args = req.args ?? [];
+        if (world.failBb(args)) return { ...ok(""), exitCode: 1, stderr: "bb failed" };
         const [group, sub, id] = args;
         if (group === "thread" && sub === "spawn") {
           const flag = (f: string): string | undefined => args[args.indexOf(f) + 1];
@@ -247,6 +251,25 @@ const leftoverThread = (id: string, parentThreadId?: string, lifecycleOwnerThrea
   ...(parentThreadId !== undefined ? { parentThreadId } : {}),
   ...(lifecycleOwnerThreadId !== undefined ? { lifecycleOwnerThreadId } : {}),
 });
+
+const verb = (w: World, v: string): unknown[] =>
+  w.bbCalls.filter((c) => c.args?.[0] === "thread" && c.args[1] === v).map((c) => c.args?.[2]);
+const parentsSet = (w: World): string[] =>
+  w.bbCalls
+    .filter((c) => c.args?.[1] === "update" && c.args.includes("--parent-thread"))
+    .map((c) => `${c.args?.[2]}->${c.args?.[c.args.indexOf("--parent-thread") + 1]}`);
+const refusedWith = (out: unknown, text: string): void => {
+  expect(out).toBeInstanceOf(RunnerError);
+  expect(out instanceof RunnerError ? out.message : "").toContain(text);
+};
+const withChildren = (): World => {
+  const w = createWorld();
+  w.threads.push(leftoverThread("thr_mid", "thr_old"), leftoverThread("thr_grandkid", "thr_mid"), {
+    ...leftoverThread("thr_person", "thr_old"),
+    title: "Design chat",
+  });
+  return w;
+};
 
 describe("guild/runner/bb one thread per seat", () => {
   it("T1 adopts the thread of a timed-out spawn instead of spawning a second one", () => {
@@ -488,54 +511,94 @@ describe("guild/runner/bb one thread per seat", () => {
     expect(runnerError?.message).toContain("refs/heads/feat/other");
     expect(worktreeAdds(w)).toBe(1);
   });
-  it("T6 an account move re-parents only the old thread's children, and keeps it when a child is lifecycle-owned", () => {
-    const w = createWorld();
-    w.threads.push(
-      leftoverThread("thr_mid", "thr_old"),
-      leftoverThread("thr_grandkid", "thr_mid"),
-      { ...leftoverThread("thr_person", "thr_old"), title: "Design chat" },
-      leftoverThread("thr_leftover", "thr_old"),
-    );
+  describe("T6 an account move leaves the seat exactly one unarchived thread", () => {
     const lead = {
       installation: "acme",
       seat: "s-000002",
       role: "lead",
       binding: { kind: "all" } as const,
     };
-    const rotate = (): void => {
-      w.bbCalls.length = 0;
-      bbRunner.wake(
-        {
-          debts: [],
-          continuing: false,
-          seat: lead,
-          prompt: "go",
-          ref: "thr_old",
-          options: { project: "p1" },
-        },
-        w.powers({
-          rules: movedRules("lead"),
-          seats: [
-            {
-              ...activeSeat("s-000002", idleRoutedHolder("thr_old")),
-              role: "lead",
-              binding: { kind: "all" },
-            },
-          ],
-        }),
-      );
+    const rotate = (w: World): unknown => {
+      try {
+        return bbRunner.wake(
+          {
+            debts: [],
+            continuing: false,
+            seat: lead,
+            prompt: "go",
+            ref: "thr_old",
+            options: { project: "p1" },
+          },
+          w.powers({
+            rules: movedRules("lead"),
+            seats: [
+              {
+                ...activeSeat("s-000002", idleRoutedHolder("thr_old")),
+                role: "lead",
+                binding: { kind: "all" },
+              },
+            ],
+          }),
+        );
+      } catch (err) {
+        return err;
+      }
     };
-    const archived = (): unknown[] =>
-      w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2]);
+    it("re-parents only the old thread's children, then stops and archives it", () => {
+      const w = withChildren();
+      const out = rotate(w);
+      expect(out).toMatchObject({ ref: "thread-4" });
+      expect(parentsSet(w)).toEqual(["thr_mid->thread-4", "thr_person->thread-4"]);
+      expect(verb(w, "stop")).toEqual(["thr_old"]);
+      expect(verb(w, "archive")).toEqual(["thr_old"]);
+    });
 
-    rotate();
-    const reparented = w.bbCalls.filter((c) => c.args?.[1] === "update").map((c) => c.args?.[2]);
-    expect(reparented).toEqual(["thr_mid", "thr_person", "thr_leftover"]);
-    expect(archived()).toEqual(["thr_old"]);
+    it("keeps the seat on the old thread, spawning nothing, when a child has it as lifecycle owner", () => {
+      const w = createWorld();
+      w.threads.push(leftoverThread("thr_owned", undefined, "thr_old"));
+      refusedWith(rotate(w), "thr_owned has thr_old as lifecycle owner");
+      expect(verb(w, "spawn")).toEqual([]);
+      expect([...verb(w, "stop"), ...verb(w, "archive")]).toEqual([]);
+    });
 
-    w.threads.splice(0, w.threads.length, leftoverThread("thr_owned", undefined, "thr_old"));
-    rotate();
-    expect(archived()).toEqual([]);
+    it("keeps the seat on the old thread, spawning nothing, when the listing fails", () => {
+      const w = withChildren();
+      w.failBb = (args) => args[0] === "thread" && args[1] === "list";
+      refusedWith(rotate(w), "bb thread list failed");
+      expect(verb(w, "spawn")).toEqual([]);
+      expect([...verb(w, "stop"), ...verb(w, "archive")]).toEqual([]);
+    });
+
+    it("moves the children back and archives the new thread when a re-parent fails", () => {
+      const w = withChildren();
+      w.failBb = (args) => args[1] === "update" && args[2] === "thr_person";
+      refusedWith(rotate(w), "re-parenting thr_person failed");
+      expect(parentsSet(w)).toEqual([
+        "thr_mid->thread-4",
+        "thr_person->thread-4",
+        "thr_mid->thr_old",
+      ]);
+      expect(verb(w, "stop")).toEqual(["thr_old", "thread-4"]);
+      expect(verb(w, "archive")).toEqual(["thread-4"]);
+    });
+
+    it("moves the children back and archives the new thread when archiving the old one fails", () => {
+      const w = withChildren();
+      w.failBb = (args) => args[1] === "archive" && args[2] === "thr_old";
+      refusedWith(rotate(w), "archiving thr_old failed");
+      expect(parentsSet(w).slice(2)).toEqual(["thr_mid->thr_old", "thr_person->thr_old"]);
+      expect(verb(w, "archive")).toEqual(["thr_old", "thread-4"]);
+    });
+
+    it("leaves the new thread stopped but unarchived when a child cannot move back", () => {
+      const w = withChildren();
+      w.failBb = (args) =>
+        (args[1] === "archive" && args[2] === "thr_old") ||
+        (args[1] === "update" && args[2] === "thr_person" && args.includes("thr_old"));
+      refusedWith(rotate(w), "archiving thr_old failed");
+      expect(verb(w, "stop")).toEqual(["thr_old", "thread-4"]);
+      expect(verb(w, "archive")).toEqual(["thr_old"]);
+    });
   });
 
   it("T7 never adopts a thread of another seat with the same title", () => {

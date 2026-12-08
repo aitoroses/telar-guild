@@ -301,6 +301,9 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
   const binDir = path.join(root, "bin");
   const logFile = path.join(root, "bb.log");
   const stateFile = path.join(root, "bb-state.txt");
+  // What `bb thread list` prints: one other unarchived thread while absent, exit 1 on "fail",
+  // else the file's contents.
+  const listFile = path.join(root, "bb-list.txt");
   if (from === undefined) {
     mkdirSync(config, { recursive: true });
     mkdirSync(home, { recursive: true });
@@ -346,6 +349,19 @@ case "\${1:-} \${2:-}" in
     printf 'STOP id=%s\\n' "$3" >> "$LOG"
     printf '{"ok":true}\\n'
     ;;
+  "thread list")
+    if [ -f ${JSON.stringify(listFile)} ]; then
+      out="$(cat ${JSON.stringify(listFile)})"
+      [ "$out" = fail ] && exit 1
+      printf '%s\\n' "$out"
+    else
+      printf '[{"id":"thread-other"}]\\n'
+    fi
+    ;;
+  "project delete")
+    printf 'PROJECT_DELETE args=%s\\n' "$*" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
   *) exit 0 ;;
 esac
 `,
@@ -363,7 +379,7 @@ esac
     );
   };
   writeConfig(openings);
-  return { root, config, home, binDir, logFile, stateFile, env, writeConfig };
+  return { root, config, home, binDir, logFile, stateFile, listFile, env, writeConfig };
 }
 
 describe("guild installation for telar host", () => {
@@ -981,6 +997,28 @@ export default guild.config(config);
     const logAfter3 = readFileSync(world.logFile, "utf8");
     expect(logAfter3).toContain("ARCHIVE id=thread-1");
     expect(logAfter3).toContain("STOP id=thread-1");
+  });
+
+  it("telar retire stays refused until the runner's bb project cleanup can run", async () => {
+    const binPath = inject("telarBin");
+    const { world } = await bbLifecycleIdle();
+    const retire = () => runTelar(binPath, ["retire", "acme"], world.config, world.home, world.env);
+
+    for (const listing of ["fail", "not json"]) {
+      writeFileSync(world.listFile, listing, "utf8");
+      const refused = await retire();
+      expect(refused.status, refused.stdout).not.toBe(0);
+      expect(refused.stdout + refused.stderr).toContain("project cleanup did not run");
+      expect(readFileSync(world.logFile, "utf8")).not.toContain("PROJECT_DELETE");
+    }
+
+    writeFileSync(world.listFile, "[]", "utf8");
+    const retired = await retire();
+    expect(retired.status, retired.stdout + retired.stderr).toBe(0);
+    expect(retired.stdout).toContain("RETIRED acme");
+    expect(readFileSync(world.logFile, "utf8")).toContain(
+      "PROJECT_DELETE args=project delete proj_fake_1",
+    );
   });
 
   it("starts a fresh host on an area whose id is 201 characters and tells its chief of staff", async () => {
@@ -4924,6 +4962,9 @@ case "\${1:-} \${2:-}" in
     printf '1796155210000' > "$ARCHIVED_AT"
     printf '1796155210000' > "$UPDATED_AT"
     printf '{"ok":true}\\n'
+    ;;
+  "thread list")
+    printf '[{"id":"thread-other"}]\\n'
     ;;
   *) exit 0 ;;
 esac

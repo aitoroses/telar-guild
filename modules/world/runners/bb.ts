@@ -315,13 +315,20 @@ function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: Wor
 /**
  * Deletes the runner-created bb project, with its archived threads, once no unarchived thread is
  * left in it: the last seat a scratch or quickstart installation ends. A project the team set in
- * `options.project` is never deleted, and any listing failure deletes nothing.
+ * `options.project` is never deleted. A listing that fails deletes nothing and fails the end, so
+ * telar keeps the seat open and `telar retire` retries the cleanup.
  */
 function deleteEmptyBbProject(seat: RunnerSeatRef, options: BbOptions, powers: WorldPowers): void {
   const project = ensureBbProject(seat, options, powers, runBb);
   const listed = runBbRaw(options, bbProjectThreadListArgs(project), powers);
   const unarchived = listed.exitCode === 0 ? parseBbThreadList(listed.stdout) : undefined;
-  if (unarchived === undefined || unarchived.length > 0) return;
+  if (unarchived === undefined) {
+    throw new RunnerError(
+      "RUNNER_ERROR",
+      `bb thread list --project ${project} failed, so project cleanup did not run: ${listed.stderr.trim()}`,
+    );
+  }
+  if (unarchived.length > 0) return;
   runBb(options, bbProjectDeleteArgs(project), powers);
 }
 

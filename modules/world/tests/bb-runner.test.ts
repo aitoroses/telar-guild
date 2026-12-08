@@ -261,6 +261,10 @@ function createWorkspaceBox(): WorkspaceBox {
         threadSeq += 1;
         return processResult(0, JSON.stringify({ id: `thread-${threadSeq}` }));
       }
+      // Another seat's thread is still unarchived in the project, so `end` keeps the project.
+      if (group === "thread" && sub === "list" && req.args?.includes("--project") === true) {
+        return processResult(0, '[{"id":"thread-other"}]');
+      }
       return processResult(0, "{}");
     },
   });
@@ -434,6 +438,9 @@ describe("guild/runner/bb/1", () => {
         if (group === "project" && sub === "create") return processResult(0, '{"id":"proj_auto"}');
         if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_42"}');
         if (group === "thread" && sub === "log") return processResult(0, "[]");
+        if (group === "thread" && sub === "list" && req.args?.includes("--project") === true) {
+          return processResult(0, '[{"id":"thr_other"}]');
+        }
         return group === "thread" && sub === "show" ? showReply : processResult(0, "{}");
       },
     };
@@ -3536,15 +3543,15 @@ describe("guild/runner/bb/1", () => {
       expect(readFileSync(join(worktreeDir, "committed.txt"), "utf8")).toBe("round-1-commit\n");
       expect(readFileSync(join(worktreeDir, "dirty-wip.txt"), "utf8")).toBe("uncommitted-edit\n");
 
-      // Strict ordering: spawn -> list children -> reparent live child -> stop old -> archive old.
+      // Strict ordering: list children -> spawn -> reparent live child -> stop old -> archive old.
       expect(rotationBbCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "thread spawn",
         "thread list",
+        "thread spawn",
         "thread update",
         "thread stop",
         "thread archive",
       ]);
-      const spawnCall = rotationBbCalls[0];
+      const spawnCall = rotationBbCalls[1];
       expect(envArgOf(spawnCall?.args)).toBe(worktreeDir);
       expect(flagArgOf(spawnCall?.args, "--title")).toBe(
         "builder · shop · c-000010: Add checkout retry",
@@ -3554,7 +3561,7 @@ describe("guild/runner/bb/1", () => {
       expect(spawnCall?.stdin).toContain("Work directly in this seat worktree");
       expect(spawnCall?.stdin).toContain("`git status` / `git diff`");
       expect(spawnCall?.stdin).toContain("Fix blocking reviewer findings.");
-      expect(rotationBbCalls[1]?.args).toEqual(bbThreadListArgs);
+      expect(rotationBbCalls[0]?.args).toEqual(bbThreadListArgs);
       expect(rotationBbCalls[2]?.args).toEqual([
         "thread",
         "update",
@@ -3775,7 +3782,7 @@ describe("guild/runner/bb/1", () => {
     expect(multiEnv).toEqual({ dir: "/r/workspaces/s-multi", hasWorktree: true });
   });
 
-  it("is fail-safe when replacement spawn fails or post-spawn cleanup fails, and supports spawnOverrides for hot provider migration", () => {
+  it("is fail-safe when replacement spawn fails or stopping the old thread fails, and supports spawnOverrides for hot provider migration", () => {
     const seat = {
       installation: "acme",
       seat: "s-000007",
@@ -3800,7 +3807,7 @@ describe("guild/runner/bb/1", () => {
       pollThread: "thread-old",
     };
 
-    // 1. Spawn failure: oldRef is NEVER listed/stopped/archived and RunnerError surfaces.
+    // 1. Spawn failure: oldRef is never stopped or archived and RunnerError surfaces.
     const failedCalls: WorldProcessRequest[] = [];
     const failingSpawnPowers: WorldPowers = {
       roots: {
@@ -3830,6 +3837,8 @@ describe("guild/runner/bb/1", () => {
       },
       process(req): WorldProcessResult {
         failedCalls.push(req);
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "list") return processResult(0, "[]");
         return processResult(1, "", "provider overloaded");
       },
     };
@@ -3846,9 +3855,12 @@ describe("guild/runner/bb/1", () => {
         runBb: testRunBb,
       }),
     ).toThrow(RunnerError);
-    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread spawn"]);
+    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread list",
+      "thread spawn",
+    ]);
 
-    // 2. Post-spawn stop/archive failures are swallowed after clean child discovery AND spawnOverrides switches provider/model cleanly.
+    // 2. A failed stop of the old thread is swallowed, AND spawnOverrides switches provider/model cleanly.
     const overrideCalls: WorldProcessRequest[] = [];
     const overridePowers: WorldPowers = {
       ...failingSpawnPowers,
@@ -3861,7 +3873,8 @@ describe("guild/runner/bb/1", () => {
         if (group === "thread" && sub === "list") {
           return processResult(0, "[]");
         }
-        return processResult(1, "", "already archived");
+        if (group === "thread" && sub === "stop") return processResult(1, "", "already stopped");
+        return processResult(0, '{"ok":true}');
       },
     };
     const migrated = rotateBbThread({
@@ -3900,21 +3913,21 @@ describe("guild/runner/bb/1", () => {
       pollUpdatedAt: "(none)",
       pollLastSeq: "-1",
     });
-    const migratedSpawn = overrideCalls[0];
+    const migratedSpawn = overrideCalls[1];
     expect(envArgOf(migratedSpawn?.args)).toBe("/r/workspaces/s-000007/app");
     expect(flagArgOf(migratedSpawn?.args, "--provider")).toBe("acp-codex");
     expect(flagArgOf(migratedSpawn?.args, "--model")).toBe("gpt-5");
     expect(flagArgOf(migratedSpawn?.args, "--reasoning-level")).toBe("high");
     expect(migratedSpawn?.args).not.toContain("--option");
     expect(overrideCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread spawn",
       "thread list",
+      "thread spawn",
       "thread stop",
       "thread archive",
     ]);
   });
 
-  it("skips cascading bb thread archive when child discovery fails, returns malformed JSON, or any child reparent fails, while still stopping oldRef and keeping the new thread binding", () => {
+  it("refuses an account move it cannot finish: a failed or malformed listing spawns nothing, and a failed re-parent archives the replacement and keeps the old thread", () => {
     const seat = {
       installation: "acme",
       seat: "s-000002",
@@ -4007,69 +4020,52 @@ describe("guild/runner/bb/1", () => {
           return processResult(0, '{"ok":true}');
         },
       };
-      const report = rotateBbThread({
-        seat,
-        oldRef: "thread-parent-old",
-        reason: "account-switch:claude-1->claude-2",
-        prompt: "Continue lead work",
-        options: { project: "p1" },
-        powers,
-        rotations: 0,
-        findings: "",
-        runBb: testRunBb,
-      });
-      return { calls, report };
+      let error: unknown;
+      try {
+        rotateBbThread({
+          seat,
+          oldRef: "thread-parent-old",
+          reason: "account-switch:claude-1->claude-2",
+          prompt: "Continue lead work",
+          options: { project: "p1" },
+          powers,
+          rotations: 0,
+          findings: "",
+          runBb: testRunBb,
+        });
+      } catch (err) {
+        error = err;
+      }
+      return {
+        calls,
+        error,
+        ops: calls.map((c) => `${c.args?.[0]} ${c.args?.[1]} ${c.args?.[2]}`),
+      };
     };
 
-    // Case 1: bb thread list exits non-zero -> stop runs, archive is skipped, new ref is kept.
+    // Case 1: bb thread list exits non-zero -> nothing is spawned, stopped or archived.
     const listErr = runScenario({ kind: "list-exit-error" });
-    expect(listErr.report.ref).toBe("thread-parent-new");
-    expect(listErr.report.state).toBe("working");
-    expect(listErr.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread spawn",
-      "thread list",
-      "thread stop",
-    ]);
-    expect(listErr.calls[1]?.args).toEqual(bbThreadListArgs);
+    expect(listErr.error).toBeInstanceOf(RunnerError);
+    expect(listErr.calls.map((c) => c.args)).toEqual([bbThreadListArgs]);
 
-    // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> archive is skipped.
+    // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> the same.
     for (const badStdout of ["not-json", "{}", "[42]", '[{"archivedAt":null}]']) {
       const malformed = runScenario({ kind: "list-malformed", stdout: badStdout });
-      expect(malformed.report.ref).toBe("thread-parent-new");
-      expect(malformed.report.state).toBe("working");
-      expect(malformed.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "thread spawn",
-        "thread list",
-        "thread stop",
-      ]);
+      expect(malformed.error).toBeInstanceOf(RunnerError);
+      expect(malformed.calls.map((c) => c.args)).toEqual([bbThreadListArgs]);
     }
 
-    // Case 3: one live child fails reparent -> remaining child still reparented, stop runs, archive is skipped.
+    // Case 3: the first child fails to re-parent -> the old thread is stopped but kept, and the
+    // replacement is stopped and archived, so the seat keeps one thread.
     const reparentFail = runScenario({ kind: "reparent-partial-failure" });
-    expect(reparentFail.report.ref).toBe("thread-parent-new");
-    expect(reparentFail.report.state).toBe("working");
-    expect(reparentFail.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread spawn",
-      "thread list",
-      "thread update",
-      "thread update",
-      "thread stop",
-    ]);
-    expect(reparentFail.calls[2]?.args).toEqual([
-      "thread",
-      "update",
-      "child-fail",
-      "--parent-thread",
-      "thread-parent-new",
-      "--json",
-    ]);
-    expect(reparentFail.calls[3]?.args).toEqual([
-      "thread",
-      "update",
-      "child-ok",
-      "--parent-thread",
-      "thread-parent-new",
-      "--json",
+    expect(reparentFail.error).toBeInstanceOf(RunnerError);
+    expect(reparentFail.ops).toEqual([
+      "thread list --include-hidden",
+      "thread spawn --json",
+      "thread update child-fail",
+      "thread stop thread-parent-old",
+      "thread stop thread-parent-new",
+      "thread archive thread-parent-new",
     ]);
   });
 
@@ -4337,8 +4333,8 @@ describe("guild/runner/bb/1", () => {
       expect(ops).toEqual([
         "provider list",
         "thread output",
-        "thread spawn",
         "thread list",
+        "thread spawn",
         "thread update",
         "thread stop",
         "thread archive",
@@ -4944,8 +4940,8 @@ describe("guild/runner/bb/1", () => {
       "thread tell",
       "provider list",
       "thread output",
-      "thread spawn",
       "thread list",
+      "thread spawn",
       "thread stop",
       "thread archive",
     ]);

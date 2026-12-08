@@ -45,6 +45,9 @@ const LEAD_ESCALATION = {
 } as const;
 const awaitCase = (id: string, reason: string) =>
   ({ _tag: "Await", cases: [id], reason, decisions: [] }) as const;
+// An escalation's Await names the cases and the reason; it records no decisions.
+const talkingAwait = (id: string, reason: string) =>
+  ({ _tag: "Await", cases: [id], reason }) as const;
 const closeRequest = (reason: string) => ({ _tag: "CloseRequest", reason }) as const;
 const REFUSED = { result: { ok: false } } as const;
 
@@ -178,7 +181,7 @@ export function buildConsultAwaitProofScenarios(): readonly NamedScenarioFile[] 
       {
         case: "$esc",
         seat: "$cos",
-        payload: awaitCase("$c1", "The builder's consult settles the decision"),
+        payload: talkingAwait("$c1", "The builder's consult settles the decision"),
       },
       {
         expect: {
@@ -191,7 +194,7 @@ export function buildConsultAwaitProofScenarios(): readonly NamedScenarioFile[] 
     )
     .answer(
       { case: "$esc", seat: "$cos", payload: closeRequest("Closed while awaiting") },
-      { expect: { ...REFUSED, states: { $esc: "talking" } } },
+      { expect: { ...REFUSED, seatDebts: { $cos: [] } } },
     )
     .answer(
       { case: "$c1", seat: "$architect", payload: ANSWER },
@@ -219,7 +222,7 @@ export function buildConsultAwaitProofScenarios(): readonly NamedScenarioFile[] 
     .open("$c2", conversation("Awaited case"))
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(
-      { case: "$c1", seat: "$cos", payload: awaitCase("$c2", "Wait for the other case") },
+      { case: "$c1", seat: "$cos", payload: talkingAwait("$c2", "Wait for the other case") },
       { expect: { ...REFUSED, states: { $c1: "talking", $c2: "talking" } } },
     )
     .answer(

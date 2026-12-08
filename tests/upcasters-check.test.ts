@@ -225,9 +225,135 @@ describe("lint/check-upcasters", () => {
       upcasters: GUILD_UPCASTERS.filter((u) => u.id !== "guild/upcaster/consult/1"),
       base: "",
     });
+    expect(findings.some((f) => f.protocol === "consult" && /unregistered/i.test(f.message))).toBe(
+      true,
+    );
+  });
+
+  it("rejects an upcaster that populates an upcasted field with the wrong schema type (F1)", () => {
+    const wrongTypeConsult: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/consult/1",
+      upcast: ({ data }) => ({ data: { ...data, awaits: false } }),
+    });
+    const findings = checkUpcasters({
+      rootDir: ROOT,
+      specs: compiledPair(),
+      upcasters: GUILD_UPCASTERS.map((u) =>
+        u.id === "guild/upcaster/consult/1" ? wrongTypeConsult : u,
+      ),
+      base: "",
+    });
     expect(
-      findings.some((f) => f.protocol === "consult" && /not registered/i.test(f.message)),
+      findings.some(
+        (f) =>
+          f.protocol === "consult" &&
+          /schema-invalid/i.test(f.message) &&
+          /awaits.*expected array/i.test(f.message),
+      ),
     ).toBe(true);
+  });
+
+  it("rejects an upcaster that overwrites an existing earlier-migrated upcasted field (F2)", () => {
+    // 1. Overwriting awaits on a future multi-field migration (awaits already non-empty, probe missing)
+    const specsWithProbe = compiledPair().map((spec) => {
+      const copy = cloneSpec(spec);
+      const consult = copy.protocols["consult"];
+      const consultData = consult === undefined ? undefined : copy.schemas[consult.data];
+      if (consultData?.kind === "struct") {
+        (consultData.fields as Record<string, unknown>)["probe"] = { schema: { kind: "boolean" } };
+      }
+      return copy;
+    });
+    const nextBaseline = cloneBaseline(readCommittedBaseline());
+    nextBaseline["consult"] = {
+      required: [...(nextBaseline["consult"]?.required ?? [])],
+      upcasted: ["awaits", "probe"],
+    };
+    const clobberingConsult: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/consult/1",
+      upcast: ({ data }) => ({ data: { ...data, awaits: [], probe: false } }),
+    });
+    const findings = checkUpcasters({
+      rootDir: ROOT,
+      specs: specsWithProbe,
+      baseline: nextBaseline,
+      upcasters: GUILD_UPCASTERS.map((u) =>
+        u.id === "guild/upcaster/consult/1" ? clobberingConsult : u,
+      ),
+      base: "",
+    });
+    expect(
+      findings.some(
+        (f) => f.protocol === "consult" && /mutated pre-existing field "awaits"/i.test(f.message),
+      ),
+    ).toBe(true);
+
+    // 2. Also catches unconditionally resetting awaits on the current single-field baseline
+    const resettingConsult: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/consult/1",
+      upcast: ({ data }) => ({ data: { ...data, awaits: [] } }),
+    });
+    const singleFindings = checkUpcasters({
+      rootDir: ROOT,
+      specs: compiledPair(),
+      upcasters: GUILD_UPCASTERS.map((u) =>
+        u.id === "guild/upcaster/consult/1" ? resettingConsult : u,
+      ),
+      base: "",
+    });
+    expect(
+      singleFindings.some(
+        (f) => f.protocol === "consult" && /mutated pre-existing field "awaits"/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("defaults local runs with no UPCASTER_BASE to the merge-base with origin/main when present (F3)", () => {
+    const committed = readCommittedBaseline();
+    const specs = compiledPair();
+    const prevEnv = process.env["UPCASTER_BASE"];
+    delete process.env["UPCASTER_BASE"];
+    try {
+      withTempGitRepo((dir) => {
+        const baselineRel = "lint/protocol-data-baseline.json";
+        const baselineAbs = path.join(dir, baselineRel);
+        fs.mkdirSync(path.dirname(baselineAbs), { recursive: true });
+        fs.writeFileSync(baselineAbs, `${JSON.stringify(committed, null, 2)}\n`);
+        execFileSync("git", ["add", baselineRel], { cwd: dir, stdio: "pipe" });
+        execFileSync("git", ["commit", "-q", "-m", "main base"], { cwd: dir, stdio: "pipe" });
+        execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+          cwd: dir,
+          stdio: "pipe",
+        });
+
+        // Adding a required field to `required` on a branch off origin/main fails even with no `base` option/env
+        const addedRequired = cloneBaseline(committed);
+        addedRequired["consult"] = {
+          required: [...(addedRequired["consult"]?.required ?? []), "probe"].toSorted(),
+          upcasted: [...(addedRequired["consult"]?.upcasted ?? [])],
+        };
+        const specsWithProbe = specs.map((spec) => {
+          const copy = cloneSpec(spec);
+          const consult = copy.protocols["consult"];
+          const consultData = consult === undefined ? undefined : copy.schemas[consult.data];
+          if (consultData?.kind === "struct") {
+            (consultData.fields as Record<string, unknown>)["probe"] = {
+              schema: { kind: "boolean" },
+            };
+          }
+          return copy;
+        });
+        fs.writeFileSync(baselineAbs, `${JSON.stringify(addedRequired, null, 2)}\n`);
+        const findings = checkUpcasters({ rootDir: dir, specs: specsWithProbe });
+        expect(
+          findings.some(
+            (f) => f.protocol === "consult" && /Cannot add "probe" to "required"/i.test(f.message),
+          ),
+        ).toBe(true);
+      });
+    } finally {
+      if (prevEnv !== undefined) process.env["UPCASTER_BASE"] = prevEnv;
+    }
   });
 
   it("enforces UPCASTER_BASE monotonicity for existing protocols while allowing new protocols and shrinking required", () => {

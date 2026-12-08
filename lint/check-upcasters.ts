@@ -10,14 +10,11 @@ export interface ProtocolDataBaselineEntry {
   readonly required: readonly string[];
   readonly upcasted: readonly string[];
 }
-
 export type ProtocolDataBaseline = Readonly<Record<string, ProtocolDataBaselineEntry>>;
-
 export interface UpcasterFinding {
   readonly protocol: string;
   readonly message: string;
 }
-
 export interface CheckUpcastersOptions {
   readonly rootDir?: string;
   readonly baselinePath?: string;
@@ -32,64 +29,45 @@ const DEFAULT_BASELINE_REL = "lint/protocol-data-baseline.json";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const posix = (p: string): string => p.split(path.sep).join("/");
-
-const isRec = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isStringArray = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-
-function isSortedUnique(values: readonly string[]): boolean {
-  for (let i = 1; i < values.length; i++) {
-    const prev = values[i - 1];
-    const curr = values[i];
-    if (prev !== undefined && curr !== undefined && cmp(prev, curr) >= 0) return false;
+const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const isStrs = (v: unknown): v is readonly string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
+const isSortedUnique = (xs: readonly string[]): boolean =>
+  xs.every((x, i) => i === 0 || cmp(xs[i - 1] ?? "", x) < 0);
+const cloneJson = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
+const gitOut = (cwd: string, args: readonly string[]): string =>
+  execFileSync("git", [...args], { cwd, encoding: "utf8", stdio: "pipe" });
+const tryOr = <T>(fn: () => T, fb: T): T => {
+  try {
+    return fn();
+  } catch {
+    return fb;
   }
-  return true;
-}
+};
 
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b)) {
+  if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((item, i) => deepEqual(item, b[i]));
-  }
   if (!isRec(a) || !isRec(b)) return false;
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && deepEqual(a[key], b[key]))
+    keys.every((k) => Object.hasOwn(b, k) && deepEqual(a[k], b[k]))
   );
-}
-
-function cloneJson(value: unknown): unknown {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function gitOut(cwd: string, args: readonly string[]): string {
-  return execFileSync("git", [...args], { cwd, encoding: "utf8", stdio: "pipe" });
-}
-
-function tryOr<T>(fn: () => T, fallback: T): T {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
 }
 
 function parseBaseline(
   raw: unknown,
   label: string,
-  fail: (protocol: string, message: string) => void,
+  fail: (p: string, m: string) => void,
 ): ProtocolDataBaseline | undefined {
   if (!isRec(raw)) {
     fail("baseline", `${label} must be a JSON object mapping protocol names to entries.`);
     return undefined;
   }
-  const keys = Object.keys(raw);
-  if (!isSortedUnique(keys)) {
-    fail("baseline", `${label} protocol keys must be sorted.`);
-  }
+  if (!isSortedUnique(Object.keys(raw))) fail("baseline", `${label} protocol keys must be sorted.`);
   const parsed: Record<string, ProtocolDataBaselineEntry> = {};
   let valid = true;
   for (const [protocol, entry] of Object.entries(raw)) {
@@ -98,14 +76,14 @@ function parseBaseline(
       valid = false;
       continue;
     }
-    const extraKeys = Object.keys(entry).filter((k) => k !== "required" && k !== "upcasted");
-    if (extraKeys.length > 0) {
-      fail(protocol, `${label} entry has unknown keys: ${extraKeys.join(", ")}.`);
+    const extra = Object.keys(entry).filter((k) => k !== "required" && k !== "upcasted");
+    if (extra.length > 0) {
+      fail(protocol, `${label} entry has unknown keys: ${extra.join(", ")}.`);
       valid = false;
     }
     const required = entry["required"];
     const upcasted = entry["upcasted"];
-    if (!isStringArray(required) || !isStringArray(upcasted)) {
+    if (!isStrs(required) || !isStrs(upcasted)) {
       fail(protocol, `${label} entry must declare string arrays "required" and "upcasted".`);
       valid = false;
       continue;
@@ -121,10 +99,7 @@ function parseBaseline(
     const reqSet = new Set(required);
     const overlap = upcasted.filter((f) => reqSet.has(f));
     if (overlap.length > 0) {
-      fail(
-        protocol,
-        `${label} "required" and "upcasted" must be disjoint (overlap: ${overlap.join(", ")}).`,
-      );
+      fail(protocol, `${label} "required" and "upcasted" overlap: ${overlap.join(", ")}.`);
       valid = false;
     }
     parsed[protocol] = { required, upcasted };
@@ -135,46 +110,56 @@ function parseBaseline(
 function synthesizeValue(
   schema: TypeSchema,
   schemas: Readonly<Record<string, TypeSchema>>,
+  nonEmpty = false,
   seen: ReadonlySet<string> = new Set(),
 ): unknown {
   switch (schema.kind) {
     case "string":
-      return "seed";
+      return schema.brand === "CaseRef"
+        ? nonEmpty
+          ? "c-000002"
+          : "c-000001"
+        : nonEmpty
+          ? "existing"
+          : "seed";
     case "number": {
-      if (schema.min !== undefined) return schema.min;
-      if (schema.exclusiveMin !== undefined) return schema.exclusiveMin + 1;
-      return 0;
+      const base = schema.min ?? (schema.exclusiveMin !== undefined ? schema.exclusiveMin + 1 : 0);
+      if (!nonEmpty) return base;
+      const bumped = base + 1;
+      if (schema.max !== undefined && bumped > schema.max) return base;
+      if (schema.exclusiveMax !== undefined && bumped >= schema.exclusiveMax) return base;
+      return bumped;
     }
     case "boolean":
-      return false;
+      return nonEmpty;
     case "literal":
       return schema.value;
     case "enum":
-      return schema.values[0];
+      return nonEmpty ? (schema.values.at(-1) ?? schema.values[0]) : schema.values[0];
     case "array":
-      return schema.nonEmpty === true ? [synthesizeValue(schema.item, schemas, seen)] : [];
+      return nonEmpty || schema.nonEmpty === true
+        ? [synthesizeValue(schema.item, schemas, nonEmpty, seen)]
+        : [];
     case "struct": {
       const out: Record<string, unknown> = {};
-      for (const [key, fieldDecl] of Object.entries(schema.fields)) {
-        if (fieldDecl.optional === true) continue;
-        out[key] = synthesizeValue(fieldDecl.schema, schemas, seen);
+      for (const [k, fd] of Object.entries(schema.fields)) {
+        if (fd.optional !== true) out[k] = synthesizeValue(fd.schema, schemas, nonEmpty, seen);
       }
       return out;
     }
     case "union": {
-      const first = Object.entries(schema.variants)[0];
-      if (first === undefined) return {};
-      const [tag, variantSchema] = first;
-      const body = synthesizeValue(variantSchema, schemas, seen);
-      return isRec(body) ? { ...body, [schema.tag]: tag } : { [schema.tag]: tag };
+      const entries = Object.entries(schema.variants);
+      const chosen = nonEmpty ? (entries.at(-1) ?? entries[0]) : entries[0];
+      if (chosen === undefined) return {};
+      const body = synthesizeValue(chosen[1], schemas, nonEmpty, seen);
+      return isRec(body) ? { ...body, [schema.tag]: chosen[0] } : { [schema.tag]: chosen[0] };
     }
     case "ref": {
-      if (seen.has(schema.schema)) return {};
-      const target = schemas[schema.schema];
+      const target = seen.has(schema.schema) ? undefined : schemas[schema.schema];
       if (target === undefined) return {};
       const next = new Set(seen);
       next.add(schema.schema);
-      return synthesizeValue(target, schemas, next);
+      return synthesizeValue(target, schemas, nonEmpty, next);
     }
     default: {
       const exhaustive: never = schema;
@@ -183,22 +168,131 @@ function synthesizeValue(
   }
 }
 
-interface CompiledProtocolInfo {
+const kindOf = (v: unknown): string =>
+  v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+
+function validateValue(
+  value: unknown,
+  schema: TypeSchema,
+  schemas: Readonly<Record<string, TypeSchema>>,
+  at: string,
+  errors: string[],
+): void {
+  const loc = at.length === 0 ? "/" : at;
+  switch (schema.kind) {
+    case "string":
+      if (typeof value !== "string") errors.push(`${loc}: expected string, got ${kindOf(value)}`);
+      else {
+        if (schema.nonEmpty === true && value.length === 0)
+          errors.push(`${loc}: expected non-empty string`);
+        if (schema.maxLength !== undefined && value.length > schema.maxLength)
+          errors.push(
+            `${loc}: length ${String(value.length)} > maxLength ${String(schema.maxLength)}`,
+          );
+      }
+      return;
+    case "number":
+      if (typeof value !== "number" || !Number.isFinite(value))
+        errors.push(`${loc}: expected finite number, got ${kindOf(value)}`);
+      else {
+        if (schema.integer === true && !Number.isInteger(value))
+          errors.push(`${loc}: expected integer`);
+        if (schema.min !== undefined && value < schema.min)
+          errors.push(`${loc}: < min ${String(schema.min)}`);
+        if (schema.max !== undefined && value > schema.max)
+          errors.push(`${loc}: > max ${String(schema.max)}`);
+        if (schema.exclusiveMin !== undefined && value <= schema.exclusiveMin)
+          errors.push(`${loc}: <= exclusiveMin ${String(schema.exclusiveMin)}`);
+        if (schema.exclusiveMax !== undefined && value >= schema.exclusiveMax)
+          errors.push(`${loc}: >= exclusiveMax ${String(schema.exclusiveMax)}`);
+      }
+      return;
+    case "boolean":
+      if (typeof value !== "boolean") errors.push(`${loc}: expected boolean, got ${kindOf(value)}`);
+      return;
+    case "literal":
+      if (value !== schema.value)
+        errors.push(
+          `${loc}: expected literal ${JSON.stringify(schema.value)}, got ${JSON.stringify(value)}`,
+        );
+      return;
+    case "enum":
+      if (typeof value !== "string" || !schema.values.includes(value))
+        errors.push(
+          `${loc}: expected one of [${schema.values.join(", ")}], got ${JSON.stringify(value)}`,
+        );
+      return;
+    case "array":
+      if (!Array.isArray(value)) errors.push(`${loc}: expected array, got ${kindOf(value)}`);
+      else {
+        if (schema.nonEmpty === true && value.length === 0)
+          errors.push(`${loc}: expected non-empty array`);
+        for (const [i, item] of value.entries())
+          validateValue(item, schema.item, schemas, `${at}[${String(i)}]`, errors);
+      }
+      return;
+    case "struct":
+      if (!isRec(value)) {
+        errors.push(`${loc}: expected object, got ${kindOf(value)}`);
+        return;
+      }
+      for (const k of Object.keys(value)) {
+        if (!Object.hasOwn(schema.fields, k)) errors.push(`${at}/${k}: unknown field`);
+      }
+      for (const [k, fd] of Object.entries(schema.fields)) {
+        const present = Object.hasOwn(value, k) && value[k] !== undefined;
+        if (!present) {
+          if (fd.optional !== true) errors.push(`${at}/${k}: missing required field`);
+        } else {
+          validateValue(value[k], fd.schema, schemas, `${at}/${k}`, errors);
+        }
+      }
+      return;
+    case "union": {
+      if (!isRec(value)) {
+        errors.push(`${loc}: expected tagged object, got ${kindOf(value)}`);
+        return;
+      }
+      const tag = value[schema.tag];
+      const variant = typeof tag === "string" ? schema.variants[tag] : undefined;
+      if (typeof tag !== "string" || variant === undefined) {
+        errors.push(`${at}/${schema.tag}: invalid union tag ${JSON.stringify(tag)}`);
+        return;
+      }
+      const rest: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value)) if (k !== schema.tag) rest[k] = v;
+      validateValue(rest, variant, schemas, at, errors);
+      return;
+    }
+    case "ref": {
+      const target = schemas[schema.schema];
+      if (target === undefined) errors.push(`${loc}: unresolved schema ref "${schema.schema}"`);
+      else validateValue(value, target, schemas, at, errors);
+      return;
+    }
+    default: {
+      const exhaustive: never = schema;
+      return exhaustive;
+    }
+  }
+}
+
+interface CompiledVariant {
+  readonly spec: TelarSpecV1;
+  readonly decl: ProtocolDecl;
+  readonly dataSchema: Extract<TypeSchema, { readonly kind: "struct" }>;
+}
+
+interface CompiledInfo {
   readonly requiredFields: Set<string>;
-  readonly variants: {
-    readonly spec: TelarSpecV1;
-    readonly decl: ProtocolDecl;
-    readonly fields: Readonly<
-      Record<string, { readonly schema: TypeSchema; readonly optional?: true }>
-    >;
-  }[];
+  readonly variants: CompiledVariant[];
 }
 
 function collectCompiledProtocols(
   specs: readonly TelarSpecV1[],
-  fail: (protocol: string, message: string) => void,
-): ReadonlyMap<string, CompiledProtocolInfo> {
-  const protocols = new Map<string, CompiledProtocolInfo>();
+  fail: (p: string, m: string) => void,
+): ReadonlyMap<string, CompiledInfo> {
+  const protocols = new Map<string, CompiledInfo>();
   for (const spec of specs) {
     for (const [name, decl] of Object.entries(spec.protocols)) {
       const schema = spec.schemas[decl.data];
@@ -211,79 +305,157 @@ function collectCompiledProtocols(
         info = { requiredFields: new Set<string>(), variants: [] };
         protocols.set(name, info);
       }
-      for (const [fieldName, fieldDecl] of Object.entries(schema.fields)) {
-        if (fieldDecl.optional !== true) {
-          info.requiredFields.add(fieldName);
-        }
+      for (const [fieldName, fd] of Object.entries(schema.fields)) {
+        if (fd.optional !== true) info.requiredFields.add(fieldName);
       }
-      info.variants.push({ spec, decl, fields: schema.fields });
+      info.variants.push({ spec, decl, dataSchema: schema });
     }
   }
   return protocols;
 }
 
-function checkMonotonicity(
+function resolveBase(rootDir: string, options?: CheckUpcastersOptions): string | undefined {
+  if (options?.base !== undefined) return options.base.length > 0 ? options.base : undefined;
+  const envBase = process.env["UPCASTER_BASE"];
+  if (envBase !== undefined) return envBase.length > 0 ? envBase : undefined;
+  const mergeBase = tryOr(() => gitOut(rootDir, ["merge-base", "origin/main", "HEAD"]).trim(), "");
+  return mergeBase.length > 0 ? mergeBase : undefined;
+}
+
+function loadBaseBaseline(
   rootDir: string,
   baselineRel: string,
   base: string,
-  current: ProtocolDataBaseline,
-  fail: (protocol: string, message: string) => void,
-): void {
+  fail: (p: string, m: string) => void,
+): ProtocolDataBaseline | undefined {
   const commit = tryOr(
     () => gitOut(rootDir, ["rev-parse", "--verify", `${base}^{commit}`]).trim(),
     "",
   );
   if (commit.length === 0) {
     fail("baseline", `Invalid UPCASTER_BASE "${base}".`);
-    return;
+    return undefined;
   }
   const specPath = `${commit}:${baselineRel}`;
-  const existsInBase = tryOr(() => {
+  const exists = tryOr(() => {
     gitOut(rootDir, ["cat-file", "-e", specPath]);
     return true;
   }, false);
-  if (!existsInBase) return;
-
+  if (!exists) return undefined;
   const baseRaw = tryOr<unknown>(() => JSON.parse(gitOut(rootDir, ["show", specPath])), undefined);
-  const baseBaseline = parseBaseline(baseRaw, `${base}:${baselineRel}`, fail);
-  if (baseBaseline === undefined) return;
+  return parseBaseline(baseRaw, `${base}:${baselineRel}`, fail);
+}
 
-  for (const [protocol, baseEntry] of Object.entries(baseBaseline)) {
-    const currentEntry = current[protocol];
-    if (currentEntry === undefined) continue;
-    const baseRequired = new Set(baseEntry.required);
-    for (const field of currentEntry.required) {
-      if (!baseRequired.has(field)) {
+function runSeedCase(
+  protocol: string,
+  declaredId: string,
+  upcaster: AnyUpcaster,
+  variant: CompiledVariant,
+  upcastedFields: readonly string[],
+  seedLabel: string,
+  seed: Record<string, unknown>,
+  fail: (p: string, m: string) => void,
+): void {
+  const snapshot = cloneJson(seed);
+  const ctx = (data: Readonly<Record<string, unknown>>) => ({
+    case: "c-000001",
+    protocol,
+    state: variant.decl.start,
+    from: "v0",
+    to: "v1",
+    data,
+    facts: [],
+  });
+
+  let firstData: Readonly<Record<string, unknown>>;
+  try {
+    firstData = upcaster.upcast(ctx(seed)).data;
+  } catch (err: unknown) {
+    fail(
+      protocol,
+      `Upcaster "${declaredId}" threw on ${seedLabel}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return;
+  }
+
+  if (!deepEqual(seed, snapshot)) {
+    fail(
+      protocol,
+      `Upcaster "${declaredId}" mutated its input seed data in place on ${seedLabel}.`,
+    );
+  }
+  for (const f of upcastedFields) {
+    if (!Object.hasOwn(firstData, f) || firstData[f] === undefined) {
+      fail(
+        protocol,
+        `Upcaster "${declaredId}" left upcasted field "${f}" undefined on ${seedLabel}.`,
+      );
+    }
+  }
+  const schemaErrors: string[] = [];
+  validateValue(firstData, variant.dataSchema, variant.spec.schemas, "", schemaErrors);
+  if (schemaErrors.length > 0) {
+    fail(
+      protocol,
+      `Upcaster "${declaredId}" produced schema-invalid data on ${seedLabel}: ${schemaErrors.join("; ")}`,
+    );
+  }
+  if (isRec(snapshot)) {
+    for (const [k, expected] of Object.entries(snapshot)) {
+      if (!Object.hasOwn(firstData, k) || !deepEqual(firstData[k], expected)) {
         fail(
           protocol,
-          `Cannot add "${field}" to "required" on existing protocol "${protocol}" (monotonic against ${base}); move it to "upcasted" and populate it in a registered upcaster, or make the field optional.`,
+          `Upcaster "${declaredId}" mutated pre-existing field "${k}" on ${seedLabel}.`,
         );
       }
     }
   }
+  const firstSnapshot = cloneJson(firstData);
+  try {
+    const second = upcaster.upcast(ctx(firstData));
+    if (!deepEqual(second.data, firstSnapshot)) {
+      fail(protocol, `Upcaster "${declaredId}" is not idempotent on ${seedLabel}.`);
+    }
+  } catch (err: unknown) {
+    fail(
+      protocol,
+      `Upcaster "${declaredId}" threw on idempotence pass for ${seedLabel}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+function buildSeed(
+  variant: CompiledVariant,
+  requiredFields: readonly string[],
+  presentUpcasted: readonly string[],
+): Record<string, unknown> {
+  const seed: Record<string, unknown> = {};
+  for (const f of requiredFields) {
+    const fd = variant.dataSchema.fields[f];
+    if (fd !== undefined) seed[f] = synthesizeValue(fd.schema, variant.spec.schemas, false);
+  }
+  for (const f of presentUpcasted) {
+    const fd = variant.dataSchema.fields[f];
+    if (fd !== undefined) seed[f] = synthesizeValue(fd.schema, variant.spec.schemas, true);
+  }
+  return seed;
 }
 
 function checkProtocolUpcaster(
   protocol: string,
-  info: CompiledProtocolInfo,
+  info: CompiledInfo,
   entry: ProtocolDataBaselineEntry,
+  baseEntry: ProtocolDataBaselineEntry | undefined,
   upcasterById: ReadonlyMap<string, AnyUpcaster>,
-  fail: (protocol: string, message: string) => void,
+  fail: (p: string, m: string) => void,
 ): void {
-  for (const variant of info.variants) {
-    const declaredId = variant.decl.upcaster;
-    if (declaredId !== undefined && !upcasterById.has(declaredId)) {
-      fail(
-        protocol,
-        `Protocol "${protocol}" declares upcaster "${declaredId}", which is not registered in GUILD_UPCASTERS.`,
-      );
+  for (const v of info.variants) {
+    if (v.decl.upcaster !== undefined && !upcasterById.has(v.decl.upcaster)) {
+      fail(protocol, `Protocol "${protocol}" declares unregistered upcaster "${v.decl.upcaster}".`);
     }
   }
-
   if (entry.upcasted.length === 0) return;
-
-  const missingUpcaster = info.variants.some((v) => v.decl.upcaster === undefined);
-  if (missingUpcaster) {
+  if (info.variants.some((v) => v.decl.upcaster === undefined)) {
     fail(
       protocol,
       `Protocol "${protocol}" has upcasted fields (${entry.upcasted.join(", ")}) but declares no upcaster.`,
@@ -291,94 +463,62 @@ function checkProtocolUpcaster(
     return;
   }
 
-  const testedIds = new Set<string>();
   for (const variant of info.variants) {
     const declaredId = variant.decl.upcaster;
-    if (declaredId === undefined || testedIds.has(declaredId)) continue;
-    testedIds.add(declaredId);
-    const upcaster = upcasterById.get(declaredId);
-    if (upcaster === undefined) continue;
+    const upcaster = declaredId === undefined ? undefined : upcasterById.get(declaredId);
+    if (declaredId === undefined || upcaster === undefined) continue;
 
-    const seed: Record<string, unknown> = {};
-    for (const reqField of entry.required) {
-      const fieldDecl = variant.fields[reqField];
-      if (fieldDecl !== undefined) {
-        seed[reqField] = synthesizeValue(fieldDecl.schema, variant.spec.schemas);
-      }
-    }
-    const seedSnapshot = cloneJson(seed);
+    runSeedCase(
+      protocol,
+      declaredId,
+      upcaster,
+      variant,
+      entry.upcasted,
+      "baseline seed",
+      buildSeed(variant, entry.required, []),
+      fail,
+    );
+    runSeedCase(
+      protocol,
+      declaredId,
+      upcaster,
+      variant,
+      entry.upcasted,
+      "already-upcasted preservation seed",
+      buildSeed(variant, entry.required, entry.upcasted),
+      fail,
+    );
 
-    let firstData: Readonly<Record<string, unknown>>;
-    try {
-      const first = upcaster.upcast({
-        case: "c-000001",
-        protocol,
-        state: variant.decl.start,
-        from: "v0",
-        to: "v1",
-        data: seed,
-        facts: [],
-      });
-      firstData = first.data;
-    } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : String(err);
-      fail(
-        protocol,
-        `Upcaster "${declaredId}" for protocol "${protocol}" threw on baseline seed data: ${detail}`,
-      );
-      continue;
-    }
-
-    if (!deepEqual(seed, seedSnapshot)) {
-      fail(
-        protocol,
-        `Upcaster "${declaredId}" for protocol "${protocol}" mutated its input seed data in place.`,
-      );
-    }
-
-    for (const upcastedField of entry.upcasted) {
-      if (!Object.hasOwn(firstData, upcastedField) || firstData[upcastedField] === undefined) {
-        fail(
+    if (entry.upcasted.length > 1) {
+      for (const absent of entry.upcasted) {
+        const others = entry.upcasted.filter((f) => f !== absent);
+        runSeedCase(
           protocol,
-          `Upcaster "${declaredId}" for protocol "${protocol}" left upcasted field "${upcastedField}" undefined.`,
+          declaredId,
+          upcaster,
+          variant,
+          entry.upcasted,
+          `incremental seed (omitting "${absent}")`,
+          buildSeed(variant, entry.required, others),
+          fail,
         );
       }
     }
-
-    if (isRec(seedSnapshot)) {
-      for (const [key, expectedValue] of Object.entries(seedSnapshot)) {
-        if (!Object.hasOwn(firstData, key) || !deepEqual(firstData[key], expectedValue)) {
-          fail(
-            protocol,
-            `Upcaster "${declaredId}" for protocol "${protocol}" mutated pre-existing field "${key}".`,
-          );
-        }
-      }
-    }
-
-    const firstSnapshot = cloneJson(firstData);
-    try {
-      const second = upcaster.upcast({
-        case: "c-000001",
-        protocol,
-        state: variant.decl.start,
-        from: "v0",
-        to: "v1",
-        data: firstData,
-        facts: [],
-      });
-      if (!deepEqual(second.data, firstSnapshot)) {
-        fail(
+    if (baseEntry !== undefined && baseEntry.upcasted.length > 0) {
+      const currentUpcasted = new Set(entry.upcasted);
+      const priorUpcasted = baseEntry.upcasted.filter((f) => currentUpcasted.has(f));
+      if (priorUpcasted.length > 0 && priorUpcasted.length < entry.upcasted.length) {
+        runSeedCase(
           protocol,
-          `Upcaster "${declaredId}" for protocol "${protocol}" is not idempotent on already-upcasted data.`,
+          declaredId,
+          upcaster,
+          variant,
+          entry.upcasted,
+          "base-shaped migration seed",
+          buildSeed(variant, entry.required, priorUpcasted),
+          fail,
         );
       }
-    } catch (err: unknown) {
-      const detail = err instanceof Error ? err.message : String(err);
-      fail(
-        protocol,
-        `Upcaster "${declaredId}" for protocol "${protocol}" threw on second (idempotence) pass: ${detail}`,
-      );
     }
   }
 }
@@ -396,32 +536,44 @@ export function checkUpcasters(options?: CheckUpcastersOptions): readonly Upcast
     options?.baseline !== undefined
       ? options.baseline
       : tryOr<unknown>(() => JSON.parse(fs.readFileSync(baselineFile, "utf8")), undefined);
-
   if (rawBaseline === undefined) {
     fail("baseline", `Missing or unreadable baseline file "${baselineRel}".`);
     return findings;
   }
-
   const baseline = parseBaseline(rawBaseline, baselineRel, fail);
   if (baseline === undefined) return findings;
+
+  const base = resolveBase(rootDir, options);
+  const baseBaseline =
+    base !== undefined ? loadBaseBaseline(rootDir, baselineRel, base, fail) : undefined;
+  if (base !== undefined && baseBaseline !== undefined) {
+    for (const [protocol, baseEntry] of Object.entries(baseBaseline)) {
+      const currentEntry = baseline[protocol];
+      if (currentEntry === undefined) continue;
+      const baseRequired = new Set(baseEntry.required);
+      for (const field of currentEntry.required) {
+        if (!baseRequired.has(field)) {
+          fail(
+            protocol,
+            `Cannot add "${field}" to "required" on existing protocol "${protocol}" (monotonic against ${base}); move it to "upcasted" and populate it in a registered upcaster, or make the field optional.`,
+          );
+        }
+      }
+    }
+  }
 
   const specs = options?.specs ?? [
     guildInstallation(testConfig()),
     guildInstallation(testConfig({ federation: true })),
   ];
-  const upcasters = options?.upcasters ?? GUILD_UPCASTERS;
   const upcasterById = new Map<string, AnyUpcaster>();
-  for (const upcaster of upcasters) {
-    if (upcasterById.has(upcaster.id)) {
-      fail("upcasters", `Duplicate registered upcaster id "${upcaster.id}".`);
-    }
-    upcasterById.set(upcaster.id, upcaster);
+  for (const u of options?.upcasters ?? GUILD_UPCASTERS) {
+    if (upcasterById.has(u.id)) fail("upcasters", `Duplicate registered upcaster id "${u.id}".`);
+    upcasterById.set(u.id, u);
   }
 
   const compiled = collectCompiledProtocols(specs, fail);
-  const compiledNames = [...compiled.keys()].toSorted(cmp);
-
-  for (const protocol of compiledNames) {
+  for (const protocol of [...compiled.keys()].toSorted(cmp)) {
     const info = compiled.get(protocol);
     if (info === undefined) continue;
     const entry = baseline[protocol];
@@ -430,12 +582,11 @@ export function checkUpcasters(options?: CheckUpcastersOptions): readonly Upcast
         protocol,
         `Protocol "${protocol}" is missing from ${baselineRel}; add its required and upcasted fields.`,
       );
-      for (const variant of info.variants) {
-        const declaredId = variant.decl.upcaster;
-        if (declaredId !== undefined && !upcasterById.has(declaredId)) {
+      for (const v of info.variants) {
+        if (v.decl.upcaster !== undefined && !upcasterById.has(v.decl.upcaster)) {
           fail(
             protocol,
-            `Protocol "${protocol}" declares upcaster "${declaredId}", which is not registered in GUILD_UPCASTERS.`,
+            `Protocol "${protocol}" declares unregistered upcaster "${v.decl.upcaster}".`,
           );
         }
       }
@@ -443,25 +594,23 @@ export function checkUpcasters(options?: CheckUpcastersOptions): readonly Upcast
     }
 
     const listed = new Set([...entry.required, ...entry.upcasted]);
-    const actualRequired = [...info.requiredFields].toSorted(cmp);
-    for (const field of actualRequired) {
-      if (!listed.has(field)) {
+    for (const f of [...info.requiredFields].toSorted(cmp)) {
+      if (!listed.has(f)) {
         fail(
           protocol,
-          `Unlisted required data field "${field}" on protocol "${protocol}" (engine defaults do not exempt open cases). Add it to "upcasted" in ${baselineRel} and declare an upcaster that fills it, or make the field optional.`,
+          `Unlisted required data field "${f}" on protocol "${protocol}" (engine defaults do not exempt open cases). Add it to "upcasted" in ${baselineRel} and declare an upcaster that fills it, or make the field optional.`,
         );
       }
     }
-    for (const field of [...listed].toSorted(cmp)) {
-      if (!info.requiredFields.has(field)) {
+    for (const f of [...listed].toSorted(cmp)) {
+      if (!info.requiredFields.has(f)) {
         fail(
           protocol,
-          `Stale field "${field}" in ${baselineRel} is no longer a required data field on protocol "${protocol}"; remove it.`,
+          `Stale field "${f}" in ${baselineRel} is no longer a required data field on protocol "${protocol}"; remove it.`,
         );
       }
     }
-
-    checkProtocolUpcaster(protocol, info, entry, upcasterById, fail);
+    checkProtocolUpcaster(protocol, info, entry, baseBaseline?.[protocol], upcasterById, fail);
   }
 
   for (const protocol of Object.keys(baseline).toSorted(cmp)) {
@@ -472,12 +621,6 @@ export function checkUpcasters(options?: CheckUpcastersOptions): readonly Upcast
       );
     }
   }
-
-  const base = options?.base ?? process.env["UPCASTER_BASE"];
-  if (base !== undefined && base.length > 0) {
-    checkMonotonicity(rootDir, baselineRel, base, baseline, fail);
-  }
-
   return findings;
 }
 
@@ -489,13 +632,8 @@ if (mainArg !== undefined && path.resolve(mainArg) === fileURLToPath(import.meta
     process.exitCode = 2;
   } else {
     const findings = checkUpcasters({ rootDir: ROOT });
-    for (const f of findings) {
-      process.stderr.write(`upcasters[${f.protocol}]: ${f.message}\n`);
-    }
-    if (findings.length > 0) {
-      process.exitCode = 1;
-    } else {
-      process.stdout.write("check-upcasters: ok\n");
-    }
+    for (const f of findings) process.stderr.write(`upcasters[${f.protocol}]: ${f.message}\n`);
+    if (findings.length > 0) process.exitCode = 1;
+    else process.stdout.write("check-upcasters: ok\n");
   }
 }

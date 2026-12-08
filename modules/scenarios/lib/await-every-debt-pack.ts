@@ -417,6 +417,157 @@ export function buildAwaitEveryDebtScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const withdrawFromAwaiting = storyScenario({
+    id: scenarioId("guild/story-12-withdraw-from-awaiting-matches-prebuild-rules"),
+    title:
+      "Story 12: Withdraw directly ends an awaiting outcome from designing or shaped without restoring debt, and is refused once building starts",
+    stories: [storyId("story-12")],
+    origin: { kind: "compiled-from-config", config: cfg },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$sib", SIBLING, { expect: { states: { $sib: "designing" } } })
+    .open(
+      "$o_des",
+      {
+        protocol: "outcome",
+        scope: BETA,
+        data: {
+          project: BETA,
+          title: "Designing outcome parked on sibling",
+          doneWhen: "Done",
+          subtraction: "Remove old code",
+        },
+      },
+      { expect: { states: { $o_des: "designing" } } },
+    )
+    .open(
+      "$o_shp",
+      {
+        protocol: "outcome",
+        scope: BETA,
+        data: {
+          project: BETA,
+          title: "Shaped outcome parked on sibling",
+          doneWhen: "Done",
+          subtraction: "Remove old code",
+        },
+      },
+      { expect: { states: { $o_shp: "designing" } } },
+    )
+    .open(
+      "$o_bld",
+      {
+        protocol: "outcome",
+        scope: BETA,
+        data: {
+          project: BETA,
+          title: "Building outcome parked on sibling",
+          doneWhen: "Done",
+          subtraction: "Remove old code",
+        },
+      },
+      { expect: { states: { $o_bld: "designing" } } },
+    )
+    .bindSeat("$arch", { binding: "field", role: "architect", field: "project", value: BETA })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: BETA })
+    .bindSeat("$b_bld", { binding: "case", role: "builder", case: "$o_bld" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      {
+        case: "$o_des",
+        seat: "$arch",
+        payload: { _tag: "Await", cases: ["$sib"], reason: "Waiting on sibling", decisions: [] },
+      },
+      {
+        expect: {
+          states: { $o_des: "awaiting" },
+          data: { $o_des: { awaitFrom: "designing", awaits: ["$sib"] } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o_des",
+        seat: "$cos",
+        payload: { _tag: "Withdraw", reason: "Mistaken order while designing awaited" },
+      },
+      {
+        expect: {
+          states: { $o_des: "withdrawn", $sib: "designing" },
+          data: {
+            $o_des: { awaits: [], abandonedReason: "Mistaken order while designing awaited" },
+          },
+        },
+      },
+    )
+    .answer({
+      case: "$o_shp",
+      seat: "$arch",
+      payload: { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" },
+    })
+    .answer(
+      {
+        case: "$o_shp",
+        seat: "$lead",
+        payload: { _tag: "Await", cases: ["$sib"], reason: "Waiting on sibling", decisions: [] },
+      },
+      {
+        expect: {
+          states: { $o_shp: "awaiting" },
+          data: { $o_shp: { awaitFrom: "shaped", awaits: ["$sib"] } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o_shp",
+        seat: "$cos",
+        payload: { _tag: "Withdraw", reason: "Mistaken order while shaped awaited" },
+      },
+      {
+        expect: {
+          states: { $o_shp: "withdrawn", $sib: "designing" },
+          data: {
+            $o_shp: { awaits: [], abandonedReason: "Mistaken order while shaped awaited" },
+          },
+        },
+      },
+    )
+    .answer({
+      case: "$o_bld",
+      seat: "$arch",
+      payload: { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" },
+    })
+    .answer({ case: "$o_bld", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer(
+      {
+        case: "$o_bld",
+        seat: "$b_bld",
+        payload: { _tag: "Await", cases: ["$sib"], reason: "Waiting on sibling", decisions: [] },
+      },
+      {
+        expect: {
+          states: { $o_bld: "awaiting" },
+          data: { $o_bld: { awaitFrom: "building", awaits: ["$sib"] } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o_bld",
+        seat: "$cos",
+        payload: { _tag: "Withdraw", reason: "Too late once building started" },
+      },
+      {
+        expect: {
+          result: { ok: false },
+          states: { $o_bld: "awaiting" },
+          data: { $o_bld: { awaits: ["$sib"] } },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "await-every-debt-escalated-outcome.scenario.json", scenario: escalatedAwaits },
     {
@@ -428,5 +579,9 @@ export function buildAwaitEveryDebtScenarios(): readonly NamedScenarioFile[] {
       scenario: delegationEscapeHatch,
     },
     { fileName: "await-every-debt-upcasts.scenario.json", scenario: upcastAll },
+    {
+      fileName: "await-every-debt-withdraw-from-awaiting.scenario.json",
+      scenario: withdrawFromAwaiting,
+    },
   ];
 }

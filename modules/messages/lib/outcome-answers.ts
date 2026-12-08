@@ -228,6 +228,7 @@ export type LeadAnswer =
   | { readonly _tag: "AbandonParts"; readonly reason: string }
   | AwaitWithDecisions
   | { readonly _tag: "CancelAwait"; readonly reason: string }
+  | { readonly _tag: "Withdraw"; readonly reason: string }
   | LeadEscalation;
 
 export type EscalationResolutionAnswer =

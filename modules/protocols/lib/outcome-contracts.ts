@@ -397,6 +397,9 @@ const leadVariants = {
       "Why this wait is cancelled so the outcome returns to the state it left",
     ),
   },
+  Withdraw: {
+    reason: engineeringText(ENGINEERING_TEXT_MAX, "Why this outcome is withdrawn before building"),
+  },
   LeadEscalation: {
     title: agentText("Title for the escalation conversation"),
     doneWhen: agentText("Condition that closes the escalation conversation"),

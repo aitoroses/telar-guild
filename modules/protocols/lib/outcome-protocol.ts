@@ -243,6 +243,18 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(data.abandonedReason, fromAnswer("reason"))],
         guide: guide`Withdraw a shaped outcome ordered by mistake before building starts. Ends withdrawn immediately (cancelling open children) unless an open escalation ordered an independent outcome, in which case withdrawal waits in withdrawing until that escalation closes so the independent outcome is never cancelled.`,
       }),
+      step("withdraw-awaiting", {
+        from: "awaiting", to: "withdrawing", optional: true,
+        needs: [
+          answer([user, chiefOfStaff], leadAnswer, ["Withdraw"]),
+          anyOf(
+            compareString({ left: awaitFrom, op: "eq", right: "designing" }),
+            compareString({ left: awaitFrom, op: "eq", right: "shaped" }),
+          ),
+        ],
+        then: [set(awaits, literal([])), set(data.abandonedReason, fromAnswer("reason"))],
+        guide: guide`Withdraw an outcome awaiting another case before building starts (when awaitFrom is designing or shaped), clearing awaits and ending it withdrawn with the same child-cancellation rules as Withdraw from designing or shaped.`,
+      }),
       step("finish-withdraw", {
         from: "withdrawing", to: "withdrawn",
         needs: [noOpenEscalationWithOrders],

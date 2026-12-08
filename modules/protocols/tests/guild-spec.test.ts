@@ -131,7 +131,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const { protocols, schemas } = guildInstallation(testConfig());
     for (const [name, expectedEngineCount] of [
       ["conversation", 5],
-      ["escalation", 6],
+      ["escalation", 8],
     ] as const) {
       const proto = protocols[name];
       const data = schemas[`${name}-data`];
@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("c64a20eb42cc785931290876955a41d77f68972218a319d1a77edad4fdf57e6c");
+    expect(casesHash).toBe("1429a7b609a70a0fa553d081475e211a603b07742176d810ec6e9056506ae09d");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

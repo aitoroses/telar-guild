@@ -3,6 +3,7 @@ import {
   append,
   authorize,
   bound,
+  casesEnded,
   cause,
   checkFailed,
   childrenEnded,
@@ -10,6 +11,7 @@ import {
   emit,
   fromAnswer,
   guide,
+  literal,
   openChild,
   protocol,
   protocolRef,
@@ -61,7 +63,7 @@ function buildDialogProtocol(
   upcaster?: UpcasterId,
 ): AnyProtocol {
   const allowDelegation = !opts.notifyLead && opts.federation === true;
-  const talking = talkingAnswer(opts.projectIds, opts.federation === true);
+  const talking = talkingAnswer(opts.projectIds, opts.federation === true, opts.notifyLead);
   const exchanges = bound("exchanges", {
     max: opts.defaultMaxExchanges,
     ...(Object.keys(opts.areaMaxExchanges).length > 0
@@ -160,6 +162,43 @@ function buildDialogProtocol(
         }),
       ];
 
+  // Only an escalation awaits other cases (ADR 0105): while awaiting the chief of staff owes
+  // nothing, and the end of every awaited case returns it to talking.
+  const esc = escalationData;
+  const awaitSteps = opts.notifyLead
+    ? [
+        step("await", {
+          from: "talking",
+          to: "awaiting",
+          needs: [answer(chiefOfStaff, talking, ["Await"])],
+          then: [
+            set(esc.awaits, fromAnswer("cases")),
+            set(esc.awaitReason, fromAnswer("reason")),
+            append(data.notes, fromAnswer("reason")),
+            ...answered("reason"),
+          ],
+          bound: exchanges,
+          guide: guide`When the escalation can only be answered after another open case ends, answer Await with its case ids and the reason, and end the turn; the escalation is owed to you again once every awaited case has ended. Never await this escalation or an ancestor.`,
+        }),
+        step("awaited", {
+          from: "awaiting",
+          to: "talking",
+          needs: [casesEnded({ field: esc.awaits })],
+          then: [set(esc.awaits, literal([]))],
+        }),
+        // Optional and unbounded, so awaiting stays owed by no one and a wait that can never end
+        // always has a way out, whatever is left of the exchange budget.
+        step("close-awaiting", {
+          from: "awaiting",
+          to: "closing",
+          optional: true,
+          needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
+          then: [set(esc.awaits, literal([])), ...answered("reason")],
+          guide: guide`When an awaited case can never end, such as this escalation itself, submit CloseRequest with the final answer in reason: it closes the escalation from awaiting and tells the lead.`,
+        }),
+      ]
+    : [];
+
   return protocol(name, {
     states: allowDelegation
       ? [
@@ -171,7 +210,9 @@ function buildDialogProtocol(
           "closing",
           "closed",
         ]
-      : ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
+      : opts.notifyLead
+        ? ["open", "talking", "awaiting", "checking-brief", "waiting-on-you", "closing", "closed"]
+        : ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
     start: "open",
     final: ["closed"],
     ...(opts.notifyLead ? {} : { standing: ["talking"] }),
@@ -239,6 +280,7 @@ function buildDialogProtocol(
       }),
       ...delegationSteps,
       ...holdSteps,
+      ...awaitSteps,
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",
@@ -352,7 +394,10 @@ export const CONVERSATION_TURNS: Readonly<Record<string, Turn>> = {
   ...dialogTurns("system"),
   "checking-delegation": "system",
 };
-export const ESCALATION_TURNS: Readonly<Record<string, Turn>> = dialogTurns(["chief-of-staff"]);
+export const ESCALATION_TURNS: Readonly<Record<string, Turn>> = {
+  ...dialogTurns(["chief-of-staff"]),
+  awaiting: "system",
+};
 
 export function conversationProtocol(opts: ConversationProtocolOptions): AnyProtocol {
   return buildDialogProtocol(

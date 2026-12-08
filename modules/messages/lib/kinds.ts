@@ -109,6 +109,11 @@ export type TalkingAnswer =
       readonly openQuestions?: readonly string[];
     }
   | { readonly _tag: "Hold"; readonly understood: string; readonly after: readonly CaseRef[] }
+  | {
+      readonly _tag: "Await";
+      readonly cases: readonly [CaseRef, ...CaseRef[]];
+      readonly reason: string;
+    }
   | { readonly _tag: "Reply"; readonly summary: string; readonly understood: string }
   | {
       readonly _tag: "Order";

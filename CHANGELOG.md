@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.1](https://github.com/aitoroses/telar-guild/compare/v0.32.0...v0.32.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** drop std case queries and pin telar 3.0.0 ([#147](https://github.com/aitoroses/telar-guild/issues/147)) ([244b698](https://github.com/aitoroses/telar-guild/commit/244b69811d04897257b3937cd992fe03bde947a2))
+
 ## [0.32.0](https://github.com/aitoroses/telar-guild/compare/v0.31.1...v0.32.0) (2026-12-08)
 
 

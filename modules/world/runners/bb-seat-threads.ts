@@ -137,9 +137,11 @@ function seatIsAmbiguous(seat: RunnerSeatRef, read: WorldPowers["read"]): boolea
 }
 
 /**
- * This seat's own threads in `graph` that no active seat holds: in `project`, titled `title` and in
- * the seat's environment. None in a shared environment another seat with the same role and binding
- * could also use, since the title and environment would not tell their threads apart.
+ * The threads in `graph` that look like this seat's own and that no active seat holds: in
+ * `project`, titled `title` and in the seat's environment. `ambiguous` is true in a shared
+ * environment that another seat with the same role and binding (a predecessor or a replacement)
+ * could also use: the title and environment then do not tell their threads apart, so none of
+ * `threads` may be treated as this seat's.
  */
 export function ownSeatThreads(
   graph: BbThreadGraph,
@@ -150,17 +152,19 @@ export function ownSeatThreads(
     readonly environment: { readonly dir: string; readonly hasWorktree: boolean };
     readonly powers: WorldPowers;
   },
-): readonly BbListedThread[] {
+): { readonly threads: readonly BbListedThread[]; readonly ambiguous: boolean } {
   const { seat, title, project, environment, powers } = input;
-  if (!environment.hasWorktree && seatIsAmbiguous(seat, powers.read)) return [];
   const held = heldThreads(powers.read);
-  return graph.threads.filter(
-    (t) =>
-      t.projectId === project &&
-      t.title === title &&
-      t.environmentPath === environment.dir &&
-      !held.has(t.id),
-  );
+  return {
+    threads: graph.threads.filter(
+      (t) =>
+        t.projectId === project &&
+        t.title === title &&
+        t.environmentPath === environment.dir &&
+        !held.has(t.id),
+    ),
+    ambiguous: !environment.hasWorktree && seatIsAmbiguous(seat, powers.read),
+  };
 }
 
 /**
@@ -183,7 +187,8 @@ export function settleSeatThreads(input: {
   const { options, powers } = input;
   const graph = listBbThreadGraph(options, powers);
   if (graph === undefined) return undefined;
-  const own = ownSeatThreads(graph, input);
+  const { threads: own, ambiguous } = ownSeatThreads(graph, input);
+  if (ambiguous) return undefined;
   const adopted = own
     .filter(
       (t) => t.createdAtMs !== undefined && graph.nowMs - t.createdAtMs <= SEAT_THREAD_GRACE_MS,

@@ -258,7 +258,15 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
   const children = new Map(movable(oldRef).map((c) => [c.id, c]));
   const environmentRef = { dir: environment, hasWorktree };
   const own = ownSeatThreads(graph, { seat, title, project, environment: environmentRef, powers });
-  for (const stray of own.filter((t) => t.id !== oldRef)) {
+  const strays = own.threads.filter((t) => t.id !== oldRef);
+  // In a shared environment another seat with this role and binding may own those threads: never
+  // archive them, and never spawn past them, since that could add a thread.
+  if (own.ambiguous && strays.length > 0) {
+    refuse(
+      `${strays.length} unheld thread(s) titled "${title}" may belong to another seat with this role and binding`,
+    );
+  }
+  for (const stray of strays) {
     for (const child of movable(stray.id)) {
       if (child.id === oldRef) refuse(`${oldRef} is a child of the stray thread ${stray.id}`);
       if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, oldRef), powers) === undefined) {

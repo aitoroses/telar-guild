@@ -560,7 +560,7 @@ describe("guild/runner/bb one thread per seat", () => {
       role: "lead",
       binding: { kind: "all" } as const,
     };
-    const rotate = (w: World): unknown => {
+    const rotate = (w: World, others: readonly FakeReadSeat[] = []): unknown => {
       try {
         return bbRunner.wake(
           {
@@ -574,6 +574,7 @@ describe("guild/runner/bb one thread per seat", () => {
           w.powers({
             rules: movedRules("lead"),
             seats: [
+              ...others,
               {
                 ...activeSeat("s-000002", idleRoutedHolder("thr_old")),
                 role: "lead",
@@ -663,6 +664,45 @@ describe("guild/runner/bb one thread per seat", () => {
       expect(parentOf(w, "thr_mid")).toBe(only);
       expect(parentOf(w, "thr_person")).toBe(only);
       expect(w.threads.map((t) => t.id)).toContain("thr_grandkid");
+    });
+
+    it("never spawns past or archives an unheld same-titled thread a predecessor in the shared home could own", () => {
+      const w = withChildren();
+      // A closed lead with the same binding shares roots/home, so the title does not name the seat.
+      const predecessor: FakeReadSeat = {
+        ...activeSeat("s-000001"),
+        role: "lead",
+        binding: { kind: "all" },
+        phase: "closed",
+      };
+      w.failBb = (args) => args[1] === "archive";
+      refusedWith(rotate(w, [predecessor]), "archiving thr_old failed");
+      const [, stray] = seatThreads(w);
+      expect(seatThreads(w)).toEqual(["thr_old", stray]);
+
+      for (const retry of [w.failBb, () => false]) {
+        w.failBb = retry;
+        const before = w.bbCalls.length;
+        refusedWith(rotate(w, [predecessor]), "may belong to another seat");
+        const calls = w.bbCalls.slice(before).map((c) => `${c.args?.[0]} ${c.args?.[1]}`);
+        expect(calls).not.toContain("thread spawn");
+        expect(calls).not.toContain("thread archive");
+        expect(seatThreads(w)).toEqual(["thr_old", stray]);
+      }
+    });
+
+    it("still moves a shared-home seat with a predecessor when no unheld same-titled thread exists", () => {
+      const w = withChildren();
+      const predecessor: FakeReadSeat = {
+        ...activeSeat("s-000001"),
+        role: "lead",
+        binding: { kind: "all" },
+        phase: "closed",
+      };
+      const out = rotate(w, [predecessor]);
+      const [only] = seatThreads(w);
+      expect(seatThreads(w)).toHaveLength(1);
+      expect(out).toMatchObject({ ref: only });
     });
 
     it("folds a replacement whose archive failed into the old thread before the retry spawns", () => {

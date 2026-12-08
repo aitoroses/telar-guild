@@ -51,6 +51,7 @@ export { buildEscalationAwaitCloseScenarios } from "./lib/escalation-await-close
 export { buildNoteHoldProofScenarios } from "./lib/note-hold-proof-pack.ts";
 export { buildNoteHoldDropScenarios } from "./lib/note-hold-drop-pack.ts";
 export { buildUpcastProofScenarios } from "./lib/upcast-proof-pack.ts";
+export { buildAwaitsUpcastProofScenarios } from "./lib/awaits-upcast-proof-pack.ts";
 export { buildUpcastMergeRequestedScenarios } from "./lib/upcast-merge-requested-pack.ts";
 export { buildOutcomeSplitScenarios } from "./lib/outcome-split-pack.ts";
 export { buildProbeScenarios } from "./lib/probes-pack.ts";

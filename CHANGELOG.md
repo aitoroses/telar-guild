@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/aitoroses/telar-guild/compare/v0.30.1...v0.31.0) (2026-12-08)
+
+
+### Features
+
+* **protocols:** add escalation and consult awaits upcasters and upcaster CI check ([#141](https://github.com/aitoroses/telar-guild/issues/141)) ([234c1f2](https://github.com/aitoroses/telar-guild/commit/234c1f2bf181a1b4dc836d811400c80fd2faeb6c))
+
 ## [0.30.1](https://github.com/aitoroses/telar-guild/compare/v0.30.0...v0.30.1) (2026-12-08)
 
 

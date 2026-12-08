@@ -281,6 +281,16 @@ To move from `v0.4.0` to `v0.5.0` while retaining the old trail:
 
 Subsequent `v0.5.x` upgrades auto-adopt in place with the steps at the top of this section.
 
+## 8. Retire a trial installation
+
+When you made this team only to try guild, or to check a change, end it with `telar retire` once you are done:
+
+```sh
+telar retire acme
+```
+
+`telar retire` ends every seat, unregisters the instance and keeps its trail. When the team sets no `project` in the `bb` runner options, ending the last seat also deletes the `bb` project the runner created, with its archived threads, so a retired trial leaves no `bb` project or thread behind. A project the team set itself is never deleted.
+
 ## Next steps
 
 - Learn how guild works from the beginning in [Why guild](../learn/why-guild.md).

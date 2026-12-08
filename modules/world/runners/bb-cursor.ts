@@ -179,8 +179,8 @@ function parseProviderThreadIdRank(raw: string | undefined): BbProviderThreadIdR
   return raw === "provider" || raw === "session" || raw === "generic" ? raw : undefined;
 }
 
-export function readRotationCount(holder: Readonly<Record<string, string>> | undefined): number {
-  return parseNonNegInt(holder?.["rotationCount"]) ?? 0;
+export function readRotations(holder: Readonly<Record<string, string>> | undefined): number {
+  return parseNonNegInt(holder?.["rotations"]) ?? 0;
 }
 
 export function readPollCursor(
@@ -217,7 +217,7 @@ export function readPollCursor(
 
 export function resetCursorHolderFields(
   thread: string,
-  rotationCount: number,
+  rotations: number,
 ): Readonly<Record<string, string>> {
   return {
     pollThread: thread,
@@ -231,7 +231,7 @@ export function resetCursorHolderFields(
     pollTranscriptHomes: "{}",
     pollEvictedFixedUsd: "0",
     pollFailedEvidence: CURSOR_CLEARED,
-    rotationCount: String(rotationCount),
+    rotations: String(rotations),
   };
 }
 

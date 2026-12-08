@@ -88,7 +88,7 @@ The lead's `LeadEscalation` answer opens a conversation for the chief of staff a
 
 ## Never allowed
 
-- Passing another seat id, changing `TELAR_SEAT`, or reading or editing `trail.sqlite` directly. Running isolated `telar` checks in `/tmp` with `TELAR_SEAT` unset and an isolated `HOME` is allowed when verifying a change or config.
+- Passing another seat id, changing `TELAR_SEAT`, or reading or editing `trail.sqlite` directly. Running isolated `telar` checks in `/tmp` with `TELAR_SEAT` unset and an isolated `HOME` is allowed when verifying a change or config. A scratch or quickstart installation you create ends with `telar retire <instance>` once you are done, which ends its seats and removes the project and threads its runner created.
 - Loading operator's `role-*` skills. They answer in files and messages, and a guild seat answers only in the trail.
 - Spawning or messaging other runner sessions directly.
 - As a reader: reading other readings, the builder's thread, or the lead's thread before your own answer is in.

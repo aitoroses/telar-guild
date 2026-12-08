@@ -147,6 +147,10 @@ _Avoid_: old comments, review history.
 The findings of the lead's `Reprove`, recorded on the outcome as `proofFindings`: each names the proof check or scenario it disputes, quotes the words of the order it contradicts, and says how the proof misreads them. The verifier rewrites only what they name. Proposed: the telar maintainer's, 2026-12-06, not yet decided by the User ([ADR 0089](docs/adr/0089-the-lead-sends-a-proof-that-misreads-the-order-back-to-the-verifier.md)).
 _Avoid_: proof review, proof bug.
 
+**Pending findings**:
+The `priorFindings`, `proofFindings` and `findings` still on a case a seat owes on and on its open child cases. The first prompt of every new or compacted thread lists them, so a seat acts on them without the context that held them (the User's order c-000630, 2026-12-08, [ADR 0104](docs/adr/0104-a-seat-keeps-one-thread.md)).
+_Avoid_: open comments, review backlog.
+
 **Reprove**:
 The lead's answer that sends a proof which misreads the order from `building` back to `proving`, once per outcome; a second dispute escalates. Proposed: the telar maintainer's, 2026-12-06, not yet decided by the User ([ADR 0089](docs/adr/0089-the-lead-sends-a-proof-that-misreads-the-order-back-to-the-verifier.md)).
 _Avoid_: re-proof, proof reopen.

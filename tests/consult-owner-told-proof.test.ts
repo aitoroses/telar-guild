@@ -95,13 +95,6 @@ LOG=${JSON.stringify(logFile)}
 STATE=${JSON.stringify(stateFile)}
 case "\${1:-} \${2:-}" in
   "project create") printf '{"id":"proj_fake_1"}\\n' ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
-    ;;
   "thread spawn")
     cat >/dev/null
     printf 'SPAWN env=%s\\n' "\${TELAR_SEAT:-}" >> "$LOG"

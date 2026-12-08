@@ -123,6 +123,7 @@ import {
   GUILD_RUNNERS,
   admitRunnerSurfaces,
   guildWorld,
+  pendingFindings,
   type GuildGrantOptions,
   type GuildRunners,
   type GuildSeating,
@@ -701,6 +702,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     ackMeasures,
     dailyStatusQuery,
     decisions,
+    pendingFindings,
     ...VITAL_SIGN_QUERIES,
   ],
   evaluators: [

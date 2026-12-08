@@ -25,13 +25,12 @@ import {
   buildRotatedPrompt,
   existingSeatEnvironment,
   resolveParentThread,
-  resolveSectionName,
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
   type BbEffort,
   type BbOptions,
-  type BbRotationTrigger,
+  type BbCompactionTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 } from "./runners/bb.ts";
@@ -57,8 +56,6 @@ export {
   bbLogArgs,
   bbProjectCreateArgs,
   bbProviderListArgs,
-  bbSectionCreateArgs,
-  bbSectionListArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
@@ -69,12 +66,9 @@ export {
   bbThreadUpdateModelArgs,
   parseBbProjectCreate,
   parseBbProviderAvailability,
-  parseBbSectionCreate,
-  parseBbSectionList,
   parseBbShow,
   parseBbShowFailure,
   parseBbSpawn,
-  type BbSection,
   type BbShowFailure,
   type BbShowResult,
 } from "./runners/bb-cli.ts";
@@ -159,16 +153,22 @@ export {
   buildRotatedPrompt,
   existingSeatEnvironment,
   resolveParentThread,
-  resolveSectionName,
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
   type BbEffort,
   type BbOptions,
-  type BbRotationTrigger,
+  type BbCompactionTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 };
+export {
+  PENDING_FINDING_FIELDS,
+  PendingFindingRowSchema,
+  pendingFindings,
+  pendingFindingsBlock,
+  type PendingFindingRow,
+} from "./runners/bb-findings.ts";
 export { renderRunnersReference } from "./runners-doc.ts";
 
 export interface GuildWorldOptions {

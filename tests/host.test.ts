@@ -208,8 +208,8 @@ const ACME_CONFIG = {
 } as const;
 
 // One account that keeps its prompt cache for a minute, preferred by `role`. The fake bb logs
-// its turns days before the host's clock, so the role's next wake after a turn rotates.
-const idleRotationRouting = (role: string) => ({
+// its turns days before the host's clock, so the role's next wake after a turn compacts its thread.
+const idleCompactionRouting = (role: string) => ({
   accounts: [{ id: "claude-1", provider: "acp-claude", cap: 0.9, cacheTtlMs: 60_000 }],
   routing: [{ match: { role }, prefer: { account: "claude-1" } }],
 });
@@ -301,7 +301,9 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
   const binDir = path.join(root, "bin");
   const logFile = path.join(root, "bb.log");
   const stateFile = path.join(root, "bb-state.txt");
-  const sectionsFile = path.join(root, "sections.tsv");
+  // What `bb thread list` prints: one other unarchived thread while absent, exit 1 on "fail",
+  // else the file's contents.
+  const listFile = path.join(root, "bb-list.txt");
   if (from === undefined) {
     mkdirSync(config, { recursive: true });
     mkdirSync(home, { recursive: true });
@@ -311,7 +313,6 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
   }
   mkdirSync(binDir, { recursive: true });
   writeFileSync(stateFile, "active", "utf8");
-  writeFileSync(sectionsFile, "", "utf8");
   const fakeBb = path.join(binDir, "bb");
   writeFileSync(
     fakeBb,
@@ -319,36 +320,10 @@ function openingWorld(tag: string, openings: readonly object[], from?: string, s
 set -eu
 LOG=${JSON.stringify(logFile)}
 STATE=${JSON.stringify(stateFile)}
-SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list)
-        printf 'SECTION_LIST\\n' >> "$LOG"
-        first=1
-        printf '['
-        while IFS='\t' read -r sid sname; do
-          [ -n "$sid" ] || continue
-          if [ "$first" -eq 0 ]; then printf ','; fi
-          first=0
-          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
-        done < "$SECTIONS"
-        printf ']\\n'
-        ;;
-      create)
-        name="\${5:-}"
-        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
-        n=$(($(wc -l < "$SECTIONS") + 1))
-        sid="sec-$n"
-        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
-        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
-        ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -374,6 +349,19 @@ case "\${1:-} \${2:-}" in
     printf 'STOP id=%s\\n' "$3" >> "$LOG"
     printf '{"ok":true}\\n'
     ;;
+  "thread list")
+    if [ -f ${JSON.stringify(listFile)} ]; then
+      out="$(cat ${JSON.stringify(listFile)})"
+      [ "$out" = fail ] && exit 1
+      printf '%s\\n' "$out"
+    else
+      printf '[{"id":"thread-other"}]\\n'
+    fi
+    ;;
+  "project delete")
+    printf 'PROJECT_DELETE args=%s\\n' "$*" >> "$LOG"
+    printf '{"ok":true}\\n'
+    ;;
   *) exit 0 ;;
 esac
 `,
@@ -391,7 +379,7 @@ esac
     );
   };
   writeConfig(openings);
-  return { root, config, home, binDir, logFile, stateFile, env, writeConfig };
+  return { root, config, home, binDir, logFile, stateFile, listFile, env, writeConfig };
 }
 
 describe("guild installation for telar host", () => {
@@ -1009,6 +997,28 @@ export default guild.config(config);
     const logAfter3 = readFileSync(world.logFile, "utf8");
     expect(logAfter3).toContain("ARCHIVE id=thread-1");
     expect(logAfter3).toContain("STOP id=thread-1");
+  });
+
+  it("telar retire stays refused until the runner's bb project cleanup can run", async () => {
+    const binPath = inject("telarBin");
+    const { world } = await bbLifecycleIdle();
+    const retire = () => runTelar(binPath, ["retire", "acme"], world.config, world.home, world.env);
+
+    for (const listing of ["fail", "not json"]) {
+      writeFileSync(world.listFile, listing, "utf8");
+      const refused = await retire();
+      expect(refused.status, refused.stdout).not.toBe(0);
+      expect(refused.stdout + refused.stderr).toContain("project cleanup did not run");
+      expect(readFileSync(world.logFile, "utf8")).not.toContain("PROJECT_DELETE");
+    }
+
+    writeFileSync(world.listFile, "[]", "utf8");
+    const retired = await retire();
+    expect(retired.status, retired.stdout + retired.stderr).toBe(0);
+    expect(retired.stdout).toContain("RETIRED acme");
+    expect(readFileSync(world.logFile, "utf8")).toContain(
+      "PROJECT_DELETE args=project delete proj_fake_1",
+    );
   });
 
   it("starts a fresh host on an area whose id is 201 characters and tells its chief of staff", async () => {
@@ -1865,9 +1875,7 @@ export default guild.config(config);
 
     const world = openingWorld("persistent-project-architect", [], checkedRoot);
     const seqFile = path.join(world.root, "thread-seq.txt");
-    const sectionsFile = path.join(world.root, "sections.tsv");
     writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(sectionsFile, "", "utf8");
     writeFileSync(
       path.join(world.binDir, "bb"),
       `#!/bin/sh
@@ -1875,34 +1883,10 @@ set -eu
 LOG=${JSON.stringify(world.logFile)}
 STATE=${JSON.stringify(world.stateFile)}
 SEQ=${JSON.stringify(seqFile)}
-SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list)
-        first=1
-        printf '['
-        while IFS='\t' read -r sid sname; do
-          [ -n "$sid" ] || continue
-          if [ "$first" -eq 0 ]; then printf ','; fi
-          first=0
-          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
-        done < "$SECTIONS"
-        printf ']\\n'
-        ;;
-      create)
-        name="\${5:-}"
-        n=$(($(wc -l < "$SECTIONS") + 1))
-        sid="sec-$n"
-        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
-        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
-        ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -2930,9 +2914,7 @@ export default {
 
     const world = openingWorld("zero-initial-cases", [], checkedRoot);
     const seqFile = path.join(world.root, "thread-seq.txt");
-    const sectionsFile = path.join(world.root, "sections.tsv");
     writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(sectionsFile, "", "utf8");
     writeFileSync(
       path.join(world.binDir, "bb"),
       `#!/bin/sh
@@ -2940,36 +2922,10 @@ set -eu
 LOG=${JSON.stringify(world.logFile)}
 STATE=${JSON.stringify(world.stateFile)}
 SEQ=${JSON.stringify(seqFile)}
-SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list)
-        printf 'SECTION_LIST\\n' >> "$LOG"
-        first=1
-        printf '['
-        while IFS='\t' read -r sid sname; do
-          [ -n "$sid" ] || continue
-          if [ "$first" -eq 0 ]; then printf ','; fi
-          first=0
-          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
-        done < "$SECTIONS"
-        printf ']\\n'
-        ;;
-      create)
-        name="\${5:-}"
-        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
-        n=$(($(wc -l < "$SECTIONS") + 1))
-        sid="sec-$n"
-        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
-        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
-        ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -3059,11 +3015,10 @@ esac
     });
 
     const logAfter1 = readFileSync(world.logFile, "utf8");
-    expect(logAfter1).toContain("SECTION_CREATE name=web");
     const spawnLines1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
     const cosSpawn = spawnLines1.find((l) => l.includes(`env=acme/${cosSeat} `));
     expect(cosSpawn, logAfter1).toBeDefined();
-    expect(cosSpawn).toContain("--section sec-1");
+    expect(cosSpawn).not.toContain("--section");
     expect(cosSpawn).not.toContain("--parent-thread");
     const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
     expect(cosThread).toBeDefined();
@@ -3112,7 +3067,7 @@ esac
     expect(ordered.stdout).toContain("ANSWER_RECORDED c-000002");
     return { world, cosThread, logAfter1 };
   });
-  it("spawns the chief of staff with --section and records OpenTopic then Order on a team with zero initialCases", async () => {
+  it("spawns the chief of staff with no section and records OpenTopic then Order on a team with zero initialCases", async () => {
     await zeroInitial();
   });
 
@@ -3169,7 +3124,7 @@ esac
     await zeroInitialOutcome();
   });
 
-  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and projects --section on top-level bb spawns", async () => {
+  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and spawns no bb section", async () => {
     const binPath = inject("telarBin");
     const { world, cosThread, archSeat, logAfter2 } = await zeroInitialOutcome();
     const designPath = path.join(world.root, "design.json");
@@ -3248,9 +3203,7 @@ esac
 
     const world = openingWorld("multi-area-sections", [], checkedRoot);
     const seqFile = path.join(world.root, "thread-seq.txt");
-    const sectionsFile = path.join(world.root, "sections.tsv");
     writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(sectionsFile, "", "utf8");
     writeFileSync(
       path.join(world.binDir, "bb"),
       `#!/bin/sh
@@ -3258,36 +3211,10 @@ set -eu
 LOG=${JSON.stringify(world.logFile)}
 STATE=${JSON.stringify(world.stateFile)}
 SEQ=${JSON.stringify(seqFile)}
-SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list)
-        printf 'SECTION_LIST\\n' >> "$LOG"
-        first=1
-        printf '['
-        while IFS='\t' read -r sid sname; do
-          [ -n "$sid" ] || continue
-          if [ "$first" -eq 0 ]; then printf ','; fi
-          first=0
-          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
-        done < "$SECTIONS"
-        printf ']\\n'
-        ;;
-      create)
-        name="\${5:-}"
-        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
-        n=$(($(wc -l < "$SECTIONS") + 1))
-        sid="sec-$n"
-        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
-        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
-        ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -3370,15 +3297,6 @@ esac
       }),
     );
 
-    const readSectionMap = (): ReadonlyMap<string, string> => {
-      const map = new Map<string, string>();
-      for (const line of readFileSync(sectionsFile, "utf8").split("\n")) {
-        const [sid, sname] = line.split("\t");
-        if (sid && sname) map.set(sname, sid);
-      }
-      return map;
-    };
-
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
     const status1 = await runTelar(
@@ -3394,31 +3312,23 @@ esac
     const cosSeat = seatOf(view1, "chief-of-staff");
     const archSfSeat = seatOf(view1, "architect");
 
-    const sections1 = readSectionMap();
-    const acmeSec = sections1.get("acme");
-    const webSec = sections1.get("web");
-    const infraSec = sections1.get("infra");
-    expect(acmeSec).toBeDefined();
-    expect(webSec).toBeDefined();
-    expect(infraSec).toBeDefined();
-
     const logAfter1 = readFileSync(world.logFile, "utf8");
     const spawns1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
     const cosSpawn = spawns1.find((l) => l.includes(`env=acme/${cosSeat} `));
     expect(cosSpawn, logAfter1).toBeDefined();
-    expect(cosSpawn).toContain(`--section ${acmeSec}`);
+    expect(cosSpawn).not.toContain("--section");
     expect(cosSpawn).not.toContain("--parent-thread");
     const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
     expect(cosThread).toBeDefined();
 
     const areaWebSpawn = spawns1.find((l) => l.includes("--title area · web "));
     expect(areaWebSpawn, logAfter1).toBeDefined();
-    expect(areaWebSpawn).toContain(`--section ${webSec}`);
+    expect(areaWebSpawn).not.toContain("--section");
     expect(areaWebSpawn).not.toContain("--parent-thread");
 
     const areaInfraSpawn = spawns1.find((l) => l.includes("--title area · infra "));
     expect(areaInfraSpawn, logAfter1).toBeDefined();
-    expect(areaInfraSpawn).toContain(`--section ${infraSec}`);
+    expect(areaInfraSpawn).not.toContain("--section");
     expect(areaInfraSpawn).not.toContain("--parent-thread");
     const areaInfraThread = /id=(thread-\d+)/.exec(areaInfraSpawn ?? "")?.[1];
     expect(areaInfraThread).toBeDefined();
@@ -3426,17 +3336,17 @@ esac
     const archSfSpawn = spawns1.find((l) => l.includes(`env=acme/${archSfSeat} `));
     expect(archSfSpawn, logAfter1).toBeDefined();
     expect(archSfSpawn).toContain("--title architect · storefront ");
-    expect(archSfSpawn).toContain(`--section ${webSec}`);
+    expect(archSfSpawn).not.toContain("--section");
     expect(archSfSpawn).not.toContain("--parent-thread");
-    return { world, cosSeat, archSfSeat, webSec, cosThread, areaInfraThread, logAfter1 };
+    return { world, cosSeat, archSfSeat, cosThread, areaInfraThread, logAfter1 };
   });
-  it("places the multi-area chief of staff, area seats and standalone project architect in their sections", async () => {
+  it("spawns the multi-area chief of staff, area seats and standalone project architect top-level with no section", async () => {
     await multiAreaFirstPass();
   });
 
-  it("places multi-area project architect and lead in their area section for both standalone initialCases and area-descended outcomes", async () => {
+  it("spawns the multi-area standalone lead top-level and nests the area-descended architect under its area seat, with no section", async () => {
     const binPath = inject("telarBin");
-    const { world, cosSeat, archSfSeat, webSec, cosThread, areaInfraThread, logAfter1 } =
+    const { world, cosSeat, archSfSeat, cosThread, areaInfraThread, logAfter1 } =
       await multiAreaFirstPass();
     const designPath = path.join(world.root, "design-sf.json");
     writeFileSync(
@@ -3523,7 +3433,7 @@ esac
     const leadSfSpawn = spawns2.find((l) => l.includes(`env=acme/${leadSfSeat} `));
     expect(leadSfSpawn, pass2Log).toBeDefined();
     expect(leadSfSpawn).toContain("--title lead · storefront ");
-    expect(leadSfSpawn).toContain(`--section ${webSec}`);
+    expect(leadSfSpawn).not.toContain("--section");
     expect(leadSfSpawn).not.toContain("--parent-thread");
 
     const archOpsSpawn = spawns2.find((l) => l.includes("--title architect · ops "));
@@ -3558,9 +3468,7 @@ esac
 
     const world = openingWorld("single-area-clarity", [], checkedRoot);
     const seqFile = path.join(world.root, "thread-seq.txt");
-    const sectionsFile = path.join(world.root, "sections.tsv");
     writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(sectionsFile, "", "utf8");
     writeFileSync(
       path.join(world.binDir, "bb"),
       `#!/bin/sh
@@ -3568,36 +3476,10 @@ set -eu
 LOG=${JSON.stringify(world.logFile)}
 STATE=${JSON.stringify(world.stateFile)}
 SEQ=${JSON.stringify(seqFile)}
-SECTIONS=${JSON.stringify(sectionsFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list)
-        printf 'SECTION_LIST\\n' >> "$LOG"
-        first=1
-        printf '['
-        while IFS='\t' read -r sid sname; do
-          [ -n "$sid" ] || continue
-          if [ "$first" -eq 0 ]; then printf ','; fi
-          first=0
-          printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}' "$sid" "$sname"
-        done < "$SECTIONS"
-        printf ']\\n'
-        ;;
-      create)
-        name="\${5:-}"
-        printf 'SECTION_CREATE name=%s\\n' "$name" >> "$LOG"
-        n=$(($(wc -l < "$SECTIONS") + 1))
-        sid="sec-$n"
-        printf '%s\t%s\\n' "$sid" "$name" >> "$SECTIONS"
-        printf '{"id":"%s","name":"%s","createdAt":1,"updatedAt":1}\\n' "$sid" "$name"
-        ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -3667,12 +3549,11 @@ esac
     const cosSeat = seatOf(view1, "chief-of-staff");
 
     const logAfter1 = readFileSync(world.logFile, "utf8");
-    expect(logAfter1).toContain("SECTION_CREATE name=acme");
     const spawns1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
     expect(spawns1).toHaveLength(1);
     const cosSpawn = spawns1[0];
     expect(cosSpawn, logAfter1).toContain(`env=acme/${cosSeat} `);
-    expect(cosSpawn).toContain("--section sec-1");
+    expect(cosSpawn).not.toContain("--section");
     expect(cosSpawn).not.toContain("--parent-thread");
     const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
     expect(cosThread).toBeDefined();
@@ -3953,13 +3834,6 @@ case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
-    ;;
   "thread spawn")
     cat >/dev/null
     printf '{"id":"thread-1"}\\n'
@@ -4111,13 +3985,6 @@ case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
-    ;;
   "thread spawn")
     cat >/dev/null
     printf '{"id":"thread-1"}\\n'
@@ -4257,13 +4124,6 @@ CALLS=${JSON.stringify(callLog)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -4434,13 +4294,6 @@ LOG_JSON=${JSON.stringify(logPassFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -4644,13 +4497,6 @@ case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
-    ;;
   "thread spawn")
     cat >/dev/null
     printf '{"id":"thread-1"}\\n'
@@ -4798,13 +4644,6 @@ NODE_BIN=${JSON.stringify(process.execPath)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -5096,13 +4935,6 @@ case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
-    ;;
   "thread spawn")
     cat >/dev/null
     printf 'SPAWN env=%s\\n' "\${TELAR_SEAT:-}" >> "$LOG"
@@ -5130,6 +4962,9 @@ case "\${1:-} \${2:-}" in
     printf '1796155210000' > "$ARCHIVED_AT"
     printf '1796155210000' > "$UPDATED_AT"
     printf '{"ok":true}\\n'
+    ;;
+  "thread list")
+    printf '[{"id":"thread-other"}]\\n'
     ;;
   *) exit 0 ;;
 esac
@@ -5332,13 +5167,6 @@ SEQ=${JSON.stringify(seqFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null
@@ -6397,43 +6225,6 @@ export default guild.config({
         },
       },
     ]);
-    writeThreadLog("thread-2", [
-      {
-        id: "e0",
-        seq: 0,
-        type: "thread/identity",
-        threadId: "thread-2",
-        data: { providerThreadId: "prov-thread-2" },
-      },
-      {
-        id: "e1",
-        seq: 1,
-        type: "turn/started",
-        threadId: "thread-2",
-        createdAt: 1796200101000,
-        scope: { kind: "turn", turnId: "t2" },
-        data: {},
-      },
-      {
-        id: "e2",
-        seq: 2,
-        type: "turn/completed",
-        threadId: "thread-2",
-        createdAt: 1796200109000,
-        scope: { kind: "turn", turnId: "t2" },
-        data: {
-          status: "completed",
-          usage: {
-            inputTokens: 20_000,
-            outputTokens: 4_000,
-            cacheReadTokens: 250_000,
-            costUsd: 1.15,
-            model: "claude-opus-4-6",
-          },
-        },
-      },
-    ]);
-
     writeFileSync(
       path.join(world.binDir, "bb"),
       `#!/bin/sh
@@ -6447,13 +6238,6 @@ case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_fake_1"}\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-}" ;;
-      *) exit 1 ;;
-    esac
-    ;;
   "thread spawn")
     n=$(($(cat "$SEQ") + 1))
     printf '%s' "$n" > "$SEQ"
@@ -6464,8 +6248,10 @@ case "\${1:-} \${2:-}" in
     printf '{"id":"thread-%s"}\\n' "$n"
     ;;
   "thread tell")
-    cat >/dev/null
-    printf 'TELL id=%s env=%s\\n' "$3" "\${TELAR_SEAT:-}" >> "$LOG"
+    printf 'TELL id=%s env=%s args=%s\\n' "$3" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '  %s\\n' "$line" >> "$LOG"
+    done
     printf '{"ok":true}\\n'
     ;;
   "thread list")
@@ -6526,8 +6312,8 @@ esac
         initialCases: [
           {
             project: "storefront",
-            title: "In-worktree rotation outcome",
-            doneWhen: "Builder rotates cleanly on reopen without losing worktree edits",
+            title: "In-worktree compaction outcome",
+            doneWhen: "Builder compacts cleanly on reopen without losing worktree edits",
             subtraction: "Drop redundant prompt replay.",
           },
         ],
@@ -6543,7 +6329,7 @@ esac
             builder: { runner: "guild/runner/bb/1" },
           },
         },
-        ...idleRotationRouting("builder"),
+        ...idleCompactionRouting("builder"),
       }),
     );
 
@@ -6576,7 +6362,7 @@ esac
     const archSeat = seatOf(await statusView(), "architect");
     const designed = await answerJson("c-000002", archSeat, "design", {
       decisions: [],
-      summary: "Targeted rotation test change",
+      summary: "Targeted compaction test change",
       removes: "Old code",
       plan: [{ title: "Edit storefront", estLines: 15 }],
       estimatedLines: 15,
@@ -6671,30 +6457,45 @@ esac
       recheck: "reviewer",
     });
     expect(leadReopen.status, leadReopen.stderr).toBe(0);
-    return { world, git, worktreeDir, builderSeat, updatedAtFile, answerJson, hostOnce };
+    return {
+      world,
+      git,
+      worktreeDir,
+      builderSeat,
+      updatedAtFile,
+      writeThreadLog,
+      answerJson,
+      hostOnce,
+    };
   });
   it("reopens a builder's round 1 in its custom-branch worktree through the reviewer and the lead", async () => {
     await rotationReopened();
   }, 30_000);
 
-  it("rotates builder in-worktree across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD from both threads, and REPLAY_OK", async () => {
+  it("compacts the builder's thread idle past its cache TTL across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD, and REPLAY_OK", async () => {
     const binPath = inject("telarBin");
-    const { world, git, worktreeDir, builderSeat, updatedAtFile, answerJson, hostOnce } =
-      await rotationReopened();
-    // Pass 5: host wakes builder -> rotates thread-1 -> thread-2 in the EXACT same worktree!
-    const logBeforeRotate = readFileSync(world.logFile, "utf8");
+    const {
+      world,
+      git,
+      worktreeDir,
+      builderSeat,
+      updatedAtFile,
+      writeThreadLog,
+      answerJson,
+      hostOnce,
+    } = await rotationReopened();
+    // Pass 5: host wakes the builder idle past its cache TTL -> compacts thread-1 and tells it.
+    const logBeforeCompact = readFileSync(world.logFile, "utf8");
     await hostOnce();
-    const rotateSlice = readFileSync(world.logFile, "utf8").slice(logBeforeRotate.length);
-    expect(rotateSlice).toContain("SPAWN id=thread-2");
-    expect(rotateSlice).toContain(`--environment ${worktreeDir}`);
-    expect(rotateSlice).toContain("· r1");
-    expect(rotateSlice).toMatch(/idle=\d+m>=ttl=1m/);
-    expect(rotateSlice).toContain("STOP id=thread-1");
-    expect(rotateSlice).toContain("ARCHIVE id=thread-1");
-    expect(rotateSlice).not.toContain("TELL id=thread-1");
-    expect(rotateSlice.indexOf("SPAWN id=thread-2")).toBeLessThan(
-      rotateSlice.indexOf("STOP id=thread-1"),
+    const compactSlice = readFileSync(world.logFile, "utf8").slice(logBeforeCompact.length);
+    expect(compactSlice).toContain(`TELL id=thread-1 env=acme/${builderSeat}`);
+    expect(compactSlice).toContain("--compact-first");
+    expect(compactSlice).toMatch(
+      /continuing on the same thread after compaction \(idle=\d+m>=ttl=1m\)/,
     );
+    expect(compactSlice).not.toContain("SPAWN");
+    expect(compactSlice).not.toContain("STOP id=thread-1");
+    expect(compactSlice).not.toContain("ARCHIVE id=thread-1");
 
     // Custom branch, Round 1 commit, and dirty uncommitted edit are 100% preserved!
     expect(git(worktreeDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("feat/custom-r8-branch");
@@ -6702,7 +6503,7 @@ esac
       "keep-me-across-rotation\n",
     );
 
-    // Intermediate working poll on thread-2 must NOT re-spawn or lose binding.
+    // Intermediate working poll on thread-1 must NOT spawn or lose binding.
     writeFileSync(world.stateFile, "active", "utf8");
     const logBeforeWorking = readFileSync(world.logFile, "utf8");
     await hostOnce();
@@ -6710,7 +6511,65 @@ esac
       "SPAWN",
     );
 
-    // Builder finishes Round 2 on thread-2 -> idle poll commits $1.15 on thread-2.
+    // The compacted thread runs Round 2 as its second turn.
+    writeThreadLog("thread-1", [
+      {
+        id: "e1",
+        seq: 1,
+        type: "turn/started",
+        threadId: "thread-1",
+        createdAt: 1796200001000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+      {
+        id: "e2",
+        seq: 2,
+        type: "turn/completed",
+        threadId: "thread-1",
+        createdAt: 1796200009000,
+        scope: { kind: "turn", turnId: "t1" },
+        data: {
+          status: "completed",
+          usage: {
+            inputTokens: 100_000,
+            outputTokens: 15_000,
+            cacheReadTokens: 4_200_000,
+            costUsd: 5.73,
+            model: "claude-opus-4-6",
+          },
+        },
+      },
+      {
+        id: "e3",
+        seq: 3,
+        type: "turn/started",
+        threadId: "thread-1",
+        createdAt: 1796200101000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        id: "e4",
+        seq: 4,
+        type: "turn/completed",
+        threadId: "thread-1",
+        createdAt: 1796200109000,
+        scope: { kind: "turn", turnId: "t2" },
+        data: {
+          status: "completed",
+          usage: {
+            inputTokens: 20_000,
+            outputTokens: 4_000,
+            cacheReadTokens: 250_000,
+            costUsd: 1.15,
+            model: "claude-opus-4-6",
+          },
+        },
+      },
+    ]);
+
+    // Builder finishes Round 2 on thread-1 -> idle poll commits $1.15 on thread-1.
     writeFileSync(path.join(worktreeDir, "round2.txt"), "round-2-fix\n", "utf8");
     git(worktreeDir, "add", "round2.txt");
     git(worktreeDir, "commit", "-q", "-m", "round 2 fix");
@@ -6731,19 +6590,19 @@ esac
     writeFileSync(updatedAtFile, "1796200110000", "utf8");
     await hostOnce();
 
-    // Verify trail.sqlite atomically rebound holder.thread -> thread-2, kept rotationCount=1,
-    // recorded BOTH threads' USD ($5.73 + $1.15 = $6.88), and passes telar replay cleanly.
+    // Verify trail.sqlite kept holder.thread = thread-1 with no rotation, recorded BOTH turns' USD
+    // ($5.73 + $1.15 = $6.88), and passes telar replay cleanly.
     const trailPath = path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite");
     const db = new DatabaseSync(trailPath, { readOnly: true });
     const boundRows = db
       .prepare(
-        "SELECT json_extract(payload, '$.holder.thread') AS thread, json_extract(payload, '$.holder.rotationCount') AS rot FROM facts WHERE kind = 'seat-bound' AND json_extract(payload, '$.seat_id') = ? ORDER BY seq ASC",
+        "SELECT json_extract(payload, '$.holder.thread') AS thread, json_extract(payload, '$.holder.rotations') AS rot FROM facts WHERE kind = 'seat-bound' AND json_extract(payload, '$.seat_id') = ? ORDER BY seq ASC",
       )
       .all(builderSeat);
     db.close();
     const lastBound = boundRows.at(-1);
-    expect(lastBound?.["thread"]).toBe("thread-2");
-    expect(lastBound?.["rot"]).toBe("1");
+    expect(lastBound?.["thread"]).toBe("thread-1");
+    expect(lastBound?.["rot"]).toBeNull();
 
     const costs = await runTelar(
       binPath,
@@ -6817,7 +6676,7 @@ esac
         projects: [{ ...storefront, repos: [repo] }],
         initialCases: [outcome],
         seating,
-        ...idleRotationRouting("lead"),
+        ...idleCompactionRouting("lead"),
       }),
     );
     const seqFile = path.join(world.root, "bb-seq.txt");
@@ -6858,12 +6717,6 @@ SEQ=${JSON.stringify(seqFile)}
 LOG_DIR=${JSON.stringify(logDir)}
 case "\${1:-} \${2:-}" in
   "project create") printf '{"id":"proj_fake_1"}\\n' ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}]\\n' ;;
-      *) printf '{"id":"sec-1","name":"web","createdAt":1,"updatedAt":1}\\n' ;;
-    esac
-    ;;
   "thread spawn")
     n=$(($(cat "$SEQ") + 1))
     printf '%s' "$n" > "$SEQ"
@@ -7324,12 +7177,6 @@ case "\${1:-} \${2:-}" in
     printf 'PROVIDER_LIST\\n' >> "$LOG"
     printf '[{"id":"acp-claude-1","available":true},{"id":"acp-claude-2","available":true}]\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec_1","name":"web"}]\\n' ;;
-      create) printf '{"id":"sec_1"}\\n' ;;
-    esac
-    ;;
   "thread spawn")
     n=$(( $(cat "$SEQ") + 1 ))
     printf '%s' "$n" > "$SEQ"
@@ -7761,12 +7608,6 @@ case "\${1:-} \${2:-}" in
     printf 'PROVIDER_LIST\\n' >> "$LOG"
     printf '[{"id":"acp-claude-1","available":true},{"id":"acp-antigravity","available":true}]\\n'
     ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[{"id":"sec_1","name":"web"}]\\n' ;;
-      create) printf '{"id":"sec_1"}\\n' ;;
-    esac
-    ;;
   "thread spawn")
     n=$(( $(cat "$SEQ") + 1 ))
     printf '%s' "$n" > "$SEQ"
@@ -8194,15 +8035,6 @@ esac
               { id: "acp-infra", available: true },
               { id: "acp-global", available: true },
             ]),
-            stderr: "",
-            startedAt: at,
-            endedAt: at,
-          };
-        }
-        if (g === "thread" && s === "section") {
-          return {
-            exitCode: 0,
-            stdout: '[{"id":"s1","name":"acme"}]',
             stderr: "",
             startedAt: at,
             endedAt: at,
@@ -8778,13 +8610,6 @@ BETA_LOG=${JSON.stringify(betaLogFile)}
 case "\${1:-} \${2:-}" in
   "project create")
     printf '{"id":"proj_multi_1"}\\n'
-    ;;
-  "thread section")
-    case "\${3:-}" in
-      list) printf '[]\\n' ;;
-      create) printf '{"id":"sec-1","name":"%s","createdAt":1,"updatedAt":1}\\n' "\${5:-sec}" ;;
-      *) exit 1 ;;
-    esac
     ;;
   "thread spawn")
     cat >/dev/null

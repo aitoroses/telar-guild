@@ -14,7 +14,6 @@ export interface BbOptions {
   readonly bin?: string | undefined;
   readonly project?: string | undefined;
   readonly parentThread?: string | undefined;
-  readonly section?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
@@ -52,9 +51,6 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
   ),
   parentThread: optStr(
     "Passed as `--parent-thread <id>` on `bb thread spawn`. When unset, derived from the `ref` of an active parent seat holder (`lead`, `area`, or `chief-of-staff`). A seat with no `ref` has lost its thread and is skipped.",
-  ),
-  section: optStr(
-    "Human section name override for top-level threads (`bb thread section list` and `create`, passed as `--section <id>` on `bb thread spawn`). Ignored for child threads with a parent thread.",
   ),
   provider: optStr("Passed as `--provider <id>` on `bb thread spawn` and reported as `provider`."),
   model: optStr("Passed as `--model <id>` on `bb thread spawn` and reported as `model`."),

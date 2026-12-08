@@ -25,7 +25,6 @@ import {
   existingSeatEnvironment,
   requireRoot,
   resolveParentThread,
-  resolveSectionName,
 } from "./bb-routing.ts";
 import { listBbThreadGraph, tryBb } from "./bb-seat-threads.ts";
 
@@ -36,8 +35,30 @@ export interface BbSpawnOverrides {
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
 }
 
-export interface BbRotationTrigger {
+export interface BbCompactionTrigger {
   readonly reason: string;
+}
+
+type RunBb = (
+  options: BbOptions,
+  args: readonly string[],
+  powers: WorldPowers,
+  extra?: { stdin?: string; seat?: RunnerSeatRef },
+) => string;
+
+/** The installation's one bb project: the team's `options.project`, or the idempotent `bb project create`. */
+export function ensureBbProject(
+  seat: RunnerSeatRef,
+  options: BbOptions,
+  powers: WorldPowers,
+  runBb: RunBb,
+): string {
+  return (
+    options.project ??
+    parseBbProjectCreate(
+      runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
+    ).id
+  );
 }
 
 export interface RotateBbThreadInput {
@@ -47,17 +68,12 @@ export interface RotateBbThreadInput {
   readonly prompt: string;
   readonly options: BbOptions;
   readonly powers: WorldPowers;
-  readonly rotationCount: number;
+  readonly rotations: number;
+  readonly findings: string;
   readonly spawnOverrides?: BbSpawnOverrides | undefined;
   readonly holderExtra?: Readonly<Record<string, string>> | undefined;
   readonly includeLastOutput?: boolean | undefined;
-  readonly runBb: (
-    options: BbOptions,
-    args: readonly string[],
-    powers: WorldPowers,
-    extra?: { stdin?: string; seat?: RunnerSeatRef },
-  ) => string;
-  readonly ensureBbSection: (name: string, options: BbOptions, powers: WorldPowers) => string;
+  readonly runBb: RunBb;
 }
 
 const HANDOFF_OUTPUT_ROLES: ReadonlySet<string> = new Set([
@@ -94,11 +110,11 @@ export function truncateHandoffOutput(
 const minutes = (ms: number): number => Math.floor(ms / 60_000);
 
 /**
- * The one idle rule: a seat's thread rotates when its last turn ended at least the account's
+ * The one idle rule: a seat's thread is compacted when its last turn ended at least the account's
  * `cacheTtlMs` ago, unless the wake is continuing, the account sets no `cacheTtlMs`, or the thread
  * is running a turn. The host clock is the `bb thread show` process time.
  */
-export function idleRotation(input: {
+export function idleCompaction(input: {
   readonly ref: string;
   readonly cursor: BbPollCursor;
   readonly cacheTtlMs: number | undefined;
@@ -110,7 +126,7 @@ export function idleRotation(input: {
     args: readonly string[],
     powers: WorldPowers,
   ) => WorldProcessResult;
-}): BbRotationTrigger | undefined {
+}): BbCompactionTrigger | undefined {
   const { ref, cursor, cacheTtlMs, continuing, options, powers, runBbRaw } = input;
   if (continuing || cacheTtlMs === undefined) return undefined;
   const ended = (cursor.recentTurns ?? []).flatMap((t) => {
@@ -131,6 +147,25 @@ export function idleRotation(input: {
   return { reason: `idle=${minutes(nowMs - lastEnded)}m>=ttl=${minutes(cacheTtlMs)}m` };
 }
 
+const withFindings = (lines: readonly string[], findings: string, prompt: string): string =>
+  `${[...lines, ...(findings.length > 0 ? ["", findings] : [])].join("\n")}\n\n${prompt}`;
+
+/** The first prompt after `bb thread tell --compact-first`: the same thread, a compacted context. */
+export function buildCompactionPrompt(
+  seat: RunnerSeatRef,
+  reason: string,
+  findings: string,
+  prompt: string,
+): string {
+  return withFindings(
+    [
+      `You are seat ${seat.installation}/${seat.seat} (${seat.role}), continuing on the same thread after compaction (${reason}). Run telar show and continue.`,
+    ],
+    findings,
+    prompt,
+  );
+}
+
 export function buildRotatedPrompt(
   seat: RunnerSeatRef,
   oldRef: string,
@@ -138,6 +173,7 @@ export function buildRotatedPrompt(
   hasWorktree: boolean,
   prompt: string,
   lastOutput?: string,
+  findings = "",
 ): string {
   const lines = [
     `You are seat ${seat.installation}/${seat.seat} (${seat.role}) of a telar installation, continuing on a fresh thread rotated from ${oldRef} (${reason}).`,
@@ -148,7 +184,7 @@ export function buildRotatedPrompt(
   if (lastOutput !== undefined && lastOutput.length > 0) {
     lines.push("", "Last reply from the previous thread:", lastOutput);
   }
-  return `${lines.join("\n")}\n\n${prompt}`;
+  return withFindings(lines, findings, prompt);
 }
 
 function applyOverrides(options: BbOptions, overrides: BbSpawnOverrides | undefined): BbOptions {
@@ -170,12 +206,12 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     prompt,
     options,
     powers,
-    rotationCount,
+    rotations,
+    findings,
     spawnOverrides,
     holderExtra,
     includeLastOutput,
     runBb,
-    ensureBbSection,
   } = input;
   const effectiveOptions = applyOverrides(options, spawnOverrides);
   const { dir: environment, hasWorktree } = existingSeatEnvironment(seat, powers);
@@ -183,29 +219,21 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     includeLastOutput === true && shouldIncludeHandoffOutput(seat.role)
       ? truncateHandoffOutput(tryBb(effectiveOptions, bbThreadOutputArgs(oldRef), powers))
       : undefined;
-  const rotatedPrompt = buildRotatedPrompt(seat, oldRef, reason, hasWorktree, prompt, lastOutput);
-  const project =
-    effectiveOptions.project ??
-    parseBbProjectCreate(
-      runBb(
-        effectiveOptions,
-        bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")),
-        powers,
-      ),
-    ).id;
-  const nextRotationCount = rotationCount + 1;
-  const title = `${bbThreadTitle(seat, powers.read)} · r${nextRotationCount}`;
-  const parentThread = resolveParentThread(seat, effectiveOptions, powers);
-  const sectionName =
-    parentThread === undefined ? resolveSectionName(seat, effectiveOptions, powers) : undefined;
-  const section =
-    sectionName !== undefined ? ensureBbSection(sectionName, effectiveOptions, powers) : undefined;
+  const rotatedPrompt = buildRotatedPrompt(
+    seat,
+    oldRef,
+    reason,
+    hasWorktree,
+    prompt,
+    lastOutput,
+    findings,
+  );
+  const project = ensureBbProject(seat, effectiveOptions, powers, runBb);
   const args = bbSpawnArgs({
-    title,
+    title: bbThreadTitle(seat, powers.read),
     project,
     environment,
-    parentThread,
-    section,
+    parentThread: resolveParentThread(seat, effectiveOptions, powers),
     provider: effectiveOptions.provider,
     model: effectiveOptions.model,
     effort: effectiveOptions.effort,
@@ -239,7 +267,7 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     ref: newId,
     state: "working",
     holder: buildHolder(newId, effectiveOptions, undefined, undefined, {
-      ...resetCursorHolderFields(newId, nextRotationCount),
+      ...resetCursorHolderFields(newId, rotations + 1),
       ...holderExtra,
     }),
   };

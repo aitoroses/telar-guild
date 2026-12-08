@@ -104,30 +104,6 @@ export function resolveParentThread(
   }
 }
 
-export function resolveSectionName(
-  seat: RunnerSeatRef,
-  options: BbOptions,
-  powers: Pick<WorldPowers, "read">,
-): string | undefined {
-  if (options.section !== undefined) return options.section;
-  if (seat.role === "area" || seat.role === "area-architect") {
-    if (seat.binding.kind !== "ancestor") return undefined;
-    const value = powers.read.case(seat.binding.case_id)?.data["area"];
-    return typeof value === "string" && value.length > 0 ? value : undefined;
-  }
-  const rules = readGuildRules(powers.read);
-  if (seat.role === "lead" || seat.role === "architect") {
-    return multiAreaProjectArea(seat, rules);
-  }
-  if (seat.role === "chief-of-staff" || seat.role === "maintainer") {
-    const areas = rules.areas;
-    return areas !== undefined && areas.length === 1 && areas[0] !== undefined
-      ? areas[0]
-      : seat.installation;
-  }
-  return undefined;
-}
-
 export function requireRoot(
   powers: WorldPowers,
   name: "config" | "home" | "repos" | "workspaces" | "cache",

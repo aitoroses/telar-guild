@@ -5,6 +5,7 @@ import {
   defineRunner,
   parseIsoUtc,
   type Runner,
+  type RunnerDebt,
   type RunnerReport,
   type RunnerSeatRef,
   type WorldPowers,
@@ -13,17 +14,13 @@ import {
 import { gitWorkspace } from "telar/std";
 import {
   bbArchiveArgs,
-  bbProjectCreateArgs,
-  bbSectionCreateArgs,
-  bbSectionListArgs,
+  bbProjectDeleteArgs,
+  bbProjectThreadListArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
   bbThreadTitle,
-  parseBbProjectCreate,
-  parseBbSectionCreate,
-  parseBbSectionList,
   parseBbShow,
   parseBbShowFailure,
   parseBbSpawn,
@@ -38,6 +35,7 @@ import {
   readSeat,
 } from "./bb-cursor.ts";
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
+import { pendingFindingsBlock } from "./bb-findings.ts";
 import { redirectQuestions } from "./bb-interactions.ts";
 import {
   BB_RUNNER_ID,
@@ -52,10 +50,11 @@ import {
 import {
   HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
+  ensureBbProject,
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
-  type BbRotationTrigger,
+  type BbCompactionTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 } from "./bb-rotate.ts";
@@ -65,13 +64,11 @@ import {
   existingSeatEnvironment,
   prepareSeatEnvironment,
   projectGitRepos,
-  requireRoot,
   resolveParentThread,
-  resolveSectionName,
   seatProject,
   workspaceRoots,
 } from "./bb-routing.ts";
-import { settleSeatThreads } from "./bb-seat-threads.ts";
+import { parseBbThreadList, settleSeatThreads } from "./bb-seat-threads.ts";
 import { collectBbWork } from "./bb-usage.ts";
 import { wakeRoutedBb } from "./bb-wake-routed.ts";
 
@@ -88,11 +85,10 @@ export {
   buildRotatedPrompt,
   existingSeatEnvironment,
   resolveParentThread,
-  resolveSectionName,
   rotateBbThread,
   shouldIncludeHandoffOutput,
   truncateHandoffOutput,
-  type BbRotationTrigger,
+  type BbCompactionTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 };
@@ -129,27 +125,23 @@ function runBb(
   return out.stdout;
 }
 
-function ensureBbSection(name: string, options: BbOptions, powers: WorldPowers): string {
-  const existing = parseBbSectionList(runBb(options, bbSectionListArgs(), powers)).find(
-    (s) => s.name === name,
-  );
-  if (existing !== undefined) return existing.id;
-  return parseBbSectionCreate(runBb(options, bbSectionCreateArgs(name), powers)).id;
+/** The first prompt of a new context: the worktree preface, the pending findings, telar's prompt. */
+function firstPrompt(hasWorktree: boolean, findings: string, prompt: string): string {
+  return [hasWorktree ? BB_WORKTREE_PREFACE : "", findings, prompt]
+    .filter((part) => part.length > 0)
+    .join("\n\n");
 }
 
 function spawnFreshSeat(
   seat: RunnerSeatRef,
   prompt: string,
+  findings: () => string,
   options: BbOptions,
   powers: WorldPowers,
   holderExtra?: Readonly<Record<string, string>>,
   providerId?: string,
 ): RunnerReport {
-  const project =
-    options.project ??
-    parseBbProjectCreate(
-      runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
-    ).id;
+  const project = ensureBbProject(seat, options, powers, runBb);
   const title = bbThreadTitle(seat, powers.read);
   const seatEnvironment = existingSeatEnvironment(seat, powers);
   const adopted = settleSeatThreads({
@@ -161,7 +153,7 @@ function spawnFreshSeat(
     powers,
   });
   if (adopted !== undefined) {
-    const wakePrompt = seatEnvironment.hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
+    const wakePrompt = firstPrompt(seatEnvironment.hasWorktree, findings(), prompt);
     runBb(options, bbTellArgs(adopted), powers, { stdin: wakePrompt, seat });
     return {
       ref: adopted,
@@ -170,18 +162,12 @@ function spawnFreshSeat(
     };
   }
   const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
-  const wakePrompt = hasWorktree ? `${BB_WORKTREE_PREFACE}\n\n${prompt}` : prompt;
-  const parentThread = resolveParentThread(seat, options, powers);
-  const sectionName =
-    parentThread === undefined ? resolveSectionName(seat, options, powers) : undefined;
-  const section =
-    sectionName !== undefined ? ensureBbSection(sectionName, options, powers) : undefined;
+  const wakePrompt = firstPrompt(hasWorktree, findings(), prompt);
   const args = bbSpawnArgs({
     title,
     project,
     environment,
-    parentThread,
-    section,
+    parentThread: resolveParentThread(seat, options, powers),
     provider: options.provider,
     model: options.model,
     effort: options.effort,
@@ -198,17 +184,20 @@ function spawnFreshSeat(
 function wakeBb(
   seat: RunnerSeatRef,
   prompt: string,
+  debts: readonly RunnerDebt[],
   ref: string | undefined,
   continuing: boolean,
   options: BbOptions,
   powers: WorldPowers,
 ): RunnerReport {
+  const findings = (): string => pendingFindingsBlock(debts, powers.read);
   const adoptedRules = readAdoptedRoutingRules(powers.read);
   const matched = matchSeatRoutingRule(seat, adoptedRules, powers);
   if (matched !== undefined) {
     return wakeRoutedBb({
       seat,
       prompt,
+      findings,
       ref,
       continuing,
       options,
@@ -216,14 +205,14 @@ function wakeBb(
       adoptedRules,
       context: matched.context,
       rule: matched.rule,
-      deps: { runBbRaw, runBb, ensureBbSection, spawnFreshSeat },
+      deps: { runBbRaw, runBb, spawnFreshSeat },
     });
   }
   if (ref !== undefined) {
     runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
     return { ref, state: "working" };
   }
-  return spawnFreshSeat(seat, prompt, options, powers);
+  return spawnFreshSeat(seat, prompt, findings, options, powers);
 }
 
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {
@@ -313,13 +302,27 @@ function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: Wor
   runBb(options, bbStopArgs(ref), powers);
   runBb(options, bbArchiveArgs(ref), powers);
   const project = seatProject(seat, powers);
-  if (project === undefined) return;
-  const repos = projectGitRepos(project, powers);
-  if (Result.isFailure(repos)) return;
-  gitWorkspace(powers, workspaceRoots(powers)).remove({
-    seat: seat.seat,
-    repos: repos.success.map((repo) => repo.id),
-  });
+  const repos = project !== undefined ? projectGitRepos(project, powers) : undefined;
+  if (repos !== undefined && Result.isSuccess(repos)) {
+    gitWorkspace(powers, workspaceRoots(powers)).remove({
+      seat: seat.seat,
+      repos: repos.success.map((repo) => repo.id),
+    });
+  }
+  if (options.project === undefined) deleteEmptyBbProject(seat, options, powers);
+}
+
+/**
+ * Deletes the runner-created bb project, with its archived threads, once no unarchived thread is
+ * left in it: the last seat a scratch or quickstart installation ends. A project the team set in
+ * `options.project` is never deleted, and any listing failure deletes nothing.
+ */
+function deleteEmptyBbProject(seat: RunnerSeatRef, options: BbOptions, powers: WorldPowers): void {
+  const project = ensureBbProject(seat, options, powers, runBb);
+  const listed = runBbRaw(options, bbProjectThreadListArgs(project), powers);
+  const unarchived = listed.exitCode === 0 ? parseBbThreadList(listed.stdout) : undefined;
+  if (unarchived === undefined || unarchived.length > 0) return;
+  runBb(options, bbProjectDeleteArgs(project), powers);
 }
 
 export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
@@ -328,7 +331,15 @@ export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
     parseOptions: { onExcessProperty: "error" },
   }),
   wake: (input, powers) =>
-    wakeBb(input.seat, input.prompt, input.ref, input.continuing, input.options, powers),
+    wakeBb(
+      input.seat,
+      input.prompt,
+      input.debts,
+      input.ref,
+      input.continuing,
+      input.options,
+      powers,
+    ),
   poll: ({ ref, options }, powers) => pollBb(ref, options, powers),
   end: ({ seat, ref, options }, powers) => endBb(seat, ref, options, powers),
 });

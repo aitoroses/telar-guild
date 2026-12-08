@@ -155,9 +155,6 @@ function createWorld(): World {
             ),
           );
         }
-        if (group === "thread" && sub === "section") {
-          return ok(id === "list" ? "[]" : JSON.stringify({ id: "sec_1", name: "acme" }));
-        }
         if (group === "thread" && sub === "show") {
           return ok(JSON.stringify({ thread: { id, status: world.showStatus, archivedAt: null } }));
         }
@@ -172,12 +169,20 @@ const rulesFor = (remote: string) => ({
   projects: { shop: { repos: [{ id: "app", remote, defaultBranch: "main" }] } },
 });
 
-// A routed seat whose last turn ended two cache lifetimes ago: its next wake rotates.
+// A routed seat whose last turn ended two cache lifetimes ago: its next wake compacts.
 const CACHE_TTL_MS = 60 * MIN;
 const routedRules = (role: string, rest: object = {}) => ({
   ...rest,
   accounts: [{ id: "claude-1", provider: "acp-claude-1", enabled: true, cacheTtlMs: CACHE_TTL_MS }],
   routing: [{ match: { role }, prefer: { account: "claude-1" } }],
+});
+// The route now prefers another account: the seat's next wake moves it to a new thread.
+const movedRules = (role: string) => ({
+  accounts: [
+    { id: "claude-1", provider: "acp-claude-1", enabled: true },
+    { id: "claude-2", provider: "acp-claude-2", enabled: true },
+  ],
+  routing: [{ match: { role }, prefer: { account: "claude-2" } }],
 });
 const idleRoutedHolder = (thread: string): Readonly<Record<string, string>> => ({
   runner: "bb",
@@ -354,7 +359,7 @@ describe("guild/runner/bb one thread per seat", () => {
     expect(w.bbCalls.filter((c) => c.args?.[1] === "archive")).toEqual([]);
   });
 
-  it("T3 rotation re-parents every child of the old thread, held or not, before archiving it", () => {
+  it("T3 an account move re-parents every child of the old thread, held or not, before archiving it", () => {
     const w = createWorld();
     w.threads.push(
       {
@@ -390,7 +395,7 @@ describe("guild/runner/bb one thread per seat", () => {
         options: { project: "p1" },
       },
       w.powers({
-        rules: routedRules("lead"),
+        rules: movedRules("lead"),
         seats: [
           { ...activeSeat("s-000002", holder), role: "lead", binding: { kind: "all" } },
           activeSeat("s-000005", { thread: "thr_childheld" }),
@@ -406,7 +411,7 @@ describe("guild/runner/bb one thread per seat", () => {
     ]);
   });
 
-  it("T4 tells instead of rotating while the held thread is active, idle past its cache TTL", () => {
+  it("T4 tells without compacting while the held thread is active, idle past its cache TTL", () => {
     const w = createWorld();
     w.showStatus = "active";
     const architect = {
@@ -435,9 +440,9 @@ describe("guild/runner/bb one thread per seat", () => {
     );
     expect(woke.ref).toBe("thr_busy");
     expect(ops(w.bbCalls)).not.toContain("thread spawn");
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "tell").map((c) => c.args?.[2])).toEqual([
-      "thr_busy",
-    ]);
+    const tells = w.bbCalls.filter((c) => c.args?.[1] === "tell");
+    expect(tells.map((c) => c.args?.[2])).toEqual(["thr_busy"]);
+    expect(tells[0]?.args).not.toContain("--compact-first");
   });
 
   it("T5 prepare reuses the seat's own worktree on its branch or detached, and refuses another branch", () => {
@@ -483,7 +488,7 @@ describe("guild/runner/bb one thread per seat", () => {
     expect(runnerError?.message).toContain("refs/heads/feat/other");
     expect(worktreeAdds(w)).toBe(1);
   });
-  it("T6 rotation re-parents only the old thread's children, and keeps it when a child is lifecycle-owned", () => {
+  it("T6 an account move re-parents only the old thread's children, and keeps it when a child is lifecycle-owned", () => {
     const w = createWorld();
     w.threads.push(
       leftoverThread("thr_mid", "thr_old"),
@@ -509,7 +514,7 @@ describe("guild/runner/bb one thread per seat", () => {
           options: { project: "p1" },
         },
         w.powers({
-          rules: routedRules("lead"),
+          rules: movedRules("lead"),
           seats: [
             {
               ...activeSeat("s-000002", idleRoutedHolder("thr_old")),

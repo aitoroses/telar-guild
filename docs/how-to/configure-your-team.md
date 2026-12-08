@@ -207,7 +207,7 @@ A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send 
 
 ## 7. Upgrade guild on an existing home
 
-To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second. The new bundle names the telar release it needs in `telarVersion`.
+To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second (except when a telar major removes a `telar/std` export your current guild bundle imports; see [Upgrading to `telar 3.0.0`](#upgrading-to-telar-300)). The new bundle names the telar release it needs in `telarVersion`.
 
 1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks each instance that is not paused against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
 2. In the team's directory, run `telar check` and make it print the `CHECKED` line from [step 3](#3-check-the-configuration). It checks the configuration in the current directory whether or not its instance is paused:
@@ -268,6 +268,22 @@ telar host --once
 `telar check` prints the `cases`, `roster`, and `rules` version delta against the existing trail and checks whether open cases are compatible with the new bindings, refusing with `ADOPTION_REFUSED` if not. `telar host --once` (or a running `telar host` on its next pass) auto-adopts compatible changes onto the trail. New cases open on the adopted version.
 
 The same host pass moves each open case to the adopted version when its data, state and checks fit it. When a release changes the shape of a protocol's data, guild declares an upcaster that fills the new fields from the case's data and trail, so the case moves too ([ADR 0100](../adr/0100-guild-declares-an-upcaster-for-each-data-shape-change.md)). A case that cannot move stays on its version: `telar check` prints a `PINNED <case> <why>` line for it, and `telar status` lists it under `pinned cases` with the reason.
+
+### Upgrading to `telar 3.0.0`
+
+`telar 3.0.0` removes `caseSpend` and `caseStory` from `telar/std`, which guild `v0.32.0` and earlier import. Running `telar upgrade 3.0.0` while any non-paused instance still pins guild `v0.32.0` or earlier fails the upgrade preflight (`telar check --all`) with `CONFIG_EVALUATION: Could not find export caseSpend in module telar/std`.
+
+To upgrade an existing `telar 2.0.0` home to `telar 3.0.0`, update the guild import and lock under `telar 2.0.0` first:
+
+1. For every non-paused instance on this host, update the guild import in `telar.config.ts` to a guild release newer than `v0.32.0` (which drops `cases`, `caseStory`, and `caseSpend` and pins `telar 3.0.0`), then update the lock and check it while still on `telar 2.0.0`:
+
+   ```sh
+   telar update
+   telar check
+   ```
+
+2. Run `telar upgrade 3.0.0`. Its preflight checks every non-paused instance and replays every trail with `3.0.0` before swapping the binary in.
+3. Run `telar host --once` in each team directory (or let a running host re-execute on its next pass) to adopt the updated bundle onto the trail.
 
 ### Upgrading from `v0.4.0` to `v0.5.0`
 

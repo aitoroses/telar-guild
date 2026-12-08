@@ -651,7 +651,7 @@ export function renderMeasuresReference(
     "",
     "Run one measure query on its own with `telar query <name>` (for example `telar query wait-by-role` or `telar query ack-measures`).",
     "",
-    "The installation also declares telar/std's case queries as they are: `telar query cases`, `telar query case-story <case>` and `telar query case-spend <case>`, which reports one case's spend by share, role and seat.",
+    "To inspect one case's state, cost, or trail narrative, run `telar case <id>` or `telar case <id> --story`.",
     "",
     "`telar query decisions` lists every decision on the trail a seat can see, one row per decision: `ts`, `case`, `role`, `id`, `decision`, `why`, `evidence` and `supersedes` ([Decisions](../learn/work-and-roles.md#decisions)).",
     "",

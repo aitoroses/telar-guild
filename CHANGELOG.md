@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/aitoroses/telar-guild/compare/v0.35.0...v0.36.0) (2026-12-08)
+
+
+### Features
+
+* **protocols:** require foreground checks and same-turn answers in worker briefs ([#157](https://github.com/aitoroses/telar-guild/issues/157)) ([8bbe2e1](https://github.com/aitoroses/telar-guild/commit/8bbe2e1a6f7966af9602ae09bd86c756f749a3dd))
+
 ## [0.35.0](https://github.com/aitoroses/telar-guild/compare/v0.34.0...v0.35.0) (2026-12-08)
 
 

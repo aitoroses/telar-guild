@@ -17,7 +17,7 @@ guild separates those concerns into three layers:
 <!-- x-release-please-start-version -->
 
 ```ts
-import { guild } from "github:aitoroses/telar-guild@v0.35.0";
+import { guild } from "github:aitoroses/telar-guild@v0.36.0";
 
 export default guild.config({
   name: "acme",
@@ -57,7 +57,7 @@ guild organizes a team's configuration into three nested scopes:
 <!-- x-release-please-start-version -->
 
 ```ts
-import { guild } from "github:aitoroses/telar-guild@v0.35.0";
+import { guild } from "github:aitoroses/telar-guild@v0.36.0";
 
 export default guild.config({
   name: "acme",

@@ -81,14 +81,11 @@ telar check
 CHECKED acme (2 scenarios, replay ok, cases 65ac0246ec612002315ed90cf86d2ed09a5ad062d2a56a77999316aa6edf75b9)
 ```
 
-If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the project produces:
+If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
 
-```json
-{
-  "code": "CHECK_FAILED",
-  "fix": "Fix the configuration or the installation and run telar check.",
-  "message": "projects[0].area: Project \"storefront\" references undeclared area \"mobile\" (Use one of the declared areas: acme)"
-}
+```text
+error: projects[0].area: Project "storefront" references undeclared area "mobile" (Use one of the declared areas: acme) (CHECK_FAILED)
+  try: Fix the configuration or the installation and run telar check.
 ```
 
 ## 4. Run the first host pass
@@ -101,14 +98,10 @@ telar host --once
 
 A host pass prints nothing on success. Read what it did with `telar status` (step 5).
 
-If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` refuses with `RUNNER_NOT_FOUND`:
+If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` cannot start the role's seat. The pass still exits 0, prints `RUNNER_NOT_FOUND` for that seat on stderr, and the next pass tries again:
 
-```json
-{
-  "code": "RUNNER_NOT_FOUND",
-  "fix": "Install bb on PATH or configure a different seating.runner (or manual: true on each role).",
-  "message": "runner executable \"bb\" was not found"
-}
+```text
+seat s-000001 (tried again on the next pass): {"code":"RUNNER_NOT_FOUND","fix":"Install bb on PATH or configure a different seating.runner (or manual: true on each role).","message":"runner executable \"bb\" was not found"}
 ```
 
 Running `telar host --once` again does not duplicate cases. The area case and any [openings](../learn/configuration-and-seating.md#openings) (`initialCases`) each open once, keyed by their content.

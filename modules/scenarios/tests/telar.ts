@@ -72,7 +72,8 @@ export const call = fixture.call;
 
 /** The loader issues `telar test` reported for `run`: its `INVALID` lines and any refusal. */
 export function invalidLines(run: TelarRun): readonly string[] {
-  return run.stderr
-    .split("\n")
-    .filter((line) => line.startsWith("INVALID ") || line.startsWith('{"code"'));
+  return [
+    ...run.stderr.split("\n").filter((line) => line.startsWith("INVALID ")),
+    ...run.stdout.split("\n").filter((line) => line.startsWith("error: ")),
+  ];
 }

@@ -141,7 +141,14 @@ const wakeSeat = {
 
 function wake(f: Fake, continuing: boolean) {
   return bbRunner.wake(
-    { seat: wakeSeat, prompt: "you have work", ref: OLD, options: { project: "p1" }, continuing },
+    {
+      seat: wakeSeat,
+      prompt: "you have work",
+      ref: OLD,
+      options: { project: "p1" },
+      continuing,
+      debts: [],
+    },
     f.powers,
   );
 }

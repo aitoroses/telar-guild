@@ -336,12 +336,12 @@ if in_phase outputs; then
     exit 1
   fi
 
-  show_err="$work/show-invalid-seat.json"
-  if (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > /dev/null 2> "$show_err"); then
+  show_err="$work/show-invalid-seat.txt"
+  if (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > "$show_err" 2> /dev/null); then
     printf 'verify-guide: expected TELAR_SEAT=s-000001 telar show to fail with INVALID_SEAT\n' >&2
     exit 1
   fi
-  if [ "$(jq -r .code "$show_err")" != "INVALID_SEAT" ]; then
+  if ! grep -qF '(INVALID_SEAT)' "$show_err"; then
     printf 'verify-guide: expected INVALID_SEAT for bare seat id, got:\n' >&2
     cat "$show_err" >&2
     exit 1

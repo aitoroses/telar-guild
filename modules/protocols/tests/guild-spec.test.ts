@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4c554268c8ebbb4032619bf463d0be89fe75c496bea4394ed22067cb261bab2d");
+    expect(casesHash).toBe("1f1eec74403d82002e81d755379ee0ce5c6e19f657067309faf2e1de5adf332c");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

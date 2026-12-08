@@ -120,8 +120,8 @@ const ackRows = (cells: readonly AckMeasureCells[]) =>
   }));
 
 /** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "22a8eb9f0266b399513d896b7212a741e35240e791c8e8316230f874915349f3";
-const CLOCK_REWIND_SPEC = "b7d359cc7676f1b5d656e5cde6ee2ca20081d4a07170013b6014317b4bd22d1a";
+const STORY_44_SPEC = "eb6295f02556e020af591bee0346aef41cdb84934694706d67a6e3840c02b5f4";
+const CLOCK_REWIND_SPEC = "708d5ef4da61a7941577026be5fb37c587f4c428dd21328a36a988b36571bf9d";
 
 const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
   rows.map((row) => ({ ...row, specVersion }));
@@ -468,7 +468,7 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$arch", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer(
-      { case: "$o1", seat: "$arch", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$arch", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { id: "outcome-design", expect: { states: { $o1: "shaped" } } },
     )
     .answer(

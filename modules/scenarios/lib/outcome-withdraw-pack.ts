@@ -146,11 +146,15 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN, changeKind: "same-shape" } },
+      {
+        case: "$o2",
+        seat: "$architect",
+        payload: { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" },
+      },
       { expect: { states: { $o2: "shaped" } } },
     )
     .answer(
@@ -268,11 +272,15 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
-      { case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN, changeKind: "same-shape" } },
+      {
+        case: "$o2",
+        seat: "$architect",
+        payload: { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" },
+      },
       { expect: { states: { $o2: "shaped" } } },
     )
     .answer(

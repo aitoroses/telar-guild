@@ -21,7 +21,7 @@
   },
   "delegation": {
     "required": ["summary", "targetCase", "targetInstance", "title"],
-    "upcasted": []
+    "upcasted": ["awaits"]
   },
   "design-size": {
     "required": [
@@ -82,7 +82,7 @@
       "waivedRound",
       "waiverUsed"
     ],
-    "upcasted": ["awaits", "resultKind"]
+    "upcasted": ["awaitFrom", "awaits", "resultKind"]
   },
   "reading": {
     "required": [
@@ -101,7 +101,7 @@
       "round",
       "unresolvedVerdicts"
     ],
-    "upcasted": []
+    "upcasted": ["awaits"]
   },
   "result-size": {
     "required": [

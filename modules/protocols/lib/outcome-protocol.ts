@@ -7,13 +7,15 @@ import {
 // oxfmt-ignore
 import {
   designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
-  outcomeWithdrawAnswer, proofAnswer, resultAnswer, type OutcomeConfigProjection,
+  outcomeWithdrawAnswer, proofAnswer, resultAnswer, type OutcomeAwaitOrigin,
+  type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
 import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
   user, verifier,
 } from "./roles.ts";
+import { awaitSteps } from "./await.ts";
 import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { recordDecisions } from "./decisions.ts";
@@ -72,7 +74,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
-  const { project, title, doneWhen, subtraction, after, awaits, awaitReason, area, round, seenAttempt,
+  const { project, title, doneWhen, subtraction, after, awaits, awaitReason, awaitFrom, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, grantedRecheck, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
@@ -123,6 +125,25 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
   const readingReopens = bound("reopens", reopen);
   const mergeReopens = bound("merge-reopens", reopen);
+  const outcomeAwaits = bound("awaits", { max: 10, onLimit: lead });
+  const outcomeAwait = (
+    from: OutcomeAwaitOrigin,
+    role: typeof architect | typeof verifier | typeof builder | typeof lead | readonly [typeof user, typeof chiefOfStaff],
+    shape: typeof designAnswer | typeof proofAnswer | typeof resultAnswer | typeof leadAnswer | typeof escalationResolutionAnswer,
+    opts: { readonly withDecisions?: boolean; readonly enterName?: string; readonly returnName?: string; readonly guide?: Guide } = {},
+  ) =>
+    awaitSteps({
+      from, awaiting: "awaiting", role, contract: shape, awaits, awaitReason, awaitFrom,
+      ...(opts.withDecisions ? { decisions: data.decisions } : {}),
+      bound: outcomeAwaits, guards: [noOpenEscalation],
+      ...(opts.enterName !== undefined ? { enterName: opts.enterName } : {}),
+      ...(opts.returnName !== undefined ? { returnName: opts.returnName } : {}),
+      ...(opts.guide !== undefined ? { guide: opts.guide } : {}),
+    });
+  const LEAD_AWAIT_ORIGINS = [
+    "shaped", "reading", "merging", "ci-failed", "merge-requested", "main-failed",
+    "released", "seen-waiting", "closing", "splitting", "parts-open", "waiting-parts",
+  ] as const;
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
   const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
@@ -228,7 +249,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [cancelChildren({ reason: literal("Parent outcome withdrawn before building") })],
       }),
       step("design", {
-        from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer)],
+        from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer, ["Design"])],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
           set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
           set(changeKind, fromAnswer("changeKind")), set(data.invariants, fromAnswer("invariants")),
@@ -276,17 +297,23 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`While building, when the work cannot finish (its workspace or premise is gone), answer Stop with a question for the chief of staff; never ask the builder for a result that was not built.` }),
-      step("await", { from: "building", to: "awaiting",
-        needs: [answer(builder, resultAnswer, ["Await"]), noOpenEscalation],
-        then: [set(awaits, fromAnswer("cases")), set(awaitReason, fromAnswer("reason")), decided],
-        bound: bound("awaits", { max: 10, onLimit: lead }),
-        guide: guide`When the build must wait for another case to land, answer Await with its case ids and the reason, and end the turn; the host wakes you when every awaited case has ended. A private background poll is not a wait: nothing on the trail says you wait, so nothing wakes you. Never await your own case or an ancestor.` }),
-      step("awaited", { from: "awaiting", to: "building", needs: [casesEnded({ field: awaits })],
-        then: [set(awaits, literal([]))] }),
+      ...outcomeAwait("designing", architect, designAnswer, { withDecisions: true }),
+      ...outcomeAwait("proving", verifier, proofAnswer),
+      ...outcomeAwait("building", builder, resultAnswer, {
+        withDecisions: true, enterName: "await", returnName: "awaited",
+        guide: guide`When the build must wait for another case to land, answer Await with its case ids and the reason, and end the turn; the host wakes you when every awaited case has ended. A private background poll is not a wait: nothing on the trail says you wait, so nothing wakes you. Never await your own case or an ancestor.`,
+      }),
+      ...outcomeAwait("escalated", [user, chiefOfStaff], escalationResolutionAnswer),
+      ...LEAD_AWAIT_ORIGINS.flatMap((from) => outcomeAwait(from, lead, leadAnswer, { withDecisions: true })),
       step("stop-awaiting", { from: "awaiting", to: "escalated", optional: true,
-        needs: [leadAnswers("Stop"), noOpenEscalation],
+        needs: [leadAnswers("Stop"), compareString({ left: awaitFrom, op: "eq", right: "building" }), noOpenEscalation],
         then: [set(awaits, literal([])), set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`While the build awaits another case that can never end (an unknown id or its own ancestor), answer Stop with a question for the chief of staff.` }),
+      step("cancel-await", { from: "awaiting", to: "awaiting", optional: true,
+        needs: [answer([lead, user, chiefOfStaff], leadAnswer, ["CancelAwait"])],
+        then: [set(awaits, literal([]))],
+        bound: bound("cancel-awaits", { max: 10, onLimit: lead }),
+        guide: guide`When an awaited case can never end (such as an unknown id or an ancestor), answer CancelAwait with the reason to clear awaits and return the outcome to the state it left.` }),
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
       escalateFrom("consulting", { optional: true }),

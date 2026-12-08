@@ -3,7 +3,6 @@ import {
   append,
   authorize,
   bound,
-  casesEnded,
   cause,
   checkFailed,
   childrenEnded,
@@ -21,6 +20,7 @@ import {
   type AnyProtocol,
   type UpcasterId,
 } from "telar/spec";
+import { awaitSteps as buildAwaitSteps } from "./await.ts";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import { recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
@@ -167,24 +167,18 @@ function buildDialogProtocol(
   const esc = escalationData;
   const awaitSteps = opts.notifyLead
     ? [
-        step("await", {
+        ...buildAwaitSteps({
           from: "talking",
-          to: "awaiting",
-          needs: [answer(chiefOfStaff, talking, ["Await"])],
-          then: [
-            set(esc.awaits, fromAnswer("cases")),
-            set(esc.awaitReason, fromAnswer("reason")),
-            append(data.notes, fromAnswer("reason")),
-            ...answered("reason"),
-          ],
+          awaiting: "awaiting",
+          role: chiefOfStaff,
+          contract: talking,
+          awaits: esc.awaits,
+          awaitReason: esc.awaitReason,
           bound: exchanges,
+          extraThen: [append(data.notes, fromAnswer("reason")), ...answered("reason")],
+          enterName: "await",
+          returnName: "awaited",
           guide: guide`When the escalation can only be answered after another open case ends, answer Await with its case ids and the reason, and end the turn; the escalation is owed to you again once every awaited case has ended. Never await this escalation or an ancestor.`,
-        }),
-        step("awaited", {
-          from: "awaiting",
-          to: "talking",
-          needs: [casesEnded({ field: esc.awaits })],
-          then: [set(esc.awaits, literal([]))],
         }),
         // Optional and unbounded, so awaiting stays owed by no one and a wait that can never end
         // always has a way out, whatever is left of the exchange budget.

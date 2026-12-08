@@ -1,8 +1,6 @@
 import {
   answer,
   bound,
-  caseRef,
-  casesEnded,
   cause,
   childrenEnded,
   contract,
@@ -36,6 +34,7 @@ import type {
   ConsultQuestion,
   ConsultQuestionAnswer,
 } from "../../messages/index.ts";
+import { awaitFields, awaitSteps, awaitVariantWithDecisions } from "./await.ts";
 import { decisionRecord, decisionsField, recordDecisions } from "./decisions.ts";
 import { architect, builder, lead, reviewer, verifier } from "./roles.ts";
 import type { Turn } from "./turns.ts";
@@ -112,15 +111,9 @@ export const consultAnswer: Contract<"consult-answer", AnyTypeDef, unknown, Cons
           decisions: decisionsField,
         },
         Forward: { decisions: decisionsField },
-        Await: {
-          cases: t.array(caseRef, {
-            nonEmpty: true,
-            audience: "agent",
-            description: "Case ids this answer waits on; it is owed again when every one has ended",
-          }),
-          reason: engineeringText(2000, "What the answer needs from those cases"),
-          decisions: decisionsField,
-        },
+        Await: awaitVariantWithDecisions(
+          "Case ids this answer waits on; it is owed again when every one has ended",
+        ),
         Close: {
           reason: engineeringText(2000, "Why the consult ends unanswered"),
           decisions: decisionsField,
@@ -138,8 +131,7 @@ const data = fields({
   questions,
   answers: engine(t.array(questionAnswer), { default: [] }),
   closeReason: engine(t.optional(engineeringText())),
-  awaits: engine(t.array(caseRef), { default: [] }),
-  awaitReason: engine(t.optional(engineeringText())),
+  ...awaitFields,
   decisions: engine(t.array(decisionRecord), { default: [], allowFromParentEffect: false }),
 });
 
@@ -153,11 +145,6 @@ const decided = recordDecisions(data.decisions);
 const recordAnswers = [set(data.answers, fromAnswer("answers")), decided];
 const recordClose = [set(data.closeReason, fromAnswer("reason")), decided];
 const CLOSE_GUIDE = guide`Close only a consult its asker withdrew: the asker's case no longer waits on this ask.`;
-const recordAwait = [
-  set(data.awaits, fromAnswer("cases")),
-  set(data.awaitReason, fromAnswer("reason")),
-  decided,
-];
 const clearAwait = set(data.awaits, literal([]));
 const awaits = bound("awaits", { max: 10, onLimit: lead });
 const AWAIT_GUIDE = guide`When the answer can only come after another open case ends, answer Await with its case ids and the reason, and end the turn; the consult is owed to you again once every awaited case has ended. Await a case whose end settles the answer, never this consult or an ancestor.`;
@@ -224,41 +211,46 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
       then: recordClose,
       guide: CLOSE_GUIDE,
     }),
-    step("architect-awaits", {
+    ...awaitSteps({
       from: "asked",
-      to: "awaiting",
-      needs: [answers(architect, "Await"), ownerIs("architect")],
-      then: recordAwait,
+      awaiting: "awaiting",
+      role: architect,
+      contract: consultAnswer,
+      awaits: data.awaits,
+      awaitReason: data.awaitReason,
+      decisions: data.decisions,
       bound: awaits,
+      guards: [ownerIs("architect")],
+      enterName: "architect-awaits",
+      returnName: "awaited",
       guide: AWAIT_GUIDE,
     }),
-    step("lead-awaits", {
+    ...awaitSteps({
       from: "asked",
-      to: "awaiting",
-      needs: [answers(lead, "Await"), ownerIs("lead")],
-      then: recordAwait,
+      awaiting: "awaiting",
+      role: lead,
+      contract: consultAnswer,
+      awaits: data.awaits,
+      awaitReason: data.awaitReason,
+      decisions: data.decisions,
       bound: awaits,
+      guards: [ownerIs("lead")],
+      enterName: "lead-awaits",
+      includeReturn: false,
       guide: AWAIT_GUIDE,
     }),
-    step("forwarded-awaits", {
+    ...awaitSteps({
       from: "lead-asked",
-      to: "lead-awaiting",
-      needs: [answers(lead, "Await")],
-      then: recordAwait,
+      awaiting: "lead-awaiting",
+      role: lead,
+      contract: consultAnswer,
+      awaits: data.awaits,
+      awaitReason: data.awaitReason,
+      decisions: data.decisions,
       bound: awaits,
+      enterName: "forwarded-awaits",
+      returnName: "forwarded-awaited",
       guide: AWAIT_GUIDE,
-    }),
-    step("awaited", {
-      from: "awaiting",
-      to: "asked",
-      needs: [casesEnded({ field: data.awaits })],
-      then: [clearAwait],
-    }),
-    step("forwarded-awaited", {
-      from: "lead-awaiting",
-      to: "lead-asked",
-      needs: [casesEnded({ field: data.awaits })],
-      then: [clearAwait],
     }),
     step("architect-closes-awaiting", {
       from: "awaiting",

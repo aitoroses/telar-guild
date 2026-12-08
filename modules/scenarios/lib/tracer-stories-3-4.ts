@@ -77,7 +77,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       field: "project",
       value: "alpha",
     })
-    .answer({ case: "$o_other", seat: "$other_arch", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o_other", seat: "$other_arch", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer(
       {
         case: "$c1",
@@ -169,7 +169,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       value: "beta",
     })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       {
         expect: {
           states: { $o1: "shaped" },

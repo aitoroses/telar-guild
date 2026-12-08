@@ -62,9 +62,63 @@ describe("estimate-ratio proof", () => {
         removedLines: 10,
         realStartCheck: { command: "just check", result: "passed" },
       });
+      const insert = db.prepare(
+        `INSERT INTO facts (batch_id, id, at_ms, kind, case_id, spec_version, source, ref, method, payload)
+         VALUES ('b1', ?, ?, ?, ?, 'spec-1', 'telar', NULL, 'test', ?)`,
+      );
+      insert.run(
+        "c-tagged-f0",
+        3_000,
+        "case-opened",
+        "c-tagged",
+        JSON.stringify({ protocol: "outcome", data: { project: "alpha" } }),
+      );
+      insert.run(
+        "c-tagged-f1",
+        3_001,
+        "answer-recorded",
+        "c-tagged",
+        JSON.stringify({
+          seat_id: "s-arch",
+          shape: "outcome-design",
+          payload: { _tag: "Design", estimatedLines: 500 },
+        }),
+      );
+      // An Await recorded on outcome-design has no estimatedLines and must not shadow Design.
+      insert.run(
+        "c-tagged-f2",
+        3_002,
+        "answer-recorded",
+        "c-tagged",
+        JSON.stringify({
+          seat_id: "s-arch",
+          shape: "outcome-design",
+          payload: { _tag: "Await", cases: ["c-other"], reason: "Waiting", decisions: [] },
+        }),
+      );
+      insert.run(
+        "c-tagged-f3",
+        3_003,
+        "answer-recorded",
+        "c-tagged",
+        JSON.stringify({
+          seat_id: "s-build",
+          shape: "outcome-build-result",
+          payload: {
+            _tag: "Built",
+            decisions: [],
+            repo: "alpha-svc",
+            head: "c-tagged-head",
+            prodChangedLines: 250,
+            totalChangedLines: 500,
+            removedLines: 10,
+            realStartCheck: { command: "just check", result: "passed" },
+          },
+        }),
+      );
       const rows = db.prepare(estimateRatio.sql).all();
       const byCase = Object.fromEntries(rows.map((r) => [String(r["case"]), r["value"]]));
-      expect(byCase).toEqual({ "c-old": 1.5, "c-new": 0.5 });
+      expect(byCase).toEqual({ "c-old": 1.5, "c-new": 0.5, "c-tagged": 0.5 });
     } finally {
       db.close();
     }

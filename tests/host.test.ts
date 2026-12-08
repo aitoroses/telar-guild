@@ -433,6 +433,8 @@ describe("guild installation for telar host", () => {
         "upcaster:guild/upcaster/conversation/1",
         "upcaster:guild/upcaster/escalation/1",
         "upcaster:guild/upcaster/consult/1",
+        "upcaster:guild/upcaster/reading/1",
+        "upcaster:guild/upcaster/delegation/1",
         "observer:observe",
       ],
     });
@@ -1085,6 +1087,7 @@ export default guild.config(config);
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Implement checkout flow",
         removes: "Legacy cart helper",
@@ -1272,6 +1275,7 @@ export default guild.config(config);
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Add a typed checkout boundary",
         removes: "Legacy cart helper",
@@ -1697,6 +1701,7 @@ export default guild.config(config);
     };
 
     await answerJson("c-000002", archSeat, "design", {
+      _tag: "Design",
       decisions: [],
       summary: "Short design",
       removes: "Legacy helper",
@@ -2058,6 +2063,7 @@ esac
     const binPath = inject("telarBin");
     const { world, answerJson, stateRoots, storefrontArch } = await persistentStart();
     const designPayload = {
+      _tag: "Design",
       decisions: [],
       summary: "Implement requested change",
       removes: "Legacy helper",
@@ -3131,6 +3137,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Add /healthz route returning 200 OK",
         removes: "Legacy ping script",
@@ -3352,6 +3359,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Add storefront smoke check",
         removes: "Legacy smoke script",
@@ -3666,6 +3674,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Add /healthz route",
         removes: "Legacy ping script",
@@ -5043,6 +5052,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Rewrite storefront handlers within existing boundaries",
         removes: "Legacy handler switch",
@@ -5280,6 +5290,7 @@ esac
     const archSeat = seatOf(parseView(status1.stdout), "architect");
 
     await answerJson("c-000002", archSeat, "small-design", {
+      _tag: "Design",
       decisions: [],
       summary: "Initial small design",
       removes: "Legacy helper",
@@ -5329,6 +5340,7 @@ esac
       ],
     });
     await answerJson("c-000002", archSeat, "large-redesign", {
+      _tag: "Design",
       decisions: [],
       summary: "Full migration across storefront",
       removes: "All legacy call sites",
@@ -5468,6 +5480,7 @@ esac
     const archSeat = seatOf(view1, "architect");
 
     const designed = await answerJson("c-000002", archSeat, "design", {
+      _tag: "Design",
       decisions: [],
       summary: "Small change",
       removes: "Old helper",
@@ -5927,6 +5940,7 @@ export default guild.config({
       const st1 = await statusJson();
       const archSeat = seatOf(st1, "architect");
       const designPayload = {
+        _tag: "Design",
         decisions: [],
         summary: "Small targeted fix",
         removes: "Dead code",
@@ -6379,6 +6393,7 @@ esac
     await hostOnce();
     const archSeat = seatOf(await statusView(), "architect");
     const designed = await answerJson("c-000002", archSeat, "design", {
+      _tag: "Design",
       decisions: [],
       summary: "Targeted compaction test change",
       removes: "Old code",
@@ -6783,6 +6798,7 @@ esac
     writeFileSync(
       designPath,
       JSON.stringify({
+        _tag: "Design",
         decisions: [],
         summary: "Word survives rotation",
         removes: "Stored thread ids",
@@ -7386,6 +7402,7 @@ esac
 
     // Architect finishes Design on Outcome 1 (c-000003) and thread-1 goes idle.
     const des1 = await answerJson("c-000003", archSeat, "design-1", {
+      _tag: "Design",
       decisions: [],
       summary: "Design 1",
       removes: "Old code",
@@ -7439,6 +7456,7 @@ esac
 
     // Architect finishes Design on Outcome 2 (c-000004) and thread-2 goes idle.
     const des2 = await answerJson("c-000004", archSeat, "design-2", {
+      _tag: "Design",
       decisions: [],
       summary: "Design 2",
       removes: "Old code 2",
@@ -7781,6 +7799,7 @@ esac
     await hostOnce();
     const archSeat = seatOf(await statusView(), "architect");
     await answerJson("c-000002", archSeat, "design", {
+      _tag: "Design",
       decisions: [],
       summary: "Failover test design",
       removes: "Old code",
@@ -8372,6 +8391,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
     expect(
       (
         await answerJson("c-000002", archSeat, "design", {
+          _tag: "Design",
           decisions: [],
           summary: "Wire repos root to measureCommand",
           removes: "Extra checkout in measure script",
@@ -9236,6 +9256,7 @@ if (cfg.spec !== undefined) {
     writeFileSync(
       designFile,
       JSON.stringify({
+        _tag: "Design",
         summary: "Small change in storefront",
         removes: "Remove old path",
         plan: [{ title: "Fix checkout", estLines: 30 }],

@@ -185,7 +185,12 @@ export type TalkingAnswer =
 
 export type DelegationAnswer =
   | { readonly _tag: "ResumeTracking" }
-  | { readonly _tag: "CloseDelegation"; readonly resolution: string };
+  | { readonly _tag: "CloseDelegation"; readonly resolution: string }
+  | {
+      readonly _tag: "Await";
+      readonly cases: readonly [CaseRef, ...CaseRef[]];
+      readonly reason: string;
+    };
 
 export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
 export type ResolveDecision = {

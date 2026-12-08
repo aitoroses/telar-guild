@@ -67,7 +67,11 @@ const split = (title: string, after: readonly string[]) =>
 const withHeldPart = (id: string, title: string, stories: readonly [string, ...string[]]) =>
   base(id, title, stories)
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...LARGE_DESIGN, changeKind: "same-shape" } },
+      {
+        case: "$o1",
+        seat: "$architect",
+        payload: { _tag: "Design", ...LARGE_DESIGN, changeKind: "same-shape" },
+      },
       {
         bind: { $ds: bindChild("design-size") },
         expect: { states: { $o1: "design-size-judging" } },
@@ -112,7 +116,7 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
       },
     )
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { result: { ok: false }, states: { $o1: "withdrawn" } } },
     )
     .build();
@@ -150,7 +154,7 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
     ["story-12"],
   )
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(

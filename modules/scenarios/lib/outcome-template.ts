@@ -308,7 +308,11 @@ export function driveToShaped(
       value: o.project,
     });
 
-  const designIn = { case: "$o1", seat: "$architect", payload: { ...design } } as const;
+  const designIn = {
+    case: "$o1",
+    seat: "$architect",
+    payload: { _tag: "Design", ...design },
+  } as const;
   const shapedOpt = { expect: { states: { $o1: "shaped" } } } as const;
   if (design.estimatedLines > 1000 && design.changeKind !== "move") {
     const j = base
@@ -528,7 +532,11 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
               field: "project",
               value: o.project,
             })
-            .answer({ case: "$c", seat: "$architect", payload: { ...SMALL_DESIGN } })
+            .answer({
+              case: "$c",
+              seat: "$architect",
+              payload: { _tag: "Design", ...SMALL_DESIGN },
+            })
         : withBuilder;
     return shaped.answer(
       { case: "$c", seat: "$lead", payload: { _tag: "Go", decisions: [] } },

@@ -83,7 +83,9 @@ export const estimateRatio: Query<MeasureRow> = defineMeasureQuery(
   paired AS (
     SELECT fb.*, (SELECT d.seq FROM facts d
       WHERE d.case_id = fb.case_id AND d.kind = 'answer-recorded'
-        AND json_extract(d.payload, '$.shape') = 'outcome-design' AND d.seq < fb.seq
+        AND json_extract(d.payload, '$.shape') = 'outcome-design'
+        AND json_extract(d.payload, '$.payload.estimatedLines') IS NOT NULL
+        AND d.seq < fb.seq
       ORDER BY d.seq DESC LIMIT 1) AS design_seq
     FROM first_built fb
   )

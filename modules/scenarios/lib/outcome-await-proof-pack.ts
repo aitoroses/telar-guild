@@ -46,7 +46,11 @@ const withSibling = (id: string, title: string) =>
       { expect: { states: { $o2: "designing" } } },
     )
     .answer(
-      { case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN, changeKind: "same-shape" } },
+      {
+        case: "$o2",
+        seat: "$architect",
+        payload: { _tag: "Design", ...SMALL_DESIGN, changeKind: "same-shape" },
+      },
       { expect: { states: { $o2: "shaped" } } },
     )
     .answer(

@@ -27,9 +27,11 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
+import { awaitFields, awaitSteps, awaitVariant } from "./await.ts";
 import { consultFields, consultRef, consultSteps, consultVariants } from "./consult.ts";
 import { proofCheck, proofFinding, proofScenario } from "./outcome-contracts.ts";
 import { architect, lead, reviewer, verifier } from "./roles.ts";
+import { readingUpcaster } from "./upcasters.ts";
 
 const nonEmpty = t.string({ nonEmpty: true });
 const personArray = <S extends AnyTypeDef>(item: S, description: string, required?: true) =>
@@ -97,6 +99,9 @@ const verdict = (
       {
         Ready: { findings: readyFindings, ...extra },
         Reopen: { findings: reopenFindings, ...extra },
+        Await: awaitVariant(
+          "Case ids this reading waits on; it is owed again when every one has ended",
+        ),
         ...consults,
       },
       { description },
@@ -132,6 +137,7 @@ const readingData = fields({
   }),
   unresolvedVerdicts: engine(t.array(nonEmpty), { default: [] }),
   abandonedReason: engine(t.optional(engineeringText())),
+  ...awaitFields,
   ...consultFields,
 });
 
@@ -245,6 +251,7 @@ const resolutionsFixed = check("guild.prior-resolutions-fixed", {
 const settles = { ready: resolutionsFixed, reopen: resolutionsCover } as const;
 
 // Readers are blind, so a verifier's or reviewer's question is owed by the lead (ADR 0090).
+const shapeReading = verdict("shape-reading", "Architect shape reading verdict");
 const proofReading = verdict(
   "proof-reading",
   "Verifier proof reading verdict",
@@ -282,7 +289,7 @@ const stdReading = stdReadingProtocol({
   readers: [
     {
       role: architect,
-      answerShape: verdict("shape-reading", "Architect shape reading verdict"),
+      answerShape: shapeReading,
       recordFields: [readingData.findings],
       verdictToState,
     },
@@ -326,9 +333,42 @@ const ABANDONED = "abandoned";
 const abandonReading = contract("reading-abandon", {
   reason: engineeringText(
     2000,
-    "Why the lead ends a reading whose reviewer exhausted its resolution retries",
+    "Why the lead ends a reading whose reviewer exhausted its resolution retries or whose wait can never end",
   ),
 });
+const readingAwaits = bound("awaits", { max: 10, onLimit: lead });
+const readerAwait = (
+  reader: typeof architect | typeof verifier | typeof reviewer,
+  shape: typeof shapeReading,
+): readonly AnyStep[] => [
+  ...awaitSteps({
+    from: `reading-${reader.name}`,
+    awaiting: `awaiting-${reader.name}`,
+    role: reader,
+    contract: shape,
+    awaits: readingData.awaits,
+    awaitReason: readingData.awaitReason,
+    bound: readingAwaits,
+    enterName: `await-${reader.name}`,
+    returnName: `awaited-${reader.name}`,
+  }),
+  step(`abandon-awaiting-${reader.name}`, {
+    from: `awaiting-${reader.name}`,
+    to: ABANDONED,
+    optional: true,
+    needs: [answer(lead, abandonReading)],
+    then: [
+      set(readingData.abandonedReason, fromAnswer("reason")),
+      set(readingData.awaits, literal([])),
+    ],
+    guide: guide`End an awaiting reading whose awaited case can never end, with the reason, then answer Reopen, LoopEscalation or LeadEscalation on the outcome.`,
+  }),
+];
+const awaitingSteps: readonly AnyStep[] = [
+  ...readerAwait(architect, shapeReading),
+  ...readerAwait(verifier, proofReading),
+  ...readerAwait(reviewer, breakReading),
+];
 const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => [
   step(`${verdictState}-resolved`, {
     from: resolving(verdictState),
@@ -359,12 +399,16 @@ const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => 
  */
 export const readingProtocol: AnyProtocol = {
   ...stdReading,
+  upcaster: readingUpcaster.id,
   states: [
     ...stdReading.states,
     ...Object.values(verdictToState).map(resolving),
     ABANDONED,
     "consulting-verifier",
     "consulting-reviewer",
+    "awaiting-architect",
+    "awaiting-verifier",
+    "awaiting-reviewer",
   ],
   final: [...stdReading.final, ABANDONED],
   children: [...stdReading.children, consultRef],
@@ -373,5 +417,6 @@ export const readingProtocol: AnyProtocol = {
     ...stdReading.steps.slice(1).map(throughResolving),
     ...resolutionSteps,
     ...consultingSteps,
+    ...awaitingSteps,
   ],
 };

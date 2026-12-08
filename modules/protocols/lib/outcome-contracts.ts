@@ -43,6 +43,7 @@ import type {
   Finding,
   LeadAnswer,
   OutcomeBuildResult,
+  OutcomeDesign,
   OutcomeWithdrawAnswer,
   ProofCheck,
   ProofFinding,
@@ -53,6 +54,7 @@ import type {
   DecisionRecord,
   RealStartCheck,
 } from "../../messages/index.ts";
+import { awaitFields, awaitVariant, awaitVariantWithDecisions } from "./await.ts";
 import { consultFields, consultVariants } from "./consult.ts";
 import { decisionRecord, decisionsField, someDecisions } from "./decisions.ts";
 import { PROD_LINES_COMMAND } from "./roles.ts";
@@ -133,11 +135,22 @@ const design: DesignFields = {
   decisions: decisionsField,
 };
 
-export const designAnswer: StructContract<"outcome-design", typeof design> = contract(
-  "outcome-design",
-  design,
-  { description: "Architect design for an outcome; the builder builds from it" },
-);
+export const designAnswer: Contract<"outcome-design", AnyTypeDef, unknown, OutcomeDesign["_tag"]> =
+  contract(
+    "outcome-design",
+    t.union(
+      {
+        Design: design,
+        Await: awaitVariantWithDecisions(
+          "Case ids this design waits on; it is owed again when every one has ended",
+        ),
+      },
+      {
+        description:
+          "Architect design for an outcome, or Await when it needs another case to end first",
+      },
+    ),
+  );
 export const proofCheck: TypeDef<ProofCheck> = t.struct(
   {
     title: engineeringText(200, "Short title for one proof check"),
@@ -210,7 +223,13 @@ export const proofAnswer: Contract<"proof-written", AnyTypeDef, unknown, ProofWr
   contract(
     "proof-written",
     t.union(
-      { Written: { scenarios: proofScenarios, checks: proofChecks }, ...consultVariants },
+      {
+        Written: { scenarios: proofScenarios, checks: proofChecks },
+        Await: awaitVariant(
+          "Case ids this proof waits on; it is owed again when every one has ended",
+        ),
+        ...consultVariants,
+      },
       { description: "Proof the verifier writes from the order while the outcome is proving" },
     ),
   );
@@ -249,15 +268,9 @@ const resultVariants = {
     head: alreadyMetHead,
     metBy: typedRef,
   },
-  Await: {
-    cases: t.array(caseRef, {
-      nonEmpty: true,
-      audience: "agent",
-      description: "Case ids this build waits on; it resumes when every one has ended",
-    }),
-    reason: engineeringText(2000, "What the build needs from those cases"),
-    decisions: decisionsField,
-  },
+  Await: awaitVariantWithDecisions(
+    "Case ids this build waits on; it resumes when every one has ended",
+  ),
   ...consultVariants,
 };
 export const resultAnswer: Contract<
@@ -375,6 +388,15 @@ const leadVariants = {
       "Why the split parent is abandoned after parts ended without closing",
     ),
   },
+  Await: awaitVariantWithDecisions(
+    "Case ids this lead debt waits on; it is owed again when every one has ended",
+  ),
+  CancelAwait: {
+    reason: engineeringText(
+      2000,
+      "Why this wait is cancelled so the outcome returns to the state it left",
+    ),
+  },
   LeadEscalation: {
     title: agentText("Title for the escalation conversation"),
     doneWhen: agentText("Condition that closes the escalation conversation"),
@@ -433,6 +455,9 @@ const escalationResolutionVariants = {
       "Why this outcome is closed unmerged after loop escalation",
     ),
   },
+  Await: awaitVariant(
+    "Case ids this escalation resolution waits on; it is owed again when every one has ended",
+  ),
 };
 export const escalationResolutionAnswer: Contract<
   "outcome-escalation-resolution",
@@ -500,6 +525,27 @@ export interface OutcomeConfigProjection {
   readonly healthObserve?: CheckObserveDecl;
 }
 
+export const OUTCOME_AWAIT_ORIGINS = [
+  "designing",
+  "proving",
+  "building",
+  "escalated",
+  "shaped",
+  "reading",
+  "merging",
+  "ci-failed",
+  "merge-requested",
+  "main-failed",
+  "released",
+  "seen-waiting",
+  "closing",
+  "splitting",
+  "parts-open",
+  "waiting-parts",
+] as const;
+
+export type OutcomeAwaitOrigin = (typeof OUTCOME_AWAIT_ORIGINS)[number];
+
 interface OutcomeFields extends FieldTable {
   readonly project: FieldRef<"project", string>;
   readonly title: FieldRef<"title", string>;
@@ -508,6 +554,7 @@ interface OutcomeFields extends FieldTable {
   readonly after: FieldRef<"after", readonly CaseRef[]>;
   readonly awaits: FieldRef<"awaits", readonly CaseRef[]>;
   readonly awaitReason: FieldRef<"awaitReason", string | undefined>;
+  readonly awaitFrom: FieldRef<"awaitFrom", OutcomeAwaitOrigin>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
   readonly readers: FieldRef<"readers", Readers>;
@@ -569,8 +616,8 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: [],
       allowFromParentEffect: true,
     }),
-    awaits: engine(t.array(caseRef), { default: [] }),
-    awaitReason: engine(t.optional(engineeringText())),
+    ...awaitFields,
+    awaitFrom: engine(t.enum(OUTCOME_AWAIT_ORIGINS), { default: "building" }),
     area: engine.byField(text, {
       field: "project",
       values: projection.areaByProject,

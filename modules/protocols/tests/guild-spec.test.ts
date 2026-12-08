@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("5f3525bff6ff4bb6d9fc3a7f0a1b09e6dbe0081be890112bf1ebc11a5ea390f9");
+    expect(casesHash).toBe("4a983a075c87135af37fe92cf60f1bb87220e8795ee251dc60bc059448f4d0ec");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1678,6 +1678,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
     const resSteps = outcome.steps.filter((s) => s.from === "escalated");
     expect(resSteps.map((s) => s.name)).toEqual([
+      "await-escalated",
       "accept-with-waiver",
       "grant-extra-reopen",
       "grant-extra-design-reopen",
@@ -1755,6 +1756,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         "GrantExtraDesignReopen",
         "GrantExtraCiRetry",
         "EndEscalation",
+        "Await",
       ]);
       const ciRetryVariant = resSchema.variants["GrantExtraCiRetry"];
       expect(ciRetryVariant?.kind).toBe("struct");
@@ -1809,6 +1811,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     ]);
     const intoReleased = outcome.steps.filter((s) => s.to === "released" && s.from !== "released");
     expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
+      ["awaited-released", "awaiting"],
       ["already-met-released", "accepted"],
       ["already-met-merge-requested-released", "merge-requested"],
       ["main-green", "main-checking"],
@@ -2047,7 +2050,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     const delegation = fedSpec.protocols["delegation"];
     expect(delegation).toBeDefined();
-    expect(delegation?.states).toEqual(["tracking", "attention", "done"]);
+    expect(delegation?.states).toEqual(["tracking", "attention", "awaiting", "done"]);
     expect(delegation?.start).toBe("tracking");
     expect(delegation?.final).toEqual(["done"]);
     expect(delegation?.bounds?.["resume-tracking"]).toEqual({

@@ -7,9 +7,10 @@ import {
   type AnyStep,
   type Step,
 } from "telar/spec";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { testConfig } from "../../config/index.ts";
 import {
+  GUILD_TURNS,
   OUTCOME_TURNS,
   architect,
   builder,
@@ -53,17 +54,17 @@ const toy = (...steps: [ToyStep, ...ToyStep[]]): AnyProtocol =>
 
 describe("checkTurns", () => {
   it("refuses the shape before c-000616: the five lead steps answer states the lead does not move", () => {
-    expect(checkTurns([withRequired(outcome(), FIXED)], { outcome: OUTCOME_TURNS })).toEqual([
+    expect(checkTurns([withRequired(outcome(), FIXED)], GUILD_TURNS)).toEqual([
       "outcome.building reprove: roles lead are not its turn builder",
       "outcome.building reprove-loop-escalation: roles lead are not its turn builder",
-      "outcome.consulting escalate-consulting: roles lead answer a state the host moves",
-      "outcome.main-checking escalate-main-checking: roles lead answer a state the host moves",
-      "outcome.seen-checking escalate-seen-checking: roles lead answer a state the host moves",
+      "outcome.consulting escalate-consulting: roles lead answer a state no role owes",
+      "outcome.main-checking escalate-main-checking: roles lead answer a state no role owes",
+      "outcome.seen-checking escalate-seen-checking: roles lead answer a state no role owes",
     ]);
   });
 
   it("admits the installation, with and without federation", () => {
-    expect(checkTurns([outcome()], { outcome: OUTCOME_TURNS })).toEqual([]);
+    expect(checkTurns([outcome()], GUILD_TURNS)).toEqual([]);
     expect(() => guildInstallation(testConfig())).not.toThrow();
     expect(() => guildInstallation(testConfig({ federation: true }))).not.toThrow();
   });
@@ -73,24 +74,43 @@ describe("checkTurns", () => {
       outcome: { ...OUTCOME_TURNS, "merge-requested": "system" },
     });
     expect(violations).toContain(
-      "outcome.merge-requested reopen-merge-requested: roles lead answer a state the host moves",
+      "outcome.merge-requested reopen-merge-requested: roles lead answer a state no role owes",
     );
   });
 
-  it("refuses an undeclared state whose required answers share no role", () => {
+  it("refuses an open state with no declared turn, even when one role answers every step", () => {
     const proto = toy(
       step("build", { from: "open", to: "done", needs: [answer(builder, done)] }),
       step("design", { from: "open", to: "done", needs: [answer(architect, done)] }),
     );
-    expect(checkTurns([proto], {})).toEqual([
-      "toy.open: no one role answers build (builder), design (architect)",
+    expect(checkTurns([proto], {})).toEqual(["toy.open: no declared turn"]);
+    expect(checkTurns([proto], { toy: { open: ["builder"] } })).toEqual([
+      "toy.open design: roles architect are not its turn builder",
     ]);
+  });
+
+  it("refuses at admission a hold whose drop lost its optional flag: the host moves holding", async () => {
+    vi.resetModules();
+    vi.doMock("../lib/hold.ts", async (original) => {
+      const hold = await original<{ readonly holdProtocol: () => AnyProtocol }>();
+      return { ...hold, holdProtocol: () => withRequired(hold.holdProtocol(), ["drop"]) };
+    });
+    try {
+      const fresh = await import("../index.ts");
+      const config = await import("../../config/index.ts");
+      expect(() => fresh.guildInstallation(config.testConfig())).toThrow(
+        "hold.holding drop: roles chief-of-staff answer a state no role owes",
+      );
+    } finally {
+      vi.doUnmock("../lib/hold.ts");
+      vi.resetModules();
+    }
   });
 
   it("refuses a required answer in a declared system state and passes it once optional", () => {
     const required = step("stop", { from: "open", to: "done", needs: [answer(lead, done)] });
     expect(checkTurns([toy(required)], { toy: { open: "system" } })).toEqual([
-      "toy.open stop: roles lead answer a state the host moves",
+      "toy.open stop: roles lead answer a state no role owes",
     ]);
     const optional = step("stop", {
       from: "open",

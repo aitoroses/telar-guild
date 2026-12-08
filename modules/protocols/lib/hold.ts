@@ -12,6 +12,7 @@ import {
 } from "telar/spec";
 import { NoteDueMessageKind } from "../../messages/index.ts";
 import { chiefOfStaff } from "./roles.ts";
+import type { Turn } from "./turns.ts";
 
 export const HOLD_PROTOCOL_NAME = "hold";
 
@@ -38,6 +39,9 @@ const holdAnswer = contract(
 // A held note waits on the trail for the cases it names. No role owes anything on it: the host
 // takes the due step on the pass that ends the last named case, which wakes the chief of staff.
 // The chief's Drop ends a hold whose cases can never end, such as its own conversation.
+/** The host moves holding once its cases end; Drop is optional (ADR 0103). */
+export const HOLD_TURNS: Readonly<Record<string, Turn>> = { holding: "system" };
+
 export function holdProtocol(): AnyProtocol {
   return protocol(HOLD_PROTOCOL_NAME, {
     states: ["holding", "due", "dropped"],

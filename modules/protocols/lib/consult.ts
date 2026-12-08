@@ -201,8 +201,11 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
   ],
 });
 
-/** asked waits on its owner, the architect or the lead by the owner field (ADR 0103). */
-export const CONSULT_TURNS: Readonly<Record<"asked", Turn>> = { asked: ["architect", "lead"] };
+/** asked waits on its owner, the architect or the lead by the owner field; a forward goes to the lead (ADR 0103). */
+export const CONSULT_TURNS: Readonly<Record<string, Turn>> = {
+  asked: ["architect", "lead"],
+  "lead-asked": ["lead"],
+};
 
 export const consultRef: ReturnType<typeof protocolRef<typeof CONSULT_PROTOCOL_NAME>> =
   protocolRef(CONSULT_PROTOCOL_NAME);

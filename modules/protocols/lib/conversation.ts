@@ -36,6 +36,7 @@ import {
   waitingAnswer,
 } from "./conversation-contracts.ts";
 import { chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
+import type { Turn } from "./turns.ts";
 import { conversationUpcaster } from "./upcasters.ts";
 
 export const CONVERSATION_PROTOCOL_NAME = "conversation";
@@ -337,6 +338,21 @@ function buildDialogProtocol(
     ],
   });
 }
+
+// A conversation's talking is standing (ADR 0095); an escalation's talking is the chief of staff's,
+// because the lead's outcome waits on it. The host moves open and the checking states (ADR 0103).
+const dialogTurns = (talking: Turn): Readonly<Record<string, Turn>> => ({
+  open: "system",
+  talking,
+  "checking-brief": "system",
+  "waiting-on-you": ["user"],
+  closing: ["user", "chief-of-staff"],
+});
+export const CONVERSATION_TURNS: Readonly<Record<string, Turn>> = {
+  ...dialogTurns("system"),
+  "checking-delegation": "system",
+};
+export const ESCALATION_TURNS: Readonly<Record<string, Turn>> = dialogTurns(["chief-of-staff"]);
 
 export function conversationProtocol(opts: ConversationProtocolOptions): AnyProtocol {
   return buildDialogProtocol(

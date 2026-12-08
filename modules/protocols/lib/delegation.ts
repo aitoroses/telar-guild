@@ -6,6 +6,7 @@ import {
 } from "telar/spec";
 import { DelegationCompletedMessageKind, type DelegationAnswer } from "../../messages/index.ts";
 import { chiefOfStaff, user } from "./roles.ts";
+import type { Turn } from "./turns.ts";
 
 export const DELEGATION_PROTOCOL_NAME = "delegation";
 export const INSTANCE_CASE_CHECK_ID = "instance.case";
@@ -90,6 +91,12 @@ const data = fields({
   summary: nonEmpty,
   resolution: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
 });
+
+/** The host moves tracking on the target's case; attention waits on the chief of staff or the User (ADR 0103). */
+export const DELEGATION_TURNS: Readonly<Record<string, Turn>> = {
+  tracking: "system",
+  attention: ["user", "chief-of-staff"],
+};
 
 export interface DelegationProtocolOptions {
   readonly instanceCaseObserve?: CheckObserveDecl;

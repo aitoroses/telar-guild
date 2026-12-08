@@ -17,6 +17,7 @@ import {
 import { AreaOpenedMessageKind } from "../../messages/index.ts";
 import { CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
 import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic, user } from "./roles.ts";
+import type { Turn } from "./turns.ts";
 
 const agentText = (description: string) =>
   t.string({ nonEmpty: true, audience: "agent", description });
@@ -42,6 +43,13 @@ const openAnswer = contract(
     CloseArea: { reason: agentText("Why the area ends") },
   }),
 );
+
+/** No area state is owed: open is standing, and the host moves opening and closing (ADR 0103). */
+export const AREA_TURNS: Readonly<Record<string, Turn>> = {
+  opening: "system",
+  open: "system",
+  closing: "system",
+};
 
 export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }): AnyProtocol {
   const openers = multiArea

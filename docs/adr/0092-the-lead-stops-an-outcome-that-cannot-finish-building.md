@@ -23,4 +23,10 @@ On 2026-12-06 two outcomes could not finish building: their builder's workspace 
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0103](0103-a-debt-with-no-moving-variant-is-standing.md).
+
+Every lead step from a state another seat or the host moves is optional, and `guildInstallation` refuses one that is not, so `Stop` is no longer the only such step kept optional by hand.

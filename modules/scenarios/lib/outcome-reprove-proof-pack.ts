@@ -59,8 +59,6 @@ const PROOF_FINDING = {
 };
 const reprove = (findings: readonly unknown[]) => ({ _tag: "Reprove", findings, decisions: [] });
 
-const LEAD_OWES = [{ case: "$o1", shape: "outcome-lead-answer" }] as const;
-
 const cfg = outcomeConfig([{ id: FULL, overrides: { readers: "full" } }]);
 
 // designing -> shaped -> proving, before any proof exists.
@@ -100,8 +98,13 @@ function toProving(id: string, title: string) {
     );
 }
 
+// A building outcome waits on the builder alone: the lead's Reprove is optional and owes nothing.
 const writeProof = {
-  expect: { states: { $o1: "building" }, data: { $o1: { proofChecks: [MISREAD_CHECK] } } },
+  expect: {
+    states: { $o1: "building" },
+    data: { $o1: { proofChecks: [MISREAD_CHECK] } },
+    seatDebts: { $lead: [], $builder: [{ case: "$o1", shape: "outcome-build-result" }] },
+  },
 } as const;
 
 // designing -> shaped -> proving -> building, with the misreading proof on the outcome.
@@ -239,7 +242,7 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
 
   const secondReproveEscalates = reproveRound(
     "guild/story-13-proof-second-reprove-escalates",
-    "Story 13: a second Reprove on one outcome hits its bound, the lead owes the escalation, and a redesign grant answers it from building",
+    "Story 13: a second Reprove on one outcome hits its bound, the lead owes nothing yet can still escalate, and a redesign grant answers it from building",
   )
     .answer(
       { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
@@ -248,7 +251,7 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
           result: { ok: false, code: "BOUND_REACHED" },
           states: { $o1: "building" },
           data: { $o1: { proofChecks: [CHANGED_CHECK] } },
-          seatDebts: { $lead: LEAD_OWES },
+          seatDebts: { $lead: [] },
         },
       },
     )

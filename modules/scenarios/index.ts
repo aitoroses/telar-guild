@@ -42,6 +42,7 @@ export { buildOutcomeExhaustedReadingProofScenarios } from "./lib/outcome-exhaus
 export { buildOutcomeMainCheckingProofScenarios } from "./lib/outcome-main-checking-proof-pack.ts";
 export { buildOutcomeMergeRequestedProofScenarios } from "./lib/outcome-merge-requested-proof-pack.ts";
 export { buildStandingStepsProofScenarios } from "./lib/standing-steps-proof-pack.ts";
+export { buildLeadOptionalDebtsProofScenarios } from "./lib/lead-optional-debts-proof-pack.ts";
 export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
 export { buildOutcomeAwaitProofScenarios } from "./lib/outcome-await-proof-pack.ts";

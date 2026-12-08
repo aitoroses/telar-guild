@@ -36,6 +36,7 @@ import type {
 } from "../../messages/index.ts";
 import { decisionRecord, decisionsField, recordDecisions } from "./decisions.ts";
 import { architect, builder, lead, reviewer, verifier } from "./roles.ts";
+import type { Turn } from "./turns.ts";
 
 export const CONSULT_PROTOCOL_NAME = "consult";
 
@@ -199,6 +200,12 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
     }),
   ],
 });
+
+/** asked waits on its owner, the architect or the lead by the owner field; a forward goes to the lead (ADR 0103). */
+export const CONSULT_TURNS: Readonly<Record<string, Turn>> = {
+  asked: ["architect", "lead"],
+  "lead-asked": ["lead"],
+};
 
 export const consultRef: ReturnType<typeof protocolRef<typeof CONSULT_PROTOCOL_NAME>> =
   protocolRef(CONSULT_PROTOCOL_NAME);

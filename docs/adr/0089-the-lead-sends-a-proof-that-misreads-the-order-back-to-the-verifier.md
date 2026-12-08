@@ -29,3 +29,7 @@ Amended
 Successor: [ADR 0092](0092-the-lead-stops-an-outcome-that-cannot-finish-building.md).
 
 `GrantExtraReopen` also answers an escalation from `building` and resumes the build, and the lead can `Stop` an outcome in `building`.
+
+Successor: [ADR 0103](0103-a-debt-with-no-moving-variant-is-standing.md).
+
+`reprove` and `reprove-loop-escalation` are optional: the lead owes neither while the builder works, and still answers `Reprove` or, past the bound, `LoopEscalation`.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.32.0](https://github.com/aitoroses/telar-guild/compare/v0.31.1...v0.32.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runner:** the bb runner option `section` is refused at admission, and the holder key `rotationCount` is now `rotations`.
+
+### Features
+
+* **runner:** a seat keeps one bb thread, compacted when idle ([#135](https://github.com/aitoroses/telar-guild/issues/135)) ([2ac9388](https://github.com/aitoroses/telar-guild/commit/2ac93881c82053c49040c4b487751585f9236dba))
+
 ## [0.31.1](https://github.com/aitoroses/telar-guild/compare/v0.31.0...v0.31.1) (2026-12-08)
 
 

@@ -43,10 +43,12 @@ import {
   deriveRunnerProcessGrants,
   existingSeatEnvironment,
   guildRosterGrants,
+  isCompactionUnsupportedError,
   isProviderLevelError,
   parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbProviderAvailability,
+  parseBbProviderInventory,
   parseBbShow,
   parseBbSpawn,
   parseBbThreadList,
@@ -4092,6 +4094,40 @@ describe("guild/runner/bb/1", () => {
       ]),
     );
     expect(parseBbProviderAvailability("not-json")).toBeUndefined();
+    expect(
+      parseBbProviderInventory(
+        JSON.stringify({
+          providers: [
+            {
+              id: "acp-a",
+              available: true,
+              info: { capabilities: { supportsCompaction: false, supportsFork: true } },
+            },
+            {
+              id: "acp-b",
+              available: true,
+              info: { capabilities: { supportsCompaction: true } },
+            },
+            {
+              id: "acp-c",
+              available: false,
+              info: { capabilities: { supportsFork: true } },
+            },
+          ],
+        }),
+      ),
+    ).toEqual({
+      availability: new Map([
+        ["acp-a", true],
+        ["acp-b", true],
+        ["acp-c", false],
+      ]),
+      compaction: new Map([
+        ["acp-a", false],
+        ["acp-b", true],
+      ]),
+    });
+    expect(parseBbProviderInventory("not-json")).toBeUndefined();
 
     // Seat context resolution across project, case, ancestor, conversation topicKind, and single-area default.
     const rules = readAdoptedRoutingRules(
@@ -4166,6 +4202,54 @@ describe("guild/runner/bb/1", () => {
     expect(isProviderLevelError("HTTP 503 service temporarily unavailable")).toBe(true);
     expect(isProviderLevelError("vitest assertion failed: expected 1 to be 2")).toBe(false);
     expect(isProviderLevelError("git push rejected: non-fast-forward")).toBe(false);
+
+    // Compaction-unsupported error classification vs provider outages, busy conflicts, and unrelated errors.
+    expect(isCompactionUnsupportedError("compaction_unsupported")).toBe(true);
+    expect(isCompactionUnsupportedError("unsupported_compaction")).toBe(true);
+    expect(isCompactionUnsupportedError("manual_compaction_unsupported")).toBe(true);
+    expect(
+      isCompactionUnsupportedError("Error: manual compaction is not supported by this provider"),
+    ).toBe(true);
+    expect(
+      isCompactionUnsupportedError(
+        "HTTP 409 Conflict: Provider does not support manual context compaction",
+      ),
+    ).toBe(true);
+    expect(isCompactionUnsupportedError("Provider does not support compacting")).toBe(true);
+    expect(isCompactionUnsupportedError("Provider doesn't support compaction")).toBe(true);
+    expect(isCompactionUnsupportedError("HTTP 409 Conflict: manual compaction is disabled")).toBe(
+      true,
+    );
+    expect(isCompactionUnsupportedError("HTTP 409: no manual context compaction")).toBe(true);
+    expect(
+      isCompactionUnsupportedError("Provider compaction endpoint temporarily unavailable"),
+    ).toBe(false);
+    expect(isProviderLevelError("Provider compaction endpoint temporarily unavailable")).toBe(true);
+    expect(
+      isCompactionUnsupportedError("HTTP 409 Conflict: cannot compact while a turn is running"),
+    ).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 429: rate limit exceeded")).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 401: unauthorized")).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 503 service temporarily unavailable")).toBe(false);
+    expect(
+      isCompactionUnsupportedError("compaction failed: HTTP 503 service temporarily unavailable"),
+    ).toBe(false);
+    expect(isCompactionUnsupportedError("Compaction unavailable: provider rate limited")).toBe(
+      false,
+    );
+    expect(isCompactionUnsupportedError("Compaction unavailable: quota exceeded")).toBe(false);
+    expect(isCompactionUnsupportedError("Unable to compact: unauthorized")).toBe(false);
+    expect(isCompactionUnsupportedError("Compaction unavailable: provider offline")).toBe(false);
+    expect(
+      isCompactionUnsupportedError("Compaction unavailable: provider is currently unavailable"),
+    ).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 529 overloaded")).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 404 thread not found")).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 404: compaction unavailable")).toBe(false);
+    expect(isCompactionUnsupportedError("404 Not Found: compaction unavailable")).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 409 Conflict: branch already exists")).toBe(false);
+    expect(isCompactionUnsupportedError(undefined)).toBe(false);
+    expect(isCompactionUnsupportedError("   ")).toBe(false);
 
     expect(bbRunner.admitOptions({ failoverCooldownMs: 60_000 })).toEqual({
       ok: true,

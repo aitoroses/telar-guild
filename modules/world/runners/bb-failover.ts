@@ -74,9 +74,22 @@ export function recordFailedAccount(
   return merged;
 }
 
+const COMPACTION_UNSUPPORTED_PATTERNS: readonly RegExp[] = [
+  /\b(?:compaction_unsupported|unsupported_compaction|manual_compaction_unsupported)\b/i,
+  /\b(?:does not|doesn't|do not|don't)\s+support\s+(?:manual\s+)?(?:context\s+)?compact(?:ion|ing)\b/i,
+  /\b(?:manual\s+)?(?:context\s+)?compact(?:ion|ing)\s+(?:is\s+)?(?:not\s+supported|unsupported|disabled)\b/i,
+  /\bno\s+manual\s+(?:context\s+)?compaction\b/i,
+];
+
 export function isProviderLevelError(text: string | undefined): boolean {
   if (text === undefined || text.trim().length === 0) return false;
   return PROVIDER_ERROR_PATTERNS.some((re) => re.test(text));
+}
+
+export function isCompactionUnsupportedError(text: string | undefined): boolean {
+  if (text === undefined || text.trim().length === 0) return false;
+  if (isProviderLevelError(text)) return false;
+  return COMPACTION_UNSUPPORTED_PATTERNS.some((re) => re.test(text));
 }
 
 function readEventErrorText(data: Rec | undefined): string | undefined {

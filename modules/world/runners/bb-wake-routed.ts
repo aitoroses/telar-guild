@@ -15,8 +15,8 @@ import {
   bbShowArgs,
   bbTellArgs,
   bbThreadUpdateModelArgs,
-  parseBbProviderAvailability,
   parseBbProviderDefault,
+  parseBbProviderInventory,
 } from "./bb-cli.ts";
 import {
   CURSOR_CLEARED,
@@ -28,6 +28,7 @@ import {
 } from "./bb-cursor.ts";
 import {
   hasRecordedFailedAccounts,
+  isCompactionUnsupportedError,
   isProviderLevelError,
   parseFailedAccounts,
   recordFailedAccount,
@@ -116,6 +117,7 @@ function modelUpdateFor(
 
 interface ProviderProbe {
   readonly availability?: ReadonlyMap<string, boolean> | undefined;
+  readonly compaction?: ReadonlyMap<string, boolean> | undefined;
   readonly nowMs?: number | undefined;
 }
 
@@ -127,9 +129,11 @@ function probeBbProviderList(
   try {
     const out = runBbRaw(options, bbProviderListArgs(), powers);
     const nowMs = parseIsoUtc(out.endedAt) ?? parseIsoUtc(out.startedAt);
-    const availability = out.exitCode === 0 ? parseBbProviderAvailability(out.stdout) : undefined;
+    const inventory = out.exitCode === 0 ? parseBbProviderInventory(out.stdout) : undefined;
     return {
-      ...(availability !== undefined ? { availability } : {}),
+      ...(inventory !== undefined
+        ? { availability: inventory.availability, compaction: inventory.compaction }
+        : {}),
       ...(nowMs !== undefined ? { nowMs } : {}),
     };
   } catch {
@@ -211,7 +215,12 @@ export function wakeRoutedBb(input: {
       findings,
       toCandidateOptions(options, candidate),
       powers,
-      routedHolderFields(candidate, rule.prefer.account),
+      {
+        ...routedHolderFields(candidate, rule.prefer.account),
+        ...(probe.compaction?.get(candidate.provider) === false
+          ? { compactionUnsupportedProvider: candidate.provider }
+          : {}),
+      },
       candidate.provider,
     );
   }
@@ -290,7 +299,13 @@ export function wakeRoutedBb(input: {
       rotations: readRotations(existingHolder),
       findings: findings(),
       spawnOverrides: toSpawnOverrides(candidate),
-      holderExtra: routedHolderFields(candidate, routedPrefer, nextFailed, true),
+      holderExtra: {
+        ...routedHolderFields(candidate, routedPrefer, nextFailed, true),
+        compactionUnsupportedProvider:
+          probe?.compaction?.get(candidate.provider) === false
+            ? candidate.provider
+            : CURSOR_CLEARED,
+      },
       includeLastOutput: true,
       runBb,
     });
@@ -318,15 +333,24 @@ export function wakeRoutedBb(input: {
     );
   }
 
-  const compaction = idleCompaction({
-    ref,
-    cursor: readPollCursor(ref, existingHolder),
-    cacheTtlMs: adoptedRules.accounts.get(decision.candidate.account)?.cacheTtlMs,
-    continuing,
-    options,
-    powers,
-    runBbRaw,
-  });
+  const recordedCompactionUnsupported = nonEmptyStr(
+    existingHolder?.["compactionUnsupportedProvider"],
+  );
+  const compactionUnsupported = recordedCompactionUnsupported === decision.candidate.provider;
+  const staleCompactionUnsupported =
+    recordedCompactionUnsupported !== undefined && !compactionUnsupported;
+
+  const compaction = compactionUnsupported
+    ? undefined
+    : idleCompaction({
+        ref,
+        cursor: readPollCursor(ref, existingHolder),
+        cacheTtlMs: adoptedRules.accounts.get(decision.candidate.account)?.cacheTtlMs,
+        continuing,
+        options,
+        powers,
+        runBbRaw,
+      });
 
   const modelUpdate =
     decision.modelChanged || decision.effortChanged
@@ -340,10 +364,21 @@ export function wakeRoutedBb(input: {
     compaction !== undefined
       ? buildCompactionPrompt(seat, compaction.reason, findings(), prompt)
       : prompt;
-  const tellOut = runBbRaw(options, bbTellArgs(ref, compaction !== undefined), powers, {
+  let tellOut = runBbRaw(options, bbTellArgs(ref, compaction !== undefined), powers, {
     stdin: tellPrompt,
     seat,
   });
+  let compactionRefused = false;
+  if (compaction !== undefined && tellOut.exitCode !== 0) {
+    const errText = `${tellOut.stderr.trim()}\n${tellOut.stdout.trim()}`.trim();
+    if (!isProviderLevelError(errText) && isCompactionUnsupportedError(errText)) {
+      compactionRefused = true;
+      tellOut = runBbRaw(options, bbTellArgs(ref, false), powers, {
+        stdin: prompt,
+        seat,
+      });
+    }
+  }
   const tellNowMs = parseIsoUtc(tellOut.endedAt) ?? parseIsoUtc(tellOut.startedAt);
   if (tellOut.exitCode !== 0) {
     const errText = `${tellOut.stderr.trim()}\n${tellOut.stdout.trim()}`.trim();
@@ -390,6 +425,8 @@ export function wakeRoutedBb(input: {
 
   const shouldUpdateHolder =
     compaction !== undefined ||
+    compactionRefused ||
+    staleCompactionUnsupported ||
     modelUpdate !== undefined ||
     decision.failedAccountsChanged ||
     failedPruned ||
@@ -403,6 +440,11 @@ export function wakeRoutedBb(input: {
           routedModel: existingHolder?.["routedModel"] ?? CURSOR_CLEARED,
           routedEffort: existingHolder?.["routedEffort"] ?? CURSOR_CLEARED,
         }
+      : undefined;
+  const compactionUnsupportedField = compactionRefused
+    ? { compactionUnsupportedProvider: decision.candidate.provider }
+    : staleCompactionUnsupported
+      ? { compactionUnsupportedProvider: CURSOR_CLEARED }
       : undefined;
   return {
     ref,
@@ -421,6 +463,7 @@ export function wakeRoutedBb(input: {
         ...(modelUpdate?.model !== undefined ? { model: modelUpdate.model } : {}),
         ...(modelUpdate?.effort !== undefined ? { effort: modelUpdate.effort } : {}),
         ...keptRoute,
+        ...compactionUnsupportedField,
       },
     ),
   };

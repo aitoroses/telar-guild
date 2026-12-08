@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/aitoroses/telar-guild/compare/v0.29.0...v0.29.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **protocols:** a debt with no moving variant is standing ([#133](https://github.com/aitoroses/telar-guild/issues/133)) ([0fe4ecd](https://github.com/aitoroses/telar-guild/commit/0fe4ecd3c412791e6d5179fe920445745118db58))
+
 ## [0.29.0](https://github.com/aitoroses/telar-guild/compare/v0.28.2...v0.29.0) (2026-12-07)
 
 

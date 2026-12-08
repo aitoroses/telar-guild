@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/aitoroses/telar-guild/compare/v0.32.2...v0.33.0) (2026-12-08)
+
+
+### Features
+
+* **outcome:** let chief of staff withdraw an outcome before building ([#143](https://github.com/aitoroses/telar-guild/issues/143)) ([98a3ab3](https://github.com/aitoroses/telar-guild/commit/98a3ab3db0548b71076e8e3794f0c2cc4cf5f49f))
+
 ## [0.32.2](https://github.com/aitoroses/telar-guild/compare/v0.32.1...v0.32.2) (2026-12-08)
 
 

@@ -13,7 +13,6 @@ export interface BbOptions {
   readonly bin?: string;
   readonly project?: string;
   readonly parentThread?: string;
-  readonly section?: string;
   readonly provider?: string;
   readonly model?: string;
   readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";

@@ -39,7 +39,7 @@ import {
 } from "./conversation-contracts.ts";
 import { chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
 import type { Turn } from "./turns.ts";
-import { conversationUpcaster } from "./upcasters.ts";
+import { conversationUpcaster, escalationUpcaster } from "./upcasters.ts";
 
 export const CONVERSATION_PROTOCOL_NAME = "conversation";
 export const ESCALATION_PROTOCOL_NAME = "escalation";
@@ -412,8 +412,13 @@ export function conversationProtocol(opts: ConversationProtocolOptions): AnyProt
 }
 
 export function escalationProtocol(opts: ConversationProtocolOptions): AnyProtocol {
-  return buildDialogProtocol(ESCALATION_PROTOCOL_NAME, escalationData, {
-    ...opts,
-    notifyLead: true,
-  });
+  return buildDialogProtocol(
+    ESCALATION_PROTOCOL_NAME,
+    escalationData,
+    {
+      ...opts,
+      notifyLead: true,
+    },
+    escalationUpcaster.id,
+  );
 }

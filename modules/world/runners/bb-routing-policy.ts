@@ -365,25 +365,9 @@ export function decideRoutedFollowUp(input: {
     const currentEffort = hasRoutedEffort
       ? nonEmptyStr(existingHolder["routedEffort"])
       : nonEmptyStr(existingHolder?.["effort"]);
-    const modelRemoved = currentModel !== undefined && currentCandidate.model === undefined;
-    const effortRemoved = currentEffort !== undefined && currentCandidate.effort === undefined;
-    if (modelRemoved || effortRemoved) {
-      const cleared = [
-        ...(modelRemoved ? ["model"] : []),
-        ...(effortRemoved ? ["effort"] : []),
-      ].join("+");
-      return {
-        kind: "migrate",
-        candidate: currentCandidate,
-        routedPrefer: preferAccount,
-        reason: `override-cleared:${cleared}`,
-        failedAccounts,
-      };
-    }
-    const modelChanged =
-      currentCandidate.model !== undefined && currentCandidate.model !== currentModel;
-    const effortChanged =
-      currentCandidate.effort !== undefined && currentCandidate.effort !== currentEffort;
+    // A removed override is a change too: the wake sets the provider default in place.
+    const modelChanged = currentCandidate.model !== currentModel;
+    const effortChanged = currentCandidate.effort !== currentEffort;
     const failedAccountsChanged =
       rawFailedCount !== Object.keys(failedAccounts).length ||
       (rawFailedCount > 0 &&

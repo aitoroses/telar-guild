@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.32.1](https://github.com/aitoroses/telar-guild/compare/v0.32.0...v0.32.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** drop std case queries and pin telar 3.0.0 ([#147](https://github.com/aitoroses/telar-guild/issues/147)) ([244b698](https://github.com/aitoroses/telar-guild/commit/244b69811d04897257b3937cd992fe03bde947a2))
+
+## [0.32.0](https://github.com/aitoroses/telar-guild/compare/v0.31.1...v0.32.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **runner:** the bb runner option `section` is refused at admission, and the holder key `rotationCount` is now `rotations`.
+
+### Features
+
+* **runner:** a seat keeps one bb thread, compacted when idle ([#135](https://github.com/aitoroses/telar-guild/issues/135)) ([2ac9388](https://github.com/aitoroses/telar-guild/commit/2ac93881c82053c49040c4b487751585f9236dba))
+
+## [0.31.1](https://github.com/aitoroses/telar-guild/compare/v0.31.0...v0.31.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ci:** close obsolete telar pin PRs when main pins the release ([#142](https://github.com/aitoroses/telar-guild/issues/142)) ([1c2f333](https://github.com/aitoroses/telar-guild/commit/1c2f3337f0d97da98fb2454bd5b7299ee47cfc5e))
+
+## [0.31.0](https://github.com/aitoroses/telar-guild/compare/v0.30.1...v0.31.0) (2026-12-08)
+
+
+### Features
+
+* **protocols:** add escalation and consult awaits upcasters and upcaster CI check ([#141](https://github.com/aitoroses/telar-guild/issues/141)) ([234c1f2](https://github.com/aitoroses/telar-guild/commit/234c1f2bf181a1b4dc836d811400c80fd2faeb6c))
+
 ## [0.30.1](https://github.com/aitoroses/telar-guild/compare/v0.30.0...v0.30.1) (2026-12-08)
 
 

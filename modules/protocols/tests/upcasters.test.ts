@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { UpcastFact, UpcastInput } from "telar/spec";
-import { conversationUpcaster, outcomeUpcaster } from "../index.ts";
+import {
+  GUILD_UPCASTERS,
+  consultUpcaster,
+  conversationUpcaster,
+  escalationUpcaster,
+  outcomeUpcaster,
+} from "../index.ts";
 
 // Facts shaped like the two cases the live trail kept pinned: c-000502, an outcome whose last
 // builder result was AlreadyMet, and c-000126, a conversation with one old decision row.
@@ -119,5 +125,100 @@ describe("guild/upcaster/conversation/1", () => {
     expect(() =>
       conversationUpcaster.upcast(input("conversation", { decisions: [oldRow] }, facts)),
     ).toThrow(expect.objectContaining({ code: "UNMAPPED_DECISION" }));
+  });
+});
+
+describe("guild/upcaster/escalation/1", () => {
+  const operation = { _tag: "SetPriority", project: "beta", level: "high" };
+  const oldRow = {
+    operation,
+    outcome: "approve",
+    rationale: "Reliability first",
+    class: "decide-as-user",
+  };
+  const baseData = {
+    area: "telar",
+    project: "beta",
+    kind: "subject",
+    title: "Need user call",
+    doneWhen: "Decided",
+    notes: ["Opened"],
+    decisions: [],
+  };
+
+  it("fills missing awaits with [] while keeping every other key unchanged", () => {
+    expect(escalationUpcaster.upcast(input("escalation", baseData, [])).data).toEqual({
+      ...baseData,
+      awaits: [],
+    });
+  });
+
+  it("leaves existing awaits alone when already present", () => {
+    const current = { ...baseData, awaits: ["c-000010"] };
+    expect(escalationUpcaster.upcast(input("escalation", current, [])).data).toEqual(current);
+  });
+
+  it("maps legacy untyped decision rows and fills awaits together", () => {
+    const facts = [
+      answer("f-000101", "b-000050", "user", { _tag: "DecideNonReserved", outcome: "approve" }),
+      appendDecision("f-000102", "b-000050", oldRow),
+    ];
+    const data = { ...baseData, decisions: [oldRow] };
+    expect(escalationUpcaster.upcast(input("escalation", data, facts)).data).toEqual({
+      ...baseData,
+      awaits: [],
+      decisions: [
+        {
+          fact: "f-000101",
+          role: "user",
+          decisions: [{ decision: "approve SetPriority", why: "Reliability first", evidence: [] }],
+          operation,
+          outcome: "approve",
+          class: "decide-as-user",
+        },
+      ],
+    });
+  });
+
+  it("refuses an old decision row with no matching append", () => {
+    const data = { ...baseData, decisions: [oldRow] };
+    expect(() => escalationUpcaster.upcast(input("escalation", data, []))).toThrow(
+      expect.objectContaining({ name: "UpcasterError", code: "UNMAPPED_DECISION" }),
+    );
+  });
+});
+
+describe("guild/upcaster/consult/1", () => {
+  const baseData = {
+    project: "beta",
+    asker: "builder",
+    owner: "architect",
+    ask: "f-000050",
+    questions: [{ id: "q1", prompt: "Which?", options: [], multiSelect: false }],
+    answers: [],
+    decisions: [],
+  };
+
+  it("fills missing awaits with [] while keeping every other key unchanged", () => {
+    expect(consultUpcaster.upcast(input("consult", baseData, [])).data).toEqual({
+      ...baseData,
+      awaits: [],
+    });
+  });
+
+  it("leaves existing awaits alone when already present", () => {
+    const current = { ...baseData, awaits: ["c-000099"] };
+    expect(consultUpcaster.upcast(input("consult", current, [])).data).toEqual(current);
+  });
+});
+
+describe("GUILD_UPCASTERS", () => {
+  it("lists all four guild upcasters", () => {
+    expect(GUILD_UPCASTERS.map((u) => u.id)).toEqual([
+      outcomeUpcaster.id,
+      conversationUpcaster.id,
+      escalationUpcaster.id,
+      consultUpcaster.id,
+    ]);
   });
 });

@@ -1,4 +1,4 @@
-/** Routed wake execution (initial spawn, in-place update, hot migration, reactive tell failover). */
+/** Routed wake execution (initial spawn, in-place update, idle compaction, account move, reactive tell failover). */
 
 import {
   RunnerError,
@@ -11,16 +11,19 @@ import {
 import type { RouteContext } from "../../config/index.ts";
 import {
   bbProviderListArgs,
+  bbProviderModelsArgs,
   bbShowArgs,
   bbTellArgs,
   bbThreadUpdateModelArgs,
   parseBbProviderAvailability,
+  parseBbProviderDefault,
 } from "./bb-cli.ts";
 import {
+  CURSOR_CLEARED,
   buildHolder,
   nonEmptyStr,
   readPollCursor,
-  readRotationCount,
+  readRotations,
   readSeat,
 } from "./bb-cursor.ts";
 import {
@@ -31,7 +34,12 @@ import {
   serializeFailedAccounts,
 } from "./bb-failover.ts";
 import { failoverCooldownMs, type BbOptions } from "./bb-options.ts";
-import { idleRotation, rotateBbThread, type BbSpawnOverrides } from "./bb-rotate.ts";
+import {
+  buildCompactionPrompt,
+  idleCompaction,
+  rotateBbThread,
+  type BbSpawnOverrides,
+} from "./bb-rotate.ts";
 import {
   decideRoutedFollowUp,
   requireEligibleCandidate,
@@ -56,15 +64,54 @@ export interface RoutedWakeDeps {
     powers: WorldPowers,
     extra?: { stdin?: string; seat?: RunnerSeatRef },
   ) => string;
-  readonly ensureBbSection: (name: string, options: BbOptions, powers: WorldPowers) => string;
   readonly spawnFreshSeat: (
     seat: RunnerSeatRef,
     prompt: string,
+    findings: () => string,
     options: BbOptions,
     powers: WorldPowers,
     holderExtra?: Readonly<Record<string, string>>,
     providerId?: string,
   ) => RunnerReport;
+}
+
+interface ModelUpdate {
+  readonly model?: string | undefined;
+  readonly effort?: string | undefined;
+}
+
+/**
+ * The in-place `bb thread update` for a model or effort change. A removed override becomes the
+ * provider's default from `bb provider models`; when that probe fails, `undefined` (no update).
+ */
+function modelUpdateFor(
+  decision: RoutedWakeDecision & { readonly kind: "stay" },
+  options: BbOptions,
+  powers: WorldPowers,
+  runBbRaw: RoutedWakeDeps["runBbRaw"],
+): ModelUpdate | undefined {
+  const { candidate, modelChanged, effortChanged } = decision;
+  const clearing =
+    (modelChanged && candidate.model === undefined) ||
+    (effortChanged && candidate.effort === undefined);
+  let fallback: ModelUpdate = {};
+  if (clearing) {
+    let found: ModelUpdate | undefined;
+    try {
+      const out = runBbRaw(options, bbProviderModelsArgs(candidate.provider), powers);
+      found = out.exitCode === 0 ? parseBbProviderDefault(out.stdout) : undefined;
+    } catch {
+      found = undefined;
+    }
+    if (found === undefined) return undefined;
+    fallback = found;
+  }
+  const model = modelChanged ? (candidate.model ?? fallback.model) : undefined;
+  const effort = effortChanged ? (candidate.effort ?? fallback.effort) : undefined;
+  if ((modelChanged && model === undefined) || (effortChanged && effort === undefined)) {
+    return undefined;
+  }
+  return { model, effort };
 }
 
 interface ProviderProbe {
@@ -122,6 +169,7 @@ const toCandidateOptions = (options: BbOptions, c: ResolvedRouteCandidate): BbOp
 export function wakeRoutedBb(input: {
   readonly seat: RunnerSeatRef;
   readonly prompt: string;
+  readonly findings: () => string;
   readonly ref: string | undefined;
   readonly continuing: boolean;
   readonly options: BbOptions;
@@ -131,9 +179,20 @@ export function wakeRoutedBb(input: {
   readonly rule: AdoptedRoutingRule;
   readonly deps: RoutedWakeDeps;
 }): RunnerReport {
-  const { seat, prompt, ref, continuing, options, powers, adoptedRules, context, rule, deps } =
-    input;
-  const { runBbRaw, runBb, ensureBbSection, spawnFreshSeat } = deps;
+  const {
+    seat,
+    prompt,
+    findings,
+    ref,
+    continuing,
+    options,
+    powers,
+    adoptedRules,
+    context,
+    rule,
+    deps,
+  } = input;
+  const { runBbRaw, runBb, spawnFreshSeat } = deps;
 
   if (ref === undefined) {
     const probe = probeBbProviderList(options, powers, runBbRaw);
@@ -149,6 +208,7 @@ export function wakeRoutedBb(input: {
     return spawnFreshSeat(
       seat,
       prompt,
+      findings,
       toCandidateOptions(options, candidate),
       powers,
       routedHolderFields(candidate, rule.prefer.account),
@@ -227,12 +287,12 @@ export function wakeRoutedBb(input: {
       prompt,
       options,
       powers,
-      rotationCount: readRotationCount(existingHolder),
+      rotations: readRotations(existingHolder),
+      findings: findings(),
       spawnOverrides: toSpawnOverrides(candidate),
       holderExtra: routedHolderFields(candidate, routedPrefer, nextFailed, true),
       includeLastOutput: true,
       runBb,
-      ensureBbSection,
     });
 
   if (decision.kind === "migrate") {
@@ -250,14 +310,15 @@ export function wakeRoutedBb(input: {
       nowMs: effectiveNowMs,
       providerAvailability: probed.availability,
     });
-    const target = decision.reason.startsWith("override-cleared:")
-      ? (reResolved.eligible.find((c) => c.account === decision.candidate.account) ??
-        requireEligibleCandidate(seat, reResolved))
-      : requireEligibleCandidate(seat, reResolved);
-    return rotateTo(target, decision.reason, decision.routedPrefer, prunedFailed);
+    return rotateTo(
+      requireEligibleCandidate(seat, reResolved),
+      decision.reason,
+      decision.routedPrefer,
+      prunedFailed,
+    );
   }
 
-  const trigger = idleRotation({
+  const compaction = idleCompaction({
     ref,
     cursor: readPollCursor(ref, existingHolder),
     cacheTtlMs: adoptedRules.accounts.get(decision.candidate.account)?.cacheTtlMs,
@@ -266,38 +327,23 @@ export function wakeRoutedBb(input: {
     powers,
     runBbRaw,
   });
-  if (trigger !== undefined) {
-    const probed = ensureProbe();
-    const effectiveNowMs = nowMs ?? probed.nowMs;
-    const prunedFailed =
-      effectiveNowMs !== undefined
-        ? parseFailedAccounts(existingHolder, effectiveNowMs)
-        : decision.failedAccounts;
-    const reResolved = resolveEligibleCandidates({
-      rule,
-      rules: adoptedRules,
-      context,
-      failedAccounts: prunedFailed,
-      nowMs: effectiveNowMs,
-      providerAvailability: probed.availability,
-    });
-    const sameAccount = reResolved.eligible.find((c) => c.account === decision.candidate.account);
-    const target = sameAccount ?? requireEligibleCandidate(seat, reResolved);
-    return rotateTo(target, trigger.reason, decision.routedPrefer, prunedFailed);
+
+  const modelUpdate =
+    decision.modelChanged || decision.effortChanged
+      ? modelUpdateFor(decision, options, powers, runBbRaw)
+      : undefined;
+  if (modelUpdate !== undefined) {
+    runBb(options, bbThreadUpdateModelArgs(ref, modelUpdate), powers);
   }
 
-  if (decision.modelChanged || decision.effortChanged) {
-    runBb(
-      options,
-      bbThreadUpdateModelArgs(ref, {
-        ...(decision.modelChanged ? { model: decision.candidate.model } : {}),
-        ...(decision.effortChanged ? { effort: decision.candidate.effort } : {}),
-      }),
-      powers,
-    );
-  }
-
-  const tellOut = runBbRaw(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
+  const tellPrompt =
+    compaction !== undefined
+      ? buildCompactionPrompt(seat, compaction.reason, findings(), prompt)
+      : prompt;
+  const tellOut = runBbRaw(options, bbTellArgs(ref, compaction !== undefined), powers, {
+    stdin: tellPrompt,
+    seat,
+  });
   const tellNowMs = parseIsoUtc(tellOut.endedAt) ?? parseIsoUtc(tellOut.startedAt);
   if (tellOut.exitCode !== 0) {
     const errText = `${tellOut.stderr.trim()}\n${tellOut.stdout.trim()}`.trim();
@@ -343,13 +389,21 @@ export function wakeRoutedBb(input: {
       existingHolder?.["failedAccounts"] !== serializeFailedAccounts(finalFailed));
 
   const shouldUpdateHolder =
-    decision.modelChanged ||
-    decision.effortChanged ||
+    compaction !== undefined ||
+    modelUpdate !== undefined ||
     decision.failedAccountsChanged ||
     failedPruned ||
     nonEmptyStr(existingHolder?.["routedPrefer"]) !== decision.routedPrefer;
   if (!shouldUpdateHolder) return { ref, state: "working" };
 
+  // A change not applied keeps the routed model and effort, so the next wake retries it.
+  const keptRoute =
+    (decision.modelChanged || decision.effortChanged) && modelUpdate === undefined
+      ? {
+          routedModel: existingHolder?.["routedModel"] ?? CURSOR_CLEARED,
+          routedEffort: existingHolder?.["routedEffort"] ?? CURSOR_CLEARED,
+        }
+      : undefined;
   return {
     ref,
     state: "working",
@@ -358,11 +412,16 @@ export function wakeRoutedBb(input: {
       toCandidateOptions(options, decision.candidate),
       decision.candidate.provider,
       undefined,
-      routedHolderFields(
-        decision.candidate,
-        decision.routedPrefer,
-        hasRecordedFailedAccounts(existingHolder) || failedPruned ? finalFailed : undefined,
-      ),
+      {
+        ...routedHolderFields(
+          decision.candidate,
+          decision.routedPrefer,
+          hasRecordedFailedAccounts(existingHolder) || failedPruned ? finalFailed : undefined,
+        ),
+        ...(modelUpdate?.model !== undefined ? { model: modelUpdate.model } : {}),
+        ...(modelUpdate?.effort !== undefined ? { effort: modelUpdate.effort } : {}),
+        ...keptRoute,
+      },
     ),
   };
 }

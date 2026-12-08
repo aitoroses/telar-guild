@@ -1,4 +1,13 @@
-import { bindChild, outcomeConfig } from "./outcome-template.ts";
+import { pendingFindings } from "../../world/index.ts";
+import {
+  FINDING,
+  FULL_READING_BIND,
+  READY_PROOF,
+  READY_SHAPE,
+  REOPEN_BREAK,
+  bindChild,
+  outcomeConfig,
+} from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -297,7 +306,117 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
     )
     .build();
 
+  // The findings a seat owing on the outcome still has to act on, once each: while the lead judges
+  // the round, the proof finding and the closed reviewer reading's finding; after the lead's
+  // Reopen, the proof finding and the reopened finding.
+  const judging = (id: string, title: string) =>
+    reproveRound(id, title)
+      .answer(
+        { case: "$o1", seat: "$builder", payload: built("head-1") },
+        {
+          bind: FULL_READING_BIND,
+          expect: { states: { $o1: "reading" } },
+        },
+      )
+      .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
+      .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
+      .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })
+      .answer({ case: "$r_rev", seat: "$rev1", payload: REOPEN_BREAK })
+      .bindSeat("$ver1", { binding: "case", role: "verifier", case: "$r_ver" })
+      .answer({ case: "$r_ver", seat: "$ver1", payload: READY_PROOF });
+  const pendingWhileJudging = judging(
+    "guild/story-13-proof-pending-findings-while-the-lead-judges",
+    "Story 13: while the lead judges a round, the outcome's pending findings name the proof finding and the closed reading's finding once each",
+  ).build();
+  const pendingAfterReopen = judging(
+    "guild/story-13-proof-pending-findings-after-reopen",
+    "Story 13: after the lead's Reopen, the outcome's pending findings name the proof finding and the reopened finding once each",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
+      },
+      { expect: { states: { $o1: "building" } } },
+    )
+    .build();
+  // escalate-reading keeps the outcome in reading: it is no state change, so the closed readings'
+  // findings stay pending after it.
+  const pendingAfterEscalation = judging(
+    "guild/story-13-proof-pending-findings-after-escalate-reading",
+    "Story 13: after the lead escalates while judging a round, the outcome's pending findings still name the proof finding and the closed reading's finding once each",
+  )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Clarify scope",
+          doneWhen: "Chief of staff clarifies",
+          area: "alpha",
+          question: "Should checkout include refunds?",
+        },
+      },
+      { bind: { $esc: bindChild("escalation") }, expect: { states: { $o1: "reading" } } },
+    )
+    .build();
+  const proofRow = {
+    case: "c-000001",
+    field: "proofFindings",
+    title: PROOF_FINDING.proof,
+    detail: PROOF_FINDING.detail,
+  } as const;
+
   return [
+    {
+      fileName: "136-story-13-pending-findings-while-the-lead-judges.scenario.json",
+      scenario: pendingWhileJudging,
+      queryProofs: [
+        {
+          query: pendingFindings,
+          args: { case: "c-000001" },
+          rows: [
+            proofRow,
+            { case: "c-000004", field: "findings", title: FINDING.title, detail: FINDING.detail },
+          ],
+        },
+      ],
+    },
+    {
+      fileName: "137-story-13-pending-findings-after-reopen.scenario.json",
+      scenario: pendingAfterReopen,
+      queryProofs: [
+        {
+          query: pendingFindings,
+          args: { case: "c-000001" },
+          rows: [
+            {
+              case: "c-000001",
+              field: "priorFindings",
+              title: FINDING.title,
+              detail: FINDING.detail,
+            },
+            proofRow,
+          ],
+        },
+      ],
+    },
+    {
+      fileName: "138-story-13-pending-findings-after-escalate-reading.scenario.json",
+      scenario: pendingAfterEscalation,
+      queryProofs: [
+        {
+          query: pendingFindings,
+          args: { case: "c-000001" },
+          rows: [
+            proofRow,
+            { case: "c-000004", field: "findings", title: FINDING.title, detail: FINDING.detail },
+          ],
+        },
+      ],
+    },
     {
       fileName: "122-story-13-reprove-returns-to-proving.scenario.json",
       scenario: returnsToProving,

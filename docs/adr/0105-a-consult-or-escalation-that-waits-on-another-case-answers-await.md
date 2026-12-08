@@ -27,6 +27,12 @@ The wait has to be on the trail for the host to stop owing it and to know when t
 - Consults and escalations already open have no `awaits` field. No upcaster is declared, so they keep their opening spec version and cannot answer `Await` ([ADR 0100](0100-guild-declares-an-upcaster-for-each-data-shape-change.md)).
 - The scenarios `guild/story-12-consult-awaits-escalation`, `guild/story-12-architect-consult-awaits-escalation`, `guild/story-12-escalation-awaits-case` and `guild/story-2-root-conversation-keeps-hold-only` prove it. `guild/story-12-escalation-closes-a-wait-that-cannot-end` proves the close from a self-await that spent the last exchange. Its mutant, without `close-awaiting`, stays in `awaiting`.
 
+## Amended
+
+Successor: [ADR 0106](0106-escalation-and-consult-upcasters-and-upcaster-ci-check.md).
+
+Adds `guild/upcaster/escalation/1` and `guild/upcaster/consult/1` so already-open consults and escalations adopt the `awaits` schema with `awaits: []` instead of staying pinned on their opening spec version.
+
 ## Status
 
-Accepted
+Amended

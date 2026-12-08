@@ -34,7 +34,7 @@ This example sets `manual: true` on `user` and `chief-of-staff` so `telar host -
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.30.1";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.32.1";
 
 export default installation.config({
   name: "acme",
@@ -78,7 +78,7 @@ telar check
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 65ac0246ec612002315ed90cf86d2ed09a5ad062d2a56a77999316aa6edf75b9)
+CHECKED acme (2 scenarios, replay ok, cases c69808147df8c79747beab4ce9a5473873cd89517da1637267cbc64e99d5f7fb)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -207,7 +207,7 @@ A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send 
 
 ## 7. Upgrade guild on an existing home
 
-To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second. The new bundle names the telar release it needs in `telarVersion`.
+To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second (except when a telar major removes a `telar/std` export your current guild bundle imports; see [Upgrading to `telar 3.0.0`](#upgrading-to-telar-300)). The new bundle names the telar release it needs in `telarVersion`.
 
 1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks each instance that is not paused against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
 2. In the team's directory, run `telar check` and make it print the `CHECKED` line from [step 3](#3-check-the-configuration). It checks the configuration in the current directory whether or not its instance is paused:
@@ -269,6 +269,22 @@ telar host --once
 
 The same host pass moves each open case to the adopted version when its data, state and checks fit it. When a release changes the shape of a protocol's data, guild declares an upcaster that fills the new fields from the case's data and trail, so the case moves too ([ADR 0100](../adr/0100-guild-declares-an-upcaster-for-each-data-shape-change.md)). A case that cannot move stays on its version: `telar check` prints a `PINNED <case> <why>` line for it, and `telar status` lists it under `pinned cases` with the reason.
 
+### Upgrading to `telar 3.0.0`
+
+`telar 3.0.0` removes `caseSpend` and `caseStory` from `telar/std`, which guild `v0.32.0` and earlier import. Running `telar upgrade 3.0.0` while any non-paused instance still pins guild `v0.32.0` or earlier fails the upgrade preflight (`telar check --all`) with `CONFIG_EVALUATION: Could not find export caseSpend in module telar/std`.
+
+To upgrade an existing `telar 2.0.0` home to `telar 3.0.0`, update the guild import and lock under `telar 2.0.0` first:
+
+1. For every non-paused instance on this host, update the guild import in `telar.config.ts` to a guild release newer than `v0.32.0` (which drops `cases`, `caseStory`, and `caseSpend` and pins `telar 3.0.0`), then update the lock and check it while still on `telar 2.0.0`:
+
+   ```sh
+   telar update
+   telar check
+   ```
+
+2. Run `telar upgrade 3.0.0`. Its preflight checks every non-paused instance and replays every trail with `3.0.0` before swapping the binary in.
+3. Run `telar host --once` in each team directory (or let a running host re-execute on its next pass) to adopt the updated bundle onto the trail.
+
 ### Upgrading from `v0.4.0` to `v0.5.0`
 
 Upgrading from `v0.4.0` to `v0.5.0` cannot adopt in place on an existing `v0.4.0` home. `v0.5.0` changes `architect` from case-bound to project-bound, while an existing `v0.4.0` home keeps a long-lived open `area` case whose pinned `v0.4.0` spec can still reach `conversation` and `clarity` (where `architect` had no `project` field). Even with zero open judgments, overrides, or outcomes, `telar check` and `telar host` refuse in-place adoption with `ADOPTION_REFUSED` and leave the trail untouched rather than stranding any case.
@@ -280,6 +296,16 @@ To move from `v0.4.0` to `v0.5.0` while retaining the old trail:
 3. Update `telar.config.ts` to `@v0.5.0`, delete `seating.options.environment` if set (each seat gets its own directory), and start the clean `v0.5.0` home with `telar update`, `telar check`, and `telar host --once`.
 
 Subsequent `v0.5.x` upgrades auto-adopt in place with the steps at the top of this section.
+
+## 8. Retire a trial installation
+
+When you made this team only to try guild, or to check a change, end it with `telar retire` once you are done:
+
+```sh
+telar retire acme
+```
+
+`telar retire` ends every seat, unregisters the instance and keeps its trail. When the team sets no `project` in the `bb` runner options, ending the last seat also deletes the `bb` project the runner created, with its archived threads, so a retired trial leaves no `bb` project or thread behind. A project the team set itself is never deleted.
 
 ## Next steps
 

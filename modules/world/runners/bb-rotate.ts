@@ -1,4 +1,5 @@
 import {
+  RunnerError,
   parseIsoUtc,
   type RunnerReport,
   type RunnerSeatRef,
@@ -25,9 +26,13 @@ import {
   existingSeatEnvironment,
   requireRoot,
   resolveParentThread,
-  resolveSectionName,
 } from "./bb-routing.ts";
-import { listBbThreadGraph, tryBb } from "./bb-seat-threads.ts";
+import {
+  listBbThreadGraph,
+  ownSeatThreads,
+  tryBb,
+  type BbListedThread,
+} from "./bb-seat-threads.ts";
 
 export interface BbSpawnOverrides {
   readonly provider?: string | undefined;
@@ -36,8 +41,30 @@ export interface BbSpawnOverrides {
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
 }
 
-export interface BbRotationTrigger {
+export interface BbCompactionTrigger {
   readonly reason: string;
+}
+
+type RunBb = (
+  options: BbOptions,
+  args: readonly string[],
+  powers: WorldPowers,
+  extra?: { stdin?: string; seat?: RunnerSeatRef },
+) => string;
+
+/** The installation's one bb project: the team's `options.project`, or the idempotent `bb project create`. */
+export function ensureBbProject(
+  seat: RunnerSeatRef,
+  options: BbOptions,
+  powers: WorldPowers,
+  runBb: RunBb,
+): string {
+  return (
+    options.project ??
+    parseBbProjectCreate(
+      runBb(options, bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")), powers),
+    ).id
+  );
 }
 
 export interface RotateBbThreadInput {
@@ -47,17 +74,12 @@ export interface RotateBbThreadInput {
   readonly prompt: string;
   readonly options: BbOptions;
   readonly powers: WorldPowers;
-  readonly rotationCount: number;
+  readonly rotations: number;
+  readonly findings: string;
   readonly spawnOverrides?: BbSpawnOverrides | undefined;
   readonly holderExtra?: Readonly<Record<string, string>> | undefined;
   readonly includeLastOutput?: boolean | undefined;
-  readonly runBb: (
-    options: BbOptions,
-    args: readonly string[],
-    powers: WorldPowers,
-    extra?: { stdin?: string; seat?: RunnerSeatRef },
-  ) => string;
-  readonly ensureBbSection: (name: string, options: BbOptions, powers: WorldPowers) => string;
+  readonly runBb: RunBb;
 }
 
 const HANDOFF_OUTPUT_ROLES: ReadonlySet<string> = new Set([
@@ -94,11 +116,11 @@ export function truncateHandoffOutput(
 const minutes = (ms: number): number => Math.floor(ms / 60_000);
 
 /**
- * The one idle rule: a seat's thread rotates when its last turn ended at least the account's
+ * The one idle rule: a seat's thread is compacted when its last turn ended at least the account's
  * `cacheTtlMs` ago, unless the wake is continuing, the account sets no `cacheTtlMs`, or the thread
  * is running a turn. The host clock is the `bb thread show` process time.
  */
-export function idleRotation(input: {
+export function idleCompaction(input: {
   readonly ref: string;
   readonly cursor: BbPollCursor;
   readonly cacheTtlMs: number | undefined;
@@ -110,7 +132,7 @@ export function idleRotation(input: {
     args: readonly string[],
     powers: WorldPowers,
   ) => WorldProcessResult;
-}): BbRotationTrigger | undefined {
+}): BbCompactionTrigger | undefined {
   const { ref, cursor, cacheTtlMs, continuing, options, powers, runBbRaw } = input;
   if (continuing || cacheTtlMs === undefined) return undefined;
   const ended = (cursor.recentTurns ?? []).flatMap((t) => {
@@ -131,6 +153,25 @@ export function idleRotation(input: {
   return { reason: `idle=${minutes(nowMs - lastEnded)}m>=ttl=${minutes(cacheTtlMs)}m` };
 }
 
+const withFindings = (lines: readonly string[], findings: string, prompt: string): string =>
+  `${[...lines, ...(findings.length > 0 ? ["", findings] : [])].join("\n")}\n\n${prompt}`;
+
+/** The first prompt after `bb thread tell --compact-first`: the same thread, a compacted context. */
+export function buildCompactionPrompt(
+  seat: RunnerSeatRef,
+  reason: string,
+  findings: string,
+  prompt: string,
+): string {
+  return withFindings(
+    [
+      `You are seat ${seat.installation}/${seat.seat} (${seat.role}), continuing on the same thread after compaction (${reason}). Run telar show and continue.`,
+    ],
+    findings,
+    prompt,
+  );
+}
+
 export function buildRotatedPrompt(
   seat: RunnerSeatRef,
   oldRef: string,
@@ -138,6 +179,7 @@ export function buildRotatedPrompt(
   hasWorktree: boolean,
   prompt: string,
   lastOutput?: string,
+  findings = "",
 ): string {
   const lines = [
     `You are seat ${seat.installation}/${seat.seat} (${seat.role}) of a telar installation, continuing on a fresh thread rotated from ${oldRef} (${reason}).`,
@@ -148,7 +190,7 @@ export function buildRotatedPrompt(
   if (lastOutput !== undefined && lastOutput.length > 0) {
     lines.push("", "Last reply from the previous thread:", lastOutput);
   }
-  return `${lines.join("\n")}\n\n${prompt}`;
+  return withFindings(lines, findings, prompt);
 }
 
 function applyOverrides(options: BbOptions, overrides: BbSpawnOverrides | undefined): BbOptions {
@@ -170,12 +212,12 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     prompt,
     options,
     powers,
-    rotationCount,
+    rotations,
+    findings,
     spawnOverrides,
     holderExtra,
     includeLastOutput,
     runBb,
-    ensureBbSection,
   } = input;
   const effectiveOptions = applyOverrides(options, spawnOverrides);
   const { dir: environment, hasWorktree } = existingSeatEnvironment(seat, powers);
@@ -183,29 +225,66 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     includeLastOutput === true && shouldIncludeHandoffOutput(seat.role)
       ? truncateHandoffOutput(tryBb(effectiveOptions, bbThreadOutputArgs(oldRef), powers))
       : undefined;
-  const rotatedPrompt = buildRotatedPrompt(seat, oldRef, reason, hasWorktree, prompt, lastOutput);
-  const project =
-    effectiveOptions.project ??
-    parseBbProjectCreate(
-      runBb(
-        effectiveOptions,
-        bbProjectCreateArgs(seat.installation, requireRoot(powers, "config")),
-        powers,
-      ),
-    ).id;
-  const nextRotationCount = rotationCount + 1;
-  const title = `${bbThreadTitle(seat, powers.read)} · r${nextRotationCount}`;
-  const parentThread = resolveParentThread(seat, effectiveOptions, powers);
-  const sectionName =
-    parentThread === undefined ? resolveSectionName(seat, effectiveOptions, powers) : undefined;
-  const section =
-    sectionName !== undefined ? ensureBbSection(sectionName, effectiveOptions, powers) : undefined;
+  const rotatedPrompt = buildRotatedPrompt(
+    seat,
+    oldRef,
+    reason,
+    hasWorktree,
+    prompt,
+    lastOutput,
+    findings,
+  );
+  const project = ensureBbProject(seat, effectiveOptions, powers, runBb);
+  const title = bbThreadTitle(seat, powers.read);
+  // `bb thread archive` cascades to children, so every child must move before its thread is
+  // archived. Check that before spawning: a failed listing, or a child whose lifecycle its thread
+  // owns (it cannot be re-parented), keeps the seat on oldRef.
+  const graph = listBbThreadGraph(effectiveOptions, powers);
+  if (graph === undefined) {
+    throw new RunnerError("RUNNER_ERROR", `account move off ${oldRef}: bb thread list failed`);
+  }
+  const refuse = (why: string): never => {
+    throw new RunnerError("RUNNER_ERROR", `account move off ${oldRef}: ${why}`);
+  };
+  const movable = (owner: string): readonly BbListedThread[] => {
+    const children = graph.children(owner).filter((c) => c.id !== owner);
+    const owned = children.find((c) => c.lifecycleOwnerId === owner);
+    if (owned !== undefined) refuse(`child ${owned.id} has ${owner} as lifecycle owner`);
+    return children;
+  };
+
+  // A failed earlier move can leave a stray copy of the seat's thread. Fold each one into oldRef
+  // first (its children move to oldRef, then it is archived), so a retry never adds a thread.
+  const children = new Map(movable(oldRef).map((c) => [c.id, c]));
+  const environmentRef = { dir: environment, hasWorktree };
+  const own = ownSeatThreads(graph, { seat, title, project, environment: environmentRef, powers });
+  const strays = own.threads.filter((t) => t.id !== oldRef);
+  // In a shared environment another seat with this role and binding may own those threads: never
+  // archive them, and never spawn past them, since that could add a thread.
+  if (own.ambiguous && strays.length > 0) {
+    refuse(
+      `${strays.length} unheld thread(s) titled "${title}" may belong to another seat with this role and binding`,
+    );
+  }
+  for (const stray of strays) {
+    for (const child of movable(stray.id)) {
+      if (child.id === oldRef) refuse(`${oldRef} is a child of the stray thread ${stray.id}`);
+      if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, oldRef), powers) === undefined) {
+        refuse(`re-parenting ${child.id} off the stray thread ${stray.id} failed`);
+      }
+      children.set(child.id, child);
+    }
+    tryBb(effectiveOptions, bbStopArgs(stray.id), powers);
+    if (tryBb(effectiveOptions, bbArchiveArgs(stray.id), powers) === undefined) {
+      refuse(`archiving the stray thread ${stray.id} failed`);
+    }
+  }
+
   const args = bbSpawnArgs({
     title,
     project,
     environment,
-    parentThread,
-    section,
+    parentThread: resolveParentThread(seat, effectiveOptions, powers),
     provider: effectiveOptions.provider,
     model: effectiveOptions.model,
     effort: effectiveOptions.effort,
@@ -215,32 +294,53 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
   );
 
-  // Best-effort post-spawn cleanup: `bb thread archive` cascades to descendants, so before archiving
-  // oldRef re-parent every child to the new thread. A lifecycle-owned child cannot be re-parented.
-  // Always attempt `bb thread stop`, but skip `bb thread archive` whenever the listing or any
-  // re-parent fails.
-  const graph = listBbThreadGraph(effectiveOptions, powers);
-  let safeToArchive = graph !== undefined;
-  for (const child of graph?.children(oldRef) ?? []) {
-    if (child.id === oldRef || child.id === newId) continue;
-    if (
-      child.lifecycleOwnerId === oldRef ||
-      tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined
-    ) {
-      safeToArchive = false;
+  const moving = [...children.values()];
+  const moved: string[] = [];
+  for (const child of moving) {
+    if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined) break;
+    moved.push(child.id);
+  }
+  let failed: string | undefined;
+  if (moved.length < moving.length) {
+    failed = `re-parenting ${moving[moved.length]?.id} failed`;
+  } else {
+    tryBb(effectiveOptions, bbStopArgs(oldRef), powers);
+    if (tryBb(effectiveOptions, bbArchiveArgs(oldRef), powers) === undefined) {
+      failed = `archiving ${oldRef} failed`;
     }
   }
-  tryBb(effectiveOptions, bbStopArgs(oldRef), powers);
-  if (safeToArchive) {
-    tryBb(effectiveOptions, bbArchiveArgs(oldRef), powers);
+  if (failed !== undefined) {
+    undoMove({ oldRef, newId, moved, options: effectiveOptions, powers });
+    refuse(failed);
   }
 
   return {
     ref: newId,
     state: "working",
     holder: buildHolder(newId, effectiveOptions, undefined, undefined, {
-      ...resetCursorHolderFields(newId, nextRotationCount),
+      ...resetCursorHolderFields(newId, rotations + 1),
       ...holderExtra,
     }),
   };
+}
+
+/**
+ * Puts a failed account move back: the moved children return to oldRef and the replacement is
+ * stopped and archived, so the seat keeps one thread. A child that cannot return keeps the
+ * replacement unarchived, since archiving it would archive that child too. The next account move
+ * folds that stray replacement into oldRef before it spawns.
+ */
+function undoMove(input: {
+  readonly oldRef: string;
+  readonly newId: string;
+  readonly moved: readonly string[];
+  readonly options: BbOptions;
+  readonly powers: WorldPowers;
+}): void {
+  const { oldRef, newId, moved, options, powers } = input;
+  const returned = moved.filter(
+    (id) => tryBb(options, bbThreadReparentArgs(id, oldRef), powers) !== undefined,
+  );
+  tryBb(options, bbStopArgs(newId), powers);
+  if (returned.length === moved.length) tryBb(options, bbArchiveArgs(newId), powers);
 }

@@ -7,16 +7,10 @@ export interface BbSpawnSpec {
   readonly project?: string | undefined;
   readonly environment: string;
   readonly parentThread?: string | undefined;
-  readonly section?: string | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly effort?: string | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
-}
-
-export interface BbSection {
-  readonly id: string;
-  readonly name: string;
 }
 
 export interface BbShowResult {
@@ -89,7 +83,6 @@ export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
     ["--project", spec.project],
     ["--environment", spec.environment],
     ["--parent-thread", spec.parentThread],
-    ["--section", spec.section],
     ["--provider", spec.provider],
     ["--model", spec.model],
     ["--reasoning-level", spec.effort],
@@ -114,14 +107,30 @@ export const bbProjectCreateArgs = (name: string, root: string): readonly string
   "--json",
 ];
 
-export const bbTellArgs = (id: string): readonly string[] => [
+export const bbTellArgs = (id: string, compactFirst = false): readonly string[] => [
   "thread",
   "tell",
   id,
   "--mode",
   "queue",
+  ...(compactFirst ? ["--compact-first"] : []),
   "--message-file",
   "-",
+];
+export const bbProjectDeleteArgs = (id: string): readonly string[] => [
+  "project",
+  "delete",
+  id,
+  "--yes",
+  "--json",
+];
+export const bbProjectThreadListArgs = (project: string): readonly string[] => [
+  "thread",
+  "list",
+  "--project",
+  project,
+  "--include-hidden",
+  "--json",
 ];
 export const bbShowArgs = (id: string): readonly string[] => ["thread", "show", id, "--json"];
 export const bbLogArgs = (id: string, afterSeq?: number): readonly string[] =>
@@ -150,13 +159,11 @@ export function bbThreadUpdateModelArgs(
 }
 export const bbThreadOutputArgs = (id: string): readonly string[] => ["thread", "output", id];
 export const bbProviderListArgs = (): readonly string[] => ["provider", "list", "--all", "--json"];
-export const bbSectionListArgs = (): readonly string[] => ["thread", "section", "list", "--json"];
-export const bbSectionCreateArgs = (name: string): readonly string[] => [
-  "thread",
-  "section",
-  "create",
+export const bbProviderModelsArgs = (provider: string): readonly string[] => [
+  "provider",
+  "models",
+  provider,
   "--json",
-  name,
 ];
 
 function parseJsonRoot(stdout: string, cmd: string): Rec {
@@ -175,42 +182,6 @@ function parseJsonRoot(stdout: string, cmd: string): Rec {
 function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
   const parsed = parseJsonRoot(stdout, cmd);
   return isRec(parsed[wrapKey]) ? parsed[wrapKey] : parsed;
-}
-
-export function parseBbSectionList(stdout: string): readonly BbSection[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch (err) {
-    throw new RunnerError(
-      "RUNNER_ERROR",
-      `bb thread section list returned invalid JSON: ${String(err)}`,
-    );
-  }
-  if (!Array.isArray(parsed)) {
-    throw new RunnerError("RUNNER_ERROR", "bb thread section list did not return a JSON array");
-  }
-  const sections: BbSection[] = [];
-  for (const item of parsed) {
-    if (!isRec(item)) {
-      throw new RunnerError("RUNNER_ERROR", "bb thread section list item is not a JSON object");
-    }
-    const id = optStr(item, "id");
-    const name = optStr(item, "name");
-    if (id === undefined || name === undefined) {
-      throw new RunnerError("RUNNER_ERROR", "bb thread section list item missing id or name");
-    }
-    sections.push({ id, name });
-  }
-  return sections;
-}
-
-export function parseBbSectionCreate(stdout: string): { readonly id: string } {
-  const id = optStr(parseJsonObj(stdout, "bb thread section create", "section"), "id");
-  if (id === undefined) {
-    throw new RunnerError("RUNNER_ERROR", "bb thread section create reply missing section id");
-  }
-  return { id };
 }
 
 export function parseBbProjectCreate(stdout: string): { readonly id: string } {
@@ -350,4 +321,24 @@ export function parseBbProviderAvailability(
     }
   }
   return map;
+}
+
+export interface BbProviderDefault {
+  readonly model: string;
+  readonly effort?: string | undefined;
+}
+
+/** The provider's default model (`isDefault`) and its `defaultReasoningEffort` from `bb provider models --json`. Fails soft (`undefined`). */
+export function parseBbProviderDefault(stdout: string): BbProviderDefault | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed)) return undefined;
+  const row = parsed.find((m): m is Rec => isRec(m) && m["isDefault"] === true);
+  const model = row !== undefined ? (optStr(row, "model") ?? optStr(row, "id")) : undefined;
+  if (row === undefined || model === undefined) return undefined;
+  return { model, effort: optStr(row, "defaultReasoningEffort") };
 }

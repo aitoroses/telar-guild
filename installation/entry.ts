@@ -21,9 +21,6 @@ import {
   type TelarSpecV1,
 } from "telar/spec";
 import {
-  caseSpend,
-  caseStory,
-  cases,
   commandObserver,
   githubChecksObserver,
   githubPullObserver,
@@ -61,12 +58,11 @@ import {
 } from "../modules/config/index.ts";
 import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
+  GUILD_UPCASTERS,
   composeGuildSendPolicy,
-  conversationUpcaster,
   delegationTargetEvaluator,
   guildInstallation,
   majorityEvaluator,
-  outcomeUpcaster,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
   scoreEvaluator,
@@ -105,6 +101,7 @@ import {
   buildNoteHoldProofScenarios,
   buildNoteHoldDropScenarios,
   buildUpcastProofScenarios,
+  buildAwaitsUpcastProofScenarios,
   buildUpcastMergeRequestedScenarios,
   buildOutcomeSplitScenarios,
   buildProbeScenarios,
@@ -124,6 +121,7 @@ import {
   GUILD_RUNNERS,
   admitRunnerSurfaces,
   guildWorld,
+  pendingFindings,
   type GuildGrantOptions,
   type GuildRunners,
   type GuildSeating,
@@ -312,6 +310,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildNoteHoldProofScenarios,
   buildNoteHoldDropScenarios,
   buildUpcastProofScenarios,
+  buildAwaitsUpcastProofScenarios,
   buildUpcastMergeRequestedScenarios,
   buildAckScenarios,
   buildAreaScenarios,
@@ -695,13 +694,11 @@ const guildInstallationDef: GuildDef = defineInstallation({
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
   queries: [
-    cases,
-    caseStory,
-    caseSpend,
     judgmentAccuracy,
     ackMeasures,
     dailyStatusQuery,
     decisions,
+    pendingFindings,
     ...VITAL_SIGN_QUERIES,
   ],
   evaluators: [
@@ -712,7 +709,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     priorResolutionsFixedEvaluator,
     unresolvedExhaustedEvaluator,
   ],
-  upcasters: [outcomeUpcaster, conversationUpcaster],
+  upcasters: GUILD_UPCASTERS,
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);

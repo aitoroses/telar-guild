@@ -20,6 +20,12 @@ The count triggers bounded nothing that matters: a long-lived role cold-resumed 
 - A team sets `cacheTtlMs` on each account whose seats should rotate, and drops `rotateAfterTurns`, `rotateAfterUsd`, `rotateAfterCacheRead` and `parkIdleAfterMs` from its seating when it installs this release.
 - The holder no longer records `pollThreadTurns`, `pollThreadUsd`, `pollThreadCacheRead` or `parkedUpdatedAt`.
 
+## Amended
+
+Successor: [ADR 0104](0104-a-seat-keeps-one-thread.md).
+
+An idle seat's thread is compacted in place instead of rotated, a removed model or effort override updates the thread in place, and a rotated thread keeps the seat's exact title. Only an account change moves a seat to a new thread.
+
 ## Status
 
-Accepted
+Amended

@@ -29,11 +29,13 @@ const outcomeData = (title: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const base = (id: string, title: string, stories: readonly [string, ...string[]]) =>
-  storyScenario({
+const base = (id: string, title: string, stories: readonly [string, ...string[]]) => {
+  const [s0, ...sRest] = stories.map(storyId);
+  if (s0 === undefined) throw new Error(`${id}: no stories`);
+  return storyScenario({
     id: scenarioId(id),
     title,
-    stories: stories.map(storyId) as [ReturnType<typeof storyId>, ...ReturnType<typeof storyId>[]],
+    stories: [s0, ...sRest],
     origin: { kind: "compiled-from-config", config: cfg },
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
@@ -50,6 +52,7 @@ const base = (id: string, title: string, stories: readonly [string, ...string[]]
       value: PROJECT,
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" });
+};
 
 const split = (title: string, after: readonly string[]) =>
   ({
@@ -171,7 +174,8 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
       { case: "$o1", seat: "$cos", payload: withdraw() },
       {
         expect: {
-          states: { $o1: "withdrawn", $esc: "closed" },
+          states: { $o1: "withdrawn" },
+          phases: { $esc: "cancelled" },
           data: { $o1: { abandonedReason: REASON } },
           seatDebts: { $lead: [], $architect: [] },
         },

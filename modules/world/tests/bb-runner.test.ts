@@ -31,8 +31,6 @@ import {
   bbProjectCreateArgs,
   bbProviderListArgs,
   bbRunner,
-  bbSectionCreateArgs,
-  bbSectionListArgs,
   bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
@@ -49,15 +47,12 @@ import {
   parseBbCompletedTurns,
   parseBbProjectCreate,
   parseBbProviderAvailability,
-  parseBbSectionCreate,
-  parseBbSectionList,
   parseBbShow,
   parseBbSpawn,
   parseBbThreadList,
   readAdoptedRoutingRules,
   resolveParentThread,
   resolveSeatRouteContext,
-  resolveSectionName,
   rotateBbThread,
   truncateHandoffOutput,
 } from "../index.ts";
@@ -145,7 +140,7 @@ const routedCosHolder = (endedAt: string): Record<string, string> => ({
   effort: "(none)",
   routedEffort: "(none)",
   pollThread: "thread-1",
-  rotationCount: "2",
+  rotations: "2",
   pollRecentTurns: JSON.stringify([
     { id: "t-1", startedAt: "2026-11-30T07:00:00.000Z", endedAt, hasFixedUsd: false },
   ]),
@@ -258,19 +253,17 @@ function createWorkspaceBox(): WorkspaceBox {
         };
       }
       bbCalls.push(req);
-      const [group, sub, sub2] = req.args ?? [];
+      const [group, sub] = req.args ?? [];
       if (group === "project" && sub === "create") {
         return processResult(0, JSON.stringify({ id: "proj-auto-1" }));
-      }
-      if (group === "thread" && sub === "section" && sub2 === "list") {
-        return processResult(0, "[]");
-      }
-      if (group === "thread" && sub === "section" && sub2 === "create") {
-        return processResult(0, JSON.stringify({ id: "sec-auto-1" }));
       }
       if (group === "thread" && sub === "spawn") {
         threadSeq += 1;
         return processResult(0, JSON.stringify({ id: `thread-${threadSeq}` }));
+      }
+      // Another seat's thread is still unarchived in the project, so `end` keeps the project.
+      if (group === "thread" && sub === "list" && req.args?.includes("--project") === true) {
+        return processResult(0, '[{"id":"thread-other"}]');
       }
       return processResult(0, "{}");
     },
@@ -284,6 +277,13 @@ function createWorkspaceBox(): WorkspaceBox {
     powers,
     cleanup: () => rmSync(rawDir, { recursive: true, force: true }),
   };
+}
+
+// A wake whose only bb call is the spawn, with no section: returns the spawn's args.
+function onlySpawn(calls: readonly WorldProcessRequest[]): readonly string[] | undefined {
+  expect(calls.map((c) => c.args?.slice(0, 3))).toEqual([["thread", "spawn", "--json"]]);
+  expect(calls[0]?.args).not.toContain("--section");
+  return calls[0]?.args;
 }
 
 describe("guild/runner/bb/1", () => {
@@ -346,7 +346,9 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "bb", argsPrefix: ["project", "delete"] },
         { executable: "bb", argsPrefix: ["provider", "list"] },
+        { executable: "bb", argsPrefix: ["provider", "models"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -366,7 +368,9 @@ describe("guild/runner/bb/1", () => {
       guild: [
         { executable: "custom-bb", argsPrefix: ["thread"] },
         { executable: "custom-bb", argsPrefix: ["project", "create"] },
+        { executable: "custom-bb", argsPrefix: ["project", "delete"] },
         { executable: "custom-bb", argsPrefix: ["provider", "list"] },
+        { executable: "custom-bb", argsPrefix: ["provider", "models"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -384,7 +388,9 @@ describe("guild/runner/bb/1", () => {
       process: [
         { executable: "bb", argsPrefix: ["thread"] },
         { executable: "bb", argsPrefix: ["project", "create"] },
+        { executable: "bb", argsPrefix: ["project", "delete"] },
         { executable: "bb", argsPrefix: ["provider", "list"] },
+        { executable: "bb", argsPrefix: ["provider", "models"] },
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -428,13 +434,13 @@ describe("guild/runner/bb/1", () => {
       },
       process(req): WorldProcessResult {
         calls.push(req);
-        const [group, sub, sub2] = req.args ?? [];
+        const [group, sub] = req.args ?? [];
         if (group === "project" && sub === "create") return processResult(0, '{"id":"proj_auto"}');
-        if (group === "thread" && sub === "section" && sub2 === "list") {
-          return processResult(0, '[{"id":"sec_acme","name":"acme"}]');
-        }
         if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_42"}');
         if (group === "thread" && sub === "log") return processResult(0, "[]");
+        if (group === "thread" && sub === "list" && req.args?.includes("--project") === true) {
+          return processResult(0, '[{"id":"thr_other"}]');
+        }
         return group === "thread" && sub === "show" ? showReply : processResult(0, "{}");
       },
     };
@@ -464,10 +470,9 @@ describe("guild/runner/bb/1", () => {
       "--json",
     ]);
     expect(calls[1]?.args).toEqual(bbThreadListArgs);
-    expect(calls[2]?.args).toEqual(["thread", "section", "list", "--json"]);
-    expect(projectArgOf(calls[3]?.args)).toBe("proj_auto");
-    expect(envArgOf(calls[3]?.args)).toBe("/state/roots/home");
-    expect(flagArgOf(calls[3]?.args, "--section")).toBe("sec_acme");
+    expect(projectArgOf(calls[2]?.args)).toBe("proj_auto");
+    expect(envArgOf(calls[2]?.args)).toBe("/state/roots/home");
+    expect(calls[2]?.args).not.toContain("--section");
 
     const polled = bbRunner.poll({ ref: "thr_42", options: { model: "sonnet" } }, powers);
     expect(polled).toEqual({
@@ -514,7 +519,6 @@ describe("guild/runner/bb/1", () => {
     expect(calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
       "project create",
       "thread list",
-      "thread section",
       "thread spawn",
       "thread show",
       "thread show",
@@ -525,9 +529,19 @@ describe("guild/runner/bb/1", () => {
       "thread log",
       "thread stop",
       "thread archive",
+      "project create",
+      "thread list",
     ]);
-    expect(calls[3]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
-    expect(calls[7]?.stdin).toBe("second");
+    expect(calls[2]?.env).toEqual({ TELAR_SEAT: "acme/s-000001" });
+    expect(calls[6]?.stdin).toBe("second");
+    expect(calls.at(-1)?.args).toEqual([
+      "thread",
+      "list",
+      "--project",
+      "proj_auto",
+      "--include-hidden",
+      "--json",
+    ]);
   });
 
   it("gives a builder on a one-repo project its own worktree and branch, and removes it on end", () => {
@@ -565,7 +579,7 @@ describe("guild/runner/bb/1", () => {
         "seat/acme/s-000001",
       );
 
-      bbRunner.end({ seat, ref: woke.ref, options: {} }, powers);
+      bbRunner.end({ seat, ref: woke.ref, options: { project: "bb_proj" } }, powers);
       expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["list", "spawn", "stop", "archive"]);
       expect(existsSync(expectedDir)).toBe(false);
       expect(existsSync(join(box.roots.workspaces, "s-000001"))).toBe(false);
@@ -885,11 +899,8 @@ describe("guild/runner/bb/1", () => {
         },
         process(req): WorldProcessResult {
           calls.push(req);
-          const [group, sub, sub2] = req.args ?? [];
+          const [group, sub] = req.args ?? [];
           if (group === "project" && sub === "create") return projectReply;
-          if (group === "thread" && sub === "section" && sub2 === "list") {
-            return processResult(0, '[{"id":"sec_acme","name":"acme"}]');
-          }
           if (group === "thread" && sub === "spawn") return processResult(0, '{"id":"thr_99"}');
           return processResult(0, "{}");
         },
@@ -913,7 +924,6 @@ describe("guild/runner/bb/1", () => {
     expect(autoNested.calls.map((c) => c.args)).toEqual([
       ["project", "create", "--name", "acme", "--root", "/team/acme", "--json"],
       bbThreadListArgs,
-      ["thread", "section", "list", "--json"],
       expect.arrayContaining(["thread", "spawn", "--project", "proj_nested_1"]),
     ]);
 
@@ -923,11 +933,10 @@ describe("guild/runner/bb/1", () => {
       { project: "proj_explicit" },
     );
     expect(explicit.wake()).toMatchObject({ ref: "thr_99", state: "working" });
-    expect(explicit.calls).toHaveLength(3);
+    expect(explicit.calls).toHaveLength(2);
     expect(explicit.calls[0]?.args).toEqual(bbThreadListArgs);
-    expect(explicit.calls[1]?.args).toEqual(["thread", "section", "list", "--json"]);
-    expect(explicit.calls[2]?.args?.slice(0, 2)).toEqual(["thread", "spawn"]);
-    expect(projectArgOf(explicit.calls[2]?.args)).toBe("proj_explicit");
+    expect(explicit.calls[1]?.args?.slice(0, 2)).toEqual(["thread", "spawn"]);
+    expect(projectArgOf(explicit.calls[1]?.args)).toBe("proj_explicit");
 
     for (const badReply of [
       processResult(1, "", "bb project create failed"),
@@ -1268,53 +1277,10 @@ describe("guild/runner/bb/1", () => {
     expect(spawnParent({ runner: "bb", thread: "thr_lead", ref: "thr_lead" })).toBe("thr_lead");
   });
 
-  it("projects bb sections idempotently for top-level seats, omits --section on child threads, and nests multi-area projects under their area seat", () => {
-    expect(bbSectionListArgs()).toEqual(["thread", "section", "list", "--json"]);
-    expect(bbSectionCreateArgs("web")).toEqual(["thread", "section", "create", "--json", "web"]);
-    expect(
-      parseBbSectionList(
-        JSON.stringify([
-          { id: "sec_1", name: "web", createdAt: 1, updatedAt: 1 },
-          { id: "sec_2", name: "infra", createdAt: 2, updatedAt: 2 },
-        ]),
-      ),
-    ).toEqual([
-      { id: "sec_1", name: "web" },
-      { id: "sec_2", name: "infra" },
-    ]);
-    expect(parseBbSectionCreate('{"id":"sec_new","name":"web"}')).toEqual({ id: "sec_new" });
-    expect(parseBbSectionCreate('{"section":{"id":"sec_wrapped"}}')).toEqual({
-      id: "sec_wrapped",
-    });
-    for (const bad of ["not-json", "{}", '[{"id":""}]', '[{"id":"sec_1"}]']) {
-      expect(() => parseBbSectionList(bad)).toThrow(RunnerError);
-    }
-    for (const bad of ["not-json", "[]", "{}", '{"id":""}', '{"section":{}}']) {
-      expect(() => parseBbSectionCreate(bad)).toThrow(RunnerError);
-    }
-
-    expect(
-      bbSpawnArgs({
-        title: "acme · chief-of-staff",
-        project: "p1",
-        environment: "/state/roots/home",
-        section: "sec_web",
-      }),
-    ).toContain("--section");
-    expect(
-      flagArgOf(
-        bbSpawnArgs({
-          title: "acme · chief-of-staff",
-          project: "p1",
-          environment: "/state/roots/home",
-          section: "sec_web",
-        }),
-        "--section",
-      ),
-    ).toBe("sec_web");
-    expect(bbRunner.admitOptions({ section: "web" })).toEqual({
-      ok: true,
-      value: { section: "web" },
+  it("runs no bb section command, refuses a section option, and nests multi-area projects under their area seat", () => {
+    expect(bbRunner.admitOptions({ section: "web" })).toMatchObject({
+      ok: false,
+      issues: [{ path: ["section"] }],
     });
 
     const box = createWorkspaceBox();
@@ -1439,16 +1405,6 @@ describe("guild/runner/bb/1", () => {
       expect(resolveParentThread(archSfSeatRef, {}, multiWithoutAreaRead)).toBeUndefined();
       expect(resolveParentThread(leadUnmappedSeatRef, {}, multiRead)).toBe("thr_cos");
 
-      expect(resolveSectionName(cosSeatRef, {}, multiRead)).toBe("acme");
-      expect(resolveSectionName(areaWebSeatRef, {}, multiRead)).toBe("web");
-      expect(resolveSectionName(areaArchWebSeatRef, {}, multiRead)).toBe("web");
-      expect(resolveSectionName(leadOpsSeatRef, {}, multiRead)).toBe("infra");
-      expect(resolveSectionName(archOpsSeatRef, {}, multiRead)).toBe("infra");
-      expect(resolveSectionName(leadSfSeatRef, {}, multiWithoutAreaRead)).toBe("web");
-      expect(resolveSectionName(archSfSeatRef, {}, multiWithoutAreaRead)).toBe("web");
-      expect(resolveSectionName(leadUnmappedSeatRef, {}, multiRead)).toBeUndefined();
-      expect(resolveSectionName(cosSeatRef, { section: "custom" }, multiRead)).toBe("custom");
-
       const singleRead = {
         read: fakeRead({
           rules: singleRules,
@@ -1459,11 +1415,8 @@ describe("guild/runner/bb/1", () => {
       expect(resolveParentThread(cosSeatRef, {}, singleRead)).toBeUndefined();
       expect(resolveParentThread(leadSfSeatRef, {}, singleRead)).toBe("thr_cos");
       expect(resolveParentThread(archSfSeatRef, {}, singleRead)).toBe("thr_cos");
-      expect(resolveSectionName(cosSeatRef, {}, singleRead)).toBe("web");
 
-      const sections: { id: string; name: string }[] = [{ id: "sec_existing_web", name: "web" }];
-      let nextSectionSeq = 1;
-      const runWithSections = (
+      const runWake = (
         input: {
           readonly cases?: readonly ShowCase[];
           readonly seats?: readonly FakeReadSeat[];
@@ -1474,7 +1427,6 @@ describe("guild/runner/bb/1", () => {
           | typeof areaWebSeatRef
           | typeof leadSfSeatRef
           | typeof archSfSeatRef,
-        options: { readonly project?: string; readonly section?: string } = { project: "proj_1" },
       ) => {
         const calls: WorldProcessRequest[] = [];
         const base = box.powers(input);
@@ -1482,18 +1434,10 @@ describe("guild/runner/bb/1", () => {
           ...base,
           process(req): WorldProcessResult {
             if (req.executable === "bb") {
-              const [g, sub, sub2, , arg4] = req.args ?? [];
+              const [g, sub] = req.args ?? [];
               // The seat-thread listing before each spawn is covered in bb-seat-threads.test.ts.
               if (g === "thread" && sub === "list") return base.process(req);
               calls.push(req);
-              if (g === "thread" && sub === "section" && sub2 === "list") {
-                return processResult(0, JSON.stringify(sections));
-              }
-              if (g === "thread" && sub === "section" && sub2 === "create") {
-                const created = { id: `sec_created_${nextSectionSeq++}`, name: arg4 ?? "" };
-                sections.push(created);
-                return processResult(0, JSON.stringify(created));
-              }
               if (g === "thread" && sub === "spawn") {
                 return processResult(0, '{"id":"thr_spawned"}');
               }
@@ -1501,69 +1445,46 @@ describe("guild/runner/bb/1", () => {
             return base.process(req);
           },
         };
-        bbRunner.wake({ debts: [], continuing: false, seat, prompt: "go", options }, powers);
+        bbRunner.wake(
+          { debts: [], continuing: false, seat, prompt: "go", options: { project: "proj_1" } },
+          powers,
+        );
         return calls;
       };
 
-      const reuseCalls = runWithSections({ rules: singleRules, cases: [areaWebCase] }, cosSeatRef);
-      expect(reuseCalls.map((c) => c.args?.slice(0, 3))).toEqual([
-        ["thread", "section", "list"],
-        ["thread", "spawn", "--json"],
-      ]);
-      expect(flagArgOf(reuseCalls[1]?.args, "--section")).toBe("sec_existing_web");
-      expect(flagArgOf(reuseCalls[1]?.args, "--parent-thread")).toBeUndefined();
-
-      const createCalls = runWithSections(
-        { rules: multiRules, cases: [areaWebCase, areaInfraCase] },
-        cosSeatRef,
+      const cosArgs = onlySpawn(
+        runWake({ rules: multiRules, cases: [areaWebCase, areaInfraCase] }, cosSeatRef),
       );
-      expect(createCalls.map((c) => c.args?.slice(0, 3))).toEqual([
-        ["thread", "section", "list"],
-        ["thread", "section", "create"],
-        ["thread", "spawn", "--json"],
-      ]);
-      expect(createCalls[1]?.args).toEqual(["thread", "section", "create", "--json", "acme"]);
-      expect(flagArgOf(createCalls[2]?.args, "--section")).toBe("sec_created_1");
+      expect(flagArgOf(cosArgs, "--parent-thread")).toBeUndefined();
 
-      const areaCalls = runWithSections(
-        { rules: multiRules, cases: [areaWebCase, areaInfraCase], seats: [activeCos] },
-        areaWebSeatRef,
+      const areaArgs = onlySpawn(
+        runWake(
+          { rules: multiRules, cases: [areaWebCase, areaInfraCase], seats: [activeCos] },
+          areaWebSeatRef,
+        ),
       );
-      expect(areaCalls.map((c) => c.args?.slice(0, 3))).toEqual([
-        ["thread", "section", "list"],
-        ["thread", "spawn", "--json"],
-      ]);
-      expect(flagArgOf(areaCalls[1]?.args, "--section")).toBe("sec_existing_web");
-      expect(flagArgOf(areaCalls[1]?.args, "--parent-thread")).toBeUndefined();
+      expect(flagArgOf(areaArgs, "--parent-thread")).toBeUndefined();
 
-      const childCalls = runWithSections(
-        {
-          rules: multiRules,
-          cases: [areaWebCase, areaInfraCase],
-          seats: [activeCos, activeAreaWeb],
-        },
-        leadSfSeatRef,
-        { project: "proj_1", section: "ignored-on-child" },
-      );
-      expect(childCalls.map((c) => c.args?.slice(0, 3))).toEqual([["thread", "spawn", "--json"]]);
-      expect(flagArgOf(childCalls[0]?.args, "--parent-thread")).toBe("thread_area_web");
-      expect(flagArgOf(childCalls[0]?.args, "--section")).toBeUndefined();
-
-      for (const standaloneSeat of [leadSfSeatRef, archSfSeatRef] as const) {
-        const standaloneCalls = runWithSections(
+      const childArgs = onlySpawn(
+        runWake(
           {
             rules: multiRules,
             cases: [areaWebCase, areaInfraCase],
-            seats: [activeCos],
+            seats: [activeCos, activeAreaWeb],
           },
-          standaloneSeat,
+          leadSfSeatRef,
+        ),
+      );
+      expect(flagArgOf(childArgs, "--parent-thread")).toBe("thread_area_web");
+
+      for (const standaloneSeat of [leadSfSeatRef, archSfSeatRef] as const) {
+        const standaloneArgs = onlySpawn(
+          runWake(
+            { rules: multiRules, cases: [areaWebCase, areaInfraCase], seats: [activeCos] },
+            standaloneSeat,
+          ),
         );
-        expect(standaloneCalls.map((c) => c.args?.slice(0, 3))).toEqual([
-          ["thread", "section", "list"],
-          ["thread", "spawn", "--json"],
-        ]);
-        expect(flagArgOf(standaloneCalls[1]?.args, "--section")).toBe("sec_existing_web");
-        expect(flagArgOf(standaloneCalls[1]?.args, "--parent-thread")).toBeUndefined();
+        expect(flagArgOf(standaloneArgs, "--parent-thread")).toBeUndefined();
       }
     } finally {
       box.cleanup();
@@ -3359,8 +3280,6 @@ describe("guild/runner/bb/1", () => {
         "p1",
         "--environment",
         box.roots.home,
-        "--section",
-        "sec-auto-1",
         "--provider",
         "claude-acp",
         "--option",
@@ -3607,13 +3526,13 @@ describe("guild/runner/bb/1", () => {
       const rotated = rotateBbThread({
         seat,
         oldRef: "thread-1",
-        reason: "idle=120m>=ttl=60m",
+        reason: "account-switch:claude-1->claude-2",
         prompt: "Fix blocking reviewer findings.",
         options: { project: "p1", model: "sonnet" },
         powers: rotationPowers,
-        rotationCount: 0,
+        rotations: 0,
+        findings: "",
         runBb: testRunBb,
-        ensureBbSection: () => "sec-1",
       });
 
       // Zero git/rmdir calls; custom branch, commits, and uncommitted files are untouched.
@@ -3624,25 +3543,25 @@ describe("guild/runner/bb/1", () => {
       expect(readFileSync(join(worktreeDir, "committed.txt"), "utf8")).toBe("round-1-commit\n");
       expect(readFileSync(join(worktreeDir, "dirty-wip.txt"), "utf8")).toBe("uncommitted-edit\n");
 
-      // Strict ordering: spawn -> list children -> reparent live child -> stop old -> archive old.
+      // Strict ordering: list children -> spawn -> reparent live child -> stop old -> archive old.
       expect(rotationBbCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "thread spawn",
         "thread list",
+        "thread spawn",
         "thread update",
         "thread stop",
         "thread archive",
       ]);
-      const spawnCall = rotationBbCalls[0];
+      const spawnCall = rotationBbCalls[1];
       expect(envArgOf(spawnCall?.args)).toBe(worktreeDir);
       expect(flagArgOf(spawnCall?.args, "--title")).toBe(
-        "builder · shop · c-000010: Add checkout retry · r1",
+        "builder · shop · c-000010: Add checkout retry",
       );
       expect(spawnCall?.stdin).toContain("acme/s-000007 (builder)");
-      expect(spawnCall?.stdin).toContain("thread-1 (idle=120m>=ttl=60m)");
+      expect(spawnCall?.stdin).toContain("thread-1 (account-switch:claude-1->claude-2)");
       expect(spawnCall?.stdin).toContain("Work directly in this seat worktree");
       expect(spawnCall?.stdin).toContain("`git status` / `git diff`");
       expect(spawnCall?.stdin).toContain("Fix blocking reviewer findings.");
-      expect(rotationBbCalls[1]?.args).toEqual(bbThreadListArgs);
+      expect(rotationBbCalls[0]?.args).toEqual(bbThreadListArgs);
       expect(rotationBbCalls[2]?.args).toEqual([
         "thread",
         "update",
@@ -3673,7 +3592,7 @@ describe("guild/runner/bb/1", () => {
           pollTranscriptHomes: "{}",
           pollEvictedFixedUsd: "0",
           pollFailedEvidence: "(none)",
-          rotationCount: "1",
+          rotations: "1",
         },
       });
 
@@ -3712,7 +3631,7 @@ describe("guild/runner/bb/1", () => {
     }
   });
 
-  it("rotates a routed seat idle past its account's cacheTtlMs into roots.home with the idle reason, and tells inside it", () => {
+  it("compacts a routed seat's thread idle past its account's cacheTtlMs with the idle reason, and tells it plainly inside it", () => {
     const baseSeat = {
       installation: "acme",
       seat: "s-000001",
@@ -3755,10 +3674,7 @@ describe("guild/runner/bb/1", () => {
         },
         process(req): WorldProcessResult {
           calls.push(req);
-          const [group, sub, sub2] = req.args ?? [];
-          if (group === "thread" && sub === "section" && sub2 === "list") {
-            return processResult(0, '[{"id":"sec-1","name":"acme"}]');
-          }
+          const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "show") {
             return processResult(
               0,
@@ -3766,9 +3682,6 @@ describe("guild/runner/bb/1", () => {
                 thread: { id: "thread-1", status: "idle", archivedAt: null, deletedAt: null },
               }),
             );
-          }
-          if (group === "thread" && sub === "spawn") {
-            return processResult(0, JSON.stringify({ id: "thread-new" }));
           }
           return processResult(0, "{}");
         },
@@ -3794,10 +3707,12 @@ describe("guild/runner/bb/1", () => {
       "thread show",
       "thread tell",
     ]);
+    expect(inside.calls[1]?.args).toEqual(bbTellArgs("thread-1"));
+    expect(inside.calls[1]?.stdin).toBe("Continue");
 
-    // Last turn ended exactly one hour ago: a non-project seat rotates into roots.home.
+    // Last turn ended exactly one hour ago: the same thread is compacted, then told.
     const past = makePowers(routedCosHolder("2026-11-30T09:00:00.000Z"));
-    const rotated = bbRunner.wake(
+    const compacted = bbRunner.wake(
       {
         debts: [],
         continuing: false,
@@ -3808,13 +3723,27 @@ describe("guild/runner/bb/1", () => {
       },
       past.powers,
     );
-    expect(rotated.ref).toBe("thread-new");
-    expect(rotated.holder?.["rotationCount"]).toBe("3");
-    const spawn = past.calls.find((c) => c.args?.[1] === "spawn");
-    expect(envArgOf(spawn?.args)).toBe("/r/home");
-    expect(flagArgOf(spawn?.args, "--title")).toBe("acme · chief-of-staff · r3");
-    expect(spawn?.stdin).toContain("thread-1 (idle=60m>=ttl=60m)");
-    expect(spawn?.stdin).not.toContain("Work directly in this seat worktree");
+    expect(compacted.ref).toBe("thread-1");
+    expect(compacted.holder?.["thread"]).toBe("thread-1");
+    expect(compacted.holder?.["rotations"]).toBeUndefined();
+    expect(past.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread show",
+      "thread tell",
+    ]);
+    const tell = past.calls[1];
+    expect(tell?.args).toEqual([
+      "thread",
+      "tell",
+      "thread-1",
+      "--mode",
+      "queue",
+      "--compact-first",
+      "--message-file",
+      "-",
+    ]);
+    expect(tell?.stdin).toBe(
+      "You are seat acme/s-000001 (chief-of-staff), continuing on the same thread after compaction (idle=60m>=ttl=60m). Run telar show and continue.\n\nNext debt",
+    );
 
     // Multi-repo project resolves to workspaces/<seat>.
     const multiRepoSeat = {
@@ -3853,7 +3782,7 @@ describe("guild/runner/bb/1", () => {
     expect(multiEnv).toEqual({ dir: "/r/workspaces/s-multi", hasWorktree: true });
   });
 
-  it("is fail-safe when replacement spawn fails or post-spawn cleanup fails, and supports spawnOverrides for hot provider migration", () => {
+  it("is fail-safe when replacement spawn fails or stopping the old thread fails, and supports spawnOverrides for hot provider migration", () => {
     const seat = {
       installation: "acme",
       seat: "s-000007",
@@ -3878,7 +3807,7 @@ describe("guild/runner/bb/1", () => {
       pollThread: "thread-old",
     };
 
-    // 1. Spawn failure: oldRef is NEVER listed/stopped/archived and RunnerError surfaces.
+    // 1. Spawn failure: oldRef is never stopped or archived and RunnerError surfaces.
     const failedCalls: WorldProcessRequest[] = [];
     const failingSpawnPowers: WorldPowers = {
       roots: {
@@ -3908,6 +3837,8 @@ describe("guild/runner/bb/1", () => {
       },
       process(req): WorldProcessResult {
         failedCalls.push(req);
+        const [group, sub] = req.args ?? [];
+        if (group === "thread" && sub === "list") return processResult(0, "[]");
         return processResult(1, "", "provider overloaded");
       },
     };
@@ -3915,18 +3846,21 @@ describe("guild/runner/bb/1", () => {
       rotateBbThread({
         seat,
         oldRef: "thread-old",
-        reason: "idle=120m>=ttl=60m",
+        reason: "account-switch:claude-1->claude-2",
         prompt: "retry",
         options: { project: "p1" },
         powers: failingSpawnPowers,
-        rotationCount: 0,
+        rotations: 0,
+        findings: "",
         runBb: testRunBb,
-        ensureBbSection: () => "sec-1",
       }),
     ).toThrow(RunnerError);
-    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual(["thread spawn"]);
+    expect(failedCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "thread list",
+      "thread spawn",
+    ]);
 
-    // 2. Post-spawn stop/archive failures are swallowed after clean child discovery AND spawnOverrides switches provider/model cleanly.
+    // 2. A failed stop of the old thread is swallowed, AND spawnOverrides switches provider/model cleanly.
     const overrideCalls: WorldProcessRequest[] = [];
     const overridePowers: WorldPowers = {
       ...failingSpawnPowers,
@@ -3939,7 +3873,8 @@ describe("guild/runner/bb/1", () => {
         if (group === "thread" && sub === "list") {
           return processResult(0, "[]");
         }
-        return processResult(1, "", "already archived");
+        if (group === "thread" && sub === "stop") return processResult(1, "", "already stopped");
+        return processResult(0, '{"ok":true}');
       },
     };
     const migrated = rotateBbThread({
@@ -3954,7 +3889,8 @@ describe("guild/runner/bb/1", () => {
         providerOptions: { mode: "bypassPermissions" },
       },
       powers: overridePowers,
-      rotationCount: 0,
+      rotations: 0,
+      findings: "",
       spawnOverrides: {
         provider: "acp-codex",
         model: "gpt-5",
@@ -3962,7 +3898,6 @@ describe("guild/runner/bb/1", () => {
         providerOptions: undefined,
       },
       runBb: testRunBb,
-      ensureBbSection: () => "sec-1",
     });
 
     expect(migrated.ref).toBe("thread-migrated");
@@ -3973,26 +3908,26 @@ describe("guild/runner/bb/1", () => {
       provider: "acp-codex",
       model: "gpt-5",
       effort: "high",
-      rotationCount: "1",
+      rotations: "1",
       pollThread: "thread-migrated",
       pollUpdatedAt: "(none)",
       pollLastSeq: "-1",
     });
-    const migratedSpawn = overrideCalls[0];
+    const migratedSpawn = overrideCalls[1];
     expect(envArgOf(migratedSpawn?.args)).toBe("/r/workspaces/s-000007/app");
     expect(flagArgOf(migratedSpawn?.args, "--provider")).toBe("acp-codex");
     expect(flagArgOf(migratedSpawn?.args, "--model")).toBe("gpt-5");
     expect(flagArgOf(migratedSpawn?.args, "--reasoning-level")).toBe("high");
     expect(migratedSpawn?.args).not.toContain("--option");
     expect(overrideCalls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread spawn",
       "thread list",
+      "thread spawn",
       "thread stop",
       "thread archive",
     ]);
   });
 
-  it("skips cascading bb thread archive when child discovery fails, returns malformed JSON, or any child reparent fails, while still stopping oldRef and keeping the new thread binding", () => {
+  it("refuses an account move it cannot finish: a failed or malformed listing spawns nothing, and a failed re-parent archives the replacement and keeps the old thread", () => {
     const seat = {
       installation: "acme",
       seat: "s-000002",
@@ -4085,69 +4020,51 @@ describe("guild/runner/bb/1", () => {
           return processResult(0, '{"ok":true}');
         },
       };
-      const report = rotateBbThread({
-        seat,
-        oldRef: "thread-parent-old",
-        reason: "idle=120m>=ttl=60m",
-        prompt: "Continue lead work",
-        options: { project: "p1" },
-        powers,
-        rotationCount: 0,
-        runBb: testRunBb,
-        ensureBbSection: () => "sec-1",
-      });
-      return { calls, report };
+      let error: unknown;
+      try {
+        rotateBbThread({
+          seat,
+          oldRef: "thread-parent-old",
+          reason: "account-switch:claude-1->claude-2",
+          prompt: "Continue lead work",
+          options: { project: "p1" },
+          powers,
+          rotations: 0,
+          findings: "",
+          runBb: testRunBb,
+        });
+      } catch (err) {
+        error = err;
+      }
+      return {
+        calls,
+        error,
+        ops: calls.map((c) => `${c.args?.[0]} ${c.args?.[1]} ${c.args?.[2]}`),
+      };
     };
 
-    // Case 1: bb thread list exits non-zero -> stop runs, archive is skipped, new ref is kept.
+    // Case 1: bb thread list exits non-zero -> nothing is spawned, stopped or archived.
     const listErr = runScenario({ kind: "list-exit-error" });
-    expect(listErr.report.ref).toBe("thread-parent-new");
-    expect(listErr.report.state).toBe("working");
-    expect(listErr.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread spawn",
-      "thread list",
-      "thread stop",
-    ]);
-    expect(listErr.calls[1]?.args).toEqual(bbThreadListArgs);
+    expect(listErr.error).toBeInstanceOf(RunnerError);
+    expect(listErr.calls.map((c) => c.args)).toEqual([bbThreadListArgs]);
 
-    // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> archive is skipped.
+    // Case 2: bb thread list exits 0 with malformed JSON / non-array / missing id -> the same.
     for (const badStdout of ["not-json", "{}", "[42]", '[{"archivedAt":null}]']) {
       const malformed = runScenario({ kind: "list-malformed", stdout: badStdout });
-      expect(malformed.report.ref).toBe("thread-parent-new");
-      expect(malformed.report.state).toBe("working");
-      expect(malformed.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-        "thread spawn",
-        "thread list",
-        "thread stop",
-      ]);
+      expect(malformed.error).toBeInstanceOf(RunnerError);
+      expect(malformed.calls.map((c) => c.args)).toEqual([bbThreadListArgs]);
     }
 
-    // Case 3: one live child fails reparent -> remaining child still reparented, stop runs, archive is skipped.
+    // Case 3: the first child fails to re-parent -> the old thread is kept and not stopped, and
+    // the replacement is stopped and archived, so the seat keeps one thread.
     const reparentFail = runScenario({ kind: "reparent-partial-failure" });
-    expect(reparentFail.report.ref).toBe("thread-parent-new");
-    expect(reparentFail.report.state).toBe("working");
-    expect(reparentFail.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread spawn",
-      "thread list",
-      "thread update",
-      "thread update",
-      "thread stop",
-    ]);
-    expect(reparentFail.calls[2]?.args).toEqual([
-      "thread",
-      "update",
-      "child-fail",
-      "--parent-thread",
-      "thread-parent-new",
-      "--json",
-    ]);
-    expect(reparentFail.calls[3]?.args).toEqual([
-      "thread",
-      "update",
-      "child-ok",
-      "--parent-thread",
-      "thread-parent-new",
-      "--json",
+    expect(reparentFail.error).toBeInstanceOf(RunnerError);
+    expect(reparentFail.ops).toEqual([
+      "thread list --include-hidden",
+      "thread spawn --json",
+      "thread update child-fail",
+      "thread stop thread-parent-new",
+      "thread archive thread-parent-new",
     ]);
   });
 
@@ -4404,7 +4321,7 @@ describe("guild/runner/bb/1", () => {
         provider: "acp-claude-2",
         model: "claude-opus-4-6",
         effort: "high",
-        rotationCount: "1",
+        rotations: "1",
         pollThread: "thread-2",
         pollLastSeq: "-1",
         pollUpdatedAt: "(none)",
@@ -4415,8 +4332,8 @@ describe("guild/runner/bb/1", () => {
       expect(ops).toEqual([
         "provider list",
         "thread output",
-        "thread spawn",
         "thread list",
+        "thread spawn",
         "thread update",
         "thread stop",
         "thread archive",
@@ -4898,8 +4815,6 @@ describe("guild/runner/bb/1", () => {
           calls.push(req);
           const [g, s] = req.args ?? [];
           if (g === "provider" && s === "list") return probeResult;
-          if (g === "thread" && s === "section")
-            return processResult(0, '[{"id":"sec1","name":"web"}]');
           if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-b"}');
           return processResult(0, "{}");
         },
@@ -4997,8 +4912,6 @@ describe("guild/runner/bb/1", () => {
           );
         }
         if (g === "thread" && s === "output") return processResult(0, "Prior summary.");
-        if (g === "thread" && s === "section")
-          return processResult(0, '[{"id":"sec1","name":"web"}]');
         if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-failover"}');
         if (g === "thread" && s === "list") return processResult(0, "[]");
         return processResult(0, '{"ok":true}');
@@ -5026,15 +4939,14 @@ describe("guild/runner/bb/1", () => {
       "thread tell",
       "provider list",
       "thread output",
-      "thread section",
-      "thread spawn",
       "thread list",
+      "thread spawn",
       "thread stop",
       "thread archive",
     ]);
   });
 
-  it("D2 F1/F3/F4 regressions: fails closed on allowedAreas: [] or unresolved area, deduplicates unchanged poll errors after cooldown expiry, and rotates same-account when model/effort overrides are removed", () => {
+  it("D2 F1/F3/F4 regressions: fails closed on allowedAreas: [] or unresolved area, deduplicates unchanged poll errors after cooldown expiry, and updates the thread in place when model/effort overrides are removed", () => {
     // F1: allowedAreas: [] allows zero areas, and restricted account fails closed when seat area is unresolved (multi-area chief-of-staff).
     const multiAreaRules = {
       areas: ["web", "infra"],
@@ -5084,8 +4996,6 @@ describe("guild/runner/bb/1", () => {
             ]),
           );
         }
-        if (g === "thread" && s === "section")
-          return processResult(0, '[{"id":"s1","name":"acme"}]');
         if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-f1"}');
         return processResult(0, '{"ok":true}');
       },
@@ -5211,84 +5121,109 @@ describe("guild/runner/bb/1", () => {
     );
     expect(p3.holder?.["pollFailedEvidence"]).toBe("thread-err|1796119560000|-1");
 
-    // F4: Removing a previously routed model/effort override triggers same-account rotation clearing the stale override;
-    // leaving routedModel: "(none)" with a transcript-discovered holder.model must NOT trigger rotation.
+    // F4: Removing a previously routed model/effort override updates the same thread in place to the
+    // provider's default model and its default effort; when that probe fails, the wake tells
+    // without the update and writes no holder, so the routed override stays and the next wake retries.
+    // Leaving routedModel: "(none)" with a transcript-discovered holder.model changes nothing.
     const clearOverrideRules = {
       areas: ["web"],
       projects: {},
       accounts: [{ id: "claude-1", provider: "acp-claude-1", enabled: true }],
       routing: [{ match: { role: "chief-of-staff" }, prefer: { account: "claude-1" } }],
     };
-    const clearCalls: WorldProcessRequest[] = [];
-    const clearPowers: WorldPowers = {
-      roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-      read: fakeRead({
-        rules: clearOverrideRules,
-        seats: [
-          {
-            id: "s-cos",
-            role: "chief-of-staff",
-            phase: "active",
-            binding: { kind: "all" },
-            eligibleFor: [],
-            labels: {},
-            holder: {
-              runner: "bb",
-              thread: "thread-old-override",
-              account: "claude-1",
-              routedAccount: "claude-1",
-              routedPrefer: "claude-1",
-              provider: "acp-claude-1",
-              model: "opus",
-              routedModel: "opus",
-              effort: "high",
-              routedEffort: "high",
+    const clearOverride = (modelsReply: WorldProcessResult) => {
+      const calls: WorldProcessRequest[] = [];
+      const powers: WorldPowers = {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead({
+          rules: clearOverrideRules,
+          seats: [
+            {
+              id: "s-cos",
+              role: "chief-of-staff",
+              phase: "active",
+              binding: { kind: "all" },
+              eligibleFor: [],
+              labels: {},
+              holder: {
+                runner: "bb",
+                thread: "thread-old-override",
+                account: "claude-1",
+                routedAccount: "claude-1",
+                routedPrefer: "claude-1",
+                provider: "acp-claude-1",
+                model: "opus",
+                routedModel: "opus",
+                effort: "high",
+                routedEffort: "high",
+              },
             },
-          },
-        ],
-      }),
-      files: fakeFiles(),
-      network() {
-        throw new Error("no network");
-      },
-      process(req) {
-        clearCalls.push(req);
-        const [g, s] = req.args ?? [];
-        if (g === "provider" && s === "list") {
-          return processResult(0, JSON.stringify([{ id: "acp-claude-1", available: true }]));
-        }
-        if (g === "thread" && s === "section")
-          return processResult(0, '[{"id":"s1","name":"web"}]');
-        if (g === "thread" && s === "spawn")
-          return processResult(0, '{"id":"thread-clean-override"}');
-        if (g === "thread" && s === "list") return processResult(0, "[]");
-        return processResult(0, '{"ok":true}');
-      },
+          ],
+        }),
+        files: fakeFiles(),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          calls.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "provider" && s === "models") return modelsReply;
+          return processResult(0, '{"ok":true}');
+        },
+      };
+      const report = bbRunner.wake(
+        {
+          debts: [],
+          continuing: false,
+          seat: cosSeat,
+          prompt: "No overrides now",
+          ref: "thread-old-override",
+          options: { project: "p1" },
+        },
+        powers,
+      );
+      return { calls, report };
     };
-    const clearedReport = bbRunner.wake(
-      {
-        debts: [],
-        continuing: false,
-        seat: cosSeat,
-        prompt: "No overrides now",
-        ref: "thread-old-override",
-        options: { project: "p1" },
-      },
-      clearPowers,
+    const cleared = clearOverride(
+      processResult(
+        0,
+        JSON.stringify([
+          { id: "opus", model: "opus", isDefault: false, defaultReasoningEffort: "high" },
+          { id: "sonnet", model: "sonnet", isDefault: true, defaultReasoningEffort: "medium" },
+        ]),
+      ),
     );
-    expect(clearedReport.ref).toBe("thread-clean-override");
-    expect(clearedReport.holder).toMatchObject({
+    expect(cleared.report.ref).toBe("thread-old-override");
+    expect(cleared.calls.map((c) => c.args)).toEqual([
+      ["provider", "models", "acp-claude-1", "--json"],
+      [
+        "thread",
+        "update",
+        "thread-old-override",
+        "--model",
+        "sonnet",
+        "--reasoning-level",
+        "medium",
+        "--json",
+      ],
+      bbTellArgs("thread-old-override"),
+    ]);
+    expect(cleared.report.holder).toMatchObject({
+      thread: "thread-old-override",
       account: "claude-1",
       provider: "acp-claude-1",
-      model: "(none)",
+      model: "sonnet",
       routedModel: "(none)",
-      effort: "(none)",
+      effort: "medium",
       routedEffort: "(none)",
     });
-    const clearedSpawn = clearCalls.find((c) => c.args?.[1] === "spawn");
-    expect(clearedSpawn?.args).not.toContain("--model");
-    expect(clearedSpawn?.args).not.toContain("--reasoning-level");
-    expect(clearedSpawn?.stdin).toContain("override-cleared:model+effort");
+
+    const unprobed = clearOverride(processResult(1, "", "provider offline"));
+    expect(unprobed.report).toEqual({ ref: "thread-old-override", state: "working" });
+    expect(unprobed.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
+      "provider models",
+      "thread tell",
+    ]);
 
     // When routedModel/routedEffort are already "(none)" and transcript populated holder.model, stay in-place with 0 rotations.
     const transcriptOnlyCalls: WorldProcessRequest[] = [];
@@ -5405,9 +5340,6 @@ describe("guild/runner/bb/1", () => {
           const [g, s] = req.args ?? [];
           if (g === "provider" && s === "list") {
             return timedResult(wakeAt1016, 0, JSON.stringify([{ id: "acp-b", available: true }]));
-          }
-          if (g === "thread" && s === "section") {
-            return timedResult(wakeAt1016, 0, '[{"id":"s1","name":"web"}]');
           }
           if (g === "thread" && s === "spawn") {
             return timedResult(wakeAt1016, 0, '{"id":"thread-back-on-b"}');
@@ -5553,8 +5485,6 @@ describe("guild/runner/bb/1", () => {
                 ]),
               );
             }
-            if (g === "thread" && s === "section")
-              return processResult(0, '[{"id":"s1","name":"home"}]');
             if (g === "thread" && s === "spawn")
               return processResult(0, `{"id":"thread-${entry.kind}"}`);
             return processResult(0, "{}");
@@ -5619,8 +5549,6 @@ describe("guild/runner/bb/1", () => {
             if (g === "provider" && s === "list") {
               return processResult(0, JSON.stringify([{ id: "acp-claude", available: true }]));
             }
-            if (g === "thread" && s === "section")
-              return processResult(0, '[{"id":"s1","name":"home"}]');
             if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thread-build"}');
             return processResult(0, "{}");
           },
@@ -5712,15 +5640,6 @@ describe("guild/runner/bb/1", () => {
           return {
             exitCode: 0,
             stdout: '{"thread":{"id":"thread-cache-1"}}',
-            stderr: "",
-            startedAt: at,
-            endedAt: at,
-          };
-        }
-        if (g === "thread" && s === "section") {
-          return {
-            exitCode: 0,
-            stdout: '[{"id":"sec-1","name":"core"}]',
             stderr: "",
             startedAt: at,
             endedAt: at,

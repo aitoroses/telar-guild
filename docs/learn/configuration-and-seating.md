@@ -46,8 +46,9 @@ See [Guild seat runners](../reference/runners.md) for every [`BbOptions`](../ref
 Teams with multiple model accounts need hard area boundaries and automatic failover when an account hits a rate limit.
 
 - An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas`, `enabled` flag, and `cacheTtlMs`.
-- An account's `cacheTtlMs` is how long its provider keeps a prompt cache. A routed seat whose last turn ended at least that long ago wakes on a fresh thread, because resuming would pay for the whole context again. An account without `cacheTtlMs` never rotates a seat for being idle. Apart from a rotation, the runner never stops a seat's thread, so work the seat started in the background keeps running.
-- A wake marked `continuing` resumes its thread even past `cacheTtlMs`. telar marks a wake `continuing` when the seat ended its last turn still owing, so a seat that owes work keeps its thread and any background work it started.
+- A seat keeps one thread. An account's `cacheTtlMs` is how long its provider keeps a prompt cache. When a routed seat's last turn ended at least that long ago, the runner compacts the seat's thread before the wake, because resuming the full context would pay for all of it again. An account without `cacheTtlMs` never compacts a seat for being idle. A model or effort change updates the thread in place. Only an account change moves the seat to a new thread with the same title, and `telar status` counts those moves. The runner never stops a seat's thread for being idle, so work the seat started in the background keeps running.
+- The first prompt after a compaction or a move names every finding still pending on the seat's debts, so the seat acts on them without the context that held them.
+- A wake marked `continuing` keeps its context even past `cacheTtlMs`. telar marks a wake `continuing` when the seat ended its last turn still owing, so a seat that owes work keeps its thread and any background work it started.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). An optional `maxEstimatedLines` bound in `match` routes a seat by the size of its case's design, so small builds can run on a cheaper model; see [`routing[].match.maxEstimatedLines`](../reference/config.md#routing). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
 
 ## Federation
@@ -65,7 +66,7 @@ To share build caches across worktrees without dirtying git status, configure `w
 <!-- x-release-please-start-version -->
 
 ```ts
-import { cargoTargetCache, guild } from "github:aitoroses/telar-guild@v0.30.1";
+import { cargoTargetCache, guild } from "github:aitoroses/telar-guild@v0.32.1";
 
 export default guild.config({
   name: "acme",

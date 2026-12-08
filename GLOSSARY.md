@@ -155,6 +155,10 @@ _Avoid_: re-proof, proof reopen.
 The lead's answer that stops an outcome in `building` whose work cannot finish and escalates it to the chief of staff, who ends it with `EndEscalation` or resumes it with `GrantExtraReopen` or `GrantExtraDesignReopen`. A stopped outcome records no result. Proposed: the telar maintainer's, 2026-12-06, not yet decided by the User ([ADR 0092](docs/adr/0092-the-lead-stops-an-outcome-that-cannot-finish-building.md)).
 _Avoid_: abort, cancel build.
 
+**Turn**:
+The role, or the host, that moves an open protocol state. A step another role answers from that state is optional, so it opens no debt, and `guildInstallation` refuses one that is not. The rule was the maintainer's on the User's word, 2026-12-08; the term is proposed, not yet decided by the User ([ADR 0103](docs/adr/0103-a-debt-with-no-moving-variant-is-standing.md)).
+_Avoid_: owner, holder of the debt.
+
 **Await**:
 The builder's result that says its build waits on other cases. The outcome waits in `awaiting`, owing nothing, until every awaited case has ended, then returns to `building` by itself. A private poll is not a wait. Proposed: the lead's, 2026-12-07, not yet decided by the User ([ADR 0098](docs/adr/0098-a-builder-that-waits-on-another-case-answers-await.md)).
 _Avoid_: poll, sleep, blocked.

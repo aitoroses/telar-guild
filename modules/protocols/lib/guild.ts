@@ -83,15 +83,16 @@ import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld, type GuildWorld } from "../../world/index.ts";
 import { buildAreaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
-import { consultProtocol } from "./consult.ts";
+import { CONSULT_TURNS, consultProtocol } from "./consult.ts";
 import { conversationProtocol, escalationProtocol } from "./conversation.ts";
 import { delegationProtocol } from "./delegation.ts";
 import { holdProtocol } from "./hold.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
-import { outcomeProtocol } from "./outcome-protocol.ts";
+import { OUTCOME_TURNS, outcomeProtocol } from "./outcome-protocol.ts";
 import { readingProtocol } from "./reading.ts";
 import { GUILD_ROLE_BINDINGS, chiefOfStaff, guildClasses, guildRoles } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
+import { checkTurns } from "./turns.ts";
 
 export {
   caseHead,
@@ -272,6 +273,16 @@ export function guildInstallation(
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
   const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
+  const hold = holdProtocol();
+  const turnViolations = checkTurns(
+    [areaProto, conversation, escalation, ...delegation, hold, outcome, consultProtocol],
+    { [outcome.name]: OUTCOME_TURNS, [consultProtocol.name]: CONSULT_TURNS },
+  );
+  if (turnViolations.length > 0) {
+    throw new Error(
+      `guild protocol states answered outside their turn (ADR 0103); make each step optional or fix the turn:\n${turnViolations.join("\n")}`,
+    );
+  }
 
   return compile(
     installation({
@@ -284,7 +295,7 @@ export function guildInstallation(
         conversation,
         escalation,
         ...delegation,
-        holdProtocol(),
+        hold,
         clarityJudgment.protocol,
         clarityOverride,
         outcome,

@@ -23,4 +23,10 @@ A `LeadEscalation` alone was rejected: it costs a chief-of-staff turn for every 
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0103](0103-a-debt-with-no-moving-variant-is-standing.md).
+
+`merge-requested` is declared the lead's turn because its `Reopen` moves the outcome, so its debt stays owed. The `LeadEscalation` from `main-checking` and `seen-checking` is optional.

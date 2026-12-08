@@ -18,6 +18,7 @@ import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
+import type { Turn } from "./turns.ts";
 import { outcomeUpcaster } from "./upcasters.ts";
 
 interface OutcomeProtocolOptions {
@@ -35,6 +36,32 @@ export const NO_REAL_START_CHECK = {
 const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
 const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswer>) =>
   answer([user, chiefOfStaff], escalationResolutionAnswer, [variant]);
+
+// oxfmt-ignore
+const OUTCOME_STATES = [
+  "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "awaiting", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
+  "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+  "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
+] as const;
+const OUTCOME_FINAL = ["closed", "abandoned", "escalation-closed"] as const;
+type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FINAL)[number]>;
+
+/**
+ * Who moves each open outcome state (ADR 0103). "system" states move on an observation, a child's
+ * end or a guard alone, so every answer from them is optional. Any other role's step from a state
+ * is a dispute, an escalation or a stop, and is optional too. guildInstallation checks it.
+ */
+// oxfmt-ignore
+export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
+  ordered: "system", "design-sizing": "system", "design-size-judging": "system", going: "system",
+  awaiting: "system", consulting: "system", "result-sizing": "system", "size-judging": "system",
+  "result-sized": "system", accepted: "system", "main-checking": "system", "seen-checking": "system",
+  "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
+  designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
+  shaped: ["lead"], reading: ["lead"], merging: ["lead"], "ci-failed": ["lead"], "merge-requested": ["lead"],
+  "main-failed": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
+  splitting: ["lead"], "parts-open": ["lead"], "waiting-parts": ["lead"],
+};
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
@@ -96,10 +123,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const mergeReopens = bound("merge-reopens", reopen);
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
-  const escalateFrom = <const S extends string>(from: S, stepGuide?: Guide) =>
+  const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
     step(`escalate-${from}`, {
       from, to: from, needs: [leadAnswers("LeadEscalation"), noOpenEscalation], bound: escalations,
-      ...(stepGuide !== undefined ? { guide: stepGuide } : {}),
+      ...(opts.guide !== undefined ? { guide: opts.guide } : {}),
+      ...(opts.optional === true ? { optional: true } : {}),
       then: [openChild(escalation, { for: chiefOfStaff, seatScopeFrom: project, data: {
         kind: "subject", title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
         area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), project, notes: [],
@@ -163,12 +191,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
 
   return protocol("outcome", {
     start: "ordered",
-    final: ["closed", "abandoned", "escalation-closed"],
-    states: [
-      "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "awaiting", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
-      "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
-      "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
-    ],
+    final: OUTCOME_FINAL,
+    states: OUTCOME_STATES,
     children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
     data,
     upcaster: outcomeUpcaster.id,
@@ -211,11 +235,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer, ["Written"])],
         then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
       step("reprove", { from: "building", to: "proving",
+        optional: true,
         needs: [leadAnswers("Reprove"), ...proves, noOpenEscalation],
         then: [set(proofFindings, fromAnswer("findings")), decided],
         bound: bound("reproves", { max: 1, onLimit: lead }),
         guide: guide`While building, when the proof misreads the order, answer Reprove with findings naming each proof check or scenario and the words of the order it contradicts; the verifier rewrites the proof. A second dispute uses LoopEscalation.` }),
       step("reprove-loop-escalation", { from: "building", to: "escalated",
+        optional: true,
         needs: [leadAnswers("LoopEscalation"), boundReached("reprove"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`When the reprove bound is reached and the proof still misreads the order, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
@@ -236,8 +262,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`While the build awaits another case that can never end (an unknown id or its own ancestor), answer Stop with a question for the chief of staff.` }),
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
-      escalateFrom("consulting"),
-      escalateFrom("shaped", guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.`),
+      escalateFrom("consulting", { optional: true }),
+      escalateFrom("shaped", { guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
 
       step("result", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["Built"])],
@@ -287,7 +313,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
         then: [set(escalatedFrom, literal("reading")), escalateReopens],
         guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
-      escalateFrom("reading", guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.`),
+      escalateFrom("reading", { guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
       // Recovery steps use one-shot `*Used == "none"` guards for strict single use and `max: 2` bounds
       // to satisfy static cycle-boundedness without tripping telar's FirstHit/pending_bound trap on a
       // rejected duplicate attempt (count stays at 1 forever once `*Used` is stamped).
@@ -342,7 +368,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merging"), noOpenEscalation],
         then: [set(escalatedFrom, literal("merging")), escalateReopens],
         guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
-      escalateFrom("merging", guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.`),
+      escalateFrom("merging", { guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       step("retry-ci", { from: "ci-failed", to: "merging",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],
@@ -357,7 +383,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-ci"), boundReached("reopen-ci-failed")), noOpenEscalation],
         then: [set(escalatedFrom, literal("ci-failed")), escalateReopens],
         guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
-      escalateFrom("ci-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
+      escalateFrom("ci-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
       // An AlreadyMet outcome that recorded Merge before already-met-released existed has no pull request to merge.
       step("already-met-merge-requested-released", { from: "merge-requested", to: "released",
@@ -374,7 +400,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       escalateFrom("merge-requested"),
       step("main-green", { from: "main-checking", to: "released", needs: [mainCi.green] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
-      escalateFrom("main-checking"),
+      escalateFrom("main-checking", { optional: true }),
       step("retry-main-ci", { from: "main-failed", to: "main-checking",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],
@@ -389,11 +415,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-main-ci"), boundReached("reopen-main-failed")), noOpenEscalation],
         then: [set(escalatedFrom, literal("main-failed")), escalateReopens],
         guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
-      escalateFrom("main-failed", guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.`),
+      escalateFrom("main-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
 
       step("await-seen-check", { from: "released", to: "seen-checking",
         needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),
-      escalateFrom("seen-checking"),
+      escalateFrom("seen-checking", { optional: true }),
       step("seen-by-check", { from: "seen-checking", to: "seen", needs: [productionSeen({ project, head })] }),
       step("judge-seen", { from: "released", to: "seen-judging",
         needs: [compareString({ left: seenBy, op: "eq", right: "judgment" })], then: judgeSeen(round) }),

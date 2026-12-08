@@ -418,7 +418,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       {
         expect: {
           states: { $o1: "seen-checking" },
-          debts: { $o1: { lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation"] } } },
+          seatDebts: { $lead: [] },
         },
       },
     )

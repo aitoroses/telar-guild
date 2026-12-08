@@ -1024,7 +1024,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       .worldEvent(mainGreen("beta-svc", "head-18c"), {
         expect: {
           states: { $o1: "seen-checking" },
-          debts: { $o1: { lead: leadOwes("LeadEscalation") } },
+          seatDebts: { $lead: [] },
         },
       })
       .answer(

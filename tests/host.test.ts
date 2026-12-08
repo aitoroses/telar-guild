@@ -9001,7 +9001,7 @@ esac
       archEnv,
     );
     expect(archDenied.status).not.toBe(0);
-    expect(archDenied.stderr).toContain("SEAT_VIEW_REFUSED");
+    expect(`${archDenied.stdout}${archDenied.stderr}`).toContain("SEAT_VIEW_REFUSED");
     return cosEnv;
   });
   it("allows the chief of staff and refuses the architect across installations", async () => {

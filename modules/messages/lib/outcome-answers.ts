@@ -247,4 +247,10 @@ export type ConsultAnswer =
       readonly decisions: Decisions;
     }
   | { readonly _tag: "Forward"; readonly decisions: Decisions }
+  | {
+      readonly _tag: "Await";
+      readonly cases: readonly [CaseRef, ...CaseRef[]];
+      readonly reason: string;
+      readonly decisions: Decisions;
+    }
   | { readonly _tag: "Close"; readonly reason: string; readonly decisions: Decisions };

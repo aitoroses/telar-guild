@@ -1,6 +1,8 @@
 import {
   answer,
   bound,
+  caseRef,
+  casesEnded,
   cause,
   childrenEnded,
   contract,
@@ -109,6 +111,15 @@ export const consultAnswer: Contract<"consult-answer", AnyTypeDef, unknown, Cons
           decisions: decisionsField,
         },
         Forward: { decisions: decisionsField },
+        Await: {
+          cases: t.array(caseRef, {
+            nonEmpty: true,
+            audience: "agent",
+            description: "Case ids this answer waits on; it is owed again when every one has ended",
+          }),
+          reason: engineeringText(2000, "What the answer needs from those cases"),
+          decisions: decisionsField,
+        },
         Close: {
           reason: engineeringText(2000, "Why the consult ends unanswered"),
           decisions: decisionsField,
@@ -126,6 +137,8 @@ const data = fields({
   questions,
   answers: engine(t.array(questionAnswer), { default: [] }),
   closeReason: engine(t.optional(engineeringText())),
+  awaits: engine(t.array(caseRef), { default: [] }),
+  awaitReason: engine(t.optional(engineeringText())),
   decisions: engine(t.array(decisionRecord), { default: [], allowFromParentEffect: false }),
 });
 
@@ -139,14 +152,25 @@ const decided = recordDecisions(data.decisions);
 const recordAnswers = [set(data.answers, fromAnswer("answers")), decided];
 const recordClose = [set(data.closeReason, fromAnswer("reason")), decided];
 const CLOSE_GUIDE = guide`Close only a consult its asker withdrew: the asker's case no longer waits on this ask.`;
+const recordAwait = [
+  set(data.awaits, fromAnswer("cases")),
+  set(data.awaitReason, fromAnswer("reason")),
+  decided,
+];
+const clearAwait = set(data.awaits, literal([]));
+const awaits = bound("awaits", { max: 10, onLimit: lead });
+const AWAIT_GUIDE = guide`When the answer can only come after another open case ends, answer Await with its case ids and the reason, and end the turn; the consult is owed to you again once every awaited case has ended. Await a case whose end settles the answer, never this consult or an ancestor.`;
+const CLOSE_AWAITING_GUIDE = guide`Close an awaiting consult only when its asker withdrew or the awaited case can never end.`;
 
 /**
  * One asked question, owed by the asker's owner: the architect for a builder, who may forward it
- * to the lead, and the lead for a verifier or reviewer. Every step waits only on the owner's
- * answer, so the owner always holds a waiting debt; once the asker withdraws, the owner closes it.
+ * to the lead, and the lead for a verifier or reviewer. The owner holds a waiting debt except
+ * while the consult awaits other cases (ADR 0105): awaiting and lead-awaiting owe nothing, and the
+ * end of every awaited case returns the consult to the state and owner it awaited from. Once the
+ * asker withdraws, the owner closes it.
  */
 export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
-  states: ["asked", "lead-asked", "answered", "withdrawn"],
+  states: ["asked", "lead-asked", "awaiting", "lead-awaiting", "answered", "withdrawn"],
   start: "asked",
   final: ["answered", "withdrawn"],
   data,
@@ -198,13 +222,78 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
       then: recordClose,
       guide: CLOSE_GUIDE,
     }),
+    step("architect-awaits", {
+      from: "asked",
+      to: "awaiting",
+      needs: [answers(architect, "Await"), ownerIs("architect")],
+      then: recordAwait,
+      bound: awaits,
+      guide: AWAIT_GUIDE,
+    }),
+    step("lead-awaits", {
+      from: "asked",
+      to: "awaiting",
+      needs: [answers(lead, "Await"), ownerIs("lead")],
+      then: recordAwait,
+      bound: awaits,
+      guide: AWAIT_GUIDE,
+    }),
+    step("forwarded-awaits", {
+      from: "lead-asked",
+      to: "lead-awaiting",
+      needs: [answers(lead, "Await")],
+      then: recordAwait,
+      bound: awaits,
+      guide: AWAIT_GUIDE,
+    }),
+    step("awaited", {
+      from: "awaiting",
+      to: "asked",
+      needs: [casesEnded({ field: data.awaits })],
+      then: [clearAwait],
+    }),
+    step("forwarded-awaited", {
+      from: "lead-awaiting",
+      to: "lead-asked",
+      needs: [casesEnded({ field: data.awaits })],
+      then: [clearAwait],
+    }),
+    step("architect-closes-awaiting", {
+      from: "awaiting",
+      to: "withdrawn",
+      optional: true,
+      needs: [answers(architect, "Close"), ownerIs("architect")],
+      then: [...recordClose, clearAwait],
+      guide: CLOSE_AWAITING_GUIDE,
+    }),
+    step("lead-closes-awaiting", {
+      from: "awaiting",
+      to: "withdrawn",
+      optional: true,
+      needs: [answers(lead, "Close"), ownerIs("lead")],
+      then: [...recordClose, clearAwait],
+      guide: CLOSE_AWAITING_GUIDE,
+    }),
+    step("forwarded-closed-awaiting", {
+      from: "lead-awaiting",
+      to: "withdrawn",
+      optional: true,
+      needs: [answers(lead, "Close")],
+      then: [...recordClose, clearAwait],
+      guide: CLOSE_AWAITING_GUIDE,
+    }),
   ],
 });
 
-/** asked waits on its owner, the architect or the lead by the owner field; a forward goes to the lead (ADR 0103). */
+/**
+ * asked waits on its owner, the architect or the lead by the owner field; a forward goes to the
+ * lead. While awaiting, no role is owed: the end of the awaited cases moves it (ADR 0103, 0105).
+ */
 export const CONSULT_TURNS: Readonly<Record<string, Turn>> = {
   asked: ["architect", "lead"],
   "lead-asked": ["lead"],
+  awaiting: "system",
+  "lead-awaiting": "system",
 };
 
 export const consultRef: ReturnType<typeof protocolRef<typeof CONSULT_PROTOCOL_NAME>> =

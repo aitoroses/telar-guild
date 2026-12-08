@@ -144,7 +144,7 @@ function legacyConversation(spec: Rec): void {
       }),
     }));
   }
-  for (const answer of ["talking-answer", "waiting-on-you-answer"]) {
+  for (const answer of ["talking-answer", "escalation-talking-answer", "waiting-on-you-answer"]) {
     const variants = rec(rec(schemas[answer])["variants"]);
     for (const variant of Object.values(variants)) {
       const fields = rec(rec(variant)["fields"]);

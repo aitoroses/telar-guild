@@ -160,7 +160,7 @@ The role, or the host, that moves an open protocol state. A step another role an
 _Avoid_: owner, holder of the debt.
 
 **Await**:
-The builder's result that says its build waits on other cases. The outcome waits in `awaiting`, owing nothing, until every awaited case has ended, then returns to `building` by itself. A private poll is not a wait. Proposed: the lead's, 2026-12-07, not yet decided by the User ([ADR 0098](docs/adr/0098-a-builder-that-waits-on-another-case-answers-await.md)).
+The answer that says a debt waits on other cases: the builder's result, the owner's answer to a consult, or the chief of staff's answer to an escalation. The case waits in an awaiting state, where no role owes anything, until every awaited case has ended, then returns by itself to the state and owner it awaited from. A private poll is not a wait. Proposed: the lead's, 2026-12-07 for the outcome ([ADR 0098](docs/adr/0098-a-builder-that-waits-on-another-case-answers-await.md)) and 2026-12-08 for consult and escalation ([ADR 0105](docs/adr/0105-a-consult-or-escalation-that-waits-on-another-case-answers-await.md)), not yet decided by the User.
 _Avoid_: poll, sleep, blocked.
 
 **Held note**:

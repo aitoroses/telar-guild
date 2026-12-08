@@ -9,6 +9,7 @@ import {
   type AnyTypeDef,
   type AnyUnionType,
   type AuthClass,
+  type CaseRef,
   type Contract,
   type EngineFieldDef,
   type FieldTable,
@@ -190,11 +191,15 @@ export const escalationData: FieldTable<
   SharedConversationFields & {
     readonly project: TypeDef<string>;
     readonly escalationQuestion: ManagedOptional<string>;
+    readonly awaits: EngineFieldDef<TypeDef<readonly CaseRef[]>>;
+    readonly awaitReason: ManagedOptional<string>;
   }
 > = fields({
   ...sharedConversationFields,
   project: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
+  awaits: engine(t.array(caseRef), { default: [] }),
+  awaitReason: engine(t.optional(engineeringText()), { allowFromParentEffect: false }),
 });
 
 const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });
@@ -209,9 +214,16 @@ const orderProject = "Project id that owns this outcome";
 export function talkingAnswer(
   [first, ...rest]: readonly string[],
   includeDelegate = false,
-): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
+  includeAwait = false,
+): Contract<
+  "talking-answer" | "escalation-talking-answer",
+  AnyUnionType,
+  unknown,
+  TalkingAnswer["_tag"]
+> {
+  // A contract name is one schema, so the escalation's shape, which adds Await, has its own name.
   return contract(
-    "talking-answer",
+    includeAwait ? "escalation-talking-answer" : "talking-answer",
     t.union({
       Note: {
         understood: agentText("What the chief of staff understood from the conversation"),
@@ -264,6 +276,20 @@ export function talkingAnswer(
               ]),
               title: agentText("Short title for the delegated work"),
               summary: agentText("What was delegated and what follow-up happens on completion"),
+            },
+          }
+        : {}),
+      // Only an escalation awaits other cases; a root conversation's one wait is Hold.
+      ...(includeAwait
+        ? {
+            Await: {
+              cases: t.array(caseRef, {
+                nonEmpty: true,
+                audience: "agent",
+                description:
+                  "Case ids this escalation waits on; it is owed again when every one has ended",
+              }),
+              reason: engineeringText(2000, "What the answer needs from those cases"),
             },
           }
         : {}),

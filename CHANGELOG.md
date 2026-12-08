@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/aitoroses/telar-guild/compare/v0.29.1...v0.30.0) (2026-12-08)
+
+
+### Features
+
+* **protocols:** a consult or escalation that waits on another case answers Await ([#136](https://github.com/aitoroses/telar-guild/issues/136)) ([2f85697](https://github.com/aitoroses/telar-guild/commit/2f85697670760718eb58597731f1cf9631f07121))
+
 ## [0.29.1](https://github.com/aitoroses/telar-guild/compare/v0.29.0...v0.29.1) (2026-12-08)
 
 

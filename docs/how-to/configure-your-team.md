@@ -210,12 +210,21 @@ A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send 
 To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second. The new bundle names the telar release it needs in `telarVersion`.
 
 1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks every instance against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
-2. Run `telar check --all` and make every instance report `"ok": true`. `telar upgrade` checks every registered instance and refuses with `UPGRADE_CHECK_FAILED` when one fails.
+2. Run `telar check --all --json` and make every instance report `"ok": true`. `telar upgrade` checks every registered instance and refuses with `UPGRADE_CHECK_FAILED` when one fails.
 
-   A team created with this guide can keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team, so `telar check --all` reports this for that instance:
+   A team created with this guide can keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team, so `telar check --all --json` exits 1 and reports that instance with `"ok": false` and the reason:
 
-   ```text
-   CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme
+   ```json
+   {
+     "instances": [
+       { "instance": "acme", "ok": true },
+       {
+         "error": "CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme",
+         "instance": "guild",
+         "ok": false
+       }
+     ]
+   }
    ```
 
    In `telar status --all --json`, that instance has the same `configDir` as your team, `"lastPassAt": null` and no seats. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:

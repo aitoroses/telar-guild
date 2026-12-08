@@ -135,6 +135,23 @@ function runTelar(
   });
 }
 
+/**
+ * The refusal a telar run printed on stdout: `error: <message> (<CODE>)`, where the message may
+ * span lines and the code ends its last line, before the `  try: <fix>` line.
+ */
+function refusalOf(run: TelarRun): { readonly message: string; readonly code: string } | undefined {
+  const lines = run.stdout.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("error: "));
+  if (start < 0) return undefined;
+  const tryAt = lines.findIndex((line, i) => i > start && line.startsWith("  try: "));
+  const block = lines
+    .slice(start, tryAt < 0 ? undefined : tryAt)
+    .join("\n")
+    .trimEnd();
+  const match = /^error: ([\s\S]*) \(([A-Z_]+)\)$/.exec(block);
+  return match === null ? undefined : { message: match[1] ?? "", code: match[2] ?? "" };
+}
+
 function runGuideVerify(binPath: string, extraArgs: readonly string[]): Promise<TelarRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -765,8 +782,8 @@ export default guild.config(config);
       expect(unknownKeysCheck.stdout).toContain(`${keyPath}: Expected no excess property`);
     }
     expect(unknownKindCheck.status).not.toBe(0);
-    expect(unknownKindCheck.stdout).toContain("(CHECK_FAILED)");
-    expect(unknownKindCheck.stdout).toContain(
+    expect(refusalOf(unknownKindCheck)?.code).toBe("CHECK_FAILED");
+    expect(refusalOf(unknownKindCheck)?.message).toContain(
       'projects[0].kinds[0]: Unknown project kind "spaceship" (Use one of the declared project kinds: cli, docs, library, monorepo, service)',
     );
 
@@ -2296,9 +2313,10 @@ esac
       { ...world.env, TELAR_SEAT: `acme/${storefrontArch}` },
     );
     expect(crossProjectRefused.status).not.toBe(0);
-    expect(crossProjectRefused.stdout).toContain(
-      `seat ${storefrontArch} has no open debt on case c-000005 (DEBT_NOT_OPEN)`,
-    );
+    expect(refusalOf(crossProjectRefused)).toEqual({
+      message: `seat ${storefrontArch} has no open debt on case c-000005`,
+      code: "DEBT_NOT_OPEN",
+    });
 
     await answerJson("c-000005", billingArch ?? "", "design-o3", designPayload);
 
@@ -2495,20 +2513,20 @@ export default {
     writeFileSync(configPath, newConfigSource, "utf8");
     expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
 
-    const expectAdoptionRefused = (stdout: string): void => {
-      expect(stdout).toContain("(ADOPTION_REFUSED)");
-      expect(stdout).toContain(
+    const expectAdoptionRefused = (run: TelarRun): void => {
+      expect(refusalOf(run)?.code).toBe("ADOPTION_REFUSED");
+      expect(refusalOf(run)?.message).toContain(
         `open cases on ${oldCasesHash} reject roster bindings: roster.bindings.architect.field: project is not a required string field of protocol clarity`,
       );
     };
 
     const refusedCheck = await runTelar(binPath, ["check"], configDir, home);
     expect(refusedCheck.status).not.toBe(0);
-    expectAdoptionRefused(refusedCheck.stdout);
+    expectAdoptionRefused(refusedCheck);
 
     const refusedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(refusedHost.status).not.toBe(0);
-    expectAdoptionRefused(refusedHost.stdout);
+    expectAdoptionRefused(refusedHost);
 
     const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
@@ -2839,20 +2857,20 @@ export default {
     writeFileSync(configPath, newConfigSource, "utf8");
     expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
 
-    const expectAreaAdoptionRefused = (stdout: string): void => {
-      expect(stdout).toContain("(ADOPTION_REFUSED)");
-      expect(stdout).toContain(
+    const expectAreaAdoptionRefused = (run: TelarRun): void => {
+      expect(refusalOf(run)?.code).toBe("ADOPTION_REFUSED");
+      expect(refusalOf(run)?.message).toContain(
         `open cases on ${oldCasesHash} reject roster bindings: roster.bindings.architect.field: project is not a required string field of protocol clarity`,
       );
     };
 
     const refusedCheck = await runTelar(binPath, ["check"], configDir, home);
     expect(refusedCheck.status).not.toBe(0);
-    expectAreaAdoptionRefused(refusedCheck.stdout);
+    expectAreaAdoptionRefused(refusedCheck);
 
     const refusedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(refusedHost.status).not.toBe(0);
-    expectAreaAdoptionRefused(refusedHost.stdout);
+    expectAreaAdoptionRefused(refusedHost);
 
     const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
@@ -5653,7 +5671,7 @@ esac
       question: "Duplicate question?",
     });
     expect(duplicate.status).not.toBe(0);
-    expect(duplicate.stdout).toContain("DEBT_NOT_OPEN");
+    expect(refusalOf(duplicate)?.code).toBe("DEBT_NOT_OPEN");
     return { world, cosSeat, leadSeat, answerJson };
   });
   it("opens a lead escalation that clears the lead's debts and refuses a duplicate escalation", async () => {
@@ -6169,10 +6187,10 @@ export default guild.config({
           after: badAfter,
         });
         expect(refused.status).not.toBe(0);
-        const refusalText = refused.stdout;
-        expect(refusalText).toContain("INVALID_ANSWER_SHAPE");
-        expect(refusalText).toContain("validator:telar.std/iso-utc/1");
-        expect(refusalText).toContain("/after");
+        expect(JSON.parse(refused.stdout)).toMatchObject({
+          code: "INVALID_ANSWER_SHAPE",
+          fields: [{ code: "validator:telar.std/iso-utc/1", path: "/after" }],
+        });
       }
       const afterRefusals = await showSeat(leadSeat);
       const c2AfterRefusals = afterRefusals.cases.find((c) => c.id === "c-000002");
@@ -9051,7 +9069,7 @@ esac
       archEnv,
     );
     expect(archDenied.status).not.toBe(0);
-    expect(archDenied.stdout).toContain("SEAT_VIEW_REFUSED");
+    expect(refusalOf(archDenied)?.code).toBe("SEAT_VIEW_REFUSED");
     return cosEnv;
   });
   it("allows the chief of staff and refuses the architect across installations", async () => {

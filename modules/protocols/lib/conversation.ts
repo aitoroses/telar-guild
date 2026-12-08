@@ -186,19 +186,15 @@ function buildDialogProtocol(
           needs: [casesEnded({ field: esc.awaits })],
           then: [set(esc.awaits, literal([]))],
         }),
-        // Optional, so awaiting stays owed by no one: the way out of a wait that can never end.
-        step("release-await", {
+        // Optional and unbounded, so awaiting stays owed by no one and a wait that can never end
+        // always has a way out, whatever is left of the exchange budget.
+        step("close-awaiting", {
           from: "awaiting",
-          to: "talking",
+          to: "closing",
           optional: true,
-          needs: [answer(chiefOfStaff, talking, ["Note", "Reply"])],
-          then: [
-            set(esc.awaits, literal([])),
-            append(data.notes, fromAnswer("understood")),
-            ...answered("understood"),
-          ],
-          bound: exchanges,
-          guide: guide`When an awaited case can never end, such as this escalation itself, answer Note or Reply to stop waiting: the escalation returns to talking, owed to you, and CloseRequest closes it.`,
+          needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
+          then: [set(esc.awaits, literal([])), ...answered("reason")],
+          guide: guide`When an awaited case can never end, such as this escalation itself, submit CloseRequest with the final answer in reason: it closes the escalation from awaiting and tells the lead.`,
         }),
       ]
     : [];

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/aitoroses/telar-guild/compare/v0.31.0...v0.31.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ci:** close obsolete telar pin PRs when main pins the release ([#142](https://github.com/aitoroses/telar-guild/issues/142)) ([1c2f333](https://github.com/aitoroses/telar-guild/commit/1c2f3337f0d97da98fb2454bd5b7299ee47cfc5e))
+
 ## [0.31.0](https://github.com/aitoroses/telar-guild/compare/v0.30.1...v0.31.0) (2026-12-08)
 
 

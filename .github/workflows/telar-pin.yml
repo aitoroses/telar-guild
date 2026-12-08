@@ -1,6 +1,10 @@
 name: telar-pin
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - telar-pin.json
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
@@ -34,19 +38,40 @@ jobs:
         with:
           persist-credentials: false
       - id: latest
-        name: Skip a telar release that already has a pin-bump PR
+        name: Sweep obsolete pin PRs and check latest telar release
         run: |
+          version_le() {
+            [ "$1" = "$2" ] || [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -n 1)" != "$1" ]
+          }
+          current="$(jq -r .tag telar-pin.json)"
           tag="$(gh release view --repo aitoroses/telar --json tagName --jq .tagName)"
+          if [ "$DRY_RUN" != true ]; then
+            gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName \
+              --jq '.[] | select(.headRefName | startswith("auto/telar-pin/")) | "\(.number)\t\(.headRefName | sub("^auto/telar-pin/"; ""))"' |
+              while IFS=$'\t' read -r num pr_tag; do
+                [ -n "$num" ] && [ -n "$pr_tag" ] || continue
+                if version_le "$pr_tag" "$current"; then
+                  gh pr close "$num" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded: main already pins $current."
+                  echo "telar-pin: closed obsolete PR #$num ($pr_tag); main already pins $current" >>"$GITHUB_STEP_SUMMARY"
+                fi
+              done
+          fi
+          if version_le "$tag" "$current"; then
+            echo "telar-pin: main already pins $current (latest telar release is $tag)" >>"$GITHUB_STEP_SUMMARY"
+            echo "tag=$tag" >>"$GITHUB_OUTPUT"
+            echo "needed=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "auto/telar-pin/$tag" --state all --json number --jq length)"
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
-          echo "open=$([ "$prs" = 0 ] && echo false || echo true)" >>"$GITHUB_OUTPUT"
-      - if: steps.latest.outputs.open == 'false'
+          echo "needed=$([ "$prs" = 0 ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+      - if: steps.latest.outputs.needed == 'true'
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           install_args: node pnpm gh
-      - if: steps.latest.outputs.open == 'false' && env.DRY_RUN == 'true'
+      - if: steps.latest.outputs.needed == 'true' && env.DRY_RUN == 'true'
         run: bash scripts/bump-telar-pin.sh --dry-run
-      - if: steps.latest.outputs.open == 'false' && env.DRY_RUN != 'true'
+      - if: steps.latest.outputs.needed == 'true' && env.DRY_RUN != 'true'
         name: Open a pin-bump PR and run its CI
         env:
           TAG: ${{ steps.latest.outputs.tag }}
@@ -55,6 +80,14 @@ jobs:
           bash scripts/bump-telar-pin.sh
           if [ "$(jq -r .tag telar-pin.json)" != "$TAG" ] || git diff --quiet; then
             echo "telar-pin: nothing to pin for $TAG" >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          version_le() {
+            [ "$1" = "$2" ] || [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -n 1)" != "$1" ]
+          }
+          latest_main="$(gh api "repos/$GITHUB_REPOSITORY/contents/telar-pin.json?ref=main" -H 'Accept: application/vnd.github.raw+json' | jq -r .tag)"
+          if version_le "$TAG" "$latest_main"; then
+            echo "telar-pin: main already pins $latest_main; skipping PR for $TAG" >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           branch="auto/telar-pin/$TAG"

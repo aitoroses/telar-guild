@@ -50,9 +50,12 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - if: matrix.recipe != 'hygiene'
         run: pnpm install --frozen-lockfile
+      - if: matrix.recipe == 'lint' && github.event_name == 'workflow_dispatch'
+        run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
       - env:
           THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           DOCS_BASE: ${{ (matrix.recipe == 'lint' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
+          UPCASTER_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
         run: just ${{ matrix.recipe }}
 
   telar:

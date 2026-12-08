@@ -1,0 +1,138 @@
+{
+  "area": {
+    "required": ["area"],
+    "upcasted": []
+  },
+  "clarity": {
+    "required": ["answers", "input", "inputHash", "outcomes", "question", "questionVersion"],
+    "upcasted": []
+  },
+  "clarity-override": {
+    "required": ["judgment", "settled", "settledRungIndex"],
+    "upcasted": []
+  },
+  "consult": {
+    "required": ["answers", "ask", "asker", "decisions", "owner", "project", "questions"],
+    "upcasted": ["awaits"]
+  },
+  "conversation": {
+    "required": ["area", "decisions", "doneWhen", "kind", "notes", "title"],
+    "upcasted": []
+  },
+  "delegation": {
+    "required": ["summary", "targetCase", "targetInstance", "title"],
+    "upcasted": []
+  },
+  "design-size": {
+    "required": [
+      "answers",
+      "input",
+      "inputHash",
+      "outcomes",
+      "project",
+      "question",
+      "questionVersion"
+    ],
+    "upcasted": []
+  },
+  "design-size-override": {
+    "required": ["judgment", "settled", "settledRungIndex"],
+    "upcasted": []
+  },
+  "escalation": {
+    "required": ["area", "decisions", "doneWhen", "kind", "notes", "project", "title"],
+    "upcasted": ["awaits"]
+  },
+  "hold": {
+    "required": ["after", "note", "title"],
+    "upcasted": []
+  },
+  "missed-ack": {
+    "required": ["message", "messageKind", "toRole"],
+    "upcasted": []
+  },
+  "outcome": {
+    "required": [
+      "after",
+      "approvedDesignSize",
+      "area",
+      "ciAfter",
+      "consultAsk",
+      "decisions",
+      "docsPaths",
+      "doneWhen",
+      "escalatedFrom",
+      "extraCiRetryUsed",
+      "extraDesignReopenUsed",
+      "extraReopenUsed",
+      "grantedRecheck",
+      "measureBetter",
+      "outcomeTier",
+      "priorFindings",
+      "project",
+      "proofChecks",
+      "proofFindings",
+      "proofScenarios",
+      "readers",
+      "readingScope",
+      "regressionClass",
+      "seenBy",
+      "subtraction",
+      "title",
+      "waivedRound",
+      "waiverUsed"
+    ],
+    "upcasted": ["awaits", "resultKind"]
+  },
+  "reading": {
+    "required": [
+      "changeKind",
+      "consultAsk",
+      "docsPaths",
+      "findings",
+      "head",
+      "priorFindings",
+      "project",
+      "proofChecks",
+      "proofFindings",
+      "proofScenarios",
+      "reader",
+      "resultKind",
+      "round",
+      "unresolvedVerdicts"
+    ],
+    "upcasted": []
+  },
+  "result-size": {
+    "required": [
+      "answers",
+      "input",
+      "inputHash",
+      "outcomes",
+      "project",
+      "question",
+      "questionVersion"
+    ],
+    "upcasted": []
+  },
+  "result-size-override": {
+    "required": ["judgment", "settled", "settledRungIndex"],
+    "upcasted": []
+  },
+  "seen": {
+    "required": [
+      "answers",
+      "input",
+      "inputHash",
+      "outcomes",
+      "project",
+      "question",
+      "questionVersion"
+    ],
+    "upcasted": []
+  },
+  "seen-override": {
+    "required": ["judgment", "settled", "settledRungIndex"],
+    "upcasted": []
+  }
+}

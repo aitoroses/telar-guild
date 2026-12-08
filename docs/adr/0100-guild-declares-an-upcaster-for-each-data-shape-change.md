@@ -22,6 +22,12 @@ Without an upcaster, a guild release that adds a required field strands every op
 - The scenarios `guild/story-12-upcast-moves-an-already-met-outcome-and-accept-releases-it` and `guild/story-3-upcast-maps-old-decision-rows-keeping-who-and-which-answer` prove both moves. Their mutants, without the upcaster, leave the case pinned.
 - `guild/story-12-already-met-outcome-upcast-out-of-merge-requested` proves the exit from `merge-requested`. Its mutant, without the step, leaves the outcome in `merge-requested`.
 
+## Amended
+
+Successor: [ADR 0106](0106-escalation-and-consult-upcasters-and-upcaster-ci-check.md).
+
+Adds `guild/upcaster/escalation/1` and `guild/upcaster/consult/1`, consolidates registration into `GUILD_UPCASTERS`, and enforces upcasters for new required protocol data fields in `just lint` via `lint/check-upcasters.ts` and `lint/protocol-data-baseline.json`.
+
 ## Status
 
-Accepted
+Amended

@@ -56,7 +56,9 @@ const cloneSpec = (): TelarSpecV1 => {
 };
 
 /** The current spec with one protocol's upcaster removed: the case it governs stays pinned. */
-export function withoutUpcaster(protocol: "outcome" | "conversation"): TelarSpecV1 {
+export function withoutUpcaster(
+  protocol: "outcome" | "conversation" | "escalation" | "consult",
+): TelarSpecV1 {
   const spec = cloneSpec();
   delete rec(rec(rec(spec)["protocols"])[protocol])["upcaster"];
   return spec;
@@ -155,11 +157,55 @@ function legacyConversation(spec: Rec): void {
   }
 }
 
+const DIALOG_AWAIT_FIELDS = ["awaits", "awaitReason"];
+const DIALOG_AWAIT_STATES = new Set(["awaiting", "lead-awaiting"]);
+const DIALOG_AWAIT_STEPS = new Set([
+  "await",
+  "awaited",
+  "close-awaiting",
+  "architect-awaits",
+  "lead-awaits",
+  "forwarded-awaits",
+  "forwarded-awaited",
+  "architect-closes-awaiting",
+  "lead-closes-awaiting",
+  "forwarded-closed-awaiting",
+]);
+
+/** Escalation and consult as they were before ADR 0105 added awaits, awaitReason and awaiting. */
+function legacyEscalationAndConsult(spec: Rec): void {
+  const protocols = rec(spec["protocols"]);
+  const schemas = rec(spec["schemas"]);
+  for (const [name, data] of [
+    ["escalation", "escalation-data"],
+    ["consult", "consult-data"],
+  ] as const) {
+    const protocol = rec(protocols[name]);
+    delete protocol["upcaster"];
+    protocol["states"] = strings(protocol["states"]).filter((s) => !DIALOG_AWAIT_STATES.has(s));
+    protocol["steps"] = list(protocol["steps"])
+      .filter((s) => !DIALOG_AWAIT_STEPS.has(String(s["name"])))
+      .map((s) => ({
+        ...s,
+        then: list(s["then"] ?? []).filter(
+          (t) => !DIALOG_AWAIT_FIELDS.includes(String(t["targetField"])),
+        ),
+      }));
+    const fields = rec(rec(schemas[data])["fields"]);
+    const managed = rec(protocol["engineManagedFields"]);
+    for (const field of DIALOG_AWAIT_FIELDS) {
+      delete fields[field];
+      delete managed[field];
+    }
+  }
+}
+
 /** The current compiled spec patched back to the data shapes the live cases were written under. */
 export function legacySpec(): TelarSpecV1 {
   const spec = cloneSpec();
   legacyOutcome(rec(spec));
   legacyConversation(rec(spec));
+  legacyEscalationAndConsult(rec(spec));
   return spec;
 }
 
@@ -333,12 +379,176 @@ function conversationWithOldRows(id: string, title: string, target: TelarSpecV1)
     .build();
 }
 
+/**
+ * An escalation in `closing` (held open by a child outcome) written before `awaits`, then the
+ * adoption of `target`. Mirrors live case c-000638.
+ */
+function closingEscalation(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+  return storyScenario({
+    id: scenarioId(id),
+    title,
+    stories: [storyId("story-12")],
+    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome",
+        scope: PROJECT,
+        data: {
+          project: PROJECT,
+          title: "Parent outcome",
+          doneWhen: "Checks green",
+          subtraction: "Remove old code",
+        },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: PROJECT })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: PROJECT,
+    })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { expect: { states: { $o1: "shaped" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Follow-up before closing",
+          doneWhen: "Follow-up decided",
+          area: PROJECT,
+          question: "Need a follow-up outcome before closing",
+        },
+      },
+      { bind: { $esc: bindChild("escalation") }, expect: { states: { $esc: "talking" } } },
+    )
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: {
+          _tag: "Order",
+          project: PROJECT,
+          title: "Follow-up work",
+          doneWhen: "Follow-up done",
+          subtraction: "Remove workaround",
+          decisions: [],
+        },
+      },
+      { expect: { states: { $esc: "talking" } } },
+    )
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: { _tag: "CloseRequest", reason: "Handed off to follow-up outcome" },
+      },
+      { expect: { states: { $esc: "closing" } } },
+    )
+    .adopt(
+      { spec: target },
+      {
+        expect: {
+          states: { $esc: "closing" },
+          data: { $esc: { awaits: [], project: PROJECT } },
+        },
+      },
+    )
+    .build();
+}
+
+const CONSULT_QUESTION = {
+  id: "q1",
+  prompt: "Keep the existing check or tighten it?",
+  options: [
+    { label: "Tighten", detail: "Reject missing upcasters" },
+    { label: "Keep", detail: "Leave existing check" },
+  ],
+  multiSelect: false,
+} as const;
+
+/** A consult in `asked` written before `awaits`, then the adoption of `target`. */
+function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
+  return storyScenario({
+    id: scenarioId(id),
+    title,
+    stories: [storyId("story-12")],
+    origin: { kind: "plugin-config", config: cfg, spec: legacySpec() },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open(
+      "$o1",
+      {
+        protocol: "outcome",
+        scope: PROJECT,
+        data: {
+          project: PROJECT,
+          title: "Consult parent",
+          doneWhen: "Checks green",
+          subtraction: "Remove old code",
+        },
+      },
+      { expect: { states: { $o1: "designing" } } },
+    )
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: PROJECT })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: PROJECT,
+    })
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
+    .answer({ case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: { _tag: "Ask", questions: [CONSULT_QUESTION] } },
+      { bind: { $c1: bindChild("consult") }, expect: { states: { $c1: "asked" } } },
+    )
+    .adopt(
+      { spec: target },
+      {
+        expect: {
+          states: { $c1: "asked" },
+          data: { $c1: { awaits: [], project: PROJECT, asker: "builder", owner: "architect" } },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$c1",
+        seat: "$architect",
+        payload: {
+          _tag: "Answer",
+          answers: [{ questionId: "q1", choice: ["Tighten"] }],
+          decisions: [],
+        },
+      },
+      { expect: { states: { $c1: "answered", $o1: "building" } } },
+    )
+    .build();
+}
+
 const OUTCOME_ID = "guild/story-12-upcast-moves-an-already-met-outcome-and-accept-releases-it";
 const OUTCOME_TITLE =
   "Story 12: an AlreadyMet outcome written before awaits and resultKind adopts the current spec with its upcaster, and Accept then releases it";
 const CONVERSATION_ID = "guild/story-3-upcast-maps-old-decision-rows-keeping-who-and-which-answer";
 const CONVERSATION_TITLE =
   "Story 3: a conversation with old decision rows adopts the current spec with its upcaster, and each row keeps who decided and which answer";
+const ESCALATION_ID = "guild/story-12-upcast-moves-a-closing-escalation";
+const ESCALATION_TITLE =
+  "Story 12: an escalation in closing written before awaits adopts the current spec with its upcaster and awaits []";
+const CONSULT_ID = "guild/story-12-upcast-moves-an-asked-consult";
+const CONSULT_TITLE =
+  "Story 12: a consult in asked written before awaits adopts the current spec with its upcaster and answers under it";
 
 export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
   return [
@@ -395,6 +605,33 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
         withoutUpcaster("conversation"),
       ),
       failsWith: "steps[6] data.$c1:",
+    },
+    {
+      fileName: "624-story-12-upcast-moves-a-closing-escalation.scenario.json",
+      scenario: closingEscalation(ESCALATION_ID, ESCALATION_TITLE, currentSpec()),
+    },
+    {
+      fileName:
+        "625-story-12-mutant-no-escalation-upcaster-leaves-closing-escalation-pinned.scenario.json",
+      scenario: closingEscalation(
+        `${ESCALATION_ID}-mutant`,
+        `${ESCALATION_TITLE} (mutant without the upcaster)`,
+        withoutUpcaster("escalation"),
+      ),
+      failsWith: "steps[8] data.$esc:",
+    },
+    {
+      fileName: "626-story-12-upcast-moves-an-asked-consult.scenario.json",
+      scenario: askedConsult(CONSULT_ID, CONSULT_TITLE, currentSpec()),
+    },
+    {
+      fileName: "627-story-12-mutant-no-consult-upcaster-leaves-asked-consult-pinned.scenario.json",
+      scenario: askedConsult(
+        `${CONSULT_ID}-mutant`,
+        `${CONSULT_TITLE} (mutant without the upcaster)`,
+        withoutUpcaster("consult"),
+      ),
+      failsWith: "steps[7] data.$c1:",
     },
   ];
 }

@@ -39,6 +39,7 @@ import type {
 import { decisionRecord, decisionsField, recordDecisions } from "./decisions.ts";
 import { architect, builder, lead, reviewer, verifier } from "./roles.ts";
 import type { Turn } from "./turns.ts";
+import { consultUpcaster } from "./upcasters.ts";
 
 export const CONSULT_PROTOCOL_NAME = "consult";
 
@@ -173,6 +174,7 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
   states: ["asked", "lead-asked", "awaiting", "lead-awaiting", "answered", "withdrawn"],
   start: "asked",
   final: ["answered", "withdrawn"],
+  upcaster: consultUpcaster.id,
   data,
   guide: DEFAULT_RULE,
   steps: [

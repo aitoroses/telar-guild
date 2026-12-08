@@ -306,6 +306,76 @@ describe("lint/check-upcasters", () => {
         (f) => f.protocol === "consult" && /mutated pre-existing field "awaits"/i.test(f.message),
       ),
     ).toBe(true);
+
+    // 3. Also catches overwriting an existing optional field (e.g. awaitReason)
+    const clobberingOptionalConsult: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/consult/1",
+      upcast: ({ data }) => ({
+        data: {
+          ...data,
+          ...(data["awaits"] === undefined ? { awaits: [] } : {}),
+          ...(data["awaitReason"] !== undefined ? { awaitReason: "overwritten" } : {}),
+        },
+      }),
+    });
+    const optionalFindings = checkUpcasters({
+      rootDir: ROOT,
+      specs: compiledPair(),
+      upcasters: GUILD_UPCASTERS.map((u) =>
+        u.id === "guild/upcaster/consult/1" ? clobberingOptionalConsult : u,
+      ),
+      base: "",
+    });
+    expect(
+      optionalFindings.some(
+        (f) =>
+          f.protocol === "consult" && /mutated pre-existing field "awaitReason"/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("synthesizes schema-valid seeds for bounded fields like maxLength 1 strings and bounded numbers (F4)", () => {
+    const specsWithBounded = compiledPair().map((spec) => {
+      const copy = cloneSpec(spec);
+      const consult = copy.protocols["consult"];
+      const consultData = consult === undefined ? undefined : copy.schemas[consult.data];
+      if (consultData?.kind === "struct") {
+        (consultData.fields as Record<string, unknown>)["probe"] = {
+          schema: { kind: "string", nonEmpty: true, maxLength: 1 },
+        };
+        (consultData.fields as Record<string, unknown>)["score"] = {
+          schema: { kind: "number", exclusiveMin: 0, exclusiveMax: 1 },
+        };
+      }
+      return copy;
+    });
+    const boundedBaseline = cloneBaseline(readCommittedBaseline());
+    boundedBaseline["consult"] = {
+      required: [...(boundedBaseline["consult"]?.required ?? [])],
+      upcasted: ["awaits", "probe", "score"],
+    };
+    const validBoundedConsult: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/consult/1",
+      upcast: ({ data }) => ({
+        data: {
+          ...data,
+          ...(data["awaits"] === undefined ? { awaits: [] } : {}),
+          ...(data["probe"] === undefined ? { probe: "x" } : {}),
+          ...(data["score"] === undefined ? { score: 0.5 } : {}),
+        },
+      }),
+    });
+    expect(
+      checkUpcasters({
+        rootDir: ROOT,
+        specs: specsWithBounded,
+        baseline: boundedBaseline,
+        upcasters: GUILD_UPCASTERS.map((u) =>
+          u.id === "guild/upcaster/consult/1" ? validBoundedConsult : u,
+        ),
+        base: "",
+      }),
+    ).toEqual([]);
   });
 
   it("defaults local runs with no UPCASTER_BASE to the merge-base with origin/main when present (F3)", () => {

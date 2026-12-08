@@ -114,21 +114,54 @@ function synthesizeValue(
   seen: ReadonlySet<string> = new Set(),
 ): unknown {
   switch (schema.kind) {
-    case "string":
-      return schema.brand === "CaseRef"
-        ? nonEmpty
-          ? "c-000002"
-          : "c-000001"
-        : nonEmpty
-          ? "existing"
-          : "seed";
+    case "string": {
+      const raw =
+        schema.brand === "CaseRef"
+          ? nonEmpty
+            ? "c-000002"
+            : "c-000001"
+          : nonEmpty
+            ? "existing"
+            : "seed";
+      return schema.maxLength !== undefined && raw.length > schema.maxLength
+        ? raw.slice(0, schema.maxLength)
+        : raw;
+    }
     case "number": {
-      const base = schema.min ?? (schema.exclusiveMin !== undefined ? schema.exclusiveMin + 1 : 0);
-      if (!nonEmpty) return base;
-      const bumped = base + 1;
-      if (schema.max !== undefined && bumped > schema.max) return base;
-      if (schema.exclusiveMax !== undefined && bumped >= schema.exclusiveMax) return base;
-      return bumped;
+      const isInt = schema.integer === true;
+      const minB =
+        schema.min !== undefined
+          ? isInt
+            ? Math.ceil(schema.min)
+            : schema.min
+          : schema.exclusiveMin !== undefined && isInt
+            ? Math.floor(schema.exclusiveMin) + 1
+            : undefined;
+      const maxB =
+        schema.max !== undefined
+          ? isInt
+            ? Math.floor(schema.max)
+            : schema.max
+          : schema.exclusiveMax !== undefined && isInt
+            ? Math.ceil(schema.exclusiveMax) - 1
+            : undefined;
+      const ok = (n: number): boolean =>
+        Number.isFinite(n) &&
+        (!isInt || Number.isInteger(n)) &&
+        (schema.min === undefined || n >= schema.min) &&
+        (schema.max === undefined || n <= schema.max) &&
+        (schema.exclusiveMin === undefined || n > schema.exclusiveMin) &&
+        (schema.exclusiveMax === undefined || n < schema.exclusiveMax);
+      const cands: number[] = [];
+      if (minB !== undefined) cands.push(minB, minB + 1);
+      if (maxB !== undefined) cands.push(maxB, maxB - 1);
+      if (schema.exclusiveMin !== undefined && schema.exclusiveMax !== undefined) {
+        cands.push((schema.exclusiveMin + schema.exclusiveMax) / 2);
+      } else if (schema.exclusiveMin !== undefined) cands.push(schema.exclusiveMin + 1);
+      else if (schema.exclusiveMax !== undefined) cands.push(schema.exclusiveMax - 1);
+      cands.push(0, 1);
+      const valid = cands.filter(ok);
+      return nonEmpty ? (valid[1] ?? valid[0] ?? 0) : (valid[0] ?? 0);
     }
     case "boolean":
       return nonEmpty;
@@ -428,6 +461,7 @@ function buildSeed(
   variant: CompiledVariant,
   requiredFields: readonly string[],
   presentUpcasted: readonly string[],
+  includeOptional = false,
 ): Record<string, unknown> {
   const seed: Record<string, unknown> = {};
   for (const f of requiredFields) {
@@ -437,6 +471,11 @@ function buildSeed(
   for (const f of presentUpcasted) {
     const fd = variant.dataSchema.fields[f];
     if (fd !== undefined) seed[f] = synthesizeValue(fd.schema, variant.spec.schemas, true);
+  }
+  if (includeOptional) {
+    for (const [f, fd] of Object.entries(variant.dataSchema.fields)) {
+      if (fd.optional === true) seed[f] = synthesizeValue(fd.schema, variant.spec.schemas, true);
+    }
   }
   return seed;
 }
@@ -488,6 +527,29 @@ function checkProtocolUpcaster(
       buildSeed(variant, entry.required, entry.upcasted),
       fail,
     );
+    const hasOptional = Object.values(variant.dataSchema.fields).some((fd) => fd.optional === true);
+    if (hasOptional) {
+      runSeedCase(
+        protocol,
+        declaredId,
+        upcaster,
+        variant,
+        entry.upcasted,
+        "baseline seed with optional fields",
+        buildSeed(variant, entry.required, [], true),
+        fail,
+      );
+      runSeedCase(
+        protocol,
+        declaredId,
+        upcaster,
+        variant,
+        entry.upcasted,
+        "already-upcasted seed with optional fields",
+        buildSeed(variant, entry.required, entry.upcasted, true),
+        fail,
+      );
+    }
 
     if (entry.upcasted.length > 1) {
       for (const absent of entry.upcasted) {

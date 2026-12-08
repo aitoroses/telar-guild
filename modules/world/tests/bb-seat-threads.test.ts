@@ -136,8 +136,10 @@ function createWorld(): World {
         if (group === "thread" && sub === "spawn") {
           const flag = (f: string): string | undefined => args[args.indexOf(f) + 1];
           const environmentPath = flag("--environment");
+          let n = world.threads.length + 1;
+          while (world.threads.some((t) => t.id === `thread-${n}`)) n += 1;
           const thread: FakeThread = {
-            id: `thread-${world.threads.length + 1}`,
+            id: `thread-${n}`,
             title: flag("--title") ?? "",
             status: "active",
             createdAt: NOW_MS - MIN,
@@ -161,6 +163,33 @@ function createWorld(): World {
         }
         if (group === "thread" && sub === "show") {
           return ok(JSON.stringify({ thread: { id, status: world.showStatus, archivedAt: null } }));
+        }
+        // bb's own effects: a re-parent moves the thread, an archive takes its descendants with it.
+        if (group === "thread" && sub === "update" && args.includes("--parent-thread")) {
+          const parentThreadId = args[args.indexOf("--parent-thread") + 1];
+          const at = world.threads.findIndex((t) => t.id === id);
+          const found = world.threads[at];
+          if (found !== undefined && parentThreadId !== undefined) {
+            world.threads[at] = { ...found, parentThreadId };
+          }
+        }
+        if (group === "thread" && sub === "archive") {
+          const gone = new Set([id]);
+          for (let grew = true; grew;) {
+            grew = false;
+            for (const t of world.threads) {
+              const owner = [t.parentThreadId, t.lifecycleOwnerThreadId];
+              if (!gone.has(t.id) && owner.some((o) => typeof o === "string" && gone.has(o))) {
+                gone.add(t.id);
+                grew = true;
+              }
+            }
+          }
+          world.threads.splice(
+            0,
+            world.threads.length,
+            ...world.threads.filter((t) => !gone.has(t.id)),
+          );
         }
         return ok("{}");
       },
@@ -262,12 +291,25 @@ const refusedWith = (out: unknown, text: string): void => {
   expect(out).toBeInstanceOf(RunnerError);
   expect(out instanceof RunnerError ? out.message : "").toContain(text);
 };
+const healthy = (w: World): void => {
+  w.failBb = () => false;
+};
+// The seat's threads: the one it holds (thr_old) and every thread the runner spawned.
+const seatThreads = (w: World): string[] =>
+  w.threads.map((t) => t.id).filter((id) => id === "thr_old" || id.startsWith("thread-"));
+const parentOf = (w: World, id: string): unknown =>
+  w.threads.find((t) => t.id === id)?.parentThreadId;
 const withChildren = (): World => {
   const w = createWorld();
-  w.threads.push(leftoverThread("thr_mid", "thr_old"), leftoverThread("thr_grandkid", "thr_mid"), {
-    ...leftoverThread("thr_person", "thr_old"),
-    title: "Design chat",
-  });
+  w.threads.push(
+    { ...leftoverThread("thr_old"), title: "lead (held)" },
+    leftoverThread("thr_mid", "thr_old"),
+    leftoverThread("thr_grandkid", "thr_mid"),
+    {
+      ...leftoverThread("thr_person", "thr_old"),
+      title: "Design chat",
+    },
+  );
   return w;
 };
 
@@ -547,10 +589,13 @@ describe("guild/runner/bb one thread per seat", () => {
     it("re-parents only the old thread's children, then stops and archives it", () => {
       const w = withChildren();
       const out = rotate(w);
-      expect(out).toMatchObject({ ref: "thread-4" });
-      expect(parentsSet(w)).toEqual(["thr_mid->thread-4", "thr_person->thread-4"]);
+      const [only] = seatThreads(w);
+      expect(seatThreads(w)).toHaveLength(1);
+      expect(out).toMatchObject({ ref: only });
+      expect(parentsSet(w)).toEqual([`thr_mid->${only}`, `thr_person->${only}`]);
       expect(verb(w, "stop")).toEqual(["thr_old"]);
       expect(verb(w, "archive")).toEqual(["thr_old"]);
+      expect(w.threads.map((t) => t.id)).toContain("thr_grandkid");
     });
 
     it("keeps the seat on the old thread, spawning nothing, when a child has it as lifecycle owner", () => {
@@ -569,35 +614,69 @@ describe("guild/runner/bb one thread per seat", () => {
       expect([...verb(w, "stop"), ...verb(w, "archive")]).toEqual([]);
     });
 
-    it("moves the children back and archives the new thread when a re-parent fails", () => {
+    it("keeps one thread when a re-parent fails: children back, replacement archived, old not stopped", () => {
       const w = withChildren();
       w.failBb = (args) => args[1] === "update" && args[2] === "thr_person";
       refusedWith(rotate(w), "re-parenting thr_person failed");
-      expect(parentsSet(w)).toEqual([
-        "thr_mid->thread-4",
-        "thr_person->thread-4",
-        "thr_mid->thr_old",
-      ]);
-      expect(verb(w, "stop")).toEqual(["thr_old", "thread-4"]);
-      expect(verb(w, "archive")).toEqual(["thread-4"]);
+      expect(seatThreads(w)).toEqual(["thr_old"]);
+      expect(parentOf(w, "thr_mid")).toBe("thr_old");
+      expect(parentOf(w, "thr_person")).toBe("thr_old");
+      expect(verb(w, "stop")).not.toContain("thr_old");
     });
 
-    it("moves the children back and archives the new thread when archiving the old one fails", () => {
+    it("keeps one thread when archiving the old thread fails: children back, replacement archived", () => {
       const w = withChildren();
       w.failBb = (args) => args[1] === "archive" && args[2] === "thr_old";
       refusedWith(rotate(w), "archiving thr_old failed");
-      expect(parentsSet(w).slice(2)).toEqual(["thr_mid->thr_old", "thr_person->thr_old"]);
-      expect(verb(w, "archive")).toEqual(["thr_old", "thread-4"]);
+      expect(seatThreads(w)).toEqual(["thr_old"]);
+      expect(parentOf(w, "thr_mid")).toBe("thr_old");
+      expect(parentOf(w, "thr_person")).toBe("thr_old");
     });
 
-    it("leaves the new thread stopped but unarchived when a child cannot move back", () => {
+    it("folds a replacement a failed move could not archive into the old thread before the retry spawns", () => {
       const w = withChildren();
+      // The old thread cannot be archived and thr_person cannot move back: the replacement stays,
+      // holding thr_person, so archiving it would take thr_person with it.
       w.failBb = (args) =>
         (args[1] === "archive" && args[2] === "thr_old") ||
         (args[1] === "update" && args[2] === "thr_person" && args.includes("thr_old"));
       refusedWith(rotate(w), "archiving thr_old failed");
-      expect(verb(w, "stop")).toEqual(["thr_old", "thread-4"]);
-      expect(verb(w, "archive")).toEqual(["thr_old"]);
+      const [, stray] = seatThreads(w);
+      expect(seatThreads(w)).toEqual(["thr_old", stray]);
+      expect(parentOf(w, "thr_person")).toBe(stray);
+
+      // While thr_person still cannot move, the retry refuses before spawning a third thread.
+      w.failBb = (args) =>
+        args[1] === "update" && args[2] === "thr_person" && args.includes("thr_old");
+      const spawnsBefore = verb(w, "spawn").length;
+      refusedWith(rotate(w), `re-parenting thr_person off the stray thread ${stray}`);
+      expect(verb(w, "spawn")).toHaveLength(spawnsBefore);
+      expect(seatThreads(w)).toEqual(["thr_old", stray]);
+
+      // Once bb recovers, the retry folds the stray into thr_old and then moves: one thread left.
+      healthy(w);
+      const out = rotate(w);
+      const [only] = seatThreads(w);
+      expect(seatThreads(w)).toHaveLength(1);
+      expect(only).not.toBe("thr_old");
+      expect(out).toMatchObject({ ref: only });
+      expect(parentOf(w, "thr_mid")).toBe(only);
+      expect(parentOf(w, "thr_person")).toBe(only);
+      expect(w.threads.map((t) => t.id)).toContain("thr_grandkid");
+    });
+
+    it("folds a replacement whose archive failed into the old thread before the retry spawns", () => {
+      const w = withChildren();
+      w.failBb = (args) => args[1] === "archive";
+      refusedWith(rotate(w), "archiving thr_old failed");
+      expect(seatThreads(w)).toHaveLength(2);
+
+      healthy(w);
+      const out = rotate(w);
+      const [only] = seatThreads(w);
+      expect(seatThreads(w)).toHaveLength(1);
+      expect(out).toMatchObject({ ref: only });
+      expect(parentOf(w, "thr_person")).toBe(only);
     });
   });
 

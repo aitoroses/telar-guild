@@ -27,7 +27,12 @@ import {
   requireRoot,
   resolveParentThread,
 } from "./bb-routing.ts";
-import { listBbThreadGraph, tryBb } from "./bb-seat-threads.ts";
+import {
+  listBbThreadGraph,
+  ownSeatThreads,
+  tryBb,
+  type BbListedThread,
+} from "./bb-seat-threads.ts";
 
 export interface BbSpawnOverrides {
   readonly provider?: string | undefined;
@@ -229,25 +234,46 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     lastOutput,
     findings,
   );
-  // `bb thread archive` cascades to children, so every child of oldRef must move to the new thread
-  // before oldRef is archived. Check that before spawning: a failed listing, or a child whose
-  // lifecycle oldRef owns (it cannot be re-parented), keeps the seat on oldRef.
+  const project = ensureBbProject(seat, effectiveOptions, powers, runBb);
+  const title = bbThreadTitle(seat, powers.read);
+  // `bb thread archive` cascades to children, so every child must move before its thread is
+  // archived. Check that before spawning: a failed listing, or a child whose lifecycle its thread
+  // owns (it cannot be re-parented), keeps the seat on oldRef.
   const graph = listBbThreadGraph(effectiveOptions, powers);
   if (graph === undefined) {
     throw new RunnerError("RUNNER_ERROR", `account move off ${oldRef}: bb thread list failed`);
   }
-  const children = graph.children(oldRef).filter((c) => c.id !== oldRef);
-  const owned = children.find((c) => c.lifecycleOwnerId === oldRef);
-  if (owned !== undefined) {
-    throw new RunnerError(
-      "RUNNER_ERROR",
-      `account move off ${oldRef}: child ${owned.id} has ${oldRef} as lifecycle owner`,
-    );
+  const refuse = (why: string): never => {
+    throw new RunnerError("RUNNER_ERROR", `account move off ${oldRef}: ${why}`);
+  };
+  const movable = (owner: string): readonly BbListedThread[] => {
+    const children = graph.children(owner).filter((c) => c.id !== owner);
+    const owned = children.find((c) => c.lifecycleOwnerId === owner);
+    if (owned !== undefined) refuse(`child ${owned.id} has ${owner} as lifecycle owner`);
+    return children;
+  };
+
+  // A failed earlier move can leave a stray copy of the seat's thread. Fold each one into oldRef
+  // first (its children move to oldRef, then it is archived), so a retry never adds a thread.
+  const children = new Map(movable(oldRef).map((c) => [c.id, c]));
+  const environmentRef = { dir: environment, hasWorktree };
+  const own = ownSeatThreads(graph, { seat, title, project, environment: environmentRef, powers });
+  for (const stray of own.filter((t) => t.id !== oldRef)) {
+    for (const child of movable(stray.id)) {
+      if (child.id === oldRef) refuse(`${oldRef} is a child of the stray thread ${stray.id}`);
+      if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, oldRef), powers) === undefined) {
+        refuse(`re-parenting ${child.id} off the stray thread ${stray.id} failed`);
+      }
+      children.set(child.id, child);
+    }
+    tryBb(effectiveOptions, bbStopArgs(stray.id), powers);
+    if (tryBb(effectiveOptions, bbArchiveArgs(stray.id), powers) === undefined) {
+      refuse(`archiving the stray thread ${stray.id} failed`);
+    }
   }
 
-  const project = ensureBbProject(seat, effectiveOptions, powers, runBb);
   const args = bbSpawnArgs({
-    title: bbThreadTitle(seat, powers.read),
+    title,
     project,
     environment,
     parentThread: resolveParentThread(seat, effectiveOptions, powers),
@@ -260,21 +286,24 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
   );
 
+  const moving = [...children.values()];
   const moved: string[] = [];
-  for (const child of children) {
+  for (const child of moving) {
     if (tryBb(effectiveOptions, bbThreadReparentArgs(child.id, newId), powers) === undefined) break;
     moved.push(child.id);
   }
-  tryBb(effectiveOptions, bbStopArgs(oldRef), powers);
-  const failed =
-    moved.length < children.length
-      ? `re-parenting ${children[moved.length]?.id} failed`
-      : tryBb(effectiveOptions, bbArchiveArgs(oldRef), powers) === undefined
-        ? `archiving ${oldRef} failed`
-        : undefined;
+  let failed: string | undefined;
+  if (moved.length < moving.length) {
+    failed = `re-parenting ${moving[moved.length]?.id} failed`;
+  } else {
+    tryBb(effectiveOptions, bbStopArgs(oldRef), powers);
+    if (tryBb(effectiveOptions, bbArchiveArgs(oldRef), powers) === undefined) {
+      failed = `archiving ${oldRef} failed`;
+    }
+  }
   if (failed !== undefined) {
     undoMove({ oldRef, newId, moved, options: effectiveOptions, powers });
-    throw new RunnerError("RUNNER_ERROR", `account move off ${oldRef}: ${failed}`);
+    refuse(failed);
   }
 
   return {
@@ -290,7 +319,8 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
 /**
  * Puts a failed account move back: the moved children return to oldRef and the replacement is
  * stopped and archived, so the seat keeps one thread. A child that cannot return keeps the
- * replacement unarchived, since archiving it would archive that child too.
+ * replacement unarchived, since archiving it would archive that child too. The next account move
+ * folds that stray replacement into oldRef before it spawns.
  */
 function undoMove(input: {
   readonly oldRef: string;

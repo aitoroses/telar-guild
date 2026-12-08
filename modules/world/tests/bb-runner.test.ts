@@ -4055,15 +4055,14 @@ describe("guild/runner/bb/1", () => {
       expect(malformed.calls.map((c) => c.args)).toEqual([bbThreadListArgs]);
     }
 
-    // Case 3: the first child fails to re-parent -> the old thread is stopped but kept, and the
-    // replacement is stopped and archived, so the seat keeps one thread.
+    // Case 3: the first child fails to re-parent -> the old thread is kept and not stopped, and
+    // the replacement is stopped and archived, so the seat keeps one thread.
     const reparentFail = runScenario({ kind: "reparent-partial-failure" });
     expect(reparentFail.error).toBeInstanceOf(RunnerError);
     expect(reparentFail.ops).toEqual([
       "thread list --include-hidden",
       "thread spawn --json",
       "thread update child-fail",
-      "thread stop thread-parent-old",
       "thread stop thread-parent-new",
       "thread archive thread-parent-new",
     ]);

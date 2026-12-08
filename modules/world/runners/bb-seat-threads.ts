@@ -137,6 +137,33 @@ function seatIsAmbiguous(seat: RunnerSeatRef, read: WorldPowers["read"]): boolea
 }
 
 /**
+ * This seat's own threads in `graph` that no active seat holds: in `project`, titled `title` and in
+ * the seat's environment. None in a shared environment another seat with the same role and binding
+ * could also use, since the title and environment would not tell their threads apart.
+ */
+export function ownSeatThreads(
+  graph: BbThreadGraph,
+  input: {
+    readonly seat: RunnerSeatRef;
+    readonly title: string;
+    readonly project: string;
+    readonly environment: { readonly dir: string; readonly hasWorktree: boolean };
+    readonly powers: WorldPowers;
+  },
+): readonly BbListedThread[] {
+  const { seat, title, project, environment, powers } = input;
+  if (!environment.hasWorktree && seatIsAmbiguous(seat, powers.read)) return [];
+  const held = heldThreads(powers.read);
+  return graph.threads.filter(
+    (t) =>
+      t.projectId === project &&
+      t.title === title &&
+      t.environmentPath === environment.dir &&
+      !held.has(t.id),
+  );
+}
+
+/**
  * Lists the host's threads once and touches only this seat's own threads: in `project`, titled
  * `title` and in the seat's environment, held by no active seat the seat can see. Returns the
  * newest one created within the grace window (a timed-out spawn) to adopt instead of spawning, and
@@ -153,18 +180,10 @@ export function settleSeatThreads(input: {
   readonly options: BbOptions;
   readonly powers: WorldPowers;
 }): string | undefined {
-  const { seat, title, project, environment, options, powers } = input;
+  const { options, powers } = input;
   const graph = listBbThreadGraph(options, powers);
   if (graph === undefined) return undefined;
-  if (!environment.hasWorktree && seatIsAmbiguous(seat, powers.read)) return undefined;
-  const held = heldThreads(powers.read);
-  const own = graph.threads.filter(
-    (t) =>
-      t.projectId === project &&
-      t.title === title &&
-      t.environmentPath === environment.dir &&
-      !held.has(t.id),
-  );
+  const own = ownSeatThreads(graph, input);
   const adopted = own
     .filter(
       (t) => t.createdAtMs !== undefined && graph.nowMs - t.createdAtMs <= SEAT_THREAD_GRACE_MS,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/aitoroses/telar-guild/compare/v0.30.0...v0.30.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 2.0.0 and read its refusals from stdout ([#138](https://github.com/aitoroses/telar-guild/issues/138)) ([32995cc](https://github.com/aitoroses/telar-guild/commit/32995ccd355c2e48e26487e24e9d77cde0b36fd8))
+
 ## [0.30.0](https://github.com/aitoroses/telar-guild/compare/v0.29.1...v0.30.0) (2026-12-08)
 
 

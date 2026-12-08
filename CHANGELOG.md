@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/aitoroses/telar-guild/compare/v0.34.0...v0.35.0) (2026-12-08)
+
+
+### Features
+
+* **protocols:** extend Await to every owed guild work debt shape ([#154](https://github.com/aitoroses/telar-guild/issues/154)) ([914f231](https://github.com/aitoroses/telar-guild/commit/914f231fa6fc86569802ffcbb1dff19a017ab92c))
+
 ## [0.34.0](https://github.com/aitoroses/telar-guild/compare/v0.33.0...v0.34.0) (2026-12-08)
 
 

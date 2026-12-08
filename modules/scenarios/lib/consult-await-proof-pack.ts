@@ -193,10 +193,6 @@ export function buildConsultAwaitProofScenarios(): readonly NamedScenarioFile[] 
       },
     )
     .answer(
-      { case: "$esc", seat: "$cos", payload: closeRequest("Closed while awaiting") },
-      { expect: { ...REFUSED, seatDebts: { $cos: [] } } },
-    )
-    .answer(
       { case: "$c1", seat: "$architect", payload: ANSWER },
       {
         expect: {
@@ -208,6 +204,47 @@ export function buildConsultAwaitProofScenarios(): readonly NamedScenarioFile[] 
     .answer(
       { case: "$esc", seat: "$cos", payload: closeRequest("Decision made") },
       { expect: { states: { $esc: "closed" } } },
+    )
+    .build();
+
+  // A wait that can never end is not a trap: the optional CloseRequest leaves awaiting for closing,
+  // clears awaits and lets the escalation finish, and it opens no debt while the wait stands.
+  const escalationClosesWhileAwaiting = consulting(
+    "guild/story-12-escalation-closes-while-awaiting",
+    "Story 12: a chief of staff whose escalation awaits a case that never ends closes the escalation with CloseRequest, which clears awaits and lets it finish",
+  )
+    .open("$never", conversation("A case that never ends"), {
+      expect: { states: { $never: "talking" } },
+    })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: LEAD_ESCALATION },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: { states: { $o1: "consulting", $esc: "talking" } },
+      },
+    )
+    .answer(
+      {
+        case: "$esc",
+        seat: "$cos",
+        payload: talkingAwait("$never", "Waiting on a case that will never end"),
+      },
+      {
+        expect: {
+          data: { $esc: { awaits: ["$never"] } },
+          debts: { $esc: {} },
+          seatDebts: { $cos: [], $lead: [] },
+        },
+      },
+    )
+    .answer(
+      { case: "$esc", seat: "$cos", payload: closeRequest("The awaited case will never end") },
+      {
+        expect: {
+          states: { $esc: "closed", $never: "talking", $o1: "consulting" },
+          data: { $esc: { awaits: [] } },
+        },
+      },
     )
     .build();
 
@@ -247,6 +284,10 @@ export function buildConsultAwaitProofScenarios(): readonly NamedScenarioFile[] 
     {
       fileName: "consult-await-escalation-awaits-case.scenario.json",
       scenario: escalationAwaitsConsult,
+    },
+    {
+      fileName: "consult-await-escalation-closes-while-awaiting.scenario.json",
+      scenario: escalationClosesWhileAwaiting,
     },
     {
       fileName: "consult-await-root-conversation-keeps-hold-only.scenario.json",

@@ -131,7 +131,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const { protocols, schemas } = guildInstallation(testConfig());
     for (const [name, expectedEngineCount] of [
       ["conversation", 5],
-      ["escalation", 8],
+      ["escalation", 9],
     ] as const) {
       const proto = protocols[name];
       const data = schemas[`${name}-data`];
@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("1582475716e1fea2e6e8908bbecda44abcab9d7ec8246dabba9d3a84da9d5027");
+    expect(casesHash).toBe("5f3525bff6ff4bb6d9fc3a7f0a1b09e6dbe0081be890112bf1ebc11a5ea390f9");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1441,6 +1441,19 @@ describe("guildInstallation, roles, classes, and field tables", () => {
           n.allowEmpty &&
           (n.protocol === undefined || n.protocol === "escalation"),
       );
+      if (step.to === "withdrawn" || step.to === "withdrawing") {
+        // Withdraw from ordered/designing cancels open children directly; withdraw-shaped
+        // enters withdrawing so finish-withdraw waits for any escalation with an independent Order
+        // before cancelling the remaining open children (ADR 0107).
+        expect(guarded, `${step.name} must not block on open escalations`).toBe(false);
+        if (step.to === "withdrawn") {
+          expect(
+            step.then.some((e) => e.kind === "cancel-children"),
+            `${step.name} must cancel open children`,
+          ).toBe(true);
+        }
+        continue;
+      }
       expect(guarded, `answer step ${step.name} from ${step.from} must guard escalations`).toBe(
         true,
       );

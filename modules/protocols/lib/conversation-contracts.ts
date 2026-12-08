@@ -193,6 +193,7 @@ export const escalationData: FieldTable<
     readonly escalationQuestion: ManagedOptional<string>;
     readonly awaits: EngineFieldDef<TypeDef<readonly CaseRef[]>>;
     readonly awaitReason: ManagedOptional<string>;
+    readonly orderedProject: ManagedOptional<string>;
   }
 > = fields({
   ...sharedConversationFields,
@@ -200,6 +201,7 @@ export const escalationData: FieldTable<
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
   awaits: engine(t.array(caseRef), { default: [] }),
   awaitReason: engine(t.optional(engineeringText()), { allowFromParentEffect: false }),
+  orderedProject: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
 });
 
 const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });

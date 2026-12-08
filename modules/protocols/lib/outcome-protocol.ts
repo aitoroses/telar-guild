@@ -1,13 +1,13 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed, childrenEnded,
-  childrenEndedIn, fromAnswer, guide, literal, openChild, protocol, protocolRef, set, step,
-  type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
+  answer, anyOf, authorize, bound, boundReached, cancelChildren, casesEnded, cause, checkFailed,
+  childrenEnded, childrenEndedIn, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
+  step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
-  designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields, proofAnswer,
-  resultAnswer, type OutcomeConfigProjection,
+  designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
+  outcomeWithdrawAnswer, proofAnswer, resultAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
 import {
@@ -42,8 +42,9 @@ const OUTCOME_STATES = [
   "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "awaiting", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
   "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
   "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
+  "withdrawing", "withdrawn",
 ] as const;
-const OUTCOME_FINAL = ["closed", "abandoned", "escalation-closed"] as const;
+const OUTCOME_FINAL = ["closed", "abandoned", "escalation-closed", "withdrawn"] as const;
 type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FINAL)[number]>;
 
 /**
@@ -57,6 +58,7 @@ export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
   awaiting: "system", consulting: "system", "result-sizing": "system", "size-judging": "system",
   "result-sized": "system", accepted: "system", "main-checking": "system", "seen-checking": "system",
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
+  withdrawing: "system",
   designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
   shaped: ["lead"], reading: ["lead"], merging: ["lead"], "ci-failed": ["lead"], "merge-requested": ["lead"],
   "main-failed": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
@@ -133,6 +135,18 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         area: fromAnswer("area"), escalationQuestion: fromAnswer("question"), project, notes: [],
       } })],
     });
+  const noOpenEscalationWithOrders = childrenEnded({
+    protocol: escalation,
+    where: { childField: "orderedProject", parentField: project },
+    allowEmpty: true,
+  });
+  const withdrawDirect = (from: "ordered" | "designing") =>
+    step(`withdraw-${from}`, {
+      from, to: "withdrawn", optional: true,
+      needs: [answer([user, chiefOfStaff], outcomeWithdrawAnswer)],
+      then: [set(data.abandonedReason, fromAnswer("reason")), cancelChildren({ reason: fromAnswer("reason") })],
+      guide: guide`Withdraw an outcome ordered by mistake before building starts, ending it withdrawn and cancelling any open child cases.`,
+    });
   const recordPriorFindings = set(priorFindings, fromAnswer("findings"));
   const decided = recordDecisions(data.decisions);
   const leadDecides = bound("lead-decides", { max: 20, onLimit: lead });
@@ -200,6 +214,19 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
       step("abandon-ordered", { from: "ordered", to: "abandoned", optional: true,
         needs: [leadAnswers("AbandonParts")], then: [set(data.abandonedReason, fromAnswer("reason"))] }),
+      withdrawDirect("ordered"),
+      withdrawDirect("designing"),
+      step("withdraw-shaped", {
+        from: "shaped", to: "withdrawing", optional: true,
+        needs: [answer([user, chiefOfStaff], outcomeWithdrawAnswer)],
+        then: [set(data.abandonedReason, fromAnswer("reason"))],
+        guide: guide`Withdraw a shaped outcome ordered by mistake before building starts. Ends withdrawn immediately (cancelling open children) unless an open escalation ordered an independent outcome, in which case withdrawal waits in withdrawing until that escalation closes so the independent outcome is never cancelled.`,
+      }),
+      step("finish-withdraw", {
+        from: "withdrawing", to: "withdrawn",
+        needs: [noOpenEscalationWithOrders],
+        then: [cancelChildren({ reason: literal("Parent outcome withdrawn before building") })],
+      }),
       step("design", {
         from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),

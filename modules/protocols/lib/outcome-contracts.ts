@@ -6,6 +6,7 @@ import {
   fields,
   guide,
   t,
+  type AnyTaggedStruct,
   type AnyTypeDef,
   type Brand,
   type CaseRef,
@@ -42,6 +43,7 @@ import type {
   Finding,
   LeadAnswer,
   OutcomeBuildResult,
+  OutcomeWithdrawAnswer,
   ProofCheck,
   ProofFinding,
   ProofScenario,
@@ -443,6 +445,25 @@ export const escalationResolutionAnswer: Contract<
     description:
       "User or chief-of-staff resolution for an escalated outcome after reaching a loop bound",
   }),
+);
+
+export const outcomeWithdrawAnswer: Contract<
+  "outcome-withdraw",
+  AnyTaggedStruct,
+  OutcomeWithdrawAnswer,
+  "Withdraw"
+> = contract(
+  "outcome-withdraw",
+  t.tagged(
+    "Withdraw",
+    {
+      reason: engineeringText(
+        ENGINEERING_TEXT_MAX,
+        "Why this outcome is withdrawn before building",
+      ),
+    },
+    { description: "User or chief-of-staff withdrawal of an outcome before building" },
+  ),
 );
 
 type RegressionClass = "accept-regression" | "decide-as-user";

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/aitoroses/telar-guild/compare/v0.33.0...v0.34.0) (2026-12-08)
+
+
+### Features
+
+* **runner:** gate idle compaction on provider capability with same-wake fallback ([#150](https://github.com/aitoroses/telar-guild/issues/150)) ([b7e8177](https://github.com/aitoroses/telar-guild/commit/b7e817716679908d52c4dd1f9144ab193ef4c864))
+
 ## [0.33.0](https://github.com/aitoroses/telar-guild/compare/v0.32.2...v0.33.0) (2026-12-08)
 
 

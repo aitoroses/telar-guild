@@ -18,3 +18,5 @@ Amended
 Successor: [ADR 0099](0099-guild-releases-through-telars-shared-release-workflow.md).
 
 The pin-bump PR now opens on `auto/telar-pin/<tag>`, and telar's shared release workflow merges it once its dispatched `ci.yml` run is green. The bump also moves `release.yml`'s call of that workflow to the new tag's commit.
+
+Amended in place 2026-12-08 (outcome c-000683): `.github/workflows/telar-pin.yml` also triggers on `push` to `main` touching `telar-pin.json`, alongside the 10-minute schedule and manual dispatch. Each non-`dry_run` run reads `main`'s current `telar-pin.json` via the GitHub API and sweeps all open same-repo `auto/telar-pin/<tag>` PRs authored by `github-actions[bot]` (paginated) whose `<tag>` is at or below `main`'s pinned tag, closing them and deleting their branches even when no newer pin PR is opened. When `main` already pins the latest telar release or newer, the workflow skips tool setup and PR creation, and it re-checks `main`'s `telar-pin.json` right before pushing a new pin PR.

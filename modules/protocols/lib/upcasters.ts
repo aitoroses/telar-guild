@@ -32,7 +32,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
 const RESULT_TAGS = new Set(["Built", "AlreadyMet"]);
 
-/** An outcome written before awaits and resultKind: awaits is [], resultKind is its last result's kind. */
+/** An outcome written before awaits, awaitFrom and resultKind: awaits is [], awaitFrom is building, resultKind is its last result's kind. */
 export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
   id: "guild/upcaster/outcome/1",
   upcast: ({ data, facts }) => {
@@ -49,6 +49,7 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
       data: {
         ...data,
         ...(data["awaits"] === undefined ? { awaits: [] } : {}),
+        ...(data["awaitFrom"] === undefined ? { awaitFrom: "building" } : {}),
         ...(data["resultKind"] === undefined
           ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
           : {}),
@@ -145,10 +146,34 @@ export const consultUpcaster: Upcaster<"guild/upcaster/consult/1"> = defineUpcas
   }),
 });
 
+/** A reading written before awaits: sets a missing awaits to []. */
+export const readingUpcaster: Upcaster<"guild/upcaster/reading/1"> = defineUpcaster({
+  id: "guild/upcaster/reading/1",
+  upcast: ({ data }) => ({
+    data: {
+      ...data,
+      ...(data["awaits"] === undefined ? { awaits: [] } : {}),
+    },
+  }),
+});
+
+/** A delegation written before awaits: sets a missing awaits to []. */
+export const delegationUpcaster: Upcaster<"guild/upcaster/delegation/1"> = defineUpcaster({
+  id: "guild/upcaster/delegation/1",
+  upcast: ({ data }) => ({
+    data: {
+      ...data,
+      ...(data["awaits"] === undefined ? { awaits: [] } : {}),
+    },
+  }),
+});
+
 /** Every upcaster guild declares, in registration order. */
 export const GUILD_UPCASTERS: readonly AnyUpcaster[] = [
   outcomeUpcaster,
   conversationUpcaster,
   escalationUpcaster,
   consultUpcaster,
+  readingUpcaster,
+  delegationUpcaster,
 ];

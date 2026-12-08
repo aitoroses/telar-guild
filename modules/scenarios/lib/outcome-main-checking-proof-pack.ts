@@ -430,7 +430,7 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     .bindSeat("$lead2", { binding: "field", role: "lead", field: "project", value: "no-ci" })
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "no-ci" })
     .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" })
-    .answer({ case: "$o2", seat: "$arch2", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } })
     .answer(
       { case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") },

@@ -64,27 +64,26 @@ export function withoutUpcaster(
   return spec;
 }
 
-const OUTCOME_ONLY_FIELDS = ["awaits", "awaitReason", "resultKind"];
+const OUTCOME_ONLY_FIELDS = ["awaits", "awaitReason", "awaitFrom", "resultKind"];
 
 /**
  * The outcome protocol as it was before an outcome could await another case and before it kept
- * its result kind: no awaits, awaitReason or resultKind, no awaiting state, and an AlreadyMet
- * result that goes on to merging like a built one.
+ * its result kind: no awaits, awaitReason, awaitFrom or resultKind, no awaiting state, and an
+ * AlreadyMet result that goes on to merging like a built one.
  */
 function legacyOutcome(spec: Rec): void {
   const protocols = rec(spec["protocols"]);
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
-  const gone = new Set([
-    "await",
-    "awaited",
-    "stop-awaiting",
-    "already-met-released",
-    "already-met-merge-requested-released",
-  ]);
+  const gone = new Set(["already-met-released", "already-met-merge-requested-released"]);
   outcome["states"] = strings(outcome["states"]).filter((s) => s !== "awaiting");
   outcome["steps"] = list(outcome["steps"])
-    .filter((s) => !gone.has(String(s["name"])))
+    .filter(
+      (s) =>
+        !gone.has(String(s["name"])) &&
+        String(s["from"]) !== "awaiting" &&
+        String(s["to"]) !== "awaiting",
+    )
     .map((s) => {
       if (s["name"] === "to-merge") return { ...s, needs: [] };
       const then = list(s["then"] ?? []).filter(
@@ -245,7 +244,7 @@ function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): Tela
       value: PROJECT,
     })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
@@ -414,7 +413,7 @@ function closingEscalation(id: string, title: string, target: TelarSpecV1): Tela
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
@@ -507,7 +506,7 @@ function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScen
       value: PROJECT,
     })
     .bindSeat("$builder", { binding: "case", role: "builder", case: "$o1" })
-    .answer({ case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
     .answer(
       { case: "$o1", seat: "$builder", payload: { _tag: "Ask", questions: [CONSULT_QUESTION] } },

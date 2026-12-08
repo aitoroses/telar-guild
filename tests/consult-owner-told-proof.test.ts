@@ -225,6 +225,7 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
   const designed = checkpoint(async () => {
     const architect = await architectSeated();
     await answerAs(architect, "c-000002", "design", {
+      _tag: "Design",
       decisions: [],
       summary: "Short design",
       removes: "Legacy helper",

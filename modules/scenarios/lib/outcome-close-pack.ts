@@ -53,7 +53,10 @@ const prodSeen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
 const refusedAt = (path: string, code: string) =>
   ({ ok: false, code: "INVALID_ANSWER_SHAPE", fields: [{ path, code }] }) as const;
-const leadOwes = (...variants: string[]) => ({ shape: "outcome-lead-answer", variants });
+const leadOwes = (...variants: string[]) => ({
+  shape: "outcome-lead-answer",
+  variants: ["Await", ...variants],
+});
 const noRegression = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "health.no-regression", args: { repo, head }, ok }) as const;
 
@@ -72,7 +75,7 @@ function driveDesignReopen<C extends Record<string, string>, S extends Record<st
     { cases: { $c: o.case }, seats: { $lead: o.lead, $architect: o.architect } },
     (sub) => {
       const shaped = sub.answer(
-        { case: "$c", seat: "$architect", payload: { ...SMALL_DESIGN } },
+        { case: "$c", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
         { expect: { states: { $c: "shaped" } } },
       );
       return o.reopen === false
@@ -775,7 +778,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     prefix: "dr1",
   })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
@@ -1607,7 +1610,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$lead2", { binding: "field", role: "lead", field: "project", value: "no-ci" })
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "no-ci" })
     .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" })
-    .answer({ case: "$o2", seat: "$arch2", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } })
     .answer(
       { case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") },

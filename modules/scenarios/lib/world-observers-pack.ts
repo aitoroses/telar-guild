@@ -310,7 +310,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             $o1: {
               lead: {
                 shape: "outcome-lead-answer",
-                variants: ["RetryCi", "Reopen", "LeadEscalation"],
+                variants: ["Await", "RetryCi", "Reopen", "LeadEscalation"],
               },
             },
           },
@@ -827,7 +827,10 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           states: { $o1: "merge-requested" },
           debts: {
             $o1: {
-              lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation", "Reopen"] },
+              lead: {
+                shape: "outcome-lead-answer",
+                variants: ["Await", "LeadEscalation", "Reopen"],
+              },
             },
           },
           trail: {
@@ -1059,7 +1062,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           query: ciDuration,
           rows: measureTable(
-            "b77fc45d180ca8128b9aa271c306ffd78302c387ff7baf739dd7a7cc58472738",
+            "186fd844b175723b57d7c1c5088d8bff462ec1ff29963b8098919b04e555654c",
             "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
           ),
         },

@@ -4,8 +4,10 @@ import {
   GUILD_UPCASTERS,
   consultUpcaster,
   conversationUpcaster,
+  delegationUpcaster,
   escalationUpcaster,
   outcomeUpcaster,
+  readingUpcaster,
 } from "../index.ts";
 
 // Facts shaped like the two cases the live trail kept pinned: c-000502, an outcome whose last
@@ -42,7 +44,7 @@ const appendDecision = (id: string, batch: string, value: unknown): UpcastFact =
 describe("guild/upcaster/outcome/1", () => {
   const data = { project: "telar-guild", head: "abc", round: "f-018000" };
 
-  it("fills awaits and takes resultKind from the last builder result, keeping every other key", () => {
+  it("fills awaits, awaitFrom and takes resultKind from the last builder result, keeping every other key", () => {
     const facts = [
       answer("f-017900", "b-1", "builder", { _tag: "Built", head: "old" }),
       answer("f-018000", "b-2", "lead", { _tag: "Reopen" }),
@@ -52,6 +54,7 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", data, facts)).data).toEqual({
       ...data,
       awaits: [],
+      awaitFrom: "building",
       resultKind: "already-met",
     });
   });
@@ -65,8 +68,8 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", data, [])).data["resultKind"]).toBe("built");
   });
 
-  it("leaves awaits and resultKind alone when the case already has them", () => {
-    const current = { ...data, awaits: ["c-1"], resultKind: "built" };
+  it("leaves awaits, awaitFrom and resultKind alone when the case already has them", () => {
+    const current = { ...data, awaits: ["c-1"], awaitFrom: "shaped", resultKind: "built" };
     const facts = [answer("f-1", "b-1", "builder", { _tag: "AlreadyMet" })];
     expect(outcomeUpcaster.upcast(input("outcome", current, facts)).data).toEqual(current);
   });
@@ -212,13 +215,67 @@ describe("guild/upcaster/consult/1", () => {
   });
 });
 
+describe("guild/upcaster/reading/1", () => {
+  const baseData = {
+    project: "beta",
+    reader: "reviewer",
+    round: "f-000010",
+    head: "abc123",
+    changeKind: "same-shape",
+    resultKind: "built",
+    docsPaths: [],
+    findings: [],
+    priorFindings: [],
+    proofScenarios: [],
+    proofChecks: [],
+    proofFindings: [],
+    unresolvedVerdicts: [],
+    consultAsk: "none",
+  };
+
+  it("fills missing awaits with [] while keeping every other key unchanged", () => {
+    expect(readingUpcaster.upcast(input("reading", baseData, [])).data).toEqual({
+      ...baseData,
+      awaits: [],
+    });
+  });
+
+  it("leaves existing awaits alone when already present", () => {
+    const current = { ...baseData, awaits: ["c-000042"] };
+    expect(readingUpcaster.upcast(input("reading", current, [])).data).toEqual(current);
+  });
+});
+
+describe("guild/upcaster/delegation/1", () => {
+  const baseData = {
+    targetInstance: "telar",
+    targetCase: "c-000012",
+    title: "Ship release",
+    summary: "Track remote case",
+  };
+
+  it("fills missing awaits with [] while keeping every other key unchanged", () => {
+    expect(delegationUpcaster.upcast(input("delegation", baseData, [])).data).toEqual({
+      ...baseData,
+      awaits: [],
+    });
+  });
+
+  it("leaves existing awaits alone when already present", () => {
+    const current = { ...baseData, awaits: ["c-000043"] };
+    expect(delegationUpcaster.upcast(input("delegation", current, [])).data).toEqual(current);
+  });
+});
+
 describe("GUILD_UPCASTERS", () => {
-  it("lists all four guild upcasters", () => {
+  it("lists all six guild upcasters", () => {
     expect(GUILD_UPCASTERS.map((u) => u.id)).toEqual([
       outcomeUpcaster.id,
       conversationUpcaster.id,
       escalationUpcaster.id,
       consultUpcaster.id,
+      readingUpcaster.id,
+      delegationUpcaster.id,
     ]);
   });
 });

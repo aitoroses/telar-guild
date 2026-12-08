@@ -72,7 +72,7 @@ function stuckAtMergeRequested(id: string, title: string, target: TelarSpecV1): 
       field: "project",
       value: PROJECT,
     })
-    .answer({ case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } })
     .answer(
       { case: "$o1", seat: "$builder", payload: ALREADY_MET },

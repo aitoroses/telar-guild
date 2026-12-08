@@ -277,6 +277,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
         case: "$o1",
         seat: "$architect",
         payload: {
+          _tag: "Design",
           decisions: [],
           summary: SMALL_DESIGN.summary,
           plan: SMALL_DESIGN.plan,
@@ -298,7 +299,7 @@ export function buildOutcomeScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .build();

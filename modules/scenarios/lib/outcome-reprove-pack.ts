@@ -10,6 +10,7 @@ const FULL = "full";
 const ALPHA = "alpha";
 
 const design = (changeKind: "new-shape" | "same-shape") => ({
+  _tag: "Design",
   decisions: [],
   summary: "Require a typed request at the public dispatch boundary",
   removes: "Removes legacy switch block and duplicate helper",

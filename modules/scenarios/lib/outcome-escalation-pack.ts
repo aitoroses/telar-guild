@@ -48,7 +48,7 @@ type EscalationVariant =
   | "EndEscalation";
 const escalationDebt = (variants: ReadonlyArray<EscalationVariant>) => ({
   shape: "outcome-escalation-resolution",
-  variants: [...variants],
+  variants: ["Await", ...variants],
 });
 
 function exhaustReadingReopen(
@@ -484,7 +484,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { expect: { states: { $o2: "designing" } } },
     )
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
-    .answer({ case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o2", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } });
 
   const acceptWithWaiverComplete = driveReadingRound(
@@ -845,7 +845,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "beta" })
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
     .bindSeat("$user", { binding: "all", role: "user" })
-    .answer({ case: "$o2", seat: "$arch2", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } });
 
   const grantExtraReopenComplete = driveReadingRound(
@@ -949,7 +949,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { expect: { states: { $o1: "designing" } } },
     )
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(
@@ -1015,7 +1015,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { expect: { states: { $o1: "designing" } } },
     )
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(

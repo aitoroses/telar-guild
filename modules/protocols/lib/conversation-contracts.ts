@@ -26,6 +26,7 @@ import type {
   TalkingAnswer,
   WaitingOnYouAnswer,
 } from "../../messages/index.ts";
+import { awaitFields, awaitVariant } from "./await.ts";
 import { decisionOutcome, decisionRecord, decisionsField, someDecisions } from "./decisions.ts";
 import { credentials, decideAsUser, irreversible, money, people } from "./roles.ts";
 
@@ -199,8 +200,7 @@ export const escalationData: FieldTable<
   ...sharedConversationFields,
   project: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
-  awaits: engine(t.array(caseRef), { default: [] }),
-  awaitReason: engine(t.optional(engineeringText()), { allowFromParentEffect: false }),
+  ...awaitFields,
   orderedProject: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
 });
 
@@ -284,15 +284,9 @@ export function talkingAnswer(
       // Only an escalation awaits other cases; a root conversation's one wait is Hold.
       ...(includeAwait
         ? {
-            Await: {
-              cases: t.array(caseRef, {
-                nonEmpty: true,
-                audience: "agent",
-                description:
-                  "Case ids this escalation waits on; it is owed again when every one has ended",
-              }),
-              reason: engineeringText(2000, "What the answer needs from those cases"),
-            },
+            Await: awaitVariant(
+              "Case ids this escalation waits on; it is owed again when every one has ended",
+            ),
           }
         : {}),
       AskNonReserved: ask(nonReservedOp),

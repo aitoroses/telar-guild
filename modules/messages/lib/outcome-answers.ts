@@ -73,12 +73,25 @@ export type Withdraw = {
   readonly resolution: string;
 };
 
+/** A debt parked on the trail until every named case ends. */
+export type Await = {
+  readonly _tag: "Await";
+  readonly cases: readonly [CaseRef, ...CaseRef[]];
+  readonly reason: string;
+};
+
+/** A debt with decisions parked on the trail until every named case ends. */
+export type AwaitWithDecisions = Await & {
+  readonly decisions: readonly Decision[];
+};
+
 export type ProofWritten =
   | {
       readonly _tag: "Written";
       readonly scenarios: readonly [ProofScenario, ...ProofScenario[]];
       readonly checks: readonly [ProofCheck, ...ProofCheck[]];
     }
+  | Await
   | Ask
   | Withdraw;
 
@@ -90,7 +103,8 @@ export interface PriorResolution {
 
 export type ShapeReading =
   | { readonly _tag: "Ready"; readonly findings: readonly Finding[] }
-  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] };
+  | { readonly _tag: "Reopen"; readonly findings: readonly [Finding, ...Finding[]] }
+  | Await;
 
 export type ProofReading =
   | {
@@ -103,6 +117,7 @@ export type ProofReading =
       readonly findings: readonly [Finding, ...Finding[]];
       readonly ran: readonly [StdTypedRef, ...StdTypedRef[]];
     }
+  | Await
   | Ask
   | Withdraw;
 
@@ -119,6 +134,7 @@ export type BreakReading =
       readonly testFindings: readonly TestFinding[];
       readonly priorResolutions: readonly PriorResolution[];
     }
+  | Await
   | Ask
   | Withdraw;
 
@@ -127,16 +143,19 @@ export interface DesignPlanItem {
   readonly estLines: ChangedLines;
 }
 
-export interface OutcomeDesign {
-  readonly summary: string;
-  readonly removes: string;
-  readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
-  readonly estimatedLines: ChangedLines;
-  readonly changeKind: ChangeKind;
-  readonly invariants: readonly [string, ...string[]];
-  readonly outOfScope: readonly string[];
-  readonly decisions: readonly Decision[];
-}
+export type OutcomeDesign =
+  | {
+      readonly _tag: "Design";
+      readonly summary: string;
+      readonly removes: string;
+      readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
+      readonly estimatedLines: ChangedLines;
+      readonly changeKind: ChangeKind;
+      readonly invariants: readonly [string, ...string[]];
+      readonly outOfScope: readonly string[];
+      readonly decisions: readonly Decision[];
+    }
+  | AwaitWithDecisions;
 
 export interface RealStartCheck {
   readonly command: string;
@@ -160,12 +179,7 @@ export type OutcomeBuildResult =
       readonly head: Head;
       readonly metBy: StdTypedRef;
     }
-  | {
-      readonly _tag: "Await";
-      readonly cases: readonly [CaseRef, ...CaseRef[]];
-      readonly reason: string;
-      readonly decisions: readonly Decision[];
-    }
+  | AwaitWithDecisions
   | Ask
   | Withdraw;
 
@@ -212,6 +226,9 @@ export type LeadAnswer =
     }
   | { readonly _tag: "SplitDone" }
   | { readonly _tag: "AbandonParts"; readonly reason: string }
+  | AwaitWithDecisions
+  | { readonly _tag: "CancelAwait"; readonly reason: string }
+  | { readonly _tag: "Withdraw"; readonly reason: string }
   | LeadEscalation;
 
 export type EscalationResolutionAnswer =
@@ -231,7 +248,8 @@ export type EscalationResolutionAnswer =
       readonly findings: readonly [Finding, ...Finding[]];
     }
   | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
-  | { readonly _tag: "EndEscalation"; readonly reason: string };
+  | { readonly _tag: "EndEscalation"; readonly reason: string }
+  | Await;
 
 export type OutcomeWithdrawAnswer = {
   readonly _tag: "Withdraw";

@@ -23,6 +23,7 @@ const INVARIANTS = ["Every request reaching dispatch is typed"] as const;
 const OUT_OF_SCOPE = ["Transport retries"] as const;
 
 const DESIGN = {
+  _tag: "Design",
   decisions: [],
   summary: "Require a typed request at the public dispatch boundary",
   removes: "Removes legacy switch block and duplicate helper",

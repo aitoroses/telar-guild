@@ -87,7 +87,7 @@ function startDesignSplit(
       value: project,
     })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...LARGE_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...LARGE_DESIGN } },
       {
         bind: { $ds: bindChild("design-size") },
         expect: { states: { $o1: "design-size-judging" } },
@@ -215,7 +215,10 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
           states: { $rs: "settled-split", $o1: "splitting" },
           debts: {
             $o1: {
-              lead: { shape: "outcome-lead-answer", variants: ["LeadEscalation", "SplitPart"] },
+              lead: {
+                shape: "outcome-lead-answer",
+                variants: ["Await", "LeadEscalation", "SplitPart"],
+              },
             },
           },
         },
@@ -454,6 +457,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         case: "$o1",
         seat: "$architect",
         payload: {
+          _tag: "Design",
           ...SMALL_DESIGN,
           summary: "Require the route parameter in the request",
           changeKind: "same-shape",
@@ -478,7 +482,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$architect",
-        payload: { ...SMALL_DESIGN, summary: "Require the route parameter in the request" },
+        payload: {
+          _tag: "Design",
+          ...SMALL_DESIGN,
+          summary: "Require the route parameter in the request",
+        },
       },
       {
         expect: {
@@ -676,7 +684,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$o1",
         seat: "$architect",
-        payload: { ...LARGE_DESIGN, changeKind: "same-shape" },
+        payload: { _tag: "Design", ...LARGE_DESIGN, changeKind: "same-shape" },
       },
       {
         bind: { $ds: bindChild("design-size") },
@@ -879,6 +887,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         case: "$o1",
         seat: "$architect",
         payload: {
+          _tag: "Design",
           ...LARGE_DESIGN,
           plan: [
             { title: "Slice 1", estLines: 800 },
@@ -915,6 +924,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         case: "$o1",
         seat: "$architect",
         payload: {
+          _tag: "Design",
           ...LARGE_DESIGN,
           summary: "Revised design staying within approved 1500 lines",
           plan: [
@@ -947,6 +957,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         case: "$o1",
         seat: "$architect",
         payload: {
+          _tag: "Design",
           ...LARGE_DESIGN,
           summary: "Expanded design strictly above approved 1500 lines",
           plan: [
@@ -1014,7 +1025,12 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       {
         case: "$p1",
         seat: "$architect",
-        payload: { ...LARGE_DESIGN, changeKind: "same-shape", estimatedLines: 1200 },
+        payload: {
+          _tag: "Design",
+          ...LARGE_DESIGN,
+          changeKind: "same-shape",
+          estimatedLines: 1200,
+        },
       },
       {
         expect: {
@@ -1143,7 +1159,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o2: "designing" } } },
     )
-    .answer({ case: "$o2", seat: "$architect", payload: { ...SMALL_DESIGN } })
+    .answer({ case: "$o2", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer(
       { case: "$o2", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o2: "proving" } } },

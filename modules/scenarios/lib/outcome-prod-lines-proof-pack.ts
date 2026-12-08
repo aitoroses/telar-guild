@@ -15,6 +15,7 @@ const REAL_START = { command: "just check", result: "All checks passed from a fr
 const INVARIANTS = ["Every prod file stays under 1,000 lines"] as const;
 
 const design = (estimatedLines: number, extra: Readonly<Record<string, unknown>> = {}) => ({
+  _tag: "Design",
   decisions: [],
   summary: "Count production lines when sizing a pull request",
   removes: "Removes the second size bound",

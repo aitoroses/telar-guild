@@ -166,7 +166,7 @@ function building(id: string, title: string, origin: TelarSpecV1) {
     })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .answer(
-      { case: "$o1", seat: "$architect", payload: { ...SMALL_DESIGN } },
+      { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
       { expect: { states: { $o1: "shaped" } } },
     )
     .answer(

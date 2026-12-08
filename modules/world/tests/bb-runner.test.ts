@@ -4203,32 +4203,39 @@ describe("guild/runner/bb/1", () => {
     expect(isProviderLevelError("vitest assertion failed: expected 1 to be 2")).toBe(false);
     expect(isProviderLevelError("git push rejected: non-fast-forward")).toBe(false);
 
-    // Compaction-unsupported error classification vs provider outages, busy conflicts, and unrelated errors.
+    // Allowlisted compaction-unsupported refusals vs extra codes, busy conflicts, outages, and unrelated errors.
     expect(isCompactionUnsupportedError("compaction_unsupported")).toBe(true);
-    expect(isCompactionUnsupportedError("unsupported_compaction")).toBe(true);
-    expect(isCompactionUnsupportedError("manual_compaction_unsupported")).toBe(true);
+    expect(isCompactionUnsupportedError("HTTP 409 Conflict: compaction_unsupported")).toBe(true);
     expect(
       isCompactionUnsupportedError("Error: manual compaction is not supported by this provider"),
+    ).toBe(true);
+    expect(
+      isCompactionUnsupportedError("HTTP 409 Conflict: manual context compaction is not supported"),
     ).toBe(true);
     expect(
       isCompactionUnsupportedError(
         "HTTP 409 Conflict: Provider does not support manual context compaction",
       ),
     ).toBe(true);
-    expect(isCompactionUnsupportedError("Provider does not support compacting")).toBe(true);
-    expect(isCompactionUnsupportedError("Provider doesn't support compaction")).toBe(true);
-    expect(isCompactionUnsupportedError("HTTP 409 Conflict: manual compaction is disabled")).toBe(
-      true,
-    );
-    expect(isCompactionUnsupportedError("HTTP 409: no manual context compaction")).toBe(true);
+    expect(isCompactionUnsupportedError("Provider does not support manual compaction")).toBe(true);
+    expect(isCompactionUnsupportedError("unsupported_compaction")).toBe(false);
+    expect(isCompactionUnsupportedError("manual_compaction_unsupported")).toBe(false);
+    expect(
+      isCompactionUnsupportedError(
+        "HTTP 409 Conflict: manual compaction is disabled while a turn is running",
+      ),
+    ).toBe(false);
+    expect(
+      isCompactionUnsupportedError("HTTP 409 Conflict: cannot compact while a turn is running"),
+    ).toBe(false);
     expect(
       isCompactionUnsupportedError("Provider compaction endpoint temporarily unavailable"),
     ).toBe(false);
     expect(isProviderLevelError("Provider compaction endpoint temporarily unavailable")).toBe(true);
-    expect(
-      isCompactionUnsupportedError("HTTP 409 Conflict: cannot compact while a turn is running"),
-    ).toBe(false);
     expect(isCompactionUnsupportedError("HTTP 429: rate limit exceeded")).toBe(false);
+    expect(isCompactionUnsupportedError("HTTP 429: manual compaction is not supported")).toBe(
+      false,
+    );
     expect(isCompactionUnsupportedError("HTTP 401: unauthorized")).toBe(false);
     expect(isCompactionUnsupportedError("HTTP 503 service temporarily unavailable")).toBe(false);
     expect(

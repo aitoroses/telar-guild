@@ -385,7 +385,7 @@ describe("guild/runner/bb idle compaction: capability-aware fallback", () => {
     expect(tells[0]?.stdin).toBe("you have work");
   });
 
-  it("(e) fails over on status-coded, statusless, and endpoint-outage provider errors during --compact-first without recording compactionUnsupportedProvider", () => {
+  it("(e) fails over on outages, statusless provider errors, and busy-thread 409s during --compact-first without caching a refusal", () => {
     for (const stderr of [
       "HTTP 429: rate limit exceeded",
       "HTTP 401: unauthorized session expired",
@@ -395,6 +395,9 @@ describe("guild/runner/bb idle compaction: capability-aware fallback", () => {
       "Unable to compact: unauthorized",
       "Compaction unavailable: provider is currently unavailable",
       "Provider compaction endpoint temporarily unavailable",
+      "HTTP 409 Conflict: cannot compact while a turn is running",
+      "HTTP 409 Conflict: manual compaction is disabled while a turn is running",
+      "HTTP 404: compaction unavailable",
     ]) {
       const f = fakeRouted({
         holder: idleRoutedHolder(),
@@ -412,27 +415,11 @@ describe("guild/runner/bb idle compaction: capability-aware fallback", () => {
     }
   });
 
-  it("throws RUNNER_ERROR on busy-thread 409 and HTTP 404 during --compact-first without retrying or caching refusal, while falling back on affirmative capability refusals", () => {
+  it("falls back in-wake and caches refusal only for allowlisted compaction-unsupported refusals", () => {
     for (const stderr of [
-      "HTTP 409 Conflict: cannot compact while a turn is running",
-      "HTTP 404: compaction unavailable",
-    ]) {
-      const f = fakeRouted({
-        holder: idleRoutedHolder(),
-        fallback: [{ account: "acct-b" }],
-        onTell(_req, compactFirst) {
-          return compactFirst ? at(1, "", stderr) : at(0, '{"ok":true}');
-        },
-      });
-      expect(() => wakeRouted(f), stderr).toThrow(RunnerError);
-      expect(verbs(f.calls, "tell"), stderr).toHaveLength(1);
-    }
-
-    for (const stderr of [
-      "HTTP 409 Conflict: manual compaction is disabled",
       "HTTP 409 Conflict: Provider does not support manual context compaction",
-      "HTTP 409: no manual context compaction",
-      "compaction_unsupported",
+      "HTTP 409 Conflict: manual compaction is not supported by provider",
+      "HTTP 409 Conflict: compaction_unsupported",
     ]) {
       const f = fakeRouted({
         holder: idleRoutedHolder(),

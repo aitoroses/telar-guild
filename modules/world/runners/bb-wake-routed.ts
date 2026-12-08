@@ -382,7 +382,8 @@ export function wakeRoutedBb(input: {
   const tellNowMs = parseIsoUtc(tellOut.endedAt) ?? parseIsoUtc(tellOut.startedAt);
   if (tellOut.exitCode !== 0) {
     const errText = `${tellOut.stderr.trim()}\n${tellOut.stdout.trim()}`.trim();
-    if (isProviderLevelError(errText)) {
+    const failedCompactFirst = compaction !== undefined && !compactionRefused;
+    if (isProviderLevelError(errText) || failedCompactFirst) {
       const nextFailed =
         tellNowMs !== undefined
           ? recordFailedAccount(

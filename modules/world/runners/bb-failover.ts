@@ -74,11 +74,10 @@ export function recordFailedAccount(
   return merged;
 }
 
-const COMPACTION_UNSUPPORTED_PATTERNS: readonly RegExp[] = [
-  /\b(?:compaction_unsupported|unsupported_compaction|manual_compaction_unsupported)\b/i,
-  /\b(?:does not|doesn't|do not|don't)\s+support\s+(?:manual\s+)?(?:context\s+)?compact(?:ion|ing)\b/i,
-  /\b(?:manual\s+)?(?:context\s+)?compact(?:ion|ing)\s+(?:is\s+)?(?:not\s+supported|unsupported|disabled)\b/i,
-  /\bno\s+manual\s+(?:context\s+)?compaction\b/i,
+const COMPACTION_UNSUPPORTED_ALLOWLIST: readonly RegExp[] = [
+  /\bcompaction_unsupported\b/i,
+  /\bdoes not support manual (?:context )?compaction\b/i,
+  /\bmanual (?:context )?compaction is not supported\b/i,
 ];
 
 export function isProviderLevelError(text: string | undefined): boolean {
@@ -89,7 +88,7 @@ export function isProviderLevelError(text: string | undefined): boolean {
 export function isCompactionUnsupportedError(text: string | undefined): boolean {
   if (text === undefined || text.trim().length === 0) return false;
   if (isProviderLevelError(text)) return false;
-  return COMPACTION_UNSUPPORTED_PATTERNS.some((re) => re.test(text));
+  return COMPACTION_UNSUPPORTED_ALLOWLIST.some((re) => re.test(text));
 }
 
 function readEventErrorText(data: Rec | undefined): string | undefined {

@@ -25,7 +25,15 @@ test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios") (test-ci "explo
 
 [private]
 test-ci suite:
-    if [ '{{ suite }}' = 'explore' ]; then bash scripts/explore.sh {{ explore_depth }}; elif [ '{{ suite }}' = 'scenarios' ]; then bash scripts/build-installation.sh --check && bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);') && cd installation && "$bin" test; else pnpm exec vitest run --project '{{ suite }}'; fi
+    if [ '{{ suite }}' = 'explore' ]; then \
+        bash scripts/explore.sh {{ explore_depth }}; \
+    elif [ '{{ suite }}' = 'scenarios' ]; then \
+        bash scripts/build-installation.sh --check && \
+        bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);') && \
+        if [ -f ../.telar-seat.env ]; then . ../.telar-seat.env && cd installation && nice -n "${TELAR_NICE:-10}" "$bin" test; else cd installation && "$bin" test; fi; \
+    else \
+        if [ -f ../.telar-seat.env ]; then . ../.telar-seat.env && nice -n "${TELAR_NICE:-10}" pnpm exec vitest run --project '{{ suite }}'; else pnpm exec vitest run --project '{{ suite }}'; fi; \
+    fi
 
 watch:
     pnpm exec vitest --watch

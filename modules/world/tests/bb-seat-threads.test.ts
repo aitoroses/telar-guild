@@ -129,6 +129,9 @@ function createWorld(): World {
             endedAt: NOW,
           };
         }
+        if (req.executable === "getconf") {
+          return ok("18\n");
+        }
         world.bbCalls.push(req);
         const args = req.args ?? [];
         if (world.failBb(args)) return { ...ok(""), exitCode: 1, stderr: "bb failed" };
@@ -353,7 +356,7 @@ describe("guild/runner/bb one thread per seat", () => {
     const tells = w.bbCalls.filter((c) => c.args?.[1] === "tell");
     expect(tells.map((c) => c.args?.[2])).toEqual(["thread-1"]);
     expect(tells[0]?.stdin).toBe(
-      "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild again",
+      'Work directly in this seat worktree; do not copy the repo elsewhere.\nSource ../.telar-seat.env and run heavy build/test commands under nice -n "${TELAR_NICE:-10}" to stay within this seat\'s CPU budget.\n\nbuild again',
     );
     expect(worktreeAdds(w)).toBe(1);
   });

@@ -26,6 +26,7 @@ import { testConfig } from "../../config/index.ts";
 import {
   BB_RUNNER_ID,
   HANDOFF_OUTPUT_MAX_CHARS,
+  HOST_CPU_PROBE_GRANT,
   TRANSCRIPT_COLLECTOR_GRANT,
   bbArchiveArgs,
   bbProjectCreateArgs,
@@ -254,6 +255,9 @@ function createWorkspaceBox(): WorkspaceBox {
           endedAt: new Date().toISOString(),
         };
       }
+      if (req.executable === "getconf") {
+        return processResult(0, "18\n");
+      }
       bbCalls.push(req);
       const [group, sub] = req.args ?? [];
       if (group === "project" && sub === "create") {
@@ -352,6 +356,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "bb", argsPrefix: ["provider", "list"] },
         { executable: "bb", argsPrefix: ["provider", "models"] },
         TRANSCRIPT_COLLECTOR_GRANT,
+        HOST_CPU_PROBE_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
       std: [],
@@ -374,6 +379,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "custom-bb", argsPrefix: ["provider", "list"] },
         { executable: "custom-bb", argsPrefix: ["provider", "models"] },
         TRANSCRIPT_COLLECTOR_GRANT,
+        HOST_CPU_PROBE_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
       std: [{ executable: "claude", argsPrefix: [] }],
@@ -394,6 +400,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "bb", argsPrefix: ["provider", "list"] },
         { executable: "bb", argsPrefix: ["provider", "models"] },
         TRANSCRIPT_COLLECTOR_GRANT,
+        HOST_CPU_PROBE_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
     });
@@ -574,7 +581,7 @@ describe("guild/runner/bb/1", () => {
       expect(box.bbCalls[0]?.args).toEqual(bbThreadListArgs);
       expect(envArgOf(box.bbCalls[1]?.args)).toBe(expectedDir);
       expect(box.bbCalls[1]?.stdin).toBe(
-        "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild",
+        'Work directly in this seat worktree; do not copy the repo elsewhere.\nSource ../.telar-seat.env and run heavy build/test commands under nice -n "${TELAR_NICE:-10}" to stay within this seat\'s CPU budget.\n\nbuild',
       );
       expect(existsSync(expectedDir)).toBe(true);
       expect(gitOutput(expectedDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe(
@@ -656,7 +663,7 @@ describe("guild/runner/bb/1", () => {
       );
       expect(spawnCalls).toHaveLength(2);
       expect(spawnCalls[0]?.stdin).toBe(
-        "Work directly in this seat worktree; do not copy the repo elsewhere.\n\naudit head",
+        'Work directly in this seat worktree; do not copy the repo elsewhere.\nSource ../.telar-seat.env and run heavy build/test commands under nice -n "${TELAR_NICE:-10}" to stay within this seat\'s CPU budget.\n\naudit head',
       );
       expect(spawnCalls[1]?.stdin).toBe("talk");
       expect(tellCalls).toHaveLength(1);
@@ -3446,6 +3453,7 @@ describe("guild/runner/bb/1", () => {
             box.gitCalls.push(req);
             throw new Error(`unexpected git/rmdir call during rotation: ${req.executable}`);
           }
+          if (req.executable === "getconf") return processResult(0, "18\n");
           rotationBbCalls.push(req);
           const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "spawn") {
@@ -3838,6 +3846,7 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req): WorldProcessResult {
+        if (req.executable === "getconf") return processResult(0, "18\n");
         failedCalls.push(req);
         const [group, sub] = req.args ?? [];
         if (group === "thread" && sub === "list") return processResult(0, "[]");
@@ -3867,6 +3876,7 @@ describe("guild/runner/bb/1", () => {
     const overridePowers: WorldPowers = {
       ...failingSpawnPowers,
       process(req): WorldProcessResult {
+        if (req.executable === "getconf") return processResult(0, "18\n");
         overrideCalls.push(req);
         const [group, sub] = req.args ?? [];
         if (group === "thread" && sub === "spawn") {
@@ -3982,6 +3992,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
+          if (req.executable === "getconf") return processResult(0, "18\n");
           calls.push(req);
           const [group, sub, arg3] = req.args ?? [];
           if (group === "thread" && sub === "spawn") {
@@ -4357,6 +4368,7 @@ describe("guild/runner/bb/1", () => {
           if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             throw new Error("hot migration must NEVER invoke gitWorkspace prepare/remove");
           }
+          if (req.executable === "getconf") return processResult(0, "18\n");
           calls2.push(req);
           const [group, sub] = req.args ?? [];
           if (group === "provider" && sub === "list") {
@@ -4504,6 +4516,7 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req) {
+        if (req.executable === "getconf") return processResult(0, "18\n");
         calls.push(req);
         return processResult(0, '{"ok":true}');
       },
@@ -4699,6 +4712,7 @@ describe("guild/runner/bb/1", () => {
           if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             throw new Error("failover must NEVER remove or recreate worktree");
           }
+          if (req.executable === "getconf") return timedResult(atIso, 0, "18\n");
           const res = handler(req);
           return { ...res, startedAt: atIso, endedAt: atIso };
         },
@@ -5757,7 +5771,8 @@ describe("guild/runner/bb/1", () => {
       makePowers("/r/cache"),
     );
 
-    expect(writes).toEqual([
+    const cacheWrites = () => writes.filter((w) => !w.path.startsWith("s-builder-"));
+    expect(cacheWrites()).toEqual([
       {
         root: "workspaces",
         path: ".cargo/config.toml",
@@ -5776,7 +5791,7 @@ describe("guild/runner/bb/1", () => {
       '{"cacheDir":"/r/cache/telar/tool-store"}\n',
     );
 
-    // Second wake for another seat in the same project performs zero redundant writes
+    // Second wake for another seat in the same project performs zero redundant workspace-cache writes
     const seat2 = {
       installation: "acme",
       seat: "s-builder-2",
@@ -5793,7 +5808,7 @@ describe("guild/runner/bb/1", () => {
       },
       makePowers("/r/cache"),
     );
-    expect(writes).toHaveLength(2);
+    expect(cacheWrites()).toHaveLength(2);
 
     // Cache root containing \n, \t, ", \, and control chars renders valid JSON and TOML basic strings
     const trickyRoot = '/r/cache\nline2\t"quoted"\\slash\u0001';
@@ -5807,7 +5822,7 @@ describe("guild/runner/bb/1", () => {
       },
       makePowers(trickyRoot),
     );
-    expect(writes).toHaveLength(4);
+    expect(cacheWrites()).toHaveLength(4);
     const renderedJson = backing.read("workspaces", ".tool-cache.json");
     expect(renderedJson).toBeDefined();
     expect(JSON.parse(renderedJson ?? "")).toEqual({

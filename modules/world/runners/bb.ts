@@ -25,6 +25,7 @@ import {
   parseBbShowFailure,
   parseBbSpawn,
 } from "./bb-cli.ts";
+import { cleanupSeatCpuBudget, materializeSeatCpuBudget } from "./bb-cpu.ts";
 import {
   CURSOR_CLEARED,
   buildHolder,
@@ -60,6 +61,7 @@ import {
 } from "./bb-rotate.ts";
 import { matchSeatRoutingRule, readAdoptedRoutingRules } from "./bb-routing-policy.ts";
 import {
+  BB_SEAT_CPU_NOTE,
   BB_WORKTREE_PREFACE,
   existingSeatEnvironment,
   prepareSeatEnvironment,
@@ -97,15 +99,22 @@ function runBbRaw(
   options: BbOptions,
   args: readonly string[],
   powers: WorldPowers,
-  extra?: { stdin?: string; seat?: RunnerSeatRef },
+  extra?: { stdin?: string; seat?: RunnerSeatRef; env?: Readonly<Record<string, string>> },
 ): WorldProcessResult {
+  const env =
+    extra?.seat !== undefined || extra?.env !== undefined
+      ? {
+          ...extra?.env,
+          ...(extra?.seat !== undefined
+            ? { TELAR_SEAT: `${extra.seat.installation}/${extra.seat.seat}` }
+            : {}),
+        }
+      : undefined;
   return powers.process({
     executable: bbBin(options),
     args,
     ...(extra?.stdin !== undefined ? { stdin: extra.stdin } : {}),
-    ...(extra?.seat !== undefined
-      ? { env: { TELAR_SEAT: `${extra.seat.installation}/${extra.seat.seat}` } }
-      : {}),
+    ...(env !== undefined ? { env } : {}),
   });
 }
 
@@ -113,7 +122,7 @@ function runBb(
   options: BbOptions,
   args: readonly string[],
   powers: WorldPowers,
-  extra?: { stdin?: string; seat?: RunnerSeatRef },
+  extra?: { stdin?: string; seat?: RunnerSeatRef; env?: Readonly<Record<string, string>> },
 ): string {
   const out = runBbRaw(options, args, powers, extra);
   if (out.exitCode !== 0) {
@@ -127,7 +136,7 @@ function runBb(
 
 /** The first prompt of a new context: the worktree preface, the pending findings, telar's prompt. */
 function firstPrompt(hasWorktree: boolean, findings: string, prompt: string): string {
-  return [hasWorktree ? BB_WORKTREE_PREFACE : "", findings, prompt]
+  return [hasWorktree ? `${BB_WORKTREE_PREFACE}\n${BB_SEAT_CPU_NOTE}` : "", findings, prompt]
     .filter((part) => part.length > 0)
     .join("\n\n");
 }
@@ -144,6 +153,7 @@ function spawnFreshSeat(
   const project = ensureBbProject(seat, options, powers, runBb);
   const title = bbThreadTitle(seat, powers.read);
   const seatEnvironment = existingSeatEnvironment(seat, powers);
+  const isProjectSeat = seatProject(seat, powers) !== undefined;
   const adopted = settleSeatThreads({
     seat,
     title,
@@ -153,8 +163,13 @@ function spawnFreshSeat(
     powers,
   });
   if (adopted !== undefined) {
+    const budget = isProjectSeat ? materializeSeatCpuBudget(seat, powers) : undefined;
     const wakePrompt = firstPrompt(seatEnvironment.hasWorktree, findings(), prompt);
-    runBb(options, bbTellArgs(adopted), powers, { stdin: wakePrompt, seat });
+    runBb(options, bbTellArgs(adopted), powers, {
+      stdin: wakePrompt,
+      seat,
+      ...(budget !== undefined ? { env: budget.env } : {}),
+    });
     return {
       ref: adopted,
       state: "working",
@@ -162,6 +177,7 @@ function spawnFreshSeat(
     };
   }
   const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
+  const budget = isProjectSeat ? materializeSeatCpuBudget(seat, powers) : undefined;
   const wakePrompt = firstPrompt(hasWorktree, findings(), prompt);
   const args = bbSpawnArgs({
     title,
@@ -173,7 +189,13 @@ function spawnFreshSeat(
     effort: options.effort,
     providerOptions: options.providerOptions,
   });
-  const { id } = parseBbSpawn(runBb(options, args, powers, { stdin: wakePrompt, seat }));
+  const { id } = parseBbSpawn(
+    runBb(options, args, powers, {
+      stdin: wakePrompt,
+      seat,
+      ...(budget !== undefined ? { env: budget.env } : {}),
+    }),
+  );
   return {
     ref: id,
     state: "working",
@@ -209,7 +231,13 @@ function wakeBb(
     });
   }
   if (ref !== undefined) {
-    runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
+    const budget =
+      seatProject(seat, powers) !== undefined ? materializeSeatCpuBudget(seat, powers) : undefined;
+    runBb(options, bbTellArgs(ref), powers, {
+      stdin: prompt,
+      seat,
+      ...(budget !== undefined ? { env: budget.env } : {}),
+    });
     return { ref, state: "working" };
   }
   return spawnFreshSeat(seat, prompt, findings, options, powers);
@@ -302,6 +330,9 @@ function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: Wor
   runBb(options, bbStopArgs(ref), powers);
   runBb(options, bbArchiveArgs(ref), powers);
   const project = seatProject(seat, powers);
+  if (project !== undefined) {
+    cleanupSeatCpuBudget(seat, powers);
+  }
   const repos = project !== undefined ? projectGitRepos(project, powers) : undefined;
   if (repos !== undefined && Result.isSuccess(repos)) {
     gitWorkspace(powers, workspaceRoots(powers)).remove({

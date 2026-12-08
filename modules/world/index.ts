@@ -166,6 +166,19 @@ export {
   type RotateBbThreadInput,
 };
 export {
+  BUILD_SEAT_ROLES,
+  DEFAULT_HOST_CORES,
+  HOST_CPU_PROBE_GRANT,
+  SEAT_NICE_INCREMENT,
+  cleanupSeatCpuBudget,
+  computeSeatCpuBudget,
+  detectHostCores,
+  materializeSeatCpuBudget,
+  renderSeatCargoConfig,
+  renderSeatEnvFile,
+  type SeatCpuBudget,
+} from "./runners/bb-cpu.ts";
+export {
   PENDING_FINDING_FIELDS,
   PendingFindingRowSchema,
   pendingFindings,

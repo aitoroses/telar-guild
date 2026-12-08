@@ -19,13 +19,16 @@ import {
   parseBbShow,
   parseBbSpawn,
 } from "./bb-cli.ts";
+import { materializeSeatCpuBudget } from "./bb-cpu.ts";
 import { buildHolder, resetCursorHolderFields, type BbPollCursor } from "./bb-cursor.ts";
 import type { BbEffort, BbOptions } from "./bb-options.ts";
 import {
+  BB_SEAT_CPU_NOTE,
   BB_WORKTREE_PREFACE,
   existingSeatEnvironment,
   requireRoot,
   resolveParentThread,
+  seatProject,
 } from "./bb-routing.ts";
 import {
   listBbThreadGraph,
@@ -49,7 +52,7 @@ type RunBb = (
   options: BbOptions,
   args: readonly string[],
   powers: WorldPowers,
-  extra?: { stdin?: string; seat?: RunnerSeatRef },
+  extra?: { stdin?: string; seat?: RunnerSeatRef; env?: Readonly<Record<string, string>> },
 ) => string;
 
 /** The installation's one bb project: the team's `options.project`, or the idempotent `bb project create`. */
@@ -186,6 +189,7 @@ export function buildRotatedPrompt(
     hasWorktree
       ? `${BB_WORKTREE_PREFACE} Your existing branch, commits, and files are preserved in this worktree; inspect \`git status\` / \`git diff\`, run \`telar show\`, and continue your work.`
       : "Run `telar show` and continue your work.",
+    ...(hasWorktree ? [BB_SEAT_CPU_NOTE] : []),
   ];
   if (lastOutput !== undefined && lastOutput.length > 0) {
     lines.push("", "Last reply from the previous thread:", lastOutput);
@@ -290,8 +294,14 @@ export function rotateBbThread(input: RotateBbThreadInput): RunnerReport {
     effort: effectiveOptions.effort,
     providerOptions: effectiveOptions.providerOptions,
   });
+  const budget =
+    seatProject(seat, powers) !== undefined ? materializeSeatCpuBudget(seat, powers) : undefined;
   const { id: newId } = parseBbSpawn(
-    runBb(effectiveOptions, args, powers, { stdin: rotatedPrompt, seat }),
+    runBb(effectiveOptions, args, powers, {
+      stdin: rotatedPrompt,
+      seat,
+      ...(budget !== undefined ? { env: budget.env } : {}),
+    }),
   );
 
   const moving = [...children.values()];

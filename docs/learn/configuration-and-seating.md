@@ -61,6 +61,8 @@ Running several project seats in one checkout corrupts branches and build artifa
 
 Each project seat runs inside its own **workspace**: an isolated git worktree prepared by guild with `telar/std` `gitWorkspace` under a telar-granted root and deleted when the seat ends.
 
+On every wake of a project seat, `guild/runner/bb/1` also divides the host's online CPU cores across active build seats (`builder` and `verifier`), reserving headroom for the host and OS, and writes `<seat>/.cargo/config.toml` and `<seat>/.telar-seat.env` beside the worktree so Cargo builds, test runners, and scripts share cores at `nice +10` without adding team configuration or affecting CI. Both files are removed when the seat ends. See [Guild seat runners](../reference/runners.md#commands) for the exact budget formula and materialized files.
+
 To share build caches across worktrees without dirtying git status, configure `workspaceCacheFiles` with [`WorkspaceCacheFile`](../reference/exports.md#workspacecachefile) entries such as [`cargoTargetCache`](../reference/exports.md#cargotargetcache). guild writes each file under `roots/workspaces/<path>` and expands `{{cache}}` to `<roots/cache>/<repo.id>`:
 
 <!-- x-release-please-start-version -->

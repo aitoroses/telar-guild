@@ -229,6 +229,9 @@ function materializeWorkspaceCacheFiles(
 export const BB_WORKTREE_PREFACE =
   "Work directly in this seat worktree; do not copy the repo elsewhere.";
 
+export const BB_SEAT_CPU_NOTE =
+  'Source ../.telar-seat.env and run heavy build/test commands under nice -n "${TELAR_NICE:-10}" to stay within this seat\'s CPU budget.';
+
 export function existingSeatEnvironment(
   seat: RunnerSeatRef,
   powers: WorldPowers,

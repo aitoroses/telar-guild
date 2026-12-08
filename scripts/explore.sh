@@ -15,7 +15,14 @@ trap 'rm -f "$out"' EXIT
 cd installation
 start=$SECONDS
 code=0
-"$bin" explore --depth "$depth" > "$out" || code=$?
+seat_env="$repo_root/../.telar-seat.env"
+if [[ -f "$seat_env" ]]; then
+    # shellcheck source=/dev/null
+    . "$seat_env"
+    nice -n "${TELAR_NICE:-10}" "$bin" explore --depth "$depth" > "$out" || code=$?
+else
+    "$bin" explore --depth "$depth" > "$out" || code=$?
+fi
 elapsed=$((SECONDS - start))
 
 reports=$(jq -cR 'fromjson? | select(.format == "telar.explore.v1")' "$out")

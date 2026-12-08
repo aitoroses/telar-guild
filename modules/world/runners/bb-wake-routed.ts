@@ -18,6 +18,7 @@ import {
   parseBbProviderDefault,
   parseBbProviderInventory,
 } from "./bb-cli.ts";
+import { materializeSeatCpuBudget } from "./bb-cpu.ts";
 import {
   CURSOR_CLEARED,
   buildHolder,
@@ -51,19 +52,20 @@ import {
   type ResolvedRouteCandidate,
   type RoutedWakeDecision,
 } from "./bb-routing-policy.ts";
+import { seatProject } from "./bb-routing.ts";
 
 export interface RoutedWakeDeps {
   readonly runBbRaw: (
     options: BbOptions,
     args: readonly string[],
     powers: WorldPowers,
-    extra?: { stdin?: string; seat?: RunnerSeatRef },
+    extra?: { stdin?: string; seat?: RunnerSeatRef; env?: Readonly<Record<string, string>> },
   ) => WorldProcessResult;
   readonly runBb: (
     options: BbOptions,
     args: readonly string[],
     powers: WorldPowers,
-    extra?: { stdin?: string; seat?: RunnerSeatRef },
+    extra?: { stdin?: string; seat?: RunnerSeatRef; env?: Readonly<Record<string, string>> },
   ) => string;
   readonly spawnFreshSeat: (
     seat: RunnerSeatRef,
@@ -360,13 +362,19 @@ export function wakeRoutedBb(input: {
     runBb(options, bbThreadUpdateModelArgs(ref, modelUpdate), powers);
   }
 
+  const budget =
+    seatProject(seat, powers) !== undefined ? materializeSeatCpuBudget(seat, powers) : undefined;
+  const tellExtra = {
+    seat,
+    ...(budget !== undefined ? { env: budget.env } : {}),
+  };
   const tellPrompt =
     compaction !== undefined
       ? buildCompactionPrompt(seat, compaction.reason, findings(), prompt)
       : prompt;
   let tellOut = runBbRaw(options, bbTellArgs(ref, compaction !== undefined), powers, {
     stdin: tellPrompt,
-    seat,
+    ...tellExtra,
   });
   let compactionRefused = false;
   if (compaction !== undefined && tellOut.exitCode !== 0) {
@@ -375,7 +383,7 @@ export function wakeRoutedBb(input: {
       compactionRefused = true;
       tellOut = runBbRaw(options, bbTellArgs(ref, false), powers, {
         stdin: prompt,
-        seat,
+        ...tellExtra,
       });
     }
   }

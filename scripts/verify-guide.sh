@@ -336,12 +336,16 @@ if in_phase outputs; then
     exit 1
   fi
 
-  show_err="$work/show-invalid-seat.json"
-  if (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > /dev/null 2> "$show_err"); then
+  show_err="$work/show-invalid-seat.txt"
+  show_status=0
+  (cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT=s-000001 telar show > "$show_err" 2> /dev/null) || show_status=$?
+  if [ "$show_status" -eq 0 ]; then
     printf 'verify-guide: expected TELAR_SEAT=s-000001 telar show to fail with INVALID_SEAT\n' >&2
     exit 1
   fi
-  if [ "$(jq -r .code "$show_err")" != "INVALID_SEAT" ]; then
+  # The refusal's code ends its message's last line, the one before "  try: <fix>".
+  show_refusal_end="$(awk '/^error: / { seen = 1 } seen && /^  try: / { exit } seen { last = $0 } END { print last }' "$show_err")"
+  if [ "$show_status" -ne 1 ] || [[ $show_refusal_end != *" (INVALID_SEAT)" ]]; then
     printf 'verify-guide: expected INVALID_SEAT for bare seat id, got:\n' >&2
     cat "$show_err" >&2
     exit 1

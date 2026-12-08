@@ -81,14 +81,11 @@ telar check
 CHECKED acme (2 scenarios, replay ok, cases 65ac0246ec612002315ed90cf86d2ed09a5ad062d2a56a77999316aa6edf75b9)
 ```
 
-If a field breaks admission, `telar check` prints the field path, the reason, and a fix. For example, setting `area: "mobile"` on the project produces:
+If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
 
-```json
-{
-  "code": "CHECK_FAILED",
-  "fix": "Fix the configuration or the installation and run telar check.",
-  "message": "projects[0].area: Project \"storefront\" references undeclared area \"mobile\" (Use one of the declared areas: acme)"
-}
+```text
+error: projects[0].area: Project "storefront" references undeclared area "mobile" (Use one of the declared areas: acme) (CHECK_FAILED)
+  try: Fix the configuration or the installation and run telar check.
 ```
 
 ## 4. Run the first host pass
@@ -101,14 +98,10 @@ telar host --once
 
 A host pass prints nothing on success. Read what it did with `telar status` (step 5).
 
-If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` refuses with `RUNNER_NOT_FOUND`:
+If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` cannot start the role's seat. The pass still exits 0, prints `RUNNER_NOT_FOUND` for that seat on stderr, and the next pass tries again:
 
-```json
-{
-  "code": "RUNNER_NOT_FOUND",
-  "fix": "Install bb on PATH or configure a different seating.runner (or manual: true on each role).",
-  "message": "runner executable \"bb\" was not found"
-}
+```text
+seat s-000001 (tried again on the next pass): {"code":"RUNNER_NOT_FOUND","fix":"Install bb on PATH or configure a different seating.runner (or manual: true on each role).","message":"runner executable \"bb\" was not found"}
 ```
 
 Running `telar host --once` again does not duplicate cases. The area case and any [openings](../learn/configuration-and-seating.md#openings) (`initialCases`) each open once, keyed by their content.
@@ -216,16 +209,27 @@ A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send 
 
 To move a team that already has a trail to a new guild release (for example from `@v0.5.0` to `@v0.5.1`), upgrade telar first and change the guild import second. The new bundle names the telar release it needs in `telarVersion`.
 
-1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks every instance against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
-2. Run `telar check --all` and make every instance report `"ok": true`. `telar upgrade` checks every registered instance and refuses with `UPGRADE_CHECK_FAILED` when one fails.
+1. Leave the guild import in `telar.config.ts` and `telar.lock` unchanged. The binary upgrade checks each instance that is not paused against its current configuration and lock, and an import that no longer matches its lock refuses with `LOCK_STALE`.
+2. In the team's directory, run `telar check` and make it print the `CHECKED` line from [step 3](#3-check-the-configuration). It checks the configuration in the current directory whether or not its instance is paused:
 
-   A team created with this guide can keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team, so `telar check --all` reports this for that instance:
-
-   ```text
-   CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme
+   ```sh
+   telar check
    ```
 
-   In `telar status --all --json`, that instance has the same `configDir` as your team, `"lastPassAt": null` and no seats. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
+   Do not rely on `telar check --all` for this. It skips a paused instance and reports it `"ok": true` with `"paused": true` without checking it. A team set up with this guide is still paused, so `telar check --all --json` prints this whatever its configuration holds:
+
+   ```json
+   {
+     "instances": [
+       { "instance": "acme", "ok": true, "paused": true },
+       { "instance": "guild", "ok": true, "paused": true }
+     ]
+   }
+   ```
+
+   `telar upgrade` runs that same `telar check --all` with the new binary and refuses with `UPGRADE_CHECK_FAILED` when an instance that is not paused fails. It then replays every instance, paused or not.
+
+   A team created with this guide can also keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team. Find it with `telar status --all --json`: it has the same `configDir` as your team, `"lastPassAt": null` and no seats. While it is paused, `telar check --all` skips it. Once it is resumed, `telar check --all` fails on it with `CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme`, and `telar upgrade` refuses. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
 
    ```sh
    telar retire guild
@@ -239,7 +243,7 @@ To move a team that already has a trail to a new guild release (for example from
    telar upgrade <version>
    ```
 
-   `telar upgrade` verifies the release, checks and replays every instance with the new binary, and only then swaps the binary in. A running host re-executes itself on its next pass.
+   `telar upgrade` verifies the release, checks each instance that is not paused and replays every instance with the new binary, and only then swaps the binary in. A running host re-executes itself on its next pass.
 
    A telar older than `0.17.0` has no `upgrade` verb and prints its usage instead. Install that one release once with telar's install script, which checks the release's sha256, into the folder that holds your current `telar`. Stop the running host first, because it does not re-execute itself after this install. Then check every instance and replay the team's trail with the new binary:
 

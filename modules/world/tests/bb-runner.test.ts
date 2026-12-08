@@ -445,7 +445,7 @@ describe("guild/runner/bb/1", () => {
       binding: { kind: "all" } as const,
     };
     const woke = bbRunner.wake(
-      { continuing: false, seat, prompt: "first", options: { model: "sonnet" } },
+      { debts: [], continuing: false, seat, prompt: "first", options: { model: "sonnet" } },
       powers,
     );
     expect(woke).toEqual({
@@ -491,7 +491,7 @@ describe("guild/runner/bb/1", () => {
     });
     expect(
       bbRunner.wake(
-        { continuing: false, seat, prompt: "second", ref: "thr_42", options: {} },
+        { debts: [], continuing: false, seat, prompt: "second", ref: "thr_42", options: {} },
         powers,
       ),
     ).toEqual({
@@ -551,7 +551,7 @@ describe("guild/runner/bb/1", () => {
       };
 
       const woke = bbRunner.wake(
-        { continuing: false, seat, prompt: "build", options: { project: "bb_proj" } },
+        { debts: [], continuing: false, seat, prompt: "build", options: { project: "bb_proj" } },
         powers,
       );
       const expectedDir = join(box.roots.workspaces, "s-000001", "app");
@@ -602,6 +602,7 @@ describe("guild/runner/bb/1", () => {
 
       const wokeProject = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat: projectSeat,
           prompt: "audit head",
@@ -611,6 +612,7 @@ describe("guild/runner/bb/1", () => {
       );
       bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat: projectSeat,
           prompt: "follow-up",
@@ -620,7 +622,13 @@ describe("guild/runner/bb/1", () => {
         powers,
       );
       bbRunner.wake(
-        { continuing: false, seat: cosSeat, prompt: "talk", options: { project: "bb_proj" } },
+        {
+          debts: [],
+          continuing: false,
+          seat: cosSeat,
+          prompt: "talk",
+          options: { project: "bb_proj" },
+        },
         powers,
       );
 
@@ -668,7 +676,10 @@ describe("guild/runner/bb/1", () => {
         binding: { kind: "case", case_id: "c-000001" } as const,
       };
 
-      const woke = bbRunner.wake({ continuing: false, seat, prompt: "build", options: {} }, powers);
+      const woke = bbRunner.wake(
+        { debts: [], continuing: false, seat, prompt: "build", options: {} },
+        powers,
+      );
       const expectedWorkspace = join(box.roots.workspaces, "s-000001");
       const spawnCall = box.bbCalls.find(
         (c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn",
@@ -720,8 +731,14 @@ describe("guild/runner/bb/1", () => {
         binding: { kind: "field", field: "project", value: "storefront" } as const,
       };
 
-      bbRunner.wake({ continuing: false, seat: reviewer, prompt: "review", options: {} }, powers);
-      bbRunner.wake({ continuing: false, seat: lead, prompt: "lead", options: {} }, powers);
+      bbRunner.wake(
+        { debts: [], continuing: false, seat: reviewer, prompt: "review", options: {} },
+        powers,
+      );
+      bbRunner.wake(
+        { debts: [], continuing: false, seat: lead, prompt: "lead", options: {} },
+        powers,
+      );
 
       const expectedReviewerDir = join(box.roots.workspaces, "s-000002", "app");
       const expectedLeadDir = join(box.roots.workspaces, "s-000003", "app");
@@ -762,10 +779,13 @@ describe("guild/runner/bb/1", () => {
       };
 
       const wokeCos = bbRunner.wake(
-        { continuing: false, seat: cos, prompt: "talk", options: {} },
+        { debts: [], continuing: false, seat: cos, prompt: "talk", options: {} },
         powers,
       );
-      bbRunner.wake({ continuing: false, seat: area, prompt: "area", options: {} }, powers);
+      bbRunner.wake(
+        { debts: [], continuing: false, seat: area, prompt: "area", options: {} },
+        powers,
+      );
 
       const spawnCalls = box.bbCalls.filter(
         (c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn",
@@ -799,7 +819,7 @@ describe("guild/runner/bb/1", () => {
         binding: { kind: "case", case_id: "c-000001" } as const,
       };
       const woke = bbRunner.wake(
-        { continuing: false, seat, prompt: "build", options: {} },
+        { debts: [], continuing: false, seat, prompt: "build", options: {} },
         box.powers({ rules, cases: [outcomeCase] }),
       );
       const worktreeDir = join(box.roots.workspaces, "s-000006", "app");
@@ -876,7 +896,8 @@ describe("guild/runner/bb/1", () => {
       };
       return {
         calls,
-        wake: () => bbRunner.wake({ continuing: false, seat, prompt: "hi", options }, powers),
+        wake: () =>
+          bbRunner.wake({ debts: [], continuing: false, seat, prompt: "hi", options }, powers),
       };
     };
 
@@ -1227,7 +1248,13 @@ describe("guild/runner/bb/1", () => {
       try {
         const seats = [cosSeat, { ...lead, holder: leadHolder }];
         bbRunner.wake(
-          { continuing: false, seat: builder, prompt: "build", options: { project: "bb_proj" } },
+          {
+            debts: [],
+            continuing: false,
+            seat: builder,
+            prompt: "build",
+            options: { project: "bb_proj" },
+          },
           box.powers({ seats }),
         );
         const spawn = box.bbCalls.find((c) => c.args?.[0] === "thread" && c.args[1] === "spawn");
@@ -1474,7 +1501,7 @@ describe("guild/runner/bb/1", () => {
             return base.process(req);
           },
         };
-        bbRunner.wake({ continuing: false, seat, prompt: "go", options }, powers);
+        bbRunner.wake({ debts: [], continuing: false, seat, prompt: "go", options }, powers);
         return calls;
       };
 
@@ -3299,6 +3326,7 @@ describe("guild/runner/bb/1", () => {
     try {
       const report = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat: {
             installation: "acme",
@@ -3417,6 +3445,7 @@ describe("guild/runner/bb/1", () => {
 
       const firstWake = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat,
           prompt: "Build round 1",
@@ -3751,6 +3780,7 @@ describe("guild/runner/bb/1", () => {
     const inside = makePowers(routedCosHolder("2026-11-30T09:01:00.000Z"));
     const tellReport = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat: baseSeat,
         prompt: "Continue",
@@ -3769,6 +3799,7 @@ describe("guild/runner/bb/1", () => {
     const past = makePowers(routedCosHolder("2026-11-30T09:00:00.000Z"));
     const rotated = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat: baseSeat,
         prompt: "Next debt",
@@ -4272,6 +4303,7 @@ describe("guild/runner/bb/1", () => {
       // Initial wake spawns on claude-1 and prepares worktree.
       const woke1 = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat: architectSeat,
           prompt: "Initial architecture pass",
@@ -4354,6 +4386,7 @@ describe("guild/runner/bb/1", () => {
 
       const woke2 = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat: architectSeat,
           prompt: "Design new outcome",
@@ -4470,6 +4503,7 @@ describe("guild/runner/bb/1", () => {
 
     const report = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat,
         prompt: "Review updated constraints",
@@ -4542,6 +4576,7 @@ describe("guild/runner/bb/1", () => {
       };
       const woke = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat: reviewerSeat,
           prompt: "Cold review",
@@ -4605,6 +4640,7 @@ describe("guild/runner/bb/1", () => {
       };
       const woke1 = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat,
           prompt: "Build feature",
@@ -4730,6 +4766,7 @@ describe("guild/runner/bb/1", () => {
       const failoverCalls: WorldProcessRequest[] = [];
       const woke2 = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat,
           prompt: "Continue on fallback",
@@ -4773,6 +4810,7 @@ describe("guild/runner/bb/1", () => {
       const stickyCalls: WorldProcessRequest[] = [];
       const woke3 = bbRunner.wake(
         {
+          debts: [],
           continuing: false,
           seat,
           prompt: "Follow up after cooldown",
@@ -4797,6 +4835,7 @@ describe("guild/runner/bb/1", () => {
       try {
         bbRunner.wake(
           {
+            debts: [],
             continuing: false,
             seat,
             prompt: "Exhausted wake",
@@ -4868,7 +4907,7 @@ describe("guild/runner/bb/1", () => {
       return {
         calls,
         report: bbRunner.wake(
-          { continuing: false, seat, prompt: "Hello", options: { project: "p1" } },
+          { debts: [], continuing: false, seat, prompt: "Hello", options: { project: "p1" } },
           powers,
         ),
       };
@@ -4967,6 +5006,7 @@ describe("guild/runner/bb/1", () => {
     };
     const rotated = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat,
         prompt: "Next order",
@@ -5052,7 +5092,7 @@ describe("guild/runner/bb/1", () => {
     };
     // Chief-of-staff in 2-area installation has unresolved area -> skips both zero-areas and infra-only, selects global-acct.
     const cosWoke = bbRunner.wake(
-      { continuing: false, seat: cosSeat, prompt: "Hi", options: { project: "p1" } },
+      { debts: [], continuing: false, seat: cosSeat, prompt: "Hi", options: { project: "p1" } },
       multiAreaPowers,
     );
     expect(cosWoke.holder).toMatchObject({ account: "global-acct", provider: "acp-global" });
@@ -5067,7 +5107,13 @@ describe("guild/runner/bb/1", () => {
     let f1Err: unknown;
     try {
       bbRunner.wake(
-        { continuing: false, seat: archSeat, prompt: "Design", options: { project: "p1" } },
+        {
+          debts: [],
+          continuing: false,
+          seat: archSeat,
+          prompt: "Design",
+          options: { project: "p1" },
+        },
         multiAreaPowers,
       );
     } catch (err) {
@@ -5221,6 +5267,7 @@ describe("guild/runner/bb/1", () => {
     };
     const clearedReport = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat: cosSeat,
         prompt: "No overrides now",
@@ -5282,6 +5329,7 @@ describe("guild/runner/bb/1", () => {
     };
     const stayReport = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat: cosSeat,
         prompt: "Stay put",
@@ -5317,6 +5365,7 @@ describe("guild/runner/bb/1", () => {
     const wakeAt1016 = "2026-12-01T10:16:00.000Z";
     const expiredFallbackReport = bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat: cosSeat,
         prompt: "Rotate back to B",
@@ -5477,7 +5526,13 @@ describe("guild/runner/bb/1", () => {
       });
       const spawnCalls: WorldProcessRequest[] = [];
       const report = bbRunner.wake(
-        { continuing: false, seat, prompt: "Start topic", options: { project: "p-home" } },
+        {
+          debts: [],
+          continuing: false,
+          seat,
+          prompt: "Start topic",
+          options: { project: "p-home" },
+        },
         {
           roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
           read,
@@ -5550,7 +5605,7 @@ describe("guild/runner/bb/1", () => {
       });
       const spawnCalls: WorldProcessRequest[] = [];
       const report = bbRunner.wake(
-        { continuing: false, seat, prompt: "Build", options: { project: "p-home" } },
+        { debts: [], continuing: false, seat, prompt: "Build", options: { project: "p-home" } },
         {
           roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
           read,
@@ -5682,7 +5737,13 @@ describe("guild/runner/bb/1", () => {
       binding: { kind: "field" as const, field: "project", value: "telar" },
     };
     bbRunner.wake(
-      { continuing: false, seat: seat1, prompt: "Build feature", options: { project: "p1" } },
+      {
+        debts: [],
+        continuing: false,
+        seat: seat1,
+        prompt: "Build feature",
+        options: { project: "p1" },
+      },
       makePowers("/r/cache"),
     );
 
@@ -5714,6 +5775,7 @@ describe("guild/runner/bb/1", () => {
     };
     bbRunner.wake(
       {
+        debts: [],
         continuing: false,
         seat: seat2,
         prompt: "Build second feature",
@@ -5726,7 +5788,13 @@ describe("guild/runner/bb/1", () => {
     // Cache root containing \n, \t, ", \, and control chars renders valid JSON and TOML basic strings
     const trickyRoot = '/r/cache\nline2\t"quoted"\\slash\u0001';
     bbRunner.wake(
-      { continuing: false, seat: seat2, prompt: "Build third feature", options: { project: "p1" } },
+      {
+        debts: [],
+        continuing: false,
+        seat: seat2,
+        prompt: "Build third feature",
+        options: { project: "p1" },
+      },
       makePowers(trickyRoot),
     );
     expect(writes).toHaveLength(4);
@@ -5753,7 +5821,13 @@ describe("guild/runner/bb/1", () => {
     // Unquoted {{cache}} template accepts normal paths and refuses CR, LF, or NUL in cache root
     const unquotedFile = [{ path: ".cache.env", content: "CACHE_DIR={{cache}}/store\n" }];
     bbRunner.wake(
-      { continuing: false, seat: seat2, prompt: "Build unquoted", options: { project: "p1" } },
+      {
+        debts: [],
+        continuing: false,
+        seat: seat2,
+        prompt: "Build unquoted",
+        options: { project: "p1" },
+      },
       makePowers("/r/cache", unquotedFile),
     );
     expect(backing.read("workspaces", ".cache.env")).toBe("CACHE_DIR=/r/cache/telar/store\n");
@@ -5763,6 +5837,7 @@ describe("guild/runner/bb/1", () => {
       try {
         bbRunner.wake(
           {
+            debts: [],
             continuing: false,
             seat: seat2,
             prompt: "Build bad unquoted",

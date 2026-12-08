@@ -3917,20 +3917,38 @@ esac
       },
     );
     expect(answered.status, answered.stderr).toBe(0);
-    const spend = await runTelar(
+    const caseView = await runTelar(
       binPath,
-      ["query", "case-spend", "c-000002"],
+      ["case", "c-000002", "--json"],
       world.config,
       world.home,
       world.env,
     );
-    expect(spend.status, spend.stderr).toBe(0);
-    expect(JSON.parse(spend.stdout)).toEqual({
-      query: "case-spend",
-      rows: [
-        { share: "unattributed", role: "chief-of-staff", seat: "s-000001", turns: 1, usd: 0.061 },
-      ],
+    expect(caseView.status, caseView.stderr).toBe(0);
+    expect(JSON.parse(caseView.stdout)).toMatchObject({
+      format: "telar.case/1",
+      case: "c-000002",
+      protocol: "conversation",
+      state: "talking",
+      cost: {
+        known: false,
+        usd: null,
+        reason: "no work recorded",
+        turns: 0,
+        unknownTurns: 0,
+        sharedTurns: 0,
+      },
     });
+    const caseStory = await runTelar(
+      binPath,
+      ["case", "c-000002", "--story"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(caseStory.status, caseStory.stderr).toBe(0);
+    expect(caseStory.stdout).toContain("opened conversation → talking");
+    expect(caseStory.stdout).toContain("chief-of-staff s-000001 answered talking-answer → talking");
   });
 
   it("caches idle bb poll cursor durably in seat.holder across separate telar host --once passes", async () => {

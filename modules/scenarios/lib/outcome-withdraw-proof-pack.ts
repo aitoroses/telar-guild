@@ -3,7 +3,6 @@ import {
   SMALL_DESIGN,
   bindChild,
   cheapSeat,
-  driveToBuilding,
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -15,7 +14,7 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // its doneWhen, invariants and outOfScope alone. The chief of staff withdraws an open outcome from
 // ordered, designing or shaped with a reason: the case ends withdrawn with the reason recorded in
 // abandonedReason, its open children end with it, and the design seat's debt disappears. From
-// building on, Withdraw is refused and the escalation path is unchanged.
+// building on, the order of c-000804 extends Withdraw to every state before merge.
 
 const cfg = outcomeConfig([{ id: "beta" }]);
 const PROJECT = "beta";
@@ -183,46 +182,10 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
     )
     .build();
 
-  const refusedFromBuilding = driveToBuilding({
-    id: "guild/story-12-withdraw-is-refused-from-building",
-    title:
-      "Story 12: from building on, Withdraw is refused and the outcome keeps the existing escalation path",
-    stories: ["story-12"],
-    config: cfg,
-    project: PROJECT,
-  })
-    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .open(
-      "$o2",
-      { protocol: "outcome", scope: PROJECT, data: outcomeData("Ordered by mistake") },
-      { expect: { states: { $o2: "designing" } } },
-    )
-    .answer(
-      { case: "$o2", seat: "$cos", payload: withdraw() },
-      { expect: { states: { $o2: "withdrawn" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw() },
-      { expect: { result: { ok: false }, states: { $o1: "building" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Stop", question: "Is this still wanted" } },
-      { bind: { $esc: bindChild("escalation") }, expect: { states: { $o1: "escalated" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw() },
-      { expect: { result: { ok: false }, states: { $o1: "escalated" } } },
-    )
-    .build();
-
   return [
     { fileName: "601-story-12-withdraw-from-designing.scenario.json", scenario: fromDesigning },
     { fileName: "602-story-23-withdraw-from-ordered.scenario.json", scenario: fromOrdered },
     { fileName: "603-story-23-withdraw-unblocks-waiter.scenario.json", scenario: unblocksWaiter },
     { fileName: "604-story-12-withdraw-from-shaped.scenario.json", scenario: fromShaped },
-    {
-      fileName: "605-story-12-withdraw-refused-from-building.scenario.json",
-      scenario: refusedFromBuilding,
-    },
   ];
 }

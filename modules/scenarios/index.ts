@@ -46,6 +46,7 @@ export { buildLeadOptionalDebtsProofScenarios } from "./lib/lead-optional-debts-
 export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
 export { buildOutcomeWithdrawProofScenarios } from "./lib/outcome-withdraw-proof-pack.ts";
+export { buildOutcomeWithdrawStatesProofScenarios } from "./lib/outcome-withdraw-states-proof-pack.ts";
 export { buildOutcomeWithdrawScenarios } from "./lib/outcome-withdraw-pack.ts";
 export { buildOutcomeAwaitProofScenarios } from "./lib/outcome-await-proof-pack.ts";
 export { buildConsultAwaitProofScenarios } from "./lib/consult-await-proof-pack.ts";

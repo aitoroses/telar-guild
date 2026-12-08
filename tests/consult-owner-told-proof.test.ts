@@ -280,6 +280,35 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
     await hostOnce();
     const passLog = readFileSync(logFile, "utf8").slice(before);
     expect(passLog).toContain(`TELL env=acme/${architect} `);
+    expect(passLog).toContain("consult-answer");
+
+    const shown = await runTelar(["show"], config, home, {
+      ...env,
+      TELAR_SEAT: `acme/${architect}`,
+    });
+    expect(shown.status, shown.stderr).toBe(0);
+    const consultDebts = debtsIn(JSON.parse(shown.stdout)).filter(
+      (d) => d["shape"] === "consult-answer",
+    );
+    expect(consultDebts.length, shown.stdout).toBeGreaterThan(0);
+    expect(
+      consultDebts.every((d) => d["waiting"] === true),
+      shown.stdout,
+    ).toBe(true);
+  });
+
+  it("still wakes the architect to close the consult after the builder withdraws its Ask", async () => {
+    const { architect, builder } = await asked();
+    await answerAs(builder, "c-000002", "withdraw-ask", {
+      _tag: "Withdraw",
+      resolution: "Settled locally, leaving the consult for its owner to close",
+    });
+    writeFileSync(stateFile, "idle", "utf8");
+    const before = readFileSync(logFile, "utf8").length;
+    await hostOnce();
+    const passLog = readFileSync(logFile, "utf8").slice(before);
+    expect(passLog).toContain(`TELL env=acme/${architect} `);
+    expect(passLog).toContain("consult-answer");
 
     const shown = await runTelar(["show"], config, home, {
       ...env,

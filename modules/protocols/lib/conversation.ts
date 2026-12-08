@@ -273,6 +273,7 @@ function buildDialogProtocol(
               subtraction: fromAnswer("subtraction"),
             },
           }),
+          ...(opts.notifyLead ? [set(esc.orderedProject, esc.project)] : []),
           recordDecisions(data.decisions),
           ...answered("title"),
         ],

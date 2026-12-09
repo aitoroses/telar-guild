@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.38.0](https://github.com/aitoroses/telar-guild/compare/v0.37.0...v0.38.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* guild on the ideal experience (escalation target, build slot, generic wait) ([#162](https://github.com/aitoroses/telar-guild/issues/162))
+
+### Features
+
+* guild on the ideal experience (escalation target, build slot, generic wait) ([#162](https://github.com/aitoroses/telar-guild/issues/162)) ([fd04bba](https://github.com/aitoroses/telar-guild/commit/fd04bba4bd59566e1e43f2d95a32ed46cef483ed))
+
 ## [0.37.0](https://github.com/aitoroses/telar-guild/compare/v0.36.0...v0.37.0) (2026-12-09)
 
 

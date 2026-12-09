@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.1](https://github.com/aitoroses/telar-guild/compare/v0.39.0...v0.39.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **protocols,skills,docs:** tell leads to answer Go once shaped instead of holding Go with telar wait ([#167](https://github.com/aitoroses/telar-guild/issues/167)) ([36e5001](https://github.com/aitoroses/telar-guild/commit/36e50015af37da3c476041901c60acb25c7c60cd))
+
 ## [0.39.0](https://github.com/aitoroses/telar-guild/compare/v0.38.0...v0.39.0) (2026-12-09)
 
 

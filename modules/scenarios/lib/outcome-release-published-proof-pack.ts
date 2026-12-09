@@ -472,10 +472,8 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
       states: { $o1: "closed" },
       trail: {
         scope: "all",
-        absent: [
-          step("main-checking", "release-waiting"),
-          { kind: "check-observed", check: "release.published" },
-        ],
+        contains: [step("release-waiting", "released")],
+        absent: [{ kind: "check-observed", check: "release.published" }],
       },
     },
   ).build();
@@ -498,10 +496,8 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
           states: { $o1: "closed" },
           trail: {
             scope: "all",
-            absent: [
-              step("main-checking", "release-waiting"),
-              { kind: "check-observed", check: "release.published" },
-            ],
+            contains: [step("release-waiting", "released")],
+            absent: [{ kind: "check-observed", check: "release.published" }],
           },
         },
       },

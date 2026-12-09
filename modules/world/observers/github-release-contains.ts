@@ -208,13 +208,15 @@ export const githubReleaseContainsObserver: Observer<
     }
 
     const shortSha = mergedPr.mergeCommitSha.slice(0, 7);
-    const notYetReleased = {
-      ok: null,
-      unobservable: `merge commit ${shortSha} is not yet in any published release of ${entry.owner}/${entry.name}`,
-    } as const;
+    const repoSlug = `${entry.owner}/${entry.name}`;
 
     const latestResp = fetchGh(`${repoBase}/releases/latest`, false);
-    if (latestResp.status === 404) return notYetReleased;
+    if (latestResp.status === 404) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} is waiting for a published release: ${repoSlug} has no published latest release`,
+      };
+    }
     if (latestResp.status < 200 || latestResp.status >= 300) {
       throw new ObserverError(
         "GITHUB_API_ERROR",
@@ -229,13 +231,23 @@ export const githubReleaseContainsObserver: Observer<
       );
     }
     const latest = parsePublishedRelease(latestJson);
-    if (latest === undefined) return notYetReleased;
+    if (latest === undefined) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} is waiting for a published release: latest release of ${repoSlug} is not a published release`,
+      };
+    }
 
     const compareResp = fetchGh(
       `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(latest.tagName)}`,
       false,
     );
-    if (compareResp.status === 404) return notYetReleased;
+    if (compareResp.status === 404) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} could not be compared against latest published release ${latest.tagName} of ${repoSlug}`,
+      };
+    }
     if (compareResp.status < 200 || compareResp.status >= 300) {
       throw new ObserverError(
         "GITHUB_API_ERROR",
@@ -269,6 +281,9 @@ export const githubReleaseContainsObserver: Observer<
       };
     }
 
-    return notYetReleased;
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} is not contained in latest published release ${latest.tagName} of ${repoSlug} (compare status: ${status ?? "unknown"})`,
+    };
   },
 });

@@ -190,13 +190,11 @@ export const escalationData: FieldTable<
   SharedConversationFields & {
     readonly project: TypeDef<string>;
     readonly escalationQuestion: ManagedOptional<string>;
-    readonly orderedProject: ManagedOptional<string>;
   }
 > = fields({
   ...sharedConversationFields,
   project: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
-  orderedProject: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
 });
 
 const ask = <C extends AnyContract>(operation: C) => ({ brief: stdBrief, operation });

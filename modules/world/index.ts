@@ -75,6 +75,15 @@ export {
   type GithubReleaseContainsParams,
 } from "./observers/github-release-contains.ts";
 export {
+  GITHUB_CLOSE_OUTCOME_PRS_ACTION_ID,
+  OUTCOME_WITHDRAW_TARGET_KINDS,
+  OutcomeWithdrawTargetRowSchema,
+  githubCloseOutcomePrs,
+  outcomeWithdrawTargets,
+  type GithubCloseOutcomePrsInputFields,
+  type OutcomeWithdrawTargetRow,
+} from "./actions/github-close-outcome-prs.ts";
+export {
   bbArchiveArgs,
   bbLogArgs,
   bbProjectCreateArgs,

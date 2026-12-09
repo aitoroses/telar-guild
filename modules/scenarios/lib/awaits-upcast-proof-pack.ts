@@ -426,15 +426,16 @@ function legacyAwaitingOutcomeSettlesThenAdopts(
         },
       )
       // Ending $o2 under the new spec triggers $o1's pinned legacy awaited step, returning $o1 to building.
-      .answer(
+      .withdraw(
         {
           case: "$o2",
           seat: "$cos",
-          payload: { _tag: "Withdraw", reason: "No longer needed" },
+          reason: "No longer needed",
         },
         {
           expect: {
-            states: { $o1: "building", $o2: "withdrawn" },
+            phases: { $o2: "cancelled" },
+            states: { $o1: "building" },
             data: { $o1: { awaits: [] } },
           },
         },

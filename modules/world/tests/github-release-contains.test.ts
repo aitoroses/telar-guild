@@ -118,38 +118,49 @@ describe("githubReleaseContainsObserver", () => {
     }
   });
 
-  it("returns ok: null with an explicit unobservable reason when /releases/latest is missing, behind, diverged, or non-published", () => {
+  it("returns ok: null with an explicit unobservable reason reporting what was checked when /releases/latest is missing, behind, diverged, or non-published", () => {
+    const shortSha = MERGE_SHA.slice(0, 7);
     const scenarios: readonly {
       readonly name: string;
       readonly latestResp: WorldNetworkResponse;
       readonly compareResp?: WorldNetworkResponse;
+      readonly expectedReason: string;
     }[] = [
-      { name: "no published release (404)", latestResp: jsonResp(404, { message: "Not Found" }) },
+      {
+        name: "no published release (404)",
+        latestResp: jsonResp(404, { message: "Not Found" }),
+        expectedReason: `merge commit ${shortSha} is waiting for a published release: acme/api has no published latest release`,
+      },
       {
         name: "defensive guard on prerelease",
         latestResp: jsonResp(
           200,
           releaseItem("v2.0.0-beta.1", "2026-12-03T10:00:00Z", { prerelease: true }),
         ),
+        expectedReason: `merge commit ${shortSha} is waiting for a published release: latest release of acme/api is not a published release`,
       },
       {
         name: "defensive guard on draft",
         latestResp: jsonResp(200, releaseItem("v1.5.0", "2026-12-02T10:00:00Z", { draft: true })),
+        expectedReason: `merge commit ${shortSha} is waiting for a published release: latest release of acme/api is not a published release`,
       },
       {
         name: "latest release behind",
         latestResp: jsonResp(200, releaseItem("v1.1.0", "2026-12-02T10:00:00Z")),
         compareResp: jsonResp(200, { status: "behind" }),
+        expectedReason: `merge commit ${shortSha} is not contained in latest published release v1.1.0 of acme/api (compare status: behind)`,
       },
       {
         name: "latest release diverged",
         latestResp: jsonResp(200, releaseItem("v1.1.0", "2026-12-02T10:00:00Z")),
         compareResp: jsonResp(200, { status: "diverged" }),
+        expectedReason: `merge commit ${shortSha} is not contained in latest published release v1.1.0 of acme/api (compare status: diverged)`,
       },
       {
         name: "latest tag deleted before compare (404)",
         latestResp: jsonResp(200, releaseItem("v1.1.0", "2026-12-02T10:00:00Z")),
         compareResp: jsonResp(404, { message: "Not Found" }),
+        expectedReason: `merge commit ${shortSha} could not be compared against latest published release v1.1.0 of acme/api`,
       },
     ];
 
@@ -162,9 +173,7 @@ describe("githubReleaseContainsObserver", () => {
       });
 
       expect(res.ok, sc.name).toBeNull();
-      expect(res.unobservable, sc.name).toBe(
-        `merge commit ${MERGE_SHA.slice(0, 7)} is not yet in any published release of acme/api`,
-      );
+      expect(res.unobservable, sc.name).toBe(sc.expectedReason);
     }
   });
 

@@ -101,6 +101,7 @@ import {
   buildOutcomeBuildSlotProofScenarios,
   buildIdealExperienceScenarios,
   buildOutcomeWithdrawProofScenarios,
+  buildOutcomeWithdrawAllStatesProofScenarios,
   buildOutcomeWithdrawScenarios,
   buildNoteHoldProofScenarios,
   buildNoteHoldDropScenarios,
@@ -119,9 +120,11 @@ import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
   admitRunnerSurfaces,
+  githubCloseOutcomePrs,
   githubPrProdSizeObserver,
   githubReleaseContainsObserver,
   guildWorld,
+  outcomeWithdrawTargets,
   pendingFindings,
   type GuildGrantOptions,
   type GuildRunners,
@@ -311,6 +314,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildOutcomeBuildSlotProofScenarios,
   buildIdealExperienceScenarios,
   buildOutcomeWithdrawProofScenarios,
+  buildOutcomeWithdrawAllStatesProofScenarios,
   buildOutcomeWithdrawScenarios,
   buildNoteHoldProofScenarios,
   buildNoteHoldDropScenarios,
@@ -631,7 +635,7 @@ function teamSpec(config: GuildHostConfig): TelarSpecV1 {
     ...(grants !== undefined ? { grants } : {}),
     ...(seating !== undefined ? { seating } : {}),
   });
-  return guildInstallation(team.success, { world });
+  return guildInstallation(team.success, { world, installationName: config.name });
 }
 
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
@@ -697,13 +701,14 @@ const guildInstallationDef: GuildDef = defineInstallation({
     httpStatusObserver,
     instanceCaseObserver,
   ],
+  actions: [githubCloseOutcomePrs],
   config: normalizeHostConfig,
   spec: teamSpec,
   pack: packScenarios,
   test: guildTests,
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
-  views: [judgmentAccuracy, decisions, vitalSigns, pendingFindings],
+  views: [judgmentAccuracy, decisions, vitalSigns, pendingFindings, outcomeWithdrawTargets],
   evaluators: [
     majorityEvaluator,
     scoreEvaluator,

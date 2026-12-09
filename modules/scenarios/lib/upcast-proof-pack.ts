@@ -68,6 +68,7 @@ function legacyOutcome(spec: Rec): void {
   const protocols = rec(spec["protocols"]);
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
+  delete outcome["withdraw"];
   const gone = new Set([
     "already-met-released",
     "already-met-merge-requested-released",
@@ -193,6 +194,16 @@ function legacyEscalationAndConsult(spec: Rec): void {
     const managed = rec(protocol["engineManagedFields"]);
     fields["awaits"] = { schema: { kind: "array", item: { kind: "string", brand: "CaseRef" } } };
     managed["awaits"] = { default: [], allowFromParentEffect: false };
+    if (name === "escalation") {
+      protocol["steps"] = list(protocol["steps"]).map((s) => ({
+        ...s,
+        then: list(s["then"] ?? []).map((t) => {
+          if (t["kind"] !== "open-child" || t["under"] === undefined) return t;
+          const { under: _under, ...rest } = t;
+          return rest;
+        }),
+      }));
+    }
   }
 }
 

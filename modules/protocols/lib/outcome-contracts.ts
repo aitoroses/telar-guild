@@ -44,7 +44,6 @@ import type {
   LeadAnswer,
   OutcomeBuildResult,
   OutcomeDesign,
-  OutcomeWithdrawAnswer,
   ProofCheck,
   ProofFinding,
   ProofScenario,
@@ -465,25 +464,6 @@ export const escalationResolutionAnswer: Contract<
   }),
 );
 
-export const outcomeWithdrawAnswer: Contract<
-  "outcome-withdraw",
-  AnyTaggedStruct,
-  OutcomeWithdrawAnswer,
-  "Withdraw"
-> = contract(
-  "outcome-withdraw",
-  t.tagged(
-    "Withdraw",
-    {
-      reason: engineeringText(
-        ENGINEERING_TEXT_MAX,
-        "Why this outcome is withdrawn before building",
-      ),
-    },
-    { description: "User or chief-of-staff withdrawal of an outcome before building" },
-  ),
-);
-
 type RegressionClass = "accept-regression" | "decide-as-user";
 
 export type MeasureBetterEntry = {
@@ -513,6 +493,9 @@ export interface OutcomeConfigProjection {
   readonly mergeNotApplicableRepos: readonly string[];
   readonly releaseNotApplicableRepos: readonly string[];
   readonly healthNotApplicableRepos: readonly string[];
+  readonly githubApiScheme: "http" | "https";
+  readonly githubApiAuthority: string;
+  readonly installationName: string;
   readonly ciObserve?: CheckObserveDecl;
   readonly mergedObserve?: CheckObserveDecl;
   readonly releaseObserve?: CheckObserveDecl;
@@ -807,6 +790,11 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
 export function projectOutcomeConfig(
   config: AdmittedGuildConfig,
   observers?: GuildObservers,
+  runtime?: {
+    readonly scheme?: "http" | "https";
+    readonly authority?: string;
+    readonly installationName?: string;
+  },
 ): OutcomeConfigProjection {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError(
@@ -888,6 +876,9 @@ export function projectOutcomeConfig(
     mergeNotApplicableRepos: Object.freeze([...mergeNotApplicableRepos].toSorted()),
     releaseNotApplicableRepos: Object.freeze([...releaseNotApplicableRepos].toSorted()),
     healthNotApplicableRepos: Object.freeze([...healthNotApplicableRepos].toSorted()),
+    githubApiScheme: runtime?.scheme ?? "https",
+    githubApiAuthority: runtime?.authority ?? "api.github.com",
+    installationName: runtime?.installationName ?? "guild",
     ...(resolvedObservers.ciObserve !== undefined
       ? { ciObserve: resolvedObservers.ciObserve }
       : {}),

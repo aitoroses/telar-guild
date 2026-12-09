@@ -154,9 +154,18 @@ describe("guild/upcaster/escalation/1", () => {
     decisions: [],
   };
 
-  it("strips retired awaits and awaitReason while keeping every other key unchanged", () => {
-    const legacy = { ...baseData, awaits: ["c-000010"], awaitReason: "Waiting" };
+  it("strips retired awaits, awaitReason, and orderedProject while keeping every other key unchanged", () => {
+    const legacy = {
+      ...baseData,
+      awaits: ["c-000010"],
+      awaitReason: "Waiting",
+      orderedProject: "beta",
+    };
     expect(escalationUpcaster.upcast(input("escalation", legacy, [])).data).toEqual(baseData);
+    expect(
+      escalationUpcaster.upcast(input("escalation", { ...baseData, orderedProject: "beta" }, []))
+        .data,
+    ).toEqual(baseData);
     expect(escalationUpcaster.upcast(input("escalation", baseData, [])).data).toEqual(baseData);
   });
 

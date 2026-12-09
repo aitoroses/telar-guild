@@ -55,6 +55,7 @@ export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-
 export { buildOutcomeBuildSlotProofScenarios } from "./lib/outcome-build-slot-proof-pack.ts";
 export { buildIdealExperienceScenarios } from "./lib/ideal-experience-pack.ts";
 export { buildOutcomeWithdrawProofScenarios } from "./lib/outcome-withdraw-proof-pack.ts";
+export { buildOutcomeWithdrawAllStatesProofScenarios } from "./lib/outcome-withdraw-all-states-proof-pack.ts";
 export { buildOutcomeWithdrawScenarios } from "./lib/outcome-withdraw-pack.ts";
 export { buildNoteHoldProofScenarios } from "./lib/note-hold-proof-pack.ts";
 export { buildNoteHoldDropScenarios } from "./lib/note-hold-drop-pack.ts";

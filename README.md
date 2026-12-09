@@ -60,5 +60,5 @@ Once you have read Learn, start in these files to inspect the implementation. te
 - [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): typed answers and person-facing message kinds (`area-opened`, `ask-brief`, `brief-returned`, `conversation-answered`).
 - [modules/config/lib/admit.ts](modules/config/lib/admit.ts): team configuration schemas ([schema.ts](modules/config/lib/schema.ts)), project kinds ([kinds.ts](modules/config/lib/kinds.ts)), and `admitGuildConfig`.
 - [installation/entry.ts](installation/entry.ts): the published entry point (`guild.config`, `declare`, `call`, `cargoTargetCache`) and its generated declarations ([installation/installation.d.mts](installation/installation.d.mts)).
-- [modules/queries/index.ts](modules/queries/index.ts): vital-sign, ack-measure, and daily-status queries.
+- [modules/queries/index.ts](modules/queries/index.ts): decisions and vital-signs views.
 - [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts): executable `telar.scenario/1` packs proved in the pinned `telar` binary.

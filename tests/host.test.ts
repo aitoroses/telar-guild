@@ -818,20 +818,21 @@ export default guild.config(config);
 
     // The seat verbs load the installation from host.json, not from the cwd's broken config.
     const seat = { TELAR_SEAT: `acme/${view.seats[0]?.seat ?? ""}` };
-    const shown = await runTelar(binPath, ["show"], unrelated, world.home, seat);
+    const shown = await runTelar(
+      binPath,
+      ["show", "--json", "--full"],
+      unrelated,
+      world.home,
+      seat,
+    );
     expect(shown.status, shown.stderr).toBe(0);
     expect(JSON.parse(shown.stdout)).toMatchObject({
-      format: "telar.show/1",
-      view: "seat",
+      format: "telar.show/2",
       seat: { id: "s-000001", role: "chief-of-staff" },
-      brief: {
-        guide: {
-          cases: [
-            { case: "c-000001", protocol: "area" },
-            { case: "c-000002", protocol: "conversation" },
-          ],
-        },
-      },
+      cases: [
+        { case: "c-000001", protocol: "area" },
+        { case: "c-000002", protocol: "conversation" },
+      ],
     });
     const notePath = path.join(world.root, "note.json");
     writeFileSync(notePath, '{"_tag":"Note","understood":"Verified from unrelated cwd."}\n');
@@ -858,25 +859,20 @@ export default guild.config(config);
         world.env,
       );
       expect(hosted.status, hosted.stderr).toBe(0);
-      const shown = await runTelar(binPath, ["show"], world.config, world.home, {
-        ...world.env,
-        TELAR_SEAT: "acme/s-000002",
-      });
+      const shown = await runTelar(
+        binPath,
+        ["show", "--json", "--full"],
+        world.config,
+        world.home,
+        {
+          ...world.env,
+          TELAR_SEAT: "acme/s-000002",
+        },
+      );
       expect(shown.status, shown.stderr).toBe(0);
       const parsed: unknown = JSON.parse(shown.stdout);
-      const cases: unknown =
-        typeof parsed === "object" &&
-        parsed !== null &&
-        "brief" in parsed &&
-        typeof parsed.brief === "object" &&
-        parsed.brief !== null &&
-        "guide" in parsed.brief &&
-        typeof parsed.brief.guide === "object" &&
-        parsed.brief.guide !== null &&
-        "cases" in parsed.brief.guide
-          ? parsed.brief.guide.cases
-          : undefined;
-      if (!Array.isArray(cases)) throw new Error(`missing guide.cases: ${shown.stdout}`);
+      const cases: unknown = isJsonRecord(parsed) ? parsed["cases"] : undefined;
+      if (!Array.isArray(cases)) throw new Error(`missing cases: ${shown.stdout}`);
       return cases.map((entry: unknown) => {
         if (typeof entry !== "object" || entry === null || !("case" in entry)) {
           throw new Error(`not a case entry: ${JSON.stringify(entry)}`);
@@ -1178,20 +1174,15 @@ export default guild.config(config);
     );
     expect(logAfter3).not.toContain(`env=acme/${userSeat}`);
 
-    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+    const shown = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${cosSeat}`,
     });
     expect(shown.status, shown.stderr).toBe(0);
     expect(JSON.parse(shown.stdout)).toMatchObject({
-      format: "telar.show/1",
-      view: "seat",
+      format: "telar.show/2",
       seat: { id: cosSeat, role: "chief-of-staff" },
-      brief: {
-        guide: {
-          cases: [{ case: "c-000003", protocol: "escalation" }],
-        },
-      },
+      debts: [{ case: "c-000003", protocol: "escalation" }],
     });
 
     const replyPath = path.join(world.root, "reply.json");
@@ -1322,13 +1313,13 @@ export default guild.config(config);
       TELAR_SEAT: `acme/${leadSeat}`,
     });
     expect(went.status, went.stderr).toBe(0);
-    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+    const shown = await runTelar(binPath, ["show", "--json", "--full"], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${leadSeat}`,
     });
     expect(shown.status, shown.stderr).toBe(0);
     const provingCase: unknown = expect.arrayContaining([
-      expect.objectContaining({ id: "c-000002", state: "proving" }),
+      expect.objectContaining({ case: "c-000002", state: "proving" }),
     ]);
     expect(JSON.parse(shown.stdout)).toMatchObject({ cases: provingCase });
     return { world, leadSeat };
@@ -2380,6 +2371,7 @@ export const declare = {
 };
 export function call(frame) {
   if (frame.point === "install:spec") return { type: "answer", id: frame.id, value: spec };
+  if (frame.point === "install:views") return { type: "answer", id: frame.id, value: { views: [], problems: [], sqls: {} } };
   if (frame.point === "hook:guild.send") return { type: "answer", id: frame.id, value: { allow: true } };
   return { type: "answer", id: frame.id, value: [] };
 }
@@ -2503,8 +2495,6 @@ export default {
       replayBeforeUpgrade,
     } = await preV050Open();
     writeFileSync(configPath, newConfigSource, "utf8");
-    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
-
     const expectAdoptionRefused = (run: TelarRun): void => {
       expect(refusalOf(run)?.code).toBe("ADOPTION_REFUSED");
       expect(refusalOf(run)?.message).toContain(
@@ -2512,20 +2502,14 @@ export default {
       );
     };
 
-    const refusedCheck = await runTelar(binPath, ["check"], configDir, home);
-    expect(refusedCheck.status).not.toBe(0);
-    expectAdoptionRefused(refusedCheck);
+    const refusedUpdate = await runTelar(binPath, ["update"], configDir, home);
+    expect(refusedUpdate.status).not.toBe(0);
+    expectAdoptionRefused(refusedUpdate);
 
-    const refusedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
-    expect(refusedHost.status).not.toBe(0);
-    expectAdoptionRefused(refusedHost);
-
+    writeFileSync(configPath, oldConfigSource, "utf8");
     const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
     expect(replayAfterRefusal.stdout).toBe(replayBeforeUpgrade.stdout);
-
-    writeFileSync(configPath, oldConfigSource, "utf8");
-    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
     const oldPass2 = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(oldPass2.status, oldPass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status", "--json"], configDir, home);
@@ -2560,13 +2544,16 @@ export default {
     const binPath = inject("telarBin");
     const { configDir, home, configPath, newConfigSource, oldCasesHash } = await preV050Closed();
     writeFileSync(configPath, newConfigSource, "utf8");
-    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
+    const adoptedUpdate = await runTelar(binPath, ["update"], configDir, home);
+    expect(adoptedUpdate.status, adoptedUpdate.stderr).toBe(0);
     const adoptedCheck = await runTelar(binPath, ["check"], configDir, home);
     expect(adoptedCheck.status, adoptedCheck.stderr).toBe(0);
     const newCasesHash = /CHECKED acme .* cases ([0-9a-f]+)\)/.exec(adoptedCheck.stdout)?.[1];
     expect(newCasesHash).toBeDefined();
     expect(newCasesHash).not.toBe(oldCasesHash);
-    expect(adoptedCheck.stdout).toContain(`cases ${oldCasesHash} -> ${newCasesHash}`);
+    expect(`${adoptedUpdate.stdout}\n${adoptedCheck.stdout}`).toContain(
+      `cases ${oldCasesHash} -> ${newCasesHash}`,
+    );
 
     const adoptedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
     expect(adoptedHost.status, adoptedHost.stderr).toBe(0);
@@ -2576,32 +2563,14 @@ export default {
     expect(finalStatus.status, finalStatus.stderr).toBe(0);
     const finalView = parseView(finalStatus.stdout);
     const userSeat = seatOf(finalView, "user");
-    const userShow = await runTelar(binPath, ["show"], configDir, home, {
+    const userCase = await runTelar(binPath, ["case", "c-000003", "--json"], configDir, home, {
       TELAR_SEAT: `acme/${userSeat}`,
     });
-    expect(userShow.status, userShow.stderr).toBe(0);
-    const parsedShow: unknown = JSON.parse(userShow.stdout);
-    const guideCases: readonly unknown[] =
-      typeof parsedShow === "object" &&
-      parsedShow !== null &&
-      "brief" in parsedShow &&
-      typeof parsedShow.brief === "object" &&
-      parsedShow.brief !== null &&
-      "guide" in parsedShow.brief &&
-      typeof parsedShow.brief.guide === "object" &&
-      parsedShow.brief.guide !== null &&
-      "cases" in parsedShow.brief.guide &&
-      Array.isArray(parsedShow.brief.guide.cases)
-        ? parsedShow.brief.guide.cases
-        : [];
-    const adoptedConversation = guideCases.find(
-      (entry: unknown) =>
-        typeof entry === "object" && entry !== null && "case" in entry && entry.case === "c-000003",
-    );
-    expect(adoptedConversation).toMatchObject({
+    expect(userCase.status, userCase.stderr).toBe(0);
+    expect(JSON.parse(userCase.stdout)).toMatchObject({
       case: "c-000003",
       protocol: "conversation",
-      specVersion: newCasesHash,
+      spec: { version: newCasesHash },
     });
 
     const finalReplay = await runTelar(binPath, ["replay"], configDir, home);
@@ -2766,6 +2735,7 @@ export const declare = {
 };
 export function call(frame) {
   if (frame.point === "install:spec") return { type: "answer", id: frame.id, value: spec };
+  if (frame.point === "install:views") return { type: "answer", id: frame.id, value: { views: [], problems: [], sqls: {} } };
   if (frame.point === "hook:guild.send") return { type: "answer", id: frame.id, value: { allow: true } };
   return { type: "answer", id: frame.id, value: [] };
 }
@@ -2833,6 +2803,7 @@ export default {
       home,
       archiveDir,
       configPath,
+      oldConfigSource,
       newConfigSource,
       oldCasesHash,
       replayBefore: replayBeforeUpgrade.stdout,
@@ -2845,10 +2816,8 @@ export default {
   const openAreaRefused = checkpoint(async () => {
     const binPath = inject("telarBin");
     const old = await openAreaOldHome();
-    const { configDir, home, configPath, newConfigSource, oldCasesHash } = old;
+    const { configDir, home, configPath, oldConfigSource, newConfigSource, oldCasesHash } = old;
     writeFileSync(configPath, newConfigSource, "utf8");
-    expect((await runTelar(binPath, ["update"], configDir, home)).status).toBe(0);
-
     const expectAreaAdoptionRefused = (run: TelarRun): void => {
       expect(refusalOf(run)?.code).toBe("ADOPTION_REFUSED");
       expect(refusalOf(run)?.message).toContain(
@@ -2856,14 +2825,11 @@ export default {
       );
     };
 
-    const refusedCheck = await runTelar(binPath, ["check"], configDir, home);
-    expect(refusedCheck.status).not.toBe(0);
-    expectAreaAdoptionRefused(refusedCheck);
+    const refusedUpdate = await runTelar(binPath, ["update"], configDir, home);
+    expect(refusedUpdate.status).not.toBe(0);
+    expectAreaAdoptionRefused(refusedUpdate);
 
-    const refusedHost = await runTelar(binPath, ["host", "--once"], configDir, home);
-    expect(refusedHost.status).not.toBe(0);
-    expectAreaAdoptionRefused(refusedHost);
-
+    writeFileSync(configPath, oldConfigSource, "utf8");
     const replayAfterRefusal = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayAfterRefusal.status, replayAfterRefusal.stderr).toBe(0);
     expect(replayAfterRefusal.stdout).toBe(old.replayBefore);
@@ -2875,7 +2841,7 @@ export default {
 
   it("refuses in-place upgrade on a v0.4.0-shaped home with only an open area case reaching clarity, and succeeds on a fresh home", async () => {
     const binPath = inject("telarBin");
-    const { configDir, home, archiveDir } = await openAreaRefused();
+    const { configDir, home, archiveDir, configPath, newConfigSource } = await openAreaRefused();
     for (const [label, dir] of [
       ["share", path.join(home, ".local", "share", "telar", "acme")],
       ["config", path.join(home, ".config", "telar", "acme")],
@@ -2887,6 +2853,9 @@ export default {
     }
     expect(existsSync(path.join(archiveDir, "share", "trail.sqlite"))).toBe(true);
 
+    writeFileSync(configPath, newConfigSource, "utf8");
+    const freshUpdate = await runTelar(binPath, ["update"], configDir, home);
+    expect(freshUpdate.status, freshUpdate.stderr).toBe(0);
     const freshCheck = await runTelar(binPath, ["check"], configDir, home);
     expect(freshCheck.status, freshCheck.stderr).toBe(0);
     expect(freshCheck.stdout).toContain("CHECKED acme");
@@ -3005,19 +2974,21 @@ esac
     const cosSeat = seatOf(view1, "chief-of-staff");
     expect(view1.unseatedDebts).toEqual([]);
 
-    const cosShow1 = await runTelar(binPath, ["show"], world.config, world.home, {
-      ...world.env,
-      TELAR_SEAT: `acme/${cosSeat}`,
-    });
+    const cosShow1 = await runTelar(
+      binPath,
+      ["show", "--json", "--full"],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: `acme/${cosSeat}`,
+      },
+    );
     expect(cosShow1.status, cosShow1.stderr).toBe(0);
     expect(cosShow1.stdout).toContain("OpenTopic");
     expect(cosShow1.stdout).toContain("Order");
     expect(JSON.parse(cosShow1.stdout)).toMatchObject({
-      brief: {
-        guide: {
-          cases: [{ case: "c-000001", protocol: "area" }],
-        },
-      },
+      cases: [{ case: "c-000001", protocol: "area" }],
     });
 
     const logAfter1 = readFileSync(world.logFile, "utf8");
@@ -3094,28 +3065,26 @@ esac
     const archSeat = seatOf(view2, "architect");
     expect(view2.unseatedDebts).toEqual([]);
 
-    const dailyStatus = await runTelar(
+    const openCases = await runTelar(
       binPath,
-      ["query", "daily-status"],
+      ["cases", "--json"],
       world.config,
       world.home,
       world.env,
     );
-    expect(dailyStatus.status, dailyStatus.stderr).toBe(0);
-    const dailyRows: unknown = JSON.parse(dailyStatus.stdout);
-    expect(dailyRows).toMatchObject({
-      rows: [
-        {
-          section: "open-outcome",
+    expect(openCases.status, openCases.stderr).toBe(0);
+    const casesDoc: unknown = JSON.parse(openCases.stdout);
+    const caseRows: unknown = isJsonRecord(casesDoc) ? casesDoc["rows"] : undefined;
+    expect(Array.isArray(caseRows)).toBe(true);
+    if (Array.isArray(caseRows)) {
+      expect(caseRows).toContainEqual(
+        expect.objectContaining({
           case: "c-000003",
           protocol: "outcome",
-          project: "storefront",
           state: "designing",
-          title: "Add health endpoint",
-          usd: 0,
-        },
-      ],
-    });
+        }),
+      );
+    }
 
     const logAfter2 = readFileSync(world.logFile, "utf8");
     const pass2Log = logAfter2.slice(logAfter1.length);
@@ -3629,28 +3598,26 @@ esac
     const archSeat = seatOf(view2, "architect");
     expect(view2.unseatedDebts).toEqual([]);
 
-    const dailyStatus = await runTelar(
+    const openCases = await runTelar(
       binPath,
-      ["query", "daily-status"],
+      ["cases", "--json"],
       world.config,
       world.home,
       world.env,
     );
-    expect(dailyStatus.status, dailyStatus.stderr).toBe(0);
-    const dailyRows: unknown = JSON.parse(dailyStatus.stdout);
-    expect(dailyRows).toMatchObject({
-      rows: [
-        {
-          section: "open-outcome",
+    expect(openCases.status, openCases.stderr).toBe(0);
+    const casesDoc: unknown = JSON.parse(openCases.stdout);
+    const caseRows: unknown = isJsonRecord(casesDoc) ? casesDoc["rows"] : undefined;
+    expect(Array.isArray(caseRows)).toBe(true);
+    if (Array.isArray(caseRows)) {
+      expect(caseRows).toContainEqual(
+        expect.objectContaining({
           case: "c-000003",
           protocol: "outcome",
-          project: "storefront",
           state: "designing",
-          title: "Add health endpoint",
-          usd: 0,
-        },
-      ],
-    });
+        }),
+      );
+    }
 
     const logAfter2 = readFileSync(world.logFile, "utf8");
     const archSpawn = logAfter2
@@ -3885,7 +3852,7 @@ esac
 
     const queried = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -4080,7 +4047,7 @@ esac
 
     const queried = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -4246,7 +4213,7 @@ esac
 
     const queried = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -4407,7 +4374,7 @@ esac
 
     const queried = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -4820,7 +4787,7 @@ esac
 
     const queried = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -5135,7 +5102,7 @@ esac
 
     const queried = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -5517,7 +5484,7 @@ esac
     });
     expect(escalated.status, escalated.stderr).toBe(0);
 
-    const leadShowOpen = await runTelar(binPath, ["show"], world.config, world.home, {
+    const leadShowOpen = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${leadSeat}`,
     });
@@ -5565,7 +5532,7 @@ esac
     });
     expect(closedEsc.status, closedEsc.stderr).toBe(0);
 
-    const leadShowAfter = await runTelar(binPath, ["show"], world.config, world.home, {
+    const leadShowAfter = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${leadSeat}`,
     });
@@ -5894,7 +5861,7 @@ export default guild.config({
         return { ...view, awaitedChecks: rawAwaited };
       };
       const showSeat = async (seat: string) => {
-        const res = await runTelar(binPath, ["show"], teamDir, home, {
+        const res = await runTelar(binPath, ["show", "--json", "--full"], teamDir, home, {
           TELAR_SEAT: `acme/${seat}`,
         });
         expect(res.status, res.stderr).toBe(0);
@@ -5903,10 +5870,10 @@ export default guild.config({
         const rawCases = Array.isArray(parsed["cases"]) ? parsed["cases"] : [];
         const rawDebts = Array.isArray(parsed["debts"]) ? parsed["debts"] : [];
         const cases = rawCases.filter(isJsonRecord).map((c) => ({
-          id: String(c["id"]),
+          id: String(c["case"]),
           protocol: String(c["protocol"]),
           state: String(c["state"]),
-          data: isJsonRecord(c["data"]) ? c["data"] : {},
+          parent: typeof c["parent"] === "string" ? c["parent"] : null,
         }));
         const debts = rawDebts.filter(isJsonRecord).map((d) => ({
           case: String(d["case"]),
@@ -5996,10 +5963,10 @@ export default guild.config({
       await hostOnce();
       const leadReadingView = await showSeat(leadSeat);
       const r1Id =
-        leadReadingView.cases.find((c) => c.protocol === "reading" && c.data["head"] === HEAD_GREEN)
+        leadReadingView.cases.find((c) => c.protocol === "reading" && c.parent === "c-000002")
           ?.id ?? "";
       const r2Id =
-        leadReadingView.cases.find((c) => c.protocol === "reading" && c.data["head"] === HEAD_FAIL)
+        leadReadingView.cases.find((c) => c.protocol === "reading" && c.parent === "c-000003")
           ?.id ?? "";
       expect(r1Id).not.toBe("");
       expect(r2Id).not.toBe("");
@@ -6068,7 +6035,20 @@ export default guild.config({
       const afterRefusals = await showSeat(leadSeat);
       const c2AfterRefusals = afterRefusals.cases.find((c) => c.id === "c-000002");
       expect(c2AfterRefusals?.state).toBe("ci-failed");
-      expect(c2AfterRefusals?.data["ciAfter"]).toBe("");
+      const c2Case = await runTelar(
+        binPath,
+        ["case", "c-000002", "--data", "--json"],
+        teamDir,
+        home,
+        {
+          TELAR_SEAT: `acme/${leadSeat}`,
+        },
+      );
+      expect(c2Case.status, c2Case.stderr).toBe(0);
+      const c2CaseDoc: unknown = JSON.parse(c2Case.stdout);
+      const c2Data =
+        isJsonRecord(c2CaseDoc) && isJsonRecord(c2CaseDoc["data"]) ? c2CaseDoc["data"] : undefined;
+      expect(c2Data?.["ciAfter"]).toBe("");
       const trailPath = path.join(home, ".local", "share", "telar", "acme", "trail.sqlite");
       const countRetries = () => {
         const db = new DatabaseSync(trailPath, { readOnly: true });
@@ -6455,17 +6435,23 @@ esac
     await hostOnce();
     const view4 = await statusView();
     const reviewerSeat = seatOf(view4, "reviewer");
-    const leadShow = await runTelar(binPath, ["show"], world.config, world.home, {
-      ...world.env,
-      TELAR_SEAT: `acme/${leadSeat}`,
-    });
+    const leadShow = await runTelar(
+      binPath,
+      ["show", "--json", "--full"],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: `acme/${leadSeat}`,
+      },
+    );
     const leadShowJson: unknown = JSON.parse(leadShow.stdout);
     const rawReadingId =
       isJsonRecord(leadShowJson) && Array.isArray(leadShowJson["cases"])
         ? leadShowJson["cases"].find(
             (c): c is Readonly<Record<string, unknown>> =>
               isJsonRecord(c) && c["protocol"] === "reading",
-          )?.["id"]
+          )?.["case"]
         : undefined;
     const readingCaseId = typeof rawReadingId === "string" ? rawReadingId : "";
     expect(readingCaseId).not.toBe("");
@@ -6639,7 +6625,7 @@ esac
 
     const costs = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -6857,14 +6843,14 @@ esac
     expect(slice).not.toContain("STOP id=thread-1");
     expect(slice).toMatch(/unread word f-\d+ on case c-000002/);
 
-    const shown = await runTelar(binPath, ["show"], world.config, world.home, {
+    const shown = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
       ...world.env,
       TELAR_SEAT: `acme/${leadSeat}`,
     });
     expect(shown.status, shown.stderr).toBe(0);
     const leadView: unknown = JSON.parse(shown.stdout);
     const messages =
-      isJsonRecord(leadView) && Array.isArray(leadView["messages"]) ? leadView["messages"] : [];
+      isJsonRecord(leadView) && Array.isArray(leadView["unread"]) ? leadView["unread"] : [];
     expect(messages).toEqual([
       expect.objectContaining({ kind: "word", case: "c-000002", read: false }),
     ]);
@@ -7525,19 +7511,25 @@ esac
 
     // Confirm blind reviewer view is completely intact (sees only its reading and parent outcome, never conversation or sibling outcomes).
     const revSeat = seatOf(await statusView(), "reviewer");
-    const revShow = await runTelar(binPath, ["show"], world.config, world.home, {
-      ...world.env,
-      TELAR_SEAT: `acme/${revSeat}`,
-    });
+    const revShow = await runTelar(
+      binPath,
+      ["show", "--json", "--full"],
+      world.config,
+      world.home,
+      {
+        ...world.env,
+        TELAR_SEAT: `acme/${revSeat}`,
+      },
+    );
     expect(revShow.status, revShow.stderr).toBe(0);
     const revShowParsed: unknown = JSON.parse(revShow.stdout);
     const revCases =
       isJsonRecord(revShowParsed) && Array.isArray(revShowParsed["cases"])
         ? revShowParsed["cases"]
             .filter((c): c is Readonly<Record<string, unknown>> => isJsonRecord(c))
-            .map((c) => String(c["id"]))
+            .map((c) => String(c["case"]))
         : [];
-    expect(isJsonRecord(revShowParsed) ? revShowParsed["view"] : undefined).toBe("seat");
+    expect(isJsonRecord(revShowParsed) ? revShowParsed["format"] : undefined).toBe("telar.show/2");
     expect(revCases).toEqual(["c-000003", "c-000006"]);
     expect(revShow.stdout).not.toContain("c-000004");
     expect(revShow.stdout).not.toContain("c-000005");
@@ -7875,10 +7867,16 @@ esac
     await hostOnce();
 
     const findOpenReading = async () => {
-      const leadShow = await runTelar(binPath, ["show"], world.config, world.home, {
-        ...world.env,
-        TELAR_SEAT: `acme/${leadSeat}`,
-      });
+      const leadShow = await runTelar(
+        binPath,
+        ["show", "--json", "--full"],
+        world.config,
+        world.home,
+        {
+          ...world.env,
+          TELAR_SEAT: `acme/${leadSeat}`,
+        },
+      );
       const parsed: unknown = JSON.parse(leadShow.stdout);
       const reading =
         isJsonRecord(parsed) && Array.isArray(parsed["cases"])
@@ -7887,7 +7885,7 @@ esac
                 (c): c is Readonly<Record<string, unknown>> =>
                   isJsonRecord(c) && c["protocol"] === "reading" && c["phase"] === "open",
               )
-              .at(-1)?.["id"]
+              .at(-1)?.["case"]
           : undefined;
       expect(typeof reading).toBe("string");
       return String(reading);
@@ -7963,7 +7961,7 @@ esac
     // Verify completed turn $1.25 USD was preserved and trail passes telar replay cleanly.
     const costs = await runTelar(
       binPath,
-      ["query", "vital-signs-costs"],
+      ["query", "--json", "vital-signs", "--match", "costs"],
       world.config,
       world.home,
       world.env,
@@ -8369,7 +8367,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
       });
     };
     const showSeat = async (seat: string) => {
-      const res = await runTelar(binPath, ["show"], world.config, world.home, {
+      const res = await runTelar(binPath, ["show", "--json", "--full"], world.config, world.home, {
         ...world.env,
         TELAR_SEAT: `acme/${seat}`,
       });
@@ -8378,7 +8376,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
       if (!isJsonRecord(parsed)) throw new Error(`not a seat view: ${res.stdout}`);
       const rawCases = Array.isArray(parsed["cases"]) ? parsed["cases"] : [];
       return rawCases.filter(isJsonRecord).map((c) => ({
-        id: String(c["id"]),
+        id: String(c["case"]),
         protocol: String(c["protocol"]),
         state: String(c["state"]),
       }));
@@ -8835,10 +8833,10 @@ esac
       expect(cosThreadOf(1)).toBe("thread-beta");
     }
 
-    // telar query --all daily-status returns open-outcome and spend-by-project rows with todayUsd
+    // telar query --all vital-signs returns usd rows across both installations
     const queryAll = await runTelar(
       binPath,
-      ["query", "--all", "--json", "daily-status"],
+      ["query", "--all", "--json", "vital-signs"],
       root,
       home,
       env,
@@ -8846,7 +8844,7 @@ esac
     expect(queryAll.status, queryAll.stderr).toBe(0);
     const queryParsed: unknown = JSON.parse(queryAll.stdout);
     expect(queryParsed).toMatchObject({
-      query: "daily-status",
+      view: "vital-signs",
       skipped: [],
     });
     const rows: unknown = isJsonRecord(queryParsed) ? queryParsed["rows"] : undefined;
@@ -8855,43 +8853,23 @@ esac
       expect(rows).toContainEqual(
         expect.objectContaining({
           instance: "alpha",
-          section: "open-outcome",
-          project: "storefront",
-          title: "Ship storefront",
-          todayUsd: null,
+          family: "costs",
+          measure: "usd",
+          value: 0.75,
         }),
       );
       expect(rows).toContainEqual(
         expect.objectContaining({
           instance: "beta",
-          section: "open-outcome",
-          project: "api",
-          title: "Ship API docs",
-          todayUsd: null,
-        }),
-      );
-      expect(rows).toContainEqual(
-        expect.objectContaining({
-          instance: "alpha",
-          section: "spend-by-project",
-          project: null,
-          usd: 2.25,
-          todayUsd: 0.75,
-        }),
-      );
-      expect(rows).toContainEqual(
-        expect.objectContaining({
-          instance: "beta",
-          section: "spend-by-project",
-          project: null,
-          usd: 0.4,
-          todayUsd: 0.4,
+          family: "costs",
+          measure: "usd",
+          value: 0.4,
         }),
       );
     }
     return { root, home, env };
   });
-  it("runs telar status --all and telar query --all daily-status (with todayUsd) natively across 2 installations", async () => {
+  it("runs telar status --all and telar query --all vital-signs natively across 2 installations", async () => {
     await multiInstance();
   });
 
@@ -8912,11 +8890,15 @@ esac
     const alphaArchSeat = seatOf(alphaView, "architect");
 
     const cosEnv = { ...env, TELAR_SEAT: `alpha/${alphaCosSeat}` };
+    const cosStatusAllText = await runTelar(binPath, ["status", "--all"], root, home, cosEnv);
+    expect(cosStatusAllText.status, cosStatusAllText.stderr).toBe(0);
+    expect(cosStatusAllText.stdout).toContain("alpha");
+    expect(cosStatusAllText.stdout).toContain("beta");
     const cosStatusAll = await runTelar(binPath, ["status", "--all", "--json"], root, home, cosEnv);
     expect(cosStatusAll.status, cosStatusAll.stderr).toBe(0);
     const cosQueryAll = await runTelar(
       binPath,
-      ["query", "--all", "daily-status"],
+      ["query", "--all", "vital-signs"],
       root,
       home,
       cosEnv,
@@ -8924,22 +8906,38 @@ esac
     expect(cosQueryAll.status, cosQueryAll.stderr).toBe(0);
 
     const archEnv = { ...env, TELAR_SEAT: `alpha/${alphaArchSeat}` };
-    const archShow = await runTelar(binPath, ["show"], root, home, archEnv);
+    const archShow = await runTelar(binPath, ["show", "--json", "--full"], root, home, archEnv);
     expect(archShow.status, archShow.stderr).toBe(0);
-    expect(JSON.parse(archShow.stdout)).toMatchObject({
-      cases: [
-        {
-          protocol: "outcome",
-          data: {
-            project: "storefront",
-            docsPaths: [{ repo: "storefront", docsPath: "docs" }],
-          },
-        },
-      ],
-    });
+    const archDoc: unknown = JSON.parse(archShow.stdout);
+    const archDebts: unknown = isJsonRecord(archDoc) ? archDoc["debts"] : undefined;
+    expect(Array.isArray(archDebts)).toBe(true);
+    if (Array.isArray(archDebts)) {
+      const firstDebt: unknown = archDebts[0];
+      expect(firstDebt).toMatchObject({ protocol: "outcome" });
+      const debtCaseId =
+        isJsonRecord(firstDebt) && typeof firstDebt["case"] === "string" ? firstDebt["case"] : "";
+      expect(debtCaseId).not.toBe("");
+      const archCase = await runTelar(
+        binPath,
+        ["case", debtCaseId, "--data", "--json"],
+        root,
+        home,
+        archEnv,
+      );
+      expect(archCase.status, archCase.stderr).toBe(0);
+      const archCaseDoc: unknown = JSON.parse(archCase.stdout);
+      const archCaseData =
+        isJsonRecord(archCaseDoc) && isJsonRecord(archCaseDoc["data"])
+          ? archCaseDoc["data"]
+          : undefined;
+      expect(archCaseData).toMatchObject({
+        project: "storefront",
+        docsPaths: [{ repo: "storefront", docsPath: "docs" }],
+      });
+    }
     const archDenied = await runTelar(
       binPath,
-      ["query", "--all", "daily-status"],
+      ["query", "--all", "vital-signs"],
       root,
       home,
       archEnv,
@@ -9039,15 +9037,13 @@ esac
       return runTelar(binPath, ["answer", caseId, f], dir, home, env);
     };
     const showJson = async (dir: string, env: Record<string, string>): Promise<unknown> =>
-      JSON.parse((await runTelar(binPath, ["show"], dir, home, env)).stdout);
+      JSON.parse((await runTelar(binPath, ["show", "--json", "--full"], dir, home, env)).stdout);
 
     // The hub chief of staff reads the area-opened message its first spawn came from
     const openedShow = await showJson(hubDir, hubCos);
-    expect(openedShow).toMatchObject({ messages: [{ kind: "area-opened", read: false }] });
+    expect(openedShow).toMatchObject({ unread: [{ kind: "area-opened", read: false }] });
     const openedMsgs =
-      isJsonRecord(openedShow) && Array.isArray(openedShow["messages"])
-        ? openedShow["messages"]
-        : [];
+      isJsonRecord(openedShow) && Array.isArray(openedShow["unread"]) ? openedShow["unread"] : [];
     const openedId = isJsonRecord(openedMsgs[0]) ? String(openedMsgs[0]["message"]) : "";
     const readOpened = await runTelar(binPath, ["read", openedId], hubDir, home, hubCos);
     expect(readOpened.status, readOpened.stderr).toBe(0);
@@ -9063,16 +9059,16 @@ esac
     expect(badDel.status, badDel.stderr).toBe(0);
     const badShow = await showJson(hubDir, hubCos);
     expect(badShow).toMatchObject({
-      messages: [{ kind: "area-opened" }, { kind: "delegation-rejected" }],
+      unread: [{ kind: "delegation-rejected", read: false }],
     });
     const badMsgs =
-      isJsonRecord(badShow) && Array.isArray(badShow["messages"]) ? badShow["messages"] : [];
+      isJsonRecord(badShow) && Array.isArray(badShow["unread"]) ? badShow["unread"] : [];
     const badCases =
       isJsonRecord(badShow) && Array.isArray(badShow["cases"]) ? badShow["cases"] : [];
     expect(badCases.filter((c) => isJsonRecord(c) && c["protocol"] === "delegation")).toHaveLength(
       0,
     );
-    const rejId = isJsonRecord(badMsgs[1]) ? String(badMsgs[1]["message"]) : "";
+    const rejId = isJsonRecord(badMsgs[0]) ? String(badMsgs[0]["message"]) : "";
     const readRej = await runTelar(binPath, ["read", rejId], hubDir, home, hubCos);
     expect(readRej.status, readRej.stderr).toBe(0);
     return { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson };
@@ -9096,10 +9092,7 @@ esac
     expect(okDel.status, okDel.stderr).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
     expect(await showJson(hubDir, hubCos)).toMatchObject({
-      messages: [
-        { kind: "area-opened", read: true },
-        { kind: "delegation-rejected", read: true },
-      ],
+      unread: [],
     });
     expect(
       JSON.parse((await runTelar(binPath, ["status", "--json"], hubDir, home)).stdout),
@@ -9130,9 +9123,7 @@ esac
       unreadSeats: [{ seat: hubCosSeat, messages: [{ case: "c-000003" }] }],
     });
     expect(await showJson(hubDir, hubCos)).toMatchObject({
-      messages: [
-        { kind: "area-opened", read: true },
-        { kind: "delegation-rejected", read: true },
+      unread: [
         {
           kind: "delegation-completed",
           read: false,

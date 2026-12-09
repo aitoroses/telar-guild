@@ -80,7 +80,7 @@ describe("decisions query", () => {
       });
       decisionsOn(db, "b3", "f-4", { fact: "f-4", role: "lead", decisions: [] });
 
-      expect(db.prepare(decisions.sql).all()).toEqual([
+      expect(db.prepare(decisions.sql).all({ case: "c-1" })).toEqual([
         {
           ts: 1000,
           case: "c-1",
@@ -128,7 +128,7 @@ describe("decisions query", () => {
         class: "decide-as-user",
       });
 
-      const rows = db.prepare(decisions.sql).all();
+      const rows = db.prepare(decisions.sql).all({ case: "c-1" });
       expect(rows.map((row) => Schema.decodeUnknownSync(DecisionRowSchema)(row))).toEqual([
         {
           ts: 1000,
@@ -137,7 +137,7 @@ describe("decisions query", () => {
           id: "f-2#0",
           decision: "approve SetPriority",
           why: "Prioritize beta reliability",
-          evidence: "[]",
+          evidence: [],
           supersedes: null,
         },
       ]);

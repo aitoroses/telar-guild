@@ -8,8 +8,9 @@ import {
 } from "../../config/index.ts";
 import { HOUR_MS } from "telar/std";
 import { guildInstallation } from "../../protocols/index.ts";
-import { ackMeasures } from "../../queries/index.ts";
+import { vitalSigns } from "../../queries/index.ts";
 import { SMALL_DESIGN, buildResult, outcomeConfig } from "./outcome-template.ts";
+import { measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -92,237 +93,54 @@ function clearAskBrief(
     );
 }
 
-const ACK_MEASURE_COLUMNS = [
-  "measure",
-  "message",
-  "case",
-  "project",
-  "repo",
-  "role",
-  "seat",
-  "model",
-  "account",
-  "runtime",
-  "messageKind",
-  "atMs",
-  "attempts",
-  "valueMs",
-] as const;
+/** Cases hashes of the Story 43/44 ack scenario specs, carried by every row of their proofs. */
+const WITHHELD_SPEC = "1b84d1c0d5ffc4cd98e506e74f4e13be73495149ed61b96ec6bb03af37d7dbf5";
+const STORY_44_SPEC = "944128d37f73f99093bb7468ab78965dc27f40324c2d70e6cae0d823415047a5";
+const CLOCK_REWIND_SPEC = "e4cbbb4d9815b3b65cff9470c916517d796a65232bd49379541ed77efdbefb4e";
 
-type AckMeasureCells = readonly (string | number | null)[];
+const WITHHELD_VITAL_SIGNS = measureTable(
+  WITHHELD_SPEC,
+  `
+  user-touches  0  1767225600000  c-000001  beta  -  user  -  -  -  -  -  -
+  `,
+);
 
-const ackRows = (cells: readonly AckMeasureCells[]) =>
-  cells.map((row) => ({
-    ...Object.fromEntries(ACK_MEASURE_COLUMNS.map((key, i) => [key, row[i] ?? null])),
-    ...(row[5] === "architect"
-      ? { keyKind: "field", key: `project=${String(row[3])}` }
-      : { keyKind: "all", key: null }),
-  }));
+const STORY_44_VITAL_SIGNS = measureTable(
+  STORY_44_SPEC,
+  `
+  estimate-ratio  0.75     1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
+  lines-pruned    60       1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
+  review-rounds   1        1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
+  time-to-ack     150000   1767225600000  c-000002  -     -         chief-of-staff  s-000001  all    -             model-a  acct-a  rt-a
+  time-to-ack     -        1767225600000  c-000002  -     -         chief-of-staff  s-000002  all    -             model-b  acct-b  rt-b
+  time-to-ack     -        1767229350000  c-000003  -     -         chief-of-staff  s-000001  all    -             model-c  acct-a  rt-a
+  time-to-ack     -        1767229350000  c-000003  -     -         chief-of-staff  s-000002  all    -             model-b  acct-b  rt-b
+  time-to-ack     -        1767232950001  c-000004  beta  beta-svc  architect       s-000007  field  project=beta  -        -       -
+  time-to-read    90000    1767225600000  c-000002  -     -         chief-of-staff  s-000001  all    -             model-a  acct-a  rt-a
+  time-to-read    -        1767225600000  c-000002  -     -         chief-of-staff  s-000002  all    -             model-b  acct-b  rt-b
+  time-to-read    -        1767229350000  c-000003  -     -         chief-of-staff  s-000001  all    -             model-c  acct-a  rt-a
+  time-to-read    -        1767229350000  c-000003  -     -         chief-of-staff  s-000002  all    -             model-b  acct-b  rt-b
+  time-to-read    2345     1767232950001  c-000004  beta  beta-svc  architect       s-000007  field  project=beta  -        -       -
+  user-touches    0        1767232950001  c-000004  beta  beta-svc  user            -         -      -             -        -       -
+  wait-by-role    0        1767225600000  c-000001  -     -         chief-of-staff  s-000001  all    -             model-a  acct-a  rt-a
+  wait-by-role    0        1767225600000  c-000002  -     -         reviewer        s-000003  case   c-000002      -        -       -
+  wait-by-role    3750000  1767229350000  c-000001  -     -         chief-of-staff  s-000001  all    -             model-c  acct-a  rt-a
+  wait-by-role    0        1767229350000  c-000003  -     -         reviewer        s-000004  case   c-000003      -        -       -
+  wait-by-role    0        1767232950001  c-000004  beta  beta-svc  architect       s-000007  field  project=beta  -        -       -
+  wait-by-role    0        1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
+  wait-by-role    0        1767232950001  c-000004  beta  beta-svc  lead            s-000005  field  project=beta  -        -       -
+  `,
+);
 
-/** Cases hashes of the two Story 44 scenario specs, carried by every row of their proofs. */
-const STORY_44_SPEC = "60a4088eeca7326ee9c2560bd52e4a87af27091eee059f965eab4b80f653c9b6";
-const CLOCK_REWIND_SPEC = "be8a92903417d4e950722f1497fe4a47a71bc8f1f7e031f64d5f7e9f9dce06cc";
-
-const withSpec = (specVersion: string, rows: readonly Readonly<Record<string, unknown>>[]) =>
-  rows.map((row) => ({ ...row, specVersion }));
-
-const STORY_44_ACK_MEASURES = ackRows([
-  [
-    "time-to-ack",
-    "f-000024",
-    "c-000002",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000001",
-    "model-a",
-    "acct-a",
-    "rt-a",
-    "brief-returned",
-    1767225600000,
-    1,
-    150000,
-  ],
-  [
-    "time-to-read",
-    "f-000024",
-    "c-000002",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000001",
-    "model-a",
-    "acct-a",
-    "rt-a",
-    "brief-returned",
-    1767225600000,
-    1,
-    90000,
-  ],
-  [
-    "time-to-ack",
-    "f-000024",
-    "c-000002",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000002",
-    "model-b",
-    "acct-b",
-    "rt-b",
-    "brief-returned",
-    1767225600000,
-    1,
-    null,
-  ],
-  [
-    "time-to-read",
-    "f-000024",
-    "c-000002",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000002",
-    "model-b",
-    "acct-b",
-    "rt-b",
-    "brief-returned",
-    1767225600000,
-    1,
-    null,
-  ],
-  [
-    "time-to-ack",
-    "f-000054",
-    "c-000003",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000001",
-    "model-c",
-    "acct-a",
-    "rt-a",
-    "brief-returned",
-    1767229350000,
-    2,
-    null,
-  ],
-  [
-    "time-to-read",
-    "f-000054",
-    "c-000003",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000001",
-    "model-c",
-    "acct-a",
-    "rt-a",
-    "brief-returned",
-    1767229350000,
-    2,
-    null,
-  ],
-  [
-    "time-to-ack",
-    "f-000054",
-    "c-000003",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000002",
-    "model-b",
-    "acct-b",
-    "rt-b",
-    "brief-returned",
-    1767229350000,
-    2,
-    null,
-  ],
-  [
-    "time-to-read",
-    "f-000054",
-    "c-000003",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000002",
-    "model-b",
-    "acct-b",
-    "rt-b",
-    "brief-returned",
-    1767229350000,
-    2,
-    null,
-  ],
-  [
-    "time-to-ack",
-    "f-000117",
-    "c-000004",
-    "beta",
-    "beta-svc",
-    "architect",
-    "s-000007",
-    null,
-    null,
-    null,
-    "ask-brief",
-    1767232950001,
-    1,
-    null,
-  ],
-  [
-    "time-to-read",
-    "f-000117",
-    "c-000004",
-    "beta",
-    "beta-svc",
-    "architect",
-    "s-000007",
-    null,
-    null,
-    null,
-    "ask-brief",
-    1767232950001,
-    1,
-    2345,
-  ],
-]);
-
-const CLOCK_REWIND_ACK_MEASURES = ackRows([
-  [
-    "time-to-ack",
-    "f-000022",
-    "c-000002",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000001",
-    "model-a",
-    "acct-a",
-    "rt-a",
-    "brief-returned",
-    1767225600000,
-    1,
-    150000,
-  ],
-  [
-    "time-to-read",
-    "f-000022",
-    "c-000002",
-    null,
-    null,
-    "chief-of-staff",
-    "s-000001",
-    "model-a",
-    "acct-a",
-    "rt-a",
-    "brief-returned",
-    1767225600000,
-    1,
-    90000,
-  ],
-]);
+const CLOCK_REWIND_VITAL_SIGNS = measureTable(
+  CLOCK_REWIND_SPEC,
+  `
+  time-to-ack   150000  1767225600000  c-000002  -  -  chief-of-staff  s-000001  all   -         model-a  acct-a  rt-a
+  time-to-read  90000   1767225600000  c-000002  -  -  chief-of-staff  s-000001  all   -         model-a  acct-a  rt-a
+  wait-by-role  0       1767225600000  c-000001  -  -  chief-of-staff  s-000001  all   -         model-a  acct-a  rt-a
+  wait-by-role  0       1767225600000  c-000002  -  -  reviewer        s-000002  case  c-000002  -        -       -
+  `,
+);
 
 const HOLDER_A = { runtime: "rt-a", model: "model-a", account: "acct-a" } as const;
 
@@ -922,19 +740,17 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       fileName: "54-story-43-withheld-read-refused.scenario.json",
       partition: "config",
       scenario: withheldReadRefused,
-      queryProofs: [{ query: ackMeasures, rows: [] }],
+      queryProofs: [{ view: vitalSigns, rows: WITHHELD_VITAL_SIGNS }],
     },
     {
       fileName: "55-story-44-ack-measures.scenario.json",
       scenario: buildStory44AckMeasures(story44Config),
-      queryProofs: [{ query: ackMeasures, rows: withSpec(STORY_44_SPEC, STORY_44_ACK_MEASURES) }],
+      queryProofs: [{ view: vitalSigns, rows: STORY_44_VITAL_SIGNS }],
     },
     {
       fileName: "56-story-44-clock-rewind-first-read.scenario.json",
       scenario: buildStory44ClockRewind(cfg),
-      queryProofs: [
-        { query: ackMeasures, rows: withSpec(CLOCK_REWIND_SPEC, CLOCK_REWIND_ACK_MEASURES) },
-      ],
+      queryProofs: [{ view: vitalSigns, rows: CLOCK_REWIND_VITAL_SIGNS }],
     },
   ];
 }

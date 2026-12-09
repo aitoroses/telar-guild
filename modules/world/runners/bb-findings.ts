@@ -1,11 +1,11 @@
 import * as Schema from "effect/Schema";
 import {
   RunnerError,
-  defineQuery,
-  type Query,
-  type QueryArg,
+  defineView,
   type Read,
   type RunnerDebt,
+  type View,
+  type ViewArg,
 } from "telar/spec";
 
 const NE = Schema.NonEmptyString;
@@ -96,14 +96,34 @@ ORDER BY depth, case_id,
   .replaceAll(/\s+/g, " ")
   .trim();
 
-export const pendingFindings: Query<PendingFindingRow, { readonly case: QueryArg<string> }> =
-  defineQuery({
+export const pendingFindings: View<PendingFindingRow, { readonly case: ViewArg<string> }> =
+  defineView({
     name: "pending-findings",
+    summary: "Pending findings on a case and its current-round children",
     args: {
-      case: { schema: Schema.toStandardSchemaV1(NE), description: "a case id, such as c-000001" },
+      case: {
+        schema: Schema.toStandardSchemaV1(NE),
+        completes: "case",
+        description: "a case id, such as c-000001",
+      },
     },
     row: Schema.toStandardSchemaV1(PendingFindingRowSchema),
     sql: SQL,
+    columns: {
+      case: "case",
+      field: "enum",
+      title: "title",
+      detail: "text",
+    },
+    show: ["case", "field", "title"],
+    match: ["title", "detail"],
+    limit: 50,
+    empty: "no pending findings on <case>",
+    next: ["telar case <case>"],
+    examples: [
+      "telar query pending-findings c-000001",
+      "telar query pending-findings c-000001 --fields detail",
+    ],
   });
 
 /**

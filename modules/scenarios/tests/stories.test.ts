@@ -27,7 +27,14 @@ const decodeTests = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Struct({
       scenario: Schema.Unknown,
-      proofs: Schema.optionalKey(Schema.Array(Schema.Struct({ query: Schema.String }))),
+      proofs: Schema.optionalKey(
+        Schema.Array(
+          Schema.Union([
+            Schema.Struct({ view: Schema.String }),
+            Schema.Struct({ query: Schema.String }),
+          ]),
+        ),
+      ),
     }),
   ),
 );
@@ -61,7 +68,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
       return {
         id: header.id,
         stories: header.stories ?? [],
-        queryProofs: (proofs ?? []).map((proof) => proof.query),
+        queryProofs: (proofs ?? []).map((proof) => ("view" in proof ? proof.view : proof.query)),
       };
     });
     const coverage = checkStoryCoverage(covered, { upToMilestone: "B" });
@@ -147,7 +154,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
     expect(s10?.milestone).toBe("C");
     expect(s39?.milestone).toBe("B");
     expect(s35?.requiredQueryProofs).toEqual(["judgment-accuracy"]);
-    expect(s44?.requiredQueryProofs).toEqual(["ack-measures"]);
+    expect(s44?.requiredQueryProofs).toEqual(["vital-signs"]);
 
     const withoutProof = checkStoryCoverage([
       {
@@ -167,7 +174,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
         {
           id: scenarioId("guild/story-35"),
           stories: [storyId("story-35")],
-          queryProofs: ["ack-measures"],
+          queryProofs: ["vital-signs"],
         },
         {
           id: scenarioId("guild/story-44"),
@@ -192,7 +199,7 @@ describe("STORY_INVENTORY and story coverage gating", () => {
       {
         id: scenarioId("guild/story-44"),
         stories: [storyId("story-44")],
-        queryProofs: ["ack-measures"],
+        queryProofs: ["vital-signs"],
       },
     ]);
     expect(withProof.covered).toContain(storyId("story-35"));

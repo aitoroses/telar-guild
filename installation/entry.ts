@@ -113,12 +113,7 @@ import {
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
-import {
-  VITAL_SIGN_QUERIES,
-  ackMeasures,
-  dailyStatusQuery,
-  decisions,
-} from "../modules/queries/index.ts";
+import { decisions, vitalSigns } from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
@@ -699,14 +694,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   test: guildTests,
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
-  queries: [
-    judgmentAccuracy,
-    ackMeasures,
-    dailyStatusQuery,
-    decisions,
-    pendingFindings,
-    ...VITAL_SIGN_QUERIES,
-  ],
+  views: [judgmentAccuracy, decisions, vitalSigns, pendingFindings],
   evaluators: [
     majorityEvaluator,
     scoreEvaluator,

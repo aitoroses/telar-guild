@@ -560,7 +560,8 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
       scenario: conversationWithOldRows(CONVERSATION_ID, CONVERSATION_TITLE, currentSpec()),
       queryProofs: [
         {
-          query: decisions,
+          view: decisions,
+          args: { case: "c-000001" },
           rows: [
             {
               ts: 1767225600000,
@@ -569,7 +570,7 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
               id: "f-000006#0",
               decision: "approve SetPriority",
               why: "Beta reliability comes first",
-              evidence: "[]",
+              evidence: [],
               supersedes: null,
             },
             {
@@ -579,7 +580,7 @@ export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
               id: "f-000011#0",
               decision: "reject ScheduleWindow",
               why: "Not before the release",
-              evidence: "[]",
+              evidence: [],
               supersedes: null,
             },
           ],

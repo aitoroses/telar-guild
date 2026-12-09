@@ -1,31 +1,45 @@
 import * as Schema from "effect/Schema";
-import { defineQuery, type Query } from "telar/spec";
+import { defineView, type View, type ViewArg } from "telar/spec";
 import { compactSql } from "./catalog.ts";
 
 const NE = Schema.NonEmptyString;
 
-export const DecisionRowSchema: Schema.Struct<{
-  readonly ts: typeof Schema.Int;
-  readonly case: typeof Schema.NonEmptyString;
-  readonly role: Schema.NullOr<typeof Schema.NonEmptyString>;
+export const DecisionEvidenceRefSchema: Schema.Struct<{
   readonly id: typeof Schema.NonEmptyString;
-  readonly decision: typeof Schema.NonEmptyString;
-  readonly why: typeof Schema.NonEmptyString;
-  readonly evidence: typeof Schema.NonEmptyString;
-  readonly supersedes: Schema.NullOr<typeof Schema.NonEmptyString>;
+  readonly kind: typeof Schema.NonEmptyString;
+  readonly title: typeof Schema.NonEmptyString;
 }> = Schema.Struct({
+  id: NE,
+  kind: NE,
+  title: NE,
+});
+export type DecisionEvidenceRef = typeof DecisionEvidenceRefSchema.Type;
+
+const DecisionEvidenceJsonSchema = Schema.fromJsonString(Schema.Array(DecisionEvidenceRefSchema));
+
+export interface DecisionRow {
+  readonly ts: number;
+  readonly case: string;
+  readonly role: string | null;
+  readonly id: string;
+  readonly decision: string;
+  readonly why: string;
+  readonly evidence: readonly DecisionEvidenceRef[];
+  readonly supersedes: string | null;
+}
+
+export const DecisionRowSchema: Schema.Decoder<DecisionRow> = Schema.Struct({
   ts: Schema.Int,
   case: NE,
   role: Schema.NullOr(NE),
   id: NE,
   decision: NE,
   why: NE,
-  evidence: NE,
+  evidence: DecisionEvidenceJsonSchema,
   supersedes: Schema.NullOr(NE),
 });
-export type DecisionRow = typeof DecisionRowSchema.Type;
 
-// One row per decision on the trail. A record is one append to a case's decisions field. Records
+// One row per decision on :case. A record is one append to a case's decisions field. Records
 // written before decisions became typed hold {operation, outcome, rationale, class}: they read as
 // one decision whose why is the rationale, and whose id is the same batch's answer fact, #0. Their
 // role comes from the answering seat's binding, which a seated view drops once that seat closes:
@@ -41,6 +55,7 @@ WITH records AS (
           ORDER BY a.seq LIMIT 1) AS seat_id
   FROM facts r
   WHERE r.kind = 'case-data-recorded'
+    AND r.case_id = :case
     AND json_extract(r.payload, '$.field') = 'decisions'
     AND json_extract(r.payload, '$.mode') = 'append'
 ),
@@ -57,7 +72,7 @@ SELECT ts, "case", role, id, decision, why, evidence, supersedes FROM (
          json_extract(r.value, '$.fact') || '#' || e.key AS id,
          json_extract(e.value, '$.decision') AS decision,
          json_extract(e.value, '$.why') AS why,
-         json(json_extract(e.value, '$.evidence')) AS evidence,
+         COALESCE(json(json_extract(e.value, '$.evidence')), '[]') AS evidence,
          json_extract(e.value, '$.supersedes') AS supersedes
   FROM attributed r, json_each(r.value, '$.decisions') e
   WHERE json_extract(r.value, '$.rationale') IS NULL
@@ -71,8 +86,32 @@ SELECT ts, "case", role, id, decision, why, evidence, supersedes FROM (
 ORDER BY seq, idx
 `);
 
-export const decisions: Query<DecisionRow> = defineQuery({
+export const decisions: View<DecisionRow, { readonly case: ViewArg<string> }> = defineView({
   name: "decisions",
-  row: Schema.toStandardSchemaV1(DecisionRowSchema),
+  summary: "Decisions recorded on a case, newest last",
+  args: {
+    case: {
+      schema: Schema.toStandardSchemaV1(NE),
+      completes: "case",
+      description: "the case whose decisions to list",
+    },
+  },
   sql: SQL,
+  row: Schema.toStandardSchemaV1(DecisionRowSchema),
+  columns: {
+    ts: "time",
+    role: "role",
+    id: "fact",
+    decision: "title",
+    case: "case",
+    why: "text",
+    evidence: "refs",
+    supersedes: { fact: "replaces" },
+  },
+  show: ["ts", "role", "id", "decision"],
+  match: ["decision", "why"],
+  limit: 50,
+  empty: "no decisions on <case> yet",
+  next: ["telar case <case>"],
+  examples: ["telar query decisions c-000001", "telar query decisions c-000001 --fields why"],
 });

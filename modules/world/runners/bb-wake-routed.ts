@@ -198,13 +198,30 @@ export function wakeRoutedBb(input: {
   } = input;
   const { runBbRaw, runBb, spawnFreshSeat } = deps;
 
-  if (ref === undefined) {
+  const existingSeatHolder =
+    ref === undefined
+      ? powers.read.seats().find((s) => s.phase === "active" && s.id === seat.seat)?.holder
+      : undefined;
+  const failedPollThread =
+    ref === undefined
+      ? nonEmptyStr(existingSeatHolder?.["pollFailedEvidence"])?.split("|")[0]
+      : undefined;
+  const effectiveRef =
+    ref ??
+    (failedPollThread !== undefined &&
+    failedPollThread === nonEmptyStr(existingSeatHolder?.["thread"])
+      ? failedPollThread
+      : undefined);
+  const recoveredFromPollFail = ref === undefined && effectiveRef !== undefined;
+
+  if (effectiveRef === undefined) {
     const probe = probeBbProviderList(options, powers, runBbRaw);
+    const existingFailed = parseFailedAccounts(existingSeatHolder, probe.nowMs);
     const resolved = resolveEligibleCandidates({
       rule,
       rules: adoptedRules,
       context,
-      failedAccounts: {},
+      failedAccounts: existingFailed,
       nowMs: probe.nowMs,
       providerAvailability: probe.availability,
     });
@@ -216,7 +233,11 @@ export function wakeRoutedBb(input: {
       toCandidateOptions(options, candidate),
       powers,
       {
-        ...routedHolderFields(candidate, rule.prefer.account),
+        ...routedHolderFields(
+          candidate,
+          rule.prefer.account,
+          Object.keys(existingFailed).length > 0 ? existingFailed : undefined,
+        ),
         ...(probe.compaction?.get(candidate.provider) === false
           ? { compactionUnsupportedProvider: candidate.provider }
           : {}),
@@ -225,7 +246,7 @@ export function wakeRoutedBb(input: {
     );
   }
 
-  const existingHolder = readSeat(ref, powers)?.holder;
+  const existingHolder = readSeat(effectiveRef, powers)?.holder;
   const rawFailed = parseFailedAccounts(existingHolder);
   const rawFailedCount = Object.keys(rawFailed).length;
   const currentAccount =
@@ -236,7 +257,7 @@ export function wakeRoutedBb(input: {
   // `failedAccounts` (so we can tell if its cooldown expired before deciding stay vs migrate).
   let nowMs: number | undefined;
   if (currentAccount !== undefined && rawFailed[currentAccount] !== undefined) {
-    nowMs = probeHostNowMs(ref, options, powers, runBbRaw);
+    nowMs = probeHostNowMs(effectiveRef, options, powers, runBbRaw);
   }
   let failedAccounts = nowMs !== undefined ? parseFailedAccounts(existingHolder, nowMs) : rawFailed;
 
@@ -291,7 +312,7 @@ export function wakeRoutedBb(input: {
   ): RunnerReport =>
     rotateBbThread({
       seat,
-      oldRef: ref,
+      oldRef: effectiveRef,
       reason,
       prompt,
       options,
@@ -343,8 +364,8 @@ export function wakeRoutedBb(input: {
   const compaction = compactionUnsupported
     ? undefined
     : idleCompaction({
-        ref,
-        cursor: readPollCursor(ref, existingHolder),
+        ref: effectiveRef,
+        cursor: readPollCursor(effectiveRef, existingHolder),
         cacheTtlMs: adoptedRules.accounts.get(decision.candidate.account)?.cacheTtlMs,
         continuing,
         options,
@@ -357,14 +378,14 @@ export function wakeRoutedBb(input: {
       ? modelUpdateFor(decision, options, powers, runBbRaw)
       : undefined;
   if (modelUpdate !== undefined) {
-    runBb(options, bbThreadUpdateModelArgs(ref, modelUpdate), powers);
+    runBb(options, bbThreadUpdateModelArgs(effectiveRef, modelUpdate), powers);
   }
 
   const tellPrompt =
     compaction !== undefined
       ? buildCompactionPrompt(seat, compaction.reason, findings(), prompt)
       : prompt;
-  let tellOut = runBbRaw(options, bbTellArgs(ref, compaction !== undefined), powers, {
+  let tellOut = runBbRaw(options, bbTellArgs(effectiveRef, compaction !== undefined), powers, {
     stdin: tellPrompt,
     seat,
   });
@@ -373,7 +394,7 @@ export function wakeRoutedBb(input: {
     const errText = `${tellOut.stderr.trim()}\n${tellOut.stdout.trim()}`.trim();
     if (!isProviderLevelError(errText) && isCompactionUnsupportedError(errText)) {
       compactionRefused = true;
-      tellOut = runBbRaw(options, bbTellArgs(ref, false), powers, {
+      tellOut = runBbRaw(options, bbTellArgs(effectiveRef, false), powers, {
         stdin: prompt,
         seat,
       });
@@ -425,6 +446,7 @@ export function wakeRoutedBb(input: {
       existingHolder?.["failedAccounts"] !== serializeFailedAccounts(finalFailed));
 
   const shouldUpdateHolder =
+    recoveredFromPollFail ||
     compaction !== undefined ||
     compactionRefused ||
     staleCompactionUnsupported ||
@@ -432,7 +454,7 @@ export function wakeRoutedBb(input: {
     decision.failedAccountsChanged ||
     failedPruned ||
     nonEmptyStr(existingHolder?.["routedPrefer"]) !== decision.routedPrefer;
-  if (!shouldUpdateHolder) return { ref, state: "working" };
+  if (!shouldUpdateHolder) return { ref: effectiveRef, state: "working" };
 
   // A change not applied keeps the routed model and effort, so the next wake retries it.
   const keptRoute =
@@ -448,10 +470,10 @@ export function wakeRoutedBb(input: {
       ? { compactionUnsupportedProvider: CURSOR_CLEARED }
       : undefined;
   return {
-    ref,
+    ref: effectiveRef,
     state: "working",
     holder: buildHolder(
-      ref,
+      effectiveRef,
       toCandidateOptions(options, decision.candidate),
       decision.candidate.provider,
       undefined,
@@ -461,6 +483,7 @@ export function wakeRoutedBb(input: {
           decision.routedPrefer,
           hasRecordedFailedAccounts(existingHolder) || failedPruned ? finalFailed : undefined,
         ),
+        ...(recoveredFromPollFail ? { pollFailedEvidence: CURSOR_CLEARED } : {}),
         ...(modelUpdate?.model !== undefined ? { model: modelUpdate.model } : {}),
         ...(modelUpdate?.effort !== undefined ? { effort: modelUpdate.effort } : {}),
         ...keptRoute,

@@ -290,9 +290,10 @@ function pollThread(
     cursorFields !== undefined || failureFields !== undefined
       ? { ...cursorFields, ...failureFields }
       : undefined;
+  const providerFailed = failureFields?.["failedAccounts"] !== undefined;
   return {
     ref: shown.id,
-    state: shown.state,
+    state: providerFailed ? "ended" : shown.state,
     holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, extraFields),
     ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
   };

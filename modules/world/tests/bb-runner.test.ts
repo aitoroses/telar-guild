@@ -4704,7 +4704,7 @@ describe("guild/runner/bb/1", () => {
         },
       });
 
-      // Step 1: pollBb sees status="error" with quota error + completed turn 1 ($1.25) -> returns state="idle", work=[$1.25], failedAccounts={"claude-1": ...}.
+      // Step 1: pollBb sees status="error" with quota error + completed turn 1 ($1.25) -> returns state="ended", work=[$1.25], failedAccounts={"claude-1": ...}.
       const t0 = "2026-12-01T10:00:00.000Z";
       const polled = bbRunner.poll(
         { ref: woke1.ref, options: { project: "p1", failoverCooldownMs: 60_000 } },
@@ -4761,7 +4761,7 @@ describe("guild/runner/bb/1", () => {
           return timedResult(t0, 0, "{}");
         }),
       );
-      expect(polled.state).toBe("idle");
+      expect(polled.state).toBe("ended");
       expect(polled.work?.[0]?.evidence?.readings?.["usd"]).toBe(1.25);
       expect(polled.holder?.["failedAccounts"]).toBe(
         JSON.stringify({ "claude-1": "2026-12-01T10:01:00.000Z" }),
@@ -4769,7 +4769,7 @@ describe("guild/runner/bb/1", () => {
       expect(existsSync(join(worktreeDir, "wip.ts"))).toBe(true);
       mergeHolder(polled.holder);
 
-      // Step 2: wakeBb during cooldown rotates to fallback "neon" in same worktree.
+      // Step 2: wakeBb during cooldown (with ref: undefined after host cleared holder.ref on poll state="ended") rotates to fallback "neon" in same worktree.
       const t1 = "2026-12-01T10:00:30.000Z";
       const failoverCalls: WorldProcessRequest[] = [];
       const woke2 = bbRunner.wake(
@@ -4778,7 +4778,6 @@ describe("guild/runner/bb/1", () => {
           continuing: false,
           seat,
           prompt: "Continue on fallback",
-          ref: woke1.ref,
           options: { project: "p1", failoverCooldownMs: 60_000 },
         },
         makePowersAt(t1, makeRules(), (req) => {

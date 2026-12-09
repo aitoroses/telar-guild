@@ -376,7 +376,7 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
       scenario: pendingWhileJudging,
       queryProofs: [
         {
-          query: pendingFindings,
+          view: pendingFindings,
           args: { case: "c-000001" },
           rows: [
             proofRow,
@@ -390,7 +390,7 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
       scenario: pendingAfterReopen,
       queryProofs: [
         {
-          query: pendingFindings,
+          view: pendingFindings,
           args: { case: "c-000001" },
           rows: [
             {
@@ -409,7 +409,7 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
       scenario: pendingAfterEscalation,
       queryProofs: [
         {
-          query: pendingFindings,
+          view: pendingFindings,
           args: { case: "c-000001" },
           rows: [
             proofRow,

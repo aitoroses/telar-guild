@@ -1,11 +1,5 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import {
-  arrivesMeasures,
-  convergesMeasures,
-  costsMeasures,
-  measuresRegressed,
-  worksMeasures,
-} from "../../queries/index.ts";
+import { vitalSigns } from "../../queries/index.ts";
 import {
   FINDING,
   READY_BREAK_FIXED,
@@ -65,14 +59,110 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "34e09d8bbfc68877704f3246a567ca7989354f69d6fe667e8829dc875e3d6f4d";
+const VITAL_SIGNS_SPEC = "982003cb36922f21c339226d0eefc7b19c31d1fbad1ae2fbc541b76cfbb42ee7";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
-const REGRESSED_ROWS = measureTable(
+const REGRESSED_MIDWAY_ROWS = measureTable(
   VITAL_SIGNS_SPEC,
   `
-  measures-regressed  1  1767225600000  c-000003  alpha  alpha-svc  -  -  -  -  -  -  -
-  measures-regressed  1  1767225600000  c-000005  alpha  alpha-svc  -  -  -  -  -  -  -
+  estimate-ratio      0.75  1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  estimate-ratio      0.75  1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  estimate-ratio      0.75  1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  first-pass-rate     1     1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  first-pass-rate     1     1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  first-pass-rate     1     1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  lines-pruned        60    1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  lines-pruned        60    1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  lines-pruned        60    1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  measures-regressed  1     1767225600000  c-000003  alpha  alpha-svc  -          -         -      -              -  -  -
+  measures-regressed  1     1767225600000  c-000005  alpha  alpha-svc  -          -         -      -              -  -  -
+  order-to-seen       0     1767225600000  c-000001  alpha  alpha-svc  -          -         -      -              -  -  -
+  order-to-seen       0     1767225600000  c-000003  alpha  alpha-svc  -          -         -      -              -  -  -
+  order-to-seen       0     1767225600000  c-000005  alpha  alpha-svc  -          -         -      -              -  -  -
+  reopen-rate         0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  reopen-rate         0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  reopen-rate         0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  review-rounds       1     1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  review-rounds       1     1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  review-rounds       1     1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  seen-share          1     1767225600000  c-000001  alpha  alpha-svc  -          -         -      -              -  -  -
+  seen-share          1     1767225600000  c-000005  alpha  alpha-svc  -          -         -      -              -  -  -
+  user-touches        0     1767225600000  c-000001  alpha  alpha-svc  user       -         -      -              -  -  -
+  user-touches        0     1767225600000  c-000003  alpha  alpha-svc  user       -         -      -              -  -  -
+  user-touches        0     1767225600000  c-000005  alpha  alpha-svc  user       -         -      -              -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  architect  s-000003  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000002  alpha  alpha-svc  reviewer   s-000004  case   c-000002       -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  architect  s-000006  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000004  alpha  alpha-svc  reviewer   s-000007  case   c-000004       -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  architect  s-000009  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000006  alpha  alpha-svc  reviewer   s-000010  case   c-000006       -  -  -
+  `,
+);
+
+const REGRESSED_SHIPPED_ROWS = measureTable(
+  VITAL_SIGNS_SPEC,
+  `
+  estimate-ratio      0.75  1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  estimate-ratio      0.75  1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  estimate-ratio      0.75  1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  first-pass-rate     1     1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  first-pass-rate     1     1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  first-pass-rate     1     1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  lines-pruned        60    1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  lines-pruned        60    1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  lines-pruned        60    1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  measures-regressed  1     1767225600000  c-000003  alpha  alpha-svc  -          -         -      -              -  -  -
+  measures-regressed  1     1767225600000  c-000005  alpha  alpha-svc  -          -         -      -              -  -  -
+  order-to-seen       0     1767225600000  c-000001  alpha  alpha-svc  -          -         -      -              -  -  -
+  order-to-seen       0     1767225600000  c-000003  alpha  alpha-svc  -          -         -      -              -  -  -
+  order-to-seen       0     1767225600000  c-000005  alpha  alpha-svc  -          -         -      -              -  -  -
+  reopen-rate         0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  reopen-rate         0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  reopen-rate         0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  review-rounds       1     1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  review-rounds       1     1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  review-rounds       1     1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  seen-share          1     1767225600000  c-000001  alpha  alpha-svc  -          -         -      -              -  -  -
+  seen-share          1     1767225600000  c-000003  alpha  alpha-svc  -          -         -      -              -  -  -
+  seen-share          1     1767225600000  c-000005  alpha  alpha-svc  -          -         -      -              -  -  -
+  user-touches        0     1767225600000  c-000001  alpha  alpha-svc  user       -         -      -              -  -  -
+  user-touches        0     1767225600000  c-000003  alpha  alpha-svc  user       -         -      -              -  -  -
+  user-touches        0     1767225600000  c-000005  alpha  alpha-svc  user       -         -      -              -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  architect  s-000003  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000002  alpha  alpha-svc  reviewer   s-000004  case   c-000002       -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  architect  s-000006  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000003  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000004  alpha  alpha-svc  reviewer   s-000007  case   c-000004       -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  architect  s-000009  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
+  wait-by-role        0     1767225600000  c-000006  alpha  alpha-svc  reviewer   s-000010  case   c-000006       -  -  -
   `,
 );
 
@@ -131,12 +221,12 @@ function buildMeasuresRegressedScenarios(
     {
       fileName: "77-w54-measures-regressed-midway.scenario.json",
       scenario: midway.build(),
-      queryProofs: [{ query: measuresRegressed, rows: REGRESSED_ROWS }],
+      queryProofs: [{ view: vitalSigns, rows: REGRESSED_MIDWAY_ROWS }],
     },
     {
       fileName: "77-w54-measures-regressed.scenario.json",
       scenario: shipped.build(),
-      queryProofs: [{ query: measuresRegressed, rows: REGRESSED_ROWS }],
+      queryProofs: [{ view: vitalSigns, rows: REGRESSED_SHIPPED_ROWS }],
     },
   ];
 }
@@ -328,77 +418,53 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       scenario: builtScenario,
       queryProofs: [
         {
-          query: worksMeasures,
+          view: vitalSigns,
           rows: measureTable(
             VITAL_SIGNS_SPEC,
             `
-            estimate-ratio   0.75  1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001     model-a  acct-a  rt-a
-            estimate-ratio   2.5   1767225630000  c-000003  beta   beta-svc   builder  s-000006  case   c-000003     -        -       -
-            first-pass-rate  1     1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001     model-a  acct-a  rt-a
-            first-pass-rate  0     1767225630000  c-000003  beta   beta-svc   builder  s-000006  case   c-000003     -        -       -
-            reopen-rate      0     1767225610000  c-000001  alpha  alpha-svc  lead     s-000001  field  project=alpha  -        -       -
-            reopen-rate      0     1767225630000  c-000003  beta   beta-svc   lead     s-000005  field  project=beta   -        -       -
-            reopen-rate      1     1767225630000  c-000003  beta   beta-svc   lead     s-000005  field  project=beta   -        -       -
-            `,
-          ),
-        },
-        {
-          query: convergesMeasures,
-          rows: measureTable(
-            VITAL_SIGNS_SPEC,
-            `
-            lines-pruned  60  1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case  c-000001  model-a  acct-a  rt-a
-            lines-pruned  25  1767225630000  c-000003  beta   beta-svc   builder  s-000006  case  c-000003  -        -       -
-            `,
-          ),
-        },
-        {
-          query: arrivesMeasures,
-          rows: measureTable(
-            VITAL_SIGNS_SPEC,
-            `
-            order-to-seen  10000  1767225610000  c-000001  alpha  alpha-svc  -          -         -      -            -        -       -
-            seen-share     1      1767225610000  c-000001  alpha  alpha-svc  -          -         -      -            -        -       -
-            time-to-ack    -      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            time-to-read   5000   1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            user-touches   0      1767225610000  c-000001  alpha  alpha-svc  user       -         -      -            -        -       -
-            user-touches   1      1767225630000  c-000003  beta   beta-svc   user       -         -      -            -        -       -
-            wait-by-role   10000  1767225610000  c-000001  alpha  alpha-svc  architect  s-000003  field  project=alpha  -        -       -
-            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
-            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
-            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
-            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
-            wait-by-role   0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
-            wait-by-role   0      1767225610000  c-000002  alpha  alpha-svc  reviewer   s-000004  case   c-000002       -        -       -
-            wait-by-role   20000  1767225630000  c-000003  beta   beta-svc   architect  s-000008  field  project=beta   -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003     -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003     -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            wait-by-role   0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            wait-by-role   0      1767225630000  c-000004  beta   beta-svc   reviewer   s-000009  case   c-000004     -        -       -
-            wait-by-role   0      1767225630000  c-000005  beta   beta-svc   reviewer   s-000010  case   c-000005     -        -       -
-            wait-by-role   5000   1767225635000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
-            `,
-          ),
-        },
-        {
-          query: costsMeasures,
-          rows: measureTable(
-            VITAL_SIGNS_SPEC,
-            `
-            idle-wakes          1     1767225655000  -         -      -          user     s-000007  all    -           -        -       -
-            review-rounds       1     1767225610000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
-            review-rounds       2     1767225630000  c-000003  beta   beta-svc   builder  s-000006  case   c-000003    -        -       -
-            tokens-cache-read   5000  1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
-            tokens-cache-write  300   1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
-            tokens-input        1000  1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
-            tokens-output       200   1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
-            usd                 0.25  1767225635000  -         -      -          lead     s-000005  field  project=beta  -        -       -
-            usd                 0.5   1767225635000  c-000001  alpha  alpha-svc  builder  s-000002  case   c-000001    model-a  acct-a  rt-a
-            usd                 0.1   1767225655000  -         -      -          user     s-000007  all    -           -        -       -
+            estimate-ratio      0.75   1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            estimate-ratio      2.5    1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -
+            first-pass-rate     1      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            first-pass-rate     0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -
+            idle-wakes          1      1767225655000  -         -      -          user       s-000007  all    -              -        -       -
+            lines-pruned        60     1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            lines-pruned        25     1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -
+            order-to-seen       10000  1767225610000  c-000001  alpha  alpha-svc  -          -         -      -              -        -       -
+            reopen-rate         0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
+            reopen-rate         0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            reopen-rate         1      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            review-rounds       1      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            review-rounds       2      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -
+            seen-share          1      1767225610000  c-000001  alpha  alpha-svc  -          -         -      -              -        -       -
+            time-to-ack         -      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            time-to-read        5000   1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            tokens-cache-read   5000   1767225635000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            tokens-cache-write  300    1767225635000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            tokens-input        1000   1767225635000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            tokens-output       200    1767225635000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            usd                 0.25   1767225635000  -         -      -          lead       s-000005  field  project=beta   -        -       -
+            usd                 0.5    1767225635000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            usd                 0.1    1767225655000  -         -      -          user       s-000007  all    -              -        -       -
+            user-touches        0      1767225610000  c-000001  alpha  alpha-svc  user       -         -      -              -        -       -
+            user-touches        1      1767225630000  c-000003  beta   beta-svc   user       -         -      -              -        -       -
+            wait-by-role        10000  1767225610000  c-000001  alpha  alpha-svc  architect  s-000003  field  project=alpha  -        -       -
+            wait-by-role        0      1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
+            wait-by-role        0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
+            wait-by-role        0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
+            wait-by-role        0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
+            wait-by-role        0      1767225610000  c-000001  alpha  alpha-svc  lead       s-000001  field  project=alpha  -        -       -
+            wait-by-role        0      1767225610000  c-000002  alpha  alpha-svc  reviewer   s-000004  case   c-000002       -        -       -
+            wait-by-role        20000  1767225630000  c-000003  beta   beta-svc   architect  s-000008  field  project=beta   -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            wait-by-role        0      1767225630000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
+            wait-by-role        0      1767225630000  c-000004  beta   beta-svc   reviewer   s-000009  case   c-000004       -        -       -
+            wait-by-role        0      1767225630000  c-000005  beta   beta-svc   reviewer   s-000010  case   c-000005       -        -       -
+            wait-by-role        5000   1767225635000  c-000003  beta   beta-svc   lead       s-000005  field  project=beta   -        -       -
             `,
           ),
         },

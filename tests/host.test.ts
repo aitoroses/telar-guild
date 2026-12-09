@@ -54,6 +54,12 @@ import {
   REBUILD_INSTALLATION_CMD,
   renderInstallationModule,
 } from "../scripts/build-installation.ts";
+import {
+  parseStatusView,
+  readTrailSeats,
+  seatOfRole,
+  type HostStatusView,
+} from "./lib/trail-seats.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -238,125 +244,8 @@ export default guild.config(${JSON.stringify(config, null, 2)});
 
 const KICKOFF = { area: "web", title: "Getting started", question: "What should we ship first?" };
 
-interface TrailUnread {
-  readonly seat: string;
-  readonly messages: readonly { readonly case: string; readonly message: string }[];
-}
-
-interface HostView {
-  readonly seats: readonly { readonly seat: string; readonly role: string }[];
-  readonly unreadSeats: readonly TrailUnread[];
-  readonly unseatedDebts: readonly { readonly case: string; readonly role: string }[];
-}
-
 function isJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readTrailState(
-  home: string,
-  instance: string,
-  env?: Readonly<Record<string, string>>,
-): {
-  readonly seats: readonly { readonly seat: string; readonly role: string }[];
-  readonly holders: ReadonlyMap<string, Readonly<Record<string, string>>>;
-  readonly unreadSeats: readonly TrailUnread[];
-} {
-  const dataRoot = env?.["XDG_DATA_HOME"] ?? path.join(home, ".local", "share");
-  const trailPath = path.join(dataRoot, "telar", instance, "trail.sqlite");
-  if (!existsSync(trailPath)) return { seats: [], holders: new Map(), unreadSeats: [] };
-  const db = new DatabaseSync(trailPath, { readOnly: true });
-  const rows = db
-    .prepare(
-      "SELECT kind, payload FROM facts WHERE kind IN ('seat-bound', 'seat-closed', 'message-delivered', 'message-read') ORDER BY seq ASC",
-    )
-    .all();
-  db.close();
-  const seatsById = new Map<string, { readonly seat: string; readonly role: string }>();
-  const holders = new Map<string, Readonly<Record<string, string>>>();
-  const unreadBySeat = new Map<
-    string,
-    Map<string, { readonly case: string; readonly message: string }>
-  >();
-  for (const row of rows) {
-    const kind = row["kind"];
-    const raw = row["payload"];
-    if (typeof kind !== "string" || typeof raw !== "string") continue;
-    const p: unknown = JSON.parse(raw);
-    if (!isJsonRecord(p)) continue;
-    if (kind === "seat-bound") {
-      const seat = typeof p["seat_id"] === "string" ? p["seat_id"] : undefined;
-      const role = typeof p["role"] === "string" ? p["role"] : undefined;
-      if (seat === undefined || role === undefined) continue;
-      seatsById.set(seat, { seat, role });
-      const rawHolder = isJsonRecord(p["holder"]) ? p["holder"] : undefined;
-      if (rawHolder !== undefined) {
-        holders.set(
-          seat,
-          Object.fromEntries(
-            Object.entries(rawHolder).filter(
-              (entry): entry is [string, string] => typeof entry[1] === "string",
-            ),
-          ),
-        );
-      }
-    } else if (kind === "seat-closed") {
-      if (typeof p["seat_id"] === "string") {
-        seatsById.delete(p["seat_id"]);
-        holders.delete(p["seat_id"]);
-        unreadBySeat.delete(p["seat_id"]);
-      }
-    } else if (kind === "message-delivered") {
-      const seat = typeof p["seat_id"] === "string" ? p["seat_id"] : undefined;
-      const message = typeof p["message"] === "string" ? p["message"] : undefined;
-      const caseId = typeof p["case_id"] === "string" ? p["case_id"] : undefined;
-      if (seat === undefined || message === undefined || caseId === undefined) continue;
-      let byMsg = unreadBySeat.get(seat);
-      if (byMsg === undefined) {
-        byMsg = new Map();
-        unreadBySeat.set(seat, byMsg);
-      }
-      byMsg.set(message, { case: caseId, message });
-    } else if (kind === "message-read") {
-      const seat = typeof p["seat_id"] === "string" ? p["seat_id"] : undefined;
-      const message = typeof p["message"] === "string" ? p["message"] : undefined;
-      if (seat !== undefined && message !== undefined) {
-        unreadBySeat.get(seat)?.delete(message);
-      }
-    }
-  }
-  const seats = [...seatsById.values()].toSorted((a, b) => a.seat.localeCompare(b.seat));
-  const unreadSeats: TrailUnread[] = [];
-  for (const s of seats) {
-    const msgs = unreadBySeat.get(s.seat);
-    if (msgs !== undefined && msgs.size > 0) {
-      unreadSeats.push({ seat: s.seat, messages: [...msgs.values()] });
-    }
-  }
-  return { seats, holders, unreadSeats };
-}
-
-function parseView(run: TelarRun): HostView {
-  const view: unknown = JSON.parse(run.stdout);
-  if (
-    !isJsonRecord(view) ||
-    view["format"] !== "telar.status/2" ||
-    !Array.isArray(view["instances"]) ||
-    view["instances"].length === 0
-  ) {
-    throw new Error(`not a telar.status/2 host view: ${run.stdout}`);
-  }
-  const inst: unknown = view["instances"][0];
-  if (!isJsonRecord(inst) || typeof inst["name"] !== "string") {
-    throw new Error(`invalid instance entry in telar.status/2: ${run.stdout}`);
-  }
-  const { seats, unreadSeats } = readTrailState(run.home, inst["name"], run.env);
-  const seatKeyErrors = Array.isArray(inst["seatKeyErrors"]) ? inst["seatKeyErrors"] : [];
-  const unseatedDebts = seatKeyErrors.filter(isJsonRecord).map((d) => ({
-    case: typeof d["case"] === "string" ? d["case"] : "",
-    role: typeof d["role"] === "string" ? d["role"] : "",
-  }));
-  return { seats, unreadSeats, unseatedDebts };
 }
 
 async function stuckCases(
@@ -375,12 +264,8 @@ async function stuckCases(
   throw new Error(`unexpected telar cases --stuck --json output: ${res.stdout}`);
 }
 
-function seatOf(view: HostView, role: string): string {
-  const found = view.seats.find((s) => s.role === role);
-  if (found === undefined) {
-    throw new Error(`missing seat for role ${role}: ${JSON.stringify(view.seats)}`);
-  }
-  return found.seat;
+function seatOf(view: HostStatusView, role: string): string {
+  return seatOfRole(view.seats, role);
 }
 
 interface TellCall {
@@ -920,7 +805,7 @@ export default guild.config(config);
       world.env,
     );
     expect(status.status, status.stderr).toBe(0);
-    const view = parseView(status);
+    const view = parseStatusView(status);
     expect(view.seats).toEqual([
       { seat: "s-000001", role: "chief-of-staff" },
       { seat: "s-000002", role: "user" },
@@ -1048,7 +933,7 @@ export default guild.config(config);
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const unreadSeats = parseView(status1).unreadSeats;
+    const unreadSeats = parseStatusView(status1).unreadSeats;
     expect(unreadSeats).toHaveLength(3);
     for (const entry of unreadSeats) {
       for (const m of entry.messages) {
@@ -1075,7 +960,7 @@ export default guild.config(config);
       world.env,
     );
     expect(statusIdle.status, statusIdle.stderr).toBe(0);
-    const idleView = parseView(statusIdle);
+    const idleView = parseStatusView(statusIdle);
     expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
     const userSeat = seatOf(idleView, "user");
     return { world, userSeat };
@@ -1180,7 +1065,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
     expect(status.status, status.stderr).toBe(0);
     const view: unknown = JSON.parse(status.stdout);
     expect(view).toMatchObject({ format: "telar.status/2", stuck: [] });
-    const cosSeat = seatOf(parseView(status), "chief-of-staff");
+    const cosSeat = seatOf(parseStatusView(status), "chief-of-staff");
     expect(bbLog).toContain(`SPAWN env=acme/${cosSeat}`);
   });
 
@@ -1207,7 +1092,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     const cosSeat = seatOf(view1, "chief-of-staff");
     expect(view1.unreadSeats).toMatchObject([{ seat: cosSeat, messages: [{ case: "c-000001" }] }]);
   });
@@ -1232,7 +1117,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     expect(view1.unseatedDebts).toEqual([]);
     const cosSeat = seatOf(view1, "chief-of-staff");
     const archSeat = seatOf(view1, "architect");
@@ -1285,7 +1170,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const view2 = parseView(status2);
+    const view2 = parseStatusView(status2);
     expect(view2.unseatedDebts).toEqual([]);
     const leadSeat = seatOf(view2, "lead");
 
@@ -1321,7 +1206,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status3.status, status3.stderr).toBe(0);
-    const view3 = parseView(status3);
+    const view3 = parseStatusView(status3);
     expect(view3.unseatedDebts).toEqual([]);
     expect(view3.seats.filter((s) => s.role === "chief-of-staff")).toEqual([
       { seat: cosSeat, role: "chief-of-staff" },
@@ -1424,7 +1309,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const archSeat = seatOf(parseView(status1), "architect");
+    const archSeat = seatOf(parseStatusView(status1), "architect");
 
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
@@ -1469,7 +1354,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const leadSeat = seatOf(parseView(status2), "lead");
+    const leadSeat = seatOf(parseStatusView(status2), "lead");
 
     const goPath = path.join(world.root, "go.json");
     writeFileSync(goPath, '{"_tag":"Go","decisions":[]}\n');
@@ -1756,7 +1641,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     const archSeat = seatOf(view1, "architect");
     const cosSeat = seatOf(view1, "chief-of-staff");
 
@@ -1863,7 +1748,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     const archSeat = seatOf(view1, "architect");
 
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
@@ -1908,7 +1793,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const leadSeat = seatOf(parseView(status2), "lead");
+    const leadSeat = seatOf(parseStatusView(status2), "lead");
     await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
     return designed;
   });
@@ -1929,7 +1814,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status3.status, status3.stderr).toBe(0);
-    const builderSeat = seatOf(parseView(status3), "builder");
+    const builderSeat = seatOf(parseStatusView(status3), "builder");
     await answerJson("c-000002", builderSeat, "built", {
       _tag: "Built",
       decisions: [],
@@ -1959,7 +1844,7 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
       world.env,
     );
     expect(status4.status, status4.stderr).toBe(0);
-    const reviewerSeat = seatOf(parseView(status4), "reviewer");
+    const reviewerSeat = seatOf(parseStatusView(status4), "reviewer");
 
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
     const reviewerWorktree = path.join(stateRoots, "workspaces", reviewerSeat, "storefront");
@@ -2027,7 +1912,10 @@ exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.w
         ? finalJson["instances"][0]
         : undefined;
     expect(isJsonRecord(finalInst) && typeof finalInst["lastPassAt"] === "number").toBe(true);
-    expect(parseView(statusFinal).seats.some((s) => s.seat === reviewerSeat)).toBe(false);
+    const viewFinal = parseStatusView(statusFinal);
+    expect(viewFinal.endedSeats).toEqual([]);
+    expect(viewFinal.seats.some((s) => s.seat === reviewerSeat)).toBe(false);
+    expect(viewFinal.closedSeats).toContainEqual({ seat: reviewerSeat, role: "reviewer" });
     const archives = readFileSync(world.logFile, "utf8")
       .split("\n")
       .filter((line) => line.startsWith("ARCHIVE "));
@@ -2200,7 +2088,7 @@ esac
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     const cosSeat = seatOf(view1, "chief-of-staff");
     const storefrontArch = seatOf(view1, "architect");
 
@@ -2274,7 +2162,7 @@ esac
       world.env,
     );
     expect(statusLead.status, statusLead.stderr).toBe(0);
-    const storefrontLead = seatOf(parseView(statusLead), "lead");
+    const storefrontLead = seatOf(parseStatusView(statusLead), "lead");
     const logAfterLead = readFileSync(world.logFile, "utf8");
     const sfLeadSpawn = logAfterLead
       .split("\n")
@@ -2303,7 +2191,7 @@ esac
       world.env,
     );
     expect(statusBuilder.status, statusBuilder.stderr).toBe(0);
-    const builderSeat = seatOf(parseView(statusBuilder), "builder");
+    const builderSeat = seatOf(parseStatusView(statusBuilder), "builder");
     await answerJson("c-000002", builderSeat, "built-o1", {
       _tag: "Built",
       decisions: [],
@@ -2341,7 +2229,7 @@ esac
       world.env,
     );
     expect(statusReviewer.status, statusReviewer.stderr).toBe(0);
-    const reviewerSeat = seatOf(parseView(statusReviewer), "reviewer");
+    const reviewerSeat = seatOf(parseStatusView(statusReviewer), "reviewer");
     await answerJson("c-000003", reviewerSeat, "ready-o1", {
       _tag: "Ready",
       findings: [],
@@ -2371,7 +2259,9 @@ esac
     expect(statusGap.status, statusGap.stderr).toBe(0);
     const gapJson: unknown = JSON.parse(statusGap.stdout);
     expect(gapJson).toMatchObject({ format: "telar.status/2" });
-    const viewGap = parseView(statusGap);
+    const viewGap = parseStatusView(statusGap);
+    expect(viewGap.endedSeats).toEqual([]);
+    expect(viewGap.closedSeats).toContainEqual({ seat: reviewerSeat, role: "reviewer" });
     expect(viewGap.seats.some((s) => s.seat === storefrontArch && s.role === "architect")).toBe(
       true,
     );
@@ -2414,7 +2304,7 @@ esac
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const view2 = parseView(status2);
+    const view2 = parseStatusView(status2);
     const archSeats = view2.seats.filter((s) => s.role === "architect");
     expect(archSeats).toHaveLength(2);
     const billingArch = archSeats.find((s) => s.seat !== storefrontArch)?.seat;
@@ -2455,7 +2345,7 @@ esac
       world.env,
     );
     expect(statusLead2.status, statusLead2.stderr).toBe(0);
-    expect(parseView(statusLead2).seats.filter((s) => s.role === "lead")).toEqual([
+    expect(parseStatusView(statusLead2).seats.filter((s) => s.role === "lead")).toEqual([
       { seat: storefrontLead, role: "lead" },
     ]);
     const logAfterLead2 = readFileSync(world.logFile, "utf8");
@@ -2633,7 +2523,7 @@ export default {
     expect(oldPass1.status, oldPass1.stderr).toBe(0);
     const status1 = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(status1.status, status1.stderr).toBe(0);
-    const cheapSeat = seatOf(parseView(status1), "reviewer");
+    const cheapSeat = seatOf(parseStatusView(status1), "reviewer");
 
     const cheapAnswerPath = path.join(root, "cheap-answer.json");
     writeFileSync(
@@ -2704,7 +2594,7 @@ export default {
     expect(oldPass2.status, oldPass2.stderr).toBe(0);
     const status2 = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(status2.status, status2.stderr).toBe(0);
-    const strongArchSeat = seatOf(parseView(status2), "architect");
+    const strongArchSeat = seatOf(parseStatusView(status2), "architect");
 
     const strongAnswerPath = path.join(root, "strong-answer.json");
     writeFileSync(
@@ -2751,7 +2641,7 @@ export default {
 
     const finalStatus = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(finalStatus.status, finalStatus.stderr).toBe(0);
-    const finalView = parseView(finalStatus);
+    const finalView = parseStatusView(finalStatus);
     const userSeat = seatOf(finalView, "user");
     const userCase = await runTelar(binPath, ["case", "c-000003", "--json"], configDir, home, {
       TELAR_SEAT: `acme/${userSeat}`,
@@ -2982,7 +2872,7 @@ export default {
     expect(oldPass.status, oldPass.stderr).toBe(0);
     const oldStatus = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(oldStatus.status, oldStatus.stderr).toBe(0);
-    expect(parseView(oldStatus).seats.map((s) => s.role)).toEqual(["area"]);
+    expect(parseStatusView(oldStatus).seats.map((s) => s.role)).toEqual(["area"]);
 
     const replayBeforeUpgrade = await runTelar(binPath, ["replay"], configDir, home);
     expect(replayBeforeUpgrade.status, replayBeforeUpgrade.stderr).toBe(0);
@@ -3160,7 +3050,7 @@ esac
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     const cosSeat = seatOf(view1, "chief-of-staff");
     expect(view1.unseatedDebts).toEqual([]);
 
@@ -3251,7 +3141,7 @@ esac
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const view2 = parseView(status2);
+    const view2 = parseStatusView(status2);
     const archSeat = seatOf(view2, "architect");
     expect(view2.unseatedDebts).toEqual([]);
 
@@ -3327,7 +3217,7 @@ esac
       world.env,
     );
     expect(status3.status, status3.stderr).toBe(0);
-    const view3 = parseView(status3);
+    const view3 = parseStatusView(status3);
     const leadSeat = seatOf(view3, "lead");
     expect(view3.unseatedDebts).toEqual([]);
 
@@ -3474,7 +3364,7 @@ esac
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     expect(view1.unseatedDebts).toEqual([]);
     const cosSeat = seatOf(view1, "chief-of-staff");
     const archSfSeat = seatOf(view1, "architect");
@@ -3591,7 +3481,7 @@ esac
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const view2 = parseView(status2);
+    const view2 = parseStatusView(status2);
     expect(view2.unseatedDebts).toEqual([]);
     const leadSfSeat = seatOf(view2, "lead");
 
@@ -3712,7 +3602,7 @@ esac
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     expect(view1.unseatedDebts).toEqual([]);
     expect(view1.seats.map((s) => s.role)).toEqual(["chief-of-staff", "user"]);
     const cosSeat = seatOf(view1, "chief-of-staff");
@@ -3786,7 +3676,7 @@ esac
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const view2 = parseView(status2);
+    const view2 = parseStatusView(status2);
     const archSeat = seatOf(view2, "architect");
     expect(view2.unseatedDebts).toEqual([]);
 
@@ -3864,7 +3754,7 @@ esac
       world.env,
     );
     expect(status3.status, status3.stderr).toBe(0);
-    const view3 = parseView(status3);
+    const view3 = parseStatusView(status3);
     const leadSeat = seatOf(view3, "lead");
     expect(view3.unseatedDebts).toEqual([]);
 
@@ -5206,7 +5096,7 @@ esac
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const archSeat = seatOf(parseView(status1), "architect");
+    const archSeat = seatOf(parseStatusView(status1), "architect");
 
     const designPath = path.join(world.root, "large-design.json");
     writeFileSync(
@@ -5246,7 +5136,7 @@ esac
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const revSeat = seatOf(parseView(status2), "reviewer");
+    const revSeat = seatOf(parseStatusView(status2), "reviewer");
     return { world, revSeat };
   });
   it("seats the design-size reviewer on a large design (B2a)", async () => {
@@ -5293,7 +5183,7 @@ esac
       world.env,
     );
     expect(status3.status, status3.stderr).toBe(0);
-    expect(parseView(status3).seats.find((s) => s.seat === revSeat)).toBeUndefined();
+    expect(parseStatusView(status3).seats.find((s) => s.seat === revSeat)).toBeUndefined();
 
     const logLines = readFileSync(world.logFile, "utf8").trim().split("\n");
     const stopIdx = logLines.indexOf("STOP id=thread-1");
@@ -5455,7 +5345,7 @@ esac
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const archSeat = seatOf(parseView(status1), "architect");
+    const archSeat = seatOf(parseStatusView(status1), "architect");
 
     await answerJson("c-000002", archSeat, "small-design", {
       _tag: "Design",
@@ -5488,7 +5378,7 @@ esac
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const leadSeat = seatOf(parseView(status2), "lead");
+    const leadSeat = seatOf(parseStatusView(status2), "lead");
     const logAfterLead = readFileSync(world.logFile, "utf8");
     const leadSpawn = logAfterLead
       .split("\n")
@@ -5542,7 +5432,7 @@ esac
       world.env,
     );
     expect(status3.status, status3.stderr).toBe(0);
-    const revSeat = seatOf(parseView(status3), "reviewer");
+    const revSeat = seatOf(parseStatusView(status3), "reviewer");
 
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
     const revWorktree = path.join(stateRoots, "workspaces", revSeat, "storefront");
@@ -5650,7 +5540,7 @@ esac
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
-    const view1 = parseView(
+    const view1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
     );
     const cosSeat = seatOf(view1, "chief-of-staff");
@@ -5681,7 +5571,7 @@ esac
     const { world, cosSeat, answerJson } = await escDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    const view2 = parseView(
+    const view2 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
     );
     const leadSeat = seatOf(view2, "lead");
@@ -5773,7 +5663,7 @@ esac
         world.env,
       );
       expect(status.status, status.stderr).toBe(0);
-      return parseView(status);
+      return parseStatusView(status);
     };
     const ok = async (caseId: string, seat: string, name: string, payload: object) => {
       const answered = await answerJson(caseId, seat, name, payload);
@@ -6100,7 +5990,7 @@ export default guild.config({
       const statusJson = async () => {
         const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
         expect(res.status, res.stderr).toBe(0);
-        const view = parseView(res);
+        const view = parseStatusView(res);
         const parsed: unknown = JSON.parse(res.stdout);
         const rawWaiting =
           isJsonRecord(parsed) && Array.isArray(parsed["waiting"]) ? parsed["waiting"] : [];
@@ -6645,7 +6535,7 @@ esac
         world.env,
       );
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
 
     // Pass 1: open outcome; architect designs.
@@ -7055,7 +6945,7 @@ esac
         world.env,
       );
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
 
     // The architect designs, so the runner-seated lead owes Go and its first thread spawns.
@@ -7630,7 +7520,7 @@ esac
         world.env,
       );
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
 
     // Initial config: architect on claude-1 (opus, high), reviewer on claude-1.
@@ -8067,7 +7957,7 @@ esac
         world.env,
       );
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
 
     writeConfig(true, true);
@@ -8501,7 +8391,7 @@ export default guild.config({
       world.env,
     );
     expect(status1.status, status1.stderr).toBe(0);
-    const view1 = parseView(status1);
+    const view1 = parseStatusView(status1);
     const archSeat = seatOf(view1, "architect");
 
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
@@ -8646,7 +8536,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
         world.env,
       );
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
       const p = path.join(world.root, `${name}.json`);
@@ -9102,7 +8992,7 @@ esac
       ],
     });
     const cosThreadOf = (inst: string): string | undefined => {
-      const state = readTrailState(home, inst, env);
+      const state = readTrailSeats(home, inst, env);
       const cos = state.seats.find((s) => s.role === "chief-of-staff");
       return cos === undefined ? undefined : state.holders.get(cos.seat)?.["thread"];
     };
@@ -9161,7 +9051,7 @@ esac
       env,
     );
     expect(alphaStatus.status, alphaStatus.stderr).toBe(0);
-    const alphaView = parseView(alphaStatus);
+    const alphaView = parseStatusView(alphaStatus);
     const alphaCosSeat = seatOf(alphaView, "chief-of-staff");
     const alphaArchSeat = seatOf(alphaView, "architect");
 
@@ -9297,11 +9187,11 @@ esac
     const binPath = inject("telarBin");
     const { root, home, hubDir, workerDir } = await federatedHosted();
     const hubCosSeat = seatOf(
-      parseView(await runTelar(binPath, ["status", "--json"], hubDir, home)),
+      parseStatusView(await runTelar(binPath, ["status", "--json"], hubDir, home)),
       "chief-of-staff",
     );
     const workerCosSeat = seatOf(
-      parseView(await runTelar(binPath, ["status", "--json"], workerDir, home)),
+      parseStatusView(await runTelar(binPath, ["status", "--json"], workerDir, home)),
       "chief-of-staff",
     );
     const hubCos = { TELAR_SEAT: `hub/${hubCosSeat}` };
@@ -9371,7 +9261,7 @@ esac
       unread: [],
     });
     expect(
-      parseView(await runTelar(binPath, ["status", "--json"], hubDir, home)).unreadSeats,
+      parseStatusView(await runTelar(binPath, ["status", "--json"], hubDir, home)).unreadSeats,
     ).toEqual([]);
     return hub;
   });
@@ -9392,7 +9282,7 @@ esac
     expect(closed.status, closed.stderr).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
     expect(
-      parseView(await runTelar(binPath, ["status", "--json"], hubDir, home)).unreadSeats,
+      parseStatusView(await runTelar(binPath, ["status", "--json"], hubDir, home)).unreadSeats,
     ).toMatchObject([{ seat: hubCosSeat, messages: [{ case: "c-000003" }] }]);
     expect(await showJson(hubDir, hubCos)).toMatchObject({
       unread: [
@@ -9466,7 +9356,7 @@ if (cfg.spec !== undefined) {
       expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
     }
 
-    const status1 = parseView(
+    const status1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv),
     );
     const cosSeat = seatOf(status1, "chief-of-staff");
@@ -9501,7 +9391,7 @@ if (cfg.spec !== undefined) {
     const state = await preAwaitsOutcome();
     const { root, home, configDir, xdgEnv } = state;
 
-    const status2 = parseView(
+    const status2 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv),
     );
     const archSeat = seatOf(status2, "architect");
@@ -9528,7 +9418,7 @@ if (cfg.spec !== undefined) {
     expect(designed.status, `${designed.stdout}\n${designed.stderr}`).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
 
-    const status3 = parseView(
+    const status3 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv),
     );
     const leadSeat = seatOf(status3, "lead");
@@ -9610,7 +9500,7 @@ if (cfg.spec !== undefined) {
     expect(pass1.status, `${pass1.stdout}\n${pass1.stderr}`).toBe(0);
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, `${pass2.stdout}\n${pass2.stderr}`).toBe(0);
-    const status1 = parseView(
+    const status1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
     );
     const cosSeat = seatOf(status1, "chief-of-staff");
@@ -9683,7 +9573,7 @@ export default guild.config({
     const state = await displayBriefWorld();
     const { root, home, configDir, xdgEnv } = state;
 
-    const status1 = parseView(
+    const status1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv),
     );
     const cosSeat = seatOf(status1, "chief-of-staff");
@@ -9729,7 +9619,7 @@ export default guild.config({
     expect(ordered.status, `${ordered.stdout}\n${ordered.stderr}`).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
 
-    const status2 = parseView(
+    const status2 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv),
     );
     const archSeat = seatOf(status2, "architect");
@@ -9806,7 +9696,7 @@ export default guild.config({
     expect(designed.status, `${designed.stdout}\n${designed.stderr}`).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
 
-    const status3 = parseView(
+    const status3 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv),
     );
     const leadSeat = seatOf(status3, "lead");
@@ -10034,7 +9924,7 @@ export default guild.config({
     const statusJson = async () => {
       const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
     const showSeat = async (seat: string) => {
       const res = await runTelar(binPath, ["show", "--json", "--full"], teamDir, home, {
@@ -10436,7 +10326,7 @@ export default guild.config({
     const statusJson = async () => {
       const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
       const p = path.join(root, `${name}.json`);
@@ -10958,7 +10848,7 @@ export default guild.config({
     const statusJson = async () => {
       const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res);
+      return parseStatusView(res);
     };
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
       const p = path.join(root, `${name}.json`);

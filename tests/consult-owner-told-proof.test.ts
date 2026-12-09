@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, inject, it } from "vitest";
+import { readTrailSeats, seatOfRole } from "./lib/trail-seats.ts";
 
 // Proof for the order "no dialogs: the runner redirects every provider question to Ask, and the
 // dialog-to-consult relay is removed" (c-000481), written from the order before any build: a
@@ -169,19 +170,8 @@ const hostOnce = async (): Promise<void> => {
   expect(pass.status, pass.stderr).toBe(0);
 };
 
-async function seatOf(role: string): Promise<string> {
-  const c = await runTelar(["case", "c-000002", "--json"], config, home, env);
-  expect(c.status, c.stderr).toBe(0);
-  const view: unknown = JSON.parse(c.stdout);
-  const waitingOn: readonly unknown[] =
-    isRec(view) && Array.isArray(view["waitingOn"])
-      ? (view["waitingOn"] as readonly unknown[])
-      : [];
-  const found = waitingOn.find((w) => isRec(w) && w["role"] === role);
-  if (!isRec(found) || typeof found["seat"] !== "string") {
-    throw new Error(`no ${role} seat on c-000002: ${c.stdout}`);
-  }
-  return found["seat"];
+function seatOf(role: string): string {
+  return seatOfRole(readTrailSeats(home, "acme", env).seats, role);
 }
 
 async function answerAs(seat: string, caseId: string, name: string, payload: object) {
@@ -255,9 +245,9 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
 
   const building = checkpoint(async () => {
     const architect = await designed();
-    await answerAs(await seatOf("lead"), "c-000002", "go", { _tag: "Go", decisions: [] });
+    await answerAs(seatOf("lead"), "c-000002", "go", { _tag: "Go", decisions: [] });
     await hostOnce();
-    return { architect, builder: await seatOf("builder") };
+    return { architect, builder: seatOf("builder") };
   });
   it("walks the outcome to building on the lead's go", async () => {
     await building();

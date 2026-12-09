@@ -30,6 +30,6 @@ Amended
 
 ## Amended
 
-Successor: [ADR 0112](0112-pr-title-runs-on-pull-request-without-running-pr-code.md)
+Successor: [ADR 0112](0112-pr-title-runs-on-pull-request-as-a-convention-check.md)
 
-`.github/workflows/pr-title.yml` runs on `pull_request` with `actions/checkout` pinned to `github.event.pull_request.base.sha` instead of `pull_request_target`, dropping the Actions event policy prerequisite while keeping the bot release-PR Commit Status prerequisite before any `main` ruleset is created.
+`.github/workflows/pr-title.yml` runs on `pull_request` as a convention check at the same trust level as the rest of guild's CI: GitHub runs the workflow file from the PR merge commit (so workflow edits appear in the PR diff for review), while `actions/checkout` pins `scripts/check-pr-title.sh` to `github.event.pull_request.base.sha` so a PR cannot silently loosen the validation rule by editing the script. The Actions event policy prerequisite is dropped; the bot release-PR Commit Status prerequisite before creating any `main` ruleset remains.

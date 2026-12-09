@@ -113,8 +113,8 @@ describe("scripts/check-pr-title.sh", () => {
   });
 });
 
-describe("PR title workflow invariants", () => {
-  it("runs pr-title.yml on pull_request with base-pinned validator checkout, PR-scoped concurrency, and read-only permissions", () => {
+describe("PR title workflow configuration", () => {
+  it("configures pr-title.yml with pull_request trigger, env PR_TITLE, base.sha validator checkout, PR-scoped concurrency, and read-only permissions", () => {
     const workflow = readFileSync(path.join(REPO_ROOT, ".github/workflows/pr-title.yml"), "utf8");
     expect(workflow).toMatch(/^\s*pull_request:\s*$/m);
     expect(workflow).toContain("types: [opened, edited, synchronize, reopened]");

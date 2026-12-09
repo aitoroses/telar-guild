@@ -58,6 +58,7 @@ export type GuildSeating = Seating<GuildRunners>;
 
 export const DEFAULT_GUILD_SEATING: GuildSeating = {
   runner: BB_RUNNER_ID,
+  onStuckRole: "chief-of-staff",
   roles: {
     user: { manual: true },
     maintainer: { manual: true },

@@ -12,6 +12,16 @@ const MODULE_RANK = {
   scenarios: 6,
 };
 
+const FORBIDDEN_PROCESS_MODULES = new Set([
+  "child_process",
+  "node:child_process",
+  "os",
+  "node:os",
+  "worker_threads",
+  "node:worker_threads",
+]);
+const TEST_FILE_RE = /\.(?:test|spec)\.[^/]+$/;
+
 function toPosix(filePath) {
   return filePath.split(path.sep).join("/");
 }
@@ -31,6 +41,7 @@ function classifyPath(relPath) {
       zone = "tests";
     }
     return {
+      relPath: normalized,
       module: name,
       zone,
       testsRoot: zone === "tests" ? `modules/${name}/tests` : null,
@@ -38,6 +49,7 @@ function classifyPath(relPath) {
   }
   const testsMatch = /^(?:(.+)\/)?tests(?:\/|$)/.exec(normalized);
   return {
+    relPath: normalized,
     module: null,
     zone: testsMatch ? "tests" : "outside",
     testsRoot: testsMatch ? (testsMatch[1] ? `${testsMatch[1]}/tests` : "tests") : null,
@@ -188,6 +200,25 @@ function checkDependencyDirection(context, node, fromInfo, specifier, resolved) 
   }
 }
 
+function checkNoProcessOutsideRunner(context, node, fromInfo, specifier) {
+  if (fromInfo.module === null || fromInfo.zone === "tests") {
+    return;
+  }
+  if (
+    fromInfo.relPath.startsWith("modules/world/runners/") ||
+    TEST_FILE_RE.test(fromInfo.relPath)
+  ) {
+    return;
+  }
+  const clean = specifier.replace(/[?#].*$/, "");
+  if (FORBIDDEN_PROCESS_MODULES.has(clean)) {
+    context.report({
+      node,
+      message: `Process/OS module '${specifier}' is forbidden outside 'modules/world/runners/' and tests.`,
+    });
+  }
+}
+
 export default {
   meta: {
     name: "module-seams",
@@ -195,5 +226,6 @@ export default {
   rules: {
     "no-deep-import": createImportRule(checkSpecifier, { rejectNonLiteralDynamic: true }),
     "no-reverse-dependency": createImportRule(checkDependencyDirection),
+    "no-process-outside-runner": createImportRule(checkNoProcessOutsideRunner),
   },
 };

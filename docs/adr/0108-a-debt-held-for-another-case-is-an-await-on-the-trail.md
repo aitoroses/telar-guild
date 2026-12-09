@@ -30,4 +30,10 @@ Reusing `outcome`'s single `awaiting` state with `awaitFrom` follows `consulting
 
 ## Status
 
-Accepted
+Superseded
+
+## Superseded
+
+Successor: [ADR 0109](0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md).
+
+`modules/protocols/lib/await.ts`, per-shape `Await`/`CancelAwait` variants, and all `awaiting*` states were deleted in favor of telar's generic `telar wait`.

@@ -101,7 +101,10 @@ export function buildOutcomeMergeRequestedProofScenarios(): readonly NamedScenar
           expect: {
             states: { $o1: "building" },
             data: { $o1: { readingScope: "reviewer", priorFindings: [CONFLICT] } },
-            trail: { scope: "step", contains: [step("merge-requested", "building")] },
+            trail: {
+              scope: "step",
+              contains: [step("merge-requested", "reopening"), step("reopening", "building")],
+            },
           },
         },
       ),

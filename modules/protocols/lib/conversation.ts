@@ -10,7 +10,6 @@ import {
   emit,
   fromAnswer,
   guide,
-  literal,
   openChild,
   protocol,
   protocolRef,
@@ -20,7 +19,6 @@ import {
   type AnyProtocol,
   type UpcasterId,
 } from "telar/spec";
-import { awaitSteps as buildAwaitSteps } from "./await.ts";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import { recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
@@ -63,7 +61,7 @@ function buildDialogProtocol(
   upcaster?: UpcasterId,
 ): AnyProtocol {
   const allowDelegation = !opts.notifyLead && opts.federation === true;
-  const talking = talkingAnswer(opts.projectIds, opts.federation === true, opts.notifyLead);
+  const talking = talkingAnswer(opts.projectIds, opts.federation === true);
   const exchanges = bound("exchanges", {
     max: opts.defaultMaxExchanges,
     ...(Object.keys(opts.areaMaxExchanges).length > 0
@@ -162,36 +160,7 @@ function buildDialogProtocol(
         }),
       ];
 
-  // Only an escalation awaits other cases (ADR 0105): while awaiting the chief of staff owes
-  // nothing, and the end of every awaited case returns it to talking.
   const esc = escalationData;
-  const awaitSteps = opts.notifyLead
-    ? [
-        ...buildAwaitSteps({
-          from: "talking",
-          awaiting: "awaiting",
-          role: chiefOfStaff,
-          contract: talking,
-          awaits: esc.awaits,
-          awaitReason: esc.awaitReason,
-          bound: exchanges,
-          extraThen: [append(data.notes, fromAnswer("reason")), ...answered("reason")],
-          enterName: "await",
-          returnName: "awaited",
-          guide: guide`When the escalation can only be answered after another open case ends, answer Await with its case ids and the reason, and end the turn; the escalation is owed to you again once every awaited case has ended. Never await this escalation or an ancestor.`,
-        }),
-        // Optional and unbounded, so awaiting stays owed by no one and a wait that can never end
-        // always has a way out, whatever is left of the exchange budget.
-        step("close-awaiting", {
-          from: "awaiting",
-          to: "closing",
-          optional: true,
-          needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
-          then: [set(esc.awaits, literal([])), ...answered("reason")],
-          guide: guide`When an awaited case can never end, such as this escalation itself, submit CloseRequest with the final answer in reason: it closes the escalation from awaiting and tells the lead.`,
-        }),
-      ]
-    : [];
 
   return protocol(name, {
     states: allowDelegation
@@ -204,14 +173,24 @@ function buildDialogProtocol(
           "closing",
           "closed",
         ]
-      : opts.notifyLead
-        ? ["open", "talking", "awaiting", "checking-brief", "waiting-on-you", "closing", "closed"]
-        : ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
+      : ["open", "talking", "checking-brief", "waiting-on-you", "closing", "closed"],
     start: "open",
     final: ["closed"],
     ...(opts.notifyLead ? {} : { standing: ["talking"] }),
     ...(upcaster === undefined ? {} : { upcaster }),
     data,
+    display: opts.notifyLead
+      ? {
+          title: guide`${data.title}`,
+          fields: [esc.project, data.area, esc.escalationQuestion, data.doneWhen],
+        }
+      : {
+          title: guide`${data.title}`,
+          fields: [data.area, data.kind, data.doneWhen],
+        },
+    guide: opts.notifyLead
+      ? guide`Escalates a lead's question or bound limit to the chief of staff.`
+      : guide`Holds a topic conversation with the User and opens outcomes.`,
     predecessor: { field: data.previousCase },
     roleViews: [roleView(topic, "lineage", { includePredecessor: true })],
     children: [
@@ -275,7 +254,6 @@ function buildDialogProtocol(
       }),
       ...delegationSteps,
       ...holdSteps,
-      ...awaitSteps,
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",
@@ -391,7 +369,6 @@ export const CONVERSATION_TURNS: Readonly<Record<string, Turn>> = {
 };
 export const ESCALATION_TURNS: Readonly<Record<string, Turn>> = {
   ...dialogTurns(["chief-of-staff"]),
-  awaiting: "system",
 };
 
 export function conversationProtocol(opts: ConversationProtocolOptions): AnyProtocol {

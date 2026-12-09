@@ -17,6 +17,7 @@ import {
   DocsPathSchema,
   GUILD_DEFAULT_SETTINGS,
   GuildConfigFormatSchema,
+  GuildSlotsConfigSchema,
   KindId,
   MeasureDeclSchema,
   ProductionCheckSchema,
@@ -43,6 +44,7 @@ import {
   type ConfigValidationErrorCode,
   type GuildConfigData,
   type GuildConfigInput,
+  type GuildSlotsConfig,
   type ProjectConfigData,
   type GuildOpening,
   type ProjectDraft,
@@ -121,6 +123,7 @@ export const isAdmittedRepo = (v: unknown): v is AdmittedRepo =>
 const ROOT_KEYS = new Set([
   "format",
   "federation",
+  "slots",
   "defaults",
   "sendHook",
   "seating",
@@ -163,6 +166,7 @@ const ProjectConfigDataSchema = Schema.Struct({
 
 const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
 const decFederation = Schema.decodeUnknownResult(Schema.Boolean);
+const decSlots = Schema.decodeUnknownResult(GuildSlotsConfigSchema);
 const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
 const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
 const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
@@ -227,6 +231,9 @@ function fixForSchemaIssue(
   if (leaf === "readers") return 'Set readers to "reviewer" or "full"';
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
   if (leaf === "minChecks") return "Set minChecks to a positive safe integer (>= 1)";
+  if (leaf === "build" && path[0] === "slots") {
+    return "Set slots.build to a positive integer (>= 1) or omit it for unlimited concurrent builds";
+  }
   if (leaf === "path" && path.includes("workspaceCacheFiles")) {
     return "Use a relative path under roots/workspaces without leading '/', trailing '/', '.', '..', backslashes, or control characters (for example \".cargo/config.toml\")";
   }
@@ -380,6 +387,9 @@ export function admitGuildConfig(
   const format = decodeSection(decFormat, ownProp(raw, "format"), ["format"], errors);
   const federation = Object.hasOwn(raw, "federation")
     ? decodeSection(decFederation, raw["federation"], ["federation"], errors)
+    : undefined;
+  const slots: GuildSlotsConfig | undefined = Object.hasOwn(raw, "slots")
+    ? decodeSection(decSlots, raw["slots"], ["slots"], errors)
     : undefined;
   const defaultsOverrides = Object.hasOwn(raw, "defaults")
     ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
@@ -894,6 +904,7 @@ export function admitGuildConfig(
   const resolvedData: GuildConfigData = {
     format,
     federation: federation ?? false,
+    ...(slots !== undefined ? { slots } : {}),
     defaults: resolvedDefaults,
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
@@ -918,6 +929,7 @@ export function admitGuildConfig(
   const rawInput: GuildConfigInput = {
     format,
     ...(federation !== undefined ? { federation } : {}),
+    ...(slots !== undefined ? { slots } : {}),
     ...(defaultsOverrides !== undefined ? { defaults: defaultsOverrides } : {}),
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,

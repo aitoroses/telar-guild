@@ -78,7 +78,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases d599533a6dd952eae1340acf5f6d693e1a90ebb70f5bc5021b1b80d06155f3fe)
+CHECKED acme (2 scenarios, replay ok, cases 3b6ef523d0b54ef8ceb411eafcfe486563aaacc9102ef77c10f31ac6941c6db8)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -268,6 +268,15 @@ telar host --once
 `telar check` prints the `cases`, `roster`, and `rules` version delta against the existing trail and checks whether open cases are compatible with the new bindings, refusing with `ADOPTION_REFUSED` if not. `telar host --once` (or a running `telar host` on its next pass) auto-adopts compatible changes onto the trail. New cases open on the adopted version.
 
 The same host pass moves each open case to the adopted version when its data, state and checks fit it. When a release changes the shape of a protocol's data, guild declares an upcaster that fills the new fields from the case's data and trail, so the case moves too ([ADR 0100](../adr/0100-guild-declares-an-upcaster-for-each-data-shape-change.md)). A case that cannot move stays on its version: `telar check` prints a `PINNED <case> <why>` line for it, and `telar status` lists it under `pinned cases` with the reason.
+
+### Upgrading from per-shape `Await` to `telar wait`
+
+Releases after [ADR 0109](../adr/0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md) remove guild's per-shape `Await` variants and `awaiting*` states in favor of telar's generic `telar wait`. Open cases already in states shared with the new release (such as `designing`, `building`, `asked`, or `talking`) adopt immediately with guild's upcasters stripping the retired `awaits`, `awaitReason`, and `awaitFrom` fields.
+
+Any open case currently in a removed `awaiting*` state (`awaiting`, `lead-awaiting`, or `awaiting-*`) stays **pinned** on its opening spec across adoption because the new spec has no `awaiting*` state; `telar check` reports `PINNED <case>` and `telar status` lists it under `pinned cases`. Both upgrade paths are supported:
+
+- **Adopt in place and let pinned waits settle:** upgrade as usual. Each pinned case keeps its legacy `awaits` state and settles on its pinned spec once every awaited case ends (or an authorized role cancels it with its legacy escape hatch, such as `CancelAwait` on an `outcome`). Once the case returns to a shared state such as `building`, the next `telar host` pass moves it onto the adopted spec and strips the retired await fields automatically.
+- **Drain before upgrading (zero pinned cases):** before running `telar update` and `telar host --once`, wait for open `awaiting*` cases to settle or cancel their waits on the current release so every open case moves onto the new spec in one pass.
 
 ### Upgrading to `telar 3.0.0`
 

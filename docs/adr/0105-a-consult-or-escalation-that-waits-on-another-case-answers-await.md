@@ -35,4 +35,10 @@ Adds `guild/upcaster/escalation/1` and `guild/upcaster/consult/1` so already-ope
 
 ## Status
 
-Amended
+Superseded
+
+## Superseded
+
+Successor: [ADR 0109](0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md).
+
+Per-shape `Await` variants, `awaiting` states, and `escalation-talking-answer` were deleted in favor of telar's generic `telar wait`.

@@ -1,4 +1,4 @@
-import type { TelarScenarioV1 } from "telar/scenario";
+import { absent, type TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import { decisions } from "../../queries/index.ts";
 import { guildInstallation } from "../../protocols/index.ts";
@@ -35,12 +35,6 @@ const list = (value: unknown): Rec[] => {
   }
   return value;
 };
-const strings = (value: unknown): string[] => {
-  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
-    throw new Error("upcast proof: expected a list of strings in the compiled spec");
-  }
-  return value;
-};
 
 /** The current compiled spec of the guild installation, upcasters included. */
 export function currentSpec(): TelarSpecV1 {
@@ -64,11 +58,10 @@ export function withoutUpcaster(
   return spec;
 }
 
-const OUTCOME_ONLY_FIELDS = ["awaits", "awaitReason", "awaitFrom", "resultKind"];
+const OUTCOME_ONLY_FIELDS = ["resultKind"];
 
 /**
- * The outcome protocol as it was before an outcome could await another case and before it kept
- * its result kind: no awaits, awaitReason, awaitFrom or resultKind, no awaiting state, and an
+ * The outcome protocol as it was before it kept its result kind: no resultKind, and an
  * AlreadyMet result that goes on to merging like a built one.
  */
 function legacyOutcome(spec: Rec): void {
@@ -76,14 +69,8 @@ function legacyOutcome(spec: Rec): void {
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
   const gone = new Set(["already-met-released", "already-met-merge-requested-released"]);
-  outcome["states"] = strings(outcome["states"]).filter((s) => s !== "awaiting");
   outcome["steps"] = list(outcome["steps"])
-    .filter(
-      (s) =>
-        !gone.has(String(s["name"])) &&
-        String(s["from"]) !== "awaiting" &&
-        String(s["to"]) !== "awaiting",
-    )
+    .filter((s) => !gone.has(String(s["name"])))
     .map((s) => {
       if (s["name"] === "to-merge") return { ...s, needs: [] };
       const then = list(s["then"] ?? []).filter(
@@ -145,7 +132,7 @@ function legacyConversation(spec: Rec): void {
       }),
     }));
   }
-  for (const answer of ["talking-answer", "escalation-talking-answer", "waiting-on-you-answer"]) {
+  for (const answer of ["talking-answer", "waiting-on-you-answer"]) {
     const variants = rec(rec(schemas[answer])["variants"]);
     for (const variant of Object.values(variants)) {
       const fields = rec(rec(variant)["fields"]);
@@ -156,22 +143,7 @@ function legacyConversation(spec: Rec): void {
   }
 }
 
-const DIALOG_AWAIT_FIELDS = ["awaits", "awaitReason"];
-const DIALOG_AWAIT_STATES = new Set(["awaiting", "lead-awaiting"]);
-const DIALOG_AWAIT_STEPS = new Set([
-  "await",
-  "awaited",
-  "close-awaiting",
-  "architect-awaits",
-  "lead-awaits",
-  "forwarded-awaits",
-  "forwarded-awaited",
-  "architect-closes-awaiting",
-  "lead-closes-awaiting",
-  "forwarded-closed-awaiting",
-]);
-
-/** Escalation and consult as they were before ADR 0105 added awaits, awaitReason and awaiting. */
+/** Escalation and consult as they were when ADR 0105 kept awaits/awaitReason on case data. */
 function legacyEscalationAndConsult(spec: Rec): void {
   const protocols = rec(spec["protocols"]);
   const schemas = rec(spec["schemas"]);
@@ -181,21 +153,10 @@ function legacyEscalationAndConsult(spec: Rec): void {
   ] as const) {
     const protocol = rec(protocols[name]);
     delete protocol["upcaster"];
-    protocol["states"] = strings(protocol["states"]).filter((s) => !DIALOG_AWAIT_STATES.has(s));
-    protocol["steps"] = list(protocol["steps"])
-      .filter((s) => !DIALOG_AWAIT_STEPS.has(String(s["name"])))
-      .map((s) => ({
-        ...s,
-        then: list(s["then"] ?? []).filter(
-          (t) => !DIALOG_AWAIT_FIELDS.includes(String(t["targetField"])),
-        ),
-      }));
     const fields = rec(rec(schemas[data])["fields"]);
     const managed = rec(protocol["engineManagedFields"]);
-    for (const field of DIALOG_AWAIT_FIELDS) {
-      delete fields[field];
-      delete managed[field];
-    }
+    fields["awaits"] = { schema: { kind: "array", item: { kind: "string", brand: "CaseRef" } } };
+    managed["awaits"] = { default: [], allowFromParentEffect: false };
   }
 }
 
@@ -267,7 +228,7 @@ function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): Tela
       {
         expect: {
           states: { $o1: "reading" },
-          data: { $o1: { awaits: [], resultKind: "already-met", head: HEAD, metBy } },
+          data: { $o1: { resultKind: "already-met", head: HEAD, metBy } },
         },
       },
     )
@@ -458,7 +419,7 @@ function closingEscalation(id: string, title: string, target: TelarSpecV1): Tela
       {
         expect: {
           states: { $esc: "closing" },
-          data: { $esc: { awaits: [], project: PROJECT } },
+          data: { $esc: { awaits: absent, project: PROJECT } },
         },
       },
     )
@@ -517,7 +478,9 @@ function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScen
       {
         expect: {
           states: { $c1: "asked" },
-          data: { $c1: { awaits: [], project: PROJECT, asker: "builder", owner: "architect" } },
+          data: {
+            $c1: { awaits: absent, project: PROJECT, asker: "builder", owner: "architect" },
+          },
         },
       },
     )
@@ -538,16 +501,16 @@ function askedConsult(id: string, title: string, target: TelarSpecV1): TelarScen
 
 const OUTCOME_ID = "guild/story-12-upcast-moves-an-already-met-outcome-and-accept-releases-it";
 const OUTCOME_TITLE =
-  "Story 12: an AlreadyMet outcome written before awaits and resultKind adopts the current spec with its upcaster, and Accept then releases it";
+  "Story 12: an AlreadyMet outcome written before resultKind adopts the current spec with its upcaster, and Accept then releases it";
 const CONVERSATION_ID = "guild/story-3-upcast-maps-old-decision-rows-keeping-who-and-which-answer";
 const CONVERSATION_TITLE =
   "Story 3: a conversation with old decision rows adopts the current spec with its upcaster, and each row keeps who decided and which answer";
 const ESCALATION_ID = "guild/story-12-upcast-moves-a-closing-escalation";
 const ESCALATION_TITLE =
-  "Story 12: an escalation in closing written before awaits adopts the current spec with its upcaster and awaits []";
+  "Story 12: an escalation in closing with retired awaits adopts the current spec with its upcaster stripping awaits";
 const CONSULT_ID = "guild/story-12-upcast-moves-an-asked-consult";
 const CONSULT_TITLE =
-  "Story 12: a consult in asked written before awaits adopts the current spec with its upcaster and answers under it";
+  "Story 12: a consult in asked with retired awaits adopts the current spec with its upcaster stripping awaits and answers under it";
 
 export function buildUpcastProofScenarios(): readonly NamedScenarioFile[] {
   return [

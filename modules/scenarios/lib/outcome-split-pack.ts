@@ -217,7 +217,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
             $o1: {
               lead: {
                 shape: "outcome-lead-answer",
-                variants: ["Await", "LeadEscalation", "SplitPart"],
+                variants: ["LeadEscalation", "SplitPart"],
               },
             },
           },

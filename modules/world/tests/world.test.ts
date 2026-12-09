@@ -199,6 +199,7 @@ describe("admitRunnerSurfaces", () => {
     expect(INTERACTIVE_GUILD_ROLES).toEqual(["chief-of-staff", "area", "area-architect", "topic"]);
 
     expect(admitRunnerSurfaces(DEFAULT_GUILD_SEATING)).toEqual([]);
+    expect(DEFAULT_GUILD_SEATING.onStuckRole).toBe("chief-of-staff");
 
     const headlessDefault = admitRunnerSurfaces({ runner: CLAUDE_CODE_RUNNER_ID });
     expect(headlessDefault).toEqual(

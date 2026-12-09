@@ -32,10 +32,25 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
 const RESULT_TAGS = new Set(["Built", "AlreadyMet"]);
 
-/** An outcome written before awaits, awaitFrom and resultKind: awaits is [], awaitFrom is building, resultKind is its last result's kind. */
+function stripFields(data: UpcastData, names: readonly string[]): UpcastData {
+  if (!names.some((name) => Object.hasOwn(data, name))) return data;
+  const out: Record<string, unknown> = {};
+  const drop = new Set(names);
+  for (const [key, value] of Object.entries(data)) {
+    if (!drop.has(key)) out[key] = value;
+  }
+  return out;
+}
+
+const AWAIT_DATA_FIELDS = ["awaits", "awaitReason"] as const;
+const OUTCOME_AWAIT_DATA_FIELDS = ["awaits", "awaitReason", "awaitFrom"] as const;
+
+/** An outcome written before resultKind or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and derives resultKind when missing. */
 export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
   id: "guild/upcaster/outcome/1",
   upcast: ({ data, facts }) => {
+    const cleaned = stripFields(data, OUTCOME_AWAIT_DATA_FIELDS);
+    if (cleaned["resultKind"] !== undefined) return { data: cleaned };
     const resultTag = facts
       .filter(
         (f) =>
@@ -47,12 +62,8 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
       .at(-1);
     return {
       data: {
-        ...data,
-        ...(data["awaits"] === undefined ? { awaits: [] } : {}),
-        ...(data["awaitFrom"] === undefined ? { awaitFrom: "building" } : {}),
-        ...(data["resultKind"] === undefined
-          ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
-          : {}),
+        ...cleaned,
+        resultKind: resultTag === "AlreadyMet" ? "already-met" : "built",
       },
     };
   },
@@ -119,52 +130,37 @@ export const conversationUpcaster: Upcaster<"guild/upcaster/conversation/1"> = d
 });
 
 /**
- * An escalation written before awaits (or before decisions were typed): maps any old decision rows
- * with the same trail-provenance rules as conversation, and sets a missing awaits to [].
+ * An escalation written before decisions were typed or with retired per-shape await fields:
+ * maps any old decision rows with the same trail-provenance rules as conversation, and strips awaits/awaitReason.
  */
 export const escalationUpcaster: Upcaster<"guild/upcaster/escalation/1"> = defineUpcaster({
   id: "guild/upcaster/escalation/1",
-  upcast: ({ case: caseId, data, facts }) => {
-    const mapped = upcastDecisionRows(caseId, data, facts);
-    return {
-      data: {
-        ...mapped,
-        ...(mapped["awaits"] === undefined ? { awaits: [] } : {}),
-      },
-    };
-  },
+  upcast: ({ case: caseId, data, facts }) => ({
+    data: stripFields(upcastDecisionRows(caseId, data, facts), AWAIT_DATA_FIELDS),
+  }),
 });
 
-/** A consult written before awaits: sets a missing awaits to []. */
+/** A consult written with retired per-shape await fields: strips awaits/awaitReason. */
 export const consultUpcaster: Upcaster<"guild/upcaster/consult/1"> = defineUpcaster({
   id: "guild/upcaster/consult/1",
   upcast: ({ data }) => ({
-    data: {
-      ...data,
-      ...(data["awaits"] === undefined ? { awaits: [] } : {}),
-    },
+    data: stripFields(data, AWAIT_DATA_FIELDS),
   }),
 });
 
-/** A reading written before awaits: sets a missing awaits to []. */
+/** A reading written with retired per-shape await fields: strips awaits/awaitReason. */
 export const readingUpcaster: Upcaster<"guild/upcaster/reading/1"> = defineUpcaster({
   id: "guild/upcaster/reading/1",
   upcast: ({ data }) => ({
-    data: {
-      ...data,
-      ...(data["awaits"] === undefined ? { awaits: [] } : {}),
-    },
+    data: stripFields(data, AWAIT_DATA_FIELDS),
   }),
 });
 
-/** A delegation written before awaits: sets a missing awaits to []. */
+/** A delegation written with retired per-shape await fields: strips awaits/awaitReason. */
 export const delegationUpcaster: Upcaster<"guild/upcaster/delegation/1"> = defineUpcaster({
   id: "guild/upcaster/delegation/1",
   upcast: ({ data }) => ({
-    data: {
-      ...data,
-      ...(data["awaits"] === undefined ? { awaits: [] } : {}),
-    },
+    data: stripFields(data, AWAIT_DATA_FIELDS),
   }),
 });
 

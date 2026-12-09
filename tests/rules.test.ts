@@ -559,6 +559,28 @@ describe("module seams", () => {
     }
     expect(literalSurface.exitCode, literalSurface.output).toBe(0);
   });
+
+  it("forbids process/OS/worker_threads imports outside modules/world/runners and tests", async () => {
+    const snippet = [
+      'import { execSync } from "node:child_process";',
+      'import { hostname } from "node:os";',
+      'import { Worker } from "node:worker_threads";',
+      "export const refs: readonly unknown[] = [execSync, hostname, Worker];",
+      "",
+    ].join("\n");
+    const [badProtocol, goodRunner, goodUnitTest, goodTestsDir] = await Promise.all([
+      lintSandbox({ "modules/protocols/lib/probe.ts": snippet }),
+      lintSandbox({ "modules/world/runners/probe.ts": snippet }),
+      lintSandbox({ "modules/protocols/lib/probe.test.ts": snippet }),
+      lintSandbox({ "modules/protocols/tests/probe.ts": snippet }),
+    ]);
+
+    expect(badProtocol.exitCode).not.toBe(0);
+    expect(badProtocol.output).toContain("no-process-outside-runner");
+    expect(goodRunner.exitCode, goodRunner.output).toBe(0);
+    expect(goodUnitTest.exitCode, goodUnitTest.output).toBe(0);
+    expect(goodTestsDir.exitCode, goodTestsDir.output).toBe(0);
+  });
 });
 
 describe("tsrs strict typechecking", () => {

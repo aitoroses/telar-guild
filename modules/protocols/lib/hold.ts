@@ -5,6 +5,7 @@ import {
   contract,
   emit,
   fields,
+  guide,
   protocol,
   step,
   t,
@@ -48,6 +49,11 @@ export function holdProtocol(): AnyProtocol {
     start: "holding",
     final: ["due", "dropped"],
     data,
+    display: {
+      title: guide`${data.title}`,
+      fields: [data.note, data.after],
+    },
+    guide: guide`Holds a note until every case it names has ended.`,
     steps: [
       step("due", {
         from: "holding",

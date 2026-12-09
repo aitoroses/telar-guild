@@ -590,9 +590,17 @@ export const GuildOpeningSchema: Schema.Decoder<GuildOpening> = Schema.Union([
   Schema.Struct({ project: ProjectId, title: NE, doneWhen: NE, subtraction: NE }),
 ]);
 
+export type GuildSlotsConfig = {
+  readonly build?: number;
+};
+export const GuildSlotsConfigSchema: Schema.Decoder<GuildSlotsConfig> = Schema.Struct({
+  build: opt(PositiveInt),
+});
+
 export interface GuildConfigInput {
   readonly format: "telar-guild.config/1";
   readonly federation?: boolean;
+  readonly slots?: GuildSlotsConfig;
   readonly defaults?: ScopedSettings;
   readonly sendHook?: SendHookRef;
   readonly seating: SeatingConfig;
@@ -605,6 +613,7 @@ export interface GuildConfigInput {
 export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.Struct({
   format: GuildConfigFormatSchema,
   federation: opt(Schema.Boolean),
+  slots: opt(GuildSlotsConfigSchema),
   defaults: opt(ScopedSettingsSchema),
   sendHook: opt(SendHookRefSchema),
   seating: SeatingConfigSchema,

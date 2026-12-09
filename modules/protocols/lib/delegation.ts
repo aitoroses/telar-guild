@@ -5,7 +5,6 @@ import {
   type Check, type CheckObserveDecl, type Contract, type Evaluator, type StructContract, type TypeDef,
 } from "telar/spec";
 import { DelegationCompletedMessageKind, type DelegationAnswer } from "../../messages/index.ts";
-import { awaitFields, awaitSteps, awaitVariant } from "./await.ts";
 import { chiefOfStaff, user } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { delegationUpcaster } from "./upcasters.ts";
@@ -83,9 +82,6 @@ export const delegationAnswer: Contract<
     CloseDelegation: {
       resolution: agentText("Final outcome or rationale closing this delegation"),
     },
-    Await: awaitVariant(
-      "Case ids this delegation waits on; it is owed again when every one has ended",
-    ),
   }),
 );
 
@@ -95,14 +91,12 @@ const data = fields({
   title: nonEmpty,
   summary: nonEmpty,
   resolution: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
-  ...awaitFields,
 });
 
-/** The host moves tracking on the target's case; attention waits on the chief of staff or the User; awaiting owes nothing (ADR 0103, ADR 0108). */
+/** The host moves tracking on the target's case; attention waits on the chief of staff or the User (ADR 0103). */
 export const DELEGATION_TURNS: Readonly<Record<string, Turn>> = {
   tracking: "system",
   attention: ["user", "chief-of-staff"],
-  awaiting: "system",
 };
 
 export interface DelegationProtocolOptions {
@@ -124,11 +118,15 @@ export function delegationProtocol(options?: DelegationProtocolOptions): AnyProt
   const setResolution = [set(data.resolution, fromAnswer("resolution"))];
 
   return protocol(DELEGATION_PROTOCOL_NAME, {
-    states: ["tracking", "attention", "awaiting", "done"],
+    states: ["tracking", "attention", "done"],
     start: "tracking",
     final: ["done"],
     upcaster: delegationUpcaster.id,
     data,
+    display: {
+      title: guide`${data.title}`,
+      fields: [data.targetInstance, data.targetCase, data.summary, data.resolution],
+    },
     guide: guide`Tracks a delegated case in another registered telar instance and wakes the chief of staff when it finishes or needs attention.`,
     steps: [
       step("delegation-completed", {
@@ -144,19 +142,8 @@ export function delegationProtocol(options?: DelegationProtocolOptions): AnyProt
         needs: [answer([user, chiefOfStaff], delegationAnswer, ["ResumeTracking"])],
         bound: bound("resume-tracking", { max: 5, onLimit: chiefOfStaff }),
       }),
-      ...awaitSteps({
-        from: "attention", awaiting: "awaiting", role: [user, chiefOfStaff], contract: delegationAnswer,
-        awaits: data.awaits, awaitReason: data.awaitReason,
-        bound: bound("awaits", { max: 10, onLimit: chiefOfStaff }),
-        enterName: "await", returnName: "awaited",
-      }),
       step("close-delegation", { from: "tracking", to: "done", optional: true, needs: closeNeeds, then: setResolution }),
       step("close-delegation-attention", { from: "attention", to: "done", needs: closeNeeds, then: setResolution }),
-      step("close-delegation-awaiting", {
-        from: "awaiting", to: "done", optional: true, needs: closeNeeds,
-        then: [...setResolution, set(data.awaits, literal([]))],
-        guide: guide`Close an awaiting delegation whose awaited case can never end.`,
-      }),
     ],
   });
 }

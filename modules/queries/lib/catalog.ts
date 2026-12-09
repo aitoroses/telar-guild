@@ -295,7 +295,7 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "ratio",
     G_AVG,
     "Share of reading exits sent back to building",
-    "`step-taken` reading to building, accepted or merging",
+    "`step-taken` reading to building, reopening, accepted or merging",
     [
       field("seating.<role>"),
       field("defaults.maxReopenRounds"),

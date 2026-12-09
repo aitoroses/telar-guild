@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/aitoroses/telar-guild/compare/v0.40.0...v0.41.0) (2026-12-09)
+
+
+### Features
+
+* withdraw outcomes from every pre-merge state and close their PRs unmerged ([#170](https://github.com/aitoroses/telar-guild/issues/170)) ([4c5a704](https://github.com/aitoroses/telar-guild/commit/4c5a7049eb79ee392f46cf01823aca7a9851b8ec))
+
 ## [0.40.0](https://github.com/aitoroses/telar-guild/compare/v0.39.1...v0.40.0) (2026-12-09)
 
 

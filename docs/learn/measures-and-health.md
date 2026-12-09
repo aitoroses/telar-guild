@@ -23,7 +23,7 @@ Uniform facts and long-format measures let one query compare behavior across mod
 
 Raw SQL facts are hard to read one table at a time. A team needs standard questions that answer whether guild is paying for itself.
 
-A **query** is a named, versioned, read-only SQL query over the trail whose rows are decoded by an Effect Schema. **Vital signs** are guild's named queries grouped into four goal families:
+A **view** (run with `telar query`) is a named, versioned, read-only SQL view over the trail whose rows are decoded by an Effect Schema and rendered by telar using declared column roles (`telar.view/1`). **Vital signs** live in guild's `vital-signs` view across four goal families (filterable by `--measure <name>` or `--family <name>`):
 
 - **Works**: whether outcomes pass readings on the first try, stay close to design estimates, and avoid escaped defects.
 - **Converges**: whether outcomes remove code and keep declared repo measures from regressing.
@@ -36,7 +36,7 @@ Run all ready vital signs from a team configuration directory:
 telar query vital-signs
 ```
 
-A **target** is a programmable value a measure may be steered toward. See [Vital-sign measures](../reference/measures.md#ready-measures) for every ready query, waiting measure, and row field, and [Improve with measures](../how-to/improve-with-measures.md) to tune one configuration field against them.
+A **target** is a programmable value a measure may be steered toward. See [Vital-sign measures](../reference/measures.md#ready-measures) for every ready measure, waiting measure, and row field, and [Improve with measures](../how-to/improve-with-measures.md) to tune one configuration field against them.
 
 <details>
 <summary>Chart views and the Desk</summary>

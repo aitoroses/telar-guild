@@ -9360,4 +9360,131 @@ if (cfg.spec !== undefined) {
     expect(cosShow.status, cosShow.stderr).toBe(0);
     expect(cosShow.stdout).toContain("stuck-notice");
   });
+
+  it("renders declared protocol display in telar case and compact role briefs under 8 KB per debt in telar show", async () => {
+    const binPath = inject("telarBin");
+    const root = mkdtempSync(path.join(scratch, "guild-display-brief-"));
+    try {
+      const home = path.join(root, "home");
+      const configDir = path.join(root, "team");
+      const xdgEnv = {
+        XDG_CONFIG_HOME: path.join(root, "xdg-config"),
+        XDG_STATE_HOME: path.join(root, "xdg-state"),
+        XDG_DATA_HOME: path.join(root, "xdg-data"),
+      };
+      mkdirSync(home, { recursive: true });
+      mkdirSync(configDir, { recursive: true });
+      cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+      writeFileSync(
+        path.join(configDir, "telar.config.ts"),
+        `import { guild } from "../installation/installation.mjs";
+export default guild.config({
+  name: "display-brief",
+  federation: true,
+  areas: [{ id: "web" }],
+  projects: [{
+    id: "storefront",
+    area: "web",
+    kinds: ["service"],
+    repos: [{ id: "storefront", remote: "https://github.com/acme/storefront.git", defaultBranch: "main", idealPath: "IDEAL.md", docsPath: "docs" }],
+    doneWhen: "Checks pass",
+    productionReady: false,
+  }],
+  initialCases: [{ area: "web", title: "CLI v3 rollout", question: "Ship display and briefs" }],
+  seating: {
+    roles: {
+      user: { manual: true },
+      "chief-of-staff": { manual: true },
+      area: { manual: true },
+      topic: { manual: true },
+      lead: { manual: true },
+      architect: { manual: true },
+      builder: { manual: true },
+      reviewer: { manual: true },
+      verifier: { manual: true },
+    },
+  },
+});
+`,
+      );
+      for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {
+        const res = await runTelar(binPath, cmd, configDir, home, xdgEnv);
+        expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+      }
+
+      const status1 = parseView(
+        (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+      );
+      const cosSeat = seatOf(status1, "chief-of-staff");
+      const orderFile = path.join(root, "order.json");
+      writeFileSync(
+        orderFile,
+        JSON.stringify({
+          _tag: "Order",
+          project: "storefront",
+          title: "Add protocol displays",
+          doneWhen: "Every protocol renders its declared display",
+          subtraction: "Remove fallback case titles",
+          decisions: [
+            {
+              decision: "Declare display and brief on every guild protocol and role",
+              why: "Keeps rendering generic in telar and seat briefs compact",
+              evidence: [
+                { kind: "file", id: "modules/protocols/lib/roles.ts", title: "Guild roles" },
+              ],
+            },
+          ],
+        }),
+      );
+      const ordered = await runTelar(binPath, ["answer", "c-000002", orderFile], configDir, home, {
+        ...xdgEnv,
+        TELAR_SEAT: `display-brief/${cosSeat}`,
+      });
+      expect(ordered.status, `${ordered.stdout}\n${ordered.stderr}`).toBe(0);
+      expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
+
+      const status2 = parseView(
+        (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+      );
+      const archSeat = seatOf(status2, "architect");
+      const archEnv = { ...xdgEnv, TELAR_SEAT: `display-brief/${archSeat}` };
+
+      const archShow = await runTelar(
+        binPath,
+        ["show", "--color", "never", "--no-pager"],
+        configDir,
+        home,
+        archEnv,
+      );
+      expect(archShow.status, `${archShow.stdout}\n${archShow.stderr}`).toBe(0);
+      expect(Buffer.byteLength(archShow.stdout, "utf8")).toBeLessThan(8192);
+      expect(archShow.stdout).toContain("Add protocol displays");
+      expect(archShow.stdout).not.toContain("outcome of c-000002");
+
+      const caseOut = await runTelar(
+        binPath,
+        ["case", "c-000003", "--color", "never", "--no-pager"],
+        configDir,
+        home,
+        archEnv,
+      );
+      expect(caseOut.status, `${caseOut.stdout}\n${caseOut.stderr}`).toBe(0);
+      expect(caseOut.stdout).toContain("Add protocol displays");
+      expect(caseOut.stdout).toContain("project area doneWhen subtraction");
+      expect(caseOut.stdout).toContain("decisions:");
+
+      const convCase = await runTelar(
+        binPath,
+        ["case", "c-000002", "--color", "never", "--no-pager"],
+        configDir,
+        home,
+        { ...xdgEnv, TELAR_SEAT: `display-brief/${cosSeat}` },
+      );
+      expect(convCase.status, `${convCase.stdout}\n${convCase.stderr}`).toBe(0);
+      expect(convCase.stdout).toContain("CLI v3 rollout");
+      expect(convCase.stdout).toContain("Declare display and brief");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

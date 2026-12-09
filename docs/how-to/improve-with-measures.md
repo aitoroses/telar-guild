@@ -12,20 +12,27 @@ Read a [vital sign](../learn/measures-and-health.md#queries-and-vital-signs) fro
 
 ## 1. Read the current vital signs
 
-Run `telar query vital-signs` from your team configuration directory to query every ready vital sign over your trail:
+Run `telar query vital-signs` from your team configuration directory to inspect every ready vital sign over your trail (or pass `--json` for the structured `telar.view/1` document):
 
 ```sh
-telar query vital-signs
+telar query vital-signs --json
 ```
 
 ```json
 {
-  "query": "vital-signs",
+  "format": "telar.view/1",
+  "view": "vital-signs",
+  "args": {},
+  "count": 1,
+  "total": 1,
+  "limit": 50,
+  "show": ["measure", "value", "case", "at"],
   "rows": [
     {
       "account": null,
       "at": 1796038000361,
       "case": "c-000001",
+      "family": "arrives",
       "measure": "user-touches",
       "model": null,
       "project": "storefront",
@@ -40,17 +47,13 @@ telar query vital-signs
 }
 ```
 
-To read one measure on its own, pass its [query](../learn/measures-and-health.md#queries-and-vital-signs) name instead:
+To read one measure or family on its own, filter the `vital-signs` [view](../learn/measures-and-health.md#queries-and-vital-signs) with `--measure` or `--family`:
 
 ```sh
-telar query first-pass-rate
+telar query vital-signs --measure first-pass-rate
 ```
 
-```json
-{ "query": "first-pass-rate", "rows": [] }
-```
-
-See [Vital-sign measures](../reference/measures.md) for every ready query and row column.
+See [Vital-sign measures](../reference/measures.md) for every ready measure and row column.
 
 ## 2. Find the configuration lever
 
@@ -86,7 +89,7 @@ New cases run on the adopted `specVersion`, and the host moves each open case th
 
 ## 5. Run the same query again and compare
 
-After new cases run on the adopted configuration, run `telar query vital-signs` (or the single-measure query) again:
+After new cases run on the adopted configuration, run `telar query vital-signs` (or `telar query vital-signs --measure <name>`) again:
 
 ```sh
 telar query vital-signs

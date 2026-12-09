@@ -40,7 +40,7 @@ guild defines eleven roles with explicit seat bindings and trail views:
 | `reviewer`       | The **reviewer** trying to break the result and auditing tests  | `case`          | `blind`   |
 | `maintainer`     | The **maintainer** improving guild through measured changes     | `all`           | `all`     |
 
-A `blind` view restricts a seat to its own case and parent metadata. A `lineage` view exposes the case's ancestor chain. An `all` view sees every case in the installation.
+A `blind` view restricts a seat to its own case and parent metadata. A `lineage` view exposes the case's ancestor chain. An `all` view sees every case in the installation. Each role also declares a concise `brief` (case fields and a recent `decisions` section) so `telar show` prints compact text (`telar.show/2`) under 8 KB per debt, while `telar case <id>` renders each protocol's declared `display` title, ordered fields, and `decisions` section.
 
 Clear role boundaries unlock independent verification before any change merges.
 
@@ -60,9 +60,9 @@ A **decision** is a typed field of the answer that makes it: `decision`, `why`, 
 
 Readers carry none: their verdicts are findings, and their view is blind.
 
-Each such answer appends one record to the `decisions` field of the case it answers, and nowhere else. A decision's id is `<answer fact id>#<index>`, which the trail fixes and no seat stores. A `lineage` view shows a case's ancestors' data, so `telar show` prints every decision of the seat's lineage. A decision recorded on a conversation after its `Order` reaches the open outcome at once. Split parts are siblings and do not see each other. When a part's `Built.decisions` binds later parts, the lead records it on the parent with `Decide`, and every part reads it there.
+Each such answer appends one record to the `decisions` field of the case it answers, and nowhere else. A decision's id is `<answer fact id>#<index>`, which the trail fixes and no seat stores. Each role's `brief` includes a recent `decisions` section in `telar show`, and `telar case <id>` prints a case's `decisions` section alongside its fields. A decision recorded on a conversation after its `Order` reaches the open outcome at once. Split parts are siblings and do not see each other. When a part's `Built.decisions` binds later parts, the lead records it on the parent with `Decide`, and every part reads it there.
 
-`telar query decisions` lists the decisions as rows. A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+`telar query decisions <case>` lists all decisions on one case as a bounded view (with `--fields why` for the full rationale). A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
 
 ## Consults
 

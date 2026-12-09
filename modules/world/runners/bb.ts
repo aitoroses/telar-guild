@@ -69,6 +69,7 @@ import {
   workspaceRoots,
 } from "./bb-routing.ts";
 import { parseBbThreadList, settleSeatThreads } from "./bb-seat-threads.ts";
+import { attachSeatShow, readSeatShowText } from "./bb-show.ts";
 import { collectBbWork } from "./bb-usage.ts";
 import { wakeRoutedBb } from "./bb-wake-routed.ts";
 
@@ -190,13 +191,14 @@ function wakeBb(
   options: BbOptions,
   powers: WorldPowers,
 ): RunnerReport {
+  const wakePrompt = attachSeatShow(prompt, readSeatShowText(seat, powers));
   const findings = (): string => pendingFindingsBlock(debts, powers.read);
   const adoptedRules = readAdoptedRoutingRules(powers.read);
   const matched = matchSeatRoutingRule(seat, adoptedRules, powers);
   if (matched !== undefined) {
     return wakeRoutedBb({
       seat,
-      prompt,
+      prompt: wakePrompt,
       findings,
       ref,
       continuing,
@@ -209,10 +211,10 @@ function wakeBb(
     });
   }
   if (ref !== undefined) {
-    runBb(options, bbTellArgs(ref), powers, { stdin: prompt, seat });
+    runBb(options, bbTellArgs(ref), powers, { stdin: wakePrompt, seat });
     return { ref, state: "working" };
   }
-  return spawnFreshSeat(seat, prompt, findings, options, powers);
+  return spawnFreshSeat(seat, wakePrompt, findings, options, powers);
 }
 
 function pollBb(ref: string, options: BbOptions, powers: WorldPowers): RunnerReport {

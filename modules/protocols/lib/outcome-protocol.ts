@@ -16,7 +16,7 @@ import {
 } from "./roles.ts";
 import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
-import { recordDecisions } from "./decisions.ts";
+import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
 import type { Turn } from "./turns.ts";
 import { outcomeUpcaster } from "./upcasters.ts";
@@ -212,7 +212,21 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     data,
     display: {
       title: guide`${title}`,
-      fields: [project, doneWhen, changeKind, repo, head],
+      fields: [
+        project,
+        area,
+        doneWhen,
+        subtraction,
+        outcomeTier,
+        changeKind,
+        estimatedLines,
+        repo,
+        head,
+        data.resultKind,
+        after,
+        escalatedFrom,
+      ],
+      sections: [DECISIONS_SECTION],
     },
     guide: guide`Moves one project outcome from design through build, review, merge, and close.`,
     upcaster: outcomeUpcaster.id,

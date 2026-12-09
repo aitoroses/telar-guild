@@ -5,6 +5,7 @@ import {
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
+  TELAR_SHOW_GRANT,
   admitRunnerSurfaces,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
@@ -40,6 +41,7 @@ export {
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
+  TELAR_SHOW_GRANT,
   admitRunnerSurfaces,
   attachRunnerGrants,
   deriveRunnerProcessGrants,
@@ -50,6 +52,7 @@ export {
   type GuildSeating,
   type RunnerSurface,
 };
+export { attachSeatShow, readSeatShowText } from "./runners/bb-show.ts";
 export { guildObservers, type GuildObservers };
 export {
   bbArchiveArgs,

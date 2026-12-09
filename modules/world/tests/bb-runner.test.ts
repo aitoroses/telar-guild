@@ -26,7 +26,9 @@ import { testConfig } from "../../config/index.ts";
 import {
   BB_RUNNER_ID,
   HANDOFF_OUTPUT_MAX_CHARS,
+  TELAR_SHOW_GRANT,
   TRANSCRIPT_COLLECTOR_GRANT,
+  attachSeatShow,
   bbArchiveArgs,
   bbProjectCreateArgs,
   bbProviderListArgs,
@@ -53,6 +55,7 @@ import {
   parseBbSpawn,
   parseBbThreadList,
   readAdoptedRoutingRules,
+  readSeatShowText,
   resolveParentThread,
   resolveSeatRouteContext,
   rotateBbThread,
@@ -254,6 +257,7 @@ function createWorkspaceBox(): WorkspaceBox {
           endedAt: new Date().toISOString(),
         };
       }
+      if (req.executable === "telar") return processResult(1, "", "telar unavailable");
       bbCalls.push(req);
       const [group, sub] = req.args ?? [];
       if (group === "project" && sub === "create") {
@@ -351,6 +355,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "bb", argsPrefix: ["project", "delete"] },
         { executable: "bb", argsPrefix: ["provider", "list"] },
         { executable: "bb", argsPrefix: ["provider", "models"] },
+        TELAR_SHOW_GRANT,
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -373,6 +378,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "custom-bb", argsPrefix: ["project", "delete"] },
         { executable: "custom-bb", argsPrefix: ["provider", "list"] },
         { executable: "custom-bb", argsPrefix: ["provider", "models"] },
+        TELAR_SHOW_GRANT,
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -393,6 +399,7 @@ describe("guild/runner/bb/1", () => {
         { executable: "bb", argsPrefix: ["project", "delete"] },
         { executable: "bb", argsPrefix: ["provider", "list"] },
         { executable: "bb", argsPrefix: ["provider", "models"] },
+        TELAR_SHOW_GRANT,
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
       ],
@@ -435,6 +442,7 @@ describe("guild/runner/bb/1", () => {
         throw new Error("the bb runner makes no network call");
       },
       process(req): WorldProcessResult {
+        if (req.executable === "telar") return processResult(1, "", "telar unavailable");
         calls.push(req);
         const [group, sub] = req.args ?? [];
         if (group === "project" && sub === "create") return processResult(0, '{"id":"proj_auto"}');
@@ -900,6 +908,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("the bb runner makes no network call");
         },
         process(req): WorldProcessResult {
+          if (req.executable === "telar") return processResult(1, "", "telar unavailable");
           calls.push(req);
           const [group, sub] = req.args ?? [];
           if (group === "project" && sub === "create") return projectReply;
@@ -3675,6 +3684,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req): WorldProcessResult {
+          if (req.executable === "telar") return processResult(1, "", "telar unavailable");
           calls.push(req);
           const [group, sub] = req.args ?? [];
           if (group === "thread" && sub === "show") {
@@ -4357,6 +4367,7 @@ describe("guild/runner/bb/1", () => {
           if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             throw new Error("hot migration must NEVER invoke gitWorkspace prepare/remove");
           }
+          if (req.executable === "telar") return processResult(1, "", "telar unavailable");
           calls2.push(req);
           const [group, sub] = req.args ?? [];
           if (group === "provider" && sub === "list") {
@@ -4504,6 +4515,7 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req) {
+        if (req.executable === "telar") return processResult(1, "", "telar unavailable");
         calls.push(req);
         return processResult(0, '{"ok":true}');
       },
@@ -4699,6 +4711,7 @@ describe("guild/runner/bb/1", () => {
           if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
             throw new Error("failover must NEVER remove or recreate worktree");
           }
+          if (req.executable === "telar") return timedResult(atIso, 1, "");
           const res = handler(req);
           return { ...res, startedAt: atIso, endedAt: atIso };
         },
@@ -4902,6 +4915,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req) {
+          if (req.executable === "telar") return processResult(1, "", "telar unavailable");
           calls.push(req);
           const [g, s] = req.args ?? [];
           if (g === "provider" && s === "list") return probeResult;
@@ -4987,6 +5001,7 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req) {
+        if (req.executable === "telar") return processResult(1, "", "telar unavailable");
         tellFailCalls.push(req);
         const [g, s] = req.args ?? [];
         if (g === "thread" && s === "tell") {
@@ -5255,6 +5270,7 @@ describe("guild/runner/bb/1", () => {
           throw new Error("no network");
         },
         process(req) {
+          if (req.executable === "telar") return processResult(1, "", "telar unavailable");
           calls.push(req);
           const [g, s] = req.args ?? [];
           if (g === "provider" && s === "models") return modelsReply;
@@ -5348,6 +5364,7 @@ describe("guild/runner/bb/1", () => {
         throw new Error("no network");
       },
       process(req) {
+        if (req.executable === "telar") return processResult(1, "", "telar unavailable");
         transcriptOnlyCalls.push(req);
         return processResult(0, '{"ok":true}');
       },
@@ -5860,5 +5877,111 @@ describe("guild/runner/bb/1", () => {
       expect(err, JSON.stringify(badRoot)).toBeInstanceOf(RunnerError);
       expect(err instanceof RunnerError ? err.code : undefined).toBe("RUNNER_ERROR");
     }
+  });
+
+  it("pastes telar.show/2 compact text once per wake via TELAR_SHOW_GRANT and fails soft on error, empty, refusal, or JSON", () => {
+    expect(TELAR_SHOW_GRANT).toEqual({
+      executable: "telar",
+      args: ["show", "--color", "never", "--no-pager"],
+    });
+    expect(Object.isFrozen(TELAR_SHOW_GRANT)).toBe(true);
+    expect(attachSeatShow("nudge", undefined)).toBe("nudge");
+    expect(attachSeatShow("nudge", "")).toBe("nudge");
+    expect(attachSeatShow("nudge", "you builder s-1")).toBe("nudge\n\nyou builder s-1");
+
+    const seat = {
+      installation: "acme",
+      seat: "s-000010",
+      role: "builder",
+      binding: { kind: "case", case_id: "c-000005" } as const,
+    };
+    const compactShow = [
+      "you          builder s-000010 on c-000005 in acme",
+      "owe          c-000005 outcome-build-result (Built) · building",
+    ].join("\n");
+
+    const runWake = (
+      showHandler: (req: WorldProcessRequest) => WorldProcessResult,
+      ref?: string,
+    ) => {
+      const telarCalls: WorldProcessRequest[] = [];
+      const bbCalls: WorldProcessRequest[] = [];
+      const powers: WorldPowers = {
+        roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
+        read: fakeRead(),
+        files: fakeFiles(),
+        network() {
+          throw new Error("no network");
+        },
+        process(req) {
+          if (req.executable === "telar") {
+            telarCalls.push(req);
+            return showHandler(req);
+          }
+          bbCalls.push(req);
+          const [g, s] = req.args ?? [];
+          if (g === "thread" && s === "list") return processResult(0, "[]");
+          if (g === "thread" && s === "spawn") return processResult(0, '{"id":"thr_show_1"}');
+          return processResult(0, '{"ok":true}');
+        },
+      };
+      bbRunner.wake(
+        {
+          debts: [],
+          continuing: false,
+          seat,
+          prompt: "telar abc: you have work.",
+          ...(ref !== undefined ? { ref } : {}),
+          options: { project: "p1" },
+        },
+        powers,
+      );
+      return { telarCalls, bbCalls };
+    };
+
+    // Fresh spawn pastes show/2 text once with exact grant args and TELAR_SEAT
+    const fresh = runWake(() => processResult(0, `\n${compactShow}\n`));
+    expect(fresh.telarCalls).toHaveLength(1);
+    expect(fresh.telarCalls[0]).toMatchObject({
+      executable: "telar",
+      args: ["show", "--color", "never", "--no-pager"],
+      env: { TELAR_SEAT: "acme/s-000010" },
+    });
+    const spawnCall = fresh.bbCalls.find((c) => c.args?.[1] === "spawn");
+    expect(spawnCall?.stdin).toBe(`telar abc: you have work.\n\n${compactShow}`);
+
+    // Follow-up tell also pastes show/2 text once
+    const followUp = runWake(() => processResult(0, compactShow), "thr_show_1");
+    expect(followUp.telarCalls).toHaveLength(1);
+    expect(followUp.bbCalls[0]?.stdin).toBe(`telar abc: you have work.\n\n${compactShow}`);
+
+    // Soft fallbacks: thrown error, non-zero exit, empty/whitespace, refusal ("error:"), raw JSON ("{")
+    const fallbacks: readonly (() => WorldProcessResult)[] = [
+      () => {
+        throw new Error("ENOENT: telar");
+      },
+      () => processResult(1, compactShow, "failed"),
+      () => processResult(0, "   \n  "),
+      () => processResult(0, "error: UNKNOWN_SEAT\n  try: telar status"),
+      () => processResult(0, '{"format":"telar.show/2"}'),
+    ];
+    for (const handler of fallbacks) {
+      const res = runWake(handler, "thr_show_1");
+      expect(res.telarCalls).toHaveLength(1);
+      expect(res.bbCalls[0]?.stdin).toBe("telar abc: you have work.");
+    }
+    expect(
+      readSeatShowText(seat, {
+        roots: { home: "/r/h" },
+        read: fakeRead(),
+        files: fakeFiles(),
+        network() {
+          throw new Error("no network");
+        },
+        process() {
+          return processResult(0, compactShow);
+        },
+      }),
+    ).toBe(compactShow);
   });
 });

@@ -23,4 +23,8 @@ Test queries against trails from real scenario runs, as in [ADR 0014](0014-the-t
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0110](0110-guild-declares-views-display-briefs-and-show-v2.md)

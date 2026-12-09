@@ -76,7 +76,7 @@ function buildSpec(cfg: AdmittedGuildConfig): TelarSpecV1 {
   return compile(
     installation({
       name: "reading-proof-check",
-      roles: P.guildRoles,
+      roles: P.guildRoles.map(({ brief: _brief, ...r }) => r),
       classes: P.guildClasses,
       root: parent,
       protocols: [parent, P.readingProtocol, P.consultProtocol],

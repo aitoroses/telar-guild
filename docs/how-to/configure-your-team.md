@@ -78,7 +78,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 3b6ef523d0b54ef8ceb411eafcfe486563aaacc9102ef77c10f31ac6941c6db8)
+CHECKED acme (2 scenarios, replay ok, cases f40acd5a0b6cde005f433ef9769e17323b439b974d4fbb69211a8958fde45ae9)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -156,7 +156,7 @@ REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 11 en
 
 `telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles), so `telar status` lists `chief-of-staff` (`s-000001`) and `user` (`s-000002`) under `seats`.
 
-Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's debts, cases, messages, and brief:
+Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's compact `telar.show/2` view (debts, unread messages, and the role's declared brief, or `--json` for scripts), and use `telar case <id>` to inspect any visible case's declared display fields and recent decisions:
 
 ```sh
 TELAR_SEAT=acme/s-000001 telar show

@@ -8,6 +8,7 @@ import {
   type AnyTypeDef,
   type ArgInput,
   type Contract,
+  type DisplaySectionInput,
   type Effect,
   type FieldRef,
   type TypeDef,
@@ -79,6 +80,20 @@ type RecordExtra = {
   readonly outcome?: ArgInput<DecisionOutcome>;
   readonly class?: ArgInput<DecisionClass>;
 };
+
+export const DECISIONS_SECTION: DisplaySectionInput = Object.freeze({
+  view: "decisions",
+  args: Object.freeze({ case: "$case" }),
+  show: Object.freeze(["ts", "role", "decision"]),
+  limit: 3,
+});
+
+export const PARENT_DECISIONS_SECTION: DisplaySectionInput = Object.freeze({
+  view: "decisions",
+  args: Object.freeze({ case: "$parent" }),
+  show: Object.freeze(["ts", "role", "decision"]),
+  limit: 3,
+});
 
 export const recordDecisions = (
   field: FieldRef<string, readonly DecisionRecord[]>,

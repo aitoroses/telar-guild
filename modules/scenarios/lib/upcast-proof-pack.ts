@@ -160,12 +160,23 @@ function legacyEscalationAndConsult(spec: Rec): void {
   }
 }
 
+function stripV3DisplayAndBriefs(spec: Rec): void {
+  for (const proto of Object.values(rec(spec["protocols"]))) {
+    delete rec(proto)["display"];
+  }
+  for (const role of Object.values(rec(spec["roles"]))) {
+    delete rec(role)["brief"];
+  }
+}
+
 /** The current compiled spec patched back to the data shapes the live cases were written under. */
 export function legacySpec(): TelarSpecV1 {
   const spec = cloneSpec();
-  legacyOutcome(rec(spec));
-  legacyConversation(rec(spec));
-  legacyEscalationAndConsult(rec(spec));
+  const root = rec(spec);
+  stripV3DisplayAndBriefs(root);
+  legacyOutcome(root);
+  legacyConversation(root);
+  legacyEscalationAndConsult(root);
   return spec;
 }
 

@@ -103,6 +103,7 @@ import {
   chiefOfStaff,
   guildClasses,
   guildRoles,
+  withDelegationBrief,
 } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 import { checkTurns, type DeclaredTurns } from "./turns.ts";
@@ -237,9 +238,14 @@ export function guildInstallation(
   const extraSeatLabels: Readonly<Record<string, SeatLabelsDecl | undefined>> =
     options?.seatLabels ?? {};
   const roles: readonly AnyRole[] = guildRoles.map((base) => {
-    const rungs = rungLabels[base.name];
-    const withRungs = rungs === undefined ? base : { ...base, ...withRungLabels(base, rungs) };
-    const extra = extraSeatLabels[base.name];
+    const withBrief =
+      config.data.federation && (base.name === "user" || base.name === "chief-of-staff")
+        ? { ...base, brief: withDelegationBrief(base.brief) }
+        : base;
+    const rungs = rungLabels[withBrief.name];
+    const withRungs =
+      rungs === undefined ? withBrief : { ...withBrief, ...withRungLabels(withBrief, rungs) };
+    const extra = extraSeatLabels[withBrief.name];
     if (extra === undefined) return withRungs;
     const merged: Record<string, readonly [string, ...string[]]> = { ...withRungs.seatLabels };
     for (const [key, values] of Object.entries(extra)) {

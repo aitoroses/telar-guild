@@ -235,9 +235,11 @@ const WAITS = {
   },
 } as const;
 
+type Stub = ReturnType<typeof stub>;
+
 function mergeThroughFakeGithub(
   o: { id: string; title: string; config: AdmittedGuildConfig },
-  network: readonly unknown[],
+  network: readonly Stub[],
   expect: Readonly<Record<string, unknown>>,
 ) {
   return driveToMerging({
@@ -250,11 +252,11 @@ function mergeThroughFakeGithub(
     head: HEAD,
     prodSizeObserved: true,
   })
-    .world({ network: network as never })
+    .world({ network })
     .answer({ case: "$o1", seat: "$lead", payload: MERGE }, { expect });
 }
 
-const CI_AND_MERGE = (extra: readonly unknown[]) => [
+const CI_AND_MERGE = (extra: readonly Stub[]) => [
   ...greenChecks(HEAD),
   ...greenChecks(MERGE_SHA),
   ...pullsStubs([mergedPull]),

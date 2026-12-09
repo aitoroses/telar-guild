@@ -1,7 +1,7 @@
 // oxfmt-ignore
 import {
   answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed,
-  childrenEnded, childrenEndedIn, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
+  childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
   slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
@@ -101,7 +101,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const resultReading = (reader: typeof architect | typeof verifier | typeof reviewer) =>
     openChild(reading, {
       for: reader,
-      data: { project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
+      data: { outcome: currentCase.id, outcomeTitle: title, project, reader: reader.name, round, head, changeKind, resultKind: data.resultKind, repo, docsPaths, invariants,
         outOfScope, priorFindings, proofScenarios, proofChecks, proofFindings },
     });
   const judgeSeen = (attempt: ArgInput<string>) => [

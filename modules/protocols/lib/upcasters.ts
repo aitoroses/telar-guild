@@ -16,6 +16,8 @@ const isRec = (value: unknown): value is Rec =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const field = (value: unknown, key: string): unknown => (isRec(value) ? value[key] : undefined);
+const nonEmptyString = (value: unknown): string | undefined =>
+  typeof value === "string" && value.length > 0 ? value : undefined;
 
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -150,12 +152,30 @@ export const consultUpcaster: Upcaster<"guild/upcaster/consult/1"> = defineUpcas
   }),
 });
 
-/** A reading written with retired per-shape await fields: strips awaits/awaitReason. */
+/**
+ * A reading written with retired per-shape await fields or before outcome/outcomeTitle: strips
+ * awaits/awaitReason and backfills outcome from case-opened.parent (fallback project) and
+ * outcomeTitle from project (fallback "outcome").
+ */
 export const readingUpcaster: Upcaster<"guild/upcaster/reading/1"> = defineUpcaster({
   id: "guild/upcaster/reading/1",
-  upcast: ({ data }) => ({
-    data: stripFields(data, AWAIT_DATA_FIELDS),
-  }),
+  upcast: ({ data, facts }) => {
+    const cleaned = stripFields(data, AWAIT_DATA_FIELDS);
+    const hasOutcome = cleaned["outcome"] !== undefined;
+    const hasOutcomeTitle = cleaned["outcomeTitle"] !== undefined;
+    if (hasOutcome && hasOutcomeTitle) return { data: cleaned };
+    const openedParent = nonEmptyString(
+      field(facts.find((f) => f.kind === "case-opened")?.payload, "parent"),
+    );
+    const projectFallback = nonEmptyString(cleaned["project"]);
+    return {
+      data: {
+        ...cleaned,
+        ...(hasOutcome ? {} : { outcome: openedParent ?? projectFallback ?? "outcome" }),
+        ...(hasOutcomeTitle ? {} : { outcomeTitle: projectFallback ?? "outcome" }),
+      },
+    };
+  },
 });
 
 /** A delegation written with retired per-shape await fields: strips awaits/awaitReason. */

@@ -1,5 +1,11 @@
 import { testConfig, testConfigInput } from "../../config/index.ts";
-import { READY_BREAK, SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
+import {
+  READY_BREAK,
+  SMALL_DESIGN,
+  bindChild,
+  outcomeConfig,
+  prodSizeOk,
+} from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -91,21 +97,19 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$b1", { binding: "case", role: "builder", case: "$o1" })
     .bindSeat("$b2", { binding: "case", role: "builder", case: "$o2" })
     // $o1 finishes building -> slot frees -> $o3 (oldest in going) enters building.
-    .answer(
-      { case: "$o1", seat: "$b1", payload: built("head-o1-r1") },
-      {
-        bind: { $r1: bindChild("reading", "reviewer") },
-        expect: {
-          states: {
-            $o1: "reading",
-            $o2: "building",
-            $o3: "building",
-            $o4: "going",
-            $o5: "going",
-          },
+    .answer({ case: "$o1", seat: "$b1", payload: built("head-o1-r1") })
+    .worldEvent(prodSizeOk(REPO, "head-o1-r1"), {
+      bind: { $r1: bindChild("reading", "reviewer") },
+      expect: {
+        states: {
+          $o1: "reading",
+          $o2: "building",
+          $o3: "building",
+          $o4: "going",
+          $o5: "going",
         },
       },
-    )
+    })
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r1" })
     .answer(
       { case: "$r1", seat: "$rev1", payload: READY_BREAK },
@@ -136,36 +140,32 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
       },
     )
     // $o2 finishes building -> reopened $o1 takes the slot ahead of $o4 and $o5.
-    .answer(
-      { case: "$o2", seat: "$b2", payload: built("head-o2-r1") },
-      {
-        expect: {
-          states: {
-            $o1: "building",
-            $o2: "reading",
-            $o3: "building",
-            $o4: "going",
-            $o5: "going",
-          },
+    .answer({ case: "$o2", seat: "$b2", payload: built("head-o2-r1") })
+    .worldEvent(prodSizeOk(REPO, "head-o2-r1"), {
+      expect: {
+        states: {
+          $o1: "building",
+          $o2: "reading",
+          $o3: "building",
+          $o4: "going",
+          $o5: "going",
         },
       },
-    )
+    })
     // $o3 finishes building -> $o4 enters building ahead of $o5 (FIFO).
     .bindSeat("$b3", { binding: "case", role: "builder", case: "$o3" })
-    .answer(
-      { case: "$o3", seat: "$b3", payload: built("head-o3-r1") },
-      {
-        expect: {
-          states: {
-            $o1: "building",
-            $o2: "reading",
-            $o3: "reading",
-            $o4: "building",
-            $o5: "going",
-          },
+    .answer({ case: "$o3", seat: "$b3", payload: built("head-o3-r1") })
+    .worldEvent(prodSizeOk(REPO, "head-o3-r1"), {
+      expect: {
+        states: {
+          $o1: "building",
+          $o2: "reading",
+          $o3: "reading",
+          $o4: "building",
+          $o5: "going",
         },
       },
-    )
+    })
     .build();
 
   // Unset slots.build -> unlimited concurrent builds.

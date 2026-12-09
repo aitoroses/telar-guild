@@ -24,6 +24,7 @@ import {
   driveToReading,
   judgeAnswer,
   outcomeConfig,
+  prodSizeOk,
   type OutcomeSeats,
   type ReadingCases,
 } from "./outcome-template.ts";
@@ -108,13 +109,11 @@ function reopenFirstRound(b: ScenarioBuilder<ReadingCases, OutcomeSeats>) {
 
 function readLastRound(b: ScenarioBuilder<ReadingCases, OutcomeSeats>, repo: string, head: string) {
   return b
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(repo, head) },
-      {
-        bind: { $rl_rev: bindChild("reading", "reviewer") },
-        expect: { states: { $o1: "reading" } },
-      },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult(repo, head) })
+    .worldEvent(prodSizeOk(repo, head), {
+      bind: { $rl_rev: bindChild("reading", "reviewer") },
+      expect: { states: { $o1: "reading" } },
+    })
     .bindSeat("$revl", { binding: "case", role: "reviewer", case: "$rl_rev" });
 }
 
@@ -398,24 +397,22 @@ function stopScenarios(cfg: Parameters<typeof driveToBuilding>[0]["config"]) {
       { case: "$o1", seat: "$cos", payload: GRANT_EXTRA_REOPEN },
       { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "full" } } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-resumed") },
-      {
-        bind: FULL_READING_BIND,
-        expect: {
-          states: {
-            $o1: "reading",
-            $r_arch: "reading-architect",
-            $r_ver: "reading-verifier",
-            $r_rev: "reading-reviewer",
-          },
-          trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-resumed") })
+    .worldEvent(prodSizeOk("full-svc", "head-resumed"), {
+      bind: FULL_READING_BIND,
+      expect: {
+        states: {
+          $o1: "reading",
+          $r_arch: "reading-architect",
+          $r_ver: "reading-verifier",
+          $r_rev: "reading-reviewer",
+        },
+        trail: {
+          scope: "step",
+          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
         },
       },
-    )
+    })
     .build();
 
   return {
@@ -522,24 +519,22 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-a") },
-      {
-        bind: FULL_READING_BIND,
-        expect: {
-          states: {
-            $o1: "reading",
-            $r_arch: "reading-architect",
-            $r_ver: "reading-verifier",
-            $r_rev: "reading-reviewer",
-          },
-          trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-a") })
+    .worldEvent(prodSizeOk("full-svc", "head-a"), {
+      bind: FULL_READING_BIND,
+      expect: {
+        states: {
+          $o1: "reading",
+          $r_arch: "reading-architect",
+          $r_ver: "reading-verifier",
+          $r_rev: "reading-reviewer",
+        },
+        trail: {
+          scope: "step",
+          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
         },
       },
-    )
+    })
     .bindSeat(
       "$arch_all",
       { binding: "all", role: "architect" },
@@ -785,10 +780,11 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-r1") },
-      { bind: READING_BIND, expect: { states: { $o1: "reading" } } },
-    );
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-r1") })
+    .worldEvent(prodSizeOk("beta-svc", "head-r1"), {
+      bind: READING_BIND,
+      expect: { states: { $o1: "reading" } },
+    });
 
   const story15AfterResultEsc = driveOneReopen(story15DesignReady, "beta-svc", "head-r2")
     .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK_STILL_OPEN })
@@ -1612,10 +1608,10 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" })
     .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } })
-    .answer(
-      { case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") },
-      { bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") } },
-    )
+    .answer({ case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") })
+    .worldEvent(prodSizeOk("no-ci-svc", "head-noci"), {
+      bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") },
+    })
     .bindSeat("$rev_noci", { binding: "case", role: "reviewer", case: "$r_noci" })
     .answer({ case: "$r_noci", seat: "$rev_noci", payload: READY_BREAK })
     .answer(

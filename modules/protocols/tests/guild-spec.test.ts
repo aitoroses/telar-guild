@@ -531,12 +531,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(GUILD_PROTOCOL_HEAD_FIELDS).toEqual({
       outcome: { field: "head", required: false },
       reading: { field: "head", required: true },
-      "result-size": { field: "input", required: true },
       seen: { field: "input", required: true },
     });
-    expect(caseHead({ id: "c-5", protocol: "result-size", data: { input: "abc123" } })).toBe(
-      "abc123",
-    );
     expect(caseHead({ id: "c-6", protocol: "seen", data: { input: "def456" } })).toBe("def456");
     expect(caseHead({ id: "c-2", protocol: "reading", data: { head: "abc123" } })).toBe("abc123");
     expect(() => caseHead({ id: "c-2", protocol: "reading", data: {} })).toThrow(
@@ -548,7 +544,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
     let caught: unknown;
     try {
-      caseHead({ id: "c-5", protocol: "result-size", data: {} });
+      caseHead({ id: "c-6", protocol: "seen", data: {} });
     } catch (err) {
       caught = err;
     }
@@ -557,7 +553,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       expect(caught.code).toBe("MISSING_CASE_HEAD");
       expect(caught.field).toBe("input");
     }
-    expect(() => caseHead({ id: "c-5", protocol: "result-size", data: { input: "" } })).toThrow(
+    expect(() => caseHead({ id: "c-6", protocol: "seen", data: { input: "" } })).toThrow(
       MissingCaseHeadError,
     );
   });
@@ -586,7 +582,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("5b2970b1438a6f21ab3ea979a8a3b5ab9049e1f1263948907cb03cf0db4113da");
+    expect(casesHash).toBe("18f2a0f0d7dfa680ca34ea8d2c4c4192b3c58505c034e0bfb3436b657ca8e0e4");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();

@@ -150,6 +150,27 @@ function pullStub(
   };
 }
 
+function prFilesStub(prNumber: number) {
+  return [
+    {
+      scheme: "https" as const,
+      authority: "api.github.com",
+      method: "GET" as const,
+      path: `/repos/acme/api/pulls/${String(prNumber)}/files?per_page=100&page=1`,
+      status: 200,
+      body: [{ filename: "src/app.ts", additions: 120, deletions: 60, changes: 180 }],
+    },
+    {
+      scheme: "https" as const,
+      authority: "api.github.com",
+      method: "GET" as const,
+      path: `/repos/acme/api/contents/.gitattributes?ref=${HEAD}`,
+      status: 404,
+      body: { message: "Not Found" },
+    },
+  ];
+}
+
 const MERGED_PULLS_2 = [
   {
     number: 2,
@@ -235,6 +256,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -253,6 +275,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             merge_commit_sha: null,
           },
         ]),
+        ...prFilesStub(1),
       ],
     })
     .answer(
@@ -289,12 +312,27 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
-      network: checkRunStubs([
-        { name: "build", status: "completed", conclusion: "success" },
-        { name: "test", status: "completed", conclusion: "failure" },
-      ]),
+      network: [
+        ...checkRunStubs([
+          { name: "build", status: "completed", conclusion: "success" },
+          { name: "test", status: "completed", conclusion: "failure" },
+        ]),
+        pullStub([
+          {
+            number: 3,
+            state: "open",
+            head: { sha: HEAD },
+            base: { ref: "main" },
+            html_url: "https://github.com/acme/api/pull/3",
+            merged_at: null,
+            merge_commit_sha: null,
+          },
+        ]),
+        ...prFilesStub(3),
+      ],
     })
     .bindSeat("$rev_r", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
@@ -355,6 +393,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -374,6 +413,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             merge_commit_sha: null,
           },
         ]),
+        ...prFilesStub(9),
       ],
     })
     .answer(
@@ -447,6 +487,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -478,6 +519,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           MERGE_SHA_2,
         ),
         pullStub(MERGED_PULLS_2),
+        ...prFilesStub(2),
         {
           scheme: "https" as const,
           authority: "api.acme.example",
@@ -617,6 +659,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -632,6 +675,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           MERGE_SHA_7,
         ),
         pullStub(MERGED_PULLS_7),
+        ...prFilesStub(7),
       ],
     })
     .answer(
@@ -672,6 +716,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -680,6 +725,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
           { name: "test", status: "completed", conclusion: "success" },
         ]),
         pullStub(MERGED_PULLS_TWO_BASES),
+        ...prFilesStub(11),
         ...checkRunStubs(
           [
             { name: "build", status: "completed", conclusion: "success" },
@@ -736,6 +782,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -745,6 +792,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         ]),
         pullStub(PAGE_1_WITH_NEWER_MERGE),
         pullStub(PAGE_2_WITH_OLDER_MERGE, "?per_page=100&page=2"),
+        ...prFilesStub(21),
         ...checkRunStubs(
           [
             { name: "build", status: "completed", conclusion: "success" },
@@ -800,6 +848,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
+    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -818,6 +867,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             merge_commit_sha: null,
           },
         ]),
+        ...prFilesStub(8),
       ],
     })
     .answer(
@@ -1062,7 +1112,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            "ca6b208ddb948fa7c2727bf791efb35ad103a6bb6c29fdc2a89c0428524b3e48",
+            "8e61b8822624cda8d59f1614a4dd1b2678d1275093220b2a2d56bb98677bb18c",
             `
             ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
             estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -

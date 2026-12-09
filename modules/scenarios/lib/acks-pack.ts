@@ -9,7 +9,7 @@ import {
 import { HOUR_MS } from "telar/std";
 import { guildInstallation } from "../../protocols/index.ts";
 import { vitalSigns } from "../../queries/index.ts";
-import { SMALL_DESIGN, buildResult, outcomeConfig } from "./outcome-template.ts";
+import { SMALL_DESIGN, buildResult, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
 import { measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -94,9 +94,9 @@ function clearAskBrief(
 }
 
 /** Cases hashes of the Story 43/44 ack scenario specs, carried by every row of their proofs. */
-const WITHHELD_SPEC = "5c66f411e367ded220afac77a7998e64822a988eef4fb3b79b7951f64f016c7d";
-const STORY_44_SPEC = "378d3c97aaaa2752b0fcbbcbb2df28edb1d52c96523e26befa98ffc367fdf322";
-const CLOCK_REWIND_SPEC = "34236f9e596966f112222024f4072566482ba544ad0fa5e7082f51eb942e0360";
+const WITHHELD_SPEC = "172424179e33bc0e1182bc1b1feb6f3ab9948f6ae3ac70afe03297a94bb4f494";
+const STORY_44_SPEC = "ba2dd02f085ff30f2a25f44ef9982fbe006d0906b2241bbdb23eb351acf29078";
+const CLOCK_REWIND_SPEC = "b1ab556031e304a3dbf60035c5c9bf73ca71536511327577ae9d8197b90c013e";
 
 const WITHHELD_VITAL_SIGNS = measureTable(
   WITHHELD_SPEC,
@@ -293,10 +293,11 @@ function buildStory44AckMeasures(config: AdmittedGuildConfig) {
       { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { id: "outcome-go", expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") },
-      { id: "outcome-result", expect: { states: { $o1: "reading" } } },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-a") })
+    .worldEvent(prodSizeOk("beta-svc", "head-a"), {
+      id: "outcome-result",
+      expect: { states: { $o1: "reading" } },
+    })
     .message(
       {
         case: "$o1",

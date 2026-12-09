@@ -5,8 +5,10 @@ import {
   READY_PROOF,
   READY_SHAPE,
   REOPEN_BREAK,
+  SIZE_REFERENCE,
   bindChild,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -29,6 +31,7 @@ const DESIGN = {
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }],
   estimatedLines: 240,
+  sizeReference: SIZE_REFERENCE,
   changeKind: "new-shape",
   invariants: [...INVARIANTS],
   outOfScope: [...OUT_OF_SCOPE],
@@ -163,22 +166,20 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
     "guild/story-13-proof-reprove-returns-to-proving",
     "Story 13: while building, the lead's Reprove with one finding returns the outcome to proving, the verifier's changed check replaces the proof, and the next result is read against it",
   )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("head-1") },
-      {
-        bind: {
-          $r_ver: bindChild("reading", "verifier"),
-          $r_rev: bindChild("reading", "reviewer"),
-        },
-        expect: {
-          states: { $o1: "reading" },
-          data: {
-            $r_ver: { proofChecks: [CHANGED_CHECK] },
-            $r_rev: { proofChecks: [CHANGED_CHECK] },
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: built("head-1") })
+    .worldEvent(prodSizeOk(REPO, "head-1"), {
+      bind: {
+        $r_ver: bindChild("reading", "verifier"),
+        $r_rev: bindChild("reading", "reviewer"),
+      },
+      expect: {
+        states: { $o1: "reading" },
+        data: {
+          $r_ver: { proofChecks: [CHANGED_CHECK] },
+          $r_rev: { proofChecks: [CHANGED_CHECK] },
         },
       },
-    )
+    })
     .build();
 
   const refusals = toProving(
@@ -234,10 +235,8 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
         expect: { states: { $o1: "building" } },
       },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("head-1") },
-      { expect: { states: { $o1: "reading" } } },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: built("head-1") })
+    .worldEvent(prodSizeOk(REPO, "head-1"), { expect: { states: { $o1: "reading" } } })
     .answer(
       { case: "$o1", seat: "$lead", payload: reprove([PROOF_FINDING]) },
       {
@@ -312,13 +311,11 @@ export function buildOutcomeReproveProofScenarios(): readonly NamedScenarioFile[
   // Reopen, the proof finding and the reopened finding.
   const judging = (id: string, title: string) =>
     reproveRound(id, title)
-      .answer(
-        { case: "$o1", seat: "$builder", payload: built("head-1") },
-        {
-          bind: FULL_READING_BIND,
-          expect: { states: { $o1: "reading" } },
-        },
-      )
+      .answer({ case: "$o1", seat: "$builder", payload: built("head-1") })
+      .worldEvent(prodSizeOk(REPO, "head-1"), {
+        bind: FULL_READING_BIND,
+        expect: { states: { $o1: "reading" } },
+      })
       .bindSeat("$arch1", { binding: "case", role: "architect", case: "$r_arch" })
       .answer({ case: "$r_arch", seat: "$arch1", payload: READY_SHAPE })
       .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r_rev" })

@@ -8,6 +8,7 @@ import {
   buildResult,
   driveToBuilding,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -119,13 +120,11 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
       { case: "$o1", seat: "$lead", payload: REOPEN },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-b2") },
-      {
-        bind: { $b_rev: bindChild("reading", "reviewer") },
-        expect: { states: { $o1: "reading" }, data: { $o1: { resultKind: "built" } } },
-      },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-b2") })
+    .worldEvent(prodSizeOk(REPO, "head-b2"), {
+      bind: { $b_rev: bindChild("reading", "reviewer") },
+      expect: { states: { $o1: "reading" }, data: { $o1: { resultKind: "built" } } },
+    })
     .bindSeat("$rev_b", { binding: "case", role: "reviewer", case: "$b_rev" })
     .answer({ case: "$b_rev", seat: "$rev_b", payload: READY_BREAK_FIXED })
     .answer(
@@ -164,10 +163,8 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
     config: cfg,
     project: PROJECT,
   })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-w1") },
-      { bind: { $r1: bindChild("reading", "reviewer") } },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-w1") })
+    .worldEvent(prodSizeOk(REPO, "head-w1"), { bind: { $r1: bindChild("reading", "reviewer") } })
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r1" })
     .answer({ case: "$r1", seat: "$rev1", payload: REOPEN_BREAK })
     .answer(

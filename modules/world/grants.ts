@@ -85,6 +85,34 @@ const DEFAULT_GITHUB_API: NetworkGrantDecl = {
   pathPrefixes: ["/repos/"],
 };
 
+const GUILD_GITHUB_SECRETS: readonly string[] = Object.freeze(["env:GH_TOKEN", "env:GITHUB_TOKEN"]);
+
+function isLoopbackAuthority(authority: string): boolean {
+  const lower = authority.toLowerCase();
+  const host = lower.startsWith("[")
+    ? lower.slice(1, lower.indexOf("]") === -1 ? undefined : lower.indexOf("]"))
+    : (lower.split(":")[0] ?? "");
+  return host === "127.0.0.1" || host === "localhost" || host === "::1";
+}
+
+function guildGithubNetworkGrant(githubApi: NetworkGrantDecl): NetworkGrantDecl {
+  const scheme = githubApi.scheme ?? "https";
+  const allowSecrets = scheme === "https" || isLoopbackAuthority(githubApi.authority);
+  const methods = githubApi.methods ?? (["GET"] as const);
+  const mergedMethods = methods.includes("GET")
+    ? Object.freeze([...methods])
+    : Object.freeze(["GET" as const, ...methods]);
+  const [firstMethod, ...restMethods] = mergedMethods;
+  const secrets = allowSecrets
+    ? Object.freeze([...new Set([...(githubApi.secrets ?? []), ...GUILD_GITHUB_SECRETS])])
+    : githubApi.secrets;
+  return Object.freeze({
+    ...githubApi,
+    methods: Object.freeze([firstMethod ?? ("GET" as const), ...restMethods] as const),
+    ...(secrets !== undefined ? { secrets } : {}),
+  });
+}
+
 function endpointNetworkGrant(rawUrl: string): NetworkGrantDecl | undefined {
   const parsed = parseHttpEndpointUrl(rawUrl);
   if (parsed === undefined) return undefined;
@@ -277,7 +305,11 @@ export function guildRosterGrants(
   ];
   const githubApi = options?.githubApi ?? DEFAULT_GITHUB_API;
   const stdNetwork: readonly NetworkGrantDecl[] = [githubApi, ...derivedNetwork];
+  const guildNetwork: readonly NetworkGrantDecl[] = [guildGithubNetworkGrant(githubApi)];
   const baseGrants = Object.freeze({
+    guild: Object.freeze({
+      network: Object.freeze(guildNetwork),
+    }),
     "telar.std": Object.freeze({
       process: Object.freeze(stdProcess),
       network: Object.freeze(stdNetwork),

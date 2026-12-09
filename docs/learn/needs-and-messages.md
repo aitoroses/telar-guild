@@ -8,7 +8,7 @@ Ad-hoc checklists fail when an agent skips CI or takes an irreversible action wi
 
 A **need** is what must hold for a protocol step to move. Every need has one of three kinds:
 
-1. A **check** observed from the world (such as `ci.green`, `production.seen`, or `health.no-regression`).
+1. A **check** observed from the world (such as `result.prod-size`, `ci.green`, `github.merged`, `production.seen`, or `health.no-regression`).
 2. An **answer** of a declared typed schema submitted by an eligible role.
 3. An **authorization** by a named class.
 
@@ -26,13 +26,13 @@ Some calls cannot be checked by a script, such as whether an ask is clear or whe
 
 A **judgment** is an answer of a closed shape: one option from a fixed list. It is a kind of answer, not a fourth kind of need. Each judgment asks a versioned **question** and runs along a cost-ordered **ladder** of seats.
 
-guild ships four judgments and their override protocols:
+guild ships three judgments and their override protocols:
 
 - `clarity`: checks whether an ask for the User is clear (`yes` or `missing`). Its ladder runs `reviewer` (`cheap`, threshold `0.9`) then `reviewer` (`strong`).
-- `design-size` and `result-size`: decide whether a change above the size limit stays `one` or must `split`.
+- `design-size`: decides with evidence citing a merged PR of the same kind and its real production lines whether a design above the size limit stays `one` or must `split` ([ADR 0110](../adr/0110-pr-size-is-observed-on-the-real-production-diff-before-reading.md)).
 - `seen`: judges with evidence whether a change arrived in production (`yes` or `no`).
 
-`design-size`, `result-size`, and `seen` share one ladder: `reviewer` (`cheap`, threshold `0.9`), `reviewer` (`strong`, threshold `0.8`), then `user`. When a rung's confidence meets its threshold, the judgment settles. Otherwise it climbs to the next rung. A higher rung can open an override case to correct a settled judgment.
+`design-size` and `seen` share one ladder: `reviewer` (`cheap`, threshold `0.9`), `reviewer` (`strong`, threshold `0.8`), then `user`. When a rung's confidence meets its threshold, the judgment settles. Otherwise it climbs to the next rung. A higher rung can open an override case to correct a settled judgment.
 
 <details>
 <summary>Plugging in a decision engine with Jev</summary>

@@ -9,6 +9,7 @@ import {
   driveReadingRound,
   driveToMerging,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -366,10 +367,11 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
       },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("alpha-svc", "head-r3") },
-      { bind: { $r3: bindChild("reading", "reviewer") }, expect: { states: { $o1: "reading" } } },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("alpha-svc", "head-r3") })
+    .worldEvent(prodSizeOk("alpha-svc", "head-r3"), {
+      bind: { $r3: bindChild("reading", "reviewer") },
+      expect: { states: { $o1: "reading" } },
+    })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3" })
     .answer({ case: "$r3", seat: "$rev3", payload: READY_BREAK_FIXED })
     .answer(
@@ -432,10 +434,10 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" })
     .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } })
-    .answer(
-      { case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") },
-      { bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") } },
-    )
+    .answer({ case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") })
+    .worldEvent(prodSizeOk("no-ci-svc", "head-noci"), {
+      bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") },
+    })
     .bindSeat("$rev_noci", { binding: "case", role: "reviewer", case: "$r_noci" })
     .answer({ case: "$r_noci", seat: "$rev_noci", payload: READY_BREAK })
     .answer(

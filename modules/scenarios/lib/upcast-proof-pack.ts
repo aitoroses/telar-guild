@@ -68,11 +68,47 @@ function legacyOutcome(spec: Rec): void {
   const protocols = rec(spec["protocols"]);
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
-  const gone = new Set(["already-met-released", "already-met-merge-requested-released"]);
+  const gone = new Set([
+    "already-met-released",
+    "already-met-merge-requested-released",
+    "fits-bypass",
+  ]);
   outcome["steps"] = list(outcome["steps"])
     .filter((s) => !gone.has(String(s["name"])))
     .map((s) => {
       if (s["name"] === "to-merge") return { ...s, needs: [] };
+      if (s["name"] === "fits") {
+        return {
+          ...s,
+          needs: [
+            {
+              kind: "check",
+              check: "guild.compare-number",
+              args: {
+                left: { $field: "prodChangedLines" },
+                op: { $literal: "le" },
+                right: { $field: "approvedDesignSize" },
+              },
+            },
+          ],
+        };
+      }
+      if (s["name"] === "too-big") {
+        return {
+          ...s,
+          needs: [
+            {
+              kind: "check",
+              check: "guild.compare-number",
+              args: {
+                left: { $field: "prodChangedLines" },
+                op: { $literal: "gt" },
+                right: { $field: "approvedDesignSize" },
+              },
+            },
+          ],
+        };
+      }
       const then = list(s["then"] ?? []).filter(
         (t) => !OUTCOME_ONLY_FIELDS.includes(String(t["targetField"])),
       );

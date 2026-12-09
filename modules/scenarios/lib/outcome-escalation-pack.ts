@@ -17,6 +17,7 @@ import {
   driveToReading,
   driveToShaped,
   outcomeConfig,
+  prodSizeOk,
   type OutcomeSeats,
   type ReadingCases,
 } from "./outcome-template.ts";
@@ -67,13 +68,11 @@ function exhaustReadingReopen(
       },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(repo, head2) },
-      {
-        bind: { $r2_rev: bindChild("reading", "reviewer") },
-        expect: { states: { $o1: "reading" } },
-      },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult(repo, head2) })
+    .worldEvent(prodSizeOk(repo, head2), {
+      bind: { $r2_rev: bindChild("reading", "reviewer") },
+      expect: { states: { $o1: "reading" } },
+    })
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
     .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
@@ -665,13 +664,11 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-er2") },
-      {
-        bind: { $r2_rev: bindChild("reading", "reviewer") },
-        expect: { states: { $o1: "reading" } },
-      },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-er2") })
+    .worldEvent(prodSizeOk("full-svc", "head-er2"), {
+      bind: { $r2_rev: bindChild("reading", "reviewer") },
+      expect: { states: { $o1: "reading" } },
+    })
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
     .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
@@ -722,22 +719,20 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
         },
       },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-er3") },
-      {
-        bind: {
-          $r3_ver: bindChild("reading", "verifier"),
-          $r3_rev: bindChild("reading", "reviewer"),
-        },
-        expect: {
-          states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
-          trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-er3") })
+    .worldEvent(prodSizeOk("full-svc", "head-er3"), {
+      bind: {
+        $r3_ver: bindChild("reading", "verifier"),
+        $r3_rev: bindChild("reading", "reviewer"),
+      },
+      expect: {
+        states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
+        trail: {
+          scope: "step",
+          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
         },
       },
-    )
+    })
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
     .answer(

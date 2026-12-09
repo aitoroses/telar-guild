@@ -61,9 +61,36 @@ describe("guildWorld", () => {
     expect(world.observers).toEqual(guildObservers(admitted.success));
     expect(world.observers.ciObserve?.observer).toBe("telar.std/observe/github-checks/1");
     expect(world.observers.mergedObserve?.observer).toBe("telar.std/observe/github-pull/1");
+    expect(world.observers.prodSizeObserve?.observer).toBe("guild/observe/github-pr-prod-size/1");
     expect(world.observers.productionObserve?.observer).toBe("telar.std/observe/http-status/1");
     expect(world.observers.healthObserve?.observer).toBe("telar.std/observe/command/1");
     expect(world.grants).toEqual(guildRosterGrants(admitted.success));
+    expect(world.grants["guild"]?.network).toEqual([
+      {
+        scheme: "https",
+        authority: "api.github.com",
+        methods: ["GET"],
+        pathPrefixes: ["/repos/"],
+        secrets: ["env:GH_TOKEN", "env:GITHUB_TOKEN"],
+      },
+    ]);
+    // Even when every role is manual, guild keeps its GitHub API GET network grant for result.prod-size
+    const manualGrants = guildRosterGrants(admitted.success, undefined, {
+      roles: {
+        user: { manual: true },
+        "chief-of-staff": { manual: true },
+        area: { manual: true },
+        "area-architect": { manual: true },
+        topic: { manual: true },
+        lead: { manual: true },
+        builder: { manual: true },
+        verifier: { manual: true },
+        reviewer: { manual: true },
+        architect: { manual: true },
+        maintainer: { manual: true },
+      },
+    });
+    expect(manualGrants["guild"]?.network).toEqual(world.grants["guild"]?.network);
     expect(world.runners).toBe(GUILD_RUNNERS);
   });
 

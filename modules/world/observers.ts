@@ -4,16 +4,18 @@ import {
   isAdmittedGuildConfig,
   type AdmittedGuildConfig,
 } from "../config/index.ts";
+import { GITHUB_PR_PROD_SIZE_OBSERVER_ID } from "./observers/github-pr-prod-size.ts";
 
 export interface GuildObservers {
   readonly ciObserve?: CheckObserveDecl;
   readonly mergedObserve?: CheckObserveDecl;
+  readonly prodSizeObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
   readonly instanceCaseObserve?: CheckObserveDecl;
 }
 
-/** Derives check observer declarations (`ci.green`, `github.merged`, `production.seen`, `health.no-regression`) from team config. */
+/** Derives check observer declarations (`ci.green`, `github.merged`, `result.prod-size`, `production.seen`, `health.no-regression`) from team config. */
 export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildObservers requires an AdmittedGuildConfig from admitGuildConfig");
@@ -133,6 +135,18 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
           }),
         })
       : undefined;
+  const prodSizeObserve: CheckObserveDecl | undefined =
+    Object.keys(mergedByRepo).length > 0
+      ? Object.freeze({
+          observer: GITHUB_PR_PROD_SIZE_OBSERVER_ID,
+          params: Object.freeze({
+            repo: Object.freeze({ $check: "repo" }),
+            head: Object.freeze({ $check: "head" }),
+            maxLines: Object.freeze({ $check: "maxLines" }),
+            byRepo: Object.freeze(mergedByRepo),
+          }),
+        })
+      : undefined;
   let productionObserve: CheckObserveDecl | undefined;
   if (Object.keys(endpointByProject).length > 0) {
     productionObserve = Object.freeze({
@@ -177,6 +191,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
   return Object.freeze({
     ...(ciObserve !== undefined ? { ciObserve } : {}),
     ...(mergedObserve !== undefined ? { mergedObserve } : {}),
+    ...(prodSizeObserve !== undefined ? { prodSizeObserve } : {}),
     ...(productionObserve !== undefined ? { productionObserve } : {}),
     ...(healthObserve !== undefined ? { healthObserve } : {}),
     ...(instanceCaseObserve !== undefined ? { instanceCaseObserve } : {}),

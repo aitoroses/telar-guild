@@ -1,4 +1,5 @@
 import {
+  DESIGN_SIZE_EVIDENCE,
   FINDING,
   LARGE_DESIGN,
   PROOF_ANSWER,
@@ -9,6 +10,7 @@ import {
   READY_SHAPE,
   REOPEN_BREAK,
   REOPEN_BREAK_STILL_OPEN,
+  SIZE_REFERENCE,
   SMALL_DESIGN,
   bindChild,
   bindChildOn,
@@ -21,6 +23,7 @@ import {
   driveToReading,
   judgeAnswer,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -95,7 +98,7 @@ function startDesignSplit(
     )
     .bindSeat("$ds_cheap", cheapSeat("$ds"))
     .answer(
-      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split") },
+      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split", DESIGN_SIZE_EVIDENCE) },
       { expect: { states: { $ds: "settled-split", $o1: "splitting" } } },
     );
 }
@@ -119,13 +122,11 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   })
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-big", 1500) },
-      { bind: { $rs: bindChild("result-size") }, expect: { states: { $o1: "size-judging" } } },
+      { expect: { states: { $o1: "result-sizing" } } },
     )
-    .bindSeat("$rs_cheap", cheapSeat("$rs"))
-    .answer(
-      { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("split") },
-      { expect: { states: { $rs: "settled-split", $o1: "splitting" } } },
-    )
+    .worldEvent(prodSizeOk("beta-svc", "head-big", 1000, false), {
+      expect: { states: { $o1: "size-refused" } },
+    })
     .answer(
       {
         case: "$o1",
@@ -197,7 +198,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const designOneResultSplit = driveToBuilding({
     id: "guild/story-16-design-one-result-split",
     title:
-      "Story 16: design-size one does not satisfy result-size gate when result exceeds 1000 lines",
+      "Story 16: design-size one does not bypass result.prod-size refusal when result exceeds 1000 lines",
     stories: ["story-16"],
     config: cfg,
     project: "beta",
@@ -205,31 +206,27 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   })
     .answer(
       { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-1500", 1500) },
-      { bind: { $rs: bindChild("result-size") }, expect: { states: { $o1: "size-judging" } } },
+      { expect: { states: { $o1: "result-sizing" } } },
     )
-    .bindSeat("$rs_cheap", cheapSeat("$rs"))
-    .answer(
-      { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("split") },
-      {
-        expect: {
-          states: { $rs: "settled-split", $o1: "splitting" },
-          debts: {
-            $o1: {
-              lead: {
-                shape: "outcome-lead-answer",
-                variants: ["LeadEscalation", "SplitPart"],
-              },
+    .worldEvent(prodSizeOk("beta-svc", "head-1500", 1200, false), {
+      expect: {
+        states: { $o1: "size-refused" },
+        debts: {
+          $o1: {
+            lead: {
+              shape: "outcome-lead-answer",
+              variants: ["LeadEscalation", "Reopen", "SplitPart", "Stop"],
             },
           },
         },
       },
-    )
+    })
     .answer(
       { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
       {
         expect: {
           result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
-          states: { $o1: "splitting" },
+          states: { $o1: "size-refused" },
         },
       },
     )
@@ -608,7 +605,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const moveSkipsSizeJudgments = driveToBuilding({
     id: "guild/story-16-move-skips-size-judgments",
     title:
-      "Story 16: changeKind move above 1000 lines skips design-size, proof, and result-size judgments and opens one reviewer reading",
+      "Story 16: changeKind move above 1000 lines skips design-size, proof, and result.prod-size and opens one reviewer reading",
     stories: ["story-16"],
     config: cfg,
     project: "full",
@@ -618,6 +615,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       removes: "Removes monolithic file after verbatim split",
       plan: [{ title: "Move helpers verbatim into submodules", estLines: 1200 }],
       estimatedLines: 1200,
+      sizeReference: SIZE_REFERENCE,
       changeKind: "move",
       invariants: ["Every moved line keeps its behavior"],
       outOfScope: [],
@@ -634,7 +632,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
             scope: "all",
             counts: [
               { match: { kind: "case-opened", protocol: "design-size" }, equals: 0 },
-              { match: { kind: "case-opened", protocol: "result-size" }, equals: 0 },
               { match: { kind: "case-opened", protocol: "reading" }, equals: 1 },
             ],
           },
@@ -903,7 +900,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$ds1_cheap", cheapSeat("$ds1"))
     .answer(
-      { case: "$ds1", seat: "$ds1_cheap", payload: judgeAnswer("one") },
+      { case: "$ds1", seat: "$ds1_cheap", payload: judgeAnswer("one", DESIGN_SIZE_EVIDENCE) },
       {
         expect: {
           states: { $ds1: "settled-one", $o1: "shaped" },
@@ -980,7 +977,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .bindSeat("$ds2_cheap", cheapSeat("$ds2"))
     .answer(
-      { case: "$ds2", seat: "$ds2_cheap", payload: judgeAnswer("one") },
+      { case: "$ds2", seat: "$ds2_cheap", payload: judgeAnswer("one", DESIGN_SIZE_EVIDENCE) },
       {
         expect: {
           states: { $ds2: "settled-one", $o1: "shaped" },
@@ -992,7 +989,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
 
   const splitPartSkipsRecursiveSize = startDesignSplit(
     "guild/story-23-split-part-skips-recursive-size-judgments",
-    "Story 23: split child outcome (outcomeTier part) never enters design-size-judging or size-judging",
+    "Story 23: split child outcome (outcomeTier part) skips design-size-judging yet still checks result.prod-size before reading",
     ["story-23"],
     cfg,
     "beta",
@@ -1049,20 +1046,20 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$p1_builder", { binding: "case", role: "builder", case: "$p1" })
     .answer(
       { case: "$p1", seat: "$p1_builder", payload: buildResult("beta-svc", "head-p1-1200", 1200) },
-      {
-        bind: { $p1_rev: bindChildOn("$p1", "reading", "reviewer") },
-        expect: {
-          states: { $p1: "reading", $p1_rev: "reading-reviewer" },
-          trail: {
-            scope: "all",
-            counts: [
-              { match: { kind: "case-opened", protocol: "design-size" }, equals: 1 },
-              { match: { kind: "case-opened", protocol: "result-size" }, equals: 0 },
-            ],
-          },
+      { expect: { states: { $p1: "result-sizing" } } },
+    )
+    .worldEvent(prodSizeOk("beta-svc", "head-p1-1200", 1000, false), {
+      expect: {
+        states: { $p1: "size-refused" },
+        trail: {
+          scope: "all",
+          counts: [
+            { match: { kind: "case-opened", protocol: "design-size" }, equals: 1 },
+            { match: { kind: "case-opened", protocol: "reading" }, equals: 0 },
+          ],
         },
       },
-    )
+    })
     .build();
 
   const selectiveRecheckOnReopen = driveToFullReading({
@@ -1088,19 +1085,17 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o1: "building" }, data: { $o1: { readingScope: "reviewer" } } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r2") },
-      {
-        bind: { $r2_rev: bindChild("reading", "reviewer") },
-        expect: {
-          states: { $o1: "reading", $r2_rev: "reading-reviewer" },
-          trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r2") })
+    .worldEvent(prodSizeOk("full-two-svc", "head-r2"), {
+      bind: { $r2_rev: bindChild("reading", "reviewer") },
+      expect: {
+        states: { $o1: "reading", $r2_rev: "reading-reviewer" },
+        trail: {
+          scope: "step",
+          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 1 }],
         },
       },
-    )
+    })
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
     .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(
@@ -1121,22 +1116,20 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         },
       },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r3") },
-      {
-        bind: {
-          $r3_ver: bindChild("reading", "verifier"),
-          $r3_rev: bindChild("reading", "reviewer"),
-        },
-        expect: {
-          states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
-          trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-two-svc", "head-r3") })
+    .worldEvent(prodSizeOk("full-two-svc", "head-r3"), {
+      bind: {
+        $r3_ver: bindChild("reading", "verifier"),
+        $r3_rev: bindChild("reading", "reviewer"),
+      },
+      expect: {
+        states: { $o1: "reading", $r3_ver: "reading-verifier", $r3_rev: "reading-reviewer" },
+        trail: {
+          scope: "step",
+          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 2 }],
         },
       },
-    )
+    })
     .bindSeat("$ver3", { binding: "case", role: "verifier", case: "$r3_ver" })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3_rev" })
     .answer({ case: "$r3_ver", seat: "$ver3", payload: READY_PROOF })
@@ -1170,17 +1163,15 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       { case: "$o2", seat: "$vp2", payload: PROOF_ANSWER },
       { expect: { states: { $o2: "building" } } },
     )
-    .answer(
-      { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r1") },
-      {
-        bind: {
-          $o2_a1: bindChildOn("$o2", "reading", "architect"),
-          $o2_v1: bindChildOn("$o2", "reading", "verifier"),
-          $o2_r1: bindChildOn("$o2", "reading", "reviewer"),
-        },
-        expect: { states: { $o2: "reading" } },
+    .answer({ case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r1") })
+    .worldEvent(prodSizeOk("full-two-svc", "head-o2-r1"), {
+      bind: {
+        $o2_a1: bindChildOn("$o2", "reading", "architect"),
+        $o2_v1: bindChildOn("$o2", "reading", "verifier"),
+        $o2_r1: bindChildOn("$o2", "reading", "reviewer"),
       },
-    )
+      expect: { states: { $o2: "reading" } },
+    })
     .bindSeat("$s_o2_a1", { binding: "case", role: "architect", case: "$o2_a1" })
     .bindSeat("$s_o2_v1", { binding: "case", role: "verifier", case: "$o2_v1" })
     .bindSeat("$s_o2_r1", { binding: "case", role: "reviewer", case: "$o2_r1" })
@@ -1195,38 +1186,36 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       },
       { expect: { states: { $o2: "building" }, data: { $o2: { readingScope: "full" } } } },
     )
-    .answer(
-      { case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r2") },
-      {
-        bind: {
-          $o2_a2: bindChildOn("$o2", "reading", "architect"),
-          $o2_v2: bindChildOn("$o2", "reading", "verifier"),
-          $o2_r2: bindChildOn("$o2", "reading", "reviewer"),
+    .answer({ case: "$o2", seat: "$b2", payload: buildResult("full-two-svc", "head-o2-r2") })
+    .worldEvent(prodSizeOk("full-two-svc", "head-o2-r2"), {
+      bind: {
+        $o2_a2: bindChildOn("$o2", "reading", "architect"),
+        $o2_v2: bindChildOn("$o2", "reading", "verifier"),
+        $o2_r2: bindChildOn("$o2", "reading", "reviewer"),
+      },
+      expect: {
+        states: {
+          $o2: "reading",
+          $o2_a2: "reading-architect",
+          $o2_v2: "reading-verifier",
+          $o2_r2: "reading-reviewer",
         },
-        expect: {
-          states: {
-            $o2: "reading",
-            $o2_a2: "reading-architect",
-            $o2_v2: "reading-verifier",
-            $o2_r2: "reading-reviewer",
-          },
-          trail: {
-            scope: "step",
-            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
-          },
+        trail: {
+          scope: "step",
+          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
         },
       },
-    )
+    })
     .build();
 
   // Story 3: a decision the lead records on the parent reaches every part, including one opened
   // after it, through the part's lineage, and no part holds a copy.
   const PARENT_DECISIONS = [
     { fact: "f-000007", role: "architect", decisions: [] },
-    { fact: "f-000035", role: "lead", decisions: [] },
-    { fact: "f-000040", role: "lead", decisions: [SCHEMA_DECISION] },
+    { fact: "f-000036", role: "lead", decisions: [] },
+    { fact: "f-000041", role: "lead", decisions: [SCHEMA_DECISION] },
   ];
-  const AFTER_PART_TWO = [...PARENT_DECISIONS, { fact: "f-000043", role: "lead", decisions: [] }];
+  const AFTER_PART_TWO = [...PARENT_DECISIONS, { fact: "f-000044", role: "lead", decisions: [] }];
   const leadDecide = startDesignSplit(
     "guild/story-3-lead-decide-reaches-later-part",
     "Story 3: a lead Decide on a split parent reaches a part opened after it",
@@ -1306,7 +1295,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
                 $o1: {
                   decisions: [
                     ...AFTER_PART_TWO,
-                    { fact: "f-000051", role: "lead", decisions: [WIRING_DECISION] },
+                    { fact: "f-000052", role: "lead", decisions: [WIRING_DECISION] },
                   ],
                 },
               },

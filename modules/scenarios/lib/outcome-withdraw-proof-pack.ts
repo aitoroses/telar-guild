@@ -1,4 +1,5 @@
 import {
+  DESIGN_SIZE_EVIDENCE,
   LARGE_DESIGN,
   SMALL_DESIGN,
   bindChild,
@@ -79,7 +80,7 @@ const withHeldPart = (id: string, title: string, stories: readonly [string, ...s
     )
     .bindSeat("$ds_cheap", cheapSeat("$ds"))
     .answer(
-      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split") },
+      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split", DESIGN_SIZE_EVIDENCE) },
       { expect: { states: { $o1: "splitting" } } },
     )
     .answer(

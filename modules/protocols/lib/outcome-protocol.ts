@@ -41,7 +41,7 @@ const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswe
 // oxfmt-ignore
 const OUTCOME_STATES = [
   "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "reopening", "proving", "building", "consulting", "result-sizing", "size-refused", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
-  "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+  "main-checking", "main-failed", "release-waiting", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
   "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
   "withdrawing", "withdrawn",
 ] as const;
@@ -57,7 +57,7 @@ type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FIN
 export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
   ordered: "system", "design-sizing": "system", "design-size-judging": "system", going: "system",
   reopening: "system", consulting: "system", "result-sizing": "system",
-  "result-sized": "system", accepted: "system", "main-checking": "system", "seen-checking": "system",
+  "result-sized": "system", accepted: "system", "main-checking": "system", "release-waiting": "system", "seen-checking": "system",
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
   withdrawing: "system",
   designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
@@ -70,8 +70,8 @@ export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, seen } = outcomeJudgments;
   const { number: compareNumber, string: compareString } = outcomeCompare;
-  const { ciGreen, githubMerged, resultProdSize, productionSeen, noRegression } = outcomeChecks(options.projection);
-  const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
+  const { ciGreen, githubMerged, releasePublished, resultProdSize, productionSeen, noRegression } = outcomeChecks(options.projection);
+  const { ciNotApplicableRepos, mergeNotApplicableRepos, releaseNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
@@ -189,6 +189,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const headCi = ciNeeds("head");
   const mainCi = ciNeeds("merge-commit");
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
+  const releasedNeed = repoCheckNeed(releasePublished({ repo, head }), releaseNotApplicableRepos);
   const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
   const [firstHealthNa, secondHealthNa, ...restHealthNa] = healthNotApplicableRepos.map((naRepo) =>
     compareString({ left: repo, op: "eq", right: naRepo }),
@@ -489,9 +490,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(escalatedFrom, literal("merge-requested")), escalateReopens],
         guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       escalateFrom("merge-requested"),
-      step("main-green", { from: "main-checking", to: "released", needs: [mainCi.green] }),
+      step("main-green", { from: "main-checking", to: "release-waiting", needs: [mainCi.green] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
       escalateFrom("main-checking", { optional: true }),
+      step("released", { from: "release-waiting", to: "released", needs: [releasedNeed] }),
+      escalateFrom("release-waiting", { optional: true }),
       step("retry-main-ci", { from: "main-failed", to: "main-checking",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],

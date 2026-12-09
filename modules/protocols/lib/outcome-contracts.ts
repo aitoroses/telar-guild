@@ -511,9 +511,11 @@ export interface OutcomeConfigProjection {
   readonly docsPathsByProject: Readonly<Record<string, readonly RepoDocsPathEntry[]>>;
   readonly ciNotApplicableRepos: readonly string[];
   readonly mergeNotApplicableRepos: readonly string[];
+  readonly releaseNotApplicableRepos: readonly string[];
   readonly healthNotApplicableRepos: readonly string[];
   readonly ciObserve?: CheckObserveDecl;
   readonly mergedObserve?: CheckObserveDecl;
+  readonly releaseObserve?: CheckObserveDecl;
   readonly prodSizeObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
@@ -726,6 +728,10 @@ export const ciGreen: Check<"ci.green", CiHeadCheck> = check("ci.green", {
 export const githubMerged: Check<"github.merged", HeadCheck<"repo">> = check("github.merged", {
   input: repoHead,
 });
+export const releasePublished: Check<"release.published", HeadCheck<"repo">> = check(
+  "release.published",
+  { input: repoHead },
+);
 export const resultProdSize: Check<"result.prod-size", ProdSizeCheck> = check("result.prod-size", {
   input: repoHeadProdSize,
 });
@@ -741,6 +747,7 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", CiHeadCheck>;
   readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
+  readonly releasePublished: Check<"release.published", HeadCheck<"repo">>;
   readonly resultProdSize: Check<"result.prod-size", ProdSizeCheck>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
@@ -763,6 +770,14 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           guide: guide`Wait for GitHub to report the pull request for ${repoHead.fields.repo} at ${repoHead.fields.head} as merged.`,
         })
       : githubMerged;
+  const release =
+    projection.releaseObserve !== undefined
+      ? check("release.published", {
+          input: repoHead,
+          observe: projection.releaseObserve,
+          guide: guide`Wait for a published GitHub release of ${repoHead.fields.repo} whose tag contains the merge commit for ${repoHead.fields.head}.`,
+        })
+      : releasePublished;
   const prodSize =
     projection.prodSizeObserve !== undefined
       ? check("result.prod-size", {
@@ -782,6 +797,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   return Object.freeze({
     ciGreen: ci,
     githubMerged: merged,
+    releasePublished: release,
     resultProdSize: prodSize,
     productionSeen: prod,
     noRegression: health,
@@ -806,6 +822,7 @@ export function projectOutcomeConfig(
   const docsPathsByProject: Record<string, readonly RepoDocsPathEntry[]> = {};
   const ciNotApplicableRepos: string[] = [];
   const mergeNotApplicableRepos: string[] = [];
+  const releaseNotApplicableRepos: string[] = [];
   const healthNotApplicableRepos: string[] = [];
   for (const project of config.projects) {
     const settings = resolveSettings(config, {
@@ -838,6 +855,13 @@ export function projectOutcomeConfig(
         mergeNotApplicableRepos.push(repo.data.id);
       }
       if (
+        (classifyRepoRemote(repo.data.remote)["_tag"] === "NonGitHub" ||
+          repo.data.releases === false) &&
+        !releaseNotApplicableRepos.includes(repo.data.id)
+      ) {
+        releaseNotApplicableRepos.push(repo.data.id);
+      }
+      if (
         repo.data.measureCommand === undefined &&
         !healthNotApplicableRepos.includes(repo.data.id)
       ) {
@@ -862,12 +886,16 @@ export function projectOutcomeConfig(
     docsPathsByProject: Object.freeze(docsPathsByProject),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
     mergeNotApplicableRepos: Object.freeze([...mergeNotApplicableRepos].toSorted()),
+    releaseNotApplicableRepos: Object.freeze([...releaseNotApplicableRepos].toSorted()),
     healthNotApplicableRepos: Object.freeze([...healthNotApplicableRepos].toSorted()),
     ...(resolvedObservers.ciObserve !== undefined
       ? { ciObserve: resolvedObservers.ciObserve }
       : {}),
     ...(resolvedObservers.mergedObserve !== undefined
       ? { mergedObserve: resolvedObservers.mergedObserve }
+      : {}),
+    ...(resolvedObservers.releaseObserve !== undefined
+      ? { releaseObserve: resolvedObservers.releaseObserve }
       : {}),
     ...(resolvedObservers.prodSizeObserve !== undefined
       ? { prodSizeObserve: resolvedObservers.prodSizeObserve }

@@ -19,6 +19,10 @@ const MAIN_CI = {
   check: "ci.green",
   args: { repo: "api", head: HEAD, after: "", at: "merge-commit" },
 } as const;
+const RELEASE_PUBLISHED = {
+  check: "release.published",
+  args: { repo: "api", head: HEAD },
+} as const;
 
 function fakeGithubConfig(remote = "git@github.com:acme/api.git"): AdmittedGuildConfig {
   const base = testConfigInput();
@@ -167,6 +171,35 @@ function prFilesStub(prNumber: number) {
       path: `/repos/acme/api/contents/.gitattributes?ref=${HEAD}`,
       status: 404,
       body: { message: "Not Found" },
+    },
+  ];
+}
+
+function releaseStubs(mergeSha: string, tag = "v1.0.0", publishedAt = "2026-12-01T12:00:00Z") {
+  return [
+    {
+      scheme: "https" as const,
+      authority: "api.github.com",
+      method: "GET" as const,
+      path: "/repos/acme/api/releases?per_page=100&page=1",
+      status: 200,
+      body: [
+        {
+          tag_name: tag,
+          draft: false,
+          prerelease: false,
+          published_at: publishedAt,
+          html_url: `https://github.com/acme/api/releases/tag/${tag}`,
+        },
+      ],
+    },
+    {
+      scheme: "https" as const,
+      authority: "api.github.com",
+      method: "GET" as const,
+      path: `/repos/acme/api/compare/${mergeSha}...${tag}`,
+      status: 200,
+      body: { status: "ahead", ahead_by: 1, behind_by: 0 },
     },
   ];
 }
@@ -520,6 +553,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         ),
         pullStub(MERGED_PULLS_2),
         ...prFilesStub(2),
+        ...releaseStubs(MERGE_SHA_2, "v1.0.0", "2026-11-30T10:05:00Z"),
         {
           scheme: "https" as const,
           authority: "api.acme.example",
@@ -638,11 +672,26 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", ...MAIN_CI, ok: true },
       {
         expect: {
+          states: { $o1: "release-waiting" },
+          world: { awaitedChecks: [RELEASE_PUBLISHED] },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "release-waiting" },
+            ],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", ...RELEASE_PUBLISHED, ok: true },
+      {
+        expect: {
           states: { $o1: "closed" },
           trail: {
             scope: "step",
             contains: [
-              { kind: "step-taken", case: "$o1", from: "main-checking", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "release-waiting", to: "released" },
               { kind: "step-taken", case: "$o1", from: "released", to: "closed" },
             ],
           },
@@ -676,6 +725,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         ),
         pullStub(MERGED_PULLS_7),
         ...prFilesStub(7),
+        ...releaseStubs(MERGE_SHA_7, "v1.0.0", "2026-12-01T10:05:00Z"),
       ],
     })
     .answer(
@@ -936,11 +986,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             scope: "all",
             contains: [
               { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
-              { kind: "step-taken", case: "$o1", from: "main-checking", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "release-waiting" },
+              { kind: "step-taken", case: "$o1", from: "release-waiting", to: "released" },
             ],
             absent: [
               { kind: "check-observed", check: "github.merged" },
               { kind: "check-observed", check: "ci.green" },
+              { kind: "check-observed", check: "release.published" },
             ],
           },
         },
@@ -967,11 +1019,13 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             scope: "all",
             contains: [
               { kind: "step-taken", case: "$o1", from: "merge-requested", to: "main-checking" },
-              { kind: "step-taken", case: "$o1", from: "main-checking", to: "released" },
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "release-waiting" },
+              { kind: "step-taken", case: "$o1", from: "release-waiting", to: "released" },
             ],
             absent: [
               { kind: "check-observed", check: "github.merged" },
               { kind: "check-observed", check: "ci.green" },
+              { kind: "check-observed", check: "release.published" },
             ],
           },
         },
@@ -1028,10 +1082,27 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", ...MAIN_CI, ok: true },
       {
         expect: {
+          states: { $o1: "release-waiting" },
+          world: { awaitedChecks: [RELEASE_PUBLISHED] },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "release-waiting" },
+            ],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", ...RELEASE_PUBLISHED, ok: true },
+      {
+        expect: {
           states: { $o1: "closed" },
           trail: {
             scope: "step",
-            contains: [{ kind: "step-taken", case: "$o1", from: "main-checking", to: "released" }],
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "release-waiting", to: "released" },
+            ],
           },
         },
       },
@@ -1087,10 +1158,27 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       { kind: "check", ...MAIN_CI, ok: true },
       {
         expect: {
+          states: { $o1: "release-waiting" },
+          world: { awaitedChecks: [RELEASE_PUBLISHED] },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "main-checking", to: "release-waiting" },
+            ],
+          },
+        },
+      },
+    )
+    .worldEvent(
+      { kind: "check", ...RELEASE_PUBLISHED, ok: true },
+      {
+        expect: {
           states: { $o1: "closed" },
           trail: {
             scope: "step",
-            contains: [{ kind: "step-taken", case: "$o1", from: "main-checking", to: "released" }],
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "release-waiting", to: "released" },
+            ],
           },
         },
       },
@@ -1112,7 +1200,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            "0f7e353d9868754dac368e3e6a9002e392d855b96e3abcfed4849c9094746ed7",
+            "7addb54affc14aef7c5793506540162a0d0a43e6c36a04d7676121e1078f7cc1",
             `
             ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
             estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -

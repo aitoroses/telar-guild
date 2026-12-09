@@ -70,6 +70,11 @@ export {
   type GithubPrProdSizeParams,
 } from "./observers/github-pr-prod-size.ts";
 export {
+  GITHUB_RELEASE_CONTAINS_OBSERVER_ID,
+  githubReleaseContainsObserver,
+  type GithubReleaseContainsParams,
+} from "./observers/github-release-contains.ts";
+export {
   bbArchiveArgs,
   bbLogArgs,
   bbProjectCreateArgs,

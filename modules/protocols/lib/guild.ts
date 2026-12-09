@@ -32,7 +32,7 @@
  *   each ship with an override protocol.
  *
  * world:
- *   World checks: result.prod-size, ci.green, github.merged, production.seen, and health.no-regression. Send hook: guild.send.
+ *   World checks: result.prod-size, ci.green, github.merged, release.published, production.seen, and health.no-regression. Send hook: guild.send.
  *   Each team supplies areas, projects, repos, recipes, CI checks, production checks, health
  *   measures, seating, and account pools through an admitted configuration.
  *

@@ -5,17 +5,19 @@ import {
   type AdmittedGuildConfig,
 } from "../config/index.ts";
 import { GITHUB_PR_PROD_SIZE_OBSERVER_ID } from "./observers/github-pr-prod-size.ts";
+import { GITHUB_RELEASE_CONTAINS_OBSERVER_ID } from "./observers/github-release-contains.ts";
 
 export interface GuildObservers {
   readonly ciObserve?: CheckObserveDecl;
   readonly mergedObserve?: CheckObserveDecl;
+  readonly releaseObserve?: CheckObserveDecl;
   readonly prodSizeObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
   readonly instanceCaseObserve?: CheckObserveDecl;
 }
 
-/** Derives check observer declarations (`ci.green`, `github.merged`, `result.prod-size`, `production.seen`, `health.no-regression`) from team config. */
+/** Derives check observer declarations (`ci.green`, `github.merged`, `release.published`, `result.prod-size`, `production.seen`, `health.no-regression`) from team config. */
 export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildObservers requires an AdmittedGuildConfig from admitGuildConfig");
@@ -36,6 +38,10 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
   // Both observers read only pulls merged into the default branch, so github.merged and
   // ci.green at the merge commit name the same merge.
   const mergedByRepo: Record<
+    string,
+    { readonly owner: string; readonly name: string; readonly base: string }
+  > = {};
+  const releaseByRepo: Record<
     string,
     { readonly owner: string; readonly name: string; readonly base: string }
   > = {};
@@ -77,11 +83,15 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
     for (const repo of project.repos) {
       const parsed = classifyRepoRemote(repo.data.remote);
       if (parsed["_tag"] === "GitHub") {
-        mergedByRepo[repo.data.id] = Object.freeze({
+        const repoEntry = Object.freeze({
           owner: parsed.owner,
           name: parsed.name,
           base: repo.data.defaultBranch,
         });
+        mergedByRepo[repo.data.id] = repoEntry;
+        if (repo.data.releases !== false) {
+          releaseByRepo[repo.data.id] = repoEntry;
+        }
         if (repo.data.ci["_tag"] === "Checks") {
           const ci = repo.data.ci;
           ciByRepo[repo.data.id] = Object.freeze({
@@ -132,6 +142,17 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
             byRepo: Object.freeze(mergedByRepo),
+          }),
+        })
+      : undefined;
+  const releaseObserve: CheckObserveDecl | undefined =
+    Object.keys(releaseByRepo).length > 0
+      ? Object.freeze({
+          observer: GITHUB_RELEASE_CONTAINS_OBSERVER_ID,
+          params: Object.freeze({
+            repo: Object.freeze({ $check: "repo" }),
+            head: Object.freeze({ $check: "head" }),
+            byRepo: Object.freeze(releaseByRepo),
           }),
         })
       : undefined;
@@ -191,6 +212,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
   return Object.freeze({
     ...(ciObserve !== undefined ? { ciObserve } : {}),
     ...(mergedObserve !== undefined ? { mergedObserve } : {}),
+    ...(releaseObserve !== undefined ? { releaseObserve } : {}),
     ...(prodSizeObserve !== undefined ? { prodSizeObserve } : {}),
     ...(productionObserve !== undefined ? { productionObserve } : {}),
     ...(healthObserve !== undefined ? { healthObserve } : {}),

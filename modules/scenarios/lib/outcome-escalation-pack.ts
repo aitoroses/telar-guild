@@ -35,6 +35,8 @@ const mainGreen = (repo: string, head: string, after = "") =>
   }) as const;
 const githubMerged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
+const releasePublished = (repo: string, head: string) =>
+  ({ kind: "check", check: "release.published", args: { repo, head }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
 const noRegression = (repo: string, head: string, ok: boolean) =>
@@ -452,7 +454,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       },
     )
     .worldEvent(githubMerged("beta-svc", "head-w2"))
-    .worldEvent(mainGreen("beta-svc", "head-w2"), {
+    .worldEvent(mainGreen("beta-svc", "head-w2"))
+    .worldEvent(releasePublished("beta-svc", "head-w2"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .worldEvent(prodSeen("beta", "head-w2"), {
@@ -915,6 +918,7 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Merge", decisions: [] } })
     .worldEvent(githubMerged("beta-svc", "head-o2-3"))
     .worldEvent(mainGreen("beta-svc", "head-o2-3"))
+    .worldEvent(releasePublished("beta-svc", "head-o2-3"))
     .worldEvent(prodSeen("beta", "head-o2-3"))
     .worldEvent(noRegression("beta-svc", "head-o2-3", true))
     .answer(
@@ -1251,7 +1255,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { expect: { states: { $o1: "merge-requested" } } },
     )
     .worldEvent(githubMerged("beta-svc", "head-ci-esc-fixed"))
-    .worldEvent(mainGreen("beta-svc", "head-ci-esc-fixed"), {
+    .worldEvent(mainGreen("beta-svc", "head-ci-esc-fixed"))
+    .worldEvent(releasePublished("beta-svc", "head-ci-esc-fixed"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .build();
@@ -1394,7 +1399,8 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
       { expect: { states: { $o1: "merge-requested" } } },
     )
     .worldEvent(githubMerged("beta-svc", "head-m3"))
-    .worldEvent(mainGreen("beta-svc", "head-m3"), {
+    .worldEvent(mainGreen("beta-svc", "head-m3"))
+    .worldEvent(releasePublished("beta-svc", "head-m3"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .build();

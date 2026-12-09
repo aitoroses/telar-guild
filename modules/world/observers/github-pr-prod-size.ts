@@ -1,14 +1,6 @@
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import {
-  ObserverError,
-  defineObserver,
-  type EvidenceRef,
-  type Observer,
-  type WorldNetworkResponse,
-  type WorldPowers,
-} from "telar/spec";
-import type { GithubPullEntry, GithubPullParams } from "telar/std";
+import { ObserverError, defineObserver, type EvidenceRef, type Observer } from "telar/spec";
+import type { GithubPullParams } from "telar/std";
 import {
   MAX_PROD_LINES,
   ancestorDirs,
@@ -17,6 +9,20 @@ import {
   parseGitattributesGenerated,
   type PrDiffFile,
 } from "../prod-diff.ts";
+import {
+  GITHUB_PAGE_SIZE,
+  GithubEntrySchema,
+  GithubSchemeSchema,
+  GithubSlugSchema,
+  createGithubFetcher,
+  fetchPages,
+  isRec,
+  nonEmpty,
+  parseJson,
+  resolveGithubPullTarget,
+  type GhFetch,
+  type Rec,
+} from "./github-http.ts";
 
 export const GITHUB_PR_PROD_SIZE_OBSERVER_ID = "guild/observe/github-pr-prod-size/1" as const;
 
@@ -24,51 +30,31 @@ export type GithubPrProdSizeParams = GithubPullParams & {
   readonly maxLines?: number;
 };
 
-const SLUG_RE = /^[^\s/?#]+$/;
-const GITHUB_PAGE_SIZE = 100;
 const MAX_PULL_PAGES = 10;
 const MAX_FILE_PAGES = 30;
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const GITHUB_HEADERS = Object.freeze({
-  Accept: "application/vnd.github+json",
-  "User-Agent": "telar-guild",
-});
 
-type Rec = Readonly<Record<string, unknown>>;
-const isRec = (value: unknown): value is Rec => Predicate.isObject(value) && !Array.isArray(value);
-const nonEmpty = (value: unknown): string | undefined =>
-  typeof value === "string" && value.length > 0 ? value : undefined;
-
-const Slug = Schema.String.check(Schema.isPattern(SLUG_RE));
-const Scheme = Schema.Literals(["http", "https"]);
 const NonNegInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const EntrySchema = Schema.Struct({
-  owner: Slug,
-  name: Slug,
-  head: Schema.optionalKey(Schema.String),
-  base: Schema.optionalKey(Schema.NonEmptyString),
-  apiScheme: Schema.optionalKey(Scheme),
-  apiAuthority: Schema.optionalKey(Schema.String),
-});
 const ParamsSchema = Schema.Union([
   Schema.Struct({
-    byRepo: Schema.Record(Schema.String, EntrySchema),
+    byRepo: Schema.Record(Schema.String, GithubEntrySchema),
     repo: Schema.optionalKey(Schema.String),
     head: Schema.optionalKey(Schema.String),
     base: Schema.optionalKey(Schema.NonEmptyString),
-    apiScheme: Schema.optionalKey(Scheme),
+    apiScheme: Schema.optionalKey(GithubSchemeSchema),
     apiAuthority: Schema.optionalKey(Schema.String),
     maxLines: Schema.optionalKey(NonNegInt),
   }),
   Schema.Struct({
-    ...EntrySchema.fields,
+    owner: GithubSlugSchema,
+    name: GithubSlugSchema,
+    head: Schema.optionalKey(Schema.String),
+    base: Schema.optionalKey(Schema.NonEmptyString),
+    apiScheme: Schema.optionalKey(GithubSchemeSchema),
+    apiAuthority: Schema.optionalKey(Schema.String),
     maxLines: Schema.optionalKey(NonNegInt),
   }),
 ]);
-
-const isSecretNotFound = (err: unknown): boolean =>
-  (isRec(err) && err["code"] === "SECRET_NOT_FOUND") ||
-  (err instanceof Error && err.message.includes("SECRET_NOT_FOUND"));
 
 /** QuickJS-pure UTF-8 base64 decoder (GitHub Contents API wraps lines with newlines). */
 export function decodeBase64Utf8(encoded: string): string {
@@ -112,95 +98,6 @@ export function decodeBase64Utf8(encoded: string): string {
     }
   }
   return out;
-}
-
-type AuthMode = "env:GH_TOKEN" | "env:GITHUB_TOKEN" | "none";
-type GhFetch = (url: string, authErrorOn404: boolean) => WorldNetworkResponse;
-
-function createGithubFetcher(powers: WorldPowers, scheme: "http" | "https"): GhFetch {
-  let resolvedAuth: AuthMode | undefined = scheme === "http" ? "none" : undefined;
-  const call = (url: string, mode: AuthMode) =>
-    powers.network({
-      url,
-      method: "GET",
-      headers: GITHUB_HEADERS,
-      ...(mode !== "none" ? { bearerSecret: mode } : {}),
-    });
-
-  return (url, authErrorOn404) => {
-    let resp: WorldNetworkResponse | undefined;
-    if (resolvedAuth !== undefined) {
-      resp = call(url, resolvedAuth);
-    } else {
-      for (const mode of ["env:GH_TOKEN", "env:GITHUB_TOKEN", "none"] as const) {
-        try {
-          resp = call(url, mode);
-          resolvedAuth = mode;
-          break;
-        } catch (err: unknown) {
-          if (mode !== "none" && isSecretNotFound(err)) continue;
-          throw err;
-        }
-      }
-      if (resp === undefined)
-        throw new ObserverError("GITHUB_AUTH_REQUIRED", `Unable to fetch ${url}`);
-    }
-    if (
-      resolvedAuth === "none" &&
-      scheme === "https" &&
-      (resp.status === 401 || (authErrorOn404 && resp.status === 404))
-    ) {
-      throw new ObserverError(
-        "GITHUB_AUTH_REQUIRED",
-        `GitHub authentication required (set GH_TOKEN or GITHUB_TOKEN) to read ${url} (status ${String(resp.status)})`,
-      );
-    }
-    return resp;
-  };
-}
-
-function parseJson(body: string): unknown {
-  try {
-    return JSON.parse(body);
-  } catch (err: unknown) {
-    throw new ObserverError("INVALID_OBSERVER_RESPONSE", `invalid GitHub JSON: ${String(err)}`);
-  }
-}
-
-function fetchPages(
-  fetchGh: GhFetch,
-  urlForPage: (page: number) => string,
-  maxPages: number,
-  options: {
-    readonly authErrorOn404: boolean;
-    readonly label: string;
-    readonly on422?: () => never;
-  },
-): readonly unknown[] {
-  const all: unknown[] = [];
-  for (let page = 1; page <= maxPages; page += 1) {
-    const resp = fetchGh(urlForPage(page), options.authErrorOn404);
-    if (resp.status === 422 && options.on422 !== undefined) options.on422();
-    if (resp.status < 200 || resp.status >= 300) {
-      throw new ObserverError(
-        "GITHUB_API_ERROR",
-        `GitHub ${options.label} API error (status ${String(resp.status)}): ${resp.body}`,
-      );
-    }
-    const parsed = parseJson(resp.body);
-    if (!Array.isArray(parsed)) {
-      throw new ObserverError(
-        "INVALID_OBSERVER_RESPONSE",
-        `GitHub ${options.label} response must be a JSON array`,
-      );
-    }
-    for (const item of parsed) all.push(item);
-    if (parsed.length < GITHUB_PAGE_SIZE) return all;
-  }
-  throw new ObserverError(
-    "GITHUB_API_ERROR",
-    `GitHub ${options.label} pagination exceeded ${String(maxPages)} pages (${String(all.length)} items fetched)`,
-  );
 }
 
 interface MatchedPull {
@@ -263,32 +160,7 @@ function findPullByNumber(rawList: readonly unknown[], prNumber: number): Matche
 }
 
 function resolveTarget(p: GithubPrProdSizeParams, args: Rec) {
-  let entry: GithubPullEntry;
-  if ("byRepo" in p) {
-    const repo = p.repo ?? args["repo"];
-    if (typeof repo !== "string" || repo.length === 0) {
-      throw new ObserverError("INVALID_OBSERVER_PARAMS", 'missing string "repo" for byRepo lookup');
-    }
-    const found = p.byRepo[repo];
-    if (found === undefined) {
-      throw new ObserverError(
-        "INVALID_OBSERVER_PARAMS",
-        `no observer entry in byRepo for "${repo}"`,
-      );
-    }
-    entry = found;
-  } else {
-    entry = p;
-  }
-  const head = nonEmpty(entry.head) ?? nonEmpty(p.head) ?? nonEmpty(args["head"]);
-  if (head === undefined || !SLUG_RE.test(head)) {
-    throw new ObserverError(
-      "INVALID_OBSERVER_PARAMS",
-      head === undefined
-        ? 'missing non-empty string field "head"'
-        : `invalid commit head "${head}"`,
-    );
-  }
+  const base = resolveGithubPullTarget(p, args);
   const rawMax = p.maxLines ?? args["maxLines"];
   if (typeof rawMax !== "number" || !Number.isInteger(rawMax) || rawMax < 0) {
     throw new ObserverError(
@@ -296,15 +168,7 @@ function resolveTarget(p: GithubPrProdSizeParams, args: Rec) {
       'missing non-negative integer field "maxLines"',
     );
   }
-  const scheme = entry.apiScheme ?? p.apiScheme ?? "https";
-  const authority = nonEmpty(entry.apiAuthority) ?? nonEmpty(p.apiAuthority) ?? "api.github.com";
-  return {
-    entry,
-    head,
-    maxLines: rawMax,
-    scheme,
-    repoBase: `${scheme}://${authority}/repos/${entry.owner}/${entry.name}`,
-  };
+  return { ...base, maxLines: rawMax };
 }
 
 function parsePrFiles(rawFiles: readonly unknown[]): readonly PrDiffFile[] {

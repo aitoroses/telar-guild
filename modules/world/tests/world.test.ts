@@ -61,6 +61,9 @@ describe("guildWorld", () => {
     expect(world.observers).toEqual(guildObservers(admitted.success));
     expect(world.observers.ciObserve?.observer).toBe("telar.std/observe/github-checks/1");
     expect(world.observers.mergedObserve?.observer).toBe("telar.std/observe/github-pull/1");
+    expect(world.observers.releaseObserve?.observer).toBe(
+      "guild/observe/github-release-contains/1",
+    );
     expect(world.observers.prodSizeObserve?.observer).toBe("guild/observe/github-pr-prod-size/1");
     expect(world.observers.productionObserve?.observer).toBe("telar.std/observe/http-status/1");
     expect(world.observers.healthObserve?.observer).toBe("telar.std/observe/command/1");
@@ -165,6 +168,10 @@ describe("guildWorld", () => {
       },
     });
     expect(observers.mergedObserve?.params["byRepo"]).toEqual({
+      "app-default": { owner: "acme", name: "app-default", base: "main" },
+      "app-matrix": { owner: "acme", name: "app-matrix", base: "trunk" },
+    });
+    expect(observers.releaseObserve?.params["byRepo"]).toEqual({
       "app-default": { owner: "acme", name: "app-default", base: "main" },
       "app-matrix": { owner: "acme", name: "app-matrix", base: "trunk" },
     });

@@ -19,4 +19,10 @@ On a repo with no production check and no measure, the explicit decision carried
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0111](0111-an-outcome-waits-for-a-published-release-containing-its-merge-commit.md)
+
+Auto-close at `released` now runs only after `release-waiting` passes `release.published` (or skips it for non-GitHub repos, repos setting `releases: false`, or `AlreadyMet` results).

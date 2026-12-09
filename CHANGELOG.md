@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/aitoroses/telar-guild/compare/v0.41.0...v0.42.0) (2026-12-09)
+
+
+### Features
+
+* **outcome:** gate released on published GitHub release containing merge commit ([#173](https://github.com/aitoroses/telar-guild/issues/173)) ([a7799da](https://github.com/aitoroses/telar-guild/commit/a7799dac817ed3948563e8e020f45aae75c8aa7f))
+
 ## [0.41.0](https://github.com/aitoroses/telar-guild/compare/v0.40.0...v0.41.0) (2026-12-09)
 
 

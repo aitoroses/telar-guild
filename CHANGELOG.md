@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/aitoroses/telar-guild/compare/v0.38.0...v0.39.0) (2026-12-09)
+
+
+### Features
+
+* **protocols,world:** declare protocol display sections, role briefs, and bbRunner show/2 wake prompts ([#164](https://github.com/aitoroses/telar-guild/issues/164)) ([a30a8b7](https://github.com/aitoroses/telar-guild/commit/a30a8b7f3462442d62f0c15cd616b2a1a8026c68))
+
 ## [0.38.0](https://github.com/aitoroses/telar-guild/compare/v0.37.0...v0.38.0) (2026-12-09)
 
 

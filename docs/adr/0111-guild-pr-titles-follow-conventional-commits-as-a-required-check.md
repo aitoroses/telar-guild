@@ -26,4 +26,10 @@ Running `pr-title` on `pull_request_target` with read-only permissions and a bas
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0112](0112-pr-title-runs-on-pull-request-without-running-pr-code.md)
+
+`.github/workflows/pr-title.yml` runs on `pull_request` with `actions/checkout` pinned to `github.event.pull_request.base.sha` instead of `pull_request_target`, dropping the Actions event policy prerequisite while keeping the bot release-PR Commit Status prerequisite before any `main` ruleset is created.

@@ -8890,6 +8890,10 @@ esac
     const alphaArchSeat = seatOf(alphaView, "architect");
 
     const cosEnv = { ...env, TELAR_SEAT: `alpha/${alphaCosSeat}` };
+    const cosStatusAllText = await runTelar(binPath, ["status", "--all"], root, home, cosEnv);
+    expect(cosStatusAllText.status, cosStatusAllText.stderr).toBe(0);
+    expect(cosStatusAllText.stdout).toContain("alpha");
+    expect(cosStatusAllText.stdout).toContain("beta");
     const cosStatusAll = await runTelar(binPath, ["status", "--all", "--json"], root, home, cosEnv);
     expect(cosStatusAll.status, cosStatusAll.stderr).toBe(0);
     const cosQueryAll = await runTelar(

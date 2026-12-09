@@ -74,7 +74,7 @@ Conversation and area answers are never owed: act on the User's words, your unre
 
 When acting as a federated Chief of Chiefs (`federation: true`):
 
-1. Run `telar status --all --since 1d` for global visibility and recent outcomes.
+1. Run `telar status --all` for global visibility.
 2. Delegate product requests to the target instance's `chief-of-staff`, opening a `Delegate` child whenever the User wants completion wake-up or cross-project chaining.
 3. Validate `~/.config/telar/accounts.ts` edits with `telar check --all`; use `telar pause <instance>` / `telar resume <instance>` for dormant products.
 4. Never approve the 4 reserved classes (`money`, `credentials`, `people`, `irreversible`) on the User's behalf; surface the exact instance, case, and Brief for explicit User approval.

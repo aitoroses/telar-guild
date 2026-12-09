@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4d543427039c8ea1cfbeb881c2d6632ad5c862fda161a3c402f938356417f0f3");
+    expect(casesHash).toBe("d70b52b426b06a1e4d6cf9fb45e3de9456a4bdd7e3f477c3a5d8a7d806b4a6b1");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1977,7 +1977,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     }
 
     // Multi-instance chief-of-staff guidance
-    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar status --all --since 1d");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar status --all");
+    expect(specWithDocs.roles["chief-of-staff"]?.guide).not.toContain("--since 1d");
     expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar pause <instance>");
     expect(specWithDocs.roles["chief-of-staff"]?.guide).toContain("telar resume <instance>");
 
@@ -2018,7 +2019,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
     const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
     const skillText = readFileSync(skillPath, "utf8");
-    expect(skillText).toContain("`telar status --all --since 1d`");
+    expect(skillText).toContain("`telar status --all`");
+    expect(skillText).not.toContain("--since 1d");
     expect(skillText).toContain("`telar pause <instance>`");
     expect(skillText).toContain("`telar resume <instance>`");
     expect(skillText).toContain("`perfect-docs`");

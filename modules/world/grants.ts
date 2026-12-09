@@ -99,9 +99,10 @@ function guildGithubNetworkGrant(githubApi: NetworkGrantDecl): NetworkGrantDecl 
   const scheme = githubApi.scheme ?? "https";
   const allowSecrets = scheme === "https" || isLoopbackAuthority(githubApi.authority);
   const methods = githubApi.methods ?? (["GET"] as const);
-  const mergedMethods = methods.includes("GET")
-    ? Object.freeze([...methods])
-    : Object.freeze(["GET" as const, ...methods]);
+  const mergedMethods = [...methods];
+  for (const required of ["GET", "PATCH"] as const) {
+    if (!mergedMethods.includes(required)) mergedMethods.push(required);
+  }
   const [firstMethod, ...restMethods] = mergedMethods;
   const secrets = allowSecrets
     ? Object.freeze([...new Set([...(githubApi.secrets ?? []), ...GUILD_GITHUB_SECRETS])])
@@ -308,6 +309,7 @@ export function guildRosterGrants(
   const guildNetwork: readonly NetworkGrantDecl[] = [guildGithubNetworkGrant(githubApi)];
   const baseGrants = Object.freeze({
     guild: Object.freeze({
+      read: true,
       network: Object.freeze(guildNetwork),
     }),
     "telar.std": Object.freeze({

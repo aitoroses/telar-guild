@@ -65,16 +65,18 @@ describe("guildWorld", () => {
     expect(world.observers.productionObserve?.observer).toBe("telar.std/observe/http-status/1");
     expect(world.observers.healthObserve?.observer).toBe("telar.std/observe/command/1");
     expect(world.grants).toEqual(guildRosterGrants(admitted.success));
+    expect(world.grants["guild"]?.read).toBe(true);
     expect(world.grants["guild"]?.network).toEqual([
       {
         scheme: "https",
         authority: "api.github.com",
-        methods: ["GET"],
+        methods: ["GET", "PATCH"],
         pathPrefixes: ["/repos/"],
         secrets: ["env:GH_TOKEN", "env:GITHUB_TOKEN"],
       },
     ]);
-    // Even when every role is manual, guild keeps its GitHub API GET network grant for result.prod-size
+    expect(world.grants["telar.std"]?.network?.[0]?.methods).toEqual(["GET"]);
+    // Even when every role is manual, guild keeps read and GitHub API GET+PATCH network grants
     const manualGrants = guildRosterGrants(admitted.success, undefined, {
       roles: {
         user: { manual: true },
@@ -90,7 +92,9 @@ describe("guildWorld", () => {
         maintainer: { manual: true },
       },
     });
+    expect(manualGrants["guild"]?.read).toBe(true);
     expect(manualGrants["guild"]?.network).toEqual(world.grants["guild"]?.network);
+    expect(manualGrants["telar.std"]?.network?.[0]?.methods).toEqual(["GET"]);
     expect(world.runners).toBe(GUILD_RUNNERS);
   });
 

@@ -25,6 +25,10 @@ An earlier guild-only design put `parentField` cascade steps on `escalation` and
 - Outcomes already in `building`, `escalated`, or later states keep their existing escalation path and refuse `Withdraw`.
 - Proven by `guild/story-12-withdraw-from-designing-clears-the-architect-debt`, `guild/story-23-withdraw-from-ordered-ends-the-held-part`, `guild/story-23-withdrawn-prerequisite-unblocks-the-waiting-outcome`, `guild/story-12-withdraw-from-shaped-ends-its-open-escalation`, `guild/story-12-withdraw-is-refused-from-building`, `guild/story-12-outcome-withdraw-ends-open-consult`, `guild/story-12-outcome-withdraw-ends-awaiting-escalation-and-unblocks-await`, `guild/story-12-outcome-withdraw-preserves-independent-escalation-order`, and the pinned-host wake test in `tests/consult-owner-told-proof.test.ts`.
 
+## Amended
+
+Successor: [ADR 0111](0111-withdraw-ends-an-outcome-from-every-pre-merge-state-and-closes-its-prs.md)
+
 ## Status
 
-Accepted
+Amended

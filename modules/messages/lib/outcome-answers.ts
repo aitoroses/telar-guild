@@ -236,11 +236,6 @@ export type EscalationResolutionAnswer =
   | { readonly _tag: "GrantExtraCiRetry"; readonly after: string }
   | { readonly _tag: "EndEscalation"; readonly reason: string };
 
-export type OutcomeWithdrawAnswer = {
-  readonly _tag: "Withdraw";
-  readonly reason: string;
-};
-
 /** The owner's answer to one question: chosen option labels, free text, or both. */
 export interface ConsultQuestionAnswer {
   readonly questionId: string;

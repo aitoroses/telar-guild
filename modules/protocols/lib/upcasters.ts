@@ -43,6 +43,7 @@ function stripFields(data: UpcastData, names: readonly string[]): UpcastData {
 }
 
 const AWAIT_DATA_FIELDS = ["awaits", "awaitReason"] as const;
+const ESCALATION_RETIRED_DATA_FIELDS = ["awaits", "awaitReason", "orderedProject"] as const;
 const OUTCOME_AWAIT_DATA_FIELDS = ["awaits", "awaitReason", "awaitFrom"] as const;
 
 /** An outcome written before resultKind or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and derives resultKind when missing. */
@@ -130,13 +131,14 @@ export const conversationUpcaster: Upcaster<"guild/upcaster/conversation/1"> = d
 });
 
 /**
- * An escalation written before decisions were typed or with retired per-shape await fields:
- * maps any old decision rows with the same trail-provenance rules as conversation, and strips awaits/awaitReason.
+ * An escalation written before decisions were typed or with retired await / orderedProject fields:
+ * maps any old decision rows with the same trail-provenance rules as conversation, and strips
+ * awaits, awaitReason, and orderedProject.
  */
 export const escalationUpcaster: Upcaster<"guild/upcaster/escalation/1"> = defineUpcaster({
   id: "guild/upcaster/escalation/1",
   upcast: ({ case: caseId, data, facts }) => ({
-    data: stripFields(upcastDecisionRows(caseId, data, facts), AWAIT_DATA_FIELDS),
+    data: stripFields(upcastDecisionRows(caseId, data, facts), ESCALATION_RETIRED_DATA_FIELDS),
   }),
 });
 

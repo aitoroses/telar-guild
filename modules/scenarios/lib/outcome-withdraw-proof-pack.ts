@@ -4,7 +4,7 @@ import {
   SMALL_DESIGN,
   bindChild,
   cheapSeat,
-  driveToBuilding,
+  driveToMerging,
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
@@ -12,16 +12,14 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Proof for the order "the chief of staff can withdraw an outcome before building", written from
-// its doneWhen, invariants and outOfScope alone. The chief of staff withdraws an open outcome from
-// ordered, designing or shaped with a reason: the case ends withdrawn with the reason recorded in
-// abandonedReason, its open children end with it, and the design seat's debt disappears. From
-// building on, Withdraw is refused and the escalation path is unchanged.
+// Proof scenarios for withdrawing outcomes via telar's built-in protocol withdraw:
+// chief-of-staff withdraws from designing, ordered, and shaped (unblocking waiters and cancelling
+// open escalations), and post-merge states refuse withdraw with WITHDRAW_NOT_ALLOWED_IN_STATE.
 
 const cfg = outcomeConfig([{ id: "beta" }]);
 const PROJECT = "beta";
 const REASON = "Ordered from a misreading, nobody wants this work";
-const withdraw = (reason: string = REASON) => ({ _tag: "Withdraw", reason }) as const;
+const withdrawn = <C extends string>(c: C) => ({ kind: "case-withdrawn", case: c }) as const;
 const outcomeData = (title: string, extra: Record<string, unknown> = {}) => ({
   project: PROJECT,
   title,
@@ -98,41 +96,42 @@ const withHeldPart = (id: string, title: string, stories: readonly [string, ...s
 export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile[] {
   const fromDesigning = base(
     "guild/story-12-withdraw-from-designing-clears-the-architect-debt",
-    "Story 12: the chief of staff withdraws an outcome from designing with a reason, the case ends withdrawn and the architect debt is gone",
+    "Story 12: the chief of staff withdraws an outcome from designing with a reason, the case ends cancelled and the architect debt is gone",
     ["story-12"],
   )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw("") },
+    .withdraw(
+      { case: "$o1", seat: "$architect", reason: REASON },
       { expect: { result: { ok: false }, states: { $o1: "designing" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw() },
+    .withdraw(
+      { case: "$o1", seat: "$cos", reason: REASON },
       {
         expect: {
-          states: { $o1: "withdrawn" },
-          data: { $o1: { abandonedReason: REASON } },
+          phases: { $o1: "cancelled" },
           debts: { $o1: {} },
           seatDebts: { $architect: [] },
+          trail: { scope: "all", contains: [withdrawn("$o1")] },
         },
       },
     )
     .answer(
       { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...SMALL_DESIGN } },
-      { expect: { result: { ok: false }, states: { $o1: "withdrawn" } } },
+      { expect: { result: { ok: false }, phases: { $o1: "cancelled" } } },
     )
     .build();
 
   const fromOrdered = withHeldPart(
     "guild/story-23-withdraw-from-ordered-ends-the-held-part",
-    "Story 23: the chief of staff withdraws an outcome held in ordered behind an unfinished prerequisite and it ends withdrawn without a design",
+    "Story 23: the chief of staff withdraws an outcome held in ordered behind an unfinished prerequisite and it ends cancelled without a design",
     ["story-23"],
   )
-    .answer(
-      { case: "$p2", seat: "$cos", payload: withdraw() },
+    .withdraw(
+      { case: "$p2", seat: "$cos", reason: REASON },
       {
         expect: {
-          states: { $p1: "designing", $p2: "withdrawn" },
-          data: { $p2: { abandonedReason: REASON } },
+          states: { $p1: "designing" },
+          phases: { $p1: "open", $p2: "cancelled" },
+          trail: { scope: "all", contains: [withdrawn("$p2")] },
         },
       },
     )
@@ -143,9 +142,15 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
     "Story 23: a withdrawn prerequisite counts as ended, so the outcome waiting on it in ordered moves to designing",
     ["story-23"],
   )
-    .answer(
-      { case: "$p1", seat: "$cos", payload: withdraw() },
-      { expect: { states: { $p1: "withdrawn", $p2: "designing" } } },
+    .withdraw(
+      { case: "$p1", seat: "$cos", reason: REASON },
+      {
+        expect: {
+          phases: { $p1: "cancelled", $p2: "open" },
+          states: { $p2: "designing" },
+          trail: { scope: "all", contains: [withdrawn("$p1")] },
+        },
+      },
     )
     .build();
 
@@ -175,48 +180,63 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
         expect: { states: { $o1: "shaped", $esc: "talking" } },
       },
     )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw() },
+    .withdraw(
+      { case: "$o1", seat: "$cos", reason: REASON },
       {
         expect: {
-          states: { $o1: "withdrawn" },
-          phases: { $esc: "cancelled" },
-          data: { $o1: { abandonedReason: REASON } },
+          phases: { $o1: "cancelled", $esc: "cancelled" },
           seatDebts: { $lead: [], $architect: [] },
+          trail: { scope: "all", contains: [withdrawn("$o1")] },
         },
       },
     )
     .build();
 
-  const refusedFromBuilding = driveToBuilding({
-    id: "guild/story-12-withdraw-is-refused-from-building",
+  const refusedPostMerge = driveToMerging({
+    id: "guild/story-12-withdraw-is-refused-post-merge",
     title:
-      "Story 12: from building on, Withdraw is refused and the outcome keeps the existing escalation path",
+      "Story 12: once merge is requested and on main-checking, withdraw is refused with WITHDRAW_NOT_ALLOWED_IN_STATE",
     stories: ["story-12"],
     config: cfg,
     project: PROJECT,
+    head: "head-post-merge-1",
   })
     .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
-    .open(
-      "$o2",
-      { protocol: "outcome", scope: PROJECT, data: outcomeData("Ordered by mistake") },
-      { expect: { states: { $o2: "designing" } } },
-    )
+    .worldEvent({
+      kind: "check",
+      check: "ci.green",
+      args: { repo: "beta-svc", head: "head-post-merge-1", after: "", at: "head" },
+      ok: true,
+    })
     .answer(
-      { case: "$o2", seat: "$cos", payload: withdraw() },
-      { expect: { states: { $o2: "withdrawn" } } },
+      { case: "$o1", seat: "$lead", payload: { _tag: "Merge", decisions: [] } },
+      { expect: { states: { $o1: "merge-requested" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw() },
-      { expect: { result: { ok: false }, states: { $o1: "building" } } },
+    .withdraw(
+      { case: "$o1", seat: "$cos", reason: REASON },
+      {
+        expect: {
+          result: { ok: false, code: "WITHDRAW_NOT_ALLOWED_IN_STATE" },
+          states: { $o1: "merge-requested" },
+          phases: { $o1: "open" },
+        },
+      },
     )
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "Stop", question: "Is this still wanted" } },
-      { bind: { $esc: bindChild("escalation") }, expect: { states: { $o1: "escalated" } } },
-    )
-    .answer(
-      { case: "$o1", seat: "$cos", payload: withdraw() },
-      { expect: { result: { ok: false }, states: { $o1: "escalated" } } },
+    .worldEvent({
+      kind: "check",
+      check: "github.merged",
+      args: { repo: "beta-svc", head: "head-post-merge-1" },
+      ok: true,
+    })
+    .withdraw(
+      { case: "$o1", seat: "$cos", reason: REASON },
+      {
+        expect: {
+          result: { ok: false, code: "WITHDRAW_NOT_ALLOWED_IN_STATE" },
+          states: { $o1: "main-checking" },
+          phases: { $o1: "open" },
+        },
+      },
     )
     .build();
 
@@ -226,8 +246,8 @@ export function buildOutcomeWithdrawProofScenarios(): readonly NamedScenarioFile
     { fileName: "603-story-23-withdraw-unblocks-waiter.scenario.json", scenario: unblocksWaiter },
     { fileName: "604-story-12-withdraw-from-shaped.scenario.json", scenario: fromShaped },
     {
-      fileName: "605-story-12-withdraw-refused-from-building.scenario.json",
-      scenario: refusedFromBuilding,
+      fileName: "605-story-12-withdraw-refused-post-merge.scenario.json",
+      scenario: refusedPostMerge,
     },
   ];
 }

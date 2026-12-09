@@ -43,6 +43,7 @@ export const CONVERSATION_PROTOCOL_NAME = "conversation";
 export const ESCALATION_PROTOCOL_NAME = "escalation";
 export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 
+const conversationRef = protocolRef(CONVERSATION_PROTOCOL_NAME);
 const outcomeRef = protocolRef("outcome");
 const delegationRef = protocolRef(DELEGATION_PROTOCOL_NAME);
 const holdRef = protocolRef(HOLD_PROTOCOL_NAME);
@@ -239,6 +240,7 @@ function buildDialogProtocol(
         needs: [answer(chiefOfStaff, talking, ["Order"])],
         then: [
           openChild(outcomeRef, {
+            ...(opts.notifyLead ? { under: conversationRef } : {}),
             for: lead,
             seatScopeFrom: "project",
             data: {
@@ -248,7 +250,6 @@ function buildDialogProtocol(
               subtraction: fromAnswer("subtraction"),
             },
           }),
-          ...(opts.notifyLead ? [set(esc.orderedProject, esc.project)] : []),
           recordDecisions(data.decisions),
           ...answered("title"),
         ],

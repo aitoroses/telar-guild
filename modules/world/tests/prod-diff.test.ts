@@ -43,6 +43,106 @@ function jsonResp(status: number, body: unknown): WorldNetworkResponse {
   };
 }
 
+interface Conservative1001Case {
+  readonly name: string;
+  readonly rootAttrs: string;
+  readonly nestedAttrs: Readonly<Record<string, string>>;
+  readonly filePath: string;
+}
+
+const LINES_1001 = `${Array.from({ length: 1001 }, (_, i) => `export const x${String(i)} = ${String(i)};`).join("\n")}\n`;
+
+function assertConservative1001Parity(c: Conservative1001Case): void {
+  const repo = mkdtempSync(path.join(tmpdir(), "guild-gitattributes-threshold-"));
+  try {
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env });
+    writeFileSync(path.join(repo, ".gitattributes"), c.rootAttrs, "utf8");
+    for (const [dir, text] of Object.entries(c.nestedAttrs)) {
+      mkdirSync(path.join(repo, dir), { recursive: true });
+      writeFileSync(path.join(repo, dir, ".gitattributes"), text, "utf8");
+    }
+    const full = path.join(repo, c.filePath);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, LINES_1001, "utf8");
+    execFileSync("git", ["add", c.filePath], { cwd: repo, env });
+
+    // Verify Git itself counts 1,001 lines with both attribute exclusions.
+    const shortstat = execFileSync(
+      "git",
+      [
+        "diff",
+        "--cached",
+        "--shortstat",
+        "--",
+        ":(top)",
+        ":(top,exclude,attr:linguist-generated)",
+        ":(top,exclude,attr:linguist-generated=true)",
+      ],
+      { cwd: repo, env, encoding: "utf8" },
+    ).trim();
+    expect(shortstat, c.name).toContain("1001 insertions(+)");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+
+  // Classifier must refuse 1,001 lines.
+  const patterns = parseGitattributesGenerated(c.rootAttrs);
+  const evalRes = evaluatePrProdSize([{ filename: c.filePath, additions: 1001, deletions: 0 }], {
+    approvedSize: 1000,
+    prNumber: 901,
+    generatedPatterns: patterns,
+    nestedGitattributes: c.nestedAttrs,
+  });
+  expect(evalRes.ok, `classifier: ${c.name}`).toBe(false);
+  expect(evalRes.prodLines, `classifier: ${c.name}`).toBe(1001);
+
+  // Observer must also refuse 1,001 lines (fetching nested .gitattributes when root matches).
+  const observed = githubPrProdSizeObserver.observe(
+    {
+      check: "result.prod-size",
+      args: { repo: "svc", head: "head-901", maxLines: 1000 },
+      params: {
+        apiScheme: "http",
+        apiAuthority: "127.0.0.1:9999",
+        byRepo: { svc: { owner: "acme", name: "svc", base: "main" } },
+      },
+    },
+    fakePowers((req) => {
+      if (req.url.includes("/commits/head-901/pulls")) {
+        return jsonResp(200, [
+          {
+            number: 901,
+            state: "open",
+            head: { sha: "head-901" },
+            base: { ref: "main", sha: "base-0" },
+          },
+        ]);
+      }
+      if (req.url.includes("/pulls/901/files")) {
+        return jsonResp(200, [{ filename: c.filePath, additions: 1001, deletions: 0 }]);
+      }
+      if (req.url.includes("/contents/.gitattributes?ref=head-901")) {
+        return jsonResp(200, {
+          encoding: "base64",
+          content: Buffer.from(c.rootAttrs, "utf8").toString("base64"),
+        });
+      }
+      for (const [dir, text] of Object.entries(c.nestedAttrs)) {
+        if (req.url.includes(`/contents/${dir}/.gitattributes?ref=head-901`)) {
+          return jsonResp(200, {
+            encoding: "base64",
+            content: Buffer.from(text, "utf8").toString("base64"),
+          });
+        }
+      }
+      return jsonResp(404, {});
+    }),
+  );
+  expect(observed.ok, `observer: ${c.name}`).toBe(false);
+  expect(observed.evidence?.readings?.["prodLines"], `observer: ${c.name}`).toBe(1001);
+}
+
 describe("prod-diff classifier and evaluator", () => {
   it("classifies production and non-production paths identically to PROD_LINES_COMMAND", () => {
     const nonProd = [
@@ -114,12 +214,16 @@ describe("prod-diff classifier and evaluator", () => {
         "pkg/src/wire.pb.ts",
         "unmarked.ts",
       ];
-      for (const filePath of probePaths) {
-        const out = execFileSync("git", ["check-attr", "linguist-generated", "--", filePath], {
-          cwd: repo,
-          env,
-          encoding: "utf8",
-        }).trim();
+      const lines = execFileSync("git", ["check-attr", "linguist-generated", "--", ...probePaths], {
+        cwd: repo,
+        env,
+        encoding: "utf8",
+      })
+        .trim()
+        .split("\n");
+      expect(lines).toHaveLength(probePaths.length);
+      for (const [i, filePath] of probePaths.entries()) {
+        const out = lines[i] ?? "";
         const gitGenerated = out.endsWith(": set") || out.endsWith(": true");
         expect(isProductionPath(filePath, patterns), `${filePath} (${out})`).toBe(!gitGenerated);
       }
@@ -140,124 +244,39 @@ describe("prod-diff classifier and evaluator", () => {
     expect(refused.error).toContain("stacked parts");
   });
 
-  it("refuses 1,001 lines conservatively in parity with Git for linguist-generated=manual, nested .gitattributes unsets, and non-segment ** patterns", () => {
-    const cases = [
-      {
-        name: "later linguist-generated=manual overrides earlier *.gen.ts mark",
-        rootAttrs:
-          "*.gen.ts linguist-generated=true\nsrc/manual.gen.ts linguist-generated=manual\n",
-        nestedAttrs: {} as Readonly<Record<string, string>>,
-        filePath: "src/manual.gen.ts",
-      },
-      {
-        name: "nested src/.gitattributes unsets root *.gen.ts mark",
-        rootAttrs: "*.gen.ts linguist-generated=true\n",
-        nestedAttrs: { src: "*.gen.ts -linguist-generated\n" } as Readonly<Record<string, string>>,
-        filePath: "src/unset.gen.ts",
-      },
-      {
-        name: "non-segment src/x**/generated.ts does not exclude src/x/deep/generated.ts",
-        rootAttrs: "src/x**/generated.ts linguist-generated=true\n",
-        nestedAttrs: {} as Readonly<Record<string, string>>,
-        filePath: "src/x/deep/generated.ts",
-      },
-    ] as const;
-
-    const lines1001 = `${Array.from({ length: 1001 }, (_, i) => `export const x${String(i)} = ${String(i)};`).join("\n")}\n`;
-
-    for (const c of cases) {
-      const repo = mkdtempSync(path.join(tmpdir(), "guild-gitattributes-threshold-"));
-      try {
-        const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-        execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env });
-        writeFileSync(path.join(repo, ".gitattributes"), c.rootAttrs, "utf8");
-        for (const [dir, text] of Object.entries(c.nestedAttrs)) {
-          mkdirSync(path.join(repo, dir), { recursive: true });
-          writeFileSync(path.join(repo, dir, ".gitattributes"), text, "utf8");
-        }
-        const full = path.join(repo, c.filePath);
-        mkdirSync(path.dirname(full), { recursive: true });
-        writeFileSync(full, lines1001, "utf8");
-        execFileSync("git", ["add", c.filePath], { cwd: repo, env });
-
-        // Verify Git itself counts 1,001 lines with both attribute exclusions.
-        const shortstat = execFileSync(
-          "git",
-          [
-            "diff",
-            "--cached",
-            "--shortstat",
-            "--",
-            ":(top)",
-            ":(top,exclude,attr:linguist-generated)",
-            ":(top,exclude,attr:linguist-generated=true)",
-          ],
-          { cwd: repo, env, encoding: "utf8" },
-        ).trim();
-        expect(shortstat, c.name).toContain("1001 insertions(+)");
-      } finally {
-        rmSync(repo, { recursive: true, force: true });
-      }
-
-      // Classifier must refuse 1,001 lines.
-      const patterns = parseGitattributesGenerated(c.rootAttrs);
-      const evalRes = evaluatePrProdSize(
-        [{ filename: c.filePath, additions: 1001, deletions: 0 }],
-        {
-          approvedSize: 1000,
-          prNumber: 901,
-          generatedPatterns: patterns,
-          nestedGitattributes: c.nestedAttrs,
-        },
-      );
-      expect(evalRes.ok, `classifier: ${c.name}`).toBe(false);
-      expect(evalRes.prodLines, `classifier: ${c.name}`).toBe(1001);
-
-      // Observer must also refuse 1,001 lines (fetching nested .gitattributes when root matches).
-      const observed = githubPrProdSizeObserver.observe(
-        {
-          check: "result.prod-size",
-          args: { repo: "svc", head: "head-901", maxLines: 1000 },
-          params: {
-            apiScheme: "http",
-            apiAuthority: "127.0.0.1:9999",
-            byRepo: { svc: { owner: "acme", name: "svc", base: "main" } },
-          },
-        },
-        fakePowers((req) => {
-          if (req.url.includes("/commits/head-901/pulls")) {
-            return jsonResp(200, [
-              {
-                number: 901,
-                state: "open",
-                head: { sha: "head-901" },
-                base: { ref: "main", sha: "base-0" },
-              },
-            ]);
-          }
-          if (req.url.includes("/pulls/901/files")) {
-            return jsonResp(200, [{ filename: c.filePath, additions: 1001, deletions: 0 }]);
-          }
-          if (req.url.includes("/contents/.gitattributes?ref=head-901")) {
-            return jsonResp(200, {
-              encoding: "base64",
-              content: Buffer.from(c.rootAttrs, "utf8").toString("base64"),
-            });
-          }
-          for (const [dir, text] of Object.entries(c.nestedAttrs)) {
-            if (req.url.includes(`/contents/${dir}/.gitattributes?ref=head-901`)) {
-              return jsonResp(200, {
-                encoding: "base64",
-                content: Buffer.from(text, "utf8").toString("base64"),
-              });
-            }
-          }
-          return jsonResp(404, {});
-        }),
-      );
-      expect(observed.ok, `observer: ${c.name}`).toBe(false);
-      expect(observed.evidence?.readings?.["prodLines"], `observer: ${c.name}`).toBe(1001);
-    }
+  it.each<Conservative1001Case>([
+    {
+      name: "later linguist-generated=manual overrides earlier *.gen.ts mark",
+      rootAttrs: "*.gen.ts linguist-generated=true\nsrc/manual.gen.ts linguist-generated=manual\n",
+      nestedAttrs: {},
+      filePath: "src/manual.gen.ts",
+    },
+    {
+      name: "nested src/.gitattributes unsets root *.gen.ts mark",
+      rootAttrs: "*.gen.ts linguist-generated=true\n",
+      nestedAttrs: { src: "*.gen.ts -linguist-generated\n" },
+      filePath: "src/unset.gen.ts",
+    },
+    {
+      name: "non-segment src/x**/generated.ts does not exclude src/x/deep/generated.ts",
+      rootAttrs: "src/x**/generated.ts linguist-generated=true\n",
+      nestedAttrs: {},
+      filePath: "src/x/deep/generated.ts",
+    },
+    {
+      name: 'quoted octal-escaped override "src/\\146oo.gen.ts" -linguist-generated cancels *.gen.ts',
+      rootAttrs: '*.gen.ts linguist-generated\n"src/\\146oo.gen.ts" -linguist-generated\n',
+      nestedAttrs: {},
+      filePath: "src/foo.gen.ts",
+    },
+    {
+      name: "wildcard src/?.ts does not exclude multibyte UTF-8 path src/é.ts",
+      rootAttrs: "src/?.ts linguist-generated=true\n",
+      nestedAttrs: {},
+      filePath: "src/é.ts",
+    },
+  ])("refuses 1,001 lines conservatively in parity with Git: $name", (c) => {
+    assertConservative1001Parity(c);
   });
 });
 

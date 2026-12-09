@@ -29,17 +29,11 @@ export interface PrProdSizeResult {
 
 // Non-production path exclusions, kept in lockstep with PROD_LINES_COMMAND (ADR 0080).
 const NON_PROD_PATH_PATTERNS: readonly RegExp[] = [
-  /(?:^|\/)(?:tests|test|__tests__)\//,
+  /(?:^|\/)(?:tests|test|__tests__|scenarios)\//,
   /(?:\.test\.|\.spec\.|_test\.|-test\.)[^/]+$/,
-  /(?:^|\/)scenarios\//,
-  /\.scenario\.json$/,
+  /(?:\.scenario\.json|\.md|\.lock|-lock\.ya?ml|-lock\.json)$/,
   /^docs\//,
-  /\.md$/,
-  /\.lock$/,
-  /-lock\.ya?ml$/,
-  /-lock\.json$/,
-  /(?:^|\/)npm-shrinkwrap\.json$/,
-  /(?:^|\/)go\.sum$/,
+  /(?:^|\/)(?:npm-shrinkwrap\.json|go\.sum)$/,
 ];
 
 const normalizeRepoPath = (raw: string): string =>
@@ -53,15 +47,20 @@ export function ancestorDirs(filePath: string): readonly string[] {
   );
 }
 
-/**
- * Only accept pattern forms the classifier matches with exact Git parity:
- * no character classes/escapes, no leading `!`, no trailing `/`, and `**` only as a standalone segment.
- */
+const NON_ASCII_RE = /[^\x20-\x7e]/;
+const hasWildcard = (pattern: string): boolean => pattern.includes("*") || pattern.includes("?");
+
+/** Accept only ASCII patterns without quotes/escapes/classes/leading `!`/trailing `/` and standalone `**`. */
 function isUnambiguousPattern(rawPattern: string): boolean {
-  if (rawPattern.length === 0 || rawPattern.startsWith("!") || rawPattern.endsWith("/")) {
+  if (
+    rawPattern.length === 0 ||
+    rawPattern.startsWith("!") ||
+    rawPattern.endsWith("/") ||
+    /[[\]\\"]/.test(rawPattern) ||
+    NON_ASCII_RE.test(rawPattern)
+  ) {
     return false;
   }
-  if (/[[\]\\]/.test(rawPattern)) return false;
   const trimmed = rawPattern.startsWith("/") ? rawPattern.slice(1) : rawPattern;
   return trimmed.length > 0 && trimmed.split("/").every((s) => !s.includes("**") || s === "**");
 }
@@ -95,12 +94,10 @@ function parseGitattributesLine(line: string): readonly [string, readonly string
   const trimmed = line.trim();
   if (trimmed.length === 0 || trimmed.startsWith("#")) return undefined;
   const match = trimmed.startsWith('"')
-    ? /^"((?:[^"\\]|\\.)*)"\s+(.+)$/.exec(trimmed)
+    ? /^("(?:[^"\\]|\\.)*")\s+(.+)$/.exec(trimmed)
     : /^(\S+)\s+(.+)$/.exec(trimmed);
   if (match === null) return undefined;
-  const pattern = trimmed.startsWith('"')
-    ? (match[1] ?? "").replace(/\\(.)/g, "$1")
-    : (match[1] ?? "");
+  const pattern = match[1] ?? "";
   const rest = match[2] ?? "";
   return pattern.length > 0 && rest.length > 0 ? [pattern, rest.split(/\s+/)] : undefined;
 }
@@ -120,12 +117,7 @@ function linguistGeneratedState(attrs: readonly string[]): boolean | undefined {
   return state;
 }
 
-/**
- * Extracts conservative `linguist-generated` patterns from a root `.gitattributes` file.
- * Positive exclusions are honoured only for unambiguous pattern forms; any later non-true
- * assignment (`-linguist-generated`, `!linguist-generated`, `linguist-generated=<other>`)
- * unsets earlier marks (`!*` when its own pattern is ambiguous).
- */
+/** Conservative `linguist-generated` patterns from root `.gitattributes`; ambiguous unsets emit `!*`. */
 export function parseGitattributesGenerated(text: string): readonly string[] {
   const out: string[] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -143,12 +135,17 @@ export function parseGitattributesGenerated(text: string): readonly string[] {
 }
 
 function nestedTouchesPath(nestedText: string, relPath: string): boolean {
+  const nonAscii = NON_ASCII_RE.test(relPath);
   for (const line of nestedText.split(/\r?\n/)) {
     const parsed = parseGitattributesLine(line);
     if (parsed === undefined) continue;
     const [pattern, attrs] = parsed;
     if (linguistGeneratedState(attrs) === undefined) continue;
-    if (!isUnambiguousPattern(pattern) || matchesGitattributesPattern(relPath, pattern))
+    if (
+      !isUnambiguousPattern(pattern) ||
+      (nonAscii && hasWildcard(pattern)) ||
+      matchesGitattributesPattern(relPath, pattern)
+    )
       return true;
   }
   return false;
@@ -165,12 +162,20 @@ export function isProductionPath(
     return false;
   }
   if (generatedPatterns === undefined || generatedPatterns.length === 0) return true;
+  const nonAsciiPath = NON_ASCII_RE.test(normalized);
   let generated = false;
   for (const raw of generatedPatterns) {
-    if (raw === "!*") generated = false;
-    else if (raw.startsWith("!")) {
-      if (matchesGitattributesPattern(normalized, raw.slice(1))) generated = false;
-    } else if (matchesGitattributesPattern(normalized, raw)) {
+    if (raw === "!*") {
+      generated = false;
+    } else if (raw.startsWith("!")) {
+      const pat = raw.slice(1);
+      if ((nonAsciiPath && hasWildcard(pat)) || matchesGitattributesPattern(normalized, pat)) {
+        generated = false;
+      }
+    } else if (
+      !(nonAsciiPath && hasWildcard(raw)) &&
+      matchesGitattributesPattern(normalized, raw)
+    ) {
       generated = true;
     }
   }

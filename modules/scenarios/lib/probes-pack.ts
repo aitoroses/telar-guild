@@ -194,7 +194,7 @@ function readingProofLowering(): TelarScenarioV1 {
   const compiled = compile(
     installation({
       name: "t8-pr1-proof",
-      roles: P.guildRoles,
+      roles: P.guildRoles.map(({ brief: _brief, ...r }) => r),
       classes: P.guildClasses,
       root: parent,
       protocols: [parent, P.readingProtocol, P.consultProtocol],

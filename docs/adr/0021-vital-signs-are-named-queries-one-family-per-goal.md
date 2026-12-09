@@ -40,4 +40,8 @@ All 16 vital-sign measures live in `modules/queries/lib/{catalog,works,converges
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0110](0110-guild-declares-views-display-briefs-and-show-v2.md)

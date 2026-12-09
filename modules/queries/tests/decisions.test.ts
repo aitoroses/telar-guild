@@ -84,12 +84,12 @@ describe("decisions query", () => {
         {
           ts: 1000,
           case: "c-1",
-          role: "chief-of-staff",
-          id: "f-2#0",
-          decision: "approve SetPriority",
-          why: "Prioritize beta reliability",
-          evidence: "[]",
-          supersedes: null,
+          role: "lead",
+          id: "f-3#1",
+          decision: "Drop the shim next cycle",
+          why: "Suites move this week",
+          evidence: '[{"kind":"pr","id":"42","title":"Move suites"}]',
+          supersedes: "f-2#0",
         },
         {
           ts: 1000,
@@ -104,13 +104,62 @@ describe("decisions query", () => {
         {
           ts: 1000,
           case: "c-1",
-          role: "lead",
-          id: "f-3#1",
-          decision: "Drop the shim next cycle",
-          why: "Suites move this week",
-          evidence: '[{"kind":"pr","id":"42","title":"Move suites"}]',
-          supersedes: "f-2#0",
+          role: "chief-of-staff",
+          id: "f-2#0",
+          decision: "approve SetPriority",
+          why: "Prioritize beta reliability",
+          evidence: "[]",
+          supersedes: null,
         },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("orders newest first so a bounded 3-row section surfaces recent decisions over earlier ones", () => {
+    const db = trailDb();
+    try {
+      decisionsOn(db, "b1", "f-1", {
+        fact: "f-1",
+        role: "chief-of-staff",
+        decisions: [
+          { decision: "Decision 1 oldest", why: "Initial choice", evidence: [] },
+          { decision: "Decision 2 second", why: "Second choice", evidence: [] },
+        ],
+      });
+      decisionsOn(db, "b2", "f-2", {
+        fact: "f-2",
+        role: "architect",
+        decisions: [{ decision: "Decision 3 third", why: "Design choice", evidence: [] }],
+      });
+      decisionsOn(db, "b3", "f-3", {
+        fact: "f-3",
+        role: "lead",
+        decisions: [
+          {
+            decision: "Decision 4 newest",
+            why: "Supersedes the initial choice",
+            evidence: [],
+            supersedes: "f-1#0",
+          },
+        ],
+      });
+
+      const rows = db
+        .prepare(decisions.sql)
+        .all({ case: "c-1" })
+        .map((row) => Schema.decodeUnknownSync(DecisionRowSchema)(row));
+      expect(rows.map((r) => [r.id, r.decision])).toEqual([
+        ["f-3#0", "Decision 4 newest"],
+        ["f-2#0", "Decision 3 third"],
+        ["f-1#1", "Decision 2 second"],
+        ["f-1#0", "Decision 1 oldest"],
+      ]);
+      expect(rows.slice(0, 3).map((r) => r.decision)).toEqual([
+        "Decision 4 newest",
+        "Decision 3 third",
+        "Decision 2 second",
       ]);
     } finally {
       db.close();

@@ -34,7 +34,7 @@ import type {
   ConsultQuestion,
   ConsultQuestionAnswer,
 } from "../../messages/index.ts";
-import { decisionRecord, decisionsField, recordDecisions } from "./decisions.ts";
+import { DECISIONS_SECTION, decisionRecord, decisionsField, recordDecisions } from "./decisions.ts";
 import { architect, builder, lead, reviewer, verifier } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { consultUpcaster } from "./upcasters.ts";
@@ -153,7 +153,8 @@ export const consultProtocol: AnyProtocol = protocol(CONSULT_PROTOCOL_NAME, {
   data,
   display: {
     title: guide`Consult from ${data.asker} on ${data.project}`,
-    fields: [data.project, data.asker, data.owner, data.questions, data.answers],
+    fields: [data.project, data.asker, data.owner, data.questions, data.answers, data.closeReason],
+    sections: [DECISIONS_SECTION],
   },
   guide: DEFAULT_RULE,
   steps: [

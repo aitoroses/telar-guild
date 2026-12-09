@@ -368,9 +368,17 @@ export const readingProtocol: AnyProtocol = {
     fields: [
       readingData.project.name,
       readingData.reader.name,
+      readingData.round.name,
       readingData.head.name,
       readingData.changeKind.name,
       readingData.resultKind.name,
+      readingData.repo.name,
+      readingData.docsPaths.name,
+      readingData.invariants.name,
+      readingData.outOfScope.name,
+      readingData.priorFindings.name,
+      readingData.proofFindings.name,
+      readingData.findings.name,
     ],
   },
   guide: guide`Reads a built head cold and answers Ready or Reopen with concrete findings.`

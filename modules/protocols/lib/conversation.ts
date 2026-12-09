@@ -20,7 +20,7 @@ import {
   type UpcasterId,
 } from "telar/spec";
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
-import { recordDecisions } from "./decisions.ts";
+import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
 import { HOLD_PROTOCOL_NAME } from "./hold.ts";
 import {
@@ -182,11 +182,13 @@ function buildDialogProtocol(
     display: opts.notifyLead
       ? {
           title: guide`${data.title}`,
-          fields: [esc.project, data.area, esc.escalationQuestion, data.doneWhen],
+          fields: [esc.project, esc.area, esc.doneWhen, esc.escalationQuestion, esc.notes],
+          sections: [DECISIONS_SECTION],
         }
       : {
           title: guide`${data.title}`,
-          fields: [data.area, data.kind, data.doneWhen],
+          fields: [data.area, data.kind, data.doneWhen, data.notes],
+          sections: [DECISIONS_SECTION],
         },
     guide: opts.notifyLead
       ? guide`Escalates a lead's question or bound limit to the chief of staff.`

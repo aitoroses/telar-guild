@@ -151,10 +151,11 @@ function buildActionHarnessSpec() {
     extraProcess: [{ executable: "git", args: ["--version"] }],
   });
 
+  const { brief: _brief, ...leadRole } = lead;
   return compile(
     installation({
       name: "guild-grants",
-      roles: [lead],
+      roles: [leadRole],
       classes: [],
       root: procProto,
       protocols: [procProto],

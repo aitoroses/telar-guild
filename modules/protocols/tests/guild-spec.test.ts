@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("58b90fb6bfd14a0153aa392f63b31ffe8140db05d0e9c9cd37fddb3ff881c19b");
+    expect(casesHash).toBe("5b2970b1438a6f21ab3ea979a8a3b5ab9049e1f1263948907cb03cf0db4113da");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -860,7 +860,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(mergeStep?.guide).toContain(mergeCmd);
     expect(mergeStep?.guide).toContain("non-GitHub");
     expect(mergeStep?.guide).toContain("github.merged");
-    expect(spec.roles["lead"]?.guide).toContain("telar show .cases");
+    expect(spec.roles["lead"]?.guide).toContain("telar case <id>");
+    expect(spec.roles["lead"]?.guide).not.toContain(".cases");
     expect(spec.roles["lead"]?.guide).toContain(mergeCmd);
     expect(spec.roles["lead"]?.guide).toContain("non-GitHub");
     expect(spec.roles["lead"]?.guide).toContain("github.merged");
@@ -1239,7 +1240,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       expect(spec.roles[name]?.guide, name).toContain("never a provider dialog");
     }
     expect(spec.roles["builder"]?.guide).toContain("Answer Ask with telar answer");
-    expect(spec.roles["builder"]?.guide).toContain("data.priorFindings");
+    expect(spec.roles["builder"]?.guide).toContain("priorFindings");
     expect(spec.roles["lead"]?.guide).toContain("LeadEscalation, never a provider dialog");
     expect(spec.roles["topic"]?.guide).toContain("the conversation's Ask");
     const skill = readFileSync(
@@ -1247,7 +1248,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       "utf8",
     );
     expect(skill).toContain("never a provider dialog");
-    expect(skill).toContain("`data.priorFindings`");
+    expect(skill).toContain("`priorFindings`");
   });
 
   it("guides reviewers not to reopen verbatim move PRs solely for exceeding the default diff-size cap", () => {
@@ -1986,7 +1987,8 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       expect(specWithDocs.roles[roleName]?.guide, roleName).toContain("perfect-docs");
       expect(specWithDocs.roles[roleName]?.guide, roleName).toContain('"move"');
     }
-    expect(specWithDocs.roles["reviewer"]?.guide).toContain("cases[].data.repo");
+    expect(specWithDocs.roles["reviewer"]?.guide).toContain("repo and docsPaths");
+    expect(specWithDocs.roles["reviewer"]?.guide).not.toContain("cases[]");
     expect(specWithDocs.roles["reviewer"]?.guide).toContain("ignore unrelated global skill packs");
     expect(specWithDocs.roles["reviewer"]?.guide).not.toContain("repo-local skills only");
 
@@ -2022,7 +2024,10 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`telar resume <instance>`");
     expect(skillText).toContain("`perfect-docs`");
     expect(skillText).toContain("`docsPath`");
-    expect(skillText).toContain("`cases[].data.docsPaths`");
+    expect(skillText).toContain("`docsPaths`");
+    expect(skillText).toContain("`telar case <id>`");
+    expect(skillText).not.toContain(".cases");
+    expect(skillText).not.toContain("cases[]");
     expect(skillText).not.toContain("repo-local skills only");
   });
 
@@ -2216,6 +2221,56 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       "reopen-main-failed",
     ] as const) {
       expect(outcome?.steps.find((st) => st.name === reopenStep)?.to, reopenStep).toBe("reopening");
+    }
+  });
+
+  it("declares protocol display sections on decision protocols and RoleBriefMap briefs on all 11 roles (delegation only when federated)", () => {
+    const decisionProtocols = new Set(["conversation", "escalation", "outcome", "consult"]);
+    for (const federation of [false, true] as const) {
+      const spec = guildInstallation(testConfig({ federation }));
+      const expectedProtocols = [
+        "area",
+        "conversation",
+        "escalation",
+        "outcome",
+        "reading",
+        "consult",
+        "hold",
+        ...(federation ? ["delegation"] : []),
+      ];
+      for (const pname of expectedProtocols) {
+        const display = spec.protocols[pname]?.display;
+        expect(display?.title, `${pname} display.title`).toBeTruthy();
+        expect(display?.fields?.length, `${pname} display.fields`).toBeGreaterThan(0);
+        if (decisionProtocols.has(pname)) {
+          expect(display?.sections, `${pname} display.sections`).toEqual([
+            {
+              view: "decisions",
+              args: { case: "$case" },
+              show: ["ts", "role", "decision"],
+              limit: 3,
+            },
+          ]);
+        }
+      }
+
+      const roleNames = Object.keys(spec.roles);
+      expect(roleNames).toHaveLength(11);
+      for (const rname of roleNames) {
+        const brief = spec.roles[rname]?.brief;
+        expect(brief, `${rname} brief`).toBeDefined();
+        expect(Array.isArray(brief), `${rname} brief is RoleBriefMap`).toBe(false);
+        expect(JSON.stringify(brief), `${rname} brief includes decisions`).toContain("decisions");
+        const hasDelegation =
+          brief !== undefined && !Array.isArray(brief) && Object.hasOwn(brief, "delegation");
+        const shouldHaveDelegation = federation && (rname === "user" || rname === "chief-of-staff");
+        expect(hasDelegation, `${rname} federation=${String(federation)}`).toBe(
+          shouldHaveDelegation,
+        );
+        expect(spec.roles[rname]?.guide ?? "", `${rname} guide has no .cases`).not.toMatch(
+          /\.cases|cases\[\]/,
+        );
+      }
     }
   });
 });

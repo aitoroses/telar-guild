@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.1](https://github.com/aitoroses/telar-guild/compare/v0.42.0...v0.42.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** run pr-title on pull_request with base-pinned validator ([#177](https://github.com/aitoroses/telar-guild/issues/177)) ([829da0f](https://github.com/aitoroses/telar-guild/commit/829da0fac3ed50903badb76cb69674acb5d8b595))
+
 ## [0.42.0](https://github.com/aitoroses/telar-guild/compare/v0.41.0...v0.42.0) (2026-12-09)
 
 

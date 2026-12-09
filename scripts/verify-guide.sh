@@ -252,8 +252,8 @@ if in_phase init; then
     tail -n +2 "$guide_config"
   } > "$work/acme-team/telar.config.ts"
 
-  run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
   run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
+  run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
   assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
 
   if [ -n "$phase" ]; then
@@ -330,9 +330,9 @@ if in_phase outputs; then
     printf 'verify-guide: expected at least one bound manual seat in step 5 telar status\n' >&2
     exit 1
   fi
-  seat_view="$(cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT="acme/$show_seat" telar show)"
-  if [ "$(jq -r '.view' <<<"$seat_view")" != "seat" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ]; then
-    printf 'verify-guide: step 6 TELAR_SEAT=acme/%s telar show did not return that seat view:\n%s\n' "$show_seat" "$seat_view" >&2
+  seat_view="$(cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT="acme/$show_seat" telar show --json)"
+  if [ "$(jq -r '.format' <<<"$seat_view")" != "telar.show/2" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ]; then
+    printf 'verify-guide: step 6 TELAR_SEAT=acme/%s telar show --json did not return that seat view:\n%s\n' "$show_seat" "$seat_view" >&2
     exit 1
   fi
 
@@ -400,8 +400,8 @@ export default installation.config({
 });
 EOF
 
-    run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
     check_before="$(run_telar "$work/upgrade-team" "$work/upgrade-home" check)"
+    run_telar "$work/upgrade-team" "$work/upgrade-home" update > /dev/null
     prev_cases_hash="$(sed -nE 's/.*cases ([0-9a-f]+)\)$/\1/p' <<<"$check_before")"
     if [ -z "$prev_cases_hash" ]; then
       printf 'verify-guide: could not read pre-upgrade cases hash from:\n%s\n' "$check_before" >&2
@@ -448,6 +448,7 @@ EOF
   mv "$work/upgrade-team/telar.config.ts.next" "$work/upgrade-team/telar.config.ts"
 
   checked_hash=""
+  delta_out=""
   while IFS= read -r cmd; do
     [ -z "$cmd" ] && continue
     read -r -a parts <<<"$cmd"
@@ -457,16 +458,21 @@ EOF
     fi
     out="$(run_telar "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}")"
     case "${parts[1]:-}" in
+      update)
+        delta_out="$out"
+        ;;
       check)
         checked_hash="$(sed -nE 's/^CHECKED .* cases ([0-9a-f]+)\)$/\1/p' <<<"$out")"
         if [ -z "$checked_hash" ] || [ "$checked_hash" = "$prev_cases_hash" ]; then
           printf 'verify-guide: step 7 telar check did not produce a new cases hash:\n%s\n' "$out" >&2
           exit 1
         fi
-        if ! grep -qE "^cases ${prev_cases_hash} -> ${checked_hash}$" <<<"$out" \
-          || ! grep -qE "^rules [0-9a-f]+ -> [0-9a-f]+$" <<<"$out" \
-          || ! grep -qF "open cases: 2" <<<"$out"; then
-          printf 'verify-guide: step 7 telar check did not print expected delta:\n%s\n' "$out" >&2
+        combined_delta="${delta_out}
+${out}"
+        if ! grep -qE "^cases ${prev_cases_hash} -> ${checked_hash}$" <<<"$combined_delta" \
+          || ! grep -qE "^rules [0-9a-f]+ -> [0-9a-f]+$" <<<"$combined_delta" \
+          || ! grep -qF "open cases: 2" <<<"$combined_delta"; then
+          printf 'verify-guide: step 7 telar update/check did not print expected delta:\n%s\n' "$combined_delta" >&2
           exit 1
         fi
         ;;
@@ -495,28 +501,31 @@ EOF
 EOF
   (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cos_seat" telar answer c-000001 "$work/open-topic-after-upgrade.json" > /dev/null)
 
-  child_view="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar show)"
-  old_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000002") | .specVersion' <<<"$child_view")"
+  case_json() {
+    (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar case "$1" --json)
+  }
+  old_case_spec="$(case_json c-000002 | jq -r '.spec.version // empty')"
   if [ "$old_case_spec" != "$checked_hash" ]; then
     printf 'verify-guide: pre-upgrade case c-000002 is on %s instead of moving to adopted %s\n' "${old_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  new_case_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000003") | .specVersion' <<<"$child_view")"
+  new_case_spec="$(case_json c-000003 | jq -r '.spec.version // empty')"
   if [ "$new_case_spec" != "$checked_hash" ]; then
     printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  root_area_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000001") | .specVersion' <<<"$child_view")"
+  root_area_spec="$(case_json c-000001 | jq -r '.spec.version // empty')"
   if [ "$root_area_spec" != "$checked_hash" ]; then
     printf 'verify-guide: pre-upgrade root area c-000001 is on %s instead of moving to adopted %s\n' "${root_area_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  child_parent="$(jq -r '.cases[] | select(.id == "c-000004") | .parent' <<<"$child_view")"
+  child_case="$(case_json c-000004)"
+  child_parent="$(jq -r '.parent // empty' <<<"$child_case")"
   if [ "$child_parent" != "c-000001" ]; then
     printf 'verify-guide: expected c-000004 parent c-000001, got %s\n' "${child_parent:-missing}" >&2
     exit 1
   fi
-  child_spec="$(jq -r '.brief.guide.cases[] | select(.case == "c-000004") | .specVersion' <<<"$child_view")"
+  child_spec="$(jq -r '.spec.version // empty' <<<"$child_case")"
   if [ "$child_spec" != "$checked_hash" ]; then
     printf 'verify-guide: standing-parent child c-000004 opened on %s instead of adopted %s\n' "${child_spec:-missing}" "$checked_hash" >&2
     exit 1

@@ -89,7 +89,12 @@ async function readCompletedActions(
   installDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<ActionCompletedFact[]> {
-  const shown = await runTelarAsync(binPath, ["query", COMPLETED_ACTIONS_QUERY], installDir, env);
+  const shown = await runTelarAsync(
+    binPath,
+    ["query", "--json", COMPLETED_ACTIONS_QUERY],
+    installDir,
+    env,
+  );
   expect(shown.status, shown.stderr).toBe(0);
   const parsed: unknown = JSON.parse(shown.stdout);
   if (
@@ -190,20 +195,24 @@ describe("guild scoped grants and process effects (telar#125)", () => {
       const harnessSpec = buildActionHarnessSpec();
       writeFileSync(
         path.join(installDir, "installation.ts"),
-        `import { defineInstallation, defineQuery, type TelarSpecV1 } from "telar/spec";
+        `import { defineInstallation, defineView, type TelarSpecV1 } from "telar/spec";
 import { stdActions } from "telar/std";
 
 export const spec = ${JSON.stringify(harnessSpec)} as TelarSpecV1;
-const completedActions = defineQuery({
+const completedActions = defineView({
   name: ${JSON.stringify(COMPLETED_ACTIONS_QUERY)},
+  summary: "Completed action facts in seq order",
   sql: ${JSON.stringify(COMPLETED_ACTIONS_SQL)},
   row: { "~standard": { version: 1, vendor: "guild-test", validate: (value) => ({ value }) } },
+  columns: { payload: "title" },
+  show: ["payload"],
+  empty: "no completed actions",
 });
 const installation = defineInstallation({
   name: "guild-grants",
   spec: () => spec,
   capabilities: ["process"],
-  queries: [completedActions],
+  views: [completedActions],
   actions: [stdActions.process],
 });
 export const declare = installation.declare;

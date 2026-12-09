@@ -1,61 +1,17 @@
 import * as Schema from "effect/Schema";
-import { defineQuery, type Query } from "telar/spec";
-import { GuildRoleSchema } from "../../primitives/index.ts";
 import {
   SEATS_CTE,
-  SeatKeyKindSchema,
   VITAL_SIGN_CATALOG,
+  compactSql,
   seatAsOf,
   type MeasureCatalogEntry,
-  type MeasureRow,
 } from "./catalog.ts";
-
-const NE = Schema.NonEmptyString;
 
 export const AckMeasureNameSchema: Schema.Literals<readonly ["time-to-read", "time-to-ack"]> =
   Schema.Literals(["time-to-read", "time-to-ack"]);
 export type AckMeasureName = typeof AckMeasureNameSchema.Type;
 
-export const AckMeasureRowSchema: Schema.Struct<{
-  readonly measure: typeof AckMeasureNameSchema;
-  readonly message: typeof Schema.NonEmptyString;
-  readonly case: typeof Schema.NonEmptyString;
-  readonly project: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly repo: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly role: typeof GuildRoleSchema;
-  readonly seat: typeof Schema.NonEmptyString;
-  readonly keyKind: Schema.NullOr<typeof SeatKeyKindSchema>;
-  readonly key: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly model: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly account: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly runtime: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly specVersion: typeof Schema.NonEmptyString;
-  readonly messageKind: typeof Schema.NonEmptyString;
-  readonly atMs: typeof Schema.Int;
-  readonly attempts: typeof Schema.Int;
-  readonly valueMs: Schema.NullOr<typeof Schema.Int>;
-}> = Schema.Struct({
-  measure: AckMeasureNameSchema,
-  message: NE,
-  case: NE,
-  project: Schema.NullOr(NE),
-  repo: Schema.NullOr(NE),
-  role: GuildRoleSchema,
-  seat: NE,
-  keyKind: Schema.NullOr(SeatKeyKindSchema),
-  key: Schema.NullOr(NE),
-  model: Schema.NullOr(NE),
-  account: Schema.NullOr(NE),
-  runtime: Schema.NullOr(NE),
-  specVersion: NE,
-  messageKind: NE,
-  atMs: Schema.Int,
-  attempts: Schema.Int,
-  valueMs: Schema.NullOr(Schema.Int),
-});
-export type AckMeasureRow = typeof AckMeasureRowSchema.Type;
-
-const SQL = `
+export const ACK_MEASURES_SQL: string = compactSql(`
 WITH delivered AS (
   SELECT d.seq,
          d.at_ms,
@@ -180,32 +136,7 @@ FROM base b
 CROSS JOIN measures ms
 JOIN seats s ON ${seatAsOf("s", "b.seat", "CASE ms.measure WHEN 'time-to-read' THEN COALESCE(b.read_seq, b.first_seq) ELSE COALESCE(b.ack_seq, b.first_seq) END")}
 ORDER BY b.atMs, b.message, b.seat, ms.measure
-`;
-
-export const ackMeasures: Query<AckMeasureRow> = defineQuery({
-  name: "ack-measures",
-  row: Schema.toStandardSchemaV1(AckMeasureRowSchema),
-  sql: SQL,
-});
-
-export function ackRowToMeasureRow(row: AckMeasureRow): MeasureRow {
-  return {
-    measure: row.measure,
-    value: row.valueMs,
-    at: row.atMs,
-    case: row.case,
-    project: row.project,
-    repo: row.repo,
-    role: row.role,
-    seat: row.seat,
-    keyKind: row.keyKind,
-    key: row.key,
-    model: row.model,
-    account: row.account,
-    runtime: row.runtime,
-    specVersion: row.specVersion,
-  };
-}
+`);
 
 export const ACK_MEASURE_CATALOG: readonly MeasureCatalogEntry[] = VITAL_SIGN_CATALOG.filter(
   (entry) => entry.name === "time-to-read" || entry.name === "time-to-ack",

@@ -364,7 +364,8 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
     scenario: story7,
     queryProofs: [
       {
-        query: decisions,
+        view: decisions,
+        args: { case: "c-000002" },
         rows: [
           {
             ts: 1767225600000,
@@ -373,9 +374,15 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
             id: "f-000054#0",
             decision: "Approve the operation",
             why: "Delegated while user away",
-            evidence: "[]",
+            evidence: [],
             supersedes: null,
           },
+        ],
+      },
+      {
+        view: decisions,
+        args: { case: "c-000001" },
+        rows: [
           {
             ts: 1767225600000,
             case: "c-000001",
@@ -383,7 +390,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
             id: "f-000058#0",
             decision: "Approve the operation",
             why: "User approves Q4 spend",
-            evidence: "[]",
+            evidence: [],
             supersedes: null,
           },
         ],

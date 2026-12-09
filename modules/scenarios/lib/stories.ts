@@ -145,12 +145,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [41, "B", "Agents draft, check with field-by-field fixes, and submit answers"],
     [42, "B", "Every Brief passes a clarity judgment before reaching the User"],
     [43, "B", "Each message kind declares its ack, deadline, and miss policy"],
-    [
-      44,
-      "B",
-      "Time to read and time to ack measured per runtime, model, account",
-      ["ack-measures"],
-    ],
+    [44, "B", "Time to read and time to ack measured per runtime, model, account", ["vital-signs"]],
   ]),
   ...groupStories("seating-accounts-and-projects", [
     [45, "C", "Seating maps roles to models and effort separate from rules"],

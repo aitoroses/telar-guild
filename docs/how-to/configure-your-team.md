@@ -70,15 +70,15 @@ Private GitHub repositories need no token configuration. `ci.green` uses `GH_TOK
 
 ## 3. Check the configuration
 
-Run `telar update` to pin the configuration's imports in `telar.lock`, then `telar check` to type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies the lock but never writes it, so run `telar update` again whenever the imports change:
+Run `telar check` to register the renamed team, type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies `telar.lock` written by `telar init` and never writes it, so run `telar update` whenever the imports change:
 
 ```sh
-telar update
 telar check
+telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 1c4f3ee5e520103bfc7153698cfff178b9e319e99a30c6ae8a6ed0f06c0935c5)
+CHECKED acme (2 scenarios, replay ok, cases 750cc827461fbb20ecd2bf6e981376c5b9ba959eeec426c2a31f224f8a1378c4)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:

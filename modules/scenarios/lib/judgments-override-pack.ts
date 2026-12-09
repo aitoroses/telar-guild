@@ -303,12 +303,12 @@ export function buildJudgmentOverrideScenarios(): readonly NamedScenarioFile[] {
     {
       fileName: "24-story-35-override-authority.scenario.json",
       scenario: story35OverrideAuthority(),
-      queryProofs: [{ query: judgmentAccuracy, rows: STORY_35_ACCURACY }],
+      queryProofs: [{ view: judgmentAccuracy, rows: STORY_35_ACCURACY }],
     },
     {
       fileName: "26-story-35-unrelated-case.scenario.json",
       scenario: story35UnrelatedCase(),
-      queryProofs: [{ query: judgmentAccuracy, rows: STORY_35_ACCURACY }],
+      queryProofs: [{ view: judgmentAccuracy, rows: STORY_35_ACCURACY }],
     },
     {
       fileName: "25-story-35-single-rung-override-refused.scenario.json",

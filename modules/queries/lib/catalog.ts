@@ -1,6 +1,6 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { defineQuery, QueryError, type Query } from "telar/spec";
+import { ViewError } from "telar/spec";
 import { GuildRoleSchema } from "../../primitives/index.ts";
 
 const MEASURE_NAME_RE = /^[a-z][a-z0-9-]*$/;
@@ -154,6 +154,7 @@ export const SeatKeyKindSchema: Schema.Literals<readonly ["case", "field", "ance
 export type SeatKeyKind = typeof SeatKeyKindSchema.Type;
 
 export const MeasureRowSchema: Schema.Struct<{
+  readonly family: typeof MeasureFamilySchema;
   readonly measure: typeof VitalSignMeasureNameSchema;
   readonly value: Schema.NullOr<typeof Schema.Finite>;
   readonly at: typeof Schema.Int;
@@ -169,6 +170,7 @@ export const MeasureRowSchema: Schema.Struct<{
   readonly runtime: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly specVersion: typeof Schema.NonEmptyString;
 }> = Schema.Struct({
+  family: MeasureFamilySchema,
   measure: VitalSignMeasureNameSchema,
   value: Schema.NullOr(Schema.Finite),
   at: Schema.Int,
@@ -195,18 +197,18 @@ export function defineMeasureCatalog<const T extends readonly MeasureCatalogEntr
   for (let i = 0; i < entries.length; i += 1) {
     const decoded = decodeCatalogEntry(entries[i], { onExcessProperty: "error" });
     if (Result.isFailure(decoded)) {
-      throw new QueryError(
-        "INVALID_QUERY",
+      throw new ViewError(
+        "INVALID_VIEW",
         `Invalid measure catalog entry at index ${i}: ${decoded.failure.message}`,
       );
     }
     const entry = decoded.success;
     if (seen.has(entry.name)) {
-      throw new QueryError("INVALID_QUERY", `Duplicate measure catalog name "${entry.name}"`);
+      throw new ViewError("INVALID_VIEW", `Duplicate measure catalog name "${entry.name}"`);
     }
     seen.add(entry.name);
     if (new Set(entry.aggregations).size !== entry.aggregations.length) {
-      throw new QueryError("INVALID_QUERY", `Duplicate aggregation on measure "${entry.name}"`);
+      throw new ViewError("INVALID_VIEW", `Duplicate aggregation on measure "${entry.name}"`);
     }
   }
   return entries;
@@ -223,7 +225,7 @@ const readyEntry = (
   description: string,
   readFrom: string,
   configLevers: readonly [ConfigLever, ...ConfigLever[]],
-  query: string = name,
+  query: string = "vital-signs",
 ): MeasureCatalogEntry => ({
   ...spec,
   name,
@@ -392,9 +394,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "ms",
     D_ACK,
     "Elapsed time from first message delivery to first message-read",
-    "`message-delivered` to `message-read` (`ack-measures`)",
+    "`message-delivered` to `message-read`",
     ACK_LEVERS,
-    "ack-measures",
   ),
   readyEntry(
     "arrives",
@@ -402,9 +403,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "ms",
     D_ACK,
     "Elapsed time from first message delivery to first message-acked",
-    "`message-delivered` to `message-acked` (`ack-measures`)",
+    "`message-delivered` to `message-acked`",
     ACK_LEVERS,
-    "ack-measures",
   ),
   readyEntry(
     "arrives",
@@ -423,7 +423,6 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Spend in USD attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    "work-readings",
   ),
   readyEntry(
     "costs",
@@ -433,7 +432,6 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Input tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    "work-readings",
   ),
   readyEntry(
     "costs",
@@ -443,7 +441,6 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Output tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    "work-readings",
   ),
   readyEntry(
     "costs",
@@ -453,7 +450,6 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Cache-read tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    "work-readings",
   ),
   readyEntry(
     "costs",
@@ -463,7 +459,6 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
     "Cache-write tokens attributed per outcome, model and account",
     COST_FROM,
     COST_LEVERS,
-    "work-readings",
   ),
   readyEntry(
     "costs",
@@ -559,20 +554,6 @@ export const TRAIL_DIMENSION_CTES: string = compactSql(`
   )
 `);
 
-const MEASURE_ROW_STANDARD_SCHEMA = Schema.toStandardSchemaV1(MeasureRowSchema);
-
-export function defineMeasureQuery(name: string, sql: string): Query<MeasureRow> {
-  return defineQuery({ name, row: MEASURE_ROW_STANDARD_SCHEMA, sql: compactSql(sql) });
-}
-
-export function combineMeasureQueries(
-  name: string,
-  queries: readonly Query<MeasureRow>[],
-): Query<MeasureRow> {
-  const sql = `${queries.map((q) => `SELECT * FROM (${q.sql})`).join(" UNION ALL ")} ORDER BY measure, at, "case", role, seat, value`;
-  return defineMeasureQuery(name, sql);
-}
-
 const FAMILY_LABELS: Readonly<Record<MeasureFamily, string>> = {
   works: "Works",
   converges: "Converges",
@@ -581,6 +562,7 @@ const FAMILY_LABELS: Readonly<Record<MeasureFamily, string>> = {
 };
 
 const ROW_SHAPE_FIELDS: readonly (readonly [string, string, string])[] = [
+  ["`family`", "string", "Catalog measure family (`works`, `converges`, `arrives` or `costs`)"],
   ["`measure`", "string", "Catalog measure name (`[a-z][a-z0-9-]*`)"],
   ["`value`", "number \\| null", "Measured value in the catalog unit; `null` means n/a, never 0"],
   ["`at`", "integer", "Engine clock timestamp in Unix milliseconds"],
@@ -641,7 +623,7 @@ export function renderMeasuresReference(
     "",
     "# Vital-sign measures",
     "",
-    "Every vital sign is a named read-only SQL query over `telar.trail/1` decoded with `MeasureRowSchema` ([ADR 0015](../adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md), [ADR 0065](../adr/0065-guild-declares-queries-and-telar-runs-them.md)). Learn the model in [Facts, provenance, and measures](../learn/measures-and-health.md#facts-provenance-and-measures) and [Queries and vital signs](../learn/measures-and-health.md#queries-and-vital-signs). See [Exports](exports.md#guild) for the installation surface, [Team configuration](config.md) for config levers, and [Improve with measures](../how-to/improve-with-measures.md) for the measure loop.",
+    "Every vital sign is a read-only SQL view over `telar.trail/1` decoded with `MeasureRowSchema` ([ADR 0015](../adr/0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md), [ADR 0021](../adr/0021-vital-signs-are-named-queries-one-family-per-goal.md), [ADR 0065](../adr/0065-guild-declares-queries-and-telar-runs-them.md)). Learn the model in [Facts, provenance, and measures](../learn/measures-and-health.md#facts-provenance-and-measures) and [Queries and vital signs](../learn/measures-and-health.md#queries-and-vital-signs). See [Exports](exports.md#guild) for the installation surface, [Team configuration](config.md) for config levers, and [Improve with measures](../how-to/improve-with-measures.md) for the measure loop.",
     "",
     "Run all ready vital signs together from a team configuration directory:",
     "",
@@ -649,22 +631,22 @@ export function renderMeasuresReference(
     "telar query vital-signs",
     "```",
     "",
-    "Run one measure query on its own with `telar query <name>` (for example `telar query wait-by-role` or `telar query ack-measures`).",
+    "Filter by family or measure with `--match` (for example `telar query vital-signs --match arrives` or `telar query vital-signs --match wait-by-role`).",
     "",
     "To inspect one case's state, cost, or trail narrative, run `telar case <id>` or `telar case <id> --story`.",
     "",
-    "`telar query decisions` lists every decision on the trail a seat can see, one row per decision: `ts`, `case`, `role`, `id`, `decision`, `why`, `evidence` and `supersedes` ([Decisions](../learn/work-and-roles.md#decisions)).",
+    "`telar query decisions <case>` lists every decision on a case a seat can see, one row per decision: `ts`, `case`, `role`, `id`, `decision`, `why`, `evidence` and `supersedes` ([Decisions](../learn/work-and-roles.md#decisions)).",
     "",
     "## Row shape",
     "",
-    "Every vital-signs row has the same fourteen columns. Unknown dimensions are `null`, never guessed or coerced to zero.",
+    "Every vital-signs row has the same fifteen columns. Unknown dimensions are `null`, never guessed or coerced to zero.",
     "",
     ...formatMarkdownTable(["Field", "Type", "Source"], ROW_SHAPE_FIELDS),
     "",
     "## Ready measures",
     "",
     ...formatMarkdownTable(
-      ["Family", "Measure", "Unit", "Kind", "Aggregations", "Read from", "Config lever", "Query"],
+      ["Family", "Measure", "Unit", "Kind", "Aggregations", "Read from", "Config lever", "View"],
       ready.map((e) => [
         FAMILY_LABELS[e.family],
         `\`${e.name}\``,

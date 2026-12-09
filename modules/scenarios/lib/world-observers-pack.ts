@@ -7,7 +7,7 @@ import {
   testConfigInput,
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
-import { ciDuration } from "../../queries/index.ts";
+import { vitalSigns } from "../../queries/index.ts";
 import { measureTable } from "./measure-table.ts";
 import { READY_BREAK, bindChild, driveToMerging, driveToReading } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -1060,10 +1060,25 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
       scenario: evidence,
       queryProofs: [
         {
-          query: ciDuration,
+          view: vitalSigns,
           rows: measureTable(
-            "99ee74291f12344b6b8cb536689a24dfdf99816bdfee06e810a5b90b3b6eee14",
-            "ci-duration  90000  1767225600000  c-000001  api-proj  api  -  -  -  -  -  -  -",
+            "7862c91c2a80cce750d968c9bae5ff8b4982328691155f336078328d70df43d3",
+            `
+            ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
+            estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -
+            first-pass-rate  1      1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -
+            lines-pruned     60     1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -
+            order-to-seen    0      1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
+            reopen-rate      0      1767225600000  c-000001  api-proj  api  lead       s-000001  field  project=api-proj  -  -  -
+            review-rounds    1      1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -
+            user-touches     0      1767225600000  c-000001  api-proj  api  user       -         -      -                 -  -  -
+            wait-by-role     0      1767225600000  c-000001  api-proj  api  architect  s-000003  field  project=api-proj  -  -  -
+            wait-by-role     0      1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -
+            wait-by-role     0      1767225600000  c-000001  api-proj  api  lead       s-000001  field  project=api-proj  -  -  -
+            wait-by-role     0      1767225600000  c-000001  api-proj  api  lead       s-000001  field  project=api-proj  -  -  -
+            wait-by-role     0      1767225600000  c-000001  api-proj  api  lead       s-000001  field  project=api-proj  -  -  -
+            wait-by-role     0      1767225600000  c-000002  api-proj  api  reviewer   s-000004  case   c-000002          -  -  -
+            `,
           ),
         },
       ],

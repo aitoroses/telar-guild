@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { estimateRatio } from "../index.ts";
+import { ESTIMATE_RATIO_SQL } from "../index.ts";
 
 // Proof from the order: estimate-ratio reads prodChangedLines on new trails and still computes
 // from changedLines on historical trails.
@@ -116,7 +116,7 @@ describe("estimate-ratio proof", () => {
           },
         }),
       );
-      const rows = db.prepare(estimateRatio.sql).all();
+      const rows = db.prepare(ESTIMATE_RATIO_SQL).all();
       const byCase = Object.fromEntries(rows.map((r) => [String(r["case"]), r["value"]]));
       expect(byCase).toEqual({ "c-old": 1.5, "c-new": 0.5, "c-tagged": 0.5 });
     } finally {

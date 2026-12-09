@@ -283,7 +283,7 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
     expect(passLog).toContain(`TELL env=acme/${architect} `);
     expect(passLog).toContain("consult-answer");
 
-    const shown = await runTelar(["show"], config, home, {
+    const shown = await runTelar(["show", "--json"], config, home, {
       ...env,
       TELAR_SEAT: `acme/${architect}`,
     });
@@ -300,7 +300,28 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
 
   it("still wakes the architect to close the consult after the builder withdraws its Ask", async () => {
     const { architect, builder } = await asked();
-    await answerAs(builder, "c-000002", "withdraw-ask", {
+    await answerAs(builder, "c-000002", "withdraw-ask-1", {
+      _tag: "Withdraw",
+      resolution: "Settled locally, returning outcome to building",
+    });
+    // Open a second consult and immediately withdraw the Ask before any host pass sees it:
+    // under telar 5.0's single-wake Turn rule, the architect has not yet been woken for this
+    // consult, so the next host pass must still wake the architect to close it.
+    await answerAs(builder, "c-000002", "ask-2", {
+      _tag: "Ask",
+      questions: [
+        {
+          id: "q2",
+          prompt: "Keep the retry helper or inline it?",
+          options: [
+            { label: "Keep it", detail: "Reuse the shared helper" },
+            { label: "Inline it", detail: "Keep one caller simple" },
+          ],
+          multiSelect: false,
+        },
+      ],
+    });
+    await answerAs(builder, "c-000002", "withdraw-ask-2", {
       _tag: "Withdraw",
       resolution: "Settled locally, leaving the consult for its owner to close",
     });
@@ -311,7 +332,7 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
     expect(passLog).toContain(`TELL env=acme/${architect} `);
     expect(passLog).toContain("consult-answer");
 
-    const shown = await runTelar(["show"], config, home, {
+    const shown = await runTelar(["show", "--json"], config, home, {
       ...env,
       TELAR_SEAT: `acme/${architect}`,
     });

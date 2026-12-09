@@ -1407,13 +1407,33 @@ export default guild.config(config);
     await upgradeSetup();
   });
 
-  it("verifies auto-adopt after a config change under env -i with --phase upgrade-adopt", async () => {
+  const upgradeAdopt = checkpoint(async () => {
     const { upgradeFrom, work } = await upgradeSetup();
     const ok = await runGuideVerify(inject("telarBin"), [
       "--upgrade-from",
       upgradeFrom,
       "--phase",
       "upgrade-adopt",
+      "--work",
+      work,
+    ]);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toBe(
+      `verify-guide: step 7 upgrade adopt from ${upgradeFrom} saved in ${work}\n`,
+    );
+    return { upgradeFrom, work };
+  });
+  it("verifies auto-adopt after a config change under env -i with --phase upgrade-adopt", async () => {
+    await upgradeAdopt();
+  });
+
+  it("verifies post-upgrade cases, child adoption, and replay under env -i with --phase upgrade-verify", async () => {
+    const { upgradeFrom, work } = await upgradeAdopt();
+    const ok = await runGuideVerify(inject("telarBin"), [
+      "--upgrade-from",
+      upgradeFrom,
+      "--phase",
+      "upgrade-verify",
       "--work",
       work,
     ]);

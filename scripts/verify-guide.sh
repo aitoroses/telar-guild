@@ -57,14 +57,14 @@ case "$phase" in
       exit 2
     fi
     ;;
-  upgrade-setup | upgrade-adopt)
+  upgrade-setup | upgrade-adopt | upgrade-verify)
     if [ -z "$upgrade_from" ] || [ -z "$work_dir" ]; then
       printf 'verify-guide: --phase %s requires --upgrade-from and --work\n' "$phase" >&2
       exit 2
     fi
     ;;
   *)
-    printf 'verify-guide: --phase must be init, host, outputs, upgrade-setup or upgrade-adopt\n' >&2
+    printf 'verify-guide: --phase must be init, host, outputs, upgrade-setup, upgrade-adopt or upgrade-verify\n' >&2
     exit 2
     ;;
 esac
@@ -363,9 +363,10 @@ fi
 if [ -n "$upgrade_from" ]; then
   prev_spec="$(stage_installation "$upgrade_from" "prev-installation")"
   upgrade_state="$work/upgrade-state.sh"
-  if [ "$phase" = "upgrade-adopt" ]; then
+  checked_hash=""
+  if [ "$phase" = "upgrade-adopt" ] || [ "$phase" = "upgrade-verify" ]; then
     if [ ! -f "$upgrade_state" ]; then
-      printf 'verify-guide: --phase upgrade-adopt needs the --work dir of a finished --phase upgrade-setup\n' >&2
+      printf 'verify-guide: --phase %s needs the --work dir of a finished --phase upgrade-setup\n' "$phase" >&2
       exit 1
     fi
     . "$upgrade_state"
@@ -428,65 +429,78 @@ EOF
     exit 0
   fi
 
-  {
-    printf '%s\n' "$init_import"
-    tail -n +2 "$guide_config"
-  } | awk '
-    /^  seating: \{$/ {
-      print "  initialCases: ["
-      print "    {"
-      print "      area: \"acme\","
-      print "      title: \"After upgrade\","
-      print "      question: \"Opened on adopted version?\","
-      print "    },"
-      print "  ],"
-      inserted = 1
-    }
-    { print }
-    END { if (!inserted) exit 1 }
-  ' > "$work/upgrade-team/telar.config.ts.next"
-  mv "$work/upgrade-team/telar.config.ts.next" "$work/upgrade-team/telar.config.ts"
+  if [ "$phase" != "upgrade-verify" ]; then
+    {
+      printf '%s\n' "$init_import"
+      tail -n +2 "$guide_config"
+    } | awk '
+      /^  seating: \{$/ {
+        print "  initialCases: ["
+        print "    {"
+        print "      area: \"acme\","
+        print "      title: \"After upgrade\","
+        print "      question: \"Opened on adopted version?\","
+        print "    },"
+        print "  ],"
+        inserted = 1
+      }
+      { print }
+      END { if (!inserted) exit 1 }
+    ' > "$work/upgrade-team/telar.config.ts.next"
+    mv "$work/upgrade-team/telar.config.ts.next" "$work/upgrade-team/telar.config.ts"
 
-  checked_hash=""
-  delta_out=""
-  while IFS= read -r cmd; do
-    [ -z "$cmd" ] && continue
-    read -r -a parts <<<"$cmd"
-    if [ "${parts[0]}" != "telar" ]; then
-      printf 'verify-guide: unexpected command in step 7 upgrade block: %s\n' "$cmd" >&2
+    checked_hash=""
+    delta_out=""
+    while IFS= read -r cmd; do
+      [ -z "$cmd" ] && continue
+      read -r -a parts <<<"$cmd"
+      if [ "${parts[0]}" != "telar" ]; then
+        printf 'verify-guide: unexpected command in step 7 upgrade block: %s\n' "$cmd" >&2
+        exit 1
+      fi
+      out="$(run_telar "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}")"
+      case "${parts[1]:-}" in
+        update)
+          delta_out="$out"
+          ;;
+        check)
+          checked_hash="$(sed -nE 's/^CHECKED .* cases ([0-9a-f]+)\)$/\1/p' <<<"$out")"
+          if [ -z "$checked_hash" ] || [ "$checked_hash" = "$prev_cases_hash" ]; then
+            printf 'verify-guide: step 7 telar check did not produce a new cases hash:\n%s\n' "$out" >&2
+            exit 1
+          fi
+          combined_delta="${delta_out}
+${out}"
+          if ! grep -qE "^cases ${prev_cases_hash} -> ${checked_hash}$" <<<"$combined_delta" \
+            || ! grep -qE "^rules [0-9a-f]+ -> [0-9a-f]+$" <<<"$combined_delta" \
+            || ! grep -qF "open cases: 2" <<<"$combined_delta"; then
+            printf 'verify-guide: step 7 telar update/check did not print expected delta:\n%s\n' "$combined_delta" >&2
+            exit 1
+          fi
+          ;;
+        host)
+          if [ -n "$out" ]; then
+            printf 'verify-guide: step 7 telar host --once printed unexpected output:\n%s\n' "$out" >&2
+            exit 1
+          fi
+          ;;
+      esac
+    done < "$upgrade_cmds"
+
+    if [ -z "$checked_hash" ]; then
+      printf 'verify-guide: step 7 did not run telar check\n' >&2
       exit 1
     fi
-    out="$(run_telar "$work/upgrade-team" "$work/upgrade-home" "${parts[@]:1}")"
-    case "${parts[1]:-}" in
-      update)
-        delta_out="$out"
-        ;;
-      check)
-        checked_hash="$(sed -nE 's/^CHECKED .* cases ([0-9a-f]+)\)$/\1/p' <<<"$out")"
-        if [ -z "$checked_hash" ] || [ "$checked_hash" = "$prev_cases_hash" ]; then
-          printf 'verify-guide: step 7 telar check did not produce a new cases hash:\n%s\n' "$out" >&2
-          exit 1
-        fi
-        combined_delta="${delta_out}
-${out}"
-        if ! grep -qE "^cases ${prev_cases_hash} -> ${checked_hash}$" <<<"$combined_delta" \
-          || ! grep -qE "^rules [0-9a-f]+ -> [0-9a-f]+$" <<<"$combined_delta" \
-          || ! grep -qF "open cases: 2" <<<"$combined_delta"; then
-          printf 'verify-guide: step 7 telar update/check did not print expected delta:\n%s\n' "$combined_delta" >&2
-          exit 1
-        fi
-        ;;
-      host)
-        if [ -n "$out" ]; then
-          printf 'verify-guide: step 7 telar host --once printed unexpected output:\n%s\n' "$out" >&2
-          exit 1
-        fi
-        ;;
-    esac
-  done < "$upgrade_cmds"
+  fi
+
+  if [ "$phase" = "upgrade-adopt" ]; then
+    printf 'checked_hash=%q\n' "$checked_hash" >> "$upgrade_state"
+    printf 'verify-guide: step 7 upgrade adopt from %s saved in %s\n' "$upgrade_from" "$work"
+    exit 0
+  fi
 
   if [ -z "$checked_hash" ]; then
-    printf 'verify-guide: step 7 did not run telar check\n' >&2
+    printf 'verify-guide: --phase upgrade-verify needs the --work dir of a finished --phase upgrade-adopt\n' >&2
     exit 1
   fi
 
@@ -501,43 +515,51 @@ ${out}"
 EOF
   (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cos_seat" telar answer c-000001 "$work/open-topic-after-upgrade.json" > /dev/null)
 
-  case_json() {
-    (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar case "$1" --json)
+  case_json_to() {
+    (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar case "$1" --json > "$2")
   }
-  old_case_spec="$(case_json c-000002 | jq -r '.spec.version // empty')"
+  case_json_to c-000001 "$work/upgrade-c1.json" & p1=$!
+  case_json_to c-000002 "$work/upgrade-c2.json" & p2=$!
+  case_json_to c-000003 "$work/upgrade-c3.json" & p3=$!
+  case_json_to c-000004 "$work/upgrade-c4.json" & p4=$!
+  run_telar "$work/upgrade-team" "$work/upgrade-home" replay > "$work/upgrade-replay.txt" & p5=$!
+  for pid in "$p1" "$p2" "$p3" "$p4" "$p5"; do
+    wait "$pid"
+  done
+
+  old_case_spec="$(jq -r '.spec.version // empty' "$work/upgrade-c2.json")"
   if [ "$old_case_spec" != "$checked_hash" ]; then
     printf 'verify-guide: pre-upgrade case c-000002 is on %s instead of moving to adopted %s\n' "${old_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  new_case_spec="$(case_json c-000003 | jq -r '.spec.version // empty')"
+  new_case_spec="$(jq -r '.spec.version // empty' "$work/upgrade-c3.json")"
   if [ "$new_case_spec" != "$checked_hash" ]; then
     printf 'verify-guide: post-upgrade case c-000003 opened on %s instead of adopted %s\n' "${new_case_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  root_area_spec="$(case_json c-000001 | jq -r '.spec.version // empty')"
+  root_area_spec="$(jq -r '.spec.version // empty' "$work/upgrade-c1.json")"
   if [ "$root_area_spec" != "$checked_hash" ]; then
     printf 'verify-guide: pre-upgrade root area c-000001 is on %s instead of moving to adopted %s\n' "${root_area_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  child_case="$(case_json c-000004)"
-  child_parent="$(jq -r '.parent // empty' <<<"$child_case")"
+  child_parent="$(jq -r '.parent // empty' "$work/upgrade-c4.json")"
   if [ "$child_parent" != "c-000001" ]; then
     printf 'verify-guide: expected c-000004 parent c-000001, got %s\n' "${child_parent:-missing}" >&2
     exit 1
   fi
-  child_spec="$(jq -r '.spec.version // empty' <<<"$child_case")"
+  child_spec="$(jq -r '.spec.version // empty' "$work/upgrade-c4.json")"
   if [ "$child_spec" != "$checked_hash" ]; then
     printf 'verify-guide: standing-parent child c-000004 opened on %s instead of adopted %s\n' "${child_spec:-missing}" "$checked_hash" >&2
     exit 1
   fi
-  upgrade_replay="$(run_telar "$work/upgrade-team" "$work/upgrade-home" replay)"
+  upgrade_replay="$(cat "$work/upgrade-replay.txt")"
   if ! grep -q '^REPLAY_OK ' <<<"$upgrade_replay"; then
     printf 'verify-guide: upgrade telar replay did not print REPLAY_OK:\n%s\n' "$upgrade_replay" >&2
     exit 1
   fi
 fi
 
-if [ "$phase" = "upgrade-adopt" ]; then
+if [ "$phase" = "upgrade-verify" ]; then
   printf 'verify-guide: step 7 upgrade from %s verified under env -i\n' "$upgrade_from"
 else
   printf 'verify-guide: README (%s) and %s verified under env -i\n' "$expected_tag" "$guide"

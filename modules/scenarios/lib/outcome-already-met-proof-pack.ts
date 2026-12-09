@@ -157,7 +157,7 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
       {
         kind: "check",
         check: "release.published",
-        args: { repo: REPO, head: "head-b2" },
+        args: { repo: REPO, head: "head-b2", attempt: "" },
         ok: true,
       },
       { expect: { states: { $o1: "seen-checking" } } },

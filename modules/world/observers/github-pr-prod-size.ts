@@ -20,6 +20,7 @@ import {
   nonEmpty,
   parseJson,
   resolveGithubPullTarget,
+  withGithubGateErrors,
   type GhFetch,
   type Rec,
 } from "./github-http.ts";
@@ -196,7 +197,7 @@ function fetchGitattributesText(
   attrPath: string,
   head: string,
 ): string | undefined {
-  const resp = fetchGh(`${repoBase}/contents/${attrPath}?ref=${head}`, false);
+  const resp = fetchGh(`${repoBase}/contents/${attrPath}?ref=${head}`);
   if (resp.status === 404) return undefined;
   if (resp.status < 200 || resp.status >= 300) {
     return attrPath === ".gitattributes" ? undefined : "* -linguist-generated\n";
@@ -241,93 +242,94 @@ export const githubPrProdSizeObserver: Observer<
 > = defineObserver({
   id: GITHUB_PR_PROD_SIZE_OBSERVER_ID,
   params: Schema.toStandardSchemaV1(ParamsSchema),
-  observe: ({ args, params: p }, powers) => {
-    const { entry, head, maxLines, scheme, repoBase } = resolveTarget(p, args);
-    const fetchGh = createGithubFetcher(powers, scheme);
-    const fetchPulls = () =>
-      fetchPages(
+  observe: ({ args, params: p }, powers) =>
+    withGithubGateErrors(() => {
+      const { entry, head, maxLines, scheme, repoBase } = resolveTarget(p, args);
+      const fetchGh = createGithubFetcher(powers, scheme);
+      const fetchPulls = () =>
+        fetchPages(
+          fetchGh,
+          (page) =>
+            `${repoBase}/commits/${head}/pulls?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
+          MAX_PULL_PAGES,
+          {
+            label: "pulls",
+            on422: () => {
+              throw new ObserverError(
+                "GITHUB_UNKNOWN_COMMIT",
+                `head ${head} is not in ${entry.owner}/${entry.name}; push it or check the repo`,
+              );
+            },
+          },
+        );
+      const pr = selectTargetPull(fetchPulls(), head, entry.base);
+      if (pr === undefined) {
+        return {
+          ok: null,
+          unobservable: `no pull request has head ${head} in ${entry.owner}/${entry.name}${entry.base === undefined ? "" : ` into ${entry.base}`}`,
+        };
+      }
+      const rawFiles = fetchPages(
         fetchGh,
         (page) =>
-          `${repoBase}/commits/${head}/pulls?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
-        MAX_PULL_PAGES,
+          `${repoBase}/pulls/${String(pr.number)}/files?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
+        MAX_FILE_PAGES,
+        { label: `PR #${String(pr.number)} files` },
+      );
+      const files = parsePrFiles(rawFiles);
+      const rootAttrs = fetchGitattributesText(fetchGh, repoBase, ".gitattributes", pr.headSha);
+      const generatedPatterns =
+        rootAttrs === undefined ? [] : parseGitattributesGenerated(rootAttrs);
+      const nestedGitattributes = fetchNestedGitattributes(
+        fetchGh,
+        repoBase,
+        pr.headSha,
+        files,
+        generatedPatterns,
+      );
+      const after = findPullByNumber(fetchPulls(), pr.number);
+      if (
+        after === undefined ||
+        after.headSha !== pr.headSha ||
+        after.baseSha !== pr.baseSha ||
+        after.baseRef !== pr.baseRef
+      ) {
+        return {
+          ok: null,
+          unobservable: `PR #${String(pr.number)} head or base changed during diff collection`,
+        };
+      }
+      const evaluated = evaluatePrProdSize(files, {
+        approvedSize: maxLines,
+        hardCap: MAX_PROD_LINES,
+        prNumber: pr.number,
+        generatedPatterns,
+        ...(nestedGitattributes !== undefined ? { nestedGitattributes } : {}),
+      });
+      const refs: EvidenceRef[] = [
         {
-          authErrorOn404: true,
-          label: "pulls",
-          on422: () => {
-            throw new ObserverError(
-              "GITHUB_UNKNOWN_COMMIT",
-              `head ${head} is not in ${entry.owner}/${entry.name}; push it or check the repo`,
-            );
+          kind: "pull-request",
+          id: String(pr.number),
+          ...(pr.url !== undefined ? { url: pr.url } : {}),
+        },
+        { kind: "commit", id: pr.headSha },
+        ...(evaluated.ok || evaluated.error === undefined
+          ? []
+          : [{ kind: "size-refusal", id: evaluated.error }]),
+      ];
+      return {
+        ok: evaluated.ok,
+        evidence: {
+          refs,
+          readings: {
+            prodLines: evaluated.prodLines,
+            prodFiles: evaluated.prodFiles,
+            totalLines: evaluated.totalLines,
+            limit: evaluated.limit,
+            approvedSize: evaluated.approvedSize,
+            hardCap: evaluated.hardCap,
           },
         },
-      );
-    const pr = selectTargetPull(fetchPulls(), head, entry.base);
-    if (pr === undefined) {
-      return {
-        ok: null,
-        unobservable: `no pull request has head ${head} in ${entry.owner}/${entry.name}${entry.base === undefined ? "" : ` into ${entry.base}`}`,
       };
-    }
-    const rawFiles = fetchPages(
-      fetchGh,
-      (page) =>
-        `${repoBase}/pulls/${String(pr.number)}/files?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
-      MAX_FILE_PAGES,
-      { authErrorOn404: false, label: `PR #${String(pr.number)} files` },
-    );
-    const files = parsePrFiles(rawFiles);
-    const rootAttrs = fetchGitattributesText(fetchGh, repoBase, ".gitattributes", pr.headSha);
-    const generatedPatterns = rootAttrs === undefined ? [] : parseGitattributesGenerated(rootAttrs);
-    const nestedGitattributes = fetchNestedGitattributes(
-      fetchGh,
-      repoBase,
-      pr.headSha,
-      files,
-      generatedPatterns,
-    );
-    const after = findPullByNumber(fetchPulls(), pr.number);
-    if (
-      after === undefined ||
-      after.headSha !== pr.headSha ||
-      after.baseSha !== pr.baseSha ||
-      after.baseRef !== pr.baseRef
-    ) {
-      return {
-        ok: null,
-        unobservable: `PR #${String(pr.number)} head or base changed during diff collection`,
-      };
-    }
-    const evaluated = evaluatePrProdSize(files, {
-      approvedSize: maxLines,
-      hardCap: MAX_PROD_LINES,
-      prNumber: pr.number,
-      generatedPatterns,
-      ...(nestedGitattributes !== undefined ? { nestedGitattributes } : {}),
-    });
-    const refs: EvidenceRef[] = [
-      {
-        kind: "pull-request",
-        id: String(pr.number),
-        ...(pr.url !== undefined ? { url: pr.url } : {}),
-      },
-      { kind: "commit", id: pr.headSha },
-      ...(evaluated.ok || evaluated.error === undefined
-        ? []
-        : [{ kind: "size-refusal", id: evaluated.error }]),
-    ];
-    return {
-      ok: evaluated.ok,
-      evidence: {
-        refs,
-        readings: {
-          prodLines: evaluated.prodLines,
-          prodFiles: evaluated.prodFiles,
-          totalLines: evaluated.totalLines,
-          limit: evaluated.limit,
-          approvedSize: evaluated.approvedSize,
-          hardCap: evaluated.hardCap,
-        },
-      },
-    };
-  },
+    }),
 });

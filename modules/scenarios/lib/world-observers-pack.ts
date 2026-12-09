@@ -21,7 +21,7 @@ const MAIN_CI = {
 } as const;
 const RELEASE_PUBLISHED = {
   check: "release.published",
-  args: { repo: "api", head: HEAD },
+  args: { repo: "api", head: HEAD, attempt: "" },
 } as const;
 
 function fakeGithubConfig(remote = "git@github.com:acme/api.git"): AdmittedGuildConfig {
@@ -1198,7 +1198,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            "9a4ed147c484a0ea3d02a3f86de7aee1abc0cda886887fa3d7af0440f6e467d8",
+            "44ade60c30b3b9e48177726bfac326ed321da74339001b723139133608f1be37",
             `
             ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
             estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -

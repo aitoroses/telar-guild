@@ -180,12 +180,18 @@ export const prodSizeOk = (
   head: string,
   maxLines = 1000,
   ok = true,
+  attempt = "",
 ): {
   readonly kind: "check";
   readonly check: "result.prod-size";
-  readonly args: { readonly repo: string; readonly head: string; readonly maxLines: number };
+  readonly args: {
+    readonly repo: string;
+    readonly head: string;
+    readonly maxLines: number;
+    readonly attempt: string;
+  };
   readonly ok: boolean;
-} => ({ kind: "check", check: "result.prod-size", args: { repo, head, maxLines }, ok });
+} => ({ kind: "check", check: "result.prod-size", args: { repo, head, maxLines, attempt }, ok });
 
 export const buildResult = (
   repo: string,
@@ -422,7 +428,7 @@ export function driveToFullReading(
   }
   return built
     .answer(resIn, { expect: { states: { $o1: "result-sizing" } } })
-    .worldEvent(checkEv("result.prod-size", { repo, head, maxLines: approved }), {
+    .worldEvent(checkEv("result.prod-size", { repo, head, maxLines: approved, attempt: "" }), {
       bind: FULL_READING_BIND,
       expect: { states: { $o1: "reading" } },
     });
@@ -447,7 +453,7 @@ export function driveToReading(
   }
   return proofDone
     .answer(resIn, { expect: { states: { $o1: "result-sizing" } } })
-    .worldEvent(checkEv("result.prod-size", { repo, head, maxLines: approved }), {
+    .worldEvent(checkEv("result.prod-size", { repo, head, maxLines: approved, attempt: "" }), {
       bind: READING_BIND,
       expect: { states: { $o1: "reading" } },
     });
@@ -494,7 +500,12 @@ function runReadingRoundSteps(
   const done = sub
     .answer({ case: "$c", seat: "$builder", payload: buildResult(o.repo, o.head) })
     .worldEvent(
-      checkEv("result.prod-size", { repo: o.repo, head: o.head, maxLines: o.maxLines ?? 1000 }),
+      checkEv("result.prod-size", {
+        repo: o.repo,
+        head: o.head,
+        maxLines: o.maxLines ?? 1000,
+        attempt: "",
+      }),
       {
         bind: { $rr: bindChildOn("$c", "reading", "reviewer") },
         ...(o.expectReading ? { expect: { states: { $c: "reading" } } } : {}),
@@ -616,7 +627,7 @@ export function driveOutcome<C extends Record<string, string>, S extends Record<
       .worldEvent(checkEv("github.merged", { repo, head: o.head }))
       .worldEvent(checkEv("ci.green", { repo, head: o.head, after: "", at: "merge-commit" }))
       .worldEvent(
-        checkEv("release.published", { repo, head: o.head }),
+        checkEv("release.published", { repo, head: o.head, attempt: "" }),
         o.afterMerge !== undefined ? { expect: { states: { $c: o.afterMerge } } } : {},
       );
     if (o.to === "released") return merged;

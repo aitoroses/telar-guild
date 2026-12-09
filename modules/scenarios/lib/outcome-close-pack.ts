@@ -50,8 +50,8 @@ const mainGreen = (repo: string, head: string, after = "") =>
   }) as const;
 const githubMerged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
-const releasePublished = (repo: string, head: string) =>
-  ({ kind: "check", check: "release.published", args: { repo, head }, ok: true }) as const;
+const releasePublished = (repo: string, head: string, attempt = "") =>
+  ({ kind: "check", check: "release.published", args: { repo, head, attempt }, ok: true }) as const;
 const prodSeen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
 const refusedAt = (path: string, code: string) =>

@@ -80,7 +80,12 @@ import {
   WordMessageKind,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
-import { guildWorld, type GuildWorld } from "../../world/index.ts";
+import {
+  GITHUB_TOKEN_SECRET_REF,
+  checkGithubObserverAuth,
+  guildWorld,
+  type GuildWorld,
+} from "../../world/index.ts";
 import { AREA_TURNS, buildAreaProtocol } from "./area.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { CONSULT_PROTOCOL_NAME, CONSULT_TURNS, consultProtocol } from "./consult.ts";
@@ -322,7 +327,7 @@ export function guildInstallation(
     );
   }
 
-  return compile(
+  const compiled = compile(
     installation({
       name: "guild",
       roles,
@@ -353,4 +358,11 @@ export function guildInstallation(
       rules: guildRules(config),
     }),
   );
+  const githubAuthViolations = checkGithubObserverAuth(compiled);
+  if (githubAuthViolations.length > 0) {
+    throw new Error(
+      `guild GitHub observers require "${GITHUB_TOKEN_SECRET_REF}" in roster.grants.guild.network[].secrets:\n${githubAuthViolations.join("\n")}`,
+    );
+  }
+  return compiled;
 }

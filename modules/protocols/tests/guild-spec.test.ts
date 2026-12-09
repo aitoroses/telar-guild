@@ -16,6 +16,7 @@ import {
 } from "../../config/index.ts";
 import * as Result from "effect/Result";
 import type { GuildRole } from "../../primitives/index.ts";
+import { guildWorld } from "../../world/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -582,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("b6b4f348777e1b1d692a2403e7d244e695f07e7df97080c78c2914772627ded7");
+    expect(casesHash).toBe("da7ceeeec4c15eafed6b1ef21ef5091bd501423e7610e067cbc8159de212cc63");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2339,5 +2340,49 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         expect(prefix, `${source} hold Go must be negated`).toMatch(/\bnever\b/i);
       }
     }
+  });
+
+  it("enforces github:token on HTTPS guild GitHub observers at admission and permits loopback HTTP", () => {
+    const cfg = testConfig();
+    const world = guildWorld(cfg);
+    const spec = guildInstallation(cfg, { world });
+    expect(spec.roster.grants["guild"]?.network?.[0]?.secrets).toEqual(["github:token"]);
+
+    const stripSecrets = (secrets: readonly string[] | undefined) => {
+      const guildGrant = world.grants["guild"];
+      if (guildGrant === undefined) throw new Error("missing guild grant");
+      return {
+        ...world,
+        grants: {
+          ...world.grants,
+          guild: {
+            ...guildGrant,
+            network: (guildGrant.network ?? []).map((n) => {
+              const { secrets: _old, ...rest } = n;
+              return secrets === undefined ? rest : { ...rest, secrets };
+            }),
+          },
+        },
+      };
+    };
+
+    expect(() => guildInstallation(cfg, { world: stripSecrets(undefined) })).toThrow(
+      /github:token/,
+    );
+    expect(() =>
+      guildInstallation(cfg, { world: stripSecrets(["env:GH_TOKEN", "env:GITHUB_TOKEN"]) }),
+    ).toThrow(/github:token/);
+
+    const loopbackWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "http",
+          authority: "127.0.0.1:43210",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: loopbackWorld })).not.toThrow();
   });
 });

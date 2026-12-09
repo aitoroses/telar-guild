@@ -58,6 +58,8 @@ describe("guild/upcaster/outcome/1", () => {
     ).toEqual({
       ...data,
       resultKind: "already-met",
+      sizeAttempt: "",
+      releaseAttempt: "",
     });
   });
 
@@ -70,13 +72,24 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", data, [])).data["resultKind"]).toBe("built");
   });
 
-  it("leaves resultKind alone when the case already has it while still stripping retired await fields", () => {
+  it("leaves resultKind and attempt values alone when present while backfilling missing attempt fields and stripping retired await fields", () => {
     const current = { ...data, awaits: ["c-1"], awaitFrom: "shaped", resultKind: "built" };
     const facts = [answer("f-1", "b-1", "builder", { _tag: "AlreadyMet" })];
     expect(outcomeUpcaster.upcast(input("outcome", current, facts)).data).toEqual({
       ...data,
       resultKind: "built",
+      sizeAttempt: "",
+      releaseAttempt: "",
     });
+    const withAttempts = {
+      ...data,
+      resultKind: "built",
+      sizeAttempt: "f-000010",
+      releaseAttempt: "f-000020",
+    };
+    expect(outcomeUpcaster.upcast(input("outcome", withAttempts, facts)).data).toEqual(
+      withAttempts,
+    );
   });
 });
 

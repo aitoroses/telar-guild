@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import {
   type AdmissionProblem,
   type FilesGrantDecl,
@@ -6,6 +7,7 @@ import {
   type ProcessGrantDecl,
   type RootGrantDecl,
   type Seating,
+  type TelarSpecV1,
 } from "telar/spec";
 import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, claudeCodeRunner } from "telar/std";
 import { parseHttpEndpointUrl, type AdmittedGuildConfig } from "../config/index.ts";
@@ -78,33 +80,39 @@ export interface RunnerProcessGrantSet {
   readonly std: readonly ProcessGrantDecl[];
 }
 
+export const GITHUB_TOKEN_SECRET_REF = "github:token" as const;
+
+const GITHUB_API_AUTHORITY = "api.github.com";
+const GUILD_GITHUB_OBSERVER_PREFIX = "guild/observe/github-";
+
 const DEFAULT_GITHUB_API: NetworkGrantDecl = {
   scheme: "https",
-  authority: "api.github.com",
+  authority: GITHUB_API_AUTHORITY,
   methods: ["GET"],
   pathPrefixes: ["/repos/"],
 };
 
-const GUILD_GITHUB_SECRETS: readonly string[] = Object.freeze(["env:GH_TOKEN", "env:GITHUB_TOKEN"]);
+const GUILD_GITHUB_SECRETS: readonly string[] = Object.freeze([GITHUB_TOKEN_SECRET_REF]);
 
-function isLoopbackAuthority(authority: string): boolean {
-  const lower = authority.toLowerCase();
-  const host = lower.startsWith("[")
-    ? lower.slice(1, lower.indexOf("]") === -1 ? undefined : lower.indexOf("]"))
-    : (lower.split(":")[0] ?? "");
-  return host === "127.0.0.1" || host === "localhost" || host === "::1";
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return Predicate.isObject(value) && !Array.isArray(value);
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 function guildGithubNetworkGrant(githubApi: NetworkGrantDecl): NetworkGrantDecl {
   const scheme = githubApi.scheme ?? "https";
-  const allowSecrets = scheme === "https" || isLoopbackAuthority(githubApi.authority);
+  const isGithubHttps =
+    scheme === "https" && githubApi.authority.toLowerCase() === GITHUB_API_AUTHORITY;
   const methods = githubApi.methods ?? (["GET"] as const);
   const mergedMethods = [...methods];
   for (const required of ["GET", "PATCH"] as const) {
     if (!mergedMethods.includes(required)) mergedMethods.push(required);
   }
   const [firstMethod, ...restMethods] = mergedMethods;
-  const secrets = allowSecrets
+  const secrets = isGithubHttps
     ? Object.freeze([...new Set([...(githubApi.secrets ?? []), ...GUILD_GITHUB_SECRETS])])
     : githubApi.secrets;
   return Object.freeze({
@@ -112,6 +120,57 @@ function guildGithubNetworkGrant(githubApi: NetworkGrantDecl): NetworkGrantDecl 
     methods: Object.freeze([firstMethod ?? ("GET" as const), ...restMethods] as const),
     ...(secrets !== undefined ? { secrets } : {}),
   });
+}
+
+/**
+ * Fails guild admission when any declared `guild/observe/github-*` observer targets HTTPS without
+ * a matching `roster.grants.guild.network` grant carrying `github:token`.
+ */
+export function checkGithubObserverAuth(spec: TelarSpecV1): readonly string[] {
+  const guildNetwork = spec.roster.grants?.["guild"]?.network ?? [];
+  const violations: string[] = [];
+  for (const [checkName, decl] of Object.entries(spec.checks)) {
+    const observe = decl.observe;
+    if (observe === undefined || !observe.observer.startsWith(GUILD_GITHUB_OBSERVER_PREFIX)) {
+      continue;
+    }
+    const params = observe.params;
+    const topScheme = nonEmptyString(params["apiScheme"]) ?? "https";
+    const topAuthority = nonEmptyString(params["apiAuthority"]) ?? GITHUB_API_AUTHORITY;
+    const rawTargets: { readonly scheme: string; readonly authority: string }[] = [];
+    const byRepo = params["byRepo"];
+    if (isRecord(byRepo) && Object.keys(byRepo).length > 0) {
+      for (const entry of Object.values(byRepo)) {
+        if (!isRecord(entry)) continue;
+        rawTargets.push({
+          scheme: nonEmptyString(entry["apiScheme"]) ?? topScheme,
+          authority: nonEmptyString(entry["apiAuthority"]) ?? topAuthority,
+        });
+      }
+    } else {
+      rawTargets.push({ scheme: topScheme, authority: topAuthority });
+    }
+    const seen = new Set<string>();
+    for (const target of rawTargets) {
+      if (target.scheme !== "https") continue;
+      const authorityLower = target.authority.toLowerCase();
+      if (seen.has(authorityLower)) continue;
+      seen.add(authorityLower);
+      const hasGrant = guildNetwork.some(
+        (grant) =>
+          (grant.scheme ?? "https") === "https" &&
+          grant.authority.toLowerCase() === authorityLower &&
+          (grant.methods === undefined || grant.methods.includes("GET")) &&
+          (grant.secrets ?? []).includes(GITHUB_TOKEN_SECRET_REF),
+      );
+      if (!hasGrant) {
+        violations.push(
+          `check "${checkName}" (${observe.observer}) targets https://${target.authority} without "${GITHUB_TOKEN_SECRET_REF}" in roster.grants.guild.network[].secrets`,
+        );
+      }
+    }
+  }
+  return violations;
 }
 
 function endpointNetworkGrant(rawUrl: string): NetworkGrantDecl | undefined {

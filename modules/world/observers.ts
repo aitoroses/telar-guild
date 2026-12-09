@@ -1,4 +1,4 @@
-import type { CheckObserveDecl } from "telar/spec";
+import type { CheckObserveDecl, NetworkGrantDecl } from "telar/spec";
 import {
   classifyRepoRemote,
   isAdmittedGuildConfig,
@@ -18,7 +18,10 @@ export interface GuildObservers {
 }
 
 /** Derives check observer declarations (`ci.green`, `github.merged`, `release.published`, `result.prod-size`, `production.seen`, `health.no-regression`) from team config. */
-export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
+export function guildObservers(
+  config: AdmittedGuildConfig,
+  githubApi?: NetworkGrantDecl,
+): GuildObservers {
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildObservers requires an AdmittedGuildConfig from admitGuildConfig");
   }
@@ -120,6 +123,16 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
     }
   }
 
+  const customGithubEndpoint =
+    githubApi !== undefined &&
+    ((githubApi.scheme ?? "https") !== "https" ||
+      githubApi.authority.toLowerCase() !== "api.github.com")
+      ? Object.freeze({
+          apiScheme: githubApi.scheme ?? "https",
+          apiAuthority: githubApi.authority,
+        })
+      : undefined;
+
   const ciObserve: CheckObserveDecl | undefined =
     Object.keys(ciByRepo).length > 0
       ? Object.freeze({
@@ -130,6 +143,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             after: Object.freeze({ $check: "after" }),
             at: Object.freeze({ $check: "at" }),
             failOnMergeConflict: true,
+            ...customGithubEndpoint,
             byRepo: Object.freeze(ciByRepo),
           }),
         })
@@ -141,6 +155,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
           params: Object.freeze({
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
+            ...customGithubEndpoint,
             byRepo: Object.freeze(mergedByRepo),
           }),
         })
@@ -152,6 +167,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
           params: Object.freeze({
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
+            ...customGithubEndpoint,
             byRepo: Object.freeze(releaseByRepo),
           }),
         })
@@ -164,6 +180,7 @@ export function guildObservers(config: AdmittedGuildConfig): GuildObservers {
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
             maxLines: Object.freeze({ $check: "maxLines" }),
+            ...customGithubEndpoint,
             byRepo: Object.freeze(mergedByRepo),
           }),
         })

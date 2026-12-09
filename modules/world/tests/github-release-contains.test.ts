@@ -1,5 +1,4 @@
 import {
-  ObserverError,
   PowerError,
   fakeFiles,
   fakeRead,
@@ -247,19 +246,13 @@ describe("githubReleaseContainsObserver", () => {
     });
   });
 
-  it("falls back from GH_TOKEN to GITHUB_TOKEN to unauthenticated public GET and surfaces GITHUB_AUTH_REQUIRED on 401/404", () => {
+  it("always sends github:token over https with no anonymous fallback and surfaces auth and rate-limit failures as observer-error", () => {
+    const httpsParams = { byRepo: { api: { owner: "acme", name: "api", base: "main" } } };
     const attempts: (string | undefined)[] = [];
-    const res = githubReleaseContainsObserver.observe(
-      {
-        check: "release.published",
-        args: { repo: "api", head: HEAD },
-        params: { byRepo: { api: { owner: "acme", name: "api", base: "main" } } },
-      },
+    const okRes = githubReleaseContainsObserver.observe(
+      { check: "release.published", args: { repo: "api", head: HEAD }, params: httpsParams },
       fakePowers((req) => {
         attempts.push(req.bearerSecret);
-        if (req.bearerSecret === "env:GH_TOKEN" || req.bearerSecret === "env:GITHUB_TOKEN") {
-          throw new PowerError("SECRET_NOT_FOUND", `missing ${req.bearerSecret}`);
-        }
         if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
         if (req.url.endsWith("/releases/latest")) {
           return jsonResp(200, releaseItem("v1.0.0", "2026-12-02T00:00:00Z"));
@@ -267,24 +260,55 @@ describe("githubReleaseContainsObserver", () => {
         return jsonResp(200, { status: "ahead" });
       }),
     );
+    expect(attempts).toEqual(["github:token", "github:token", "github:token"]);
+    expect(okRes.ok).toBe(true);
 
-    expect(attempts).toEqual(["env:GH_TOKEN", "env:GITHUB_TOKEN", undefined, undefined, undefined]);
-    expect(res.ok).toBe(true);
+    const secretMissing = githubReleaseContainsObserver.observe(
+      { check: "release.published", args: { repo: "api", head: HEAD }, params: httpsParams },
+      fakePowers(() => {
+        throw new PowerError("SECRET_NOT_FOUND", "missing github:token");
+      }),
+    );
+    expect(secretMissing).toEqual({
+      ok: false,
+      evidence: {
+        refs: [{ kind: "observer-error", id: "SECRET_NOT_FOUND: missing github:token" }],
+      },
+    });
 
-    expect(() =>
-      githubReleaseContainsObserver.observe(
-        {
-          check: "release.published",
-          args: { repo: "api", head: HEAD },
-          params: { byRepo: { api: { owner: "acme", name: "api", base: "main" } } },
-        },
-        fakePowers((req) => {
-          if (req.bearerSecret !== undefined) {
-            throw new PowerError("SECRET_NOT_FOUND", `missing ${req.bearerSecret}`);
-          }
-          return jsonResp(404, { message: "Not Found" });
-        }),
-      ),
-    ).toThrow(ObserverError);
+    const unauthorized = githubReleaseContainsObserver.observe(
+      { check: "release.published", args: { repo: "api", head: HEAD }, params: httpsParams },
+      fakePowers((req) => {
+        if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+        return jsonResp(401, { message: "Bad credentials" });
+      }),
+    );
+    expect(unauthorized).toEqual({
+      ok: false,
+      evidence: {
+        status: 401,
+        refs: [{ kind: "observer-error", id: "GITHUB_AUTH_FAILED: Bad credentials" }],
+      },
+    });
+
+    const rateLimited = githubReleaseContainsObserver.observe(
+      { check: "release.published", args: { repo: "api", head: HEAD }, params: httpsParams },
+      fakePowers((req) => {
+        if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+        return jsonResp(403, { message: "API rate limit exceeded for user ID 1." });
+      }),
+    );
+    expect(rateLimited).toEqual({
+      ok: false,
+      evidence: {
+        status: 403,
+        refs: [
+          {
+            kind: "observer-error",
+            id: "GITHUB_RATE_LIMITED: API rate limit exceeded for user ID 1.",
+          },
+        ],
+      },
+    });
   });
 });

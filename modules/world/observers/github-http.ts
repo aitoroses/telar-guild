@@ -1,7 +1,13 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { ObserverError, type WorldNetworkResponse, type WorldPowers } from "telar/spec";
+import {
+  ObserverError,
+  type EvidenceRef,
+  type WorldNetworkResponse,
+  type WorldPowers,
+} from "telar/spec";
 import type { GithubPullEntry, GithubPullParams } from "telar/std";
+import { GITHUB_TOKEN_SECRET_REF } from "../grants.ts";
 
 export const SLUG_RE: RegExp = /^[^\s/?#]+$/;
 export const GITHUB_PAGE_SIZE = 100;
@@ -47,49 +53,130 @@ export const GithubPullParamsSchema: Schema.Decoder<GithubPullParams> = Schema.U
   GithubEntryStruct,
 ]);
 
-const isSecretNotFound = (err: unknown): boolean =>
-  (isRec(err) && err["code"] === "SECRET_NOT_FOUND") ||
-  (err instanceof Error && err.message.includes("SECRET_NOT_FOUND"));
+const MAX_ERROR_MESSAGE_CHARS = 240;
 
-export type AuthMode = "env:GH_TOKEN" | "env:GITHUB_TOKEN" | "none";
-export type GhFetch = (url: string, authErrorOn404: boolean) => WorldNetworkResponse;
+export type GithubGateBlockCode =
+  | "GITHUB_AUTH_MISSING"
+  | "SECRET_NOT_FOUND"
+  | "GITHUB_AUTH_FAILED"
+  | "GITHUB_RATE_LIMITED";
+
+export class GithubGateBlockedError extends Error {
+  readonly code: GithubGateBlockCode;
+  readonly status?: number;
+  constructor(code: GithubGateBlockCode, status: number | undefined, message: string) {
+    super(message);
+    this.name = "GithubGateBlockedError";
+    this.code = code;
+    if (status !== undefined) this.status = status;
+  }
+}
+
+export function extractGithubAuthPowerCode(
+  err: unknown,
+): "GITHUB_AUTH_MISSING" | "SECRET_NOT_FOUND" | undefined {
+  const code = isRec(err) ? err["code"] : undefined;
+  if (code === "GITHUB_AUTH_MISSING" || code === "SECRET_NOT_FOUND") return code;
+  if (err instanceof Error) {
+    if (err.message.includes("GITHUB_AUTH_MISSING")) return "GITHUB_AUTH_MISSING";
+    if (err.message.includes("SECRET_NOT_FOUND")) return "SECRET_NOT_FOUND";
+  }
+  return undefined;
+}
+
+function summarizeErrorMessage(raw: string, fallback: string): string {
+  const collapsed = raw.replaceAll(/\s+/g, " ").trim();
+  const chosen = collapsed.length > 0 ? collapsed : fallback;
+  return chosen.length <= MAX_ERROR_MESSAGE_CHARS
+    ? chosen
+    : `${chosen.slice(0, MAX_ERROR_MESSAGE_CHARS - 3)}...`;
+}
+
+function extractGithubErrorMessage(body: string, fallback: string): string {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (isRec(parsed)) {
+      const msg = nonEmpty(parsed["message"]);
+      if (msg !== undefined) return summarizeErrorMessage(msg, fallback);
+    }
+  } catch {
+    // Non-JSON body; fall back to plain text summary.
+  }
+  return summarizeErrorMessage(body, fallback);
+}
+
+function isRateLimitResponse(resp: WorldNetworkResponse): boolean {
+  if (resp.status === 429) return true;
+  if (resp.status !== 403) return false;
+  for (const [key, value] of Object.entries(resp.headers)) {
+    if (key.toLowerCase() === "x-ratelimit-remaining" && value.trim() === "0") return true;
+  }
+  return resp.body.toLowerCase().includes("rate limit");
+}
+
+export function githubGateBlockedResult(err: GithubGateBlockedError): {
+  readonly ok: false;
+  readonly evidence: {
+    readonly status?: number;
+    readonly refs: readonly [EvidenceRef];
+  };
+} {
+  return {
+    ok: false,
+    evidence: {
+      ...(err.status !== undefined ? { status: err.status } : {}),
+      refs: [{ kind: "observer-error", id: `${err.code}: ${err.message}` }],
+    },
+  };
+}
+
+export function withGithubGateErrors<T>(
+  run: () => T,
+): T | ReturnType<typeof githubGateBlockedResult> {
+  try {
+    return run();
+  } catch (err: unknown) {
+    if (err instanceof GithubGateBlockedError) return githubGateBlockedResult(err);
+    throw err;
+  }
+}
+
+export type GhFetch = (url: string) => WorldNetworkResponse;
 
 export function createGithubFetcher(powers: WorldPowers, scheme: "http" | "https"): GhFetch {
-  let resolvedAuth: AuthMode | undefined = scheme === "http" ? "none" : undefined;
-  const call = (url: string, mode: AuthMode) =>
-    powers.network({
-      url,
-      method: "GET",
-      headers: GITHUB_HEADERS,
-      ...(mode !== "none" ? { bearerSecret: mode } : {}),
-    });
-
-  return (url, authErrorOn404) => {
-    let resp: WorldNetworkResponse | undefined;
-    if (resolvedAuth !== undefined) {
-      resp = call(url, resolvedAuth);
-    } else {
-      for (const mode of ["env:GH_TOKEN", "env:GITHUB_TOKEN", "none"] as const) {
-        try {
-          resp = call(url, mode);
-          resolvedAuth = mode;
-          break;
-        } catch (err: unknown) {
-          if (mode !== "none" && isSecretNotFound(err)) continue;
-          throw err;
-        }
+  return (url) => {
+    let resp: WorldNetworkResponse;
+    try {
+      resp = powers.network({
+        url,
+        method: "GET",
+        headers: GITHUB_HEADERS,
+        ...(scheme === "https" ? { bearerSecret: GITHUB_TOKEN_SECRET_REF } : {}),
+      });
+    } catch (err: unknown) {
+      const authCode = extractGithubAuthPowerCode(err);
+      if (authCode !== undefined) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new GithubGateBlockedError(
+          authCode,
+          undefined,
+          summarizeErrorMessage(detail, `GitHub authentication missing for ${url}`),
+        );
       }
-      if (resp === undefined)
-        throw new ObserverError("GITHUB_AUTH_REQUIRED", `Unable to fetch ${url}`);
+      throw err;
     }
-    if (
-      resolvedAuth === "none" &&
-      scheme === "https" &&
-      (resp.status === 401 || (authErrorOn404 && resp.status === 404))
-    ) {
-      throw new ObserverError(
-        "GITHUB_AUTH_REQUIRED",
-        `GitHub authentication required (set GH_TOKEN or GITHUB_TOKEN) to read ${url} (status ${String(resp.status)})`,
+    if (resp.status === 401) {
+      throw new GithubGateBlockedError(
+        "GITHUB_AUTH_FAILED",
+        401,
+        extractGithubErrorMessage(resp.body, `GitHub authentication failed for ${url}`),
+      );
+    }
+    if (isRateLimitResponse(resp)) {
+      throw new GithubGateBlockedError(
+        "GITHUB_RATE_LIMITED",
+        resp.status,
+        extractGithubErrorMessage(resp.body, `GitHub rate limit exceeded for ${url}`),
       );
     }
     return resp;
@@ -105,7 +192,6 @@ export function parseJson(body: string): unknown {
 }
 
 export interface FetchPagesOptions {
-  readonly authErrorOn404: boolean;
   readonly label: string;
   readonly on422?: () => never;
 }
@@ -118,7 +204,7 @@ export function fetchPages(
 ): readonly unknown[] {
   const all: unknown[] = [];
   for (let page = 1; page <= maxPages; page += 1) {
-    const resp = fetchGh(urlForPage(page), options.authErrorOn404);
+    const resp = fetchGh(urlForPage(page));
     if (resp.status === 422 && options.on422 !== undefined) options.on422();
     if (resp.status < 200 || resp.status >= 300) {
       throw new ObserverError(

@@ -16,6 +16,8 @@ import {
   type WorldPowers,
 } from "telar/spec";
 import { classifyRepoRemote } from "../../config/index.ts";
+import { GITHUB_TOKEN_SECRET_REF } from "../grants.ts";
+import { extractGithubAuthPowerCode } from "../observers/github-http.ts";
 
 export const GITHUB_CLOSE_OUTCOME_PRS_ACTION_ID =
   "guild/action/github-close-outcome-prs/1" as const;
@@ -37,10 +39,6 @@ type Rec = Readonly<Record<string, unknown>>;
 const isRec = (value: unknown): value is Rec => Predicate.isObject(value) && !Array.isArray(value);
 const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined;
-
-const isSecretNotFound = (err: unknown): boolean =>
-  (isRec(err) && err["code"] === "SECRET_NOT_FOUND") ||
-  (err instanceof Error && err.message.includes("SECRET_NOT_FOUND"));
 
 export const OUTCOME_WITHDRAW_TARGET_KINDS = ["case", "seat", "head"] as const;
 
@@ -195,58 +193,34 @@ interface OpenPull {
   readonly headLabelOwner: string | undefined;
 }
 
-type AuthMode = "env:GH_TOKEN" | "env:GITHUB_TOKEN" | "none";
-
 function createGithubClient(powers: WorldPowers, scheme: "http" | "https") {
-  let resolvedAuth: AuthMode | undefined = scheme === "http" ? "none" : undefined;
-
-  const call = (
-    method: "GET" | "PATCH",
-    url: string,
-    mode: AuthMode,
-    body?: string,
-  ): WorldNetworkResponse =>
-    powers.network({
-      url,
-      method,
-      headers: method === "PATCH" ? GITHUB_PATCH_HEADERS : GITHUB_GET_HEADERS,
-      ...(body !== undefined ? { body } : {}),
-      ...(mode !== "none" ? { bearerSecret: mode } : {}),
-    });
-
   return (
     method: "GET" | "PATCH",
     url: string,
-    options: { readonly authErrorOn404: boolean; readonly body?: string },
+    options: { readonly body?: string } = {},
   ): WorldNetworkResponse => {
-    let resp: WorldNetworkResponse | undefined;
-    if (resolvedAuth !== undefined) {
-      resp = call(method, url, resolvedAuth, options.body);
-    } else {
-      for (const mode of ["env:GH_TOKEN", "env:GITHUB_TOKEN", "none"] as const) {
-        try {
-          resp = call(method, url, mode, options.body);
-          resolvedAuth = mode;
-          break;
-        } catch (err: unknown) {
-          if (mode !== "none" && isSecretNotFound(err)) continue;
-          throw err;
-        }
+    let resp: WorldNetworkResponse;
+    try {
+      resp = powers.network({
+        url,
+        method,
+        headers: method === "PATCH" ? GITHUB_PATCH_HEADERS : GITHUB_GET_HEADERS,
+        ...(options.body !== undefined ? { body: options.body } : {}),
+        ...(scheme === "https" ? { bearerSecret: GITHUB_TOKEN_SECRET_REF } : {}),
+      });
+    } catch (err: unknown) {
+      if (extractGithubAuthPowerCode(err) !== undefined) {
+        throw new ActionError(
+          "GITHUB_AUTH_REQUIRED",
+          `GitHub authentication required for ${method} ${url}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
-      if (resp === undefined) {
-        throw new ActionError("GITHUB_AUTH_REQUIRED", `Unable to call ${method} ${url}`);
-      }
+      throw err;
     }
-    if (
-      resolvedAuth === "none" &&
-      scheme === "https" &&
-      (resp.status === 401 ||
-        resp.status === 403 ||
-        (options.authErrorOn404 && resp.status === 404))
-    ) {
+    if (scheme === "https" && resp.status === 401) {
       throw new ActionError(
         "GITHUB_AUTH_REQUIRED",
-        `GitHub authentication required (set GH_TOKEN or GITHUB_TOKEN) for ${method} ${url} (status ${String(resp.status)})`,
+        `GitHub authentication failed for ${method} ${url} (status 401): ${resp.body}`,
       );
     }
     return resp;
@@ -350,7 +324,7 @@ function fetchOpenPulls(
   const pulls: OpenPull[] = [];
   for (let page = 1; page <= MAX_PULL_PAGES; page += 1) {
     const url = `${repoBase}/pulls?state=open&per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`;
-    const resp = request("GET", url, { authErrorOn404: true });
+    const resp = request("GET", url);
     if (resp.status < 200 || resp.status >= 300) {
       throw new ActionError(
         "GITHUB_API_ERROR",
@@ -449,7 +423,6 @@ export const githubCloseOutcomePrs: RunnableAction<
       for (const pr of ordered) {
         const prUrl = `${repoBase}/pulls/${String(pr.number)}`;
         const patchResp = request("PATCH", prUrl, {
-          authErrorOn404: false,
           body: JSON.stringify({ state: "closed" }),
         });
         if (patchResp.status >= 200 && patchResp.status < 300) {
@@ -462,7 +435,7 @@ export const githubCloseOutcomePrs: RunnableAction<
           continue;
         }
         if (patchResp.status === 422) {
-          const checkResp = request("GET", prUrl, { authErrorOn404: false });
+          const checkResp = request("GET", prUrl);
           if (checkResp.status >= 200 && checkResp.status < 300) {
             const current = parseJson(checkResp.body, prUrl);
             if (isRec(current) && current["state"] === "closed") {

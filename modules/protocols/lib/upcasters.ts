@@ -46,25 +46,34 @@ const AWAIT_DATA_FIELDS = ["awaits", "awaitReason"] as const;
 const ESCALATION_RETIRED_DATA_FIELDS = ["awaits", "awaitReason", "orderedProject"] as const;
 const OUTCOME_AWAIT_DATA_FIELDS = ["awaits", "awaitReason", "awaitFrom"] as const;
 
-/** An outcome written before resultKind or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and derives resultKind when missing. */
+/** An outcome written before resultKind, sizeAttempt, releaseAttempt, or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and backfills missing fields. */
 export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
   id: "guild/upcaster/outcome/1",
   upcast: ({ data, facts }) => {
     const cleaned = stripFields(data, OUTCOME_AWAIT_DATA_FIELDS);
-    if (cleaned["resultKind"] !== undefined) return { data: cleaned };
-    const resultTag = facts
-      .filter(
-        (f) =>
-          f.kind === "answer-recorded" &&
-          field(f.payload, "role") === "builder" &&
-          RESULT_TAGS.has(String(field(field(f.payload, "payload"), "_tag"))),
-      )
-      .map((f) => field(field(f.payload, "payload"), "_tag"))
-      .at(-1);
+    const needsResultKind = cleaned["resultKind"] === undefined;
+    const needsSizeAttempt = cleaned["sizeAttempt"] === undefined;
+    const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
+    if (!needsResultKind && !needsSizeAttempt && !needsReleaseAttempt) return { data: cleaned };
+    const resultTag = needsResultKind
+      ? facts
+          .filter(
+            (f) =>
+              f.kind === "answer-recorded" &&
+              field(f.payload, "role") === "builder" &&
+              RESULT_TAGS.has(String(field(field(f.payload, "payload"), "_tag"))),
+          )
+          .map((f) => field(field(f.payload, "payload"), "_tag"))
+          .at(-1)
+      : undefined;
     return {
       data: {
         ...cleaned,
-        resultKind: resultTag === "AlreadyMet" ? "already-met" : "built",
+        ...(needsResultKind
+          ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
+          : {}),
+        ...(needsSizeAttempt ? { sizeAttempt: "" } : {}),
+        ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
       },
     };
   },

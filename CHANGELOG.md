@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/aitoroses/telar-guild/compare/v0.42.1...v0.43.0) (2026-12-09)
+
+
+### Features
+
+* **protocols:** format reading titles without the sha ([#180](https://github.com/aitoroses/telar-guild/issues/180)) ([fdd46d5](https://github.com/aitoroses/telar-guild/commit/fdd46d5d8506c76e41badd1eb80b113aea232138))
+
 ## [0.42.1](https://github.com/aitoroses/telar-guild/compare/v0.42.0...v0.42.1) (2026-12-09)
 
 

@@ -26,4 +26,10 @@ Running `pr-title` on `pull_request_target` with read-only permissions and a bas
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0112](0112-pr-title-runs-on-pull-request-as-a-convention-check.md)
+
+`.github/workflows/pr-title.yml` runs on `pull_request` as a convention check at the same trust level as the rest of guild's CI: GitHub runs the workflow file from the PR merge commit (so workflow edits appear in the PR diff for review), while `actions/checkout` pins `scripts/check-pr-title.sh` to `github.event.pull_request.base.sha` so a PR cannot silently loosen the validation rule by editing the script. The Actions event policy prerequisite is dropped; the bot release-PR Commit Status prerequisite before creating any `main` ruleset remains.

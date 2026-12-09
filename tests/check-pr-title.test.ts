@@ -113,19 +113,26 @@ describe("scripts/check-pr-title.sh", () => {
   });
 });
 
-describe("PR title workflow invariants", () => {
-  it("runs pr-title.yml from the trusted base revision with PR-scoped concurrency and read-only permissions", () => {
+describe("PR title workflow configuration", () => {
+  it("configures pr-title.yml with pull_request trigger, env PR_TITLE, base.sha validator checkout, PR-scoped concurrency, and read-only permissions", () => {
     const workflow = readFileSync(path.join(REPO_ROOT, ".github/workflows/pr-title.yml"), "utf8");
-    expect(workflow).toMatch(/^\s*pull_request_target:/m);
-    expect(workflow).not.toMatch(/^\s*pull_request:/m);
+    expect(workflow).toMatch(/^\s*pull_request:\s*$/m);
+    expect(workflow).toContain("types: [opened, edited, synchronize, reopened]");
+    expect(workflow).not.toMatch(/pull_request_target/);
+    expect(workflow).not.toContain("zizmor: ignore");
     expect(workflow).toContain("contents: read");
     expect(workflow).not.toMatch(/:\s*write\b/);
-    expect(workflow).toContain("github.event.pull_request.number");
+    expect(workflow).toContain(
+      "ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.event.pull_request.number }}",
+    );
     expect(workflow).not.toContain("github.head_ref");
-    expect(workflow).not.toMatch(/^\s*ref:/m);
+    expect(workflow).toMatch(
+      /^\s*ref:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}\s*$/m,
+    );
     expect(workflow).toContain("sparse-checkout: scripts/check-pr-title.sh");
     expect(workflow).toContain("sparse-checkout-cone-mode: false");
     expect(workflow).toContain("PR_TITLE: ${{ github.event.pull_request.title }}");
+    expect(workflow).toContain("run: bash scripts/check-pr-title.sh");
   });
 
   it("validates pin PR title before push and posts pr-title status before gh pr create in telar-pin.yml", () => {

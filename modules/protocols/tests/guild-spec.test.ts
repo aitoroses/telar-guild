@@ -582,7 +582,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("b6b4f348777e1b1d692a2403e7d244e695f07e7df97080c78c2914772627ded7");
+    expect(casesHash).toBe("0d1f0eb1c8589d1347f52ddb983271fd492921bf19582d5d4e66e0129a95c64a");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2337,6 +2337,34 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       for (const match of text.matchAll(/\bhold\s+`?go`?\b/gi)) {
         const prefix = text.slice(Math.max(0, (match.index ?? 0) - 40), match.index ?? 0);
         expect(prefix, `${source} hold Go must be negated`).toMatch(/\bnever\b/i);
+      }
+    }
+  });
+
+  it("formats reading display.title as <reader> reading of <outcome> · <outcomeTitle> without head and passes {$case: id} and title from every open-*-reading step", () => {
+    const spec = guildInstallation(testConfig());
+    const reading = spec.protocols["reading"];
+    expect(reading?.display?.title).toBe("{{reader}} reading of {{outcome}} · {{outcomeTitle}}");
+    expect(reading?.display?.title).not.toContain("head");
+    expect(reading?.display?.fields?.slice(0, 2)).toEqual(["outcome", "outcomeTitle"]);
+    expect(reading?.display?.fields).toContain("head");
+
+    const outcome = spec.protocols["outcome"];
+    for (const stepName of [
+      "open-reviewer-reading",
+      "open-verifier-reviewer-readings",
+      "open-full-readings",
+    ] as const) {
+      const s = outcome?.steps.find((st) => st.name === stepName);
+      expect(s, stepName).toBeDefined();
+      const opens = (s?.then ?? []).filter((eff) => eff.kind === "open-child");
+      expect(opens.length, `${stepName} open effects`).toBeGreaterThan(0);
+      for (const eff of opens) {
+        expect(eff.protocol, stepName).toBe("reading");
+        expect(eff.dataMap["outcome"], `${stepName} outcome`).toEqual({ $case: "id" });
+        expect(eff.dataMap["outcomeTitle"], `${stepName} outcomeTitle`).toEqual({
+          $field: "title",
+        });
       }
     }
   });

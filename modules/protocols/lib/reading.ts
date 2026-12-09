@@ -105,6 +105,8 @@ const verdict = (
   );
 
 const readingData = fields({
+  outcome: engine(nonEmpty, { default: "outcome", allowFromParentEffect: true }),
+  outcomeTitle: engine(nonEmpty, { default: "outcome", allowFromParentEffect: true }),
   project: nonEmpty,
   reader: t.enum(["architect", "verifier", "reviewer"]),
   round: nonEmpty,
@@ -363,9 +365,12 @@ export const readingProtocol: AnyProtocol = {
   ...stdReading,
   upcaster: readingUpcaster.id,
   display: {
-    title: guide`${readingData.reader} reading on ${readingData.project} (${readingData.head})`
-      .template,
+    title:
+      guide`${readingData.reader} reading of ${readingData.outcome} · ${readingData.outcomeTitle}`
+        .template,
     fields: [
+      readingData.outcome.name,
+      readingData.outcomeTitle.name,
       readingData.project.name,
       readingData.reader.name,
       readingData.round.name,

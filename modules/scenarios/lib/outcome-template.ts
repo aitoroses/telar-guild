@@ -2,6 +2,7 @@ import type { ScenarioBuilder } from "telar/scenario";
 import type { ChangeKind, ReadingScope } from "../../messages/index.ts";
 import {
   areaId,
+  classifyRepoRemote,
   kindId,
   projectId,
   repoId,
@@ -106,11 +107,36 @@ export const SEEN_EVIDENCE: Readonly<{ kind: string; id: string; title: string }
   title: "Production health check transcript",
 });
 
+export const SIZE_REFERENCE: Readonly<{
+  pr: Readonly<{ kind: string; id: string; title: string }>;
+  prodLines: number;
+  sameKind: string;
+}> = Object.freeze({
+  pr: Object.freeze({
+    kind: "pull-request",
+    id: "488",
+    title: "Merged PR 488 of the same kind",
+  }),
+  prodLines: 112,
+  sameKind: "Same kind of change within existing module boundaries",
+});
+
+export const DESIGN_SIZE_EVIDENCE: readonly [
+  Readonly<{ kind: string; id: string; title: string }>,
+] = Object.freeze([
+  Object.freeze({
+    kind: "pull-request",
+    id: "488",
+    title: "Merged PR 488 of the same kind: 112 production lines",
+  }),
+]);
+
 export interface DesignFixture {
   readonly summary: string;
   readonly removes: string;
   readonly plan: readonly { readonly title: string; readonly estLines: number }[];
   readonly estimatedLines: number;
+  readonly sizeReference: typeof SIZE_REFERENCE;
   readonly changeKind: ChangeKind;
   readonly invariants: readonly [string, ...string[]];
   readonly outOfScope: readonly string[];
@@ -123,6 +149,7 @@ export const SMALL_DESIGN: DesignFixture = Object.freeze({
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }] as const,
   estimatedLines: 240,
+  sizeReference: SIZE_REFERENCE,
   changeKind: "new-shape",
   invariants: ["Every request reaching dispatch is typed"] as const,
   outOfScope: [] as const,
@@ -137,6 +164,7 @@ export const LARGE_DESIGN: DesignFixture = Object.freeze({
     { title: "Wire runtime and delete legacy decoder", estLines: 550 },
   ] as const,
   estimatedLines: 1200,
+  sizeReference: SIZE_REFERENCE,
   changeKind: "new-shape",
   invariants: ["Every decoded message passes the schema boundary"] as const,
   outOfScope: ["Transport retries"] as const,
@@ -146,6 +174,18 @@ export const REAL_START_CHECK: Readonly<{ command: string; result: string }> = O
   command: "just check",
   result: "All checks passed from a fresh clone",
 });
+
+export const prodSizeOk = (
+  repo: string,
+  head: string,
+  maxLines = 1000,
+  ok = true,
+): {
+  readonly kind: "check";
+  readonly check: "result.prod-size";
+  readonly args: { readonly repo: string; readonly head: string; readonly maxLines: number };
+  readonly ok: boolean;
+} => ({ kind: "check", check: "result.prod-size", args: { repo, head, maxLines }, ok });
 
 export const buildResult = (
   repo: string,
@@ -196,6 +236,7 @@ export interface DriveOutcomeOptions {
   readonly head?: string;
   readonly design?: DesignFixture;
   readonly resultLines?: number;
+  readonly prodSizeObserved?: boolean;
 }
 
 export type ChildBind<Par extends string, P extends string> = {
@@ -321,7 +362,11 @@ export function driveToShaped(
         expect: { states: { $o1: "design-size-judging" } },
       })
       .bindSeat("$ds_cheap", cheapSeat("$ds"));
-    const jIn = { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one") } as const;
+    const jIn = {
+      case: "$ds",
+      seat: "$ds_cheap",
+      payload: judgeAnswer("one", DESIGN_SIZE_EVIDENCE),
+    } as const;
     return j.answer(jIn, shapedOpt);
   }
   return base.answer(designIn, shapedOpt);
@@ -346,24 +391,41 @@ export function driveToProving(
   );
 }
 
+function isNonGithubRepo(config: AdmittedGuildConfig, repoName: string): boolean {
+  for (const project of config.projects) {
+    for (const r of project.repos) {
+      if (r.data.id === repoName) {
+        return classifyRepoRemote(r.data.remote)["_tag"] === "NonGitHub";
+      }
+    }
+  }
+  return false;
+}
+
 /** For a project whose readers are `full`, with a design that changes shape: three readings. */
 export function driveToFullReading(
   o: DriveOutcomeOptions,
 ): ScenarioBuilder<FullReadingCases, OutcomeSeats> {
-  return driveToProving(o)
+  const design = o.design ?? SMALL_DESIGN;
+  const repo = o.repo ?? `${o.project}-svc`;
+  const head = o.head ?? "head-a";
+  const approved = design.changeKind !== "move" ? Math.max(1000, design.estimatedLines) : 1000;
+  const built = driveToProving(o)
     .bindSeat("$ver_proof", { binding: "case", role: "verifier", case: "$o1" })
     .answer(
       { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
       { expect: { states: { $o1: "building" } } },
-    )
-    .answer(
-      {
-        case: "$o1",
-        seat: "$builder",
-        payload: buildResult(o.repo ?? `${o.project}-svc`, o.head ?? "head-a"),
-      },
-      { bind: FULL_READING_BIND, expect: { states: { $o1: "reading" } } },
     );
+  const resIn = { case: "$o1", seat: "$builder", payload: buildResult(repo, head) } as const;
+  if (design.changeKind === "move" || isNonGithubRepo(o.config, repo)) {
+    return built.answer(resIn, { bind: FULL_READING_BIND, expect: { states: { $o1: "reading" } } });
+  }
+  return built
+    .answer(resIn, { expect: { states: { $o1: "result-sizing" } } })
+    .worldEvent(checkEv("result.prod-size", { repo, head, maxLines: approved }), {
+      bind: FULL_READING_BIND,
+      expect: { states: { $o1: "reading" } },
+    });
 }
 
 export function driveToReading(
@@ -379,20 +441,16 @@ export function driveToReading(
     seat: "$builder",
     payload: buildResult(repo, head, resLines),
   } as const;
-  // A design judged one above 1000 lines raises approvedDesignSize to its estimate.
   const approved = design.changeKind !== "move" ? Math.max(1000, design.estimatedLines) : 1000;
-  return resLines > approved && design.changeKind !== "move"
-    ? proofDone
-        .answer(resIn, {
-          bind: { $rs: bindChild("result-size") },
-          expect: { states: { $o1: "size-judging" } },
-        })
-        .bindSeat("$rs_cheap", cheapSeat("$rs"))
-        .answer(
-          { case: "$rs", seat: "$rs_cheap", payload: judgeAnswer("one") },
-          { bind: READING_BIND, expect: { states: { $rs: "settled-one", $o1: "reading" } } },
-        )
-    : proofDone.answer(resIn, { bind: READING_BIND, expect: { states: { $o1: "reading" } } });
+  if (design.changeKind === "move" || isNonGithubRepo(o.config, repo) || o.prodSizeObserved) {
+    return proofDone.answer(resIn, { bind: READING_BIND, expect: { states: { $o1: "reading" } } });
+  }
+  return proofDone
+    .answer(resIn, { expect: { states: { $o1: "result-sizing" } } })
+    .worldEvent(checkEv("result.prod-size", { repo, head, maxLines: approved }), {
+      bind: READING_BIND,
+      expect: { states: { $o1: "reading" } },
+    });
 }
 
 export function driveToMerging(
@@ -426,6 +484,7 @@ function runReadingRoundSteps(
   o: {
     readonly repo: string;
     readonly head: string;
+    readonly maxLines?: number;
     readonly reviewerPayload?: Rec;
     readonly afterReading?: "accept" | "reopen";
     readonly recheck?: ReadingScope;
@@ -433,8 +492,9 @@ function runReadingRoundSteps(
   },
 ) {
   const done = sub
-    .answer(
-      { case: "$c", seat: "$builder", payload: buildResult(o.repo, o.head) },
+    .answer({ case: "$c", seat: "$builder", payload: buildResult(o.repo, o.head) })
+    .worldEvent(
+      checkEv("result.prod-size", { repo: o.repo, head: o.head, maxLines: o.maxLines ?? 1000 }),
       {
         bind: { $rr: bindChildOn("$c", "reading", "reviewer") },
         ...(o.expectReading ? { expect: { states: { $c: "reading" } } } : {}),

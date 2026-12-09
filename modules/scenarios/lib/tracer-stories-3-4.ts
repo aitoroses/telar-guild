@@ -25,9 +25,9 @@ const SCOPE_DECISION = {
 
 // The Order records no decision; the User's decision comes after it, on the conversation only.
 const C1_DECISIONS = [
-  { fact: "f-000026", role: "chief-of-staff", decisions: [] },
+  { fact: "f-000027", role: "chief-of-staff", decisions: [] },
   {
-    fact: "f-000031",
+    fact: "f-000032",
     role: "user",
     decisions: [SCOPE_DECISION],
     operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
@@ -182,7 +182,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
               visibleCases: ["$o1"],
               caseData: {
                 $c1: { decisions: C1_DECISIONS },
-                $o1: { decisions: [{ fact: "f-000038", role: "architect", decisions: [] }] },
+                $o1: { decisions: [{ fact: "f-000039", role: "architect", decisions: [] }] },
               },
             },
           },

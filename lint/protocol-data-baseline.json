@@ -103,22 +103,6 @@
     ],
     "upcasted": []
   },
-  "result-size": {
-    "required": [
-      "answers",
-      "input",
-      "inputHash",
-      "outcomes",
-      "project",
-      "question",
-      "questionVersion"
-    ],
-    "upcasted": []
-  },
-  "result-size-override": {
-    "required": ["judgment", "settled", "settledRungIndex"],
-    "upcasted": []
-  },
   "seen": {
     "required": [
       "answers",

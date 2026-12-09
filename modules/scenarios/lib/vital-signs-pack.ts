@@ -4,10 +4,12 @@ import {
   FINDING,
   READY_BREAK_FIXED,
   REOPEN_BREAK,
+  SIZE_REFERENCE,
   bindChildOn,
   buildResult,
   driveOutcome,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import { measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -59,7 +61,7 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
 });
 
 /** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "a540e95666a22a4a0f7f274d421931c5e1fd887a8b446e30a85443087f0b21d4";
+const VITAL_SIGNS_SPEC = "9b6d22197c049c827912680d03a89de7e6214d7125e510cf2c13258c73b5d155";
 
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
 const REGRESSED_MIDWAY_ROWS = measureTable(
@@ -251,6 +253,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     removes: "Removes dead branch in beta handler",
     plan: [{ title: "Simplify beta handler", estLines: 100 }] as const,
     estimatedLines: 100,
+    sizeReference: SIZE_REFERENCE,
     changeKind: "same-shape",
     invariants: ["Routing stays internal"],
     outOfScope: [],
@@ -323,14 +326,14 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$arch2", { binding: "field", role: "architect", field: "project", value: "beta" })
     .answer({ case: "$o2", seat: "$arch2", payload: { ...betaDesign } })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Go", decisions: [] } })
-    .answer(
-      {
-        case: "$o2",
-        seat: "$builder_b",
-        payload: { ...buildResult("beta-svc", "head-b1", 250), removedLines: 10 },
-      },
-      { bind: { $rr1: bindChildOn("$o2", "reading", "reviewer") } },
-    )
+    .answer({
+      case: "$o2",
+      seat: "$builder_b",
+      payload: { ...buildResult("beta-svc", "head-b1", 250), removedLines: 10 },
+    })
+    .worldEvent(prodSizeOk("beta-svc", "head-b1"), {
+      bind: { $rr1: bindChildOn("$o2", "reading", "reviewer") },
+    })
     .bindSeat("$rev_b1", { binding: "case", role: "reviewer", case: "$rr1" })
     .answer({ case: "$rr1", seat: "$rev_b1", payload: REOPEN_BREAK })
     .answer({
@@ -338,14 +341,14 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       seat: "$lead_b",
       payload: { _tag: "Reopen", decisions: [], findings: [FINDING], recheck: "reviewer" },
     })
-    .answer(
-      {
-        case: "$o2",
-        seat: "$builder_b",
-        payload: { ...buildResult("beta-svc", "head-b2", 260), removedLines: 25 },
-      },
-      { bind: { $rr2: bindChildOn("$o2", "reading", "reviewer") } },
-    )
+    .answer({
+      case: "$o2",
+      seat: "$builder_b",
+      payload: { ...buildResult("beta-svc", "head-b2", 260), removedLines: 25 },
+    })
+    .worldEvent(prodSizeOk("beta-svc", "head-b2"), {
+      bind: { $rr2: bindChildOn("$o2", "reading", "reviewer") },
+    })
     .bindSeat("$rev_b2", { binding: "case", role: "reviewer", case: "$rr2" })
     .answer({ case: "$rr2", seat: "$rev_b2", payload: READY_BREAK_FIXED })
     .answer({ case: "$o2", seat: "$lead_b", payload: { _tag: "Accept", decisions: [] } })

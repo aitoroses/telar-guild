@@ -1,5 +1,5 @@
 import { absent } from "telar/scenario";
-import { bindChild, outcomeConfig } from "./outcome-template.ts";
+import { SIZE_REFERENCE, bindChild, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -21,6 +21,7 @@ const design = (changeKind: "new-shape" | "same-shape") => ({
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }],
   estimatedLines: 240,
+  sizeReference: SIZE_REFERENCE,
   changeKind,
   invariants: [...INVARIANTS],
   outOfScope: [...OUT_OF_SCOPE],
@@ -150,22 +151,20 @@ const toAlphaReading = (id: string, title: string) =>
       { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("alpha-svc", "head-a") },
-      {
-        bind: { $r1: bindChild("reading", "reviewer") },
-        expect: {
-          states: { $o1: "reading" },
-          data: {
-            $r1: {
-              priorFindings: [],
-              invariants: [...INVARIANTS],
-              outOfScope: [...OUT_OF_SCOPE],
-            },
+    .answer({ case: "$o1", seat: "$builder", payload: built("alpha-svc", "head-a") })
+    .worldEvent(prodSizeOk("alpha-svc", "head-a"), {
+      bind: { $r1: bindChild("reading", "reviewer") },
+      expect: {
+        states: { $o1: "reading" },
+        data: {
+          $r1: {
+            priorFindings: [],
+            invariants: [...INVARIANTS],
+            outOfScope: [...OUT_OF_SCOPE],
           },
         },
       },
-    )
+    })
     .bindSeat("$rev1", { binding: "case", role: "reviewer", case: "$r1" });
 
 export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[] {
@@ -205,32 +204,30 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
         },
       },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("full-svc", "head-1") },
-      {
-        bind: {
-          $r_arch: bindChild("reading", "architect"),
-          $r_ver: bindChild("reading", "verifier"),
-          $r_rev: bindChild("reading", "reviewer"),
-        },
-        expect: {
-          states: { $o1: "reading" },
-          data: {
-            $r_ver: {
-              proofChecks: [PROOF_CHECK],
-              invariants: [...INVARIANTS],
-              outOfScope: [...OUT_OF_SCOPE],
-              priorFindings: [],
-            },
-            $r_rev: {
-              proofChecks: [PROOF_CHECK],
-              invariants: [...INVARIANTS],
-              priorFindings: [],
-            },
+    .answer({ case: "$o1", seat: "$builder", payload: built("full-svc", "head-1") })
+    .worldEvent(prodSizeOk("full-svc", "head-1"), {
+      bind: {
+        $r_arch: bindChild("reading", "architect"),
+        $r_ver: bindChild("reading", "verifier"),
+        $r_rev: bindChild("reading", "reviewer"),
+      },
+      expect: {
+        states: { $o1: "reading" },
+        data: {
+          $r_ver: {
+            proofChecks: [PROOF_CHECK],
+            invariants: [...INVARIANTS],
+            outOfScope: [...OUT_OF_SCOPE],
+            priorFindings: [],
+          },
+          $r_rev: {
+            proofChecks: [PROOF_CHECK],
+            invariants: [...INVARIANTS],
+            priorFindings: [],
           },
         },
       },
-    )
+    })
     .build();
 
   const provingIsBlind = toProving(
@@ -333,16 +330,14 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { case: "$o1", seat: "$lead", payload: leadReopen },
       { expect: { states: { $o1: "building" }, data: { $o1: { priorFindings: [FINDING] } } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("alpha-svc", "head-b") },
-      {
-        bind: { $r2: bindChild("reading", "reviewer") },
-        expect: {
-          states: { $o1: "reading" },
-          data: { $r2: { priorFindings: [FINDING], invariants: [...INVARIANTS] } },
-        },
+    .answer({ case: "$o1", seat: "$builder", payload: built("alpha-svc", "head-b") })
+    .worldEvent(prodSizeOk("alpha-svc", "head-b"), {
+      bind: { $r2: bindChild("reading", "reviewer") },
+      expect: {
+        states: { $o1: "reading" },
+        data: { $r2: { priorFindings: [FINDING], invariants: [...INVARIANTS] } },
       },
-    )
+    })
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
     .answer(
       { case: "$r2", seat: "$rev2", payload: readyBreak([RESOLVED]) },
@@ -367,13 +362,11 @@ export function buildOutcomeProvingProofScenarios(): readonly NamedScenarioFile[
       { case: "$o1", seat: "$lead", payload: leadReopen },
       { expect: { states: { $o1: "building" }, data: { $o1: { priorFindings: [FINDING] } } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("alpha-svc", "head-c") },
-      {
-        bind: { $r2: bindChild("reading", "reviewer") },
-        expect: { data: { $r2: { priorFindings: [FINDING] } } },
-      },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: built("alpha-svc", "head-c") })
+    .worldEvent(prodSizeOk("alpha-svc", "head-c"), {
+      bind: { $r2: bindChild("reading", "reviewer") },
+      expect: { data: { $r2: { priorFindings: [FINDING] } } },
+    })
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
     .answer({ case: "$r2", seat: "$rev2", payload: readyBreak([RESOLVED]) })
     .answer(

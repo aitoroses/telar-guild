@@ -50,6 +50,7 @@ import type {
   ProofScenario,
   ProofWritten,
   ReadingScope,
+  SizeReference,
   Decision,
   DecisionRecord,
   RealStartCheck,
@@ -101,11 +102,32 @@ export const designPlan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>
   },
 );
 
+const sizeReference: TypeDef<SizeReference> = t.struct(
+  {
+    pr: typedRef,
+    prodLines: t.int({
+      min: 0,
+      audience: "agent",
+      description: "Real production diff lines of the cited merged PR",
+    }),
+    sameKind: engineeringText(
+      500,
+      "Why the cited merged PR is the same kind of change as this outcome",
+    ),
+  },
+  {
+    audience: "person",
+    description:
+      "A merged pull request of the same kind and its real production lines anchoring this size estimate",
+  },
+);
+
 type DesignFields = {
   readonly summary: TypeDef<string>;
   readonly removes: TypeDef<string>;
   readonly plan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]>;
   readonly estimatedLines: TypeDef<number>;
+  readonly sizeReference: TypeDef<SizeReference>;
   readonly changeKind: TypeDef<ChangeKind>;
   readonly invariants: TypeDef<readonly [string, ...string[]]>;
   readonly outOfScope: TypeDef<readonly string[]>;
@@ -117,6 +139,7 @@ const design: DesignFields = {
   removes: engineeringText(ENGINEERING_TEXT_MAX, "What this design removes or simplifies"),
   plan: designPlan,
   estimatedLines: prodLines,
+  sizeReference,
   changeKind: t.enum(["move", "same-shape", "new-shape"], {
     audience: "person",
     description:
@@ -491,6 +514,7 @@ export interface OutcomeConfigProjection {
   readonly healthNotApplicableRepos: readonly string[];
   readonly ciObserve?: CheckObserveDecl;
   readonly mergedObserve?: CheckObserveDecl;
+  readonly prodSizeObserve?: CheckObserveDecl;
   readonly productionObserve?: CheckObserveDecl;
   readonly healthObserve?: CheckObserveDecl;
 }
@@ -525,6 +549,7 @@ interface OutcomeFields extends FieldTable {
   readonly removes: FieldRef<"removes", string | undefined>;
   readonly plan: FieldRef<"plan", readonly [DesignPlanItem, ...DesignPlanItem[]] | undefined>;
   readonly estimatedLines: FieldRef<"estimatedLines", number | undefined>;
+  readonly sizeReference: FieldRef<"sizeReference", SizeReference | undefined>;
   readonly changeKind: FieldRef<"changeKind", ChangeKind | undefined>;
   readonly invariants: FieldRef<"invariants", readonly [string, ...string[]] | undefined>;
   readonly outOfScope: FieldRef<"outOfScope", readonly string[] | undefined>;
@@ -537,6 +562,7 @@ interface OutcomeFields extends FieldTable {
   readonly proofChecks: FieldRef<"proofChecks", readonly ProofCheck[]>;
   readonly proofFindings: FieldRef<"proofFindings", readonly ProofFinding[]>;
   readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
+  readonly sizeFindings: FieldRef<"sizeFindings", readonly Finding[] | undefined>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly resultKind: FieldRef<"resultKind", "built" | "already-met">;
   readonly round: FieldRef<"round", string | undefined>;
@@ -608,6 +634,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
         "none",
         "shaped",
         "building",
+        "size-refused",
         "reading",
         "ci-failed",
         "merging",
@@ -630,6 +657,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     removes: engine(t.optional(design.removes)),
     plan: engine(t.optional(design.plan)),
     estimatedLines: engine(t.optional(design.estimatedLines)),
+    sizeReference: engine(t.optional(design.sizeReference)),
     changeKind: engine(t.optional(design.changeKind)),
     invariants: engine(t.optional(design.invariants)),
     outOfScope: engine(t.optional(design.outOfScope)),
@@ -642,6 +670,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     proofChecks: engine(t.array(proofCheck), { default: [] }),
     proofFindings: engine(t.array(proofFinding), { default: [] }),
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
+    sizeFindings: engine(t.optional(t.array(t.ref<Finding>("finding")))),
     metBy: engine(t.optional(typedRef)),
     resultKind: engine(t.enum(["built", "already-met"]), { default: "built" }),
     round: engine(t.optional(text)),
@@ -670,7 +699,20 @@ type CiHeadCheck = StructContract<
     readonly at: TypeDef<"head" | "merge-commit">;
   }
 >;
+type ProdSizeCheck = StructContract<
+  string,
+  {
+    readonly repo: TypeDef<string>;
+    readonly head: TypeDef<string>;
+    readonly maxLines: TypeDef<number>;
+  }
+>;
 const repoHead = contract("repo-head-check", { repo: text, head: text });
+const repoHeadProdSize = contract("repo-head-prod-size-check", {
+  repo: text,
+  head: text,
+  maxLines: lines,
+});
 const repoHeadCi = contract("repo-head-ci-check", {
   repo: text,
   head: text,
@@ -684,6 +726,9 @@ export const ciGreen: Check<"ci.green", CiHeadCheck> = check("ci.green", {
 export const githubMerged: Check<"github.merged", HeadCheck<"repo">> = check("github.merged", {
   input: repoHead,
 });
+export const resultProdSize: Check<"result.prod-size", ProdSizeCheck> = check("result.prod-size", {
+  input: repoHeadProdSize,
+});
 export const productionSeen: Check<"production.seen", HeadCheck<"project">> = check(
   "production.seen",
   { input: projectHead },
@@ -696,6 +741,7 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", CiHeadCheck>;
   readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
+  readonly resultProdSize: Check<"result.prod-size", ProdSizeCheck>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
 }
@@ -717,6 +763,14 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           guide: guide`Wait for GitHub to report the pull request for ${repoHead.fields.repo} at ${repoHead.fields.head} as merged.`,
         })
       : githubMerged;
+  const prodSize =
+    projection.prodSizeObserve !== undefined
+      ? check("result.prod-size", {
+          input: repoHeadProdSize,
+          observe: projection.prodSizeObserve,
+          guide: guide`Wait for the observed production diff size of ${repoHeadProdSize.fields.repo} at ${repoHeadProdSize.fields.head} against min(${repoHeadProdSize.fields.maxLines}, 1000) production lines before reading.`,
+        })
+      : resultProdSize;
   const prod =
     projection.productionObserve !== undefined
       ? check("production.seen", { input: projectHead, observe: projection.productionObserve })
@@ -728,6 +782,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   return Object.freeze({
     ciGreen: ci,
     githubMerged: merged,
+    resultProdSize: prodSize,
     productionSeen: prod,
     noRegression: health,
   });
@@ -813,6 +868,9 @@ export function projectOutcomeConfig(
       : {}),
     ...(resolvedObservers.mergedObserve !== undefined
       ? { mergedObserve: resolvedObservers.mergedObserve }
+      : {}),
+    ...(resolvedObservers.prodSizeObserve !== undefined
+      ? { prodSizeObserve: resolvedObservers.prodSizeObserve }
       : {}),
     ...(resolvedObservers.productionObserve !== undefined
       ? { productionObserve: resolvedObservers.productionObserve }

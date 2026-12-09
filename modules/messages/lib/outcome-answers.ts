@@ -10,6 +10,7 @@ export type EscalationOrigin =
   | "none"
   | "shaped"
   | "building"
+  | "size-refused"
   | "reading"
   | "ci-failed"
   | "merging"
@@ -127,12 +128,19 @@ export interface DesignPlanItem {
   readonly estLines: ChangedLines;
 }
 
+export interface SizeReference {
+  readonly pr: StdTypedRef;
+  readonly prodLines: ChangedLines;
+  readonly sameKind: string;
+}
+
 export type OutcomeDesign = {
   readonly _tag: "Design";
   readonly summary: string;
   readonly removes: string;
   readonly plan: readonly [DesignPlanItem, ...DesignPlanItem[]];
   readonly estimatedLines: ChangedLines;
+  readonly sizeReference: SizeReference;
   readonly changeKind: ChangeKind;
   readonly invariants: readonly [string, ...string[]];
   readonly outOfScope: readonly string[];

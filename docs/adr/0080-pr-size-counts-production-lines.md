@@ -24,6 +24,10 @@ Tests, scenarios, docs and generated files made a change look larger than the co
 - `estimate-ratio` reads `prodChangedLines`, and `changedLines` on trails recorded before this decision.
 - The `Built` answer also carries `realStartCheck`, the command the builder ran from the real start and what it showed.
 
+## Amended
+
+Successor: [ADR 0110](0110-pr-size-is-observed-on-the-real-production-diff-before-reading.md)
+
 ## Status
 
-Accepted
+Amended

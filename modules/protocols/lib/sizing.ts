@@ -31,13 +31,11 @@ export const outcomeCompare: StdCompareChecks<"guild"> = stdCompareChecks("guild
 export const OUTCOME_JUDGMENT_HEAD_FIELDS: Readonly<
   Record<string, { readonly field: string; readonly required: boolean }>
 > = Object.freeze({
-  "result-size": { field: "input", required: true },
   seen: { field: "input", required: true },
 });
 
 export interface OutcomeJudgments {
   readonly designSize: JudgmentProtocolBundle<"design-size", SizeOutcome>;
-  readonly resultSize: JudgmentProtocolBundle<"result-size", SizeOutcome>;
   readonly seen: JudgmentProtocolBundle<"seen", SeenOutcome>;
   readonly protocols: readonly AnyProtocol[];
 }
@@ -51,23 +49,23 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     { role: user, label: "user" },
   );
   const rationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
+  const designSizeRationale = engineeringText(
+    ENGINEERING_TEXT_MAX,
+    "Why this option was chosen, citing a merged PR of the same kind and its real production lines",
+  );
   const projectData = { project: t.string({ nonEmpty: true }) };
   const designSize = judgmentProtocol({
     question: "design-size",
     questionVersion: QUESTION_VERSION,
     input: designPlan,
     extraData: projectData,
-    rationale,
-    kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
-    ...policy,
-  });
-  const resultSize = judgmentProtocol({
-    question: "result-size",
-    questionVersion: QUESTION_VERSION,
-    input: head,
-    extraData: projectData,
-    rationale,
-    kind: choiceKind({ options: ["one", "split"], typedRef, annotated: true }),
+    rationale: designSizeRationale,
+    kind: choiceKind({
+      options: ["one", "split"],
+      evidenceRequired: true,
+      typedRef,
+      annotated: true,
+    }),
     ...policy,
   });
   const seen = judgmentProtocol({
@@ -84,7 +82,7 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     }),
     ...policy,
   });
-  const bundles = [designSize, resultSize, seen] as const;
+  const bundles = [designSize, seen] as const;
   const overrides = bundles
     .map((b) =>
       judgmentOverrideProtocol({
@@ -98,7 +96,6 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
     .filter((p): p is NonNullable<typeof p> => p !== undefined);
   return {
     designSize,
-    resultSize,
     seen,
     protocols: [...bundles.map((b) => b.protocol), ...overrides],
   };

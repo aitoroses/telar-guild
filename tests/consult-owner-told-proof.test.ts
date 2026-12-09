@@ -231,6 +231,15 @@ describe("c-000481 proof: a consult in asked gives its owner a waiting debt the 
       removes: "Legacy helper",
       plan: [{ title: "Step 1", estLines: 10 }],
       estimatedLines: 10,
+      sizeReference: {
+        pr: {
+          kind: "pull-request",
+          id: "488",
+          title: "Merged PR 488 of the same kind",
+        },
+        prodLines: 112,
+        sameKind: "Same kind of change within existing module boundaries",
+      },
       changeKind: "same-shape",
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],

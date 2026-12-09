@@ -5,6 +5,7 @@ import {
   driveReadingRound,
   driveToMerging,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -210,10 +211,11 @@ export function buildOutcomeMergeRequestedProofScenarios(): readonly NamedScenar
       { case: "$o1", seat: "$cos", payload: GRANT },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-b3") },
-      { bind: { $r3: bindChild("reading", "reviewer") }, expect: { states: { $o1: "reading" } } },
-    )
+    .answer({ case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-b3") })
+    .worldEvent(prodSizeOk(REPO, "head-b3"), {
+      bind: { $r3: bindChild("reading", "reviewer") },
+      expect: { states: { $o1: "reading" } },
+    })
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3" })
     .answer({ case: "$r3", seat: "$rev3", payload: READY_REBASED })
     .answer(

@@ -1,4 +1,4 @@
-import { bindChild, outcomeConfig } from "./outcome-template.ts";
+import { SIZE_REFERENCE, bindChild, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -16,6 +16,7 @@ const design = (changeKind: "new-shape" | "same-shape") => ({
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }],
   estimatedLines: 240,
+  sizeReference: SIZE_REFERENCE,
   changeKind,
   invariants: ["Every request reaching dispatch is typed"],
   outOfScope: ["Transport retries"],
@@ -168,16 +169,14 @@ const keepsDisputed = (
       { case: "$o1", seat: "$verifier", payload: kept },
       { expect: { states: { $o1: "building" }, data: { $o1: carried } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: BUILT },
-      {
-        bind: {
-          $r_ver: bindChild("reading", "verifier"),
-          $r_rev: bindChild("reading", "reviewer"),
-        },
-        expect: { states: { $o1: "reading" }, data: { $r_ver: carried, $r_rev: carried } },
+    .answer({ case: "$o1", seat: "$builder", payload: BUILT })
+    .worldEvent(prodSizeOk("full-svc", "head-1"), {
+      bind: {
+        $r_ver: bindChild("reading", "verifier"),
+        $r_rev: bindChild("reading", "reviewer"),
       },
-    )
+      expect: { states: { $o1: "reading" }, data: { $r_ver: carried, $r_rev: carried } },
+    })
     .build();
 };
 

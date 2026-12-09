@@ -1,4 +1,5 @@
 import {
+  SIZE_REFERENCE,
   bindChild,
   driveToBuilding,
   driveToMerging,
@@ -28,6 +29,7 @@ const DESIGN: DesignFixture = {
   removes: "Removes legacy switch block and duplicate helper",
   plan: [{ title: "Add typed table and remove switch", estLines: 240 }],
   estimatedLines: 240,
+  sizeReference: SIZE_REFERENCE,
   changeKind: "new-shape",
   invariants: [...INVARIANTS],
   outOfScope: [...OUT_OF_SCOPE],

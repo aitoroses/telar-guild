@@ -55,6 +55,21 @@ export {
 export { attachSeatShow, readSeatShowText } from "./runners/bb-show.ts";
 export { guildObservers, type GuildObservers };
 export {
+  MAX_PROD_LINES,
+  evaluatePrProdSize,
+  isProductionPath,
+  parseGitattributesGenerated,
+  type PrDiffFile,
+  type PrProdSizeOptions,
+  type PrProdSizeResult,
+} from "./prod-diff.ts";
+export {
+  GITHUB_PR_PROD_SIZE_OBSERVER_ID,
+  decodeBase64Utf8,
+  githubPrProdSizeObserver,
+  type GithubPrProdSizeParams,
+} from "./observers/github-pr-prod-size.ts";
+export {
   bbArchiveArgs,
   bbLogArgs,
   bbProjectCreateArgs,

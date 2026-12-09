@@ -14,6 +14,7 @@ import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
   user, verifier,
 } from "./roles.ts";
+import { MAX_PROD_LINES } from "../../world/index.ts";
 import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
@@ -39,7 +40,7 @@ const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswe
 
 // oxfmt-ignore
 const OUTCOME_STATES = [
-  "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "reopening", "proving", "building", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
+  "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "reopening", "proving", "building", "consulting", "result-sizing", "size-refused", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
   "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
   "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
   "withdrawing", "withdrawn",
@@ -55,21 +56,21 @@ type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FIN
 // oxfmt-ignore
 export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
   ordered: "system", "design-sizing": "system", "design-size-judging": "system", going: "system",
-  reopening: "system", consulting: "system", "result-sizing": "system", "size-judging": "system",
+  reopening: "system", consulting: "system", "result-sizing": "system",
   "result-sized": "system", accepted: "system", "main-checking": "system", "seen-checking": "system",
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
   withdrawing: "system",
   designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
-  shaped: ["lead"], reading: ["lead"], merging: ["lead"], "ci-failed": ["lead"], "merge-requested": ["lead"],
+  shaped: ["lead"], "size-refused": ["lead"], reading: ["lead"], merging: ["lead"], "ci-failed": ["lead"], "merge-requested": ["lead"],
   "main-failed": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
   splitting: ["lead"], "parts-open": ["lead"], "waiting-parts": ["lead"],
 };
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
-  const { designSize, resultSize, seen } = outcomeJudgments;
+  const { designSize, seen } = outcomeJudgments;
   const { number: compareNumber, string: compareString } = outcomeCompare;
-  const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
+  const { ciGreen, githubMerged, resultProdSize, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
@@ -87,7 +88,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "building" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed") =>
+  const escalatedFromIs = (origin: "shaped" | "building" | "size-refused" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   // Origins whose GrantExtraReopen grants a fix round on a result already read.
   const fixRoundOrigin = anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"),
@@ -123,6 +124,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
   const readingReopens = bound("reopens", reopen);
   const mergeReopens = bound("merge-reopens", reopen);
+  const sizeReopens = bound("size-reopens", { max: 2, onLimit: lead });
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
   const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
@@ -203,12 +205,39 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
               set(data.prune, literal("none"))] }),
         ];
 
+  const [firstNonGhRepo, secondNonGhRepo, ...restNonGhRepos] = mergeNotApplicableRepos.map((naRepo) =>
+    compareString({ left: repo, op: "eq", right: naRepo }),
+  );
+  const nonGithubRepoNeed =
+    firstNonGhRepo === undefined
+      ? undefined
+      : secondNonGhRepo === undefined
+        ? firstNonGhRepo
+        : anyOf(firstNonGhRepo, secondNonGhRepo, ...restNonGhRepos);
+  const localSizeSteps =
+    nonGithubRepoNeed === undefined
+      ? []
+      : [
+          step("fits-local", { from: "result-sizing", to: "result-sized",
+            needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
+              compareString({ left: changeKind, op: "ne", right: "move" }),
+              nonGithubRepoNeed,
+              compareNumber({ left: prodChangedLines, op: "le", right: approvedDesignSize }),
+              compareNumber({ left: prodChangedLines, op: "le", right: literal(MAX_PROD_LINES) })] }),
+          step("too-big-local", { from: "result-sizing", to: "size-refused",
+            needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
+              compareString({ left: changeKind, op: "ne", right: "move" }),
+              nonGithubRepoNeed,
+              anyOf(compareNumber({ left: prodChangedLines, op: "gt", right: approvedDesignSize }),
+                compareNumber({ left: prodChangedLines, op: "gt", right: literal(MAX_PROD_LINES) }))] }),
+        ];
+
   return protocol("outcome", {
     start: "ordered",
     final: OUTCOME_FINAL,
     states: OUTCOME_STATES,
     slots: { build: ["proving", "building", "consulting"] },
-    children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
+    children: [escalation, reading, seen.protocol, outcome, designSize.protocol, consultRef],
     data,
     display: {
       title: guide`${title}`,
@@ -251,6 +280,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
           set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
+          set(data.sizeReference, fromAnswer("sizeReference")),
           set(changeKind, fromAnswer("changeKind")), set(data.invariants, fromAnswer("invariants")),
           set(data.outOfScope, fromAnswer("outOfScope")), set(round, cause.fact), decided],
       }),
@@ -314,19 +344,42 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
           set(data.metBy, fromAnswer("metBy")), set(data.resultKind, literal("already-met")), set(ciAfter, literal("")),
           set(round, cause.fact)] }),
+      step("fits-bypass", { from: "result-sizing", to: "result-sized",
+        needs: [anyOf(compareString({ left: data.resultKind, op: "eq", right: "already-met" }),
+          compareString({ left: changeKind, op: "eq", right: "move" }))] }),
       step("fits", { from: "result-sizing", to: "result-sized",
-        needs: [anyOf(compareNumber({ left: prodChangedLines, op: "le", right: approvedDesignSize }),
-          compareString({ left: changeKind, op: "eq", right: "move" }),
-          compareString({ left: outcomeTier, op: "eq", right: "part" }))] }),
-      step("too-big", { from: "result-sizing", to: "size-judging",
-        needs: [compareNumber({ left: prodChangedLines, op: "gt", right: approvedDesignSize }),
+        needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
           compareString({ left: changeKind, op: "ne", right: "move" }),
-          compareString({ left: outcomeTier, op: "eq", right: "root" })],
-        then: [openJudgment(resultSize, reviewer, head, round, project)] }),
-      step("review-as-one", { from: "size-judging", to: "result-sized",
-        needs: [childrenEndedIn(resultSize.protocol, "settled-one", thisSize)] }),
-      step("split", { from: "size-judging", to: "splitting",
-        needs: [childrenEndedIn(resultSize.protocol, "settled-split", thisSize)] }),
+          ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+          resultProdSize({ repo, head, maxLines: approvedDesignSize })] }),
+      step("too-big", { from: "result-sizing", to: "size-refused",
+        needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
+          compareString({ left: changeKind, op: "ne", right: "move" }),
+          ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+          checkFailed(resultProdSize({ repo, head, maxLines: approvedDesignSize }))] }),
+      ...localSizeSteps,
+      step("split-size-refused", { from: "size-refused", to: "parts-open",
+        needs: [leadAnswers("SplitPart"), compareString({ left: outcomeTier, op: "eq", right: "root" }), noOpenEscalation],
+        bound: splitParts,
+        then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
+          project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
+          subtraction, after: fromAnswer("after"), outcomeTier: literal("part"),
+        } }), decided],
+        guide: guide`The built PR exceeded min(approvedDesignSize, 1,000) production lines before reading. On a root outcome, split into stacked flat sibling parts (<= 1,000 production lines each, target 600-800) with after edges for sequential dependencies.` }),
+      step("reopen-size-refused", { from: "size-refused", to: "reopening",
+        needs: [leadAnswers("Reopen"), noOpenEscalation],
+        then: [set(data.sizeFindings, fromAnswer("findings")), decided],
+        bound: sizeReopens,
+        guide: guide`Return the oversized build to the builder to shrink or split into stacked parts (<= 1,000 production lines each) before reading. Persists the lead's findings in data.sizeFindings for the builder without touching priorFindings, uses the dedicated size-reopens bound (max 2), and spends zero reading reopens.` }),
+      step("size-refused-loop-escalation", { from: "size-refused", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("reopen-size-refused"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("size-refused")), escalateReopens],
+        guide: guide`When the size-reopens bound is reached and the PR is still oversized, use LoopEscalation so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraDesignReopen, or EndEscalation.` }),
+      step("stop-size-refused", { from: "size-refused", to: "escalated",
+        needs: [leadAnswers("Stop"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("size-refused")), escalateReopens],
+        guide: guide`Stop an oversized outcome that cannot be trimmed or split here and escalate to the chief of staff.` }),
+      escalateFrom("size-refused", { guide: guide`When the size-reopens bound is reached and no further size reopen is possible, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly.` }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }),
           compareString({ left: readingScope, op: "eq", right: "reviewer" }))],
@@ -368,18 +421,18 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [compareString({ left: data.resultKind, op: "eq", right: "already-met" })] }),
       // One answer has one step per state, so the grant waits in reopen-granted and the origin picks the reading scope.
       step("grant-extra-reopen", { from: "escalated", to: "reopen-granted",
-        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("building"), escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("building"), escalatedFromIs("size-refused"), escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
         then: [set(grantedRecheck, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "building", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
-      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [escalatedFromIs("building"), slot("build")] }),
+        guide: guide`Only when escalatedFrom is "building", "size-refused", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building or size-refused it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [anyOf(escalatedFromIs("building"), escalatedFromIs("size-refused")), slot("build")] }),
       step("extra-reopen-round", { from: "reopen-granted", to: "building",
         needs: [fixRoundOrigin, slot("build")], then: [set(readingScope, grantedRecheck)] }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
-        needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building"), escalatedFromIs("size-refused")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
         bound: bound("extra-design-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "shaped" or "building" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
+        guide: guide`Only when escalatedFrom is "shaped", "building", or "size-refused" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
       // One answer has one step per state, so the granted rerun goes back to where CI failed.
       step("grant-extra-ci-retry", { from: "escalated", to: "ci-retry-granted",
         needs: [escalationAnswered("GrantExtraCiRetry"), anyOf(escalatedFromIs("ci-failed"), escalatedFromIs("main-failed")), unusedGuard(extraCiRetryUsed), noOpenEscalation],

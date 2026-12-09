@@ -28,11 +28,11 @@
  *   A team or project that sets readers to "full" adds, on shape changes, a proving state where
  *   the verifier writes the proof on the outcome before the build, and the architect's and
  *   verifier's readings. Missed message acknowledgements
- *   open missed-ack cases. Four judgment ladders (clarity, design-size, result-size, seen)
+ *   open missed-ack cases. Three judgment ladders (clarity, design-size, seen)
  *   each ship with an override protocol.
  *
  * world:
- *   World checks: ci.green, production.seen, and health.no-regression. Send hook: guild.send.
+ *   World checks: result.prod-size, ci.green, github.merged, production.seen, and health.no-regression. Send hook: guild.send.
  *   Each team supplies areas, projects, repos, recipes, CI checks, production checks, health
  *   measures, seating, and account pools through an admitted configuration.
  *

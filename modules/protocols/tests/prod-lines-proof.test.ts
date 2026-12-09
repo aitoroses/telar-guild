@@ -12,7 +12,7 @@ import { PROD_LINES_COMMAND, guildInstallation } from "../index.ts";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
 const ORDER_COMMAND =
-  "git diff --shortstat <base>...HEAD -- ':(top)' ':(top,exclude,attr:linguist-generated)' ':(top,exclude,attr:linguist-generated=true)' ':(top,exclude,glob)**/tests/**' ':(top,exclude,glob)**/test/**' ':(top,exclude,glob)**/__tests__/**' ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.spec.*' ':(top,exclude,glob)**/*_test.*' ':(top,exclude,glob)**/scenarios/**' ':(top,exclude,glob)**/*.scenario.json' ':(top,exclude,glob)docs/**' ':(top,exclude,glob)**/*.md' ':(top,exclude,glob)**/*.lock' ':(top,exclude,glob)**/*-lock.yaml' ':(top,exclude,glob)**/*-lock.json' ':(top,exclude,glob)**/npm-shrinkwrap.json' ':(top,exclude,glob)**/go.sum'";
+  "git diff --shortstat <base>...HEAD -- ':(top)' ':(top,exclude,attr:linguist-generated)' ':(top,exclude,attr:linguist-generated=true)' ':(top,exclude,glob)**/tests/**' ':(top,exclude,glob)**/test/**' ':(top,exclude,glob)**/__tests__/**' ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.spec.*' ':(top,exclude,glob)**/*_test.*' ':(top,exclude,glob)**/*-test.*' ':(top,exclude,glob)**/scenarios/**' ':(top,exclude,glob)**/*.scenario.json' ':(top,exclude,glob)docs/**' ':(top,exclude,glob)**/*.md' ':(top,exclude,glob)**/*.lock' ':(top,exclude,glob)**/*-lock.yaml' ':(top,exclude,glob)**/*-lock.yml' ':(top,exclude,glob)**/*-lock.json' ':(top,exclude,glob)**/npm-shrinkwrap.json' ':(top,exclude,glob)**/go.sum'";
 
 const MERGE_PRECHECK = "git merge-tree --write-tree origin/<defaultBranch> HEAD";
 
@@ -89,12 +89,14 @@ describe("production-line PR sizing proof", () => {
         "src/d.test.ts",
         "src/e.spec.ts",
         "pkg/f_test.go",
+        "pkg/g-test.ts",
         "modules/scenarios/g.ts",
         "h.scenario.json",
         "docs/i.html",
         "README.md",
         "Cargo.lock",
         "pnpm-lock.yaml",
+        "custom-lock.yml",
         "package-lock.json",
         "npm-shrinkwrap.json",
         "go.sum",

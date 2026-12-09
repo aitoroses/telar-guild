@@ -7,6 +7,7 @@ import {
   driveToProving,
   driveToReading,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -151,19 +152,17 @@ function builderAsksTwice(): NamedScenarioFile {
       { case: "$c2", seat: "$architect", payload: ANSWER },
       { expect: { states: { $c2: "answered", $o1: "building" } } },
     )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built(`${project}-svc`, "head-a") },
-      {
-        bind: READING_BIND,
-        expect: {
-          states: { $o1: "reading" },
-          trail: {
-            scope: "all",
-            counts: [{ match: { kind: "case-opened", protocol: "consult" }, equals: 2 }],
-          },
+    .answer({ case: "$o1", seat: "$builder", payload: built(`${project}-svc`, "head-a") })
+    .worldEvent(prodSizeOk(`${project}-svc`, "head-a"), {
+      bind: READING_BIND,
+      expect: {
+        states: { $o1: "reading" },
+        trail: {
+          scope: "all",
+          counts: [{ match: { kind: "case-opened", protocol: "consult" }, equals: 2 }],
         },
       },
-    )
+    })
     .build();
   return {
     fileName: "114-story-12-builder-ask-consult-forwarded-then-asked-again.scenario.json",
@@ -414,25 +413,27 @@ function defaultRuleDecidesOnBuilt(): NamedScenarioFile {
     config: outcomeConfig([{ id: project }]),
     project,
   })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built(`${project}-svc`, "head-a", [SPEED_UP]) },
-      {
-        bind: READING_BIND,
-        expect: {
-          states: { $o1: "reading" },
-          data: {
-            $o1: {
-              decisions: [
-                { role: "architect", decisions: [] },
-                { role: "lead", decisions: [] },
-                { role: "builder", decisions: [SPEED_UP] },
-              ],
-            },
+    .answer({
+      case: "$o1",
+      seat: "$builder",
+      payload: built(`${project}-svc`, "head-a", [SPEED_UP]),
+    })
+    .worldEvent(prodSizeOk(`${project}-svc`, "head-a"), {
+      bind: READING_BIND,
+      expect: {
+        states: { $o1: "reading" },
+        data: {
+          $o1: {
+            decisions: [
+              { role: "architect", decisions: [] },
+              { role: "lead", decisions: [] },
+              { role: "builder", decisions: [SPEED_UP] },
+            ],
           },
-          trail: { scope: "all", absent: [{ kind: "case-opened", protocol: "consult" }] },
         },
+        trail: { scope: "all", absent: [{ kind: "case-opened", protocol: "consult" }] },
       },
-    )
+    })
     .build();
   return {
     fileName: "118-story-12-default-rule-doubt-ends-as-built-decision.scenario.json",

@@ -70,3 +70,4 @@ export {
   story35SingleRung,
 } from "./lib/judgments-override-pack.ts";
 export { RELEASE_READY } from "./lib/judgments-pack.ts";
+export { buildCliV3Part2ProofScenarios } from "./lib/cli-v3-part2-proof-pack.ts";

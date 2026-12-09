@@ -39,6 +39,7 @@ export {
   type RecordedPrFile,
   type RecordedPrFixture,
 } from "./lib/recorded-2026-12-09-prs.ts";
+export { buildOutcomeWithdrawAllStatesProofScenarios } from "./lib/outcome-withdraw-all-states-proof-pack.ts";
 export { buildOutcomeProvingProofScenarios } from "./lib/outcome-proving-proof-pack.ts";
 export { buildOutcomeConsultProofScenarios } from "./lib/outcome-consult-proof-pack.ts";
 export { buildOutcomeConsultScenarios } from "./lib/outcome-consult-pack.ts";

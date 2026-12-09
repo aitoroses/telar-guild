@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/aitoroses/telar-guild/compare/v0.36.0...v0.37.0) (2026-12-09)
+
+
+### Features
+
+* **queries:** pin telar 5.0.0 and migrate guild queries to defineView ([#159](https://github.com/aitoroses/telar-guild/issues/159)) ([755ae89](https://github.com/aitoroses/telar-guild/commit/755ae89458e1d6e988845b28ef98a58314f3ce8e))
+
 ## [0.36.0](https://github.com/aitoroses/telar-guild/compare/v0.35.0...v0.36.0) (2026-12-08)
 
 

@@ -170,14 +170,16 @@ const hostOnce = async (): Promise<void> => {
 };
 
 async function seatOf(role: string): Promise<string> {
-  const status = await runTelar(["status", "--json"], config, home, env);
-  expect(status.status, status.stderr).toBe(0);
-  const view: unknown = JSON.parse(status.stdout);
-  const seats: readonly unknown[] =
-    isRec(view) && Array.isArray(view["seats"]) ? (view["seats"] as readonly unknown[]) : [];
-  const found = seats.find((s) => isRec(s) && s["role"] === role);
+  const c = await runTelar(["case", "c-000002", "--json"], config, home, env);
+  expect(c.status, c.stderr).toBe(0);
+  const view: unknown = JSON.parse(c.stdout);
+  const waitingOn: readonly unknown[] =
+    isRec(view) && Array.isArray(view["waitingOn"])
+      ? (view["waitingOn"] as readonly unknown[])
+      : [];
+  const found = waitingOn.find((w) => isRec(w) && w["role"] === role);
   if (!isRec(found) || typeof found["seat"] !== "string") {
-    throw new Error(`no ${role} seat: ${status.stdout}`);
+    throw new Error(`no ${role} seat on c-000002: ${c.stdout}`);
   }
   return found["seat"];
 }

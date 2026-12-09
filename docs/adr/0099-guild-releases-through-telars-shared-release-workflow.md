@@ -15,4 +15,10 @@ One definition serves both repos, so a fix to the release path lands once and re
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0111](0111-guild-pr-titles-follow-conventional-commits-as-a-required-check.md)
+
+Pin-bump and release PRs report Commit Status `pr-title` so they satisfy the required PR-title check on `main`.

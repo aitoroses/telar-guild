@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  PowerError,
   RunnerError,
   fakeFiles,
   fakeRead,
@@ -27,6 +28,7 @@ import {
   BB_RUNNER_ID,
   HANDOFF_OUTPUT_MAX_CHARS,
   TELAR_SHOW_GRANT,
+  TELAR_SHOW_TIMEOUT_MS,
   TRANSCRIPT_COLLECTOR_GRANT,
   attachSeatShow,
   bbArchiveArgs,
@@ -5879,7 +5881,8 @@ describe("guild/runner/bb/1", () => {
     }
   });
 
-  it("pastes telar.show/2 compact text once per wake via TELAR_SHOW_GRANT and fails soft on error, empty, refusal, or JSON", () => {
+  it("pastes telar.show/2 compact text once per wake via TELAR_SHOW_GRANT with a 2 s timeout and fails soft on timeout, error, empty, refusal, or JSON", () => {
+    expect(TELAR_SHOW_TIMEOUT_MS).toBe(2_000);
     expect(TELAR_SHOW_GRANT).toEqual({
       executable: "telar",
       args: ["show", "--color", "never", "--no-pager"],
@@ -5939,24 +5942,29 @@ describe("guild/runner/bb/1", () => {
       return { telarCalls, bbCalls };
     };
 
-    // Fresh spawn pastes show/2 text once with exact grant args and TELAR_SEAT
+    // Fresh spawn pastes show/2 text once with exact grant args, 2 s timeout, and TELAR_SEAT
     const fresh = runWake(() => processResult(0, `\n${compactShow}\n`));
     expect(fresh.telarCalls).toHaveLength(1);
     expect(fresh.telarCalls[0]).toMatchObject({
       executable: "telar",
       args: ["show", "--color", "never", "--no-pager"],
       env: { TELAR_SEAT: "acme/s-000010" },
+      timeoutMs: TELAR_SHOW_TIMEOUT_MS,
     });
     const spawnCall = fresh.bbCalls.find((c) => c.args?.[1] === "spawn");
     expect(spawnCall?.stdin).toBe(`telar abc: you have work.\n\n${compactShow}`);
 
-    // Follow-up tell also pastes show/2 text once
+    // Follow-up tell also pastes show/2 text once with timeoutMs
     const followUp = runWake(() => processResult(0, compactShow), "thr_show_1");
     expect(followUp.telarCalls).toHaveLength(1);
+    expect(followUp.telarCalls[0]?.timeoutMs).toBe(TELAR_SHOW_TIMEOUT_MS);
     expect(followUp.bbCalls[0]?.stdin).toBe(`telar abc: you have work.\n\n${compactShow}`);
 
-    // Soft fallbacks: thrown error, non-zero exit, empty/whitespace, refusal ("error:"), raw JSON ("{")
+    // Soft fallbacks: timeout PowerError, thrown error, non-zero exit, empty/whitespace, refusal ("error:"), raw JSON ("{")
     const fallbacks: readonly (() => WorldProcessResult)[] = [
+      () => {
+        throw new PowerError("PROCESS_TIMED_OUT", "process timed out after 2000ms");
+      },
       () => {
         throw new Error("ENOENT: telar");
       },
@@ -5968,8 +5976,10 @@ describe("guild/runner/bb/1", () => {
     for (const handler of fallbacks) {
       const res = runWake(handler, "thr_show_1");
       expect(res.telarCalls).toHaveLength(1);
+      expect(res.telarCalls[0]?.timeoutMs).toBe(TELAR_SHOW_TIMEOUT_MS);
       expect(res.bbCalls[0]?.stdin).toBe("telar abc: you have work.");
     }
+    let capturedReq: WorldProcessRequest | undefined;
     expect(
       readSeatShowText(seat, {
         roots: { home: "/r/h" },
@@ -5978,10 +5988,12 @@ describe("guild/runner/bb/1", () => {
         network() {
           throw new Error("no network");
         },
-        process() {
+        process(req) {
+          capturedReq = req;
           return processResult(0, compactShow);
         },
       }),
     ).toBe(compactShow);
+    expect(capturedReq?.timeoutMs).toBe(TELAR_SHOW_TIMEOUT_MS);
   });
 });

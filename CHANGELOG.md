@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.40.0](https://github.com/aitoroses/telar-guild/compare/v0.39.1...v0.40.0) (2026-12-09)
+
+
+### Features
+
+* **protocols:** size gate on the real production diff before reading (c-000961, [#165](https://github.com/aitoroses/telar-guild/issues/165)) ([6a57e0b](https://github.com/aitoroses/telar-guild/commit/6a57e0bb6c028020fe9802b28c2bfa0865244d2b))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.3.0 and migrate tests and guide to telar.status/2 ([6a57e0b](https://github.com/aitoroses/telar-guild/commit/6a57e0bb6c028020fe9802b28c2bfa0865244d2b))
+* **world:** give wake telar show a 2 s timeout budget and fall back to the base prompt ([6a57e0b](https://github.com/aitoroses/telar-guild/commit/6a57e0bb6c028020fe9802b28c2bfa0865244d2b))
+
 ## [0.39.1](https://github.com/aitoroses/telar-guild/compare/v0.39.0...v0.39.1) (2026-12-09)
 
 

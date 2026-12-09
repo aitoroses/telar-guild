@@ -34,7 +34,7 @@ This example sets `manual: true` on `user` and `chief-of-staff` so `telar host -
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.39.1";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.40.0";
 
 export default installation.config({
   name: "acme",
@@ -116,27 +116,34 @@ telar status --json
 
 ```json
 {
-  "awaitedChecks": [],
-  "endedSeats": [],
-  "format": "telar.show/1",
-  "hint": "No telar host is running. Start it with `telar host`, or run it under launchd, systemd, or cron (see docs/reference/host.md).",
-  "hostRunning": false,
-  "lastPassAt": 1700000000000,
-  "nextDeadline": null,
-  "openReceipts": [],
-  "seats": [
-    { "role": "chief-of-staff", "seat": "s-000001" },
-    { "role": "user", "seat": "s-000002" }
-  ],
-  "stuckSeats": [],
-  "unreadSeats": [
+  "format": "telar.status/2",
+  "instances": [
     {
-      "messages": [{ "case": "c-000001", "message": "f-000005" }],
-      "seat": "s-000001"
+      "host": "paused",
+      "imports": ["../installation/installation.mjs"],
+      "installName": "guild",
+      "lastPassAgeMs": 0,
+      "lastPassAt": 1700000000000,
+      "name": "acme",
+      "telarVersion": "6.3.0"
     }
   ],
-  "unseatedDebts": [],
-  "view": "host"
+  "multiInstance": false,
+  "next": ["telar case <id>"],
+  "running": [],
+  "stuck": [],
+  "waiting": [],
+  "yourTurn": [
+    {
+      "ageMs": 0,
+      "case": "c-000001",
+      "protocol": "area",
+      "roles": ["chief-of-staff"],
+      "sinceMs": 1700000000000,
+      "state": "open",
+      "title": "Area acme"
+    }
+  ]
 }
 ```
 
@@ -154,7 +161,7 @@ REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 11 en
 
 ## 6. Inspect a seat view
 
-`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles), so `telar status` lists `chief-of-staff` (`s-000001`) and `user` (`s-000002`) under `seats`.
+`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles) (`chief-of-staff` as `s-000001` and `user` as `s-000002`), and `telar case c-000001` shows what a case waits on.
 
 Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's compact `telar.show/2` view (debts, unread messages, and the role's declared brief, or `--json` for scripts), and use `telar case <id>` to inspect any visible case's declared display fields and recent decisions:
 
@@ -164,7 +171,7 @@ TELAR_SEAT=acme/s-000001 telar show
 
 Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) fails with `INVALID_SEAT` because `telar show` expects `<installation>/<seat>`.
 
-When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000001`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar status`) or set `TELAR_SEAT=acme/<seat>`.
+When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000001`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar case <id>`) or set `TELAR_SEAT=acme/<seat>`.
 
 ### Send a word to a role
 
@@ -229,7 +236,7 @@ To move a team that already has a trail to a new guild release (for example from
 
    `telar upgrade` runs that same `telar check --all` with the new binary and refuses with `UPGRADE_CHECK_FAILED` when an instance that is not paused fails. It then replays every instance, paused or not.
 
-   A team created with this guide can also keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team. Find it with `telar status --all --json`: it has the same `configDir` as your team, `"lastPassAt": null` and no seats. While it is paused, `telar check --all` skips it. Once it is resumed, `telar check --all` fails on it with `CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme`, and `telar upgrade` refuses. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
+   A team created with this guide can also keep one stale registration. `telar init` registers the instance under the name it writes, `name: "guild"`, and [step 2](#2-write-telarconfigts) renames the team. Find it with `telar status --all --json`: it appears under `instances` with `"name": "guild"`, `"host": "paused"`, and `"lastPassAt": null`. While it is paused, `telar check --all` skips it. Once it is resumed, `telar check --all` fails on it with `CONFIG_NAME_CHANGED: host.json names guild but telar.config.ts names acme`, and `telar upgrade` refuses. Retire only that instance. `telar retire` ends its seats and unregisters it, and keeps its trail:
 
    ```sh
    telar retire guild

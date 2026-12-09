@@ -1,17 +1,20 @@
 import type { ProcessGrantDecl, RunnerSeatRef, WorldPowers } from "telar/spec";
 
+export const TELAR_SHOW_TIMEOUT_MS = 2_000;
+
 export const TELAR_SHOW_GRANT: ProcessGrantDecl = Object.freeze({
   executable: "telar",
   args: Object.freeze(["show", "--color", "never", "--no-pager"] as const),
 });
 
-/** Runs `telar show --color never --no-pager` for the seat and returns compact text, failing soft to `undefined`. */
+/** Runs `telar show --color never --no-pager` for the seat with a short timeout and returns compact text, failing soft to `undefined`. */
 export function readSeatShowText(seat: RunnerSeatRef, powers: WorldPowers): string | undefined {
   try {
     const out = powers.process({
       executable: TELAR_SHOW_GRANT.executable,
       args: TELAR_SHOW_GRANT.args ?? [],
       env: { TELAR_SEAT: `${seat.installation}/${seat.seat}` },
+      timeoutMs: TELAR_SHOW_TIMEOUT_MS,
     });
     if (out.exitCode !== 0) return undefined;
     const text = out.stdout.trim();

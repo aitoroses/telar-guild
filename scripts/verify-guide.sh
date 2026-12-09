@@ -305,13 +305,20 @@ if in_phase outputs; then
   readme_job=$!
 
   run_telar "$work/acme-team" "$work/guide-home" status --json > "$work/actual-status-raw.json"
-  if ! jq -e '.hostRunning == false and (.lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
-    printf 'verify-guide: step 5 telar status must report hostRunning=false and numeric lastPassAt:\n' >&2
+  if ! jq -e '.format == "telar.status/2" and .instances[0].host == "paused" and (.instances[0].lastPassAt | type == "number" and . > 0)' "$work/actual-status-raw.json" > /dev/null; then
+    printf 'verify-guide: step 5 telar status must report telar.status/2 with host=paused and numeric lastPassAt:\n' >&2
     cat "$work/actual-status-raw.json" >&2
     exit 1
   fi
-  jq -S '.lastPassAt = 0' "$expected_status" > "$work/expected-status-norm.json"
-  jq -S '.lastPassAt = 0' "$work/actual-status-raw.json" > "$work/actual-status-norm.json"
+  norm_status='
+    .instances |= map(.lastPassAt = 0 | .lastPassAgeMs = 0 | .telarVersion = "0.0.0")
+    | .yourTurn |= map(.sinceMs = 0 | .ageMs = 0)
+    | .running |= map(.sinceMs = 0 | .ageMs = 0)
+    | .waiting |= map(.sinceMs = 0 | .ageMs = 0)
+    | .stuck |= map(.sinceMs = 0 | .ageMs = 0)
+  '
+  jq -S "$norm_status" "$expected_status" > "$work/expected-status-norm.json"
+  jq -S "$norm_status" "$work/actual-status-raw.json" > "$work/actual-status-norm.json"
   assert_equal "step 5 telar status output" "$work/expected-status-norm.json" "$work/actual-status-norm.json"
 
   run_telar "$work/acme-team" "$work/guide-home" replay > "$work/actual-replay-raw.txt"
@@ -325,13 +332,9 @@ if in_phase outputs; then
   sed -E 's|\([^)]*/\.local/share/telar/acme/trail\.sqlite\)|(<HOME>/.local/share/telar/acme/trail.sqlite)|' "$work/actual-replay-raw.txt" > "$work/actual-replay-norm.txt"
   assert_equal "step 5 telar replay output" "$work/expected-replay-norm.txt" "$work/actual-replay-norm.txt"
 
-  show_seat="$(jq -r '.seats[0].seat // empty' "$work/actual-status-raw.json")"
-  if [ -z "$show_seat" ]; then
-    printf 'verify-guide: expected at least one bound manual seat in step 5 telar status\n' >&2
-    exit 1
-  fi
+  show_seat="s-000001"
   seat_view="$(cd "$work/acme-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/guide-home" TELAR_SEAT="acme/$show_seat" telar show --json)"
-  if [ "$(jq -r '.format' <<<"$seat_view")" != "telar.show/2" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ]; then
+  if [ "$(jq -r '.format' <<<"$seat_view")" != "telar.show/2" ] || [ "$(jq -r '.seat.id' <<<"$seat_view")" != "$show_seat" ] || [ "$(jq -r '.seat.role' <<<"$seat_view")" != "chief-of-staff" ]; then
     printf 'verify-guide: step 6 TELAR_SEAT=acme/%s telar show --json did not return that seat view:\n%s\n' "$show_seat" "$seat_view" >&2
     exit 1
   fi
@@ -410,13 +413,20 @@ EOF
     fi
     run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-    upgrade_status="$(run_telar "$work/upgrade-team" "$work/upgrade-home" status --json)"
-    user_seat="$(jq -r '.seats[] | select(.role == "user") | .seat' <<<"$upgrade_status")"
+    user_seat=""
+    cos_seat=""
+    for cand in s-000001 s-000002 s-000003 s-000004; do
+      cand_json="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cand" telar show --json 2>/dev/null || true)"
+      cand_role="$(jq -r '.seat.role // empty' <<<"$cand_json" 2>/dev/null || true)"
+      case "$cand_role" in
+        user) [ -z "$user_seat" ] && user_seat="$cand" ;;
+        chief-of-staff) [ -z "$cos_seat" ] && cos_seat="$cand" ;;
+      esac
+    done
     if [ -z "$user_seat" ]; then
       printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
       exit 1
     fi
-    cos_seat="$(jq -r '.seats[] | select(.role == "chief-of-staff") | .seat' <<<"$upgrade_status")"
     if [ -z "$cos_seat" ]; then
       printf 'verify-guide: expected an active manual chief-of-staff seat after host --once\n' >&2
       exit 1

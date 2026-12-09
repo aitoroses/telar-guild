@@ -30,6 +30,7 @@ jobs:
       pull-requests: write
       actions: write
       attestations: read
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       DRY_RUN: ${{ inputs.dry_run || false }}
@@ -76,6 +77,7 @@ jobs:
         name: Open a pin-bump PR and run its CI
         env:
           TAG: ${{ steps.latest.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           pnpm install --frozen-lockfile
           bash scripts/bump-telar-pin.sh
@@ -92,16 +94,24 @@ jobs:
             exit 0
           fi
           branch="auto/telar-pin/$TAG"
+          title="fix(deps): pin telar ${TAG#v}"
+          bash scripts/check-pr-title.sh "$title"
           parent="$(gh api "repos/aitoroses/telar/commits/$TAG" --jq '.parents[0].sha')"
           merged="$(gh api "repos/aitoroses/telar/commits/$parent" --jq .commit.committer.date)"
           minutes=$(( ($(date -u +%s) - $(date -u -d "$merged" +%s)) / 60 ))
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git commit -qam "fix(deps): pin telar ${TAG#v}"
+          git commit -qam "$title"
+          head="$(git rev-parse HEAD)"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$head" \
+            -f state="success" \
+            -f context="pr-title" \
+            -f description="PR title matches conventional commits" \
+            -f target_url="$RUN_URL" >/dev/null
           url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
-            --title "fix(deps): pin telar ${TAG#v}" \
+            --title "$title" \
             --body "Pins [telar $TAG](https://github.com/aitoroses/telar/releases/tag/$TAG) after each asset's sha256 and build attestation verified at the tag commit. merge-to-PR: $minutes min (from the telar merge $parent). The release workflow merges it once this CI run is green.")"
           candidates="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
             --jq '.[] | select(.head.repo != null and .head.repo.id == .base.repo.id and .user.login == "github-actions[bot]" and (.head.ref | startswith("auto/telar-pin/"))) | "\(.number)\t\(.head.ref)"')"

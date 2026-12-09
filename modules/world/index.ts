@@ -52,7 +52,7 @@ export {
   type GuildSeating,
   type RunnerSurface,
 };
-export { attachSeatShow, readSeatShowText } from "./runners/bb-show.ts";
+export { TELAR_SHOW_TIMEOUT_MS, attachSeatShow, readSeatShowText } from "./runners/bb-show.ts";
 export { guildObservers, type GuildObservers };
 export {
   MAX_PROD_LINES,

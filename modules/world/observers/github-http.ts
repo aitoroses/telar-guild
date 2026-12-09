@@ -110,29 +110,6 @@ export interface FetchPagesOptions {
   readonly on422?: () => never;
 }
 
-export function fetchPage(
-  fetchGh: GhFetch,
-  url: string,
-  options: FetchPagesOptions,
-): readonly unknown[] {
-  const resp = fetchGh(url, options.authErrorOn404);
-  if (resp.status === 422 && options.on422 !== undefined) options.on422();
-  if (resp.status < 200 || resp.status >= 300) {
-    throw new ObserverError(
-      "GITHUB_API_ERROR",
-      `GitHub ${options.label} API error (status ${String(resp.status)}): ${resp.body}`,
-    );
-  }
-  const parsed = parseJson(resp.body);
-  if (!Array.isArray(parsed)) {
-    throw new ObserverError(
-      "INVALID_OBSERVER_RESPONSE",
-      `GitHub ${options.label} response must be a JSON array`,
-    );
-  }
-  return parsed;
-}
-
 export function fetchPages(
   fetchGh: GhFetch,
   urlForPage: (page: number) => string,
@@ -141,7 +118,21 @@ export function fetchPages(
 ): readonly unknown[] {
   const all: unknown[] = [];
   for (let page = 1; page <= maxPages; page += 1) {
-    const parsed = fetchPage(fetchGh, urlForPage(page), options);
+    const resp = fetchGh(urlForPage(page), options.authErrorOn404);
+    if (resp.status === 422 && options.on422 !== undefined) options.on422();
+    if (resp.status < 200 || resp.status >= 300) {
+      throw new ObserverError(
+        "GITHUB_API_ERROR",
+        `GitHub ${options.label} API error (status ${String(resp.status)}): ${resp.body}`,
+      );
+    }
+    const parsed = parseJson(resp.body);
+    if (!Array.isArray(parsed)) {
+      throw new ObserverError(
+        "INVALID_OBSERVER_RESPONSE",
+        `GitHub ${options.label} response must be a JSON array`,
+      );
+    }
     for (const item of parsed) all.push(item);
     if (parsed.length < GITHUB_PAGE_SIZE) return all;
   }

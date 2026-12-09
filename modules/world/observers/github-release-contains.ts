@@ -5,7 +5,6 @@ import {
   GITHUB_PAGE_SIZE,
   GithubPullParamsSchema,
   createGithubFetcher,
-  fetchPage,
   fetchPages,
   isRec,
   nonEmpty,
@@ -19,7 +18,6 @@ export const GITHUB_RELEASE_CONTAINS_OBSERVER_ID =
 export type GithubReleaseContainsParams = GithubPullParams;
 
 const MAX_PULL_PAGES = 10;
-const MAX_RELEASE_PAGES = 10;
 const SHA40_RE = /^[0-9a-f]{40}$/i;
 const ISO_TS_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3})\d*)?(Z|[+-]\d{2}:\d{2})$/;
@@ -171,17 +169,10 @@ function parsePublishedRelease(item: unknown): PublishedRelease | undefined {
   };
 }
 
-function isPublishedBeforeMerge(rel: PublishedRelease, mergedAt: string): boolean {
-  if (rel.publishedAt === undefined) return false;
-  const relMs = parseIsoMs(rel.publishedAt);
-  const mergedMs = parseIsoMs(mergedAt);
-  if (relMs === undefined || mergedMs === undefined) return false;
-  return relMs < mergedMs;
-}
-
 /**
- * Observes whether a published (non-draft, non-prerelease) GitHub release tag contains the
- * merged pull request's merge commit via GitHub's `/compare/{mergeCommitSha}...{tag}` API.
+ * Observes whether the repository's latest published GitHub release (`GET /releases/latest`,
+ * which excludes drafts and prereleases) contains the merged pull request's merge commit via
+ * GitHub's `/compare/{mergeCommitSha}...{tag}` API.
  */
 export const githubReleaseContainsObserver: Observer<
   typeof GITHUB_RELEASE_CONTAINS_OBSERVER_ID,
@@ -217,85 +208,67 @@ export const githubReleaseContainsObserver: Observer<
     }
 
     const shortSha = mergedPr.mergeCommitSha.slice(0, 7);
-    let inspectedReleases = 0;
-    let comparedReleases = 0;
-    let searchComplete = false;
-
-    for (let page = 1; page <= MAX_RELEASE_PAGES; page += 1) {
-      const rawPage = fetchPage(
-        fetchGh,
-        `${repoBase}/releases?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
-        { authErrorOn404: false, label: "releases" },
-      );
-      inspectedReleases += rawPage.length;
-      let sawOlderPublished = false;
-      let lastPublishedOlder = false;
-
-      for (const item of rawPage) {
-        const rel = parsePublishedRelease(item);
-        if (rel === undefined) continue;
-        if (isPublishedBeforeMerge(rel, mergedPr.mergedAt)) {
-          sawOlderPublished = true;
-          lastPublishedOlder = true;
-          continue;
-        }
-        lastPublishedOlder = false;
-        comparedReleases += 1;
-        const resp = fetchGh(
-          `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(rel.tagName)}`,
-          false,
-        );
-        if (resp.status === 404) continue;
-        if (resp.status < 200 || resp.status >= 300) {
-          throw new ObserverError(
-            "GITHUB_API_ERROR",
-            `GitHub compare API error for ${rel.tagName} (status ${String(resp.status)}): ${resp.body}`,
-          );
-        }
-        const parsed = parseJson(resp.body);
-        if (!isRec(parsed)) {
-          throw new ObserverError(
-            "INVALID_OBSERVER_RESPONSE",
-            `GitHub compare response for ${rel.tagName} must be a JSON object`,
-          );
-        }
-        const status = nonEmpty(parsed["status"]);
-        if (status === "identical" || status === "ahead") {
-          const refs: EvidenceRef[] = [
-            {
-              kind: "release",
-              id: rel.tagName,
-              ...(rel.url !== undefined ? { url: rel.url } : {}),
-            },
-            { kind: "commit", id: mergedPr.mergeCommitSha },
-          ];
-          const evidenceAt = normalizeEvidenceAt(rel.publishedAt);
-          return {
-            ok: true,
-            evidence: {
-              ...(evidenceAt !== undefined ? { at: evidenceAt } : {}),
-              refs,
-            },
-          };
-        }
-      }
-
-      if (rawPage.length < GITHUB_PAGE_SIZE || (sawOlderPublished && lastPublishedOlder)) {
-        searchComplete = true;
-        break;
-      }
-    }
-
-    if (!searchComplete) {
-      throw new ObserverError(
-        "GITHUB_RELEASE_SEARCH_INCOMPLETE",
-        `release search incomplete for merge commit ${shortSha} in ${entry.owner}/${entry.name}: exceeded ${String(MAX_RELEASE_PAGES)} pages (${String(inspectedReleases)} releases inspected, ${String(comparedReleases)} compared) without exhausting published releases`,
-      );
-    }
-
-    return {
+    const notYetReleased = {
       ok: null,
       unobservable: `merge commit ${shortSha} is not yet in any published release of ${entry.owner}/${entry.name}`,
-    };
+    } as const;
+
+    const latestResp = fetchGh(`${repoBase}/releases/latest`, false);
+    if (latestResp.status === 404) return notYetReleased;
+    if (latestResp.status < 200 || latestResp.status >= 300) {
+      throw new ObserverError(
+        "GITHUB_API_ERROR",
+        `GitHub latest release API error (status ${String(latestResp.status)}): ${latestResp.body}`,
+      );
+    }
+    const latestJson = parseJson(latestResp.body);
+    if (!isRec(latestJson)) {
+      throw new ObserverError(
+        "INVALID_OBSERVER_RESPONSE",
+        "GitHub latest release response must be a JSON object",
+      );
+    }
+    const latest = parsePublishedRelease(latestJson);
+    if (latest === undefined) return notYetReleased;
+
+    const compareResp = fetchGh(
+      `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(latest.tagName)}`,
+      false,
+    );
+    if (compareResp.status === 404) return notYetReleased;
+    if (compareResp.status < 200 || compareResp.status >= 300) {
+      throw new ObserverError(
+        "GITHUB_API_ERROR",
+        `GitHub compare API error for ${latest.tagName} (status ${String(compareResp.status)}): ${compareResp.body}`,
+      );
+    }
+    const compareJson = parseJson(compareResp.body);
+    if (!isRec(compareJson)) {
+      throw new ObserverError(
+        "INVALID_OBSERVER_RESPONSE",
+        `GitHub compare response for ${latest.tagName} must be a JSON object`,
+      );
+    }
+    const status = nonEmpty(compareJson["status"]);
+    if (status === "identical" || status === "ahead") {
+      const refs: EvidenceRef[] = [
+        {
+          kind: "release",
+          id: latest.tagName,
+          ...(latest.url !== undefined ? { url: latest.url } : {}),
+        },
+        { kind: "commit", id: mergedPr.mergeCommitSha },
+      ];
+      const evidenceAt = normalizeEvidenceAt(latest.publishedAt);
+      return {
+        ok: true,
+        evidence: {
+          ...(evidenceAt !== undefined ? { at: evidenceAt } : {}),
+          refs,
+        },
+      };
+    }
+
+    return notYetReleased;
   },
 });

@@ -10188,30 +10188,21 @@ describe("live fake-GitHub release.published gate", () => {
         res.end(JSON.stringify({ statuses: [] }));
         return;
       }
-      if (url.pathname === "/repos/acme/api/releases") {
+      if (url.pathname === "/repos/acme/api/releases/latest") {
+        if (!published) {
+          res.writeHead(404, { "content-type": "application/json" });
+          res.end(JSON.stringify({ message: "Not Found" }));
+          return;
+        }
         res.writeHead(200, { "content-type": "application/json" });
         res.end(
-          JSON.stringify(
-            published
-              ? [
-                  {
-                    tag_name: "v1.0.0",
-                    draft: false,
-                    prerelease: false,
-                    published_at: "2026-12-01T11:00:00Z",
-                    html_url: "https://github.com/acme/api/releases/tag/v1.0.0",
-                  },
-                ]
-              : [
-                  {
-                    tag_name: "v1.0.0-rc.1",
-                    draft: false,
-                    prerelease: true,
-                    published_at: "2026-12-01T10:30:00Z",
-                    html_url: "https://github.com/acme/api/releases/tag/v1.0.0-rc.1",
-                  },
-                ],
-          ),
+          JSON.stringify({
+            tag_name: "v1.0.0",
+            draft: false,
+            prerelease: false,
+            published_at: "2026-12-01T11:00:00Z",
+            html_url: "https://github.com/acme/api/releases/tag/v1.0.0",
+          }),
         );
         return;
       }

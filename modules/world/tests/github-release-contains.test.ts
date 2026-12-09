@@ -83,17 +83,14 @@ describe("githubReleaseContainsObserver", () => {
     expect(githubReleaseContainsObserver.id).toBe(GITHUB_RELEASE_CONTAINS_OBSERVER_ID);
   });
 
-  it("returns ok: true with release and commit refs when a published release is ahead or identical", () => {
+  it("returns ok: true with normalized evidence when /releases/latest is identical or ahead of the merge commit", () => {
     for (const status of ["identical", "ahead"] as const) {
       const seenUrls: string[] = [];
       const res = observeRelease((req) => {
         seenUrls.push(req.url);
         if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-        if (req.url.includes("/releases?")) {
-          return jsonResp(200, [
-            releaseItem("v1.2.0", "2026-12-02T12:30:00+02:00"),
-            releaseItem("v1.0.0", "2026-11-20T00:00:00Z"),
-          ]);
+        if (req.url.endsWith("/releases/latest")) {
+          return jsonResp(200, releaseItem("v1.2.0", "2026-12-02T12:30:00+02:00"));
         }
         if (req.url.includes(`/compare/${MERGE_SHA}...v1.2.0`)) {
           return jsonResp(200, { status });
@@ -115,64 +112,52 @@ describe("githubReleaseContainsObserver", () => {
           ],
         },
       });
-      // Older release (published_at < merged_at) is never compared.
-      expect(seenUrls.some((u) => u.includes("v1.0.0"))).toBe(false);
+      // Exactly one pulls call, one /releases/latest call, and one /compare call (never paginates /releases).
+      expect(seenUrls).toHaveLength(3);
+      expect(seenUrls.some((u) => u.includes("/releases?"))).toBe(false);
     }
   });
 
-  it("ignores draft and prerelease tags and falls through to the next published release", () => {
-    const comparedTags: string[] = [];
-    const res = observeRelease((req) => {
-      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-      if (req.url.includes("/releases?")) {
-        return jsonResp(200, [
-          releaseItem("v2.0.0-rc.1", "2026-12-04T10:00:00Z", { prerelease: true }),
-          releaseItem("v1.9.0", "2026-12-03T10:00:00Z", { draft: true }),
-          releaseItem("v1.3.0", "2026-12-02T10:00:00Z"),
-        ]);
-      }
-      const tag = req.url.split("...").at(-1) ?? "";
-      comparedTags.push(tag);
-      return jsonResp(200, { status: tag === "v1.3.0" ? "ahead" : "behind" });
-    });
-
-    expect(comparedTags).toEqual(["v1.3.0"]);
-    expect(res.ok).toBe(true);
-  });
-
-  it("returns ok: null with an explicit unobservable reason when releases are behind, diverged, draft, prerelease, or absent", () => {
+  it("returns ok: null with an explicit unobservable reason when /releases/latest is missing, behind, diverged, or non-published", () => {
     const scenarios: readonly {
       readonly name: string;
-      readonly releases: readonly unknown[];
-      readonly compareStatus?: "behind" | "diverged";
+      readonly latestResp: WorldNetworkResponse;
+      readonly compareResp?: WorldNetworkResponse;
     }[] = [
-      { name: "no releases", releases: [] },
+      { name: "no published release (404)", latestResp: jsonResp(404, { message: "Not Found" }) },
       {
-        name: "only draft and prerelease",
-        releases: [
+        name: "defensive guard on prerelease",
+        latestResp: jsonResp(
+          200,
           releaseItem("v2.0.0-beta.1", "2026-12-03T10:00:00Z", { prerelease: true }),
-          releaseItem("v1.5.0", "2026-12-02T10:00:00Z", { draft: true }),
-        ],
+        ),
       },
       {
-        name: "published release behind",
-        releases: [releaseItem("v1.1.0", "2026-12-02T10:00:00Z")],
-        compareStatus: "behind",
+        name: "defensive guard on draft",
+        latestResp: jsonResp(200, releaseItem("v1.5.0", "2026-12-02T10:00:00Z", { draft: true })),
       },
       {
-        name: "published release diverged",
-        releases: [releaseItem("v1.1.0", "2026-12-02T10:00:00Z")],
-        compareStatus: "diverged",
+        name: "latest release behind",
+        latestResp: jsonResp(200, releaseItem("v1.1.0", "2026-12-02T10:00:00Z")),
+        compareResp: jsonResp(200, { status: "behind" }),
+      },
+      {
+        name: "latest release diverged",
+        latestResp: jsonResp(200, releaseItem("v1.1.0", "2026-12-02T10:00:00Z")),
+        compareResp: jsonResp(200, { status: "diverged" }),
+      },
+      {
+        name: "latest tag deleted before compare (404)",
+        latestResp: jsonResp(200, releaseItem("v1.1.0", "2026-12-02T10:00:00Z")),
+        compareResp: jsonResp(404, { message: "Not Found" }),
       },
     ];
 
     for (const sc of scenarios) {
       const res = observeRelease((req) => {
         if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-        if (req.url.includes("/releases?")) return jsonResp(200, sc.releases);
-        if (req.url.includes("/compare/")) {
-          return jsonResp(200, { status: sc.compareStatus ?? "behind" });
-        }
+        if (req.url.endsWith("/releases/latest")) return sc.latestResp;
+        if (req.url.includes("/compare/") && sc.compareResp !== undefined) return sc.compareResp;
         throw new Error(`unexpected URL ${req.url}`);
       });
 
@@ -181,6 +166,31 @@ describe("githubReleaseContainsObserver", () => {
         `merge commit ${MERGE_SHA.slice(0, 7)} is not yet in any published release of acme/api`,
       );
     }
+  });
+
+  it("ignores arbitrary numbers of older or diverged releases by querying only /releases/latest", () => {
+    const requestedPaths: string[] = [];
+    const res = observeRelease((req) => {
+      requestedPaths.push(new URL(req.url).pathname);
+      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+      if (req.url.endsWith("/releases/latest")) {
+        // Even if the repo has thousands of older or maintenance releases on /releases, /releases/latest
+        // points straight to the latest published default-branch release.
+        return jsonResp(200, releaseItem("v2.0.0", "2026-12-05T10:00:00Z"));
+      }
+      if (req.url.includes(`/compare/${MERGE_SHA}...v2.0.0`)) {
+        return jsonResp(200, { status: "ahead" });
+      }
+      throw new Error(`unexpected URL ${req.url}`);
+    });
+
+    expect(requestedPaths).toEqual([
+      `/repos/acme/api/commits/${HEAD}/pulls`,
+      "/repos/acme/api/releases/latest",
+      `/repos/acme/api/compare/${MERGE_SHA}...v2.0.0`,
+    ]);
+    expect(res.ok).toBe(true);
+    expect(res.evidence?.refs?.[0]?.id).toBe("v2.0.0");
   });
 
   it("returns ok: null when no merged PR with a 40-hex merge commit exists on the base branch", () => {
@@ -201,15 +211,13 @@ describe("githubReleaseContainsObserver", () => {
     });
   });
 
-  it("encodes tags containing slashes, checks releases missing published_at, and skips 404 compare tags", () => {
+  it("URL-encodes latest release tags containing slashes and handles missing published_at", () => {
     const seenUrls: string[] = [];
     const res = observeRelease((req) => {
       seenUrls.push(req.url);
       if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-      if (req.url.includes("/releases?")) {
-        return jsonResp(200, [releaseItem("pkg/deleted", null), releaseItem("pkg/v1.0.0", null)]);
-      }
-      if (req.url.includes("pkg%2Fdeleted")) return jsonResp(404, { message: "Not Found" });
+      if (req.url.endsWith("/releases/latest"))
+        return jsonResp(200, releaseItem("pkg/v1.0.0", null));
       if (req.url.includes("pkg%2Fv1.0.0")) return jsonResp(200, { status: "identical" });
       throw new Error(`unexpected URL ${req.url}`);
     });
@@ -244,8 +252,8 @@ describe("githubReleaseContainsObserver", () => {
           throw new PowerError("SECRET_NOT_FOUND", `missing ${req.bearerSecret}`);
         }
         if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-        if (req.url.includes("/releases?")) {
-          return jsonResp(200, [releaseItem("v1.0.0", "2026-12-02T00:00:00Z")]);
+        if (req.url.endsWith("/releases/latest")) {
+          return jsonResp(200, releaseItem("v1.0.0", "2026-12-02T00:00:00Z"));
         }
         return jsonResp(200, { status: "ahead" });
       }),
@@ -269,152 +277,5 @@ describe("githubReleaseContainsObserver", () => {
         }),
       ),
     ).toThrow(ObserverError);
-  });
-
-  it("finds a containing published release beyond ten diverged maintenance releases", () => {
-    const releases = [
-      ...Array.from({ length: 10 }, (_, i) =>
-        releaseItem(
-          `v1.0.${String(10 - i)}`,
-          `2026-12-02T10:${String(20 - i).padStart(2, "0")}:00Z`,
-        ),
-      ),
-      releaseItem("v2.0.0", "2026-12-02T10:00:00Z"),
-    ];
-    const compared: string[] = [];
-    const res = observeRelease((req) => {
-      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-      if (req.url.includes("/releases?per_page=100&page=1")) return jsonResp(200, releases);
-      if (req.url.includes("/compare/")) {
-        const tag = req.url.split("...").at(-1) ?? "";
-        compared.push(tag);
-        return jsonResp(200, { status: tag === "v2.0.0" ? "ahead" : "diverged" });
-      }
-      throw new Error(`unexpected URL ${req.url}`);
-    });
-
-    expect(compared).toHaveLength(11);
-    expect(res).toEqual({
-      ok: true,
-      evidence: {
-        at: "2026-12-02T10:00:00.000Z",
-        refs: [
-          {
-            kind: "release",
-            id: "v2.0.0",
-            url: "https://github.com/acme/api/releases/tag/v2.0.0",
-          },
-          { kind: "commit", id: MERGE_SHA },
-        ],
-      },
-    });
-  });
-
-  it("scans releases page by page, finds a containing tag on page 2, and stops on page 1 once matched or past merged_at", () => {
-    // 1) Match on page 2 after 100 diverged post-merge releases on page 1.
-    const page1Diverged = Array.from({ length: 100 }, (_, i) =>
-      releaseItem(`v1.${String(i)}.0`, "2026-12-02T12:00:00Z"),
-    );
-    const page2Match = [releaseItem("v2.0.0", "2026-12-02T11:00:00Z")];
-    const pagesFetchedForMatch: number[] = [];
-    const resPage2 = observeRelease((req) => {
-      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-      const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
-      if (pageMatch !== null) {
-        const page = Number(pageMatch[1]);
-        pagesFetchedForMatch.push(page);
-        return jsonResp(200, page === 1 ? page1Diverged : page2Match);
-      }
-      if (req.url.includes("/compare/")) {
-        const tag = req.url.split("...").at(-1) ?? "";
-        return jsonResp(200, { status: tag === "v2.0.0" ? "identical" : "diverged" });
-      }
-      throw new Error(`unexpected URL ${req.url}`);
-    });
-    expect(pagesFetchedForMatch).toEqual([1, 2]);
-    expect(resPage2.ok).toBe(true);
-    expect(resPage2.evidence?.refs?.[0]?.id).toBe("v2.0.0");
-
-    // 2) Full page 1 whose first item matches stops without fetching page 2.
-    const pagesFetchedEarlyMatch: number[] = [];
-    const resEarlyMatch = observeRelease((req) => {
-      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-      const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
-      if (pageMatch !== null) {
-        const page = Number(pageMatch[1]);
-        pagesFetchedEarlyMatch.push(page);
-        if (page > 1) throw new Error("should not fetch page 2 when page 1 matched");
-        return jsonResp(200, [
-          releaseItem("v3.0.0", "2026-12-02T12:00:00Z"),
-          ...Array.from({ length: 99 }, (_, i) =>
-            releaseItem(`v0.${String(99 - i)}.0`, "2026-11-01T00:00:00Z"),
-          ),
-        ]);
-      }
-      if (req.url.includes(`/compare/${MERGE_SHA}...v3.0.0`)) {
-        return jsonResp(200, { status: "ahead" });
-      }
-      throw new Error(`unexpected URL ${req.url}`);
-    });
-    expect(pagesFetchedEarlyMatch).toEqual([1]);
-    expect(resEarlyMatch.ok).toBe(true);
-
-    // 3) Full page 1 ending with releases older than merged_at stops after page 1 as a complete search.
-    const pagesFetchedPastMerge: number[] = [];
-    const resPastMerge = observeRelease((req) => {
-      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-      const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
-      if (pageMatch !== null) {
-        const page = Number(pageMatch[1]);
-        pagesFetchedPastMerge.push(page);
-        if (page > 1) throw new Error("should not fetch page 2 once page 1 passed merged_at");
-        return jsonResp(200, [
-          releaseItem("v1.1.0", "2026-12-02T00:00:00Z"),
-          ...Array.from({ length: 99 }, (_, i) =>
-            releaseItem(`v0.${String(99 - i)}.0`, "2026-11-01T00:00:00Z"),
-          ),
-        ]);
-      }
-      if (req.url.includes(`/compare/${MERGE_SHA}...v1.1.0`)) {
-        return jsonResp(200, { status: "behind" });
-      }
-      throw new Error(`unexpected URL ${req.url}`);
-    });
-    expect(pagesFetchedPastMerge).toEqual([1]);
-    expect(resPastMerge).toEqual({
-      ok: null,
-      unobservable: `merge commit ${MERGE_SHA.slice(0, 7)} is not yet in any published release of acme/api`,
-    });
-  });
-
-  it("throws GITHUB_RELEASE_SEARCH_INCOMPLETE instead of returning not-yet-released when release pagination hits the page limit", () => {
-    let caught: unknown;
-    try {
-      observeRelease((req) => {
-        if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
-        const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
-        if (pageMatch !== null) {
-          const page = Number(pageMatch[1]);
-          return jsonResp(
-            200,
-            Array.from({ length: 100 }, (_, i) =>
-              releaseItem(`v${String(page)}.${String(i)}.0`, "2026-12-02T12:00:00Z"),
-            ),
-          );
-        }
-        if (req.url.includes("/compare/")) return jsonResp(200, { status: "diverged" });
-        throw new Error(`unexpected URL ${req.url}`);
-      });
-    } catch (err: unknown) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(ObserverError);
-    if (caught instanceof ObserverError) {
-      expect(caught.code).toBe("GITHUB_RELEASE_SEARCH_INCOMPLETE");
-      expect(caught.message).toContain(MERGE_SHA.slice(0, 7));
-      expect(caught.message).toContain("acme/api");
-      expect(caught.message).toContain("release search incomplete");
-    }
   });
 });

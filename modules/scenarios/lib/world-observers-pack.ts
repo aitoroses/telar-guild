@@ -181,17 +181,15 @@ function releaseStubs(mergeSha: string, tag = "v1.0.0", publishedAt = "2026-12-0
       scheme: "https" as const,
       authority: "api.github.com",
       method: "GET" as const,
-      path: "/repos/acme/api/releases?per_page=100&page=1",
+      path: "/repos/acme/api/releases/latest",
       status: 200,
-      body: [
-        {
-          tag_name: tag,
-          draft: false,
-          prerelease: false,
-          published_at: publishedAt,
-          html_url: `https://github.com/acme/api/releases/tag/${tag}`,
-        },
-      ],
+      body: {
+        tag_name: tag,
+        draft: false,
+        prerelease: false,
+        published_at: publishedAt,
+        html_url: `https://github.com/acme/api/releases/tag/${tag}`,
+      },
     },
     {
       scheme: "https" as const,

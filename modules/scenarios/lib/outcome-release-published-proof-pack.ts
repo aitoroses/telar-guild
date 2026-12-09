@@ -209,11 +209,23 @@ const release = (
   html_url: `https://github.com/acme/api/releases/tag/${tag}`,
   ...flags,
 });
-const releasesStubs = (list: readonly unknown[]) => [
-  stub(`/repos/acme/api/releases?per_page=100&page=1`, list),
-  stub(`/repos/acme/api/releases?per_page=100&page=2`, []),
-  stub(`/repos/acme/api/releases`, list),
-];
+const releasesStubs = (list: readonly unknown[]) => {
+  const latest = list.find(
+    (item) =>
+      typeof item === "object" &&
+      item !== null &&
+      Reflect.get(item, "draft") !== true &&
+      Reflect.get(item, "prerelease") !== true,
+  );
+  return [
+    latest !== undefined
+      ? stub(`/repos/acme/api/releases/latest`, latest)
+      : stub(`/repos/acme/api/releases/latest`, { message: "Not Found" }, 404),
+    stub(`/repos/acme/api/releases?per_page=100&page=1`, list),
+    stub(`/repos/acme/api/releases?per_page=100&page=2`, []),
+    stub(`/repos/acme/api/releases`, list),
+  ];
+};
 const compareStub = (tag: string, status: "ahead" | "behind" | "diverged" | "identical") =>
   stub(`/repos/acme/api/compare/${MERGE_SHA}...${tag}`, {
     status,

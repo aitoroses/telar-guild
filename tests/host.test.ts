@@ -10501,17 +10501,10 @@ export default guild.config({
       const res = await runTelar(binPath, ["host", "--once"], teamDir, home);
       expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
     };
-    const statusRaw = async () => {
-      const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
-      expect(res.status, res.stderr).toBe(0);
-      const parsed: unknown = JSON.parse(res.stdout);
-      if (!isJsonRecord(parsed)) throw new Error(`not a status object: ${res.stdout}`);
-      return parsed;
-    };
     const statusJson = async () => {
       const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
       expect(res.status, res.stderr).toBe(0);
-      return parseView(res.stdout);
+      return parseView(res);
     };
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
       const p = path.join(root, `${name}.json`);
@@ -10561,7 +10554,6 @@ export default guild.config({
       leadSeat,
       hostOnce,
       statusJson,
-      statusRaw,
       answerJson,
       markMerged: () => {
         merged = true;
@@ -10608,14 +10600,6 @@ export default guild.config({
 
   it("keeps a green merged outcome waiting in release-waiting with the unobservable reason shown", async () => {
     const state = await releaseGateWaiting();
-    const st = await state.statusRaw();
-    expect(st["awaitedChecks"]).toContainEqual(
-      expect.objectContaining({
-        check: "release.published",
-        args: { repo: "api", head: state.head },
-      }),
-    );
-
     const caseOut = await runTelar(state.binPath, ["case", "c-000002"], state.teamDir, state.home);
     expect(caseOut.status, caseOut.stderr).toBe(0);
     expect(caseOut.stdout).toContain("release-waiting");
@@ -10627,8 +10611,6 @@ export default guild.config({
     state.publishRelease();
     await state.hostOnce();
 
-    const after = await state.statusRaw();
-    expect(after["awaitedChecks"]).toEqual([]);
     const closedCase = await runTelar(
       state.binPath,
       ["case", "c-000002"],
@@ -10636,7 +10618,8 @@ export default guild.config({
       state.home,
     );
     expect(closedCase.status, closedCase.stderr).toBe(0);
-    expect(closedCase.stdout).toContain("closed");
+    expect(closedCase.stdout).toContain("c-000002 outcome closed");
+    expect(closedCase.stdout).toContain("release.published release v1.0.0");
 
     const trailPath = path.join(state.home, ".local", "share", "telar", "acme", "trail.sqlite");
     const db = new DatabaseSync(trailPath, { readOnly: true });

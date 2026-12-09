@@ -263,8 +263,17 @@ export function buildLeadOptionalDebtsProofScenarios(): readonly NamedScenarioFi
       expect: { states: { $o1: "main-checking" } },
     })
     .worldEvent(ci("alpha-svc", "head-seen", "merge-commit"), {
-      expect: { states: { $o1: "seen-checking" }, seatDebts: { $lead: [] } },
+      expect: { states: { $o1: "release-waiting" }, seatDebts: { $lead: [] } },
     })
+    .worldEvent(
+      {
+        kind: "check",
+        check: "release.published",
+        args: { repo: "alpha-svc", head: "head-seen" },
+        ok: true,
+      },
+      { expect: { states: { $o1: "seen-checking" }, seatDebts: { $lead: [] } } },
+    )
     .answer(
       { case: "$o1", seat: "$lead", payload: LEAD_ESCALATION },
       {

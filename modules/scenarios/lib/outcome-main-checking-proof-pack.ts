@@ -24,6 +24,12 @@ const ci = (repo: string, head: string, at: At, ok: boolean, after = "") =>
   ({ kind: "check", check: "ci.green", args: { repo, head, after, at }, ok }) as const;
 const merged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
+const released = (repo: string, head: string) =>
+  ({ kind: "check", check: "release.published", args: { repo, head }, ok: true }) as const;
+const awaitRelease = (repo: string, head: string) => ({
+  check: "release.published",
+  args: { repo, head },
+});
 const seen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
 const awaitMain = (repo: string, head: string, after = "") => ({
@@ -99,18 +105,28 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
   const greenAutoCloses = toMainChecking({
     id: "guild/story-17-main-checking-green-auto-closes",
     title:
-      "Story 17: after merge the outcome waits in main-checking, and green CI on the merge commit releases and auto-closes it with no agent turn",
+      "Story 17: after merge the outcome waits in main-checking, green CI moves it to release-waiting, and release.published releases and auto-closes it with no agent turn",
     stories: ["story-17", "story-18"],
     project: "health-na",
     head: "head-green",
   })
     .worldEvent(ci("health-na-svc", "head-green", "merge-commit", true), {
       expect: {
+        states: { $o1: "release-waiting" },
+        world: { awaitedChecks: [awaitRelease("health-na-svc", "head-green")] },
+        trail: {
+          scope: "step",
+          contains: [step("main-checking", "release-waiting")],
+        },
+      },
+    })
+    .worldEvent(released("health-na-svc", "head-green"), {
+      expect: {
         states: { $o1: "closed" },
         world: { awaitedChecks: [] },
         trail: {
           scope: "step",
-          contains: [step("main-checking", "released"), step("released", "closed")],
+          contains: [step("release-waiting", "released"), step("released", "closed")],
         },
       },
     })
@@ -119,15 +135,21 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
   const greenSeenAndEnd = toMainChecking({
     id: "guild/story-17-main-checking-green-to-seen-checking",
     title:
-      "Story 17: green CI on the merge commit moves a production-ready outcome on to seen-checking with no lead answer",
+      "Story 17: green CI on the merge commit moves a production-ready outcome to release-waiting, and release.published moves it to seen-checking with no lead answer",
     stories: ["story-17", "story-18"],
     project: "alpha",
     head: "head-seen",
   })
     .worldEvent(ci("alpha-svc", "head-seen", "merge-commit", true), {
       expect: {
+        states: { $o1: "release-waiting" },
+        trail: { scope: "step", contains: [step("main-checking", "release-waiting")] },
+      },
+    })
+    .worldEvent(released("alpha-svc", "head-seen"), {
+      expect: {
         states: { $o1: "seen-checking" },
-        trail: { scope: "step", contains: [step("main-checking", "released")] },
+        trail: { scope: "step", contains: [step("release-waiting", "released")] },
       },
     })
     .build();
@@ -135,7 +157,7 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
   const greenEndAtReleased = toMainChecking({
     id: "guild/story-17-main-checking-green-then-end-at-released",
     title:
-      "Story 17: a measured repo waits in main-checking, refuses EndAtReleased there, and after green CI ends at released and closes",
+      "Story 17: a measured repo waits in main-checking, refuses EndAtReleased there, and after green CI and release.published ends at released and closes",
     stories: ["story-17", "story-18"],
     project: "measured",
     head: "head-measured",
@@ -145,6 +167,9 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
       { expect: { result: { ok: false }, states: { $o1: "main-checking" } } },
     )
     .worldEvent(ci("measured-svc", "head-measured", "merge-commit", true), {
+      expect: { states: { $o1: "release-waiting" } },
+    })
+    .worldEvent(released("measured-svc", "head-measured"), {
       expect: { states: { $o1: "released" } },
     })
     .answer(
@@ -188,6 +213,9 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     )
     .worldEvent(merged("alpha-svc", "head-fix"), { expect: { states: { $o1: "main-checking" } } })
     .worldEvent(ci("alpha-svc", "head-fix", "merge-commit", true), {
+      expect: { states: { $o1: "release-waiting" } },
+    })
+    .worldEvent(released("alpha-svc", "head-fix"), {
       expect: { states: { $o1: "seen-checking" } },
     })
     .build();
@@ -195,7 +223,7 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
   const redRetries = toMainFailed({
     id: "guild/story-17-main-failed-retry-ci",
     title:
-      "Story 17: RetryCi at main-failed reruns CI on the merge commit, returns to main-checking, and a green rerun releases",
+      "Story 17: RetryCi at main-failed reruns CI on the merge commit, returns to main-checking, and a green rerun moves to release-waiting then releases on release.published",
     stories: ["story-17"],
     project: "alpha",
     head: "head-flaky",
@@ -214,8 +242,14 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     )
     .worldEvent(ci("alpha-svc", "head-flaky", "merge-commit", true, "2026-01-01T00:05:00Z"), {
       expect: {
+        states: { $o1: "release-waiting" },
+        trail: { scope: "step", contains: [step("main-checking", "release-waiting")] },
+      },
+    })
+    .worldEvent(released("alpha-svc", "head-flaky"), {
+      expect: {
         states: { $o1: "seen-checking" },
-        trail: { scope: "step", contains: [step("main-checking", "released")] },
+        trail: { scope: "step", contains: [step("release-waiting", "released")] },
       },
     })
     .build();
@@ -450,9 +484,20 @@ export function buildOutcomeMainCheckingProofScenarios(): readonly NamedScenario
     )
     .worldEvent(merged("no-ci-svc", "head-noci"), {
       expect: {
+        states: { $o1: "main-checking", $o2: "release-waiting" },
+        world: {
+          awaitedChecks: [
+            awaitMain("alpha-svc", "head-ci"),
+            awaitRelease("no-ci-svc", "head-noci"),
+          ],
+        },
+        trail: { absent: [{ kind: "step-taken", case: "$o2", to: "main-failed" }] },
+      },
+    })
+    .worldEvent(released("no-ci-svc", "head-noci"), {
+      expect: {
         states: { $o1: "main-checking", $o2: "closed" },
         world: { awaitedChecks: [awaitMain("alpha-svc", "head-ci")] },
-        trail: { absent: [{ kind: "step-taken", case: "$o2", to: "main-failed" }] },
       },
     })
     .build();

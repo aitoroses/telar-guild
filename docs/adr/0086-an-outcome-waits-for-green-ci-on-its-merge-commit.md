@@ -22,4 +22,10 @@ Before this, an outcome could reach `released` and `closed` while CI on its merg
 
 ## Status
 
-Accepted
+Amended
+
+## Amended
+
+Successor: [ADR 0111](0111-an-outcome-waits-for-a-published-release-containing-its-merge-commit.md)
+
+Green CI on the merge commit now moves the outcome from `main-checking` to `release-waiting` rather than directly to `released`, where it waits for `release.published` before reaching `released`.

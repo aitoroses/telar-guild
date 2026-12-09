@@ -149,6 +149,7 @@ const ProjectConfigDataSchema = Schema.Struct({
       defaultBranch: NE,
       idealPath: NE,
       docsPath: opt(DocsPathSchema),
+      releases: opt(Schema.Boolean),
       recipes: RepoRecipesSchema,
       ci: RepoCiConfigSchema,
       productionCheck: ProductionCheckSchema,

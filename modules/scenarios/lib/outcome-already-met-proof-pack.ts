@@ -151,8 +151,17 @@ export function buildOutcomeAlreadyMetProofScenarios(): readonly NamedScenarioFi
     )
     .worldEvent(merged(REPO, "head-b2"), { expect: { states: { $o1: "main-checking" } } })
     .worldEvent(ci(REPO, "head-b2", "merge-commit"), {
-      expect: { states: { $o1: "seen-checking" } },
+      expect: { states: { $o1: "release-waiting" } },
     })
+    .worldEvent(
+      {
+        kind: "check",
+        check: "release.published",
+        args: { repo: REPO, head: "head-b2" },
+        ok: true,
+      },
+      { expect: { states: { $o1: "seen-checking" } } },
+    )
     .build();
 
   const waiverSkipsMerge = driveToBuilding({

@@ -582,9 +582,11 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("f41e86ab83efd51d23b4d93e01c031eebcc6d852918f398a8680afe9b9cfc391");
+    expect(casesHash).toBe("b6b4f348777e1b1d692a2403e7d244e695f07e7df97080c78c2914772627ded7");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
+    expect(spec.checks["release.published"]?.observe).toBeUndefined();
+    expect(spec.checks["release.published"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
     expect(spec.checks["health.no-regression"]?.observe).toBeUndefined();
     expect(roster.grants["telar.std"]?.network).toEqual([
@@ -866,7 +868,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(mergedStep?.to).toBe("main-checking");
     const mainGreenStep = outcome?.steps.find((s) => s.name === "main-green");
     expect(mainGreenStep?.from).toBe("main-checking");
-    expect(mainGreenStep?.to).toBe("released");
+    expect(mainGreenStep?.to).toBe("release-waiting");
     const [mainGreenNeed] = mainGreenStep?.needs ?? [];
     expect(mainGreenNeed?.kind).toBe("any");
     if (mainGreenNeed?.kind === "any") {
@@ -881,6 +883,12 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         },
       });
     }
+    const releasedStep = outcome?.steps.find((s) => s.name === "released");
+    expect(releasedStep?.from).toBe("release-waiting");
+    expect(releasedStep?.to).toBe("released");
+    expect(spec.checks["release.published"]?.observe?.observer).toBe(
+      "guild/observe/github-release-contains/1",
+    );
     expect(mergedStep?.needs).toEqual([
       {
         kind: "any",
@@ -1816,7 +1824,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
       ["already-met-released", "accepted"],
       ["already-met-merge-requested-released", "merge-requested"],
-      ["main-green", "main-checking"],
+      ["released", "release-waiting"],
     ]);
     // Only an AlreadyMet outcome leaves merge-requested without github.merged.
     expect(

@@ -298,6 +298,7 @@ export function composeProjectDraft(
         defaultBranch: repo.defaultBranch,
         idealPath: repo.idealPath,
         ...(docsPath !== undefined ? { docsPath } : {}),
+        ...(repo.releases !== undefined ? { releases: repo.releases } : {}),
         recipes,
         ci,
         productionCheck,

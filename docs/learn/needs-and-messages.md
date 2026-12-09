@@ -8,7 +8,7 @@ Ad-hoc checklists fail when an agent skips CI or takes an irreversible action wi
 
 A **need** is what must hold for a protocol step to move. Every need has one of three kinds:
 
-1. A **check** observed from the world (such as `result.prod-size`, `ci.green`, `github.merged`, `production.seen`, or `health.no-regression`).
+1. A **check** observed from the world (such as `result.prod-size`, `ci.green`, `github.merged`, `release.published`, `production.seen`, or `health.no-regression`).
 2. An **answer** of a declared typed schema submitted by an eligible role.
 3. An **authorization** by a named class.
 

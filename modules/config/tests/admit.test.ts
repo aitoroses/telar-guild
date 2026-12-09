@@ -1821,4 +1821,41 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
       }
     }
   });
+
+  it("admits optional boolean repo.releases and refuses non-boolean values", () => {
+    const base = testConfigInput();
+    const baseProj = base.projects[0];
+    const baseRepo = baseProj?.repos[0];
+    if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
+
+    const omitted = admitGuildConfig(base);
+    expect(Result.isSuccess(omitted)).toBe(true);
+    if (Result.isSuccess(omitted)) {
+      expect(omitted.success.projects[0]?.repos[0]?.data.releases).toBeUndefined();
+    }
+
+    const optOut = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, repos: [{ ...baseRepo, releases: false }] }],
+    });
+    expect(Result.isSuccess(optOut)).toBe(true);
+    if (Result.isSuccess(optOut)) {
+      expect(optOut.success.projects[0]?.repos[0]?.data.releases).toBe(false);
+    }
+
+    const bad = admitGuildConfig({
+      ...base,
+      projects: [{ ...baseProj, repos: [{ ...baseRepo, releases: "false" }] }],
+    });
+    expect(Result.isFailure(bad)).toBe(true);
+    if (Result.isFailure(bad)) {
+      expect(bad.failure).toContainEqual(
+        expect.objectContaining({
+          stage: "schema",
+          path: ["projects", 0, "repos", 0, "releases"],
+          code: "InvalidType",
+        }),
+      );
+    }
+  });
 });

@@ -427,6 +427,7 @@ export interface RepoDraft {
   readonly defaultBranch: string;
   readonly idealPath: string;
   readonly docsPath?: string;
+  readonly releases?: boolean;
   readonly recipes?: RepoRecipes;
   readonly ci?: RepoCiConfig;
   readonly productionCheck?: ProductionCheck;
@@ -441,6 +442,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   defaultBranch: NE,
   idealPath: NE,
   docsPath: opt(DocsPathSchema),
+  releases: opt(Schema.Boolean),
   recipes: opt(RepoRecipesSchema),
   ci: opt(RepoCiConfigSchema),
   productionCheck: opt(ProductionCheckSchema),

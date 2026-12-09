@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -109,5 +110,33 @@ describe("scripts/check-pr-title.sh", () => {
     const result = runCheckPrTitle([]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("<empty>");
+  });
+});
+
+describe("PR title workflow invariants", () => {
+  it("runs pr-title.yml from the trusted base revision with PR-scoped concurrency and read-only permissions", () => {
+    const workflow = readFileSync(path.join(REPO_ROOT, ".github/workflows/pr-title.yml"), "utf8");
+    expect(workflow).toMatch(/^\s*pull_request_target:/m);
+    expect(workflow).not.toMatch(/^\s*pull_request:/m);
+    expect(workflow).toContain("contents: read");
+    expect(workflow).not.toMatch(/:\s*write\b/);
+    expect(workflow).toContain("github.event.pull_request.number");
+    expect(workflow).not.toContain("github.head_ref");
+    expect(workflow).not.toMatch(/^\s*ref:/m);
+    expect(workflow).toContain("sparse-checkout: scripts/check-pr-title.sh");
+    expect(workflow).toContain("sparse-checkout-cone-mode: false");
+    expect(workflow).toContain("PR_TITLE: ${{ github.event.pull_request.title }}");
+  });
+
+  it("validates pin PR title before push and posts pr-title status before gh pr create in telar-pin.yml", () => {
+    const workflow = readFileSync(path.join(REPO_ROOT, ".github/workflows/telar-pin.yml"), "utf8");
+    const checkIdx = workflow.indexOf('bash scripts/check-pr-title.sh "$title"');
+    const pushIdx = workflow.indexOf("git push -f");
+    const statusIdx = workflow.indexOf('gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$head"');
+    const createIdx = workflow.indexOf("gh pr create");
+    expect(checkIdx).toBeGreaterThan(-1);
+    expect(pushIdx).toBeGreaterThan(checkIdx);
+    expect(statusIdx).toBeGreaterThan(pushIdx);
+    expect(createIdx).toBeGreaterThan(statusIdx);
   });
 });

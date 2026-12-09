@@ -1,14 +1,15 @@
 name: pr-title
 
 on:
-  pull_request:
+  # Runs from the trusted base revision with read-only permissions and checks out only the base validator script.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.head_ref || github.ref }}
+  group: ci-${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: scripts/check-pr-title.sh
+          sparse-checkout-cone-mode: false
       - name: Check PR title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}

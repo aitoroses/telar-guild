@@ -270,4 +270,151 @@ describe("githubReleaseContainsObserver", () => {
       ),
     ).toThrow(ObserverError);
   });
+
+  it("finds a containing published release beyond ten diverged maintenance releases", () => {
+    const releases = [
+      ...Array.from({ length: 10 }, (_, i) =>
+        releaseItem(
+          `v1.0.${String(10 - i)}`,
+          `2026-12-02T10:${String(20 - i).padStart(2, "0")}:00Z`,
+        ),
+      ),
+      releaseItem("v2.0.0", "2026-12-02T10:00:00Z"),
+    ];
+    const compared: string[] = [];
+    const res = observeRelease((req) => {
+      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+      if (req.url.includes("/releases?per_page=100&page=1")) return jsonResp(200, releases);
+      if (req.url.includes("/compare/")) {
+        const tag = req.url.split("...").at(-1) ?? "";
+        compared.push(tag);
+        return jsonResp(200, { status: tag === "v2.0.0" ? "ahead" : "diverged" });
+      }
+      throw new Error(`unexpected URL ${req.url}`);
+    });
+
+    expect(compared).toHaveLength(11);
+    expect(res).toEqual({
+      ok: true,
+      evidence: {
+        at: "2026-12-02T10:00:00.000Z",
+        refs: [
+          {
+            kind: "release",
+            id: "v2.0.0",
+            url: "https://github.com/acme/api/releases/tag/v2.0.0",
+          },
+          { kind: "commit", id: MERGE_SHA },
+        ],
+      },
+    });
+  });
+
+  it("scans releases page by page, finds a containing tag on page 2, and stops on page 1 once matched or past merged_at", () => {
+    // 1) Match on page 2 after 100 diverged post-merge releases on page 1.
+    const page1Diverged = Array.from({ length: 100 }, (_, i) =>
+      releaseItem(`v1.${String(i)}.0`, "2026-12-02T12:00:00Z"),
+    );
+    const page2Match = [releaseItem("v2.0.0", "2026-12-02T11:00:00Z")];
+    const pagesFetchedForMatch: number[] = [];
+    const resPage2 = observeRelease((req) => {
+      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+      const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
+      if (pageMatch !== null) {
+        const page = Number(pageMatch[1]);
+        pagesFetchedForMatch.push(page);
+        return jsonResp(200, page === 1 ? page1Diverged : page2Match);
+      }
+      if (req.url.includes("/compare/")) {
+        const tag = req.url.split("...").at(-1) ?? "";
+        return jsonResp(200, { status: tag === "v2.0.0" ? "identical" : "diverged" });
+      }
+      throw new Error(`unexpected URL ${req.url}`);
+    });
+    expect(pagesFetchedForMatch).toEqual([1, 2]);
+    expect(resPage2.ok).toBe(true);
+    expect(resPage2.evidence?.refs?.[0]?.id).toBe("v2.0.0");
+
+    // 2) Full page 1 whose first item matches stops without fetching page 2.
+    const pagesFetchedEarlyMatch: number[] = [];
+    const resEarlyMatch = observeRelease((req) => {
+      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+      const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
+      if (pageMatch !== null) {
+        const page = Number(pageMatch[1]);
+        pagesFetchedEarlyMatch.push(page);
+        if (page > 1) throw new Error("should not fetch page 2 when page 1 matched");
+        return jsonResp(200, [
+          releaseItem("v3.0.0", "2026-12-02T12:00:00Z"),
+          ...Array.from({ length: 99 }, (_, i) =>
+            releaseItem(`v0.${String(99 - i)}.0`, "2026-11-01T00:00:00Z"),
+          ),
+        ]);
+      }
+      if (req.url.includes(`/compare/${MERGE_SHA}...v3.0.0`)) {
+        return jsonResp(200, { status: "ahead" });
+      }
+      throw new Error(`unexpected URL ${req.url}`);
+    });
+    expect(pagesFetchedEarlyMatch).toEqual([1]);
+    expect(resEarlyMatch.ok).toBe(true);
+
+    // 3) Full page 1 ending with releases older than merged_at stops after page 1 as a complete search.
+    const pagesFetchedPastMerge: number[] = [];
+    const resPastMerge = observeRelease((req) => {
+      if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+      const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
+      if (pageMatch !== null) {
+        const page = Number(pageMatch[1]);
+        pagesFetchedPastMerge.push(page);
+        if (page > 1) throw new Error("should not fetch page 2 once page 1 passed merged_at");
+        return jsonResp(200, [
+          releaseItem("v1.1.0", "2026-12-02T00:00:00Z"),
+          ...Array.from({ length: 99 }, (_, i) =>
+            releaseItem(`v0.${String(99 - i)}.0`, "2026-11-01T00:00:00Z"),
+          ),
+        ]);
+      }
+      if (req.url.includes(`/compare/${MERGE_SHA}...v1.1.0`)) {
+        return jsonResp(200, { status: "behind" });
+      }
+      throw new Error(`unexpected URL ${req.url}`);
+    });
+    expect(pagesFetchedPastMerge).toEqual([1]);
+    expect(resPastMerge).toEqual({
+      ok: null,
+      unobservable: `merge commit ${MERGE_SHA.slice(0, 7)} is not yet in any published release of acme/api`,
+    });
+  });
+
+  it("throws GITHUB_RELEASE_SEARCH_INCOMPLETE instead of returning not-yet-released when release pagination hits the page limit", () => {
+    let caught: unknown;
+    try {
+      observeRelease((req) => {
+        if (req.url.includes(`/commits/${HEAD}/pulls`)) return jsonResp(200, [MERGED_PULL]);
+        const pageMatch = /\/releases\?per_page=100&page=(\d+)/.exec(req.url);
+        if (pageMatch !== null) {
+          const page = Number(pageMatch[1]);
+          return jsonResp(
+            200,
+            Array.from({ length: 100 }, (_, i) =>
+              releaseItem(`v${String(page)}.${String(i)}.0`, "2026-12-02T12:00:00Z"),
+            ),
+          );
+        }
+        if (req.url.includes("/compare/")) return jsonResp(200, { status: "diverged" });
+        throw new Error(`unexpected URL ${req.url}`);
+      });
+    } catch (err: unknown) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ObserverError);
+    if (caught instanceof ObserverError) {
+      expect(caught.code).toBe("GITHUB_RELEASE_SEARCH_INCOMPLETE");
+      expect(caught.message).toContain(MERGE_SHA.slice(0, 7));
+      expect(caught.message).toContain("acme/api");
+      expect(caught.message).toContain("release search incomplete");
+    }
+  });
 });

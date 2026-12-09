@@ -83,12 +83,12 @@ SELECT ts, "case", role, id, decision, why, evidence, supersedes FROM (
   FROM attributed r
   WHERE json_extract(r.value, '$.rationale') IS NOT NULL
 )
-ORDER BY seq, idx
+ORDER BY seq DESC, idx DESC
 `);
 
 export const decisions: View<DecisionRow, { readonly case: ViewArg<string> }> = defineView({
   name: "decisions",
-  summary: "Decisions recorded on a case, newest last",
+  summary: "Decisions recorded on a case, newest first",
   args: {
     case: {
       schema: Schema.toStandardSchemaV1(NE),
@@ -113,5 +113,5 @@ export const decisions: View<DecisionRow, { readonly case: ViewArg<string> }> = 
   limit: 50,
   empty: "no decisions on <case> yet",
   next: ["telar case <case>"],
-  examples: ["telar query decisions c-000001", "telar query decisions c-000001 --fields why"],
+  examples: ["telar query decisions c-000001", "telar query decisions c-000001 --limit 0 --json"],
 });

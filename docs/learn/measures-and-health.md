@@ -23,7 +23,7 @@ Uniform facts and long-format measures let one query compare behavior across mod
 
 Raw SQL facts are hard to read one table at a time. A team needs standard questions that answer whether guild is paying for itself.
 
-A **view** (run with `telar query`) is a named, versioned, read-only SQL view over the trail whose rows are decoded by an Effect Schema and rendered by telar using declared column roles (`telar.view/1`). **Vital signs** live in guild's `vital-signs` view across four goal families (filterable by `--measure <name>` or `--family <name>`):
+A **view** (run with `telar query`) is a named, versioned, read-only SQL view over the trail whose rows are decoded by an Effect Schema and rendered by telar using declared column roles (`telar.view/1`). **Vital signs** live in guild's `vital-signs` view across four goal families (filterable across `family` and `measure` with `--match <text>`):
 
 - **Works**: whether outcomes pass readings on the first try, stay close to design estimates, and avoid escaped defects.
 - **Converges**: whether outcomes remove code and keep declared repo measures from regressing.

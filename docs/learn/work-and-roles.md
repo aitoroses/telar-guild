@@ -62,7 +62,7 @@ Readers carry none: their verdicts are findings, and their view is blind.
 
 Each such answer appends one record to the `decisions` field of the case it answers, and nowhere else. A decision's id is `<answer fact id>#<index>`, which the trail fixes and no seat stores. Each role's `brief` includes a recent `decisions` section in `telar show`, and `telar case <id>` prints a case's `decisions` section alongside its fields. A decision recorded on a conversation after its `Order` reaches the open outcome at once. Split parts are siblings and do not see each other. When a part's `Built.decisions` binds later parts, the lead records it on the parent with `Decide`, and every part reads it there.
 
-`telar query decisions <case>` lists all decisions on one case as a bounded view (with `--fields why` for the full rationale). A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
+`telar query decisions <case>` lists decisions on one case, newest first, bounded to 50 rows by default; pass `--limit 0` for all rows, `--fields why` for rationale previews, and `--json` for untruncated values. A record written before decisions were typed reads its `rationale` as `why` ([ADR 0084](../adr/0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
 
 ## Consults
 

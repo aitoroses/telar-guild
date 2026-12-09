@@ -9361,23 +9361,22 @@ if (cfg.spec !== undefined) {
     expect(cosShow.stdout).toContain("stuck-notice");
   });
 
-  it("renders declared protocol display in telar case and compact role briefs under 8 KB per debt in telar show", async () => {
+  const displayBriefWorld = checkpoint(async () => {
     const binPath = inject("telarBin");
     const root = mkdtempSync(path.join(scratch, "guild-display-brief-"));
-    try {
-      const home = path.join(root, "home");
-      const configDir = path.join(root, "team");
-      const xdgEnv = {
-        XDG_CONFIG_HOME: path.join(root, "xdg-config"),
-        XDG_STATE_HOME: path.join(root, "xdg-state"),
-        XDG_DATA_HOME: path.join(root, "xdg-data"),
-      };
-      mkdirSync(home, { recursive: true });
-      mkdirSync(configDir, { recursive: true });
-      cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
-      writeFileSync(
-        path.join(configDir, "telar.config.ts"),
-        `import { guild } from "../installation/installation.mjs";
+    const home = path.join(root, "home");
+    const configDir = path.join(root, "team");
+    const xdgEnv = {
+      XDG_CONFIG_HOME: path.join(root, "xdg-config"),
+      XDG_STATE_HOME: path.join(root, "xdg-state"),
+      XDG_DATA_HOME: path.join(root, "xdg-data"),
+    };
+    mkdirSync(home, { recursive: true });
+    mkdirSync(configDir, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+    writeFileSync(
+      path.join(configDir, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
 export default guild.config({
   name: "display-brief",
   federation: true,
@@ -9406,85 +9405,162 @@ export default guild.config({
   },
 });
 `,
-      );
-      for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {
-        const res = await runTelar(binPath, cmd, configDir, home, xdgEnv);
-        expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
-      }
+    );
+    for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {
+      const res = await runTelar(binPath, cmd, configDir, home, xdgEnv);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    }
+    return { root, home, configDir, xdgEnv };
+  });
 
-      const status1 = parseView(
-        (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
-      );
-      const cosSeat = seatOf(status1, "chief-of-staff");
-      const orderFile = path.join(root, "order.json");
-      writeFileSync(
-        orderFile,
-        JSON.stringify({
-          _tag: "Order",
-          project: "storefront",
-          title: "Add protocol displays",
-          doneWhen: "Every protocol renders its declared display",
-          subtraction: "Remove fallback case titles",
-          decisions: [
-            {
-              decision: "Declare display and brief on every guild protocol and role",
-              why: "Keeps rendering generic in telar and seat briefs compact",
-              evidence: [
-                { kind: "file", id: "modules/protocols/lib/roles.ts", title: "Guild roles" },
-              ],
-            },
-          ],
-        }),
-      );
-      const ordered = await runTelar(binPath, ["answer", "c-000002", orderFile], configDir, home, {
+  it("checks and hosts a federated guild config for protocol display and role briefs", async () => {
+    await displayBriefWorld();
+  });
+
+  const displayBriefOrdered = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const state = await displayBriefWorld();
+    const { root, home, configDir, xdgEnv } = state;
+
+    const status1 = parseView(
+      (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+    );
+    const cosSeat = seatOf(status1, "chief-of-staff");
+    const orderFile = path.join(root, "order.json");
+    writeFileSync(
+      orderFile,
+      JSON.stringify({
+        _tag: "Order",
+        project: "storefront",
+        title: "Add protocol displays",
+        doneWhen: "Every protocol renders its declared display",
+        subtraction: "Remove fallback case titles",
+        decisions: [
+          {
+            decision: "Conversation decision 1 oldest",
+            why: "First recorded choice",
+            evidence: [
+              { kind: "file", id: "modules/protocols/lib/roles.ts", title: "Guild roles" },
+            ],
+          },
+          {
+            decision: "Conversation decision 2 second",
+            why: "Second recorded choice",
+            evidence: [],
+          },
+          {
+            decision: "Conversation decision 3 third",
+            why: "Third recorded choice",
+            evidence: [],
+          },
+          {
+            decision: "Conversation decision 4 newest",
+            why: "Supersedes earlier choice for bounded display proof",
+            evidence: [],
+          },
+        ],
+      }),
+    );
+    const ordered = await runTelar(binPath, ["answer", "c-000002", orderFile], configDir, home, {
+      ...xdgEnv,
+      TELAR_SEAT: `display-brief/${cosSeat}`,
+    });
+    expect(ordered.status, `${ordered.stdout}\n${ordered.stderr}`).toBe(0);
+    expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
+
+    const status2 = parseView(
+      (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+    );
+    const archSeat = seatOf(status2, "architect");
+    return { ...state, cosSeat, archSeat };
+  });
+
+  it("opens an outcome with four conversation decisions on the scratch trail", async () => {
+    await displayBriefOrdered();
+  });
+
+  it("renders declared protocol display and newest-first decisions in telar case", async () => {
+    const binPath = inject("telarBin");
+    const { home, configDir, xdgEnv, cosSeat, archSeat } = await displayBriefOrdered();
+    const archEnv = { ...xdgEnv, TELAR_SEAT: `display-brief/${archSeat}` };
+
+    const [caseOut, convCase, archShow] = await Promise.all([
+      runTelar(binPath, ["case", "c-000003", "--color", "never", "--no-pager"], configDir, home, {
+        ...archEnv,
+      }),
+      runTelar(binPath, ["case", "c-000002", "--color", "never", "--no-pager"], configDir, home, {
         ...xdgEnv,
         TELAR_SEAT: `display-brief/${cosSeat}`,
-      });
-      expect(ordered.status, `${ordered.stdout}\n${ordered.stderr}`).toBe(0);
-      expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
+      }),
+      runTelar(binPath, ["show", "--color", "never", "--no-pager"], configDir, home, archEnv),
+    ]);
 
-      const status2 = parseView(
-        (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
-      );
-      const archSeat = seatOf(status2, "architect");
-      const archEnv = { ...xdgEnv, TELAR_SEAT: `display-brief/${archSeat}` };
+    expect(caseOut.status, `${caseOut.stdout}\n${caseOut.stderr}`).toBe(0);
+    expect(caseOut.stdout).toContain("Add protocol displays");
+    expect(caseOut.stdout).toContain("project area doneWhen subtraction");
+    expect(caseOut.stdout).toContain("decisions:");
 
-      const archShow = await runTelar(
-        binPath,
-        ["show", "--color", "never", "--no-pager"],
-        configDir,
-        home,
-        archEnv,
-      );
-      expect(archShow.status, `${archShow.stdout}\n${archShow.stderr}`).toBe(0);
-      expect(Buffer.byteLength(archShow.stdout, "utf8")).toBeLessThan(8192);
-      expect(archShow.stdout).toContain("Add protocol displays");
-      expect(archShow.stdout).not.toContain("outcome of c-000002");
+    expect(convCase.status, `${convCase.stdout}\n${convCase.stderr}`).toBe(0);
+    expect(convCase.stdout).toContain("CLI v3 rollout");
+    expect(convCase.stdout).toContain("Conversation decision 4 newest");
+    expect(convCase.stdout).toContain("Conversation decision 3 third");
+    expect(convCase.stdout).toContain("Conversation decision 2 second");
+    expect(convCase.stdout).not.toContain("Conversation decision 1 oldest");
 
-      const caseOut = await runTelar(
-        binPath,
-        ["case", "c-000003", "--color", "never", "--no-pager"],
-        configDir,
-        home,
-        archEnv,
-      );
-      expect(caseOut.status, `${caseOut.stdout}\n${caseOut.stderr}`).toBe(0);
-      expect(caseOut.stdout).toContain("Add protocol displays");
-      expect(caseOut.stdout).toContain("project area doneWhen subtraction");
-      expect(caseOut.stdout).toContain("decisions:");
+    expect(archShow.status, `${archShow.stdout}\n${archShow.stderr}`).toBe(0);
+    expect(Buffer.byteLength(archShow.stdout, "utf8")).toBeLessThan(8192);
+    expect(archShow.stdout).toContain("Add protocol displays");
+    expect(archShow.stdout).not.toContain("outcome of c-000002");
+  });
 
-      const convCase = await runTelar(
-        binPath,
-        ["case", "c-000002", "--color", "never", "--no-pager"],
-        configDir,
-        home,
-        { ...xdgEnv, TELAR_SEAT: `display-brief/${cosSeat}` },
-      );
-      expect(convCase.status, `${convCase.stdout}\n${convCase.stderr}`).toBe(0);
-      expect(convCase.stdout).toContain("CLI v3 rollout");
-      expect(convCase.stdout).toContain("Declare display and brief");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+  it("surfaces the newest three decisions in a compact role brief once a case has four", async () => {
+    const binPath = inject("telarBin");
+    const { root, home, configDir, xdgEnv, archSeat } = await displayBriefOrdered();
+    const archEnv = { ...xdgEnv, TELAR_SEAT: `display-brief/${archSeat}` };
+
+    const designFile = path.join(root, "design.json");
+    writeFileSync(
+      designFile,
+      JSON.stringify({
+        _tag: "Design",
+        summary: "Declare protocol display and role briefs",
+        removes: "Remove fallback case titles",
+        plan: [{ title: "Add display and briefs", estLines: 40 }],
+        estimatedLines: 40,
+        changeKind: "same-shape",
+        invariants: ["Briefs stay under 8 KB per debt"],
+        outOfScope: ["Unrelated runners"],
+        decisions: [
+          { decision: "Outcome decision 1 oldest", why: "Initial design note", evidence: [] },
+          { decision: "Outcome decision 2 second", why: "Second design note", evidence: [] },
+          { decision: "Outcome decision 3 third", why: "Third design note", evidence: [] },
+          { decision: "Outcome decision 4 newest", why: "Latest design decision", evidence: [] },
+        ],
+      }),
+    );
+    const designed = await runTelar(binPath, ["answer", "c-000003", designFile], configDir, home, {
+      ...archEnv,
+    });
+    expect(designed.status, `${designed.stdout}\n${designed.stderr}`).toBe(0);
+    expect((await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv)).status).toBe(0);
+
+    const status3 = parseView(
+      (await runTelar(binPath, ["status", "--json"], configDir, home, xdgEnv)).stdout,
+    );
+    const leadSeat = seatOf(status3, "lead");
+    const leadShow = await runTelar(
+      binPath,
+      ["show", "--color", "never", "--no-pager"],
+      configDir,
+      home,
+      { ...xdgEnv, TELAR_SEAT: `display-brief/${leadSeat}` },
+    );
+    expect(leadShow.status, `${leadShow.stdout}\n${leadShow.stderr}`).toBe(0);
+    expect(Buffer.byteLength(leadShow.stdout, "utf8")).toBeLessThan(8192);
+    expect(leadShow.stdout).toContain("Add protocol displays");
+    expect(leadShow.stdout).toContain("Outcome decision 4 newest");
+    expect(leadShow.stdout).toContain("Outcome decision 3 third");
+    expect(leadShow.stdout).toContain("Outcome decision 2 second");
+    expect(leadShow.stdout).not.toContain("Outcome decision 1 oldest");
   });
 });

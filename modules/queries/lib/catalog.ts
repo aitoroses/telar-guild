@@ -635,7 +635,7 @@ export function renderMeasuresReference(
     "",
     "To inspect one case's state, cost, or trail narrative, run `telar case <id>` or `telar case <id> --story`.",
     "",
-    "`telar query decisions <case>` lists every decision on a case a seat can see, one row per decision: `ts`, `case`, `role`, `id`, `decision`, `why`, `evidence` and `supersedes` ([Decisions](../learn/work-and-roles.md#decisions)).",
+    "`telar query decisions <case>` lists decisions on a case a seat can see, newest first (default limit 50; pass `--limit 0` for all rows and `--json` for untruncated values), one row per decision: `ts`, `case`, `role`, `id`, `decision`, `why`, `evidence` and `supersedes` ([Decisions](../learn/work-and-roles.md#decisions)).",
     "",
     "## Row shape",
     "",

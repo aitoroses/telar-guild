@@ -47,10 +47,10 @@ telar query vital-signs --json
 }
 ```
 
-To read one measure or family on its own, filter the `vital-signs` [view](../learn/measures-and-health.md#queries-and-vital-signs) with `--measure` or `--family`:
+To read one measure or family on its own, filter the `vital-signs` [view](../learn/measures-and-health.md#queries-and-vital-signs) across its declared `family` and `measure` match columns with `--match`:
 
 ```sh
-telar query vital-signs --measure first-pass-rate
+telar query vital-signs --match first-pass-rate
 ```
 
 See [Vital-sign measures](../reference/measures.md) for every ready measure and row column.
@@ -89,7 +89,7 @@ New cases run on the adopted `specVersion`, and the host moves each open case th
 
 ## 5. Run the same query again and compare
 
-After new cases run on the adopted configuration, run `telar query vital-signs` (or `telar query vital-signs --measure <name>`) again:
+After new cases run on the adopted configuration, run `telar query vital-signs` (or `telar query vital-signs --match <name>`) again:
 
 ```sh
 telar query vital-signs

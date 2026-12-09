@@ -131,7 +131,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const { protocols, schemas } = guildInstallation(testConfig());
     for (const [name, expectedEngineCount] of [
       ["conversation", 5],
-      ["escalation", 7],
+      ["escalation", 6],
     ] as const) {
       const proto = protocols[name];
       const data = schemas[`${name}-data`];
@@ -582,7 +582,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4daa56b2e8390508b01644398dfa0819b2cb769e2e615df2b2ac36f0e0676cd9");
+    expect(casesHash).toBe("f41e86ab83efd51d23b4d93e01c031eebcc6d852918f398a8680afe9b9cfc391");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1438,23 +1438,31 @@ describe("guildInstallation, roles, classes, and field tables", () => {
           n.allowEmpty &&
           (n.protocol === undefined || n.protocol === "escalation"),
       );
-      if (step.to === "withdrawn" || step.to === "withdrawing") {
-        // Withdraw from ordered/designing cancels open children directly; withdraw-shaped
-        // enters withdrawing so finish-withdraw waits for any escalation with an independent Order
-        // before cancelling the remaining open children (ADR 0107).
-        expect(guarded, `${step.name} must not block on open escalations`).toBe(false);
-        if (step.to === "withdrawn") {
-          expect(
-            step.then.some((e) => e.kind === "cancel-children"),
-            `${step.name} must cancel open children`,
-          ).toBe(true);
-        }
-        continue;
-      }
       expect(guarded, `answer step ${step.name} from ${step.from} must guard escalations`).toBe(
         true,
       );
     }
+
+    expect(outcome.withdraw?.roles).toEqual(["user", "chief-of-staff"]);
+    expect(outcome.withdraw?.states).toHaveLength(18);
+    expect(outcome.withdraw?.states).not.toContain("merge-requested");
+    expect(outcome.withdraw?.states).not.toContain("escalated");
+    expect(outcome.withdraw?.states).not.toContain("parts-open");
+    expect(outcome.withdraw?.then).toContainEqual(
+      expect.objectContaining({
+        kind: "call-action",
+        action: "guild/action/github-close-outcome-prs/1",
+      }),
+    );
+    const escalationProto = spec.protocols["escalation"];
+    const escOrderStep = escalationProto?.steps.find((s) => s.name === "order-outcome");
+    expect(escOrderStep?.then).toContainEqual(
+      expect.objectContaining({
+        kind: "open-child",
+        protocol: "outcome",
+        under: "conversation",
+      }),
+    );
 
     expect(spec.roles["architect"]?.guide).toContain("estLines <= 1000");
     expect(spec.roles["lead"]?.guide).toContain("flat sibling parts");

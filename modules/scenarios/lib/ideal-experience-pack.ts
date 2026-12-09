@@ -270,11 +270,12 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
       },
     )
     // Withdrawing $o1 settles the wait on $o2 in the same batch.
-    .answer(
-      { case: "$o1", seat: "$cos", payload: { _tag: "Withdraw", reason: "No longer needed" } },
+    .withdraw(
+      { case: "$o1", seat: "$cos", reason: "No longer needed" },
       {
         expect: {
-          states: { $o1: "withdrawn", $o2: "building" },
+          phases: { $o1: "cancelled" },
+          states: { $o2: "building" },
           trail: { contains: [{ kind: "case-wait-cleared", case: "$o2" }] },
         },
       },

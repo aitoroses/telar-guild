@@ -47,7 +47,7 @@ import type { DeclareFrame } from "telar/spec";
 export const checkDeclare: DeclareFrame<"guild"> = declare;
 ```
 
-Static installation declaration frame read by `telar` to discover guild's name (`"guild"`), capabilities (`process`, `network`, `read`, `files`), runners, observers, views, evaluators, and default seating. Consumed by `telar` directly rather than team config files.
+Static installation declaration frame read by `telar` to discover guild's name (`"guild"`), capabilities (`process`, `network`, `read`, `files`), runners, observers, actions, views, evaluators, and default seating. Consumed by `telar` directly rather than team config files.
 
 Learn: [Three layers](../learn/why-guild.md#three-layers), [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 

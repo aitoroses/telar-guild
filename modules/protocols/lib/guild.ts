@@ -145,6 +145,7 @@ export interface GuildInstallationOptions {
   readonly extraMessages?: readonly AnyMessageKind[];
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly world?: GuildWorld;
+  readonly installationName?: string;
 }
 
 function projectRouteTarget(target: RouteTarget): JsonObject {
@@ -219,7 +220,14 @@ export function guildInstallation(
   }
 
   const world = options?.world ?? guildWorld(config);
-  const projection = projectOutcomeConfig(config, world.observers);
+  const githubGrant = world.grants["guild"]?.network?.[0];
+  const projection = projectOutcomeConfig(config, world.observers, {
+    ...(githubGrant?.scheme !== undefined ? { scheme: githubGrant.scheme } : {}),
+    ...(githubGrant?.authority !== undefined ? { authority: githubGrant.authority } : {}),
+    ...(options?.installationName !== undefined
+      ? { installationName: options.installationName }
+      : {}),
+  });
   const defaultMaxExchanges = config.data.defaults.maxExchangesPerConversation;
   const areaMaxExchanges = Object.fromEntries(
     config.data.areas.map((a) => [

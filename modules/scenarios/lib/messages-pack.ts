@@ -155,16 +155,64 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     origin,
   })
     .world({ clockStart: "2026-01-01T00:00:00Z" })
-    .open(
-      "$c1",
+    .open("$conv", convData("Schema instructions", "Debts carry descriptions and audiences"))
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "demo-app" })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: "demo-app",
+    })
+    .answer(
       {
-        protocol: "escalation",
-        data: {
-          ...convData("Schema instructions", "Debts carry descriptions and audiences").data,
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "Order",
           project: "demo-app",
+          title: "Schema instructions outcome",
+          doneWhen: "Instructions verified",
+          subtraction: "Remove old schema docs",
+          decisions: [],
+        },
+      },
+      { bind: { $o1: { kind: "case", protocol: "outcome", parent: "$conv", index: -1 } } },
+    )
+    .answer({
+      case: "$o1",
+      seat: "$architect",
+      payload: {
+        _tag: "Design",
+        summary: "Minimal design for escalation instructions check",
+        removes: "None",
+        plan: [{ title: "Step 1", estLines: 20 }],
+        estimatedLines: 20,
+        sizeReference: {
+          pr: { kind: "pull-request", id: "1", title: "Small ref" },
+          prodLines: 20,
+          sameKind: "Small change",
+        },
+        changeKind: "same-shape",
+        invariants: ["Keeps schema annotations"],
+        outOfScope: [],
+        decisions: [],
+      },
+    })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: {
+          _tag: "LeadEscalation",
+          title: "Schema instructions",
+          doneWhen: "Debts carry descriptions and audiences",
+          area: "default",
+          question: "Check escalation instructions",
         },
       },
       {
+        bind: { $c1: { kind: "case", protocol: "escalation", parent: "$o1", index: -1 } },
         expect: {
           states: { $c1: "talking" },
           debts: {
@@ -232,7 +280,6 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         },
       },
     )
-    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(ask(TRACER_VALID_BRIEF), {
       bind: { $cl1: { kind: "case", protocol: "clarity", parent: "$c1", index: -1 } },

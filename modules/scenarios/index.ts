@@ -33,6 +33,7 @@ export { buildOutcomeCloseScenarios } from "./lib/outcome-close-pack.ts";
 export { buildOutcomeEscalationScenarios } from "./lib/outcome-escalation-pack.ts";
 export { buildOutcomeScenarios } from "./lib/outcome-pack.ts";
 export { buildOutcomeProdLinesProofScenarios } from "./lib/outcome-prod-lines-proof-pack.ts";
+export { buildOutcomeProdSizeProofScenarios } from "./lib/outcome-prod-size-proof-pack.ts";
 export { buildOutcomeProvingProofScenarios } from "./lib/outcome-proving-proof-pack.ts";
 export { buildOutcomeConsultProofScenarios } from "./lib/outcome-consult-proof-pack.ts";
 export { buildOutcomeConsultScenarios } from "./lib/outcome-consult-pack.ts";

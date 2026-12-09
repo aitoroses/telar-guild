@@ -582,7 +582,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("18f2a0f0d7dfa680ca34ea8d2c4c4192b3c58505c034e0bfb3436b657ca8e0e4");
+    expect(casesHash).toBe("4daa56b2e8390508b01644398dfa0819b2cb769e2e615df2b2ac36f0e0676cd9");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -2266,6 +2266,61 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         expect(spec.roles[rname]?.guide ?? "", `${rname} guide has no .cases`).not.toMatch(
           /\.cases|cases\[\]/,
         );
+      }
+    }
+  });
+
+  it("guides lead to answer Go once shaped, rely on the build slot, and never hold Go with telar wait for the build limit", () => {
+    const spec = guildInstallation(testConfig({ federation: true, slots: { build: 2 } }));
+    const leadGuide = spec.roles["lead"]?.guide ?? "";
+    const goStepGuide = spec.protocols["outcome"]?.steps.find((s) => s.name === "go")?.guide ?? "";
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    const leadSkillMatch = /### lead\n([\s\S]*?)\n### /.exec(skillText);
+    const leadSkillSection = leadSkillMatch?.[1] ?? "";
+    expect(leadSkillSection.length).toBeGreaterThan(0);
+
+    for (const [label, text] of [
+      ["lead.guide", leadGuide],
+      ["outcome.step(go).guide", goStepGuide],
+      ["skills/guild/SKILL.md#lead", leadSkillSection],
+    ] as const) {
+      expect(text, `${label} shaped Go`).toMatch(/shaped.*Go|Go.*shaped/i);
+      expect(text, `${label} build slot holds in going`).toMatch(
+        /build`?\s+slot holds it in `?going`? until a slot frees/i,
+      );
+      expect(text, `${label} never count or hold Go`).toMatch(
+        /never count slots or hold `?Go`? back with `?telar wait`? for the build limit/i,
+      );
+    }
+
+    for (const [label, text] of [
+      ["lead.guide", leadGuide],
+      ["skills/guild/SKILL.md#lead", leadSkillSection],
+    ] as const) {
+      expect(text, `${label} keeps telar wait for real dependencies`).toMatch(
+        /Keep `?telar wait`? for real dependencies on another open case ending or an observed check passing, never to hold `?Go`? back for the build limit/i,
+      );
+    }
+
+    const allGuides: readonly (readonly [string, string])[] = [
+      ...Object.entries(spec.roles).map(
+        ([name, decl]) => [`role:${name}`, decl.guide ?? ""] as const,
+      ),
+      ...Object.entries(spec.protocols).flatMap(([protoName, proto]) => [
+        [`protocol:${protoName}`, proto.guide ?? ""] as const,
+        ...proto.steps.map((s) => [`step:${protoName}.${s.name}`, s.guide ?? ""] as const),
+      ]),
+      ["skills/guild/SKILL.md", skillText],
+    ];
+
+    for (const [source, text] of allGuides) {
+      expect(text, `${source} must not tell seats to Go the moment a slot frees`).not.toMatch(
+        /\bthe moment\s+a\s+(?:build\s+)?slot\s+frees?\b|\bgo\s+(?:the moment|as soon as|when)\s+a\s+(?:build\s+)?slot\s+frees?\b/i,
+      );
+      for (const match of text.matchAll(/\bhold\s+`?go`?\b/gi)) {
+        const prefix = text.slice(Math.max(0, (match.index ?? 0) - 40), match.index ?? 0);
+        expect(prefix, `${source} hold Go must be negated`).toMatch(/\bnever\b/i);
       }
     }
   });

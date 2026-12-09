@@ -11,7 +11,9 @@ import {
 import type { GithubPullEntry, GithubPullParams } from "telar/std";
 import {
   MAX_PROD_LINES,
+  ancestorDirs,
   evaluatePrProdSize,
+  isProductionPath,
   parseGitattributesGenerated,
   type PrDiffFile,
 } from "../prod-diff.ts";
@@ -324,20 +326,45 @@ function parsePrFiles(rawFiles: readonly unknown[]): readonly PrDiffFile[] {
   return files;
 }
 
-function fetchGitattributesGenerated(
+function fetchGitattributesText(
+  fetchGh: GhFetch,
+  repoBase: string,
+  attrPath: string,
+  head: string,
+): string | undefined {
+  const resp = fetchGh(`${repoBase}/contents/${attrPath}?ref=${head}`, false);
+  if (resp.status === 404) return undefined;
+  if (resp.status < 200 || resp.status >= 300) {
+    return attrPath === ".gitattributes" ? undefined : "* -linguist-generated\n";
+  }
+  const parsed = parseJson(resp.body);
+  if (!isRec(parsed)) return undefined;
+  const content = parsed["content"];
+  if (typeof content !== "string" || content.length === 0) return undefined;
+  return nonEmpty(parsed["encoding"]) === "base64" ? decodeBase64Utf8(content) : content;
+}
+
+function fetchNestedGitattributes(
   fetchGh: GhFetch,
   repoBase: string,
   head: string,
-): readonly string[] {
-  const resp = fetchGh(`${repoBase}/contents/.gitattributes?ref=${head}`, false);
-  if (resp.status === 404 || resp.status < 200 || resp.status >= 300) return [];
-  const parsed = parseJson(resp.body);
-  if (!isRec(parsed)) return [];
-  const content = parsed["content"];
-  if (typeof content !== "string" || content.length === 0) return [];
-  return parseGitattributesGenerated(
-    nonEmpty(parsed["encoding"]) === "base64" ? decodeBase64Utf8(content) : content,
-  );
+  files: readonly PrDiffFile[],
+  generatedPatterns: readonly string[],
+): Readonly<Record<string, string>> | undefined {
+  if (generatedPatterns.length === 0) return undefined;
+  const dirs = new Set<string>();
+  for (const file of files) {
+    if (isProductionPath(file.filename) && !isProductionPath(file.filename, generatedPatterns)) {
+      for (const dir of ancestorDirs(file.filename)) dirs.add(dir);
+    }
+  }
+  if (dirs.size === 0) return undefined;
+  const nested: Record<string, string> = {};
+  for (const dir of dirs) {
+    const text = fetchGitattributesText(fetchGh, repoBase, `${dir}/.gitattributes`, head);
+    if (text !== undefined) nested[dir] = text;
+  }
+  return Object.keys(nested).length > 0 ? nested : undefined;
 }
 
 /**
@@ -384,7 +411,16 @@ export const githubPrProdSizeObserver: Observer<
       MAX_FILE_PAGES,
       { authErrorOn404: false, label: `PR #${String(pr.number)} files` },
     );
-    const generatedPatterns = fetchGitattributesGenerated(fetchGh, repoBase, pr.headSha);
+    const files = parsePrFiles(rawFiles);
+    const rootAttrs = fetchGitattributesText(fetchGh, repoBase, ".gitattributes", pr.headSha);
+    const generatedPatterns = rootAttrs === undefined ? [] : parseGitattributesGenerated(rootAttrs);
+    const nestedGitattributes = fetchNestedGitattributes(
+      fetchGh,
+      repoBase,
+      pr.headSha,
+      files,
+      generatedPatterns,
+    );
     const after = findPullByNumber(fetchPulls(), pr.number);
     if (
       after === undefined ||
@@ -397,11 +433,12 @@ export const githubPrProdSizeObserver: Observer<
         unobservable: `PR #${String(pr.number)} head or base changed during diff collection`,
       };
     }
-    const evaluated = evaluatePrProdSize(parsePrFiles(rawFiles), {
+    const evaluated = evaluatePrProdSize(files, {
       approvedSize: maxLines,
       hardCap: MAX_PROD_LINES,
       prNumber: pr.number,
       generatedPatterns,
+      ...(nestedGitattributes !== undefined ? { nestedGitattributes } : {}),
     });
     const refs: EvidenceRef[] = [
       {

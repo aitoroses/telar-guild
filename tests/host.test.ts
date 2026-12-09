@@ -49,6 +49,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
+import { RECORDED_2026_12_09_PRS } from "../modules/scenarios/index.ts";
 import { bbRunner } from "../modules/world/index.ts";
 import {
   REBUILD_INSTALLATION_CMD,
@@ -9667,39 +9668,8 @@ export default guild.config({
   // Live fake-GitHub proof of the 2026-12-09 PR replay using recorded real file metadata and
   // .gitattributes at each revision: #479, #483, #484, and split part #491 are refused into
   // size-refused before reading (even when #479 under-reports 112 prod lines), while #488 passes.
-  interface RecordedPrFixture {
-    readonly number: number;
-    readonly headSha: string;
-    readonly baseRef: string;
-    readonly baseSha: string;
-    readonly gitattributes: string;
-    readonly files: readonly { filename: string; additions: number; deletions: number }[];
-  }
-  const rawRecordedPrs: unknown = JSON.parse(
-    readFileSync(
-      path.join(REPO_ROOT, "modules", "world", "tests", "fixtures", "2026-12-09-prs.json"),
-      "utf8",
-    ),
-  );
-  if (!Array.isArray(rawRecordedPrs)) throw new Error("expected array of PR fixtures");
-  const recordedPrFixtures: readonly RecordedPrFixture[] = rawRecordedPrs
-    .filter(isJsonRecord)
-    .map((entry) => ({
-      number: Number(entry["number"]),
-      headSha: String(entry["headSha"]),
-      baseRef: String(entry["baseRef"]),
-      baseSha: String(entry["baseSha"]),
-      gitattributes: String(entry["gitattributes"]),
-      files: Array.isArray(entry["files"])
-        ? entry["files"].filter(isJsonRecord).map((f) => ({
-            filename: String(f["filename"]),
-            additions: Number(f["additions"]),
-            deletions: Number(f["deletions"]),
-          }))
-        : [],
-    }));
-  const recordedPrByNumber = new Map(recordedPrFixtures.map((f) => [f.number, f]));
-  const recordedPrByHead = new Map(recordedPrFixtures.map((f) => [f.headSha, f]));
+  const recordedPrByNumber = new Map(RECORDED_2026_12_09_PRS.map((f) => [f.number, f]));
+  const recordedPrByHead = new Map(RECORDED_2026_12_09_PRS.map((f) => [f.headSha, f]));
   const recordedHeadOf = (prNum: number) => {
     const entry = recordedPrByNumber.get(prNum);
     if (entry === undefined) throw new Error(`missing fixture for PR #${String(prNum)}`);

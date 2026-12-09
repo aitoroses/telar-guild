@@ -16,6 +16,11 @@ import {
   judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
+import {
+  RECORDED_2026_12_09_PRS,
+  type RecordedPrFile,
+  type RecordedPrFixture,
+} from "./recorded-2026-12-09-prs.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -53,17 +58,28 @@ interface PrFile {
   readonly filename: string;
   readonly lines: number;
 }
+type StubFile = PrFile | RecordedPrFile;
 const file = (filename: string, lines: number): PrFile => ({ filename, lines });
-const fileJson = ({ filename, lines }: PrFile) => {
-  const additions = Math.ceil(lines * 0.7);
-  const deletions = lines - additions;
+const fileJson = (entry: StubFile) => {
+  if ("additions" in entry) {
+    return {
+      sha: "f".repeat(40),
+      filename: entry.filename,
+      status: "modified",
+      additions: entry.additions,
+      deletions: entry.deletions,
+      changes: entry.additions + entry.deletions,
+    };
+  }
+  const additions = Math.ceil(entry.lines * 0.7);
+  const deletions = entry.lines - additions;
   return {
     sha: "f".repeat(40),
-    filename,
+    filename: entry.filename,
     status: "modified",
     additions,
     deletions,
-    changes: lines,
+    changes: entry.lines,
   };
 };
 // ASCII-only base64 (the scenario runtime has no Buffer).
@@ -84,33 +100,47 @@ function base64(text: string): string {
 const stub = (path: string, body: unknown, status = 200) =>
   ({ scheme: "https", authority: "api.github.com", method: "GET", path, status, body }) as const;
 
+function ancestorAttribute404Stubs(base: string, head: string, files: readonly StubFile[]) {
+  const dirs = new Set<string>();
+  for (const entry of files) {
+    const parts = entry.filename.split("/");
+    for (let i = 1; i < parts.length; i += 1) {
+      dirs.add(parts.slice(0, i).join("/"));
+    }
+  }
+  return [...dirs].map((dir) =>
+    stub(`${base}/contents/${dir}/.gitattributes?ref=${head}`, { message: "Not Found" }, 404),
+  );
+}
+
 function prStubs(
   slug: string,
   head: string,
   number: number,
-  files: readonly PrFile[],
+  files: readonly StubFile[],
   gitattributes?: string,
+  baseInfo: { readonly ref: string; readonly sha: string } = { ref: "main", sha: "0".repeat(40) },
 ) {
   const base = `/repos/${slug}`;
   const pull = {
     number,
     state: "open",
     head: { sha: head },
-    base: { ref: "main" },
+    base: baseInfo,
     html_url: `https://github.com/${slug}/pull/${number}`,
     merged_at: null,
     merge_commit_sha: null,
   };
   const list = files.map(fileJson);
-  const attrs =
-    gitattributes === undefined
-      ? stub(`${base}/contents/.gitattributes?ref=${head}`, { message: "Not Found" }, 404)
-      : stub(`${base}/contents/.gitattributes?ref=${head}`, {
-          type: "file",
-          encoding: "base64",
-          path: ".gitattributes",
-          content: base64(gitattributes),
-        });
+  const hasRootAttrs = gitattributes !== undefined && gitattributes.length > 0;
+  const attrs = !hasRootAttrs
+    ? stub(`${base}/contents/.gitattributes?ref=${head}`, { message: "Not Found" }, 404)
+    : stub(`${base}/contents/.gitattributes?ref=${head}`, {
+        type: "file",
+        encoding: "base64",
+        path: ".gitattributes",
+        content: base64(gitattributes),
+      });
   return [
     stub(`${base}/commits/${head}/pulls?per_page=100&page=1`, [pull]),
     stub(`${base}/commits/${head}/pulls`, [pull]),
@@ -118,45 +148,26 @@ function prStubs(
     stub(`${base}/pulls/${number}/files?per_page=100&page=2`, []),
     stub(`${base}/pulls/${number}/files`, list),
     attrs,
+    ...(hasRootAttrs ? ancestorAttribute404Stubs(base, head, files) : []),
   ];
 }
 
-// A pull request's real shape: production files plus files that never count.
-const noise = (extra = 0): readonly PrFile[] => [
-  file("modules/protocols/tests/sizing.test.ts", 1500 + extra),
-  file("docs/learn/work-and-roles.md", 700),
-  file("pnpm-lock.yaml", 900),
-  file("modules/scenarios/lib/sizing-pack.ts", 1200),
-  file("modules/scenarios/sizing.scenario.json", 800),
-];
-const PR_479 = [
-  file("modules/protocols/lib/a.ts", 2400),
-  file("modules/world/b.ts", 1291),
-  ...noise(),
-];
-const PR_483 = [
-  file("modules/protocols/lib/a.ts", 3000),
-  file("modules/world/b.ts", 539),
-  ...noise(300),
-];
-const PR_484 = [
-  file("modules/protocols/lib/a.ts", 2000),
-  file("modules/world/b.ts", 1684),
-  file("go.sum", 2000),
-  file("README.md", 400),
-];
-const PR_491 = [
-  file("modules/protocols/lib/a.ts", 1500),
-  file("modules/world/b.ts", 1500),
-  file("modules/config/c.ts", 1162),
-  ...noise(),
-];
-const PR_488 = [
-  file("modules/world/b.ts", 112),
-  file("modules/world/b.spec.ts", 900),
-  file("docs/adr/0100-size.md", 400),
-  file("CHANGELOG.md", 300),
-];
+function recordedPr(number: number): RecordedPrFixture {
+  const found = RECORDED_2026_12_09_PRS.find((entry) => entry.number === number);
+  if (found === undefined) throw new Error(`missing recorded PR fixture #${String(number)}`);
+  return found;
+}
+
+const recordedPrStubs = (slug: string, fixture: RecordedPrFixture) =>
+  prStubs(
+    slug,
+    fixture.headSha,
+    fixture.number,
+    fixture.files,
+    fixture.gitattributes.length > 0 ? fixture.gitattributes : undefined,
+    { ref: fixture.baseRef, sha: fixture.baseSha },
+  );
+
 const prod = (a: number, b: number): readonly PrFile[] => [
   file("modules/world/a.ts", a),
   file("modules/world/b.ts", b),
@@ -302,49 +313,87 @@ function fitsRoot(
     .build();
 }
 
+/** Replay a recorded PR whose observed production lines exceed the bound. */
+function refusedRecordedRoot(
+  id: string,
+  title: string,
+  fixture: RecordedPrFixture,
+  reported: number,
+) {
+  const totalLines = fixture.files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+  return toBuilding(id, title, { network: recordedPrStubs(SLUG, fixture) })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: buildResult(REPO, fixture.headSha, reported, totalLines),
+      },
+      { expect: { states: { $o1: "size-refused" }, trail: { ...NO_READING, ...observed(false) } } },
+    )
+    .build();
+}
+
+/** Replay a recorded PR whose observed production lines fit within the bound. */
+function fitsRecordedRoot(id: string, title: string, fixture: RecordedPrFixture, reported: number) {
+  const totalLines = fixture.files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+  return toBuilding(id, title, { network: recordedPrStubs(SLUG, fixture) })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$builder",
+        payload: buildResult(REPO, fixture.headSha, reported, totalLines),
+      },
+      {
+        bind: { $r_rev: bindChild("reading", "reviewer") },
+        expect: { states: { $o1: "reading" }, trail: observed(true) },
+      },
+    )
+    .build();
+}
+
 const REFUSED = { _tag: "SplitPart" } as const;
 
 export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile[] {
-  // --- the five 2026-12-09 PRs, replayed -------------------------------------------------------
+  // --- the five 2026-12-09 PRs, replayed from recorded revision metadata ----------------------
   // The builder reports 112 production lines on #479: the observed diff, not the report, decides.
-  const r479 = refusedRoot(
+  const pr479 = recordedPr(479);
+  const pr483 = recordedPr(483);
+  const pr484 = recordedPr(484);
+  const pr488 = recordedPr(488);
+  const pr491 = recordedPr(491);
+
+  const r479 = refusedRecordedRoot(
     "guild/c-000961-replay-479-refused-before-reading",
     "PR 479 (3,691 production lines, reported as 112) is refused before any reading opens",
-    479,
-    PR_479,
+    pr479,
     112,
   );
-  const r483 = refusedRoot(
+  const r483 = refusedRecordedRoot(
     "guild/c-000961-replay-483-refused-before-reading",
     "PR 483 (3,539 production lines) is refused before any reading opens",
-    483,
-    PR_483,
+    pr483,
     3539,
   );
-  const r484 = refusedRoot(
+  const r484 = refusedRecordedRoot(
     "guild/c-000961-replay-484-refused-before-reading",
     "PR 484 (3,684 production lines) is refused before any reading opens",
-    484,
-    PR_484,
+    pr484,
     3684,
   );
-  const r488 = fitsRoot(
+  const r488 = fitsRecordedRoot(
     "guild/c-000961-replay-488-passes-into-reading",
-    "PR 488 (112 production lines in a 1,712-line diff) passes into reading",
-    488,
-    PR_488,
+    "PR 488 (112 production lines in a 328-line diff) passes into reading",
+    pr488,
     112,
   );
 
   // PR 491 is a split part: the size bound holds for a part too, and the root recovers by SplitPart.
+  const total491 = pr491.files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
   const part491 = toBuilding(
     "guild/c-000961-replay-491-part-refused-before-reading",
-    "A root refused for size splits into parts, and PR 491 (4,162 production lines) as a part is refused too",
+    "A root refused for size splits into parts, and PR 491 (4,202 production lines) as a part is refused too",
     {
-      network: [
-        ...prStubs(SLUG, "head-big", 460, prod(900, 801)),
-        ...prStubs(SLUG, "head-491", 491, PR_491),
-      ],
+      network: [...prStubs(SLUG, "head-big", 460, prod(900, 801)), ...recordedPrStubs(SLUG, pr491)],
     },
   )
     .answer(
@@ -378,7 +427,11 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
       { expect: { states: { $p1: "building" } } },
     )
     .answer(
-      { case: "$p1", seat: "$p1_builder", payload: buildResult(REPO, "head-491", 4162, 8324) },
+      {
+        case: "$p1",
+        seat: "$p1_builder",
+        payload: buildResult(REPO, pr491.headSha, 4202, total491),
+      },
       { expect: { states: { $p1: "size-refused" }, trail: NO_READING } },
     )
     .build();

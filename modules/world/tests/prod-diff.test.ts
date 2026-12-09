@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -14,49 +14,12 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   GITHUB_PR_PROD_SIZE_OBSERVER_ID,
-  MAX_PROD_LINES,
   decodeBase64Utf8,
   evaluatePrProdSize,
   githubPrProdSizeObserver,
   isProductionPath,
   parseGitattributesGenerated,
-  type PrDiffFile,
 } from "../index.ts";
-
-interface RealPrFixture {
-  readonly number: number;
-  readonly headSha: string;
-  readonly baseRef: string;
-  readonly baseSha: string;
-  readonly gitattributes: string;
-  readonly files: readonly PrDiffFile[];
-}
-
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-function loadRealPrFixtures(): readonly RealPrFixture[] {
-  const raw: unknown = JSON.parse(
-    readFileSync(path.join(import.meta.dirname, "fixtures", "2026-12-09-prs.json"), "utf8"),
-  );
-  if (!Array.isArray(raw)) throw new Error("expected PR fixture array");
-  return raw.filter(isObj).map((entry) => ({
-    number: Number(entry["number"]),
-    headSha: String(entry["headSha"]),
-    baseRef: String(entry["baseRef"]),
-    baseSha: String(entry["baseSha"]),
-    gitattributes: String(entry["gitattributes"]),
-    files: Array.isArray(entry["files"])
-      ? entry["files"].filter(isObj).map((f) => ({
-          filename: String(f["filename"]),
-          additions: Number(f["additions"]),
-          deletions: Number(f["deletions"]),
-        }))
-      : [],
-  }));
-}
-
-const REAL_PR_FIXTURES = loadRealPrFixtures();
 
 function fakePowers(handler: (req: WorldNetworkRequest) => WorldNetworkResponse): WorldPowers {
   return {
@@ -164,8 +127,6 @@ describe("prod-diff classifier and evaluator", () => {
       rmSync(repo, { recursive: true, force: true });
     }
 
-    // Crossing the 1,000-line boundary: /generated.ts only excludes root generated.ts,
-    // so 1,001 lines in src/generated.ts MUST be counted and refused.
     const refused = evaluatePrProdSize(
       [
         { filename: "generated.ts", additions: 500, deletions: 0 },
@@ -179,88 +140,123 @@ describe("prod-diff classifier and evaluator", () => {
     expect(refused.error).toContain("stacked parts");
   });
 
-  it("replays the recorded 2026-12-09 PR fixtures (#479, #483, #484, #491 refused; #488 passes) through both classifier and observer", () => {
-    const expected = new Map<
-      number,
-      { readonly ok: boolean; readonly prodLines: number; readonly prodFiles: number }
-    >([
-      [479, { ok: false, prodLines: 3691, prodFiles: 25 }],
-      [483, { ok: false, prodLines: 3539, prodFiles: 36 }],
-      [484, { ok: false, prodLines: 3684, prodFiles: 37 }],
-      [488, { ok: true, prodLines: 112, prodFiles: 6 }],
-      [491, { ok: false, prodLines: 4202, prodFiles: 22 }],
-    ]);
-    expect(REAL_PR_FIXTURES.map((f) => f.number)).toEqual([479, 483, 484, 488, 491]);
+  it("refuses 1,001 lines conservatively in parity with Git for linguist-generated=manual, nested .gitattributes unsets, and non-segment ** patterns", () => {
+    const cases = [
+      {
+        name: "later linguist-generated=manual overrides earlier *.gen.ts mark",
+        rootAttrs:
+          "*.gen.ts linguist-generated=true\nsrc/manual.gen.ts linguist-generated=manual\n",
+        nestedAttrs: {} as Readonly<Record<string, string>>,
+        filePath: "src/manual.gen.ts",
+      },
+      {
+        name: "nested src/.gitattributes unsets root *.gen.ts mark",
+        rootAttrs: "*.gen.ts linguist-generated=true\n",
+        nestedAttrs: { src: "*.gen.ts -linguist-generated\n" } as Readonly<Record<string, string>>,
+        filePath: "src/unset.gen.ts",
+      },
+      {
+        name: "non-segment src/x**/generated.ts does not exclude src/x/deep/generated.ts",
+        rootAttrs: "src/x**/generated.ts linguist-generated=true\n",
+        nestedAttrs: {} as Readonly<Record<string, string>>,
+        filePath: "src/x/deep/generated.ts",
+      },
+    ] as const;
 
-    for (const fixture of REAL_PR_FIXTURES) {
-      const want = expected.get(fixture.number);
-      expect(want).toBeDefined();
-      const generatedPatterns = parseGitattributesGenerated(fixture.gitattributes);
-      const evalRes = evaluatePrProdSize(fixture.files, {
-        approvedSize: 1000,
-        hardCap: MAX_PROD_LINES,
-        prNumber: fixture.number,
-        generatedPatterns,
-      });
-      expect(evalRes.ok, `PR #${String(fixture.number)}`).toBe(want?.ok);
-      expect(evalRes.prodLines, `PR #${String(fixture.number)}`).toBe(want?.prodLines);
-      expect(evalRes.prodFiles, `PR #${String(fixture.number)}`).toBe(want?.prodFiles);
-      if (want?.ok === false) {
-        expect(evalRes.error).toContain(`PR #${String(fixture.number)}`);
-        expect(evalRes.error).toContain("stacked parts");
-      } else {
-        expect(evalRes.error).toBeUndefined();
+    const lines1001 = `${Array.from({ length: 1001 }, (_, i) => `export const x${String(i)} = ${String(i)};`).join("\n")}\n`;
+
+    for (const c of cases) {
+      const repo = mkdtempSync(path.join(tmpdir(), "guild-gitattributes-threshold-"));
+      try {
+        const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+        execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env });
+        writeFileSync(path.join(repo, ".gitattributes"), c.rootAttrs, "utf8");
+        for (const [dir, text] of Object.entries(c.nestedAttrs)) {
+          mkdirSync(path.join(repo, dir), { recursive: true });
+          writeFileSync(path.join(repo, dir, ".gitattributes"), text, "utf8");
+        }
+        const full = path.join(repo, c.filePath);
+        mkdirSync(path.dirname(full), { recursive: true });
+        writeFileSync(full, lines1001, "utf8");
+        execFileSync("git", ["add", c.filePath], { cwd: repo, env });
+
+        // Verify Git itself counts 1,001 lines with both attribute exclusions.
+        const shortstat = execFileSync(
+          "git",
+          [
+            "diff",
+            "--cached",
+            "--shortstat",
+            "--",
+            ":(top)",
+            ":(top,exclude,attr:linguist-generated)",
+            ":(top,exclude,attr:linguist-generated=true)",
+          ],
+          { cwd: repo, env, encoding: "utf8" },
+        ).trim();
+        expect(shortstat, c.name).toContain("1001 insertions(+)");
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
       }
 
-      const powers = fakePowers((req) => {
-        if (req.url.includes(`/commits/${fixture.headSha}/pulls`)) {
-          return jsonResp(200, [
-            {
-              number: fixture.number,
-              state: "open",
-              head: { sha: fixture.headSha },
-              base: { ref: fixture.baseRef, sha: fixture.baseSha },
-              html_url: `https://github.com/acme/svc/pull/${String(fixture.number)}`,
-            },
-          ]);
-        }
-        if (req.url.endsWith(`/pulls/${String(fixture.number)}`)) {
-          return jsonResp(200, {
-            number: fixture.number,
-            state: "open",
-            head: { sha: fixture.headSha },
-            base: { ref: fixture.baseRef, sha: fixture.baseSha },
-          });
-        }
-        if (req.url.includes(`/pulls/${String(fixture.number)}/files`)) {
-          return jsonResp(200, fixture.files);
-        }
-        if (req.url.includes(`/contents/.gitattributes?ref=${fixture.headSha}`)) {
-          return fixture.gitattributes.length > 0
-            ? jsonResp(200, {
-                encoding: "base64",
-                content: Buffer.from(fixture.gitattributes, "utf8").toString("base64"),
-              })
-            : jsonResp(404, {});
-        }
-        return jsonResp(404, {});
-      });
+      // Classifier must refuse 1,001 lines.
+      const patterns = parseGitattributesGenerated(c.rootAttrs);
+      const evalRes = evaluatePrProdSize(
+        [{ filename: c.filePath, additions: 1001, deletions: 0 }],
+        {
+          approvedSize: 1000,
+          prNumber: 901,
+          generatedPatterns: patterns,
+          nestedGitattributes: c.nestedAttrs,
+        },
+      );
+      expect(evalRes.ok, `classifier: ${c.name}`).toBe(false);
+      expect(evalRes.prodLines, `classifier: ${c.name}`).toBe(1001);
 
+      // Observer must also refuse 1,001 lines (fetching nested .gitattributes when root matches).
       const observed = githubPrProdSizeObserver.observe(
         {
           check: "result.prod-size",
-          args: { repo: "svc", head: fixture.headSha, maxLines: 1000 },
+          args: { repo: "svc", head: "head-901", maxLines: 1000 },
           params: {
             apiScheme: "http",
             apiAuthority: "127.0.0.1:9999",
             byRepo: { svc: { owner: "acme", name: "svc", base: "main" } },
           },
         },
-        powers,
+        fakePowers((req) => {
+          if (req.url.includes("/commits/head-901/pulls")) {
+            return jsonResp(200, [
+              {
+                number: 901,
+                state: "open",
+                head: { sha: "head-901" },
+                base: { ref: "main", sha: "base-0" },
+              },
+            ]);
+          }
+          if (req.url.includes("/pulls/901/files")) {
+            return jsonResp(200, [{ filename: c.filePath, additions: 1001, deletions: 0 }]);
+          }
+          if (req.url.includes("/contents/.gitattributes?ref=head-901")) {
+            return jsonResp(200, {
+              encoding: "base64",
+              content: Buffer.from(c.rootAttrs, "utf8").toString("base64"),
+            });
+          }
+          for (const [dir, text] of Object.entries(c.nestedAttrs)) {
+            if (req.url.includes(`/contents/${dir}/.gitattributes?ref=head-901`)) {
+              return jsonResp(200, {
+                encoding: "base64",
+                content: Buffer.from(text, "utf8").toString("base64"),
+              });
+            }
+          }
+          return jsonResp(404, {});
+        }),
       );
-      expect(observed.ok, `observer PR #${String(fixture.number)}`).toBe(want?.ok);
-      expect(observed.evidence?.readings?.["prodLines"]).toBe(want?.prodLines);
-      expect(observed.evidence?.readings?.["prodFiles"]).toBe(want?.prodFiles);
+      expect(observed.ok, `observer: ${c.name}`).toBe(false);
+      expect(observed.evidence?.readings?.["prodLines"], `observer: ${c.name}`).toBe(1001);
     }
   });
 });
@@ -322,14 +318,6 @@ describe("githubPrProdSizeObserver", () => {
           },
         ]);
       }
-      if (req.url.endsWith("/pulls/479")) {
-        return jsonResp(200, {
-          number: 479,
-          state: "open",
-          head: { sha: "head-479" },
-          base: { ref: "main", sha: "base-000" },
-        });
-      }
       if (req.url.includes("/pulls/479/files?per_page=100&page=1")) return jsonResp(200, page1);
       if (req.url.includes("/pulls/479/files?per_page=100&page=2")) return jsonResp(200, page2);
       if (req.url.includes("/contents/.gitattributes?ref=head-479")) {
@@ -365,7 +353,6 @@ describe("githubPrProdSizeObserver", () => {
   });
 
   it("returns unobservable when PR head or base changes before or during file collection", () => {
-    // Case 1: PR head moved to a different commit before /files runs (small push replaced oversized head).
     const movedBefore = githubPrProdSizeObserver.observe(
       {
         check: "result.prod-size",
@@ -393,7 +380,6 @@ describe("githubPrProdSizeObserver", () => {
     expect(movedBefore.ok).toBeNull();
     expect(movedBefore.unobservable).toContain("no pull request has head head-big");
 
-    // Case 2: PR base SHA/ref or head changes during /files collection.
     let pullListCalls = 0;
     const mutatedDuring = githubPrProdSizeObserver.observe(
       {
@@ -427,7 +413,6 @@ describe("githubPrProdSizeObserver", () => {
     expect(mutatedDuring.ok).toBeNull();
     expect(mutatedDuring.unobservable).toContain("changed during diff collection");
 
-    // Case 3: PR head force-pushed during /files collection.
     let headPushCalls = 0;
     const headPushedDuring = githubPrProdSizeObserver.observe(
       {

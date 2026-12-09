@@ -48,7 +48,7 @@ type EscalationVariant =
   | "EndEscalation";
 const escalationDebt = (variants: ReadonlyArray<EscalationVariant>) => ({
   shape: "outcome-escalation-resolution",
-  variants: ["Await", ...variants],
+  variants: [...variants],
 });
 
 function exhaustReadingReopen(

@@ -16,7 +16,7 @@ An open area and a talking conversation owe nothing, so they never wake the chie
 
 Talking about a change does not guarantee it gets designed, reviewed, and verified before landing. Delivery needs its own lifecycle separate from the conversation that asked for it.
 
-An **outcome** is one unit of software delivery for a [project](why-guild.md#areas-projects-and-repos). An **order** opens an outcome with a `title`, a `doneWhen`, and a `subtraction` stating what the change removes or simplifies. Every outcome moves through design, build, review, merge, and close, or splits into flat child outcomes when a design or result exceeds the size limit. Before building starts (`ordered`, `designing`, `shaped`, or `awaiting` from `designing` or `shaped`), the chief of staff or the User can cancel a mistaken order by answering `Withdraw` with a `reason`: any waiting design, lead, or await state clears immediately, and the outcome ends `withdrawn` and cancels every open child case in the same transition (unblocking any cases waiting on it) unless an open escalation ordered an independent outcome, in which case the outcome waits in `withdrawing` until that escalation closes after its independent outcome finishes so independent work is never cancelled; from `building` onward (including `awaiting` entered from `building` or later), `Withdraw` is unavailable and the escalation path applies ([ADR 0107](../adr/0107-the-chief-of-staff-can-withdraw-an-outcome-before-building.md), [ADR 0108](../adr/0108-a-debt-held-for-another-case-is-an-await-on-the-trail.md)). An outcome whose order is already met on the default branch skips the merge.
+An **outcome** is one unit of software delivery for a [project](why-guild.md#areas-projects-and-repos). An **order** opens an outcome with a `title`, a `doneWhen`, and a `subtraction` stating what the change removes or simplifies. Every outcome moves through design, build, review, merge, and close, or splits into flat child outcomes when a design or result exceeds the size limit. When [team configuration](../reference/config.md#top-level-settings) sets `slots.build`, only that many outcomes run concurrently in `proving`, `building`, or `consulting`; excess outcomes wait in `going` in FIFO order, and reopened outcomes wait in `reopening` and enter the next free slot ahead of new outcomes in `going` ([ADR 0109](../adr/0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md)). Before building starts (`ordered`, `designing`, or `shaped`), the chief of staff or the User can cancel a mistaken order by answering `Withdraw` with a `reason`: the outcome ends `withdrawn` and cancels every open child case in the same transition (unblocking any cases waiting on it) unless an open escalation ordered an independent outcome, in which case the outcome waits in `withdrawing` until that escalation closes after its independent outcome finishes so independent work is never cancelled; from `building` onward, `Withdraw` is unavailable and the escalation path applies ([ADR 0107](../adr/0107-the-chief-of-staff-can-withdraw-an-outcome-before-building.md)). An outcome whose order is already met on the default branch skips the merge.
 
 Separating outcomes from conversations lets one conversation start several independent changes while waiting for all of them to finish.
 
@@ -50,13 +50,13 @@ A decision written in prose, or copied onto a case when it opens, never reaches 
 
 A **decision** is a typed field of the answer that makes it: `decision`, `why`, `evidence` (typed refs), and `supersedes` when it replaces an earlier one. These answers carry a `decisions` array, which is `[]` when the answer decides nothing:
 
-| Role                | Answers                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `architect`         | `Design` and `Await` on the outcome design                                                         |
-| `lead`              | `Go`, `ReopenDesign`, `Accept`, `Reopen`, `Merge`, `SplitPart`, `EndAtReleased`, `Decide`, `Await` |
-| `builder`           | `Built` (where each deviation from the design goes) and `Await`                                    |
-| `chief-of-staff`    | `Order`, and `Decide*` and `ResolveDecision`, which must carry at least one decision               |
-| `architect`, `lead` | a consult's `Answer`, `Forward`, `Await`, and `Close`                                              |
+| Role                | Answers                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `architect`         | `Design` on the outcome design                                                            |
+| `lead`              | `Go`, `ReopenDesign`, `Accept`, `Reopen`, `Merge`, `SplitPart`, `EndAtReleased`, `Decide` |
+| `builder`           | `Built` (where each deviation from the design goes)                                       |
+| `chief-of-staff`    | `Order`, and `Decide*` and `ResolveDecision`, which must carry at least one decision      |
+| `architect`, `lead` | a consult's `Answer`, `Forward`, and `Close`                                              |
 
 Readers carry none: their verdicts are findings, and their view is blind.
 
@@ -86,19 +86,11 @@ The runner answers any question a provider dialog still raises, once, on its fre
 
 ## Waiting on another case
 
-Every owed work debt in guild can be parked on the trail with `Await`, naming the `cases` it waits on and the `reason` (plus `decisions` on shapes that carry decisions), and ending the turn. This covers all 16 role-owed `outcome` states (`designing`, `proving`, `building`, `escalated`, and all 12 lead-owed states), `reading` (`architect`, `verifier`, `reviewer`), `delegation` (`attention`), `consult` (`asked`, `lead-asked`), and `escalation` (`talking`). While a case is in an awaiting state, no role owes a required debt, so the host neither wakes the seat early nor marks it stuck. When every awaited case has ended, the case returns automatically to the exact state it left, clears `awaits`, and wakes the owning seat again ([ADR 0098](../adr/0098-a-builder-that-waits-on-another-case-answers-await.md), [ADR 0105](../adr/0105-a-consult-or-escalation-that-waits-on-another-case-answers-await.md), [ADR 0108](../adr/0108-a-debt-held-for-another-case-is-an-await-on-the-trail.md)).
+Any seat that holds an owed debt and needs another case to finish first parks the case on the trail with `telar wait <case> --on <case>... --reason "..."` and ends its turn. telar records the wait on the trail, checks for wait cycles at write time, stops waking the seat or marking the case stuck while the wait is active, and clears the wait automatically on the pass that ends the last awaited case so the owning seat wakes again ([ADR 0109](../adr/0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md)).
 
-A private background poll or verbal hold is not a wait. Nothing on the trail says the seat waits, so the seat looks stuck and nothing wakes it when the other case lands.
+A private background poll or verbal hold is not a wait. Nothing on the trail says the seat waits, so the case looks stuck and nothing wakes it when the other case lands.
 
-Every awaiting state keeps an optional escape hatch so an un-endable wait (such as an unknown id or an ancestor) is never stranded:
-
-- On an `outcome` in `awaiting`, the `lead`, `user`, or `chief-of-staff` can answer `CancelAwait` with a `reason` to clear `awaits` and return the outcome to the state it left (`awaitFrom`); when `awaitFrom` is `designing` or `shaped`, the `user` or `chief-of-staff` may also answer `Withdraw` directly without restoring the architect's or lead's debt; when `awaitFrom` is `building`, the `lead` may also answer `Stop` to escalate to the chief of staff.
-- On a `reading` in `awaiting-*`, the `lead` may abandon the reading (`reading-abandon`) with a `reason`.
-- On a `delegation` in `awaiting`, the `chief-of-staff` or `user` may answer `CloseDelegation`.
-- On a `consult` in `awaiting` or `lead-awaiting`, its owner may answer `Close`.
-- On an `escalation` in `awaiting`, `Await` tells the lead the reason, and the `chief-of-staff` or `user` may answer `CloseRequest` to close it from `awaiting`, whatever is left of its exchanges.
-
-Standard judgment ladders (`clarity`, `design-size`, `result-size`, `seen`), `missed-ack`, and `reading-abandon` have no `Await`. Root conversations and areas are already standing, so a root conversation has no `Await`: its one wait is `Hold`.
+No guild protocol declares per-shape `Await` variants or awaiting states; telar validates at write time that every target case is open and creates no cycle (`WAIT_CYCLE`), and clears the wait automatically when every target settles or when an answer moves the case.
 
 The chief of staff queues work behind other cases on a root conversation by answering `Hold` with the note in `understood` and the case ids in `after`. The note is appended to the conversation's notes, and a `hold` case opens that waits for every named case to end. On the pass that ends the last of them, the hold sends the chief of staff one `note-due` message carrying the note, and the chief acts on it. If a named case can never end, such as the conversation itself, the chief answers `Drop` on the hold, which ends it and sends nothing. A plain `Note` waits for nothing and opens nothing ([ADR 0102](../adr/0102-a-held-note-waits-on-the-trail-for-the-cases-it-names.md)).
 

@@ -226,7 +226,6 @@ const KICKOFF = { area: "web", title: "Getting started", question: "What should 
 interface HostView {
   readonly seats: readonly { readonly seat: string; readonly role: string }[];
   readonly unseatedDebts: readonly { readonly case: string; readonly role: string }[];
-  readonly stuckSeats: readonly unknown[];
 }
 
 function isJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -241,9 +240,7 @@ function parseView(stdout: string): HostView {
     !("seats" in view) ||
     !Array.isArray(view.seats) ||
     !("unseatedDebts" in view) ||
-    !Array.isArray(view.unseatedDebts) ||
-    !("stuckSeats" in view) ||
-    !Array.isArray(view.stuckSeats)
+    !Array.isArray(view.unseatedDebts)
   ) {
     throw new Error(`not a host view: ${stdout}`);
   }
@@ -259,7 +256,23 @@ function parseView(stdout: string): HostView {
     }
     return { case: String(d.case), role: String(d.role) };
   });
-  return { seats, unseatedDebts, stuckSeats: view.stuckSeats };
+  return { seats, unseatedDebts };
+}
+
+async function stuckCases(
+  binPath: string,
+  configDir: string,
+  home: string,
+  env?: Readonly<Record<string, string>>,
+): Promise<readonly unknown[]> {
+  const res = await runTelar(binPath, ["cases", "--stuck", "--json"], configDir, home, env);
+  expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+  const parsed: unknown = JSON.parse(res.stdout);
+  if (isJsonRecord(parsed) && Array.isArray(parsed["rows"])) {
+    return Array.from<unknown>(parsed["rows"]);
+  }
+  if (Array.isArray(parsed)) return Array.from<unknown>(parsed);
+  throw new Error(`unexpected telar cases --stuck --json output: ${res.stdout}`);
 }
 
 function seatOf(view: HostView, role: string): string {
@@ -968,7 +981,7 @@ export default guild.config(config);
     );
     expect(statusIdle.status, statusIdle.stderr).toBe(0);
     const idleView = parseView(statusIdle.stdout);
-    expect(idleView.stuckSeats).toEqual([]);
+    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
     const userSeat = seatOf(idleView, "user");
     return { world, userSeat };
   });
@@ -1170,7 +1183,7 @@ export default guild.config(config);
     );
     expect(cosTells, pass3Log).toHaveLength(1);
     expect(cosTells[0]?.prompt).toContain(
-      "- chief-of-staff owes `escalation-talking-answer` on case c-000003",
+      "- chief-of-staff owes `talking-answer` on case c-000003",
     );
     expect(logAfter3).not.toContain(`env=acme/${userSeat}`);
 
@@ -5387,7 +5400,7 @@ esac
     const outcome = {
       project: "storefront",
       title: "Escalation pause and wake",
-      doneWhen: "Escalation pauses lead debts without stuckSeats",
+      doneWhen: "Escalation pauses lead debts without stuck cases",
       subtraction: "Remove duplicate escalation path.",
     };
     const world = openingWorld(tag, [], checkedRoot);
@@ -5506,23 +5519,14 @@ esac
     await escNoStuck();
   });
 
-  it("clears lead debts and avoids stuckSeats while an escalation is open, then wakes lead cleanly on CloseRequest", async () => {
+  it("clears lead debts and avoids stuck cases while an escalation is open, then wakes lead cleanly on CloseRequest", async () => {
     const binPath = inject("telarBin");
     const { world, cosSeat, leadSeat, answerJson } = await escNoStuck();
     writeFileSync(world.stateFile, "idle", "utf8");
     const logBeforePass3 = readFileSync(world.logFile, "utf8");
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(
-      binPath,
-      ["status", "--json"],
-      world.config,
-      world.home,
-      world.env,
-    );
-    expect(status3.status, status3.stderr).toBe(0);
-    const view3 = parseView(status3.stdout);
-    expect(view3.stuckSeats).toEqual([]);
+    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
     const pass3Log = readFileSync(world.logFile, "utf8").slice(logBeforePass3.length);
     expect(tellCalls(pass3Log)).toEqual([]);
 
@@ -5544,24 +5548,16 @@ esac
     const logBeforePass4 = readFileSync(world.logFile, "utf8");
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
-    const status4 = await runTelar(
-      binPath,
-      ["status", "--json"],
-      world.config,
-      world.home,
-      world.env,
-    );
-    expect(status4.status, status4.stderr).toBe(0);
-    expect(parseView(status4.stdout).stuckSeats).toEqual([]);
+    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
     const pass4Log = readFileSync(world.logFile, "utf8").slice(logBeforePass4.length);
     const leadTells = tellCalls(pass4Log).filter((c) => c.header.includes(`env=acme/${leadSeat} `));
     expect(leadTells, pass4Log).toHaveLength(1);
     expect(leadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000002");
   });
 
-  // The lead's forwarded consult awaits the escalation it opened (ADR 0105).
-  const consultDesigned = checkpoint(() => designedForEscalation("host-consult-awaits-escalation"));
-  it("seats the chief of staff and architect and records the design before a consult awaits an escalation", async () => {
+  // The lead's forwarded consult waits on the escalation it opened via telar wait.
+  const consultDesigned = checkpoint(() => designedForEscalation("host-consult-waits-escalation"));
+  it("seats the chief of staff and architect and records the design before a consult waits on an escalation", async () => {
     await consultDesigned();
   });
 
@@ -5595,11 +5591,12 @@ esac
     await ok("c-000003", archSeat, "forward", { _tag: "Forward", decisions: [] });
     return { world, cosSeat, leadSeat, answerJson, host, ok };
   });
-  it("forwards the builder's consult to the lead before awaiting an escalation", async () => {
+  it("forwards the builder's consult to the lead before waiting on an escalation", async () => {
     await consultForwarded();
   });
 
-  const consultAwaiting = checkpoint(async () => {
+  const consultWaiting = checkpoint(async () => {
+    const binPath = inject("telarBin");
     const { world, cosSeat, leadSeat, answerJson, host, ok } = await consultForwarded();
     await ok("c-000002", leadSeat, "escalate", {
       _tag: "LeadEscalation",
@@ -5608,35 +5605,47 @@ esac
       area: "web",
       question: "Should the helper stay?",
     });
-    await ok("c-000003", leadSeat, "await", {
-      _tag: "Await",
-      cases: ["c-000004"],
-      reason: "The answer is the User's decision on the escalation",
-      decisions: [],
-    });
+    const waited = await runTelar(
+      binPath,
+      [
+        "wait",
+        "c-000003",
+        "--on",
+        "c-000004",
+        "--reason",
+        "The answer is the User's decision on the escalation",
+      ],
+      world.config,
+      world.home,
+      { ...world.env, TELAR_SEAT: `acme/${leadSeat}` },
+    );
+    expect(waited.status, `${waited.stdout}\n${waited.stderr}`).toBe(0);
 
     writeFileSync(world.stateFile, "idle", "utf8");
     const logBefore = readFileSync(world.logFile, "utf8");
-    expect((await host()).stuckSeats).toEqual([]);
+    await host();
+    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
     const passLog = readFileSync(world.logFile, "utf8").slice(logBefore.length);
     expect(tellCalls(passLog).filter((c) => c.header.includes(`env=acme/${leadSeat} `))).toEqual(
       [],
     );
     return { world, cosSeat, leadSeat, answerJson, host };
   });
-  it("tells the lead nothing and marks no seat stuck while its consult awaits an open escalation", async () => {
-    await consultAwaiting();
+  it("tells the lead nothing and marks no case stuck while its consult waits on an open escalation", async () => {
+    await consultWaiting();
   });
 
-  it("wakes the lead once with its consult when the awaited escalation closes", async () => {
-    const { world, cosSeat, leadSeat, answerJson, host } = await consultAwaiting();
+  it("wakes the lead once with its consult when the waited escalation closes", async () => {
+    const binPath = inject("telarBin");
+    const { world, cosSeat, leadSeat, answerJson, host } = await consultWaiting();
     const closed = await answerJson("c-000004", cosSeat, "close", {
       _tag: "CloseRequest",
       reason: "Keep the helper.",
     });
     expect(closed.status, closed.stderr).toBe(0);
     const logBefore = readFileSync(world.logFile, "utf8");
-    expect((await host()).stuckSeats).toEqual([]);
+    await host();
+    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
     const passLog = readFileSync(world.logFile, "utf8").slice(logBefore.length);
     const leadTells = tellCalls(passLog).filter((c) => c.header.includes(`env=acme/${leadSeat} `));
     expect(leadTells, passLog).toHaveLength(1);
@@ -7951,8 +7960,14 @@ esac
       world.home,
       world.env,
     );
-    const exhaustedStatus = await statusView();
-    const combinedExhausted = `${exhaustedPass.stdout}${exhaustedPass.stderr}${JSON.stringify(exhaustedStatus.stuckSeats)}`;
+    const exhaustedStatusText = await runTelar(
+      binPath,
+      ["status"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    const combinedExhausted = `${exhaustedPass.stdout}${exhaustedPass.stderr}${exhaustedStatusText.stdout}`;
     expect(combinedExhausted).toContain("NO_ELIGIBLE_ACCOUNT");
     expect(readFileSync(path.join(worktreeDir, "builder-wip.txt"), "utf8")).toBe(
       "must-survive-failover\n",
@@ -9172,30 +9187,20 @@ export default cfg;
       );
     };
 
-    // Pre-0.30.0 spec: escalation and consult without awaits, awaitReason, awaiting, or upcaster.
+    // Retired ADR 0105 spec: escalation and consult carried `awaits` on case data.
     writeCfg(`
 if (cfg.spec !== undefined) {
   const spec = cfg.spec as unknown as {
-    protocols: Record<string, { upcaster?: string; states: string[]; steps: { name: string; then?: { targetField?: string }[] }[]; engineManagedFields: Record<string, unknown> }>;
+    protocols: Record<string, { upcaster?: string; engineManagedFields: Record<string, unknown> }>;
     schemas: Record<string, { fields: Record<string, unknown> }>;
   };
-  const AWAIT_FIELDS = ["awaits", "awaitReason"];
-  const AWAIT_STATES = new Set(["awaiting", "lead-awaiting"]);
-  const AWAIT_STEPS = new Set(["await", "awaited", "close-awaiting", "architect-awaits", "lead-awaits", "forwarded-awaits", "forwarded-awaited", "architect-closes-awaiting", "lead-closes-awaiting", "forwarded-closed-awaiting"]);
   for (const [name, data] of [["escalation", "escalation-data"], ["consult", "consult-data"]] as const) {
     const p = spec.protocols[name];
     const s = spec.schemas[data];
     if (p !== undefined && s !== undefined) {
       delete p.upcaster;
-      p.states = p.states.filter((st) => !AWAIT_STATES.has(st));
-      p.steps = p.steps.filter((st) => !AWAIT_STEPS.has(st.name)).map((st) => ({
-        ...st,
-        then: (st.then ?? []).filter((t) => !AWAIT_FIELDS.includes(String(t.targetField))),
-      }));
-      for (const f of AWAIT_FIELDS) {
-        delete p.engineManagedFields[f];
-        delete s.fields[f];
-      }
+      s.fields["awaits"] = { schema: { kind: "array", item: { kind: "string", brand: "CaseRef" } } };
+      p.engineManagedFields["awaits"] = { default: [], allowFromParentEffect: false };
     }
   }
 }`);
@@ -9289,11 +9294,11 @@ if (cfg.spec !== undefined) {
     return state;
   });
 
-  it("opens a pre-0.30.0 escalation missing awaits on an isolated scratch trail", async () => {
+  it("opens an ADR 0105 escalation carrying retired awaits on an isolated scratch trail", async () => {
     await preAwaitsEscalation();
   });
 
-  it("telar check prints PINNED for a pre-0.30.0 escalation missing awaits without the escalation upcaster", async () => {
+  it("telar check prints PINNED for an escalation carrying retired awaits without the escalation upcaster", async () => {
     const binPath = inject("telarBin");
     const { home, configDir, xdgEnv, writeCfg } = await preAwaitsEscalation();
 
@@ -9306,7 +9311,7 @@ if (cfg.spec !== undefined) {
     expect(updated.status, `${updated.stdout}\n${updated.stderr}`).toBe(0);
     const checked = await runTelar(binPath, ["check"], configDir, home, xdgEnv);
     expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
-    expect(checked.stdout).toMatch(/PINNED c-\d+ .*awaits: missing field "awaits"/);
+    expect(checked.stdout).toMatch(/PINNED c-\d+ .*awaits: unknown field "awaits"/);
   });
 
   it("telar check prints zero PINNED lines once the escalation upcaster is declared and registered", async () => {
@@ -9325,5 +9330,34 @@ if (cfg.spec !== undefined) {
     const replayed = await runTelar(binPath, ["replay"], configDir, home, xdgEnv);
     expect(replayed.status, `${replayed.stdout}\n${replayed.stderr}`).toBe(0);
     expect(replayed.stdout).toContain("REPLAY_OK esc-upcast");
+  });
+
+  it("notifies chief-of-staff as guild's stuck-case escalation target when an automated seat stalls", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld(
+      "host-stuck-target",
+      [
+        {
+          project: "storefront",
+          title: "Stuck escalation proof",
+          doneWhen: "Checks green",
+          subtraction: "None",
+        },
+      ],
+      checkedRoot,
+    );
+    // Pass 1 spawns chief-of-staff and attempts to wake architect (which fails/stalls on the unreachable remote).
+    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+    expect(pass1.status, `${pass1.stdout}\n${pass1.stderr}`).toBe(0);
+    const status1 = parseView(
+      (await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env)).stdout,
+    );
+    const cosSeat = seatOf(status1, "chief-of-staff");
+    const cosShow = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
+      ...world.env,
+      TELAR_SEAT: `acme/${cosSeat}`,
+    });
+    expect(cosShow.status, cosShow.stderr).toBe(0);
+    expect(cosShow.stdout).toContain("stuck-notice");
   });
 });

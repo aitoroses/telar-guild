@@ -44,17 +44,19 @@ const appendDecision = (id: string, batch: string, value: unknown): UpcastFact =
 describe("guild/upcaster/outcome/1", () => {
   const data = { project: "telar-guild", head: "abc", round: "f-018000" };
 
-  it("fills awaits, awaitFrom and takes resultKind from the last builder result, keeping every other key", () => {
+  it("derives resultKind from the last builder result and strips retired await fields", () => {
     const facts = [
       answer("f-017900", "b-1", "builder", { _tag: "Built", head: "old" }),
       answer("f-018000", "b-2", "lead", { _tag: "Reopen" }),
       answer("f-018116", "b-3", "builder", { _tag: "AlreadyMet", head: "abc" }),
       answer("f-018200", "b-4", "lead", { _tag: "Merge" }),
     ];
-    expect(outcomeUpcaster.upcast(input("outcome", data, facts)).data).toEqual({
+    expect(
+      outcomeUpcaster.upcast(
+        input("outcome", { ...data, awaits: [], awaitFrom: "building", awaitReason: "old" }, facts),
+      ).data,
+    ).toEqual({
       ...data,
-      awaits: [],
-      awaitFrom: "building",
       resultKind: "already-met",
     });
   });
@@ -68,10 +70,13 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", data, [])).data["resultKind"]).toBe("built");
   });
 
-  it("leaves awaits, awaitFrom and resultKind alone when the case already has them", () => {
+  it("leaves resultKind alone when the case already has it while still stripping retired await fields", () => {
     const current = { ...data, awaits: ["c-1"], awaitFrom: "shaped", resultKind: "built" };
     const facts = [answer("f-1", "b-1", "builder", { _tag: "AlreadyMet" })];
-    expect(outcomeUpcaster.upcast(input("outcome", current, facts)).data).toEqual(current);
+    expect(outcomeUpcaster.upcast(input("outcome", current, facts)).data).toEqual({
+      ...data,
+      resultKind: "built",
+    });
   });
 });
 
@@ -149,27 +154,20 @@ describe("guild/upcaster/escalation/1", () => {
     decisions: [],
   };
 
-  it("fills missing awaits with [] while keeping every other key unchanged", () => {
-    expect(escalationUpcaster.upcast(input("escalation", baseData, [])).data).toEqual({
-      ...baseData,
-      awaits: [],
-    });
+  it("strips retired awaits and awaitReason while keeping every other key unchanged", () => {
+    const legacy = { ...baseData, awaits: ["c-000010"], awaitReason: "Waiting" };
+    expect(escalationUpcaster.upcast(input("escalation", legacy, [])).data).toEqual(baseData);
+    expect(escalationUpcaster.upcast(input("escalation", baseData, [])).data).toEqual(baseData);
   });
 
-  it("leaves existing awaits alone when already present", () => {
-    const current = { ...baseData, awaits: ["c-000010"] };
-    expect(escalationUpcaster.upcast(input("escalation", current, [])).data).toEqual(current);
-  });
-
-  it("maps legacy untyped decision rows and fills awaits together", () => {
+  it("maps legacy untyped decision rows and strips awaits together", () => {
     const facts = [
       answer("f-000101", "b-000050", "user", { _tag: "DecideNonReserved", outcome: "approve" }),
       appendDecision("f-000102", "b-000050", oldRow),
     ];
-    const data = { ...baseData, decisions: [oldRow] };
+    const data = { ...baseData, awaits: [], decisions: [oldRow] };
     expect(escalationUpcaster.upcast(input("escalation", data, facts)).data).toEqual({
       ...baseData,
-      awaits: [],
       decisions: [
         {
           fact: "f-000101",
@@ -202,16 +200,10 @@ describe("guild/upcaster/consult/1", () => {
     decisions: [],
   };
 
-  it("fills missing awaits with [] while keeping every other key unchanged", () => {
-    expect(consultUpcaster.upcast(input("consult", baseData, [])).data).toEqual({
-      ...baseData,
-      awaits: [],
-    });
-  });
-
-  it("leaves existing awaits alone when already present", () => {
-    const current = { ...baseData, awaits: ["c-000099"] };
-    expect(consultUpcaster.upcast(input("consult", current, [])).data).toEqual(current);
+  it("strips retired awaits and awaitReason while keeping every other key unchanged", () => {
+    const legacy = { ...baseData, awaits: ["c-000099"], awaitReason: "Waiting" };
+    expect(consultUpcaster.upcast(input("consult", legacy, [])).data).toEqual(baseData);
+    expect(consultUpcaster.upcast(input("consult", baseData, [])).data).toEqual(baseData);
   });
 });
 
@@ -233,16 +225,10 @@ describe("guild/upcaster/reading/1", () => {
     consultAsk: "none",
   };
 
-  it("fills missing awaits with [] while keeping every other key unchanged", () => {
-    expect(readingUpcaster.upcast(input("reading", baseData, [])).data).toEqual({
-      ...baseData,
-      awaits: [],
-    });
-  });
-
-  it("leaves existing awaits alone when already present", () => {
-    const current = { ...baseData, awaits: ["c-000042"] };
-    expect(readingUpcaster.upcast(input("reading", current, [])).data).toEqual(current);
+  it("strips retired awaits and awaitReason while keeping every other key unchanged", () => {
+    const legacy = { ...baseData, awaits: ["c-000042"], awaitReason: "Waiting" };
+    expect(readingUpcaster.upcast(input("reading", legacy, [])).data).toEqual(baseData);
+    expect(readingUpcaster.upcast(input("reading", baseData, [])).data).toEqual(baseData);
   });
 });
 
@@ -254,16 +240,10 @@ describe("guild/upcaster/delegation/1", () => {
     summary: "Track remote case",
   };
 
-  it("fills missing awaits with [] while keeping every other key unchanged", () => {
-    expect(delegationUpcaster.upcast(input("delegation", baseData, [])).data).toEqual({
-      ...baseData,
-      awaits: [],
-    });
-  });
-
-  it("leaves existing awaits alone when already present", () => {
-    const current = { ...baseData, awaits: ["c-000043"] };
-    expect(delegationUpcaster.upcast(input("delegation", current, [])).data).toEqual(current);
+  it("strips retired awaits and awaitReason while keeping every other key unchanged", () => {
+    const legacy = { ...baseData, awaits: ["c-000043"], awaitReason: "Waiting" };
+    expect(delegationUpcaster.upcast(input("delegation", legacy, [])).data).toEqual(baseData);
+    expect(delegationUpcaster.upcast(input("delegation", baseData, [])).data).toEqual(baseData);
   });
 });
 

@@ -33,9 +33,12 @@ export function projectRoster(config: AdmittedGuildConfig): RosterInput {
       };
     }
   }
+  const slots =
+    config.data.slots?.build !== undefined ? { build: config.data.slots.build } : undefined;
   return {
     seating,
     caps: Object.fromEntries(config.data.accounts.map(({ id, cap }) => [id, cap])),
     spendCapUsd: config.data.defaults.spendCapUsd,
+    ...(slots !== undefined ? { slots } : {}),
   };
 }

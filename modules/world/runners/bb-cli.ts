@@ -295,12 +295,16 @@ export function parseBbShowFailure(stdout: string): BbShowFailure {
   return { isError, ...(errorText !== undefined ? { errorText } : {}) };
 }
 
-export interface BbProviderInventory {
-  readonly availability: ReadonlyMap<string, boolean>;
-  readonly compaction: ReadonlyMap<string, boolean>;
+export interface ProviderCaps {
+  readonly compaction?: boolean;
 }
 
-/** Parses `bb provider list --json` into availability and optional compaction capability maps. Fails soft (`undefined`). */
+export interface BbProviderInventory {
+  readonly availability: ReadonlyMap<string, boolean>;
+  readonly capabilities: ReadonlyMap<string, ProviderCaps>;
+}
+
+/** Parses `bb provider list --json` into availability and typed provider capability maps. Fails soft (`undefined`). */
 export function parseBbProviderInventory(stdout: string): BbProviderInventory | undefined {
   let parsed: unknown;
   try {
@@ -315,7 +319,7 @@ export function parseBbProviderInventory(stdout: string): BbProviderInventory | 
       : undefined;
   if (rawList === undefined) return undefined;
   const availability = new Map<string, boolean>();
-  const compaction = new Map<string, boolean>();
+  const capabilities = new Map<string, ProviderCaps>();
   for (const item of rawList) {
     if (!isRec(item)) continue;
     const id = optStr(item, "id");
@@ -329,10 +333,10 @@ export function parseBbProviderInventory(stdout: string): BbProviderInventory | 
       info !== undefined && isRec(info["capabilities"]) ? info["capabilities"] : undefined;
     const supportsCompaction = caps?.["supportsCompaction"];
     if (typeof supportsCompaction === "boolean") {
-      compaction.set(id, supportsCompaction);
+      capabilities.set(id, { compaction: supportsCompaction });
     }
   }
-  return { availability, compaction };
+  return { availability, capabilities };
 }
 
 /** Parses `bb provider list --json` into a map of `providerId -> available`. Fails soft (`undefined`). */

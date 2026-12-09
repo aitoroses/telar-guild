@@ -13,8 +13,8 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // Scenarios for ADR 0107 invariants beyond the verifier's five proof scenarios:
 // 1. Withdrawing an outcome from designing cancels an open consult in asked (and clears all debts),
 //    and neither chief-of-staff nor user owes a waiting debt before withdrawal.
-// 2. User withdrawing a shaped outcome with an awaiting escalation cancels the escalation and
-//    unblocks a builder Await-ing the withdrawn outcome.
+// 2. User withdrawing a shaped outcome with a waiting escalation cancels the escalation and
+//    unblocks a builder waiting on the withdrawn outcome via telar generic wait.
 // 3. Withdrawing a shaped outcome whose escalation ordered an independent outcome (even on another
 //    project) pauses in withdrawing so the independent outcome stays open, then finishes withdrawn
 //    and unblocks waiters once that escalation closes after the independent outcome ends.
@@ -100,10 +100,10 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const endsAwaitingEscalationAndUnblocksAwait = storyScenario({
-    id: scenarioId("guild/story-12-outcome-withdraw-ends-awaiting-escalation-and-unblocks-await"),
+  const endsWaitingEscalationAndUnblocksWait = storyScenario({
+    id: scenarioId("guild/story-12-outcome-withdraw-ends-waiting-escalation-and-unblocks-wait"),
     title:
-      "Story 12: User withdrawing a shaped outcome cancels its awaiting escalation and unblocks a builder Await-ing the withdrawn outcome",
+      "Story 12: User withdrawing a shaped outcome cancels its waiting escalation and unblocks a builder waiting on the withdrawn outcome",
     stories: [storyId("story-12")],
     origin: { kind: "compiled-from-config", config: cfg },
   })
@@ -162,18 +162,19 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o2: "building" } } },
     )
     .bindSeat("$builder2", { binding: "case", case: "$o2", role: "builder" })
-    .answer(
+    .wait(
       {
         case: "$o2",
         seat: "$builder2",
-        payload: {
-          _tag: "Await",
-          cases: ["$o1"],
-          reason: "Wait for the target outcome to settle",
-          decisions: [],
+        targets: [{ kind: "case", case: "$o1" }],
+        reason: "Wait for the target outcome to settle",
+      },
+      {
+        expect: {
+          states: { $o2: "building" },
+          trail: { contains: [{ kind: "case-wait-recorded", case: "$o2" }] },
         },
       },
-      { expect: { states: { $o2: "awaiting" }, seatDebts: { $builder2: [] } } },
     )
     .answer(
       {
@@ -193,23 +194,14 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      {
-        case: "$esc",
-        seat: "$cos",
-        payload: { _tag: "Await", cases: ["$o2"], reason: "Waiting on sibling" },
-      },
-      {
-        expect: { states: { $esc: "awaiting", $o1: "shaped" }, seatDebts: { $cos: [], $user: [] } },
-      },
-    )
-    .answer(
       { case: "$o1", seat: "$user", payload: withdraw() },
       {
         expect: {
           states: { $o1: "withdrawn", $o2: "building" },
           phases: { $o1: "closed", $esc: "cancelled" },
-          data: { $o1: { abandonedReason: REASON }, $o2: { awaits: [] } },
+          data: { $o1: { abandonedReason: REASON } },
           debts: { $o1: {}, $esc: {} },
+          trail: { contains: [{ kind: "case-wait-cleared", case: "$o2" }] },
           seatDebts: {
             $builder2: [{ case: "$o2", shape: "outcome-build-result" }],
             $cos: [],
@@ -288,18 +280,19 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $o2: "building" } } },
     )
     .bindSeat("$builder2", { binding: "case", case: "$o2", role: "builder" })
-    .answer(
+    .wait(
       {
         case: "$o2",
         seat: "$builder2",
-        payload: {
-          _tag: "Await",
-          cases: ["$o1"],
-          reason: "Wait for the target outcome to settle",
-          decisions: [],
+        targets: [{ kind: "case", case: "$o1" }],
+        reason: "Wait for the target outcome to settle",
+      },
+      {
+        expect: {
+          states: { $o2: "building" },
+          trail: { contains: [{ kind: "case-wait-recorded", case: "$o2" }] },
         },
       },
-      { expect: { states: { $o2: "awaiting" }, seatDebts: { $builder2: [] } } },
     )
     .answer(
       {
@@ -340,24 +333,14 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .answer(
-      {
-        case: "$esc",
-        seat: "$cos",
-        payload: { _tag: "Await", cases: ["$o2"], reason: "Waiting on sibling" },
-      },
-      {
-        expect: { states: { $esc: "awaiting", $o1: "shaped" } },
-      },
-    )
-    .answer(
       { case: "$o1", seat: "$user", payload: withdraw() },
       {
         expect: {
           states: {
             $o1: "withdrawing",
-            $esc: "awaiting",
+            $esc: "talking",
             $independent: "designing",
-            $o2: "awaiting",
+            $o2: "building",
           },
           phases: { $o1: "open", $esc: "open", $independent: "open" },
           data: { $o1: { abandonedReason: REASON } },
@@ -365,8 +348,6 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
           seatDebts: {
             $lead: [],
             $otherArchitect: [{ case: "$independent", shape: "outcome-design" }],
-            $cos: [],
-            $user: [],
           },
         },
       },
@@ -399,7 +380,8 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
             $o2: "building",
           },
           phases: { $independent: "closed", $esc: "closed", $o1: "closed" },
-          data: { $o1: { abandonedReason: REASON }, $o2: { awaits: [] } },
+          data: { $o1: { abandonedReason: REASON } },
+          trail: { contains: [{ kind: "case-wait-cleared", case: "$o2" }] },
           seatDebts: {
             $builder2: [{ case: "$o2", shape: "outcome-build-result" }],
             $otherArchitect: [],
@@ -417,8 +399,8 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       scenario: endsOpenConsult,
     },
     {
-      fileName: "outcome-withdraw-ends-awaiting-escalation-and-unblocks-await.scenario.json",
-      scenario: endsAwaitingEscalationAndUnblocksAwait,
+      fileName: "outcome-withdraw-ends-waiting-escalation-and-unblocks-wait.scenario.json",
+      scenario: endsWaitingEscalationAndUnblocksWait,
     },
     {
       fileName: "outcome-withdraw-preserves-independent-escalation-order.scenario.json",

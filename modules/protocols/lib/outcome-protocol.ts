@@ -2,20 +2,18 @@
 import {
   answer, anyOf, authorize, bound, boundReached, cancelChildren, casesEnded, cause, checkFailed,
   childrenEnded, childrenEndedIn, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
-  step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
+  slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
   designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
-  outcomeWithdrawAnswer, proofAnswer, resultAnswer, type OutcomeAwaitOrigin,
-  type OutcomeConfigProjection,
+  outcomeWithdrawAnswer, proofAnswer, resultAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
 import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
   user, verifier,
 } from "./roles.ts";
-import { awaitSteps } from "./await.ts";
 import { consultRef, consultSteps } from "./consult.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { recordDecisions } from "./decisions.ts";
@@ -41,7 +39,7 @@ const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswe
 
 // oxfmt-ignore
 const OUTCOME_STATES = [
-  "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "proving", "building", "awaiting", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
+  "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "reopening", "proving", "building", "consulting", "result-sizing", "size-judging", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
   "main-checking", "main-failed", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
   "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
   "withdrawing", "withdrawn",
@@ -57,7 +55,7 @@ type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FIN
 // oxfmt-ignore
 export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
   ordered: "system", "design-sizing": "system", "design-size-judging": "system", going: "system",
-  awaiting: "system", consulting: "system", "result-sizing": "system", "size-judging": "system",
+  reopening: "system", consulting: "system", "result-sizing": "system", "size-judging": "system",
   "result-sized": "system", accepted: "system", "main-checking": "system", "seen-checking": "system",
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
   withdrawing: "system",
@@ -74,7 +72,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { ciGreen, githubMerged, productionSeen, noRegression } = outcomeChecks(options.projection);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
-  const { project, title, doneWhen, subtraction, after, awaits, awaitReason, awaitFrom, area, round, seenAttempt,
+  const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
     readingScope, grantedRecheck, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
@@ -125,25 +123,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const reopen = projectBound(options.projection.defaultMaxReopenRounds, options.projection.maxReopenRounds);
   const readingReopens = bound("reopens", reopen);
   const mergeReopens = bound("merge-reopens", reopen);
-  const outcomeAwaits = bound("awaits", { max: 10, onLimit: lead });
-  const outcomeAwait = (
-    from: OutcomeAwaitOrigin,
-    role: typeof architect | typeof verifier | typeof builder | typeof lead | readonly [typeof user, typeof chiefOfStaff],
-    shape: typeof designAnswer | typeof proofAnswer | typeof resultAnswer | typeof leadAnswer | typeof escalationResolutionAnswer,
-    opts: { readonly withDecisions?: boolean; readonly enterName?: string; readonly returnName?: string; readonly guide?: Guide } = {},
-  ) =>
-    awaitSteps({
-      from, awaiting: "awaiting", role, contract: shape, awaits, awaitReason, awaitFrom,
-      ...(opts.withDecisions ? { decisions: data.decisions } : {}),
-      bound: outcomeAwaits, guards: [noOpenEscalation],
-      ...(opts.enterName !== undefined ? { enterName: opts.enterName } : {}),
-      ...(opts.returnName !== undefined ? { returnName: opts.returnName } : {}),
-      ...(opts.guide !== undefined ? { guide: opts.guide } : {}),
-    });
-  const LEAD_AWAIT_ORIGINS = [
-    "shaped", "reading", "merging", "ci-failed", "merge-requested", "main-failed",
-    "released", "seen-waiting", "closing", "splitting", "parts-open", "waiting-parts",
-  ] as const;
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
   const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
@@ -228,8 +207,14 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: OUTCOME_FINAL,
     states: OUTCOME_STATES,
+    slots: { build: ["proving", "building", "consulting"] },
     children: [escalation, reading, seen.protocol, outcome, resultSize.protocol, designSize.protocol, consultRef],
     data,
+    display: {
+      title: guide`${title}`,
+      fields: [project, doneWhen, changeKind, repo, head],
+    },
+    guide: guide`Moves one project outcome from design through build, review, merge, and close.`,
     upcaster: outcomeUpcaster.id,
     steps: [
       step("start", { from: "ordered", to: "designing", needs: [casesEnded({ field: after })] }),
@@ -243,25 +228,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(data.abandonedReason, fromAnswer("reason"))],
         guide: guide`Withdraw a shaped outcome ordered by mistake before building starts. Ends withdrawn immediately (cancelling open children) unless an open escalation ordered an independent outcome, in which case withdrawal waits in withdrawing until that escalation closes so the independent outcome is never cancelled.`,
       }),
-      step("withdraw-awaiting", {
-        from: "awaiting", to: "withdrawing", optional: true,
-        needs: [
-          answer([user, chiefOfStaff], leadAnswer, ["Withdraw"]),
-          anyOf(
-            compareString({ left: awaitFrom, op: "eq", right: "designing" }),
-            compareString({ left: awaitFrom, op: "eq", right: "shaped" }),
-          ),
-        ],
-        then: [set(awaits, literal([])), set(data.abandonedReason, fromAnswer("reason"))],
-        guide: guide`Withdraw an outcome awaiting another case before building starts (when awaitFrom is designing or shaped), clearing awaits and ending it withdrawn with the same child-cancellation rules as Withdraw from designing or shaped.`,
-      }),
       step("finish-withdraw", {
         from: "withdrawing", to: "withdrawn",
         needs: [noOpenEscalationWithOrders],
         then: [cancelChildren({ reason: literal("Parent outcome withdrawn before building") })],
       }),
       step("design", {
-        from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer, ["Design"])],
+        from: "designing", to: "design-sizing", needs: [answer(architect, designAnswer)],
         then: [set(data.summary, fromAnswer("summary")), set(data.removes, fromAnswer("removes")),
           set(data.plan, fromAnswer("plan")), set(estimatedLines, fromAnswer("estimatedLines")),
           set(changeKind, fromAnswer("changeKind")), set(data.invariants, fromAnswer("invariants")),
@@ -290,8 +263,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided] }),
       step("build", { from: "going", to: "building",
-        needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
-      step("prove-before-build", { from: "going", to: "proving", needs: proves }),
+        needs: [slot("build"), anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
+      step("prove-before-build", { from: "going", to: "proving", needs: [slot("build"), ...proves] }),
+      step("resume-reopened", { from: "reopening", to: "building", needs: [slot("build")] }),
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer, ["Written"])],
         then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),
       step("reprove", { from: "building", to: "proving",
@@ -309,23 +283,6 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
         guide: guide`While building, when the work cannot finish (its workspace or premise is gone), answer Stop with a question for the chief of staff; never ask the builder for a result that was not built.` }),
-      ...outcomeAwait("designing", architect, designAnswer, { withDecisions: true }),
-      ...outcomeAwait("proving", verifier, proofAnswer),
-      ...outcomeAwait("building", builder, resultAnswer, {
-        withDecisions: true, enterName: "await", returnName: "awaited",
-        guide: guide`When the build must wait for another case to land, answer Await with its case ids and the reason, and end the turn; the host wakes you when every awaited case has ended. A private background poll is not a wait: nothing on the trail says you wait, so nothing wakes you. Never await your own case or an ancestor.`,
-      }),
-      ...outcomeAwait("escalated", [user, chiefOfStaff], escalationResolutionAnswer),
-      ...LEAD_AWAIT_ORIGINS.flatMap((from) => outcomeAwait(from, lead, leadAnswer, { withDecisions: true })),
-      step("stop-awaiting", { from: "awaiting", to: "escalated", optional: true,
-        needs: [leadAnswers("Stop"), compareString({ left: awaitFrom, op: "eq", right: "building" }), noOpenEscalation],
-        then: [set(awaits, literal([])), set(escalatedFrom, literal("building")), escalateReopens],
-        guide: guide`While the build awaits another case that can never end (an unknown id or its own ancestor), answer Stop with a question for the chief of staff.` }),
-      step("cancel-await", { from: "awaiting", to: "awaiting", optional: true,
-        needs: [answer([lead, user, chiefOfStaff], leadAnswer, ["CancelAwait"])],
-        then: [set(awaits, literal([]))],
-        bound: bound("cancel-awaits", { max: 10, onLimit: lead }),
-        guide: guide`When an awaited case can never end (such as an unknown id or an ancestor), answer CancelAwait with the reason to clear awaits and return the outcome to the state it left.` }),
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
       escalateFrom("consulting", { optional: true }),
@@ -370,7 +327,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [resultReading(architect), resultReading(verifier), resultReading(reviewer)] }),
       step("accept", { from: "reading", to: "accepted", needs: [leadAnswers("Accept"), readingReady, noOpenEscalation], then: [decided],
         guide: guide`If the required readings answered Ready with only non-blocking notes, answer Accept; do not spend Reopen on non-blocking polish.` }),
-      step("reopen", { from: "reading", to: "building",
+      step("reopen", { from: "reading", to: "reopening",
         needs: [leadAnswers("Reopen"), readingsEnded, noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: readingReopens,
@@ -401,9 +358,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(grantedRecheck, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
         guide: guide`Only when escalatedFrom is "building", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
-      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [escalatedFromIs("building")] }),
+      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [escalatedFromIs("building"), slot("build")] }),
       step("extra-reopen-round", { from: "reopen-granted", to: "building",
-        needs: [fixRoundOrigin], then: [set(readingScope, grantedRecheck)] }),
+        needs: [fixRoundOrigin, slot("build")], then: [set(readingScope, grantedRecheck)] }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
         needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
@@ -425,7 +382,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Merge"), headCi.green, readingApproved, authorize(merge), noOpenEscalation], then: [decided],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically. Answer Merge only after the merge command succeeded; if GitHub refuses it, do not answer Merge: answer Reopen from merging with the refusal as a finding.` }),
       step("ci-failed", { from: "merging", to: "ci-failed", needs: headCi.failed }),
-      step("reopen-merging", { from: "merging", to: "building",
+      step("reopen-merging", { from: "merging", to: "reopening",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: mergeReopens,
@@ -440,7 +397,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(ciAfter, fromAnswer("after"))],
         bound: bound("ci-retries", { max: 3, onLimit: lead }),
         guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. date -u +%Y-%m-%dT%H:%M:%SZ). On a GitHub repo, trigger the rerun on the same head (e.g. gh run rerun <run> --failed --repo <repo>), then answer RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.` }),
-      step("reopen-ci-failed", { from: "ci-failed", to: "building",
+      step("reopen-ci-failed", { from: "ci-failed", to: "reopening",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: mergeReopens,
@@ -454,7 +411,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       // An AlreadyMet outcome that recorded Merge before already-met-released existed has no pull request to merge.
       step("already-met-merge-requested-released", { from: "merge-requested", to: "released",
         needs: [compareString({ left: data.resultKind, op: "eq", right: "already-met" })] }),
-      step("reopen-merge-requested", { from: "merge-requested", to: "building",
+      step("reopen-merge-requested", { from: "merge-requested", to: "reopening",
         needs: [leadAnswers("Reopen"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: mergeReopens,
@@ -472,7 +429,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(ciAfter, fromAnswer("after"))],
         bound: bound("ci-retries", { max: 3, onLimit: lead }),
         guide: guide`CI failed on the merge commit. On a flake, capture a UTC ISO-8601 timestamp right before rerunning the failed runs on the merge commit (e.g. gh run rerun <run> --failed --repo <repo>), then answer RetryCi with that timestamp in after.` }),
-      step("reopen-main-failed", { from: "main-failed", to: "building",
+      step("reopen-main-failed", { from: "main-failed", to: "reopening",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(readingScope, fromAnswer("recheck")), recordPriorFindings, decided],
         bound: mergeReopens,

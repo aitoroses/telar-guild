@@ -310,7 +310,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             $o1: {
               lead: {
                 shape: "outcome-lead-answer",
-                variants: ["Await", "RetryCi", "Reopen", "LeadEscalation"],
+                variants: ["RetryCi", "Reopen", "LeadEscalation"],
               },
             },
           },
@@ -829,7 +829,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
             $o1: {
               lead: {
                 shape: "outcome-lead-answer",
-                variants: ["Await", "LeadEscalation", "Reopen"],
+                variants: ["LeadEscalation", "Reopen"],
               },
             },
           },
@@ -1062,7 +1062,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            "978d900a71d393d7ea98b5c60b7d13d5af66b3046ee8adc3468fa397908c9836",
+            "624a5f403c7f215b57f377be3c86d97f8192c228736913d9e2da7b0c4407b525",
             `
             ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
             estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -

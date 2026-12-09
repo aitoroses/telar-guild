@@ -9,7 +9,6 @@ import {
   type AnyTypeDef,
   type AnyUnionType,
   type AuthClass,
-  type CaseRef,
   type Contract,
   type EngineFieldDef,
   type FieldTable,
@@ -26,7 +25,6 @@ import type {
   TalkingAnswer,
   WaitingOnYouAnswer,
 } from "../../messages/index.ts";
-import { awaitFields, awaitVariant } from "./await.ts";
 import { decisionOutcome, decisionRecord, decisionsField, someDecisions } from "./decisions.ts";
 import { credentials, decideAsUser, irreversible, money, people } from "./roles.ts";
 
@@ -192,15 +190,12 @@ export const escalationData: FieldTable<
   SharedConversationFields & {
     readonly project: TypeDef<string>;
     readonly escalationQuestion: ManagedOptional<string>;
-    readonly awaits: EngineFieldDef<TypeDef<readonly CaseRef[]>>;
-    readonly awaitReason: ManagedOptional<string>;
     readonly orderedProject: ManagedOptional<string>;
   }
 > = fields({
   ...sharedConversationFields,
   project: nonEmpty,
   escalationQuestion: engine(t.optional(nonEmpty), { allowFromParentEffect: true }),
-  ...awaitFields,
   orderedProject: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
 });
 
@@ -216,16 +211,9 @@ const orderProject = "Project id that owns this outcome";
 export function talkingAnswer(
   [first, ...rest]: readonly string[],
   includeDelegate = false,
-  includeAwait = false,
-): Contract<
-  "talking-answer" | "escalation-talking-answer",
-  AnyUnionType,
-  unknown,
-  TalkingAnswer["_tag"]
-> {
-  // A contract name is one schema, so the escalation's shape, which adds Await, has its own name.
+): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
   return contract(
-    includeAwait ? "escalation-talking-answer" : "talking-answer",
+    "talking-answer",
     t.union({
       Note: {
         understood: agentText("What the chief of staff understood from the conversation"),
@@ -279,14 +267,6 @@ export function talkingAnswer(
               title: agentText("Short title for the delegated work"),
               summary: agentText("What was delegated and what follow-up happens on completion"),
             },
-          }
-        : {}),
-      // Only an escalation awaits other cases; a root conversation's one wait is Hold.
-      ...(includeAwait
-        ? {
-            Await: awaitVariant(
-              "Case ids this escalation waits on; it is owed again when every one has ended",
-            ),
           }
         : {}),
       AskNonReserved: ask(nonReservedOp),

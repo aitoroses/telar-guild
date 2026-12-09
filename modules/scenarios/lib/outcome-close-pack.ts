@@ -55,7 +55,7 @@ const refusedAt = (path: string, code: string) =>
   ({ ok: false, code: "INVALID_ANSWER_SHAPE", fields: [{ path, code }] }) as const;
 const leadOwes = (...variants: string[]) => ({
   shape: "outcome-lead-answer",
-  variants: ["Await", ...variants],
+  variants: [...variants],
 });
 const noRegression = (repo: string, head: string, ok: boolean) =>
   ({ kind: "check", check: "health.no-regression", args: { repo, head }, ok }) as const;
@@ -187,7 +187,7 @@ const stopPayload = (question: string) => ({ _tag: "Stop", question }) as const;
 const closeRequest = (reason: string) => ({ _tag: "CloseRequest", reason }) as const;
 const GRANT_EXTRA_REOPEN = { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" };
 const BUILDING_DEBTS = {
-  builder: { shape: "outcome-build-result", variants: ["AlreadyMet", "Ask", "Await", "Built"] },
+  builder: { shape: "outcome-build-result", variants: ["AlreadyMet", "Ask", "Built"] },
 };
 const STOPPED = { states: { $o1: "escalated" }, data: { $o1: { escalatedFrom: "building" } } };
 

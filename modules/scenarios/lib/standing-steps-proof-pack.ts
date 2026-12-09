@@ -101,7 +101,7 @@ export function buildStandingStepsProofScenarios(): readonly NamedScenarioFile[]
         bind: { $esc: bindChild("escalation") },
         expect: {
           states: { $esc: "talking" },
-          seatDebts: { $cos: [{ case: "$esc", shape: "escalation-talking-answer" }] },
+          seatDebts: { $cos: [{ case: "$esc", shape: "talking-answer" }] },
         },
       },
     )

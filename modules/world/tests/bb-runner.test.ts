@@ -4122,9 +4122,9 @@ describe("guild/runner/bb/1", () => {
         ["acp-b", true],
         ["acp-c", false],
       ]),
-      compaction: new Map([
-        ["acp-a", false],
-        ["acp-b", true],
+      capabilities: new Map([
+        ["acp-a", { compaction: false }],
+        ["acp-b", { compaction: true }],
       ]),
     });
     expect(parseBbProviderInventory("not-json")).toBeUndefined();

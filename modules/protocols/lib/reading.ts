@@ -27,7 +27,6 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
-import { awaitFields, awaitSteps, awaitVariant } from "./await.ts";
 import { consultFields, consultRef, consultSteps, consultVariants } from "./consult.ts";
 import { proofCheck, proofFinding, proofScenario } from "./outcome-contracts.ts";
 import { architect, lead, reviewer, verifier } from "./roles.ts";
@@ -99,9 +98,6 @@ const verdict = (
       {
         Ready: { findings: readyFindings, ...extra },
         Reopen: { findings: reopenFindings, ...extra },
-        Await: awaitVariant(
-          "Case ids this reading waits on; it is owed again when every one has ended",
-        ),
         ...consults,
       },
       { description },
@@ -137,7 +133,6 @@ const readingData = fields({
   }),
   unresolvedVerdicts: engine(t.array(nonEmpty), { default: [] }),
   abandonedReason: engine(t.optional(engineeringText())),
-  ...awaitFields,
   ...consultFields,
 });
 
@@ -333,42 +328,9 @@ const ABANDONED = "abandoned";
 const abandonReading = contract("reading-abandon", {
   reason: engineeringText(
     2000,
-    "Why the lead ends a reading whose reviewer exhausted its resolution retries or whose wait can never end",
+    "Why the lead ends a reading whose reviewer exhausted its resolution retries",
   ),
 });
-const readingAwaits = bound("awaits", { max: 10, onLimit: lead });
-const readerAwait = (
-  reader: typeof architect | typeof verifier | typeof reviewer,
-  shape: typeof shapeReading,
-): readonly AnyStep[] => [
-  ...awaitSteps({
-    from: `reading-${reader.name}`,
-    awaiting: `awaiting-${reader.name}`,
-    role: reader,
-    contract: shape,
-    awaits: readingData.awaits,
-    awaitReason: readingData.awaitReason,
-    bound: readingAwaits,
-    enterName: `await-${reader.name}`,
-    returnName: `awaited-${reader.name}`,
-  }),
-  step(`abandon-awaiting-${reader.name}`, {
-    from: `awaiting-${reader.name}`,
-    to: ABANDONED,
-    optional: true,
-    needs: [answer(lead, abandonReading)],
-    then: [
-      set(readingData.abandonedReason, fromAnswer("reason")),
-      set(readingData.awaits, literal([])),
-    ],
-    guide: guide`End an awaiting reading whose awaited case can never end, with the reason, then answer Reopen, LoopEscalation or LeadEscalation on the outcome.`,
-  }),
-];
-const awaitingSteps: readonly AnyStep[] = [
-  ...readerAwait(architect, shapeReading),
-  ...readerAwait(verifier, proofReading),
-  ...readerAwait(reviewer, breakReading),
-];
 const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => [
   step(`${verdictState}-resolved`, {
     from: resolving(verdictState),
@@ -400,15 +362,25 @@ const resolutionSteps = Object.values(verdictToState).flatMap((verdictState) => 
 export const readingProtocol: AnyProtocol = {
   ...stdReading,
   upcaster: readingUpcaster.id,
+  display: {
+    title: guide`${readingData.reader} reading on ${readingData.project} (${readingData.head})`
+      .template,
+    fields: [
+      readingData.project.name,
+      readingData.reader.name,
+      readingData.head.name,
+      readingData.changeKind.name,
+      readingData.resultKind.name,
+    ],
+  },
+  guide: guide`Reads a built head cold and answers Ready or Reopen with concrete findings.`
+    .template,
   states: [
     ...stdReading.states,
     ...Object.values(verdictToState).map(resolving),
     ABANDONED,
     "consulting-verifier",
     "consulting-reviewer",
-    "awaiting-architect",
-    "awaiting-verifier",
-    "awaiting-reviewer",
   ],
   final: [...stdReading.final, ABANDONED],
   children: [...stdReading.children, consultRef],
@@ -417,6 +389,5 @@ export const readingProtocol: AnyProtocol = {
     ...stdReading.steps.slice(1).map(throughResolving),
     ...resolutionSteps,
     ...consultingSteps,
-    ...awaitingSteps,
   ],
 };

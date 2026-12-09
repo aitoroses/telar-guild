@@ -77,15 +77,13 @@ describe("lint/check-upcasters", () => {
     expect(checkUpcasters({ rootDir: ROOT, base: "" })).toEqual([]);
   });
 
-  it("fails on the awaits addition on escalation and consult when their upcasters are missing", () => {
+  it("fails on an upcasted required field when the protocol's upcaster is missing", () => {
     const specs = compiledPair().map((spec) => {
       const copy = cloneSpec(spec);
-      for (const name of ["escalation", "consult"] as const) {
-        const proto = copy.protocols[name];
-        if (proto !== undefined) {
-          const { upcaster: _dropped, ...rest } = proto;
-          (copy.protocols as Record<string, unknown>)[name] = rest;
-        }
+      const proto = copy.protocols["outcome"];
+      if (proto !== undefined) {
+        const { upcaster: _dropped, ...rest } = proto;
+        (copy.protocols as Record<string, unknown>)["outcome"] = rest;
       }
       return copy;
     });
@@ -95,10 +93,7 @@ describe("lint/check-upcasters", () => {
       upcasters: GUILD_UPCASTERS,
       base: "",
     });
-    expect(findings.some((f) => f.protocol === "escalation" && /upcaster/i.test(f.message))).toBe(
-      true,
-    );
-    expect(findings.some((f) => f.protocol === "consult" && /upcaster/i.test(f.message))).toBe(
+    expect(findings.some((f) => f.protocol === "outcome" && /upcaster/i.test(f.message))).toBe(
       true,
     );
   });
@@ -162,7 +157,7 @@ describe("lint/check-upcasters", () => {
     const staleBaseline = cloneBaseline(baseline);
     staleBaseline["consult"] = {
       required: [...(staleBaseline["consult"]?.required ?? [])],
-      upcasted: ["awaits", "extraRequired"],
+      upcasted: ["extraRequired"],
     };
     const staleFindings = checkUpcasters({
       rootDir: ROOT,
@@ -180,41 +175,41 @@ describe("lint/check-upcasters", () => {
     ).toBe(true);
 
     // 2. Mutating a pre-existing seed key
-    const mutatingConsult: AnyUpcaster = defineUpcaster({
-      id: "guild/upcaster/consult/1",
-      upcast: ({ data }) => ({ data: { ...data, project: "mutated", awaits: [] } }),
+    const mutatingOutcome: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/outcome/1",
+      upcast: ({ data }) => ({ data: { ...data, project: "mutated", resultKind: "built" } }),
     });
     const mutFindings = checkUpcasters({
       rootDir: ROOT,
       specs: baseSpecs,
       upcasters: GUILD_UPCASTERS.map((u) =>
-        u.id === "guild/upcaster/consult/1" ? mutatingConsult : u,
+        u.id === "guild/upcaster/outcome/1" ? mutatingOutcome : u,
       ),
       base: "",
     });
-    expect(mutFindings.some((f) => f.protocol === "consult" && /mutated/i.test(f.message))).toBe(
+    expect(mutFindings.some((f) => f.protocol === "outcome" && /mutated/i.test(f.message))).toBe(
       true,
     );
 
     // 3. Non-idempotent upcaster
     let calls = 0;
-    const flakyConsult: AnyUpcaster = defineUpcaster({
-      id: "guild/upcaster/consult/1",
+    const flakyOutcome: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/outcome/1",
       upcast: ({ data }) => {
         calls += 1;
-        return { data: { ...data, awaits: calls === 1 ? [] : ["c-000002"] } };
+        return { data: { ...data, resultKind: calls === 1 ? "built" : "already-met" } };
       },
     });
     const idemFindings = checkUpcasters({
       rootDir: ROOT,
       specs: baseSpecs,
       upcasters: GUILD_UPCASTERS.map((u) =>
-        u.id === "guild/upcaster/consult/1" ? flakyConsult : u,
+        u.id === "guild/upcaster/outcome/1" ? flakyOutcome : u,
       ),
       base: "",
     });
     expect(
-      idemFindings.some((f) => f.protocol === "consult" && /idempotent/i.test(f.message)),
+      idemFindings.some((f) => f.protocol === "outcome" && /idempotent/i.test(f.message)),
     ).toBe(true);
   });
 
@@ -231,90 +226,92 @@ describe("lint/check-upcasters", () => {
   });
 
   it("rejects an upcaster that populates an upcasted field with the wrong schema type (F1)", () => {
-    const wrongTypeConsult: AnyUpcaster = defineUpcaster({
-      id: "guild/upcaster/consult/1",
-      upcast: ({ data }) => ({ data: { ...data, awaits: false } }),
+    const wrongTypeOutcome: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/outcome/1",
+      upcast: ({ data }) => ({ data: { ...data, resultKind: 42 } }),
     });
     const findings = checkUpcasters({
       rootDir: ROOT,
       specs: compiledPair(),
       upcasters: GUILD_UPCASTERS.map((u) =>
-        u.id === "guild/upcaster/consult/1" ? wrongTypeConsult : u,
+        u.id === "guild/upcaster/outcome/1" ? wrongTypeOutcome : u,
       ),
       base: "",
     });
     expect(
       findings.some(
         (f) =>
-          f.protocol === "consult" &&
+          f.protocol === "outcome" &&
           /schema-invalid/i.test(f.message) &&
-          /awaits.*expected array/i.test(f.message),
+          /resultKind/i.test(f.message),
       ),
     ).toBe(true);
   });
 
   it("rejects an upcaster that overwrites an existing earlier-migrated upcasted field (F2)", () => {
-    // 1. Overwriting awaits on a future multi-field migration (awaits already non-empty, probe missing)
+    // 1. Overwriting resultKind on a future multi-field migration (resultKind already set, probe missing)
     const specsWithProbe = compiledPair().map((spec) => {
       const copy = cloneSpec(spec);
-      const consult = copy.protocols["consult"];
-      const consultData = consult === undefined ? undefined : copy.schemas[consult.data];
-      if (consultData?.kind === "struct") {
-        (consultData.fields as Record<string, unknown>)["probe"] = { schema: { kind: "boolean" } };
+      const outcome = copy.protocols["outcome"];
+      const outcomeData = outcome === undefined ? undefined : copy.schemas[outcome.data];
+      if (outcomeData?.kind === "struct") {
+        (outcomeData.fields as Record<string, unknown>)["probe"] = { schema: { kind: "boolean" } };
       }
       return copy;
     });
     const nextBaseline = cloneBaseline(readCommittedBaseline());
-    nextBaseline["consult"] = {
-      required: [...(nextBaseline["consult"]?.required ?? [])],
-      upcasted: ["awaits", "probe"],
+    nextBaseline["outcome"] = {
+      required: [...(nextBaseline["outcome"]?.required ?? [])],
+      upcasted: ["probe", "resultKind"],
     };
-    const clobberingConsult: AnyUpcaster = defineUpcaster({
-      id: "guild/upcaster/consult/1",
-      upcast: ({ data }) => ({ data: { ...data, awaits: [], probe: false } }),
+    const clobberingOutcome: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/outcome/1",
+      upcast: ({ data }) => ({ data: { ...data, resultKind: "built", probe: false } }),
     });
     const findings = checkUpcasters({
       rootDir: ROOT,
       specs: specsWithProbe,
       baseline: nextBaseline,
       upcasters: GUILD_UPCASTERS.map((u) =>
-        u.id === "guild/upcaster/consult/1" ? clobberingConsult : u,
+        u.id === "guild/upcaster/outcome/1" ? clobberingOutcome : u,
       ),
       base: "",
     });
     expect(
       findings.some(
-        (f) => f.protocol === "consult" && /mutated pre-existing field "awaits"/i.test(f.message),
+        (f) =>
+          f.protocol === "outcome" && /mutated pre-existing field "resultKind"/i.test(f.message),
       ),
     ).toBe(true);
 
-    // 2. Also catches unconditionally resetting awaits on the current single-field baseline
-    const resettingConsult: AnyUpcaster = defineUpcaster({
-      id: "guild/upcaster/consult/1",
-      upcast: ({ data }) => ({ data: { ...data, awaits: [] } }),
+    // 2. Also catches unconditionally resetting resultKind on the current single-field baseline
+    const resettingOutcome: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/outcome/1",
+      upcast: ({ data }) => ({ data: { ...data, resultKind: "built" } }),
     });
     const singleFindings = checkUpcasters({
       rootDir: ROOT,
       specs: compiledPair(),
       upcasters: GUILD_UPCASTERS.map((u) =>
-        u.id === "guild/upcaster/consult/1" ? resettingConsult : u,
+        u.id === "guild/upcaster/outcome/1" ? resettingOutcome : u,
       ),
       base: "",
     });
     expect(
       singleFindings.some(
-        (f) => f.protocol === "consult" && /mutated pre-existing field "awaits"/i.test(f.message),
+        (f) =>
+          f.protocol === "outcome" && /mutated pre-existing field "resultKind"/i.test(f.message),
       ),
     ).toBe(true);
 
-    // 3. Also catches overwriting an existing optional field (e.g. awaitReason)
-    const clobberingOptionalConsult: AnyUpcaster = defineUpcaster({
-      id: "guild/upcaster/consult/1",
+    // 3. Also catches overwriting an existing optional field (e.g. head on outcome)
+    const clobberingOptionalOutcome: AnyUpcaster = defineUpcaster({
+      id: "guild/upcaster/outcome/1",
       upcast: ({ data }) => ({
         data: {
           ...data,
-          ...(data["awaits"] === undefined ? { awaits: [] } : {}),
-          ...(data["awaitReason"] !== undefined ? { awaitReason: "overwritten" } : {}),
+          ...(data["resultKind"] === undefined ? { resultKind: "built" } : {}),
+          ...(data["head"] !== undefined ? { head: "overwritten" } : {}),
         },
       }),
     });
@@ -322,14 +319,13 @@ describe("lint/check-upcasters", () => {
       rootDir: ROOT,
       specs: compiledPair(),
       upcasters: GUILD_UPCASTERS.map((u) =>
-        u.id === "guild/upcaster/consult/1" ? clobberingOptionalConsult : u,
+        u.id === "guild/upcaster/outcome/1" ? clobberingOptionalOutcome : u,
       ),
       base: "",
     });
     expect(
       optionalFindings.some(
-        (f) =>
-          f.protocol === "consult" && /mutated pre-existing field "awaitReason"/i.test(f.message),
+        (f) => f.protocol === "outcome" && /mutated pre-existing field "head"/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -352,14 +348,13 @@ describe("lint/check-upcasters", () => {
     const boundedBaseline = cloneBaseline(readCommittedBaseline());
     boundedBaseline["consult"] = {
       required: [...(boundedBaseline["consult"]?.required ?? [])],
-      upcasted: ["awaits", "probe", "score"],
+      upcasted: ["probe", "score"],
     };
     const validBoundedConsult: AnyUpcaster = defineUpcaster({
       id: "guild/upcaster/consult/1",
       upcast: ({ data }) => ({
         data: {
           ...data,
-          ...(data["awaits"] === undefined ? { awaits: [] } : {}),
           ...(data["probe"] === undefined ? { probe: "x" } : {}),
           ...(data["score"] === undefined ? { score: 0.5 } : {}),
         },

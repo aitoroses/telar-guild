@@ -97,7 +97,7 @@ function stuckAtMergeRequested(id: string, title: string, target: TelarSpecV1): 
       {
         expect: {
           states: { $o1: "seen-checking" },
-          data: { $o1: { resultKind: "already-met", awaits: [] } },
+          data: { $o1: { resultKind: "already-met" } },
           trail: {
             scope: "step",
             contains: [

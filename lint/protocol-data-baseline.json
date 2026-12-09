@@ -13,7 +13,7 @@
   },
   "consult": {
     "required": ["answers", "ask", "asker", "decisions", "owner", "project", "questions"],
-    "upcasted": ["awaits"]
+    "upcasted": []
   },
   "conversation": {
     "required": ["area", "decisions", "doneWhen", "kind", "notes", "title"],
@@ -21,7 +21,7 @@
   },
   "delegation": {
     "required": ["summary", "targetCase", "targetInstance", "title"],
-    "upcasted": ["awaits"]
+    "upcasted": []
   },
   "design-size": {
     "required": [
@@ -41,7 +41,7 @@
   },
   "escalation": {
     "required": ["area", "decisions", "doneWhen", "kind", "notes", "project", "title"],
-    "upcasted": ["awaits"]
+    "upcasted": []
   },
   "hold": {
     "required": ["after", "note", "title"],
@@ -82,7 +82,7 @@
       "waivedRound",
       "waiverUsed"
     ],
-    "upcasted": ["awaitFrom", "awaits", "resultKind"]
+    "upcasted": ["resultKind"]
   },
   "reading": {
     "required": [
@@ -101,7 +101,7 @@
       "round",
       "unresolvedVerdicts"
     ],
-    "upcasted": ["awaits"]
+    "upcasted": []
   },
   "result-size": {
     "required": [

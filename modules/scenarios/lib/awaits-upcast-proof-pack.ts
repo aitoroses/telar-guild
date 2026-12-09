@@ -1,4 +1,4 @@
-import type { TelarScenarioV1 } from "telar/scenario";
+import { absent, type TelarScenarioV1 } from "telar/scenario";
 import type { TelarSpecV1 } from "telar/spec";
 import { SMALL_DESIGN, bindChild, outcomeConfig } from "./outcome-template.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -6,11 +6,10 @@ import { scenarioId, storyId } from "./stories.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { currentSpec, legacySpec } from "./upcast-proof-pack.ts";
 
-// Proof for the order "an upcaster for the awaits field on escalation and consult data" (c-000660),
-// written from its doneWhen, invariants and outOfScope alone. An escalation and a consult opened
-// before the awaits field existed adopt the current spec with awaits set to [] and every other field
-// kept, then carry on under it, so telar check prints no PINNED line for them. A mutant adopts the
-// same spec with one protocol's upcaster removed and must fail: the case stays pinned.
+// Proves open cases written under the retired per-shape Await schema (carrying awaits/awaitReason)
+// adopt the current spec cleanly via escalationUpcaster and consultUpcaster stripping those fields,
+// then use telar's native wait, close, and answer without pinning. Mutants without the upcaster
+// must fail because the case stays pinned on the retired awaits field.
 
 type Rec = Record<string, unknown>;
 
@@ -24,18 +23,6 @@ const rec = (value: unknown): Rec => {
     throw new Error("awaits upcast proof: expected an object in the compiled spec");
   return value;
 };
-const list = (value: unknown): Rec[] => {
-  if (!Array.isArray(value) || !value.every(isRec)) {
-    throw new Error("awaits upcast proof: expected a list of objects in the compiled spec");
-  }
-  return value;
-};
-const strings = (value: unknown): string[] => {
-  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
-    throw new Error("awaits upcast proof: expected a list of strings in the compiled spec");
-  }
-  return value;
-};
 const isSpec = (value: unknown): value is TelarSpecV1 =>
   isRec(value) && isRec(value["protocols"]) && isRec(value["schemas"]);
 const clone = (spec: TelarSpecV1): TelarSpecV1 => {
@@ -44,26 +31,8 @@ const clone = (spec: TelarSpecV1): TelarSpecV1 => {
   return copy;
 };
 
-const AWAIT_FIELDS = ["awaits", "awaitReason"];
-const AWAIT_STATES = new Set(["awaiting", "lead-awaiting"]);
-const AWAIT_STEPS = new Set([
-  "await",
-  "awaited",
-  "close-awaiting",
-  "architect-awaits",
-  "lead-awaits",
-  "forwarded-awaits",
-  "forwarded-awaited",
-  "architect-closes-awaiting",
-  "lead-closes-awaiting",
-  "forwarded-closed-awaiting",
-]);
-
-/**
- * `base` patched back to how escalation and consult were written before they could await: no
- * awaits or awaitReason, no awaiting states or steps, and no upcaster.
- */
-function withoutAwaits(base: TelarSpecV1): TelarSpecV1 {
+/** `base` patched back to the retired ADR 0105 schema where escalation and consult stored `awaits`. */
+function withRetiredAwaits(base: TelarSpecV1): TelarSpecV1 {
   const spec = clone(base);
   const protocols = rec(rec(spec)["protocols"]);
   const schemas = rec(rec(spec)["schemas"]);
@@ -73,26 +42,17 @@ function withoutAwaits(base: TelarSpecV1): TelarSpecV1 {
   ] as const) {
     const protocol = rec(protocols[name]);
     delete protocol["upcaster"];
-    protocol["states"] = strings(protocol["states"]).filter((s) => !AWAIT_STATES.has(s));
-    protocol["steps"] = list(protocol["steps"])
-      .filter((s) => !AWAIT_STEPS.has(String(s["name"])))
-      .map((s) => ({
-        ...s,
-        then: list(s["then"] ?? []).filter((t) => !AWAIT_FIELDS.includes(String(t["targetField"]))),
-      }));
     const managed = rec(protocol["engineManagedFields"]);
     const fields = rec(rec(schemas[data])["fields"]);
-    for (const field of AWAIT_FIELDS) {
-      delete managed[field];
-      delete fields[field];
-    }
+    fields["awaits"] = { schema: { kind: "array", item: { kind: "string", brand: "CaseRef" } } };
+    managed["awaits"] = { default: [], allowFromParentEffect: false };
   }
   return spec;
 }
 
-/** Escalation and consult as they were before awaits, everything else as it is now. */
+/** Escalation and consult carrying retired `awaits`, everything else as it is now. */
 export function preAwaitsSpec(): TelarSpecV1 {
-  return withoutAwaits(currentSpec());
+  return withRetiredAwaits(currentSpec());
 }
 
 /** The current spec with one protocol's upcaster removed: the case it governs stays pinned. */
@@ -133,7 +93,6 @@ const ANSWER = {
 
 type Builder = ReturnType<typeof building>;
 
-/** An outcome in building, written under `origin`: the shape every pinned case here starts from. */
 function building(id: string, title: string, origin: TelarSpecV1) {
   return storyScenario({
     id: scenarioId(id),
@@ -175,7 +134,6 @@ function building(id: string, title: string, origin: TelarSpecV1) {
     );
 }
 
-/** The builder asks, the architect owes the consult, and the lead escalates: $c1 asked, $esc talking. */
 function consultAndEscalation(builder: Builder) {
   return builder
     .answer(
@@ -194,11 +152,6 @@ function consultAndEscalation(builder: Builder) {
     );
 }
 
-/**
- * A consult asked and an escalation talking, both written before awaits, then the adoption of
- * `target`. Under it the architect awaits the escalation, the escalation closes, and the consult is
- * owed again and answered, which only works if both cases kept their data and gained awaits.
- */
 function pinnedConsultAndEscalation(
   id: string,
   title: string,
@@ -211,28 +164,23 @@ function pinnedConsultAndEscalation(
         expect: {
           states: { $o1: "consulting", $esc: "talking", $c1: "asked" },
           data: {
-            $c1: { awaits: [], project: PROJECT, asker: "builder", owner: "architect" },
-            $esc: { awaits: [], project: PROJECT },
+            $c1: { awaits: absent, project: PROJECT, asker: "builder", owner: "architect" },
+            $esc: { awaits: absent, project: PROJECT },
           },
         },
       },
     )
-    .answer(
+    .wait(
       {
         case: "$c1",
         seat: "$architect",
-        payload: {
-          _tag: "Await",
-          cases: ["$esc"],
-          reason: "The answer depends on the User",
-          decisions: [],
-        },
+        targets: [{ kind: "case", case: "$esc" }],
+        reason: "The answer depends on the User",
       },
       {
         expect: {
-          states: { $c1: "awaiting", $esc: "talking", $o1: "consulting" },
-          data: { $c1: { awaits: ["$esc"] } },
-          seatDebts: { $architect: [] },
+          states: { $c1: "asked", $esc: "talking", $o1: "consulting" },
+          trail: { contains: [{ kind: "case-wait-recorded", case: "$c1" }] },
         },
       },
     )
@@ -245,7 +193,7 @@ function pinnedConsultAndEscalation(
       {
         expect: {
           states: { $esc: "closed", $c1: "asked", $o1: "consulting" },
-          data: { $c1: { awaits: [] } },
+          trail: { contains: [{ kind: "case-wait-cleared", case: "$c1" }] },
           seatDebts: { $architect: [{ case: "$c1", shape: "consult-answer" }] },
         },
       },
@@ -259,12 +207,8 @@ function pinnedConsultAndEscalation(
 
 const SET_PRIORITY = { _tag: "SetPriority", project: PROJECT, level: "high" } as const;
 
-/**
- * An escalation that also holds an old untyped decision row, written before decisions were typed
- * and before awaits: its upcaster fills awaits and maps the row like the conversation's does.
- */
 function escalationWithOldRow(id: string, title: string, target: TelarSpecV1): TelarScenarioV1 {
-  const origin = withoutAwaits(legacySpec());
+  const origin = withRetiredAwaits(legacySpec());
   return consultAndEscalation(building(id, title, origin))
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer(
@@ -287,7 +231,7 @@ function escalationWithOldRow(id: string, title: string, target: TelarSpecV1): T
           states: { $esc: "talking", $c1: "asked" },
           data: {
             $esc: {
-              awaits: [],
+              awaits: absent,
               decisions: [
                 {
                   role: "user",
@@ -300,7 +244,7 @@ function escalationWithOldRow(id: string, title: string, target: TelarSpecV1): T
                 },
               ],
             },
-            $c1: { awaits: [] },
+            $c1: { awaits: absent },
           },
         },
       },
@@ -308,17 +252,17 @@ function escalationWithOldRow(id: string, title: string, target: TelarSpecV1): T
     .build();
 }
 
-const BOTH_ID = "guild/story-12-upcast-moves-a-pre-awaits-consult-and-escalation";
+const BOTH_ID = "guild/story-12-upcast-moves-a-retired-awaits-consult-and-escalation";
 const BOTH_TITLE =
-  "Story 12: a consult and an escalation written before awaits adopt the current spec with their upcasters, then await, close and answer under it";
+  "Story 12: a consult and an escalation carrying retired awaits adopt the current spec with their upcasters stripping awaits, then wait, close and answer under it";
 const ROW_ID = "guild/story-12-upcast-moves-an-escalation-with-an-old-decision-row";
 const ROW_TITLE =
-  "Story 12: an escalation with an old untyped decision row adopts the current spec with its upcaster, awaits filled and the row mapped";
+  "Story 12: an escalation with an old untyped decision row and retired awaits adopts the current spec with awaits stripped and the row mapped";
 
 export function buildAwaitsUpcastProofScenarios(): readonly NamedScenarioFile[] {
   return [
     {
-      fileName: "620-story-12-upcast-moves-a-pre-awaits-consult-and-escalation.scenario.json",
+      fileName: "620-story-12-upcast-moves-a-retired-awaits-consult-and-escalation.scenario.json",
       scenario: pinnedConsultAndEscalation(BOTH_ID, BOTH_TITLE, currentSpec()),
     },
     {

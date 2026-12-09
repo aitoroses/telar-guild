@@ -33,6 +33,7 @@ import {
   AreaConfigSchema,
   AreaId,
   GuildOpeningSchema,
+  GuildSlotsConfigSchema,
   ProjectDraftSchema,
   RoutingRuleSchema,
   ScopedSettingsSchema,
@@ -48,6 +49,7 @@ import {
   type ConfigPathSegment,
   type ConfigValidationError,
   type GuildOpening,
+  type GuildSlotsConfig,
   type ProjectDraft,
   type RoutingRule,
   type ScopedSettings,
@@ -94,13 +96,10 @@ import {
   buildLeadOptionalDebtsProofScenarios,
   buildNoDialogsProofScenarios,
   buildOutcomeAlreadyMetProofScenarios,
+  buildOutcomeBuildSlotProofScenarios,
+  buildIdealExperienceScenarios,
   buildOutcomeWithdrawProofScenarios,
   buildOutcomeWithdrawScenarios,
-  buildOutcomeAwaitProofScenarios,
-  buildAwaitEveryDebtProofScenarios,
-  buildAwaitEveryDebtScenarios,
-  buildConsultAwaitProofScenarios,
-  buildEscalationAwaitCloseScenarios,
   buildNoteHoldProofScenarios,
   buildNoteHoldDropScenarios,
   buildUpcastProofScenarios,
@@ -129,6 +128,7 @@ import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 export interface GuildHostConfigInput {
   readonly name: string;
   readonly federation?: boolean;
+  readonly slots?: GuildSlotsConfig;
   readonly seating?: GuildSeating;
   readonly initialCases?: readonly GuildOpening[];
   readonly grants?: GuildGrantOptions;
@@ -175,6 +175,7 @@ function telarType<T>(name: string): Schema.Decoder<T> {
 export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = Schema.Struct({
   name: Schema.String,
   federation: opt(Schema.Boolean),
+  slots: opt(GuildSlotsConfigSchema),
   seating: opt(telarType<GuildSeating>("Seating")),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
@@ -301,13 +302,10 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildLeadOptionalDebtsProofScenarios,
   buildNoDialogsProofScenarios,
   buildOutcomeAlreadyMetProofScenarios,
+  buildOutcomeBuildSlotProofScenarios,
+  buildIdealExperienceScenarios,
   buildOutcomeWithdrawProofScenarios,
   buildOutcomeWithdrawScenarios,
-  buildOutcomeAwaitProofScenarios,
-  buildAwaitEveryDebtProofScenarios,
-  buildAwaitEveryDebtScenarios,
-  buildConsultAwaitProofScenarios,
-  buildEscalationAwaitCloseScenarios,
   buildNoteHoldProofScenarios,
   buildNoteHoldDropScenarios,
   buildUpcastProofScenarios,
@@ -505,6 +503,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(input.federation !== undefined ? { federation: input.federation } : {}),
+    ...(input.slots !== undefined ? { slots: input.slots } : {}),
     ...(input.seating !== undefined ? { seating: input.seating } : {}),
     ...(input.grants !== undefined ? { grants: input.grants } : {}),
     ...(input.checks !== undefined ? { checks: input.checks } : {}),
@@ -521,6 +520,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
 const COPIED_KEYS = [
   "name",
   "federation",
+  "slots",
   "grants",
   "checks",
   "pollIntervalMs",
@@ -586,6 +586,7 @@ function admitTeam(
   return admitGuildConfig({
     format: "telar-guild.config/1",
     ...(config.federation !== undefined ? { federation: config.federation } : {}),
+    ...(config.slots !== undefined ? { slots: config.slots } : {}),
     seating: {},
     ...(config.defaults !== undefined ? { defaults: config.defaults } : {}),
     accounts: config.accounts ?? [],

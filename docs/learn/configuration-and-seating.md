@@ -41,6 +41,12 @@ Seating declares which model and effort belong in a role. It is not an account l
 
 See [Guild seat runners](../reference/runners.md) for every [`BbOptions`](../reference/exports.md#bboptions) field and derived grant.
 
+Default guild seating also declares `onStuckRole: "chief-of-staff"`, so when a case exceeds telar's stuck-nudge threshold the host notifies the chief of staff instead of leaving the stalled case silent.
+
+## Concurrency slots
+
+Running too many builds at once saturates machine resources and multiplies merge conflicts. Set optional `slots.build` (a positive integer) in [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) to cap how many outcomes concurrently occupy `proving`, `building`, or `consulting`. Excess outcomes wait in `going` in FIFO order, and reopened outcomes wait in `reopening` and enter the next free slot ahead of new work. Omitting `slots.build` leaves concurrent builds unlimited. See [`slots.build`](../reference/config.md#top-level-settings).
+
 ## Account pools and routing rules
 
 Teams with multiple model accounts need hard area boundaries and automatic failover when an account hits a rate limit.

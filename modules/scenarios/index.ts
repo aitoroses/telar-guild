@@ -45,13 +45,10 @@ export { buildStandingStepsProofScenarios } from "./lib/standing-steps-proof-pac
 export { buildLeadOptionalDebtsProofScenarios } from "./lib/lead-optional-debts-proof-pack.ts";
 export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
+export { buildOutcomeBuildSlotProofScenarios } from "./lib/outcome-build-slot-proof-pack.ts";
+export { buildIdealExperienceScenarios } from "./lib/ideal-experience-pack.ts";
 export { buildOutcomeWithdrawProofScenarios } from "./lib/outcome-withdraw-proof-pack.ts";
 export { buildOutcomeWithdrawScenarios } from "./lib/outcome-withdraw-pack.ts";
-export { buildOutcomeAwaitProofScenarios } from "./lib/outcome-await-proof-pack.ts";
-export { buildAwaitEveryDebtProofScenarios } from "./lib/await-every-debt-proof-pack.ts";
-export { buildAwaitEveryDebtScenarios } from "./lib/await-every-debt-pack.ts";
-export { buildConsultAwaitProofScenarios } from "./lib/consult-await-proof-pack.ts";
-export { buildEscalationAwaitCloseScenarios } from "./lib/escalation-await-close-pack.ts";
 export { buildNoteHoldProofScenarios } from "./lib/note-hold-proof-pack.ts";
 export { buildNoteHoldDropScenarios } from "./lib/note-hold-drop-pack.ts";
 export { buildUpcastProofScenarios } from "./lib/upcast-proof-pack.ts";

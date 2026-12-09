@@ -24,4 +24,10 @@ The design needs no telar change.
 
 ## Status
 
-Accepted
+Superseded
+
+## Superseded
+
+Successor: [ADR 0109](0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md).
+
+Per-shape `Await` variants and `awaiting` states were deleted in favor of telar's generic `telar wait`.

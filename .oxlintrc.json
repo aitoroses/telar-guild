@@ -33,10 +33,17 @@
     "typescript/no-unsafe-return": "error",
     "typescript/no-unsafe-type-assertion": "error",
     "module-seams/no-deep-import": "error",
-    "module-seams/no-reverse-dependency": "error"
+    "module-seams/no-reverse-dependency": "error",
+    "module-seams/no-process-outside-runner": "error"
   },
   "ignorePatterns": ["node_modules", "dist", "coverage", "installation/installation.mjs"],
   "overrides": [
+    {
+      "files": ["modules/primitives/lib/telar-pin.ts"],
+      "rules": {
+        "module-seams/no-process-outside-runner": "off"
+      }
+    },
     {
       "files": [
         "modules/protocols/lib/conversation.ts",

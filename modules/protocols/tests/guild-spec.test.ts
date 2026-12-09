@@ -131,7 +131,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const { protocols, schemas } = guildInstallation(testConfig());
     for (const [name, expectedEngineCount] of [
       ["conversation", 5],
-      ["escalation", 9],
+      ["escalation", 7],
     ] as const) {
       const proto = protocols[name];
       const data = schemas[`${name}-data`];
@@ -586,7 +586,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("d70b52b426b06a1e4d6cf9fb45e3de9456a4bdd7e3f477c3a5d8a7d806b4a6b1");
+    expect(casesHash).toBe("58b90fb6bfd14a0153aa392f63b31ffe8140db05d0e9c9cd37fddb3ff881c19b");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["production.seen"]?.observe).toBeUndefined();
@@ -1566,7 +1566,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
     const reopenCiStep = outcome.steps.find((s) => s.name === "reopen-ci-failed");
     expect(reopenCiStep?.from).toBe("ci-failed");
-    expect(reopenCiStep?.to).toBe("building");
+    expect(reopenCiStep?.to).toBe("reopening");
     expect(reopenCiStep?.bound).toEqual({ ref: "merge-reopens" });
     for (const stepName of ["reopen-merging", "reopen-main-failed"] as const) {
       expect(outcome.steps.find((s) => s.name === stepName)?.bound, stepName).toEqual({
@@ -1678,7 +1678,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
 
     const resSteps = outcome.steps.filter((s) => s.from === "escalated");
     expect(resSteps.map((s) => s.name)).toEqual([
-      "await-escalated",
       "accept-with-waiver",
       "grant-extra-reopen",
       "grant-extra-design-reopen",
@@ -1756,7 +1755,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         "GrantExtraDesignReopen",
         "GrantExtraCiRetry",
         "EndEscalation",
-        "Await",
       ]);
       const ciRetryVariant = resSchema.variants["GrantExtraCiRetry"];
       expect(ciRetryVariant?.kind).toBe("struct");
@@ -1811,7 +1809,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     ]);
     const intoReleased = outcome.steps.filter((s) => s.to === "released" && s.from !== "released");
     expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
-      ["awaited-released", "awaiting"],
       ["already-met-released", "accepted"],
       ["already-met-merge-requested-released", "merge-requested"],
       ["main-green", "main-checking"],
@@ -2050,7 +2047,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     const delegation = fedSpec.protocols["delegation"];
     expect(delegation).toBeDefined();
-    expect(delegation?.states).toEqual(["tracking", "attention", "awaiting", "done"]);
+    expect(delegation?.states).toEqual(["tracking", "attention", "done"]);
     expect(delegation?.start).toBe("tracking");
     expect(delegation?.final).toEqual(["done"]);
     expect(delegation?.bounds?.["resume-tracking"]).toEqual({
@@ -2174,5 +2171,51 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).toContain("`measureCommand`");
     expect(skillText).toContain("Reserve `GrantExtraReopen` for genuine blocking defects");
     expect(skillText).toContain("prefer `AcceptWithWaiver`");
+  });
+
+  it("declares display titles/fields, one-line guides, and the build slot with reopen priority", () => {
+    const spec = guildInstallation(testConfig({ federation: true, slots: { build: 2 } }));
+    for (const name of [
+      "area",
+      "conversation",
+      "escalation",
+      "delegation",
+      "hold",
+      "outcome",
+      "consult",
+      "reading",
+    ] as const) {
+      const proto = spec.protocols[name];
+      expect(proto, name).toBeDefined();
+      expect(proto?.display?.title, `${name}.display.title`).toBeTruthy();
+      expect(proto?.display?.fields?.length ?? 0, `${name}.display.fields`).toBeGreaterThan(0);
+      expect(proto?.guide, `${name}.guide`).toBeTruthy();
+      expect(proto?.guide, `${name}.guide single-line`).not.toContain("\n");
+    }
+
+    const outcome = spec.protocols["outcome"];
+    expect(outcome?.slots).toEqual({ build: ["proving", "building", "consulting"] });
+    expect(spec.roster.slots).toEqual({ build: 2 });
+    expect(guildInstallation(testConfig()).roster.slots).toBeUndefined();
+
+    for (const stepName of [
+      "build",
+      "prove-before-build",
+      "resume-reopened",
+      "extra-reopen-resume-build",
+      "extra-reopen-round",
+    ] as const) {
+      const s = outcome?.steps.find((st) => st.name === stepName);
+      expect(s?.needs, stepName).toContainEqual({ kind: "slot", slot: "build" });
+    }
+    for (const reopenStep of [
+      "reopen",
+      "reopen-merging",
+      "reopen-ci-failed",
+      "reopen-merge-requested",
+      "reopen-main-failed",
+    ] as const) {
+      expect(outcome?.steps.find((st) => st.name === reopenStep)?.to, reopenStep).toBe("reopening");
+    }
   });
 });

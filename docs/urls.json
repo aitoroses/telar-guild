@@ -44,6 +44,7 @@
     "docs/how-to/improve-with-measures.md#prerequisites",
     "docs/how-to/improve-with-measures.md#what-it-assumes",
     "docs/learn/configuration-and-seating.md#account-pools-and-routing-rules",
+    "docs/learn/configuration-and-seating.md#concurrency-slots",
     "docs/learn/configuration-and-seating.md#configuration-and-seating",
     "docs/learn/configuration-and-seating.md#federation",
     "docs/learn/configuration-and-seating.md#openings",

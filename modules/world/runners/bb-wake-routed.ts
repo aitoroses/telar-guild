@@ -17,6 +17,7 @@ import {
   bbThreadUpdateModelArgs,
   parseBbProviderDefault,
   parseBbProviderInventory,
+  type ProviderCaps,
 } from "./bb-cli.ts";
 import {
   CURSOR_CLEARED,
@@ -117,7 +118,7 @@ function modelUpdateFor(
 
 interface ProviderProbe {
   readonly availability?: ReadonlyMap<string, boolean> | undefined;
-  readonly compaction?: ReadonlyMap<string, boolean> | undefined;
+  readonly capabilities?: ReadonlyMap<string, ProviderCaps> | undefined;
   readonly nowMs?: number | undefined;
 }
 
@@ -132,7 +133,7 @@ function probeBbProviderList(
     const inventory = out.exitCode === 0 ? parseBbProviderInventory(out.stdout) : undefined;
     return {
       ...(inventory !== undefined
-        ? { availability: inventory.availability, compaction: inventory.compaction }
+        ? { availability: inventory.availability, capabilities: inventory.capabilities }
         : {}),
       ...(nowMs !== undefined ? { nowMs } : {}),
     };
@@ -238,7 +239,7 @@ export function wakeRoutedBb(input: {
           rule.prefer.account,
           Object.keys(existingFailed).length > 0 ? existingFailed : undefined,
         ),
-        ...(probe.compaction?.get(candidate.provider) === false
+        ...(probe.capabilities?.get(candidate.provider)?.compaction === false
           ? { compactionUnsupportedProvider: candidate.provider }
           : {}),
       },
@@ -323,7 +324,7 @@ export function wakeRoutedBb(input: {
       holderExtra: {
         ...routedHolderFields(candidate, routedPrefer, nextFailed, true),
         compactionUnsupportedProvider:
-          probe?.compaction?.get(candidate.provider) === false
+          probe?.capabilities?.get(candidate.provider)?.compaction === false
             ? candidate.provider
             : CURSOR_CLEARED,
       },

@@ -73,6 +73,7 @@ export {
   type BbProviderInventory,
   type BbShowFailure,
   type BbShowResult,
+  type ProviderCaps,
 } from "./runners/bb-cli.ts";
 export {
   SEAT_THREAD_GRACE_MS,

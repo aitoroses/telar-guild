@@ -64,6 +64,11 @@ export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }
     final: ["closed"],
     standing: ["open"],
     data: areaData,
+    display: {
+      title: guide`Area ${areaData.area}`,
+      fields: [areaData.area],
+    },
+    guide: guide`Owns one area's topics and conversations.`,
     children: [protocolRef(CONVERSATION_PROTOCOL_NAME)],
     steps: [
       step("start", {

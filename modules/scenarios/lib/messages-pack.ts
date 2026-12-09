@@ -170,7 +170,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
           debts: {
             $c1: {
               "chief-of-staff": {
-                shape: "escalation-talking-answer",
+                shape: "talking-answer",
                 instructions: {
                   fields: [
                     {
@@ -205,7 +205,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                 },
               },
               user: {
-                shape: "escalation-talking-answer",
+                shape: "talking-answer",
                 variants: [
                   "CloseRequest",
                   "DecideCredential",

@@ -37,13 +37,13 @@ exits AS (
           WHERE a.case_id = st.case_id AND a.kind = 'answer-recorded' AND a.seq <= st.seq
             AND json_extract(a.payload, '$.shape') = 'outcome-lead-answer'
             AND json_extract(a.payload, '$.payload._tag') =
-              CASE WHEN json_extract(st.payload, '$.to') = 'building' THEN 'Reopen' ELSE 'Accept' END
+              CASE WHEN json_extract(st.payload, '$.to') IN ('building', 'reopening') THEN 'Reopen' ELSE 'Accept' END
           ORDER BY a.seq DESC LIMIT 1) AS ans_seq
   FROM facts st
   WHERE st.kind = 'step-taken' AND json_extract(st.payload, '$.from') = 'reading'
-    AND json_extract(st.payload, '$.to') IN ('building', 'accepted', 'merging')
+    AND json_extract(st.payload, '$.to') IN ('building', 'reopening', 'accepted', 'merging')
 )
-SELECT 'works' AS family, 'reopen-rate' AS measure, CASE WHEN e.next_state = 'building' THEN 1.0 ELSE 0.0 END AS value,
+SELECT 'works' AS family, 'reopen-rate' AS measure, CASE WHEN e.next_state IN ('building', 'reopening') THEN 1.0 ELSE 0.0 END AS value,
        e.at_ms AS at, e.case_id AS "case", cd.project, cd.repo, s.role,
        json_extract(a.payload, '$.seat_id') AS seat, s.key_kind AS keyKind, s.seat_key AS "key", s.model, s.account, s.runtime,
        e.spec_version AS specVersion

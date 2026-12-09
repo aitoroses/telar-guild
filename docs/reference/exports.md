@@ -75,6 +75,7 @@ export const checkGuildHostConfigInput = (
 ): {
   readonly name: string;
   readonly seating?: Seating;
+  readonly slots?: { readonly build?: number };
   readonly initialCases?: GuildHostConfigInput["initialCases"];
   readonly grants?: {
     readonly githubApi?: NetworkGrantDecl;
@@ -92,7 +93,7 @@ export const checkGuildHostConfigInput = (
 
 Input object passed to [`guild`](#guild)`.config(...)`. `name` is required; all other top-level sections are optional and validated strictly on `telar check` with `CHECK_FAILED` on invalid types, unknown areas/projects/accounts/kinds, or conflicting cache files. See [Team configuration](config.md) for every nested field, refusal, and measure.
 
-Learn: [Areas, projects, and repos](../learn/why-guild.md#areas-projects-and-repos), [Project kinds and specificity](../learn/configuration-and-seating.md#project-kinds-and-specificity).
+Learn: [Areas, projects, and repos](../learn/why-guild.md#areas-projects-and-repos), [Project kinds and specificity](../learn/configuration-and-seating.md#project-kinds-and-specificity), [Concurrency slots](../learn/configuration-and-seating.md#concurrency-slots).
 
 ## GuildHostConfig
 

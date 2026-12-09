@@ -50,6 +50,116 @@ function withRetiredAwaits(base: TelarSpecV1): TelarSpecV1 {
   return spec;
 }
 
+/**
+ * `base` patched back to the retired ADR 0108 outcome schema where an outcome can enter `awaiting`
+ * via `outcome-build-result`'s `Await` variant (storing `awaits`, `awaitReason`, and `awaitFrom`)
+ * and return to `building` via `awaited` once every awaited case ends.
+ */
+function withLegacyOutcomeAwaiting(base: TelarSpecV1): TelarSpecV1 {
+  const spec = clone(base);
+  const protocols = rec(rec(spec)["protocols"]);
+  const schemas = rec(rec(spec)["schemas"]);
+  const outcome = rec(protocols["outcome"]);
+  delete outcome["upcaster"];
+  const states = outcome["states"];
+  if (!Array.isArray(states)) throw new Error("awaits upcast proof: outcome.states not an array");
+  states.push("awaiting");
+  const managed = rec(outcome["engineManagedFields"]);
+  const dataFields = rec(rec(schemas["outcome-data"])["fields"]);
+  dataFields["awaits"] = { schema: { kind: "array", item: { kind: "string", brand: "CaseRef" } } };
+  dataFields["awaitReason"] = {
+    schema: { kind: "string", nonEmpty: true, maxLength: 2000 },
+    optional: true,
+  };
+  dataFields["awaitFrom"] = { schema: { kind: "enum", values: ["building"] } };
+  managed["awaits"] = { default: [], allowFromParentEffect: false };
+  managed["awaitReason"] = { allowFromParentEffect: false };
+  managed["awaitFrom"] = { default: "building", allowFromParentEffect: false };
+  const buildResult = rec(schemas["outcome-build-result"]);
+  const variants = rec(buildResult["variants"]);
+  const builtFields = rec(rec(variants["Built"])["fields"]);
+  variants["Await"] = {
+    kind: "struct",
+    fields: {
+      cases: {
+        schema: {
+          kind: "array",
+          item: { kind: "string", brand: "CaseRef" },
+          nonEmpty: true,
+        },
+      },
+      reason: { schema: { kind: "string", nonEmpty: true, maxLength: 2000 } },
+      decisions: builtFields["decisions"],
+    },
+  };
+  const leadAnswer = rec(schemas["outcome-lead-answer"]);
+  const leadVariants = rec(leadAnswer["variants"]);
+  leadVariants["CancelAwait"] = {
+    kind: "struct",
+    fields: {
+      reason: { schema: { kind: "string", nonEmpty: true, maxLength: 2000 } },
+    },
+  };
+  rec(outcome["bounds"])["awaits"] = { max: 10, onLimit: "lead" };
+  const steps = outcome["steps"];
+  if (!Array.isArray(steps)) throw new Error("awaits upcast proof: outcome.steps not an array");
+  steps.push(
+    {
+      name: "await",
+      from: "building",
+      to: "awaiting",
+      bound: { ref: "awaits" },
+      needs: [
+        {
+          kind: "answer",
+          roles: ["builder"],
+          shape: "outcome-build-result",
+          variants: ["Await"],
+        },
+      ],
+      then: [
+        { kind: "record-data", mode: "set", targetField: "awaits", value: { $answer: "cases" } },
+        {
+          kind: "record-data",
+          mode: "set",
+          targetField: "awaitReason",
+          value: { $answer: "reason" },
+        },
+        {
+          kind: "record-data",
+          mode: "set",
+          targetField: "awaitFrom",
+          value: { $literal: "building" },
+        },
+      ],
+    },
+    {
+      name: "cancel-await",
+      from: "awaiting",
+      to: "awaiting",
+      optional: true,
+      bound: { ref: "awaits" },
+      needs: [
+        {
+          kind: "answer",
+          roles: ["lead", "user", "chief-of-staff"],
+          shape: "outcome-lead-answer",
+          variants: ["CancelAwait"],
+        },
+      ],
+      then: [{ kind: "record-data", mode: "set", targetField: "awaits", value: { $literal: [] } }],
+    },
+    {
+      name: "awaited",
+      from: "awaiting",
+      to: "building",
+      needs: [{ kind: "cases-ended", field: "awaits" }],
+      then: [{ kind: "record-data", mode: "set", targetField: "awaits", value: { $literal: [] } }],
+    },
+  );
+  return spec;
+}
+
 /** Escalation and consult carrying retired `awaits`, everything else as it is now. */
 export function preAwaitsSpec(): TelarSpecV1 {
   return withRetiredAwaits(currentSpec());
@@ -252,12 +362,136 @@ function escalationWithOldRow(id: string, title: string, target: TelarSpecV1): T
     .build();
 }
 
+function legacyAwaitingOutcomeSettlesThenAdopts(
+  id: string,
+  title: string,
+  target: TelarSpecV1,
+): TelarScenarioV1 {
+  return (
+    building(id, title, withLegacyOutcomeAwaiting(target))
+      .open(
+        "$o2",
+        {
+          protocol: "outcome",
+          scope: PROJECT,
+          data: {
+            project: PROJECT,
+            title: "Prerequisite outcome",
+            doneWhen: "Lands before $o1 resumes",
+            subtraction: "None",
+          },
+        },
+        { expect: { states: { $o2: "designing" } } },
+      )
+      .answer(
+        {
+          case: "$o1",
+          seat: "$builder",
+          payload: {
+            _tag: "Await",
+            cases: ["$o2"],
+            reason: "Waiting on prerequisite outcome",
+            decisions: [],
+          },
+        },
+        {
+          expect: {
+            states: { $o1: "awaiting", $o2: "designing" },
+            data: {
+              $o1: {
+                awaits: ["$o2"],
+                awaitReason: "Waiting on prerequisite outcome",
+                awaitFrom: "building",
+              },
+            },
+          },
+        },
+      )
+      // First adoption: $o2 is in a shared state and adopts immediately with legacy await fields
+      // stripped; $o1 is in the removed awaiting state so telar keeps it pinned on the legacy spec.
+      .adopt(
+        { spec: target },
+        {
+          expect: {
+            states: { $o1: "awaiting", $o2: "designing" },
+            data: {
+              $o1: {
+                awaits: ["$o2"],
+                awaitReason: "Waiting on prerequisite outcome",
+                awaitFrom: "building",
+              },
+              $o2: { awaits: absent, awaitReason: absent, awaitFrom: absent },
+            },
+          },
+        },
+      )
+      // Ending $o2 under the new spec triggers $o1's pinned legacy awaited step, returning $o1 to building.
+      .answer(
+        {
+          case: "$o2",
+          seat: "$cos",
+          payload: { _tag: "Withdraw", reason: "No longer needed" },
+        },
+        {
+          expect: {
+            states: { $o1: "building", $o2: "withdrawn" },
+            data: { $o1: { awaits: [] } },
+          },
+        },
+      )
+      // Next host pass / adopt moves $o1 onto the new spec once back in building, stripping legacy
+      // await fields so $o1 can use telar's native wait.
+      .adopt(
+        { spec: target },
+        {
+          expect: {
+            states: { $o1: "building" },
+            data: { $o1: { awaits: absent, awaitReason: absent, awaitFrom: absent } },
+          },
+        },
+      )
+      .open(
+        "$o3",
+        {
+          protocol: "outcome",
+          scope: PROJECT,
+          data: {
+            project: PROJECT,
+            title: "Follow-up outcome",
+            doneWhen: "Lands second",
+            subtraction: "None",
+          },
+        },
+        { expect: { states: { $o3: "designing" } } },
+      )
+      .wait(
+        {
+          case: "$o1",
+          seat: "$builder",
+          targets: [{ kind: "case", case: "$o3" }],
+          reason: "Now using telar native wait",
+        },
+        {
+          expect: {
+            states: { $o1: "building", $o3: "designing" },
+            trail: { contains: [{ kind: "case-wait-recorded", case: "$o1" }] },
+          },
+        },
+      )
+      .build()
+  );
+}
+
 const BOTH_ID = "guild/story-12-upcast-moves-a-retired-awaits-consult-and-escalation";
 const BOTH_TITLE =
   "Story 12: a consult and an escalation carrying retired awaits adopt the current spec with their upcasters stripping awaits, then wait, close and answer under it";
 const ROW_ID = "guild/story-12-upcast-moves-an-escalation-with-an-old-decision-row";
 const ROW_TITLE =
   "Story 12: an escalation with an old untyped decision row and retired awaits adopts the current spec with awaits stripped and the row mapped";
+const AWAITING_OUTCOME_ID =
+  "guild/story-12-upcast-moves-legacy-awaiting-outcome-after-wait-settles";
+const AWAITING_OUTCOME_TITLE =
+  "Story 12: an outcome in legacy awaiting stays pinned across adoption until its wait settles back to building, then adopts the current spec with retired await fields stripped";
 
 export function buildAwaitsUpcastProofScenarios(): readonly NamedScenarioFile[] {
   return [
@@ -287,6 +521,15 @@ export function buildAwaitsUpcastProofScenarios(): readonly NamedScenarioFile[] 
         withoutUpcaster("consult"),
       ),
       failsWith: "steps[9] data.$c1:",
+    },
+    {
+      fileName:
+        "624-story-12-upcast-moves-legacy-awaiting-outcome-after-wait-settles.scenario.json",
+      scenario: legacyAwaitingOutcomeSettlesThenAdopts(
+        AWAITING_OUTCOME_ID,
+        AWAITING_OUTCOME_TITLE,
+        currentSpec(),
+      ),
     },
   ];
 }

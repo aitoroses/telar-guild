@@ -269,6 +269,15 @@ telar host --once
 
 The same host pass moves each open case to the adopted version when its data, state and checks fit it. When a release changes the shape of a protocol's data, guild declares an upcaster that fills the new fields from the case's data and trail, so the case moves too ([ADR 0100](../adr/0100-guild-declares-an-upcaster-for-each-data-shape-change.md)). A case that cannot move stays on its version: `telar check` prints a `PINNED <case> <why>` line for it, and `telar status` lists it under `pinned cases` with the reason.
 
+### Upgrading from per-shape `Await` to `telar wait`
+
+Releases after [ADR 0109](../adr/0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md) remove guild's per-shape `Await` variants and `awaiting*` states in favor of telar's generic `telar wait`. Open cases already in states shared with the new release (such as `designing`, `building`, `asked`, or `talking`) adopt immediately with guild's upcasters stripping the retired `awaits`, `awaitReason`, and `awaitFrom` fields.
+
+Any open case currently in a removed `awaiting*` state (`awaiting`, `lead-awaiting`, or `awaiting-*`) stays **pinned** on its opening spec across adoption because the new spec has no `awaiting*` state; `telar check` reports `PINNED <case>` and `telar status` lists it under `pinned cases`. Both upgrade paths are supported:
+
+- **Adopt in place and let pinned waits settle:** upgrade as usual. Each pinned case keeps its legacy `awaits` state and settles on its pinned spec once every awaited case ends (or an authorized role cancels it with its legacy escape hatch, such as `CancelAwait` on an `outcome`). Once the case returns to a shared state such as `building`, the next `telar host` pass moves it onto the adopted spec and strips the retired await fields automatically.
+- **Drain before upgrading (zero pinned cases):** before running `telar update` and `telar host --once`, wait for open `awaiting*` cases to settle or cancel their waits on the current release so every open case moves onto the new spec in one pass.
+
 ### Upgrading to `telar 3.0.0`
 
 `telar 3.0.0` removes `caseSpend` and `caseStory` from `telar/std`, which guild `v0.32.0` and earlier import. Running `telar upgrade 3.0.0` while any non-paused instance still pins guild `v0.32.0` or earlier fails the upgrade preflight (`telar check --all`) with `CONFIG_EVALUATION: Could not find export caseSpend in module telar/std`.

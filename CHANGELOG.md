@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/aitoroses/telar-guild/compare/v0.43.0...v0.44.0) (2026-12-10)
+
+
+### Features
+
+* use host github:token for GitHub observers and surface gate errors ([#182](https://github.com/aitoroses/telar-guild/issues/182)) ([9946d27](https://github.com/aitoroses/telar-guild/commit/9946d2752a349230fea794eb5ea2d3989db2afc1))
+
 ## [0.43.0](https://github.com/aitoroses/telar-guild/compare/v0.42.1...v0.43.0) (2026-12-09)
 
 

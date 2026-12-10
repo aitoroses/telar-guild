@@ -15,7 +15,7 @@ import {
   testConfigInput,
 } from "../../config/index.ts";
 import * as Result from "effect/Result";
-import { UNMAPPED_LEGACY_REPO, type GuildRole } from "../../primitives/index.ts";
+import type { GuildRole } from "../../primitives/index.ts";
 import { guildWorld } from "../../world/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
@@ -583,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("8d583fb7bdf792c444094626075b4c32440b3be0b293a97d3f6e4152a9598e48");
+    expect(casesHash).toBe("4ecd531d9104c8f6b3a80708422b363d943593444a08d450d70e98ac386391a5");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2634,7 +2634,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     const spec = guildInstallation(multiRepoCfg);
     const expectedRepoIds = ["alpha-svc", "mid-svc", "zebra-svc"];
-    const expectedCheckRepoIds = [...expectedRepoIds, UNMAPPED_LEGACY_REPO];
 
     const buildResult = spec.schemas["outcome-build-result"];
     expect(buildResult?.kind).toBe("union");
@@ -2663,7 +2662,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       if (checkSchema?.kind === "struct") {
         expect(checkSchema.fields["repo"]?.schema, checkSchemaName).toMatchObject({
           kind: "enum",
-          values: expectedCheckRepoIds,
+          values: expectedRepoIds,
           audience: "agent",
         });
       }
@@ -2672,9 +2671,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const outcomeData = spec.schemas["outcome-data"];
     expect(outcomeData?.kind).toBe("struct");
     if (outcomeData?.kind === "struct") {
-      expect(outcomeData.fields["repo"]).toMatchObject({
+      expect(outcomeData.fields["repo"]).toEqual({
         optional: true,
-        schema: { kind: "enum", values: expectedCheckRepoIds, audience: "agent" },
+        schema: { kind: "string", nonEmpty: true },
       });
     }
 
@@ -2705,14 +2704,6 @@ describe("guildInstallation, roles, classes, and field tables", () => {
           });
         }
       }
-    }
-    const zeroOutcomeData = zeroSpec.schemas["outcome-data"];
-    expect(zeroOutcomeData?.kind).toBe("struct");
-    if (zeroOutcomeData?.kind === "struct") {
-      expect(zeroOutcomeData.fields["repo"]).toMatchObject({
-        optional: true,
-        schema: { kind: "string", nonEmpty: true, audience: "agent" },
-      });
     }
     for (const checkSchemaName of [
       "repo-head-check",

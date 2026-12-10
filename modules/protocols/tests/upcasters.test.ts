@@ -1,22 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { UpcastFact, UpcastInput } from "telar/spec";
 import {
-  areaId,
-  kindId,
-  projectId,
-  repoId,
-  testConfig,
-  testConfigInput,
-} from "../../config/index.ts";
-import { UNMAPPED_LEGACY_REPO } from "../../primitives/index.ts";
-import {
   GUILD_UPCASTERS,
   consultUpcaster,
   conversationUpcaster,
-  createOutcomeUpcaster,
   delegationUpcaster,
   escalationUpcaster,
-  outcomeRepoResolutionFromConfig,
   outcomeUpcaster,
   readingUpcaster,
 } from "../index.ts";
@@ -108,97 +97,6 @@ describe("guild/upcaster/outcome/1", () => {
     expect(outcomeUpcaster.upcast(input("outcome", withAttempts, facts)).data).toEqual(
       withAttempts,
     );
-  });
-
-  it("maps legacy owner/name repo to installation repos[].id, leaves valid ids untouched, and clears unmapped values idempotently", () => {
-    const base = testConfigInput();
-    const baseRepo = base.projects[0]?.repos[0];
-    if (baseRepo === undefined) throw new Error("missing fixture repo");
-    const cfg = testConfig({
-      projects: [
-        {
-          id: projectId("web"),
-          area: areaId("core"),
-          kinds: [kindId("service")],
-          doneWhen: "Web passes",
-          productionReady: false,
-          repos: [
-            {
-              ...baseRepo,
-              id: repoId("api"),
-              remote: "git@github.com:acme/api.git",
-              productionCheck: { _tag: "NotProductionReady", reason: "test" },
-            },
-          ],
-        },
-        {
-          id: projectId("ops"),
-          area: areaId("core"),
-          kinds: [kindId("service")],
-          doneWhen: "Ops passes",
-          productionReady: false,
-          repos: [
-            {
-              ...baseRepo,
-              id: repoId("ops-api"),
-              remote: "https://github.com/acme/api.git",
-              productionCheck: { _tag: "NotProductionReady", reason: "test" },
-            },
-            {
-              ...baseRepo,
-              id: repoId("worker"),
-              remote: "https://github.com/acme/worker.git",
-              productionCheck: { _tag: "NotProductionReady", reason: "test" },
-            },
-          ],
-        },
-      ],
-    });
-    const resolution = outcomeRepoResolutionFromConfig(cfg);
-    const upcaster = createOutcomeUpcaster(() => resolution);
-    const baseOutcome = {
-      project: "web",
-      head: "abc123",
-      round: "f-018000",
-      resultKind: "built",
-      sizeAttempt: "",
-      releaseAttempt: "",
-    };
-
-    // Valid repo id stays untouched
-    expect(upcaster.upcast(input("outcome", { ...baseOutcome, repo: "api" }, [])).data).toEqual({
-      ...baseOutcome,
-      repo: "api",
-    });
-
-    // Unique owner/name (case-insensitive, with or without .git) maps to repos[].id
-    const mappedWorker = upcaster.upcast(
-      input("outcome", { ...baseOutcome, repo: "Acme/Worker.git" }, []),
-    ).data;
-    expect(mappedWorker).toEqual({ ...baseOutcome, repo: "worker" });
-    expect(upcaster.upcast(input("outcome", mappedWorker, [])).data).toEqual(mappedWorker);
-
-    // Ambiguous owner/name across two projects is disambiguated by outcome project
-    expect(
-      upcaster.upcast(input("outcome", { ...baseOutcome, project: "web", repo: "acme/api" }, []))
-        .data["repo"],
-    ).toBe("api");
-    expect(
-      upcaster.upcast(input("outcome", { ...baseOutcome, project: "ops", repo: "acme/api" }, []))
-        .data["repo"],
-    ).toBe("ops-api");
-    // Ambiguous owner/name without matching project marks repo as unmapped instead of guessing
-    expect(
-      upcaster.upcast(input("outcome", { ...baseOutcome, project: "other", repo: "acme/api" }, []))
-        .data,
-    ).toEqual({ ...baseOutcome, project: "other", repo: UNMAPPED_LEGACY_REPO });
-
-    // Unknown / unmapped repo is marked with UNMAPPED_LEGACY_REPO idempotently without mutating input
-    const legacyUnknown = { ...baseOutcome, repo: "other/unknown" };
-    const marked = upcaster.upcast(input("outcome", legacyUnknown, [])).data;
-    expect(marked).toEqual({ ...baseOutcome, repo: UNMAPPED_LEGACY_REPO });
-    expect(legacyUnknown.repo).toBe("other/unknown");
-    expect(upcaster.upcast(input("outcome", marked, [])).data).toEqual(marked);
   });
 });
 

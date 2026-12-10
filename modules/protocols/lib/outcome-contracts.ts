@@ -34,7 +34,6 @@ import {
   type Readers,
   type SeenPath,
 } from "../../config/index.ts";
-import { UNMAPPED_LEGACY_REPO } from "../../primitives/index.ts";
 import { guildObservers, type GuildObservers } from "../../world/index.ts";
 import type {
   ChangeKind,
@@ -256,13 +255,6 @@ function repoIdType(repoIds: readonly string[], description: string): TypeDef<st
   return first === undefined
     ? agentText(description)
     : t.enum([first, ...rest], { description, audience: "agent" });
-}
-
-function checkRepoIdType(repoIds: readonly string[], description: string): TypeDef<string> {
-  const [first, ...rest] = repoIds;
-  return first === undefined
-    ? agentText(description)
-    : t.enum([first, ...rest, UNMAPPED_LEGACY_REPO], { description, audience: "agent" });
 }
 
 export function outcomeResultAnswer(
@@ -673,7 +665,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     changeKind: engine(t.optional(design.changeKind)),
     invariants: engine(t.optional(design.invariants)),
     outOfScope: engine(t.optional(design.outOfScope)),
-    repo: engine(t.optional(checkRepoIdType(projection.repoIds, "Configured repository id"))),
+    repo: engine(t.optional(text)),
     head: engine(t.optional(head)),
     prodChangedLines: engine(t.optional(prodLines)),
     totalChangedLines: engine(t.optional(lines)),
@@ -743,7 +735,7 @@ export interface OutcomeChecks {
 }
 
 export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeChecks {
-  const repo = checkRepoIdType(projection.repoIds, "Configured repository id");
+  const repo = repoIdType(projection.repoIds, "Configured repository id");
   const repoHead = contract("repo-head-check", { repo, head: text });
   const repoHeadRelease = contract("repo-head-release-check", {
     repo,

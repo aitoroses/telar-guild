@@ -11,7 +11,6 @@ import {
   type WorldPowers,
 } from "telar/spec";
 import { describe, expect, it } from "vitest";
-import { UNMAPPED_LEGACY_REPO } from "../../primitives/index.ts";
 import {
   GITHUB_PR_PROD_SIZE_OBSERVER_ID,
   decodeBase64Utf8,
@@ -562,31 +561,6 @@ describe("githubPrProdSizeObserver", () => {
       evidence: {
         status: 429,
         refs: [{ kind: "observer-error", id: "GITHUB_RATE_LIMITED: Too Many Requests" }],
-      },
-    });
-
-    let unmappedNetworkCalls = 0;
-    const unmapped = githubPrProdSizeObserver.observe(
-      {
-        check: "result.prod-size",
-        args: { repo: UNMAPPED_LEGACY_REPO, head: "head-a", maxLines: 1000 },
-        params: httpsParams,
-      },
-      fakePowers(() => {
-        unmappedNetworkCalls += 1;
-        return jsonResp(200, []);
-      }),
-    );
-    expect(unmappedNetworkCalls).toBe(0);
-    expect(unmapped).toEqual({
-      ok: false,
-      evidence: {
-        refs: [
-          {
-            kind: "observer-error",
-            id: "MISSING_REPO_ID: outcome has no configured installation repo id (allowed: svc); reopen or stop the outcome",
-          },
-        ],
       },
     });
   });

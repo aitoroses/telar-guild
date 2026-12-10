@@ -10640,16 +10640,22 @@ export default guild.config({
 
 describe("live fake-GitHub release.published gate", () => {
   let releaseServer: ReturnType<typeof createServer> | undefined;
+  type ReleaseGateState = {
+    binPath: string;
+    teamDir: string;
+    home: string;
+    head: string;
+    mergeSha: string;
+    leadSeat: string;
+    hostOnce: () => Promise<void>;
+    statusJson: () => Promise<HostStatusView>;
+    answerJson: (caseId: string, seat: string, name: string, payload: object) => Promise<void>;
+    markMerged: () => void;
+    publishRelease: () => void;
+  };
+  let releaseGateBuiltState: ReleaseGateState;
 
-  afterAll(async () => {
-    if (releaseServer !== undefined && releaseServer.listening) {
-      await new Promise<void>((resolve) => {
-        releaseServer?.close(() => resolve());
-      });
-    }
-  });
-
-  const releaseGateBuilt = checkpoint(async () => {
+  beforeAll(async () => {
     const binPath = inject("telarBin");
     const head = "deadbeef1234";
     const mergeSha = "c".repeat(40);
@@ -10889,7 +10895,7 @@ export default guild.config({
       realStartCheck: { command: "just check", result: "passed" },
     });
     await hostOnce();
-    return {
+    releaseGateBuiltState = {
       binPath,
       teamDir,
       home,
@@ -10906,10 +10912,20 @@ export default guild.config({
         published = true;
       },
     };
+  }, 20000);
+
+  afterAll(async () => {
+    if (releaseServer !== undefined && releaseServer.listening) {
+      await new Promise<void>((resolve) => {
+        releaseServer?.close(() => resolve());
+      });
+    }
   });
 
+  const releaseGateBuilt = checkpoint(async () => releaseGateBuiltState);
+
   it("drives an outcome to Built against fake GitHub for the release gate", async () => {
-    await releaseGateBuilt();
+    expect(releaseGateBuiltState).toBeDefined();
   });
 
   const releaseGateAccepted = checkpoint(async () => {
@@ -10988,16 +11004,20 @@ export default guild.config({
 
 describe("live fake-GitHub result.prod-size rate-limit recovery", () => {
   let sizeServer: ReturnType<typeof createServer> | undefined;
+  type SizeRateLimitState = {
+    binPath: string;
+    teamDir: string;
+    home: string;
+    head: string;
+    leadSeat: string;
+    hostOnce: () => Promise<void>;
+    statusJson: () => Promise<HostStatusView>;
+    answerJson: (caseId: string, seat: string, name: string, payload: object) => Promise<void>;
+    clearRateLimit: () => void;
+  };
+  let sizeRateLimitBuildingState: SizeRateLimitState;
 
-  afterAll(async () => {
-    if (sizeServer !== undefined && sizeServer.listening) {
-      await new Promise<void>((resolve) => {
-        sizeServer?.close(() => resolve());
-      });
-    }
-  });
-
-  const sizeRateLimitBuilding = checkpoint(async () => {
+  beforeAll(async () => {
     const binPath = inject("telarBin");
     const head = "deadbeef5678";
     let rateLimited = true;
@@ -11145,7 +11165,7 @@ export default guild.config({
     const leadSeat = seatOf(await statusJson(), "lead");
     await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
     await hostOnce();
-    return {
+    sizeRateLimitBuildingState = {
       binPath,
       teamDir,
       home,
@@ -11158,10 +11178,20 @@ export default guild.config({
         rateLimited = false;
       },
     };
+  }, 20000);
+
+  afterAll(async () => {
+    if (sizeServer !== undefined && sizeServer.listening) {
+      await new Promise<void>((resolve) => {
+        sizeServer?.close(() => resolve());
+      });
+    }
   });
 
+  const sizeRateLimitBuilding = checkpoint(async () => sizeRateLimitBuildingState);
+
   it("drives an outcome to building against a rate-limited fake GitHub", async () => {
-    await sizeRateLimitBuilding();
+    expect(sizeRateLimitBuildingState).toBeDefined();
   });
 
   const sizeRateLimitRefused = checkpoint(async () => {

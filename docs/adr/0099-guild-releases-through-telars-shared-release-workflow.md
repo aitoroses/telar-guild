@@ -22,3 +22,7 @@ Amended
 Successor: [ADR 0111](0111-guild-pr-titles-follow-conventional-commits-as-a-required-check.md)
 
 Pin-bump and release PRs report Commit Status `pr-title` so they satisfy the required PR-title check on `main`.
+
+---
+
+2026-12-10 · Relaxes "one pin moves both": `scripts/bump-telar-pin.sh` now updates only `telar-pin.json` and package.json, never files under `.github/workflows`. The script exits 1 if any workflow file would be modified after it runs. The shared workflow SHA in `release.yml` now advances only by manual PR, since `release-pr.yml` is byte-identical at v6.4.0, v6.9.0 and main (sha256 `2c43706d3ad00f04ca715e6a85417d9ad9c46202fcfe72a78319e2c412203812`), and GITHUB_TOKEN cannot push workflow changes without the `workflows` permission, which ADR 0064 forbids.

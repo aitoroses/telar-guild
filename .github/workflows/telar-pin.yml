@@ -121,3 +121,8 @@ jobs:
           done <<<"$candidates"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
           echo "telar-pin: $url, merge-to-PR $minutes min" >>"$GITHUB_STEP_SUMMARY"
+          release_sha="$(grep -oE 'uses: aitoroses/telar/\.github/workflows/release-pr\.yml@[0-9a-f]{40}' .github/workflows/release.yml | grep -oE '[0-9a-f]{40}$')"
+          telar_sha="$(gh api "repos/aitoroses/telar/commits/$TAG" --jq .sha)"
+          if [ "$release_sha" != "$telar_sha" ]; then
+            echo "⚠️  Drift notice: release.yml calls release-pr.yml@${release_sha:0:8} but telar-pin.json now pins $TAG (${telar_sha:0:8}). The shared workflow SHA advances only by manual PR." >>"$GITHUB_STEP_SUMMARY"
+          fi

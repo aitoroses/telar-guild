@@ -58,17 +58,20 @@ for target in $targets; do
 done
 
 printf '%s\n' "$pin" > "$tmp_dir/telar-pin.json"
-release=.github/workflows/release.yml
-sed -E "s#(uses: $repo/\.github/workflows/release-pr\.yml@)[0-9a-f]{40}#\1$commit#" "$release" > "$tmp_dir/release.yml"
 if [[ $dry_run == true ]]; then
     diff -u telar-pin.json "$tmp_dir/telar-pin.json" || true
-    diff -u "$release" "$tmp_dir/release.yml" || true
     printf 'dry run: would pin telar %s and run pnpm add -D telar@npm:@aitoroses/telar@%s\n' "$version" "$version"
     exit 0
 fi
 
 cp "$tmp_dir/telar-pin.json" telar-pin.json
-cp "$tmp_dir/release.yml" "$release"
 pnpm add -D "telar@npm:@aitoroses/telar@$version"
 bash scripts/build-installation.sh
+
+if [[ -n $(git status --porcelain -- .github/workflows) ]]; then
+    printf 'error: the pin script modified files under .github/workflows, which GITHUB_TOKEN cannot push\n' >&2
+    git status --porcelain -- .github/workflows >&2
+    exit 1
+fi
+
 printf '%s\n' "$tag"

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.45.1](https://github.com/aitoroses/telar-guild/compare/v0.45.0...v0.45.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** stop telar-pin from modifying workflow files ([#190](https://github.com/aitoroses/telar-guild/issues/190)) ([39a954d](https://github.com/aitoroses/telar-guild/commit/39a954d5a67df14d65d1d00bdf06182c40217ff1))
+* **verify:** normalize telar.status/2 version-dependent fields ([#191](https://github.com/aitoroses/telar-guild/issues/191)) ([11d50a9](https://github.com/aitoroses/telar-guild/commit/11d50a994f7b53b5c7e6a1742166df723dfa9946))
+
 ## [0.45.0](https://github.com/aitoroses/telar-guild/compare/v0.44.0...v0.45.0) (2026-12-10)
 
 

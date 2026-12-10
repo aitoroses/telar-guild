@@ -665,7 +665,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     changeKind: engine(t.optional(design.changeKind)),
     invariants: engine(t.optional(design.invariants)),
     outOfScope: engine(t.optional(design.outOfScope)),
-    repo: engine(t.optional(text)),
+    repo: engine(t.optional(repoIdType(projection.repoIds, "Configured repository id"))),
     head: engine(t.optional(head)),
     prodChangedLines: engine(t.optional(prodLines)),
     totalChangedLines: engine(t.optional(lines)),

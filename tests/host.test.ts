@@ -11845,4 +11845,359 @@ export default guild.config({
     expect(readingCase.stdout).toContain("c-000002 outcome reading");
     expect(readingCase.stdout).not.toContain("INVALID_OBSERVER_PARAMS");
   });
+
+  const legacyOwnerNameInitialized = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const head = "beef98765432";
+    const srv = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (url.pathname === `/repos/acme/api/commits/${head}/pulls`) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([
+            {
+              number: 43,
+              state: "open",
+              head: { sha: head },
+              base: { ref: "main", sha: "base000" },
+              html_url: "https://github.com/acme/api/pull/43",
+              merged_at: null,
+              merge_commit_sha: null,
+            },
+          ]),
+        );
+        return;
+      }
+      if (url.pathname === "/repos/acme/api/pulls/43/files") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([{ filename: "src/app.ts", additions: 10, deletions: 2, changes: 12 }]),
+        );
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: "Not Found" }));
+    });
+    await new Promise<void>((resolve) => {
+      srv.listen(0, "127.0.0.1", () => resolve());
+    });
+    const rawAddress = srv.address();
+    if (rawAddress === null || typeof rawAddress === "string") {
+      throw new Error("expected TCP server address");
+    }
+    const authority = `127.0.0.1:${String(rawAddress.port)}`;
+    const root = path.join(scratch, "host-repo-id-upcast");
+    const configDir = path.join(root, "repo-upcast");
+    const home = path.join(root, "home");
+    const xdgEnv = {
+      XDG_CONFIG_HOME: path.join(root, "xdg-config"),
+      XDG_STATE_HOME: path.join(root, "xdg-state"),
+      XDG_DATA_HOME: path.join(root, "xdg-data"),
+    };
+    mkdirSync(configDir, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+
+    const teamOpts = {
+      name: "repo-upcast",
+      areas: [{ id: "web" }],
+      grants: {
+        githubApi: {
+          scheme: "http",
+          authority,
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/"],
+        },
+      },
+      projects: [
+        {
+          id: "api-proj",
+          area: "web",
+          kinds: ["service"],
+          repos: [
+            {
+              id: "api",
+              remote: "git@github.com:acme/api.git",
+              defaultBranch: "main",
+              idealPath: "docs/ideal.md",
+              ci: { _tag: "Checks", requiredChecks: ["build"] },
+            },
+          ],
+          doneWhen: "Legacy owner/name outcomes upcast cleanly",
+          productionReady: false,
+        },
+      ],
+      initialCases: [
+        {
+          project: "api-proj",
+          title: "Legacy owner/name in result-sizing",
+          doneWhen: "Upcasts to configured repo id with zero PINNED lines",
+          subtraction: "Free-text repo",
+        },
+        {
+          project: "api-proj",
+          title: "Legacy unmapped repo in reading",
+          doneWhen: "Clears unmapped repo with zero PINNED lines",
+          subtraction: "Free-text repo",
+        },
+      ],
+      seating: {
+        roles: {
+          area: { manual: true },
+          "chief-of-staff": { manual: true },
+          user: { manual: true },
+          lead: { manual: true },
+          architect: { manual: true },
+          builder: { manual: true },
+          reviewer: { manual: true },
+        },
+      },
+    };
+    const writeCfg = (transform: string) => {
+      writeFileSync(
+        path.join(configDir, "telar.config.ts"),
+        `import { guild } from "../installation/installation.mjs";
+const cfg = guild.config(${JSON.stringify(teamOpts, null, 2)});
+${transform}
+export default cfg;
+`,
+        "utf8",
+      );
+    };
+
+    // Pre-upgrade spec: outcome-build-result, outcome-data.repo, and repo-head-* checks accepted free-text repo.
+    writeCfg(`
+if (cfg.spec !== undefined) {
+  const spec = cfg.spec as unknown as {
+    schemas: Record<string, {
+      fields?: Record<string, { optional?: boolean; schema: unknown }>;
+      variants?: Record<string, { fields: Record<string, { schema: unknown }> }>;
+    }>;
+  };
+  const freeText = { kind: "string", nonEmpty: true, audience: "agent", description: "Repository" };
+  const buildResult = spec.schemas["outcome-build-result"];
+  if (buildResult?.variants !== undefined) {
+    for (const v of ["Built", "AlreadyMet"]) {
+      if (buildResult.variants[v]?.fields["repo"] !== undefined) {
+        buildResult.variants[v].fields["repo"].schema = freeText;
+      }
+    }
+  }
+  const outcomeData = spec.schemas["outcome-data"];
+  if (outcomeData?.fields?.["repo"] !== undefined) {
+    outcomeData.fields["repo"] = { optional: true, schema: { kind: "string", nonEmpty: true } };
+  }
+  for (const name of ["repo-head-check", "repo-head-release-check", "repo-head-prod-size-check", "repo-head-ci-check"]) {
+    const s = spec.schemas[name];
+    if (s?.fields?.["repo"] !== undefined) {
+      s.fields["repo"].schema = { kind: "string", nonEmpty: true };
+    }
+  }
+}`);
+
+    for (const cmd of [["update"], ["host", "--once"]] as const) {
+      const res = await runTelar(binPath, cmd, configDir, home, xdgEnv);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    }
+
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], configDir, home, xdgEnv);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    };
+    const waitingSeat = async (caseId: string) => {
+      const res = await runTelar(binPath, ["case", caseId], configDir, home, xdgEnv);
+      expect(res.status, res.stderr).toBe(0);
+      const match = /waiting on\s+\S+\s+(s-\d+)/.exec(res.stdout);
+      if (match?.[1] === undefined) {
+        throw new Error(`No waiting seat on ${caseId}:\n${res.stdout}`);
+      }
+      return match[1];
+    };
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      const res = await runTelar(binPath, ["answer", caseId, p], configDir, home, {
+        ...xdgEnv,
+        TELAR_SEAT: `repo-upcast/${seat}`,
+      });
+      expect(res.status, `${name}: ${res.stdout}\n${res.stderr}`).toBe(0);
+    };
+
+    const archSeat = await waitingSeat("c-000002");
+    for (const [caseId, changeKind] of [
+      ["c-000002", "same-shape"],
+      ["c-000003", "move"],
+    ] as const) {
+      await answerJson(caseId, archSeat, `design-${caseId}`, {
+        _tag: "Design",
+        decisions: [],
+        summary: "Pre-upgrade outcome",
+        removes: "Old path",
+        plan: [{ title: "Apply change", estLines: 12 }],
+        estimatedLines: 12,
+        sizeReference: HOST_SIZE_REFERENCE,
+        changeKind,
+        invariants: ["Clean upgrade"],
+        outOfScope: [],
+      });
+    }
+    await hostOnce();
+
+    return {
+      binPath,
+      configDir,
+      home,
+      xdgEnv,
+      head,
+      srv,
+      writeCfg,
+      hostOnce,
+      waitingSeat,
+      answerJson,
+    };
+  });
+
+  it("designs pre-upgrade outcomes under the legacy free-text repo schema", async () => {
+    await legacyOwnerNameInitialized();
+  });
+
+  const legacyOwnerNameShaped = checkpoint(async () => {
+    const state = await legacyOwnerNameInitialized();
+    const leadSeat = await state.waitingSeat("c-000002");
+    for (const caseId of ["c-000002", "c-000003"] as const) {
+      await state.answerJson(caseId, leadSeat, `go-${caseId}`, {
+        _tag: "Go",
+        decisions: [],
+      });
+    }
+    await state.hostOnce();
+    return state;
+  });
+
+  it("shapes pre-upgrade outcomes before submitting legacy non-id repos", async () => {
+    await legacyOwnerNameShaped();
+  });
+
+  const legacyOwnerNameReady = checkpoint(async () => {
+    const state = await legacyOwnerNameShaped();
+    // Submit legacy non-id repos before adopting the narrowed spec:
+    // c-000002 lands in result-sizing with owner/name "acme/api"; c-000003 (move) lands in reading with "other/unknown".
+    await state.answerJson("c-000002", await state.waitingSeat("c-000002"), "built-owner-name", {
+      _tag: "Built",
+      decisions: [],
+      repo: "acme/api",
+      head: state.head,
+      prodChangedLines: 12,
+      totalChangedLines: 12,
+      removedLines: 2,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    await state.answerJson("c-000003", await state.waitingSeat("c-000003"), "built-unmapped", {
+      _tag: "Built",
+      decisions: [],
+      repo: "other/unknown",
+      head: state.head,
+      prodChangedLines: 12,
+      totalChangedLines: 12,
+      removedLines: 2,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    return state;
+  });
+
+  it("stages pre-upgrade outcomes with owner/name in result-sizing and unmapped repo in reading", async () => {
+    const state = await legacyOwnerNameReady();
+    const sizingBefore = await runTelar(
+      state.binPath,
+      ["case", "c-000002", "--data"],
+      state.configDir,
+      state.home,
+      state.xdgEnv,
+    );
+    expect(sizingBefore.status, sizingBefore.stderr).toBe(0);
+    expect(sizingBefore.stdout).toContain("c-000002 outcome result-sizing");
+    expect(sizingBefore.stdout).toContain("repo: acme/api");
+  });
+
+  const legacyOwnerNameAdopted = checkpoint(async () => {
+    const state = await legacyOwnerNameReady();
+    state.writeCfg("");
+    const updated = await runTelar(
+      state.binPath,
+      ["update"],
+      state.configDir,
+      state.home,
+      state.xdgEnv,
+    );
+    expect(updated.status, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+    expect(updated.stdout).not.toContain("PINNED");
+    expect(updated.stdout).toContain("upcast guild/upcaster/outcome/1");
+
+    const checked = await runTelar(
+      state.binPath,
+      ["check"],
+      state.configDir,
+      state.home,
+      state.xdgEnv,
+    );
+    expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
+    expect(checked.stdout).not.toContain("PINNED");
+    return state;
+  });
+
+  it("adopts the narrowed spec via guild/upcaster/outcome/1 with zero PINNED lines", async () => {
+    await legacyOwnerNameAdopted();
+  });
+
+  it("maps owner/name to repos[].id through result.prod-size, clears unmapped repo, and replays cleanly", async () => {
+    const state = await legacyOwnerNameAdopted();
+    try {
+      const mappedCase = await runTelar(
+        state.binPath,
+        ["case", "c-000002", "--data"],
+        state.configDir,
+        state.home,
+        state.xdgEnv,
+      );
+      expect(mappedCase.status, mappedCase.stderr).toBe(0);
+      expect(mappedCase.stdout).toContain("repo: api");
+
+      const clearedCase = await runTelar(
+        state.binPath,
+        ["case", "c-000003", "--data"],
+        state.configDir,
+        state.home,
+        state.xdgEnv,
+      );
+      expect(clearedCase.status, clearedCase.stderr).toBe(0);
+      expect(clearedCase.stdout).toContain("c-000003 outcome reading");
+      expect(clearedCase.stdout).not.toContain("repo: other/unknown");
+
+      // After upcasting acme/api -> api, result.prod-size observes cleanly against fake GitHub and advances to reading.
+      await state.hostOnce();
+      const readingAfter = await runTelar(
+        state.binPath,
+        ["case", "c-000002"],
+        state.configDir,
+        state.home,
+        state.xdgEnv,
+      );
+      expect(readingAfter.status, readingAfter.stderr).toBe(0);
+      expect(readingAfter.stdout).toContain("c-000002 outcome reading");
+
+      const replayed = await runTelar(
+        state.binPath,
+        ["replay"],
+        state.configDir,
+        state.home,
+        state.xdgEnv,
+      );
+      expect(replayed.status, `${replayed.stdout}\n${replayed.stderr}`).toBe(0);
+      expect(replayed.stdout).toContain("REPLAY_OK repo-upcast");
+    } finally {
+      await new Promise<void>((resolve) => {
+        state.srv.close(() => resolve());
+      });
+    }
+  });
 });

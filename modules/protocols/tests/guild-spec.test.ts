@@ -583,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4ecd531d9104c8f6b3a80708422b363d943593444a08d450d70e98ac386391a5");
+    expect(casesHash).toBe("8d583fb7bdf792c444094626075b4c32440b3be0b293a97d3f6e4152a9598e48");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2671,9 +2671,9 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const outcomeData = spec.schemas["outcome-data"];
     expect(outcomeData?.kind).toBe("struct");
     if (outcomeData?.kind === "struct") {
-      expect(outcomeData.fields["repo"]).toEqual({
+      expect(outcomeData.fields["repo"]).toMatchObject({
         optional: true,
-        schema: { kind: "string", nonEmpty: true },
+        schema: { kind: "enum", values: expectedRepoIds, audience: "agent" },
       });
     }
 
@@ -2704,6 +2704,14 @@ describe("guildInstallation, roles, classes, and field tables", () => {
           });
         }
       }
+    }
+    const zeroOutcomeData = zeroSpec.schemas["outcome-data"];
+    expect(zeroOutcomeData?.kind).toBe("struct");
+    if (zeroOutcomeData?.kind === "struct") {
+      expect(zeroOutcomeData.fields["repo"]).toMatchObject({
+        optional: true,
+        schema: { kind: "string", nonEmpty: true, audience: "agent" },
+      });
     }
     for (const checkSchemaName of [
       "repo-head-check",

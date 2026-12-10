@@ -6,6 +6,7 @@ import {
   type UpcastFact,
   type Upcaster,
 } from "telar/spec";
+import { classifyRepoRemote, type AdmittedGuildConfig } from "../../config/index.ts";
 
 // Upcasters move an open case written under an older guild spec to the adopted one (ADR 0100).
 // Each fills only the fields the adopted schema rejects, from the case's own data and facts.
@@ -47,39 +48,121 @@ function stripFields(data: UpcastData, names: readonly string[]): UpcastData {
 const AWAIT_DATA_FIELDS = ["awaits", "awaitReason"] as const;
 const ESCALATION_RETIRED_DATA_FIELDS = ["awaits", "awaitReason", "orderedProject"] as const;
 const OUTCOME_AWAIT_DATA_FIELDS = ["awaits", "awaitReason", "awaitFrom"] as const;
+const OWNER_NAME_PATTERN = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/i;
 
-/** An outcome written before resultKind, sizeAttempt, releaseAttempt, or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and backfills missing fields. */
-export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
-  id: "guild/upcaster/outcome/1",
-  upcast: ({ data, facts }) => {
-    const cleaned = stripFields(data, OUTCOME_AWAIT_DATA_FIELDS);
-    const needsResultKind = cleaned["resultKind"] === undefined;
-    const needsSizeAttempt = cleaned["sizeAttempt"] === undefined;
-    const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
-    if (!needsResultKind && !needsSizeAttempt && !needsReleaseAttempt) return { data: cleaned };
-    const resultTag = needsResultKind
-      ? facts
-          .filter(
-            (f) =>
-              f.kind === "answer-recorded" &&
-              field(f.payload, "role") === "builder" &&
-              RESULT_TAGS.has(String(field(field(f.payload, "payload"), "_tag"))),
-          )
-          .map((f) => field(field(f.payload, "payload"), "_tag"))
-          .at(-1)
-      : undefined;
-    return {
-      data: {
-        ...cleaned,
-        ...(needsResultKind
-          ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
-          : {}),
-        ...(needsSizeAttempt ? { sizeAttempt: "" } : {}),
-        ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
-      },
-    };
-  },
-});
+export interface OutcomeRepoResolution {
+  readonly repoIds: ReadonlySet<string>;
+  readonly byOwnerName: ReadonlyMap<string, string | undefined>;
+  readonly byProjectAndOwnerName: ReadonlyMap<string, ReadonlyMap<string, string>>;
+}
+
+export function outcomeRepoResolutionFromConfig(
+  config: AdmittedGuildConfig,
+): OutcomeRepoResolution {
+  const repoIds = new Set<string>();
+  const byOwnerName = new Map<string, string | undefined>();
+  const byProjectAndOwnerName = new Map<string, Map<string, string>>();
+  for (const project of config.projects) {
+    let projectMap = byProjectAndOwnerName.get(project.data.id);
+    if (projectMap === undefined) {
+      projectMap = new Map<string, string>();
+      byProjectAndOwnerName.set(project.data.id, projectMap);
+    }
+    for (const repo of project.repos) {
+      repoIds.add(repo.data.id);
+      const remote = classifyRepoRemote(repo.data.remote);
+      if (remote["_tag"] === "GitHub") {
+        const key = `${remote.owner}/${remote.name}`.toLowerCase();
+        projectMap.set(key, repo.data.id);
+        if (!byOwnerName.has(key)) {
+          byOwnerName.set(key, repo.data.id);
+        } else if (byOwnerName.get(key) !== repo.data.id) {
+          byOwnerName.set(key, undefined);
+        }
+      }
+    }
+  }
+  return Object.freeze({ repoIds, byOwnerName, byProjectAndOwnerName });
+}
+
+function normalizeGitHubOwnerName(raw: string): string | undefined {
+  const remote = classifyRepoRemote(raw);
+  if (remote["_tag"] === "GitHub") {
+    return `${remote.owner}/${remote.name}`.toLowerCase();
+  }
+  const match = OWNER_NAME_PATTERN.exec(raw.trim());
+  return match !== null ? `${match[1]}/${match[2]}`.toLowerCase() : undefined;
+}
+
+function upcastOutcomeRepo(
+  data: UpcastData,
+  resolution: OutcomeRepoResolution | undefined,
+): UpcastData {
+  if (resolution === undefined || resolution.repoIds.size === 0) return data;
+  const rawRepo = data["repo"];
+  if (rawRepo === undefined) return data;
+  if (typeof rawRepo === "string" && resolution.repoIds.has(rawRepo)) return data;
+  if (typeof rawRepo === "string") {
+    const ownerName = normalizeGitHubOwnerName(rawRepo);
+    if (ownerName !== undefined) {
+      const project = nonEmptyString(data["project"]);
+      const projectMatch =
+        project !== undefined
+          ? resolution.byProjectAndOwnerName.get(project)?.get(ownerName)
+          : undefined;
+      const resolved = projectMatch ?? resolution.byOwnerName.get(ownerName);
+      if (resolved !== undefined) return { ...data, repo: resolved };
+    }
+  }
+  return stripFields(data, ["repo"]);
+}
+
+/**
+ * An outcome written before resultKind, sizeAttempt, releaseAttempt, with retired per-shape await
+ * fields, or with a legacy non-id repo value: strips awaits/awaitReason/awaitFrom, maps a matching
+ * owner/name repo to its installation repos[].id (or clears an unmapped value), and backfills
+ * missing fields.
+ */
+export function createOutcomeUpcaster(
+  getRepoResolution?: () => OutcomeRepoResolution | undefined,
+): Upcaster<"guild/upcaster/outcome/1"> {
+  return defineUpcaster({
+    id: "guild/upcaster/outcome/1",
+    upcast: ({ data, facts }) => {
+      const cleaned = upcastOutcomeRepo(
+        stripFields(data, OUTCOME_AWAIT_DATA_FIELDS),
+        getRepoResolution?.(),
+      );
+      const needsResultKind = cleaned["resultKind"] === undefined;
+      const needsSizeAttempt = cleaned["sizeAttempt"] === undefined;
+      const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
+      if (!needsResultKind && !needsSizeAttempt && !needsReleaseAttempt) return { data: cleaned };
+      const resultTag = needsResultKind
+        ? facts
+            .filter(
+              (f) =>
+                f.kind === "answer-recorded" &&
+                field(f.payload, "role") === "builder" &&
+                RESULT_TAGS.has(String(field(field(f.payload, "payload"), "_tag"))),
+            )
+            .map((f) => field(field(f.payload, "payload"), "_tag"))
+            .at(-1)
+        : undefined;
+      return {
+        data: {
+          ...cleaned,
+          ...(needsResultKind
+            ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
+            : {}),
+          ...(needsSizeAttempt ? { sizeAttempt: "" } : {}),
+          ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
+        },
+      };
+    },
+  });
+}
+
+export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = createOutcomeUpcaster();
 
 const isOldRow = (row: unknown): row is Rec => isRec(row) && row["rationale"] !== undefined;
 

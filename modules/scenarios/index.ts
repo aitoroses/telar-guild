@@ -52,6 +52,7 @@ export { buildStandingStepsProofScenarios } from "./lib/standing-steps-proof-pac
 export { buildLeadOptionalDebtsProofScenarios } from "./lib/lead-optional-debts-proof-pack.ts";
 export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
+export { buildOutcomeRepoIdProofScenarios } from "./lib/outcome-repo-id-proof-pack.ts";
 export { buildOutcomeBuildSlotProofScenarios } from "./lib/outcome-build-slot-proof-pack.ts";
 export { buildIdealExperienceScenarios } from "./lib/ideal-experience-pack.ts";
 export { buildOutcomeWithdrawProofScenarios } from "./lib/outcome-withdraw-proof-pack.ts";

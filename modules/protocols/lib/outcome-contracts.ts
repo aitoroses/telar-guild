@@ -250,44 +250,53 @@ const realStartCheck: TypeDef<RealStartCheck> = t.struct(
     description: "The change run from the real start, the way its users start it",
   },
 );
-const resultVariants = {
-  Built: {
-    repo: agentText("Repository id where the change was built"),
-    head,
-    prodChangedLines: prodLines,
-    totalChangedLines: t.int({
-      min: 0,
-      audience: "agent",
-      description:
-        "Total diff lines (additions + deletions) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
-    }),
-    removedLines: t.int({
-      min: 0,
-      audience: "agent",
-      description:
-        "Total deleted lines (deletions only) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
-    }),
-    realStartCheck,
-    decisions: decisionsField,
-  },
-  AlreadyMet: {
-    repo: agentText("Repository id whose head already meets the order"),
-    head: alreadyMetHead,
-    metBy: typedRef,
-  },
-  ...consultVariants,
-};
-export const resultAnswer: Contract<
-  "outcome-build-result",
-  AnyTypeDef,
-  unknown,
-  OutcomeBuildResult["_tag"]
-> = contract(
-  "outcome-build-result",
-  t.union(resultVariants, {
-    description: "Builder result: a built commit head, or the head where the order is already met",
-  }),
-);
+function repoIdType(repoIds: readonly string[], description: string): TypeDef<string> {
+  const [first, ...rest] = repoIds;
+  return first === undefined
+    ? agentText(description)
+    : t.enum([first, ...rest], { description, audience: "agent" });
+}
+
+export function outcomeResultAnswer(
+  repoIds: readonly string[],
+): Contract<"outcome-build-result", AnyTypeDef, unknown, OutcomeBuildResult["_tag"]> {
+  return contract(
+    "outcome-build-result",
+    t.union(
+      {
+        Built: {
+          repo: repoIdType(repoIds, "Configured repository id where the change was built"),
+          head,
+          prodChangedLines: prodLines,
+          totalChangedLines: t.int({
+            min: 0,
+            audience: "agent",
+            description:
+              "Total diff lines (additions + deletions) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
+          }),
+          removedLines: t.int({
+            min: 0,
+            audience: "agent",
+            description:
+              "Total deleted lines (deletions only) in the PR against its base from git diff --shortstat <base>...HEAD, not just this round",
+          }),
+          realStartCheck,
+          decisions: decisionsField,
+        },
+        AlreadyMet: {
+          repo: repoIdType(repoIds, "Configured repository id whose head already meets the order"),
+          head: alreadyMetHead,
+          metBy: typedRef,
+        },
+        ...consultVariants,
+      },
+      {
+        description:
+          "Builder result: a built commit head, or the head where the order is already met",
+      },
+    ),
+  );
+}
 
 const leadVariants = {
   Accept: { decisions: decisionsField },
@@ -491,6 +500,7 @@ export interface OutcomeConfigProjection {
   readonly regressionClassByProject: Readonly<Record<string, RegressionClass>>;
   readonly measureBetterByProject: Readonly<Record<string, readonly MeasureBetterEntry[]>>;
   readonly docsPathsByProject: Readonly<Record<string, readonly RepoDocsPathEntry[]>>;
+  readonly repoIds: readonly string[];
   readonly ciNotApplicableRepos: readonly string[];
   readonly mergeNotApplicableRepos: readonly string[];
   readonly releaseNotApplicableRepos: readonly string[];
@@ -710,46 +720,10 @@ type ReleasePublishedCheck = StructContract<
     readonly attempt: TypeDef<string>;
   }
 >;
-const repoHead = contract("repo-head-check", { repo: text, head: text });
-const repoHeadRelease = contract("repo-head-release-check", {
-  repo: text,
-  head: text,
-  attempt: t.string(),
-});
-const repoHeadProdSize = contract("repo-head-prod-size-check", {
-  repo: text,
-  head: text,
-  maxLines: lines,
-  attempt: t.string(),
-});
-const repoHeadCi = contract("repo-head-ci-check", {
-  repo: text,
-  head: text,
-  after: t.string(),
-  at: t.enum(["head", "merge-commit"]),
-});
 const projectHead = contract("project-head-check", { project: text, head: text });
-export const ciGreen: Check<"ci.green", CiHeadCheck> = check("ci.green", {
-  input: repoHeadCi,
+const productionSeen: Check<"production.seen", HeadCheck<"project">> = check("production.seen", {
+  input: projectHead,
 });
-export const githubMerged: Check<"github.merged", HeadCheck<"repo">> = check("github.merged", {
-  input: repoHead,
-});
-export const releasePublished: Check<"release.published", ReleasePublishedCheck> = check(
-  "release.published",
-  { input: repoHeadRelease },
-);
-export const resultProdSize: Check<"result.prod-size", ProdSizeCheck> = check("result.prod-size", {
-  input: repoHeadProdSize,
-});
-export const productionSeen: Check<"production.seen", HeadCheck<"project">> = check(
-  "production.seen",
-  { input: projectHead },
-);
-export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = check(
-  "health.no-regression",
-  { input: repoHead },
-);
 
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", CiHeadCheck>;
@@ -761,6 +735,25 @@ export interface OutcomeChecks {
 }
 
 export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeChecks {
+  const repo = repoIdType(projection.repoIds, "Configured repository id");
+  const repoHead = contract("repo-head-check", { repo, head: text });
+  const repoHeadRelease = contract("repo-head-release-check", {
+    repo,
+    head: text,
+    attempt: t.string(),
+  });
+  const repoHeadProdSize = contract("repo-head-prod-size-check", {
+    repo,
+    head: text,
+    maxLines: lines,
+    attempt: t.string(),
+  });
+  const repoHeadCi = contract("repo-head-ci-check", {
+    repo,
+    head: text,
+    after: t.string(),
+    at: t.enum(["head", "merge-commit"]),
+  });
   const ci =
     projection.ciObserve !== undefined
       ? check("ci.green", {
@@ -768,7 +761,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           observe: projection.ciObserve,
           guide: guide`Wait for all required CI checks to pass on ${repoHeadCi.fields.repo} at ${repoHeadCi.fields.head} before merging.`,
         })
-      : ciGreen;
+      : check("ci.green", { input: repoHeadCi });
   const merged =
     projection.mergedObserve !== undefined
       ? check("github.merged", {
@@ -776,7 +769,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           observe: projection.mergedObserve,
           guide: guide`Wait for GitHub to report the pull request for ${repoHead.fields.repo} at ${repoHead.fields.head} as merged.`,
         })
-      : githubMerged;
+      : check("github.merged", { input: repoHead });
   const release =
     projection.releaseObserve !== undefined
       ? check("release.published", {
@@ -784,7 +777,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           observe: projection.releaseObserve,
           guide: guide`Wait for a published GitHub release of ${repoHeadRelease.fields.repo} whose tag contains the merge commit for ${repoHeadRelease.fields.head}.`,
         })
-      : releasePublished;
+      : check("release.published", { input: repoHeadRelease });
   const prodSize =
     projection.prodSizeObserve !== undefined
       ? check("result.prod-size", {
@@ -792,7 +785,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
           observe: projection.prodSizeObserve,
           guide: guide`Wait for the observed production diff size of ${repoHeadProdSize.fields.repo} at ${repoHeadProdSize.fields.head} against min(${repoHeadProdSize.fields.maxLines}, 1000) production lines before reading.`,
         })
-      : resultProdSize;
+      : check("result.prod-size", { input: repoHeadProdSize });
   const prod =
     projection.productionObserve !== undefined
       ? check("production.seen", { input: projectHead, observe: projection.productionObserve })
@@ -800,7 +793,7 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   const health =
     projection.healthObserve !== undefined
       ? check("health.no-regression", { input: repoHead, observe: projection.healthObserve })
-      : noRegression;
+      : check("health.no-regression", { input: repoHead });
   return Object.freeze({
     ciGreen: ci,
     githubMerged: merged,
@@ -832,6 +825,7 @@ export function projectOutcomeConfig(
   const regressionClassByProject: Record<string, RegressionClass> = {};
   const measureBetterByProject: Record<string, readonly MeasureBetterEntry[]> = {};
   const docsPathsByProject: Record<string, readonly RepoDocsPathEntry[]> = {};
+  const repoIds = new Set<string>();
   const ciNotApplicableRepos: string[] = [];
   const mergeNotApplicableRepos: string[] = [];
   const releaseNotApplicableRepos: string[] = [];
@@ -857,6 +851,7 @@ export function projectOutcomeConfig(
       ? "accept-regression"
       : "decide-as-user";
     for (const repo of project.repos) {
+      repoIds.add(repo.data.id);
       if (repo.data.ci["_tag"] !== "Checks" && !ciNotApplicableRepos.includes(repo.data.id)) {
         ciNotApplicableRepos.push(repo.data.id);
       }
@@ -896,6 +891,7 @@ export function projectOutcomeConfig(
     regressionClassByProject: Object.freeze(regressionClassByProject),
     measureBetterByProject: Object.freeze(measureBetterByProject),
     docsPathsByProject: Object.freeze(docsPathsByProject),
+    repoIds: Object.freeze([...repoIds].toSorted()),
     ciNotApplicableRepos: Object.freeze([...ciNotApplicableRepos].toSorted()),
     mergeNotApplicableRepos: Object.freeze([...mergeNotApplicableRepos].toSorted()),
     releaseNotApplicableRepos: Object.freeze([...releaseNotApplicableRepos].toSorted()),

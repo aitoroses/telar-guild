@@ -94,9 +94,9 @@ function clearAskBrief(
 }
 
 /** Cases hashes of the Story 43/44 ack scenario specs, carried by every row of their proofs. */
-const WITHHELD_SPEC = "c930441d08f9d25f1095d07d2acc65f1ed33b52f1ede69eccd834ef9d4d986b9";
-const STORY_44_SPEC = "16bd2b30908ee770267db20d075012399a5ed352560420e96a1e6885e3af3983";
-const CLOCK_REWIND_SPEC = "1e5b981a36a59d1d8809cc5a51c308e1152c82d1ce750c941ce87f8ce8906acf";
+const WITHHELD_SPEC = "c1c512b16704a1af8d8fe4a31b06c9f0a870bf3f60c5ef880e5d77ab182c36d8";
+const STORY_44_SPEC = "f9748d625c800ce5ea51a5c542099ec40665ff6c4f2dda164ff5ac5390321f2a";
+const CLOCK_REWIND_SPEC = "8bafb151715d7eabc75c757a89b3bbe9bbc9a27d0b38ee3420741f8796362318";
 
 const WITHHELD_VITAL_SIGNS = measureTable(
   WITHHELD_SPEC,

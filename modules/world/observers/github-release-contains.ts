@@ -181,109 +181,108 @@ export const githubReleaseContainsObserver: Observer<
 > = defineObserver({
   id: GITHUB_RELEASE_CONTAINS_OBSERVER_ID,
   params: Schema.toStandardSchemaV1(GithubPullParamsSchema),
-  observe: ({ args, params: p }, powers) =>
-    withGithubGateErrors(() => {
-      const { entry, head, scheme, repoBase } = resolveGithubPullTarget(p, args);
-      const fetchGh = createGithubFetcher(powers, scheme);
-      const rawPulls = fetchPages(
-        fetchGh,
-        (page) =>
-          `${repoBase}/commits/${head}/pulls?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
-        MAX_PULL_PAGES,
-        {
-          label: "pulls",
-          on422: () => {
-            throw new ObserverError(
-              "GITHUB_UNKNOWN_COMMIT",
-              `head ${head} is not in ${entry.owner}/${entry.name}; push it or check the repo`,
-            );
-          },
+  observe: withGithubGateErrors(({ args, params: p }, powers) => {
+    const { entry, head, scheme, repoBase } = resolveGithubPullTarget(p, args);
+    const fetchGh = createGithubFetcher(powers, scheme);
+    const rawPulls = fetchPages(
+      fetchGh,
+      (page) =>
+        `${repoBase}/commits/${head}/pulls?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
+      MAX_PULL_PAGES,
+      {
+        label: "pulls",
+        on422: () => {
+          throw new ObserverError(
+            "GITHUB_UNKNOWN_COMMIT",
+            `head ${head} is not in ${entry.owner}/${entry.name}; push it or check the repo`,
+          );
         },
-      );
-      const mergedPr = selectMergedPull(rawPulls, head, entry.base);
-      if (mergedPr === undefined) {
-        return {
-          ok: null,
-          unobservable: `no merged pull request with a merge commit found for head ${head}`,
-        };
-      }
-
-      const shortSha = mergedPr.mergeCommitSha.slice(0, 7);
-      const repoSlug = `${entry.owner}/${entry.name}`;
-
-      const latestResp = fetchGh(`${repoBase}/releases/latest`);
-      if (latestResp.status === 404) {
-        return {
-          ok: null,
-          unobservable: `merge commit ${shortSha} is waiting for a published release: ${repoSlug} has no published latest release`,
-        };
-      }
-      if (latestResp.status < 200 || latestResp.status >= 300) {
-        throw new ObserverError(
-          "GITHUB_API_ERROR",
-          `GitHub latest release API error (status ${String(latestResp.status)}): ${latestResp.body}`,
-        );
-      }
-      const latestJson = parseJson(latestResp.body);
-      if (!isRec(latestJson)) {
-        throw new ObserverError(
-          "INVALID_OBSERVER_RESPONSE",
-          "GitHub latest release response must be a JSON object",
-        );
-      }
-      const latest = parsePublishedRelease(latestJson);
-      if (latest === undefined) {
-        return {
-          ok: null,
-          unobservable: `merge commit ${shortSha} is waiting for a published release: latest release of ${repoSlug} is not a published release`,
-        };
-      }
-
-      const compareResp = fetchGh(
-        `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(latest.tagName)}`,
-      );
-      if (compareResp.status === 404) {
-        return {
-          ok: null,
-          unobservable: `merge commit ${shortSha} could not be compared against latest published release ${latest.tagName} of ${repoSlug}`,
-        };
-      }
-      if (compareResp.status < 200 || compareResp.status >= 300) {
-        throw new ObserverError(
-          "GITHUB_API_ERROR",
-          `GitHub compare API error for ${latest.tagName} (status ${String(compareResp.status)}): ${compareResp.body}`,
-        );
-      }
-      const compareJson = parseJson(compareResp.body);
-      if (!isRec(compareJson)) {
-        throw new ObserverError(
-          "INVALID_OBSERVER_RESPONSE",
-          `GitHub compare response for ${latest.tagName} must be a JSON object`,
-        );
-      }
-      const status = nonEmpty(compareJson["status"]);
-      if (status === "identical" || status === "ahead") {
-        const refs: EvidenceRef[] = [
-          {
-            kind: "release",
-            id: latest.tagName,
-            ...(latest.url !== undefined ? { url: latest.url } : {}),
-          },
-          { kind: "commit", id: mergedPr.mergeCommitSha },
-        ];
-        const evidenceAt = normalizeEvidenceAt(latest.publishedAt);
-        return {
-          ok: true,
-          evidence: {
-            ...(evidenceAt !== undefined ? { at: evidenceAt } : {}),
-            refs,
-          },
-        };
-      }
-
+      },
+    );
+    const mergedPr = selectMergedPull(rawPulls, head, entry.base);
+    if (mergedPr === undefined) {
       return {
         ok: null,
-        unobservable: `merge commit ${shortSha} is not contained in latest published release ${latest.tagName} of ${repoSlug} (compare status: ${status ?? "unknown"})`,
+        unobservable: `no merged pull request with a merge commit found for head ${head}`,
       };
-    }),
+    }
+
+    const shortSha = mergedPr.mergeCommitSha.slice(0, 7);
+    const repoSlug = `${entry.owner}/${entry.name}`;
+
+    const latestResp = fetchGh(`${repoBase}/releases/latest`);
+    if (latestResp.status === 404) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} is waiting for a published release: ${repoSlug} has no published latest release`,
+      };
+    }
+    if (latestResp.status < 200 || latestResp.status >= 300) {
+      throw new ObserverError(
+        "GITHUB_API_ERROR",
+        `GitHub latest release API error (status ${String(latestResp.status)}): ${latestResp.body}`,
+      );
+    }
+    const latestJson = parseJson(latestResp.body);
+    if (!isRec(latestJson)) {
+      throw new ObserverError(
+        "INVALID_OBSERVER_RESPONSE",
+        "GitHub latest release response must be a JSON object",
+      );
+    }
+    const latest = parsePublishedRelease(latestJson);
+    if (latest === undefined) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} is waiting for a published release: latest release of ${repoSlug} is not a published release`,
+      };
+    }
+
+    const compareResp = fetchGh(
+      `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(latest.tagName)}`,
+    );
+    if (compareResp.status === 404) {
+      return {
+        ok: null,
+        unobservable: `merge commit ${shortSha} could not be compared against latest published release ${latest.tagName} of ${repoSlug}`,
+      };
+    }
+    if (compareResp.status < 200 || compareResp.status >= 300) {
+      throw new ObserverError(
+        "GITHUB_API_ERROR",
+        `GitHub compare API error for ${latest.tagName} (status ${String(compareResp.status)}): ${compareResp.body}`,
+      );
+    }
+    const compareJson = parseJson(compareResp.body);
+    if (!isRec(compareJson)) {
+      throw new ObserverError(
+        "INVALID_OBSERVER_RESPONSE",
+        `GitHub compare response for ${latest.tagName} must be a JSON object`,
+      );
+    }
+    const status = nonEmpty(compareJson["status"]);
+    if (status === "identical" || status === "ahead") {
+      const refs: EvidenceRef[] = [
+        {
+          kind: "release",
+          id: latest.tagName,
+          ...(latest.url !== undefined ? { url: latest.url } : {}),
+        },
+        { kind: "commit", id: mergedPr.mergeCommitSha },
+      ];
+      const evidenceAt = normalizeEvidenceAt(latest.publishedAt);
+      return {
+        ok: true,
+        evidence: {
+          ...(evidenceAt !== undefined ? { at: evidenceAt } : {}),
+          refs,
+        },
+      };
+    }
+
+    return {
+      ok: null,
+      unobservable: `merge commit ${shortSha} is not contained in latest published release ${latest.tagName} of ${repoSlug} (compare status: ${status ?? "unknown"})`,
+    };
+  }),
 });

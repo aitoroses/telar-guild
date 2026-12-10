@@ -10984,8 +10984,20 @@ export default guild.config({
       ],
     });
   });
+});
 
-  it("moves result-sizing to size-refused with observer-error in telar case on a 403 rate limit and recovers on RetrySize", async () => {
+describe("live fake-GitHub result.prod-size rate-limit recovery", () => {
+  let sizeServer: ReturnType<typeof createServer> | undefined;
+
+  afterAll(async () => {
+    if (sizeServer !== undefined && sizeServer.listening) {
+      await new Promise<void>((resolve) => {
+        sizeServer?.close(() => resolve());
+      });
+    }
+  });
+
+  const sizeRateLimitBuilding = checkpoint(async () => {
     const binPath = inject("telarBin");
     const head = "deadbeef5678";
     let rateLimited = true;
@@ -11026,26 +11038,26 @@ export default guild.config({
       res.writeHead(404, { "content-type": "application/json" });
       res.end(JSON.stringify({ message: "Not Found" }));
     });
+    sizeServer = srv;
     await new Promise<void>((resolve) => {
       srv.listen(0, "127.0.0.1", () => resolve());
     });
-    try {
-      const rawAddress = srv.address();
-      if (rawAddress === null || typeof rawAddress === "string") {
-        throw new Error("expected TCP server address");
-      }
-      const authority = `127.0.0.1:${String(rawAddress.port)}`;
-      const root = path.join(scratch, "host-size-rate-limit");
-      const installDir = path.join(root, "installation");
-      const teamDir = path.join(root, "acme");
-      const home = path.join(root, "home");
-      mkdirSync(teamDir, { recursive: true });
-      mkdirSync(home, { recursive: true });
-      cpSync(INSTALL_DIR, installDir, { recursive: true });
+    const rawAddress = srv.address();
+    if (rawAddress === null || typeof rawAddress === "string") {
+      throw new Error("expected TCP server address");
+    }
+    const authority = `127.0.0.1:${String(rawAddress.port)}`;
+    const root = path.join(scratch, "host-size-rate-limit");
+    const installDir = path.join(root, "installation");
+    const teamDir = path.join(root, "acme");
+    const home = path.join(root, "home");
+    mkdirSync(teamDir, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, installDir, { recursive: true });
 
-      writeFileSync(
-        path.join(teamDir, "telar.config.ts"),
-        `import { guild } from "../installation/installation.mjs";
+    writeFileSync(
+      path.join(teamDir, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
 
 export default guild.config({
   name: "acme",
@@ -11092,76 +11104,112 @@ export default guild.config({
   },
 });
 `,
-        "utf8",
-      );
+      "utf8",
+    );
 
-      const updated = await runTelar(binPath, ["update"], teamDir, home);
-      expect(updated.status, updated.stderr).toBe(0);
-      const hostOnce = async () => {
-        const res = await runTelar(binPath, ["host", "--once"], teamDir, home);
-        expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
-      };
-      const statusJson = async () => {
-        const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
-        expect(res.status, res.stderr).toBe(0);
-        return parseStatusView(res);
-      };
-      const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
-        const p = path.join(root, `${name}.json`);
-        writeFileSync(p, JSON.stringify(payload), "utf8");
-        const res = await runTelar(binPath, ["answer", caseId, p], teamDir, home, {
-          TELAR_SEAT: `acme/${seat}`,
-        });
-        expect(res.status, `${name}: ${res.stdout}\n${res.stderr}`).toBe(0);
-      };
-
-      await hostOnce();
-      const archSeat = seatOf(await statusJson(), "architect");
-      await answerJson("c-000002", archSeat, "design", {
-        _tag: "Design",
-        decisions: [],
-        summary: "Small change",
-        removes: "Old code",
-        plan: [{ title: "Apply change", estLines: 20 }],
-        estimatedLines: 20,
-        sizeReference: HOST_SIZE_REFERENCE,
-        changeKind: "same-shape",
-        invariants: ["Existing behavior stays intact"],
-        outOfScope: [],
+    const updated = await runTelar(binPath, ["update"], teamDir, home);
+    expect(updated.status, updated.stderr).toBe(0);
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], teamDir, home);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    };
+    const statusJson = async () => {
+      const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
+      expect(res.status, res.stderr).toBe(0);
+      return parseStatusView(res);
+    };
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      const res = await runTelar(binPath, ["answer", caseId, p], teamDir, home, {
+        TELAR_SEAT: `acme/${seat}`,
       });
-      await hostOnce();
-      const leadSeat = seatOf(await statusJson(), "lead");
-      await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
-      await hostOnce();
-      const builderSeat = seatOf(await statusJson(), "builder");
-      await answerJson("c-000002", builderSeat, "built", {
-        _tag: "Built",
-        decisions: [],
-        repo: "api",
-        head,
-        prodChangedLines: 20,
-        totalChangedLines: 20,
-        removedLines: 5,
-        realStartCheck: { command: "just check", result: "passed" },
-      });
-      await hostOnce();
+      expect(res.status, `${name}: ${res.stdout}\n${res.stderr}`).toBe(0);
+    };
 
-      const blockedCase = await runTelar(binPath, ["case", "c-000002"], teamDir, home);
-      expect(blockedCase.status, blockedCase.stderr).toBe(0);
-      expect(blockedCase.stdout).toContain("size-refused");
-      expect(blockedCase.stdout).toContain("GITHUB_RATE_LIMITED");
+    await hostOnce();
+    const archSeat = seatOf(await statusJson(), "architect");
+    await answerJson("c-000002", archSeat, "design", {
+      _tag: "Design",
+      decisions: [],
+      summary: "Small change",
+      removes: "Old code",
+      plan: [{ title: "Apply change", estLines: 20 }],
+      estimatedLines: 20,
+      sizeReference: HOST_SIZE_REFERENCE,
+      changeKind: "same-shape",
+      invariants: ["Existing behavior stays intact"],
+      outOfScope: [],
+    });
+    await hostOnce();
+    const leadSeat = seatOf(await statusJson(), "lead");
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await hostOnce();
+    return {
+      binPath,
+      teamDir,
+      home,
+      head,
+      leadSeat,
+      hostOnce,
+      statusJson,
+      answerJson,
+      clearRateLimit: () => {
+        rateLimited = false;
+      },
+    };
+  });
 
-      rateLimited = false;
-      await answerJson("c-000002", leadSeat, "retry-size", { _tag: "RetrySize", decisions: [] });
-      await hostOnce();
+  it("drives an outcome to building against a rate-limited fake GitHub", async () => {
+    await sizeRateLimitBuilding();
+  });
 
-      const recoveredCase = await runTelar(binPath, ["case", "c-000002"], teamDir, home);
-      expect(recoveredCase.status, recoveredCase.stderr).toBe(0);
-      expect(recoveredCase.stdout).toContain("c-000002 outcome reading");
-    } finally {
-      await new Promise<void>((resolve) => {
-        srv.close(() => resolve());
-      });
-    }
+  const sizeRateLimitRefused = checkpoint(async () => {
+    const state = await sizeRateLimitBuilding();
+    const builderSeat = seatOf(await state.statusJson(), "builder");
+    await state.answerJson("c-000002", builderSeat, "built", {
+      _tag: "Built",
+      decisions: [],
+      repo: "api",
+      head: state.head,
+      prodChangedLines: 20,
+      totalChangedLines: 20,
+      removedLines: 5,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    await state.hostOnce();
+    return state;
+  });
+
+  it("moves result-sizing to size-refused with observer-error in telar case on a 403 rate limit", async () => {
+    const state = await sizeRateLimitRefused();
+    const blockedCase = await runTelar(
+      state.binPath,
+      ["case", "c-000002"],
+      state.teamDir,
+      state.home,
+    );
+    expect(blockedCase.status, blockedCase.stderr).toBe(0);
+    expect(blockedCase.stdout).toContain("size-refused");
+    expect(blockedCase.stdout).toContain("GITHUB_RATE_LIMITED");
+  });
+
+  it("recovers from size-refused to reading on RetrySize once the rate limit clears", async () => {
+    const state = await sizeRateLimitRefused();
+    state.clearRateLimit();
+    await state.answerJson("c-000002", state.leadSeat, "retry-size", {
+      _tag: "RetrySize",
+      decisions: [],
+    });
+    await state.hostOnce();
+
+    const recoveredCase = await runTelar(
+      state.binPath,
+      ["case", "c-000002"],
+      state.teamDir,
+      state.home,
+    );
+    expect(recoveredCase.status, recoveredCase.stderr).toBe(0);
+    expect(recoveredCase.stdout).toContain("c-000002 outcome reading");
   });
 });

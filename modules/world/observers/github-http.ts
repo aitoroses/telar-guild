@@ -130,15 +130,17 @@ export function githubGateBlockedResult(err: GithubGateBlockedError): {
   };
 }
 
-export function withGithubGateErrors<T>(
-  run: () => T,
-): T | ReturnType<typeof githubGateBlockedResult> {
-  try {
-    return run();
-  } catch (err: unknown) {
-    if (err instanceof GithubGateBlockedError) return githubGateBlockedResult(err);
-    throw err;
-  }
+export function withGithubGateErrors<Args extends readonly unknown[], R>(
+  fn: (...args: Args) => R,
+): (...args: Args) => R | ReturnType<typeof githubGateBlockedResult> {
+  return (...args) => {
+    try {
+      return fn(...args);
+    } catch (err: unknown) {
+      if (err instanceof GithubGateBlockedError) return githubGateBlockedResult(err);
+      throw err;
+    }
+  };
 }
 
 export type GhFetch = (url: string) => WorldNetworkResponse;

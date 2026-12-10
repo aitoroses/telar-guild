@@ -583,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("da7ceeeec4c15eafed6b1ef21ef5091bd501423e7610e067cbc8159de212cc63");
+    expect(casesHash).toBe("595b7f0f912426dbff261e3b65c603a057f371acc220c9c76090b25a60b03bfe");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2372,6 +2372,89 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(() =>
       guildInstallation(cfg, { world: stripSecrets(["env:GH_TOKEN", "env:GITHUB_TOKEN"]) }),
     ).toThrow(/github:token/);
+
+    // Wrong-path grants must fail admission even when carrying github:token
+    const wrongPathWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET"],
+          pathPrefixes: ["/user"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: wrongPathWorld })).toThrow(/\/repos\//);
+
+    // Partial-segment prefix confusion and overly narrow sub-path grants must fail admission
+    const partialSegmentWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team/api-servic", "/repos/team/shared-lib/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: partialSegmentWorld })).toThrow(
+      /\/repos\/team\/api-service\//,
+    );
+
+    const subEndpointWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team/api-service/pulls/", "/repos/team/shared-lib/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: subEndpointWorld })).toThrow(
+      /\/repos\/team\/api-service\//,
+    );
+
+    // Valid repo-scoped grants covering all declared repos must stay admitted
+    const repoScopedWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team/api-service/", "/repos/team/shared-lib/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: repoScopedWorld })).not.toThrow();
+
+    const ownerScopedWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: ownerScopedWorld })).not.toThrow();
+
+    // Missing PATCH method for github-close-outcome-prs action must fail admission
+    const getOnlyWorld = {
+      ...world,
+      grants: {
+        ...world.grants,
+        guild: {
+          ...world.grants["guild"],
+          network: (world.grants["guild"]?.network ?? []).map((n) => ({
+            ...n,
+            methods: ["GET"] as const,
+          })),
+        },
+      },
+    };
+    expect(() => guildInstallation(cfg, { world: getOnlyWorld })).toThrow(/PATCH/);
 
     const loopbackWorld = guildWorld(cfg, {
       grants: {

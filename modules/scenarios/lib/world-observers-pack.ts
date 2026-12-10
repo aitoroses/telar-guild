@@ -1198,7 +1198,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            "44ade60c30b3b9e48177726bfac326ed321da74339001b723139133608f1be37",
+            "afbb150e02b2c62c16b49cd996465aee70d202e4b902fee99de5fde190e42317",
             `
             ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
             estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -

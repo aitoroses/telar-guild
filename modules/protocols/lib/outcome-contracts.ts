@@ -449,7 +449,7 @@ const escalationResolutionVariants = {
   EndEscalation: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
-      "Why this outcome is closed unmerged after loop escalation",
+      "Why this escalated outcome is closed without continuing",
     ),
   },
 };

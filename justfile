@@ -15,6 +15,7 @@ lint:
     bash scripts/build-runners-doc.sh --check
     node lint/check-docs.ts --check
     node lint/check-upcasters.ts --check
+    bash scripts/check-pin-workflow-guard.sh
     pnpm exec oxlint --type-aware --deny-warnings
     bash "$(node --input-type=module -e 'import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);')/scripts/ci-lint.sh" .github/workflows
 

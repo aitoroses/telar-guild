@@ -114,6 +114,10 @@ export type { AdmittedGuildConfig, AdmittedProject, AdmittedRepo };
 
 const admittedGuildConfigs = new WeakSet<object>();
 const admittedRepos = new WeakSet<object>();
+let lastAdmittedGuildConfig: AdmittedGuildConfig | undefined;
+
+export const getLastAdmittedGuildConfig = (): AdmittedGuildConfig | undefined =>
+  lastAdmittedGuildConfig;
 
 export const isAdmittedGuildConfig = (v: unknown): v is AdmittedGuildConfig =>
   typeof v === "object" && v !== null && admittedGuildConfigs.has(v);
@@ -942,6 +946,7 @@ export function admitGuildConfig(
   };
   const admitted = new AdmittedGuildConfig(resolvedData, admittedProjects, rawInput);
   admittedGuildConfigs.add(admitted);
+  lastAdmittedGuildConfig = admitted;
   return Result.succeed(admitted);
 }
 

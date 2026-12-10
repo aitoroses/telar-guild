@@ -15,7 +15,7 @@ import {
   testConfigInput,
 } from "../../config/index.ts";
 import * as Result from "effect/Result";
-import type { GuildRole } from "../../primitives/index.ts";
+import { UNMAPPED_LEGACY_REPO, type GuildRole } from "../../primitives/index.ts";
 import { guildWorld } from "../../world/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
@@ -2634,6 +2634,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     });
     const spec = guildInstallation(multiRepoCfg);
     const expectedRepoIds = ["alpha-svc", "mid-svc", "zebra-svc"];
+    const expectedCheckRepoIds = [...expectedRepoIds, UNMAPPED_LEGACY_REPO];
 
     const buildResult = spec.schemas["outcome-build-result"];
     expect(buildResult?.kind).toBe("union");
@@ -2662,7 +2663,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
       if (checkSchema?.kind === "struct") {
         expect(checkSchema.fields["repo"]?.schema, checkSchemaName).toMatchObject({
           kind: "enum",
-          values: expectedRepoIds,
+          values: expectedCheckRepoIds,
           audience: "agent",
         });
       }
@@ -2673,7 +2674,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     if (outcomeData?.kind === "struct") {
       expect(outcomeData.fields["repo"]).toMatchObject({
         optional: true,
-        schema: { kind: "enum", values: expectedRepoIds, audience: "agent" },
+        schema: { kind: "enum", values: expectedCheckRepoIds, audience: "agent" },
       });
     }
 

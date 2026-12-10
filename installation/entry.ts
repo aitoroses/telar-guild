@@ -62,17 +62,13 @@ import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
 import {
   GUILD_UPCASTERS,
   composeGuildSendPolicy,
-  createOutcomeUpcaster,
   delegationTargetEvaluator,
   guildInstallation,
   majorityEvaluator,
-  outcomeRepoResolutionFromConfig,
-  outcomeUpcaster,
   priorResolutionsEvaluator,
   priorResolutionsFixedEvaluator,
   scoreEvaluator,
   unresolvedExhaustedEvaluator,
-  type OutcomeRepoResolution,
 } from "../modules/protocols/index.ts";
 import {
   buildAckScenarios,
@@ -395,7 +391,6 @@ const TEAM_SEND_HOOKS: Readonly<Record<string, SendHook>> = {
 };
 
 let scenarioConfig: AdmittedGuildConfig | undefined;
-let activeOutcomeRepoResolution: OutcomeRepoResolution | undefined;
 
 function teamSendHook(): SendHook | undefined {
   const ref = scenarioConfig?.data.sendHook;
@@ -600,7 +595,7 @@ function normalizeHostConfig(options: GuildHostConfigInput | GuildHostConfig): G
 function admitTeam(
   config: GuildHostConfig,
 ): Result.Result<AdmittedGuildConfig, readonly ConfigValidationError[]> {
-  const admitted = admitGuildConfig({
+  return admitGuildConfig({
     format: "telar-guild.config/1",
     ...(config.federation !== undefined ? { federation: config.federation } : {}),
     ...(config.slots !== undefined ? { slots: config.slots } : {}),
@@ -612,10 +607,6 @@ function admitTeam(
     projects: config.projects ?? [],
     ...(config.openings !== undefined ? { initialCases: config.openings } : {}),
   });
-  if (Result.isSuccess(admitted)) {
-    activeOutcomeRepoResolution = outcomeRepoResolutionFromConfig(admitted.success);
-  }
-  return admitted;
 }
 
 function problemPath(path: readonly ConfigPathSegment[]): string {
@@ -728,10 +719,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
     priorResolutionsFixedEvaluator,
     unresolvedExhaustedEvaluator,
   ],
-  upcasters: [
-    createOutcomeUpcaster(() => activeOutcomeRepoResolution),
-    ...GUILD_UPCASTERS.filter((u) => u.id !== outcomeUpcaster.id),
-  ],
+  upcasters: GUILD_UPCASTERS,
   fills: {
     "input:guild.config-check": (args) => {
       const checked = checkGuildConfig(args);
@@ -739,11 +727,6 @@ const guildInstallationDef: GuildDef = defineInstallation({
         throw new PluginCallError(checked.failure.code, checked.failure.message);
       }
       scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
-      if (checked.success.scenarioConfig !== undefined) {
-        activeOutcomeRepoResolution = outcomeRepoResolutionFromConfig(
-          checked.success.scenarioConfig,
-        );
-      }
       return { extensions: checked.success.extensions };
     },
     "hook:guild.send": (args) => {
@@ -753,26 +736,8 @@ const guildInstallationDef: GuildDef = defineInstallation({
   },
 });
 
-function refreshOutcomeRepoResolutionFromSpecFrame(frame: unknown): void {
-  if (!Predicate.isObject(frame) || frame["point"] !== "install:spec") return;
-  const args = frame["args"];
-  if (!Predicate.isObject(args)) return;
-  const rawConfig = args["config"];
-  if (!Predicate.isObject(rawConfig) || typeof rawConfig["name"] !== "string") return;
-  const projects = rawConfig["projects"];
-  if (!Array.isArray(projects)) return;
-  admitTeam({
-    name: rawConfig["name"],
-    ...(Array.isArray(rawConfig["areas"]) ? { areas: rawConfig["areas"] } : {}),
-    projects,
-  });
-}
-
 export const declare: DeclareFrame<"guild"> = guildInstallationDef.declare;
-export const call: (frame: unknown) => InstallationCallReply = (frame) => {
-  refreshOutcomeRepoResolutionFromSpecFrame(frame);
-  return guildInstallationDef.call(frame);
-};
+export const call: (frame: unknown) => InstallationCallReply = guildInstallationDef.call;
 export interface GuildInstallation {
   readonly name: "guild";
   readonly declare: DeclareFrame<"guild">;

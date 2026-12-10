@@ -8,6 +8,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
+import { UNMAPPED_LEGACY_REPO } from "../../primitives/index.ts";
 import {
   GUILD_UPCASTERS,
   consultUpcaster,
@@ -186,18 +187,18 @@ describe("guild/upcaster/outcome/1", () => {
       upcaster.upcast(input("outcome", { ...baseOutcome, project: "ops", repo: "acme/api" }, []))
         .data["repo"],
     ).toBe("ops-api");
-    // Ambiguous owner/name without matching project clears repo instead of guessing
+    // Ambiguous owner/name without matching project marks repo as unmapped instead of guessing
     expect(
       upcaster.upcast(input("outcome", { ...baseOutcome, project: "other", repo: "acme/api" }, []))
         .data,
-    ).toEqual({ ...baseOutcome, project: "other" });
+    ).toEqual({ ...baseOutcome, project: "other", repo: UNMAPPED_LEGACY_REPO });
 
-    // Unknown / unmapped repo is cleared idempotently without mutating input
+    // Unknown / unmapped repo is marked with UNMAPPED_LEGACY_REPO idempotently without mutating input
     const legacyUnknown = { ...baseOutcome, repo: "other/unknown" };
-    const cleared = upcaster.upcast(input("outcome", legacyUnknown, [])).data;
-    expect(cleared).toEqual(baseOutcome);
+    const marked = upcaster.upcast(input("outcome", legacyUnknown, [])).data;
+    expect(marked).toEqual({ ...baseOutcome, repo: UNMAPPED_LEGACY_REPO });
     expect(legacyUnknown.repo).toBe("other/unknown");
-    expect(upcaster.upcast(input("outcome", cleared, [])).data).toEqual(cleared);
+    expect(upcaster.upcast(input("outcome", marked, [])).data).toEqual(marked);
   });
 });
 

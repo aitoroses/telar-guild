@@ -6,7 +6,12 @@ import {
   type UpcastFact,
   type Upcaster,
 } from "telar/spec";
-import { classifyRepoRemote, type AdmittedGuildConfig } from "../../config/index.ts";
+import {
+  classifyRepoRemote,
+  getLastAdmittedGuildConfig,
+  type AdmittedGuildConfig,
+} from "../../config/index.ts";
+import { UNMAPPED_LEGACY_REPO } from "../../primitives/index.ts";
 
 // Upcasters move an open case written under an older guild spec to the adopted one (ADR 0100).
 // Each fills only the fields the adopted schema rejects, from the case's own data and facts.
@@ -101,7 +106,12 @@ function upcastOutcomeRepo(
   if (resolution === undefined || resolution.repoIds.size === 0) return data;
   const rawRepo = data["repo"];
   if (rawRepo === undefined) return data;
-  if (typeof rawRepo === "string" && resolution.repoIds.has(rawRepo)) return data;
+  if (
+    typeof rawRepo === "string" &&
+    (resolution.repoIds.has(rawRepo) || rawRepo === UNMAPPED_LEGACY_REPO)
+  ) {
+    return data;
+  }
   if (typeof rawRepo === "string") {
     const ownerName = normalizeGitHubOwnerName(rawRepo);
     if (ownerName !== undefined) {
@@ -114,7 +124,7 @@ function upcastOutcomeRepo(
       if (resolved !== undefined) return { ...data, repo: resolved };
     }
   }
-  return stripFields(data, ["repo"]);
+  return { ...data, repo: UNMAPPED_LEGACY_REPO };
 }
 
 /**
@@ -162,7 +172,10 @@ export function createOutcomeUpcaster(
   });
 }
 
-export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = createOutcomeUpcaster();
+export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = createOutcomeUpcaster(() => {
+  const cfg = getLastAdmittedGuildConfig();
+  return cfg === undefined ? undefined : outcomeRepoResolutionFromConfig(cfg);
+});
 
 const isOldRow = (row: unknown): row is Rec => isRec(row) && row["rationale"] !== undefined;
 

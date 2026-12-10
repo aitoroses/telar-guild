@@ -11782,8 +11782,10 @@ export default guild.config({
     for (const [name, payload] of [
       ["built-owner-name", builtPayload("acme/api")],
       ["built-unknown", builtPayload("unknown-repo")],
+      ["built-sentinel", builtPayload("unmapped:legacy-repo")],
       ["already-met-owner-name", alreadyMetPayload("acme/api")],
       ["already-met-unknown", alreadyMetPayload("unknown-repo")],
+      ["already-met-sentinel", alreadyMetPayload("unmapped:legacy-repo")],
     ] as const) {
       const dryRun = await state.submitRaw("c-000002", state.builderSeat, `${name}-dry`, payload, [
         "--dry-run",
@@ -11887,6 +11889,7 @@ export default guild.config({
     }
     const authority = `127.0.0.1:${String(rawAddress.port)}`;
     const root = path.join(scratch, "host-repo-id-upcast");
+    const installDir = path.join(root, "installation");
     const configDir = path.join(root, "repo-upcast");
     const home = path.join(root, "home");
     const xdgEnv = {
@@ -11894,9 +11897,27 @@ export default guild.config({
       XDG_STATE_HOME: path.join(root, "xdg-state"),
       XDG_DATA_HOME: path.join(root, "xdg-data"),
     };
+    mkdirSync(installDir, { recursive: true });
     mkdirSync(configDir, { recursive: true });
     mkdirSync(home, { recursive: true });
-    cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
+
+    // Start from the unmodified v0.44.0 release bundle when git history has the tag; fall back to
+    // patching the current bundle's spec to pre-upgrade free-text repo on shallow CI checkouts.
+    let prevBundleSource: string | undefined;
+    try {
+      prevBundleSource = execFileSync("git", ["show", "v0.44.0:installation/installation.mjs"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      prevBundleSource = undefined;
+    }
+    if (prevBundleSource !== undefined) {
+      writeFileSync(path.join(installDir, "installation.mjs"), prevBundleSource, "utf8");
+    } else {
+      cpSync(INSTALL_DIR, installDir, { recursive: true });
+    }
 
     const teamOpts = {
       name: "repo-upcast",
@@ -11936,8 +11957,8 @@ export default guild.config({
         },
         {
           project: "api-proj",
-          title: "Legacy unmapped repo in reading",
-          doneWhen: "Clears unmapped repo with zero PINNED lines",
+          title: "Legacy unmapped repo in result-sizing",
+          doneWhen: "Adopts without passing size gate and lands on lead in size-refused",
           subtraction: "Free-text repo",
         },
       ],
@@ -11965,8 +11986,11 @@ export default cfg;
       );
     };
 
-    // Pre-upgrade spec: outcome-build-result, outcome-data.repo, and repo-head-* checks accepted free-text repo.
-    writeCfg(`
+    if (prevBundleSource !== undefined) {
+      writeCfg("");
+    } else {
+      // Shallow checkout fallback: pre-upgrade spec accepted free-text repo everywhere.
+      writeCfg(`
 if (cfg.spec !== undefined) {
   const spec = cfg.spec as unknown as {
     schemas: Record<string, {
@@ -11994,6 +12018,7 @@ if (cfg.spec !== undefined) {
     }
   }
 }`);
+    }
 
     for (const cmd of [["update"], ["host", "--once"]] as const) {
       const res = await runTelar(binPath, cmd, configDir, home, xdgEnv);
@@ -12024,10 +12049,7 @@ if (cfg.spec !== undefined) {
     };
 
     const archSeat = await waitingSeat("c-000002");
-    for (const [caseId, changeKind] of [
-      ["c-000002", "same-shape"],
-      ["c-000003", "move"],
-    ] as const) {
+    for (const caseId of ["c-000002", "c-000003"] as const) {
       await answerJson(caseId, archSeat, `design-${caseId}`, {
         _tag: "Design",
         decisions: [],
@@ -12036,7 +12058,7 @@ if (cfg.spec !== undefined) {
         plan: [{ title: "Apply change", estLines: 12 }],
         estimatedLines: 12,
         sizeReference: HOST_SIZE_REFERENCE,
-        changeKind,
+        changeKind: "same-shape",
         invariants: ["Clean upgrade"],
         outOfScope: [],
       });
@@ -12045,6 +12067,7 @@ if (cfg.spec !== undefined) {
 
     return {
       binPath,
+      installDir,
       configDir,
       home,
       xdgEnv,
@@ -12080,8 +12103,8 @@ if (cfg.spec !== undefined) {
 
   const legacyOwnerNameReady = checkpoint(async () => {
     const state = await legacyOwnerNameShaped();
-    // Submit legacy non-id repos before adopting the narrowed spec:
-    // c-000002 lands in result-sizing with owner/name "acme/api"; c-000003 (move) lands in reading with "other/unknown".
+    // Both outcomes enter result-sizing with legacy non-id repos before adopting the narrowed spec:
+    // c-000002 carries configured owner/name "acme/api"; c-000003 carries unmapped "other/unknown".
     await state.answerJson("c-000002", await state.waitingSeat("c-000002"), "built-owner-name", {
       _tag: "Built",
       decisions: [],
@@ -12105,22 +12128,28 @@ if (cfg.spec !== undefined) {
     return state;
   });
 
-  it("stages pre-upgrade outcomes with owner/name in result-sizing and unmapped repo in reading", async () => {
+  it("stages both mapped and unmapped legacy outcomes in result-sizing before adoption", async () => {
     const state = await legacyOwnerNameReady();
-    const sizingBefore = await runTelar(
-      state.binPath,
-      ["case", "c-000002", "--data"],
-      state.configDir,
-      state.home,
-      state.xdgEnv,
-    );
-    expect(sizingBefore.status, sizingBefore.stderr).toBe(0);
-    expect(sizingBefore.stdout).toContain("c-000002 outcome result-sizing");
-    expect(sizingBefore.stdout).toContain("repo: acme/api");
+    for (const [caseId, repo] of [
+      ["c-000002", "acme/api"],
+      ["c-000003", "other/unknown"],
+    ] as const) {
+      const sizingBefore = await runTelar(
+        state.binPath,
+        ["case", caseId, "--data"],
+        state.configDir,
+        state.home,
+        state.xdgEnv,
+      );
+      expect(sizingBefore.status, sizingBefore.stderr).toBe(0);
+      expect(sizingBefore.stdout).toContain(`${caseId} outcome result-sizing`);
+      expect(sizingBefore.stdout).toContain(`repo: ${repo}`);
+    }
   });
 
   const legacyOwnerNameAdopted = checkpoint(async () => {
     const state = await legacyOwnerNameReady();
+    cpSync(INSTALL_DIR, state.installDir, { recursive: true });
     state.writeCfg("");
     const updated = await runTelar(
       state.binPath,
@@ -12131,6 +12160,8 @@ if (cfg.spec !== undefined) {
     );
     expect(updated.status, `${updated.stdout}\n${updated.stderr}`).toBe(0);
     expect(updated.stdout).not.toContain("PINNED");
+    expect(updated.stdout).toContain("MOVE c-000002");
+    expect(updated.stdout).toContain("MOVE c-000003");
     expect(updated.stdout).toContain("upcast guild/upcaster/outcome/1");
 
     const checked = await runTelar(
@@ -12145,45 +12176,38 @@ if (cfg.spec !== undefined) {
     return state;
   });
 
-  it("adopts the narrowed spec via guild/upcaster/outcome/1 with zero PINNED lines", async () => {
+  it("adopts both mapped and unmapped result-sizing outcomes via guild/upcaster/outcome/1 with zero PINNED lines", async () => {
     await legacyOwnerNameAdopted();
   });
 
-  it("maps owner/name to repos[].id through result.prod-size, clears unmapped repo, and replays cleanly", async () => {
+  it("advances mapped owner/name to reading, moves unmapped repo to size-refused with MISSING_REPO_ID for lead recovery, and replays cleanly", async () => {
     const state = await legacyOwnerNameAdopted();
     try {
-      const mappedCase = await runTelar(
+      await state.hostOnce();
+
+      const readingAfter = await runTelar(
         state.binPath,
         ["case", "c-000002", "--data"],
         state.configDir,
         state.home,
         state.xdgEnv,
       );
-      expect(mappedCase.status, mappedCase.stderr).toBe(0);
-      expect(mappedCase.stdout).toContain("repo: api");
-
-      const clearedCase = await runTelar(
-        state.binPath,
-        ["case", "c-000003", "--data"],
-        state.configDir,
-        state.home,
-        state.xdgEnv,
-      );
-      expect(clearedCase.status, clearedCase.stderr).toBe(0);
-      expect(clearedCase.stdout).toContain("c-000003 outcome reading");
-      expect(clearedCase.stdout).not.toContain("repo: other/unknown");
-
-      // After upcasting acme/api -> api, result.prod-size observes cleanly against fake GitHub and advances to reading.
-      await state.hostOnce();
-      const readingAfter = await runTelar(
-        state.binPath,
-        ["case", "c-000002"],
-        state.configDir,
-        state.home,
-        state.xdgEnv,
-      );
       expect(readingAfter.status, readingAfter.stderr).toBe(0);
       expect(readingAfter.stdout).toContain("c-000002 outcome reading");
+      expect(readingAfter.stdout).toContain("repo: api");
+
+      const refusedAfter = await runTelar(
+        state.binPath,
+        ["case", "c-000003"],
+        state.configDir,
+        state.home,
+        state.xdgEnv,
+      );
+      expect(refusedAfter.status, refusedAfter.stderr).toBe(0);
+      expect(refusedAfter.stdout).toContain("c-000003 outcome size-refused");
+      expect(refusedAfter.stdout).toContain("observer-error MISSING_REPO_ID");
+      expect(refusedAfter.stdout).toContain("allowed: api");
+      expect(refusedAfter.stdout).toContain("owes outcome-lead-answer");
 
       const replayed = await runTelar(
         state.binPath,

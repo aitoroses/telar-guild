@@ -7,6 +7,7 @@ import {
   type WorldPowers,
 } from "telar/spec";
 import type { GithubPullEntry, GithubPullParams } from "telar/std";
+import { UNMAPPED_LEGACY_REPO } from "../../primitives/index.ts";
 import { GITHUB_TOKEN_SECRET_REF } from "../grants.ts";
 
 export const SLUG_RE: RegExp = /^[^\s/?#]+$/;
@@ -59,7 +60,8 @@ export type GithubGateBlockCode =
   | "GITHUB_AUTH_MISSING"
   | "SECRET_NOT_FOUND"
   | "GITHUB_AUTH_FAILED"
-  | "GITHUB_RATE_LIMITED";
+  | "GITHUB_RATE_LIMITED"
+  | "MISSING_REPO_ID";
 
 export class GithubGateBlockedError extends Error {
   readonly code: GithubGateBlockCode;
@@ -241,8 +243,15 @@ export function resolveGithubPullTarget(p: GithubPullParams, args: Rec): Resolve
   let entry: GithubPullEntry;
   if ("byRepo" in p) {
     const repo = p.repo ?? args["repo"];
-    if (typeof repo !== "string" || repo.length === 0) {
-      throw new ObserverError("INVALID_OBSERVER_PARAMS", 'missing string "repo" for byRepo lookup');
+    if (typeof repo !== "string" || repo.length === 0 || repo === UNMAPPED_LEGACY_REPO) {
+      const allowed = Object.keys(p.byRepo).toSorted();
+      throw new GithubGateBlockedError(
+        "MISSING_REPO_ID",
+        undefined,
+        allowed.length > 0
+          ? `outcome has no configured installation repo id (allowed: ${allowed.join(", ")}); reopen or stop the outcome`
+          : "outcome has no configured installation repo id; reopen or stop the outcome",
+      );
     }
     const found = p.byRepo[repo];
     if (found === undefined) {

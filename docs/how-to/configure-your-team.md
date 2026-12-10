@@ -120,8 +120,9 @@ telar status --json
   "instances": [
     {
       "host": "paused",
-      "imports": ["../installation/installation.mjs"],
+      "imports": ["<installation>"],
       "installName": "guild",
+      "installVersion": "<installVersion>",
       "lastPassAgeMs": 0,
       "lastPassAt": 1700000000000,
       "name": "acme",

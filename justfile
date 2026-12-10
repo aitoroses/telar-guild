@@ -30,6 +30,16 @@ test-ci suite:
 watch:
     pnpm exec vitest --watch
 
+verify-guide:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bash scripts/build-installation.sh --check
+    bin="$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')"
+    mkdir -p dist
+    "$bin" build installation/installation.mjs installation/installation.d.mts --out dist
+    cp installation/installation.mjs installation/installation.d.mts dist/
+    bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "aitoroses/telar-guild"
+
 hygiene:
     bash scripts/check-thin.sh
     bash scripts/check-just-recipes.sh

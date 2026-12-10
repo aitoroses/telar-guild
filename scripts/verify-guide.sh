@@ -311,7 +311,13 @@ if in_phase outputs; then
     exit 1
   fi
   norm_status='
-    .instances |= map(.lastPassAt = 0 | .lastPassAgeMs = 0 | .telarVersion = "0.0.0")
+    .instances |= map(
+      .lastPassAt = 0
+      | .lastPassAgeMs = 0
+      | .telarVersion = "0.0.0"
+      | .installVersion = "<installVersion>"
+      | .imports = ["<installation>"]
+    )
     | .yourTurn |= map(.sinceMs = 0 | .ageMs = 0)
     | .running |= map(.sinceMs = 0 | .ageMs = 0)
     | .waiting |= map(.sinceMs = 0 | .ageMs = 0)

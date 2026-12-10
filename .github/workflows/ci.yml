@@ -82,6 +82,9 @@ jobs:
           - name: explore
             run: just test-ci explore
             timeout: 3
+          - name: verify-guide
+            run: just verify-guide
+            timeout: 3
     name: telar (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

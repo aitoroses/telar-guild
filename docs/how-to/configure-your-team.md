@@ -78,7 +78,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 2c978c395209ac3b2a9142fb4321728b4ad25415f7c805fa4ac512208ba00817)
+CHECKED acme (2 scenarios, replay ok, cases c21e2c20656a79692c4fd74b38139207d4adfeba54a5e2311d61c63f1d9734b7)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:

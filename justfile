@@ -26,7 +26,24 @@ test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios") (test-ci "explo
 
 [private]
 test-ci suite:
-    if [ '{{ suite }}' = 'explore' ]; then bash scripts/explore.sh {{ explore_depth }}; elif [ '{{ suite }}' = 'scenarios' ]; then bash scripts/build-installation.sh --check && bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);') && cd installation && "$bin" test; else pnpm exec vitest run --project '{{ suite }}'; fi
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ '{{ suite }}' = 'explore' ]; then
+        bash scripts/explore.sh {{ explore_depth }}
+    elif [ '{{ suite }}' = 'scenarios' ]; then
+        bash scripts/build-installation.sh --check
+        bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
+        cd installation && "$bin" test
+    elif [ '{{ suite }}' = 'verify-guide' ]; then
+        bash scripts/build-installation.sh --check
+        bin=$(node --input-type=module -e 'import { resolvePinnedTelarBin } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarBin().binPath);')
+        mkdir -p dist
+        "$bin" build installation/installation.mjs installation/installation.d.mts --out dist
+        cp installation/installation.mjs installation/installation.d.mts dist/
+        bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "aitoroses/telar-guild"
+    else
+        pnpm exec vitest run --project '{{ suite }}'
+    fi
 
 watch:
     pnpm exec vitest --watch

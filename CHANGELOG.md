@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/aitoroses/telar-guild/compare/v0.44.0...v0.45.0) (2026-12-10)
+
+
+### Features
+
+* **protocols:** admit repo only as an installation repo id ([#185](https://github.com/aitoroses/telar-guild/issues/185)) ([da947d3](https://github.com/aitoroses/telar-guild/commit/da947d3a93833d7453235aa5ea8e86b210370f0a))
+
 ## [0.44.0](https://github.com/aitoroses/telar-guild/compare/v0.43.0...v0.44.0) (2026-12-10)
 
 

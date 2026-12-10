@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.2](https://github.com/aitoroses/telar-guild/compare/v0.45.1...v0.45.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** upgrade telar to v6.9.1 ([#195](https://github.com/aitoroses/telar-guild/issues/195)) ([a2f6691](https://github.com/aitoroses/telar-guild/commit/a2f66910e7a2afaa6a94d944b7a2e99e96d2d6a5))
+
 ## [0.45.1](https://github.com/aitoroses/telar-guild/compare/v0.45.0...v0.45.1) (2026-12-10)
 
 

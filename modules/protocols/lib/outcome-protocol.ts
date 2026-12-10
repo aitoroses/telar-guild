@@ -7,7 +7,7 @@ import {
 // oxfmt-ignore
 import {
   designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
-  proofAnswer, resultAnswer, type OutcomeConfigProjection,
+  outcomeResultAnswer, proofAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
 // oxfmt-ignore
 import {
@@ -69,6 +69,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, seen } = outcomeJudgments;
   const { number: compareNumber, string: compareString } = outcomeCompare;
   const { ciGreen, githubMerged, releasePublished, resultProdSize, productionSeen, noRegression } = outcomeChecks(options.projection);
+  const resultAnswer = outcomeResultAnswer(options.projection.repoIds);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, releaseNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,

@@ -583,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("9be89fc63fe7c628ff67b79b282e8fed2af25b1bf41a5604019491cb3e25e96b");
+    expect(casesHash).toBe("4ecd531d9104c8f6b3a80708422b363d943593444a08d450d70e98ac386391a5");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2576,6 +2576,148 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         expect(eff.dataMap["outcome"], `${stepName} outcome`).toEqual({ $case: "id" });
         expect(eff.dataMap["outcomeTitle"], `${stepName} outcomeTitle`).toEqual({
           $field: "title",
+        });
+      }
+    }
+  });
+
+  it("constrains Built.repo, AlreadyMet.repo, and all four repo-head-* check schemas to sorted unique repos[].id enum with string fallback on zero-project configs", () => {
+    const base = testConfigInput();
+    const baseRepo = base.projects[0]?.repos[0];
+    if (baseRepo === undefined) throw new Error("missing fixture repo");
+
+    const multiRepoCfg = testConfig({
+      projects: [
+        {
+          id: projectId("web"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Web checks pass",
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("zebra-svc"),
+              remote: "git@github.com:acme/zebra.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("alpha-svc"),
+              remote: "git@github.com:acme/alpha.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+        {
+          id: projectId("ops"),
+          area: areaId("core"),
+          kinds: [kindId("service")],
+          doneWhen: "Ops checks pass",
+          productionReady: false,
+          repos: [
+            {
+              ...baseRepo,
+              id: repoId("alpha-svc"),
+              remote: "git@github.com:acme/alpha.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+            {
+              ...baseRepo,
+              id: repoId("mid-svc"),
+              remote: "git@github.com:acme/mid.git",
+              productionCheck: { _tag: "NotProductionReady", reason: "test" },
+            },
+          ],
+        },
+      ],
+    });
+    const spec = guildInstallation(multiRepoCfg);
+    const expectedRepoIds = ["alpha-svc", "mid-svc", "zebra-svc"];
+
+    const buildResult = spec.schemas["outcome-build-result"];
+    expect(buildResult?.kind).toBe("union");
+    if (buildResult?.kind === "union") {
+      for (const variantName of ["Built", "AlreadyMet"] as const) {
+        const variant = buildResult.variants[variantName];
+        expect(variant?.kind, variantName).toBe("struct");
+        if (variant?.kind === "struct") {
+          expect(variant.fields["repo"]?.schema, variantName).toMatchObject({
+            kind: "enum",
+            values: expectedRepoIds,
+            audience: "agent",
+          });
+        }
+      }
+    }
+
+    for (const checkSchemaName of [
+      "repo-head-check",
+      "repo-head-release-check",
+      "repo-head-prod-size-check",
+      "repo-head-ci-check",
+    ] as const) {
+      const checkSchema = spec.schemas[checkSchemaName];
+      expect(checkSchema?.kind, checkSchemaName).toBe("struct");
+      if (checkSchema?.kind === "struct") {
+        expect(checkSchema.fields["repo"]?.schema, checkSchemaName).toMatchObject({
+          kind: "enum",
+          values: expectedRepoIds,
+          audience: "agent",
+        });
+      }
+    }
+
+    const outcomeData = spec.schemas["outcome-data"];
+    expect(outcomeData?.kind).toBe("struct");
+    if (outcomeData?.kind === "struct") {
+      expect(outcomeData.fields["repo"]).toEqual({
+        optional: true,
+        schema: { kind: "string", nonEmpty: true },
+      });
+    }
+
+    expect(spec.roles["builder"]?.guide).toContain("repos[].id");
+
+    const zeroAdmitted = admitGuildConfig({
+      format: "telar-guild.config/1",
+      seating: {},
+      accounts: [],
+      areas: [],
+      projects: [],
+    });
+    expect(Result.isSuccess(zeroAdmitted)).toBe(true);
+    if (Result.isFailure(zeroAdmitted)) return;
+    const zeroSpec = guildInstallation(zeroAdmitted.success);
+
+    const zeroBuildResult = zeroSpec.schemas["outcome-build-result"];
+    expect(zeroBuildResult?.kind).toBe("union");
+    if (zeroBuildResult?.kind === "union") {
+      for (const variantName of ["Built", "AlreadyMet"] as const) {
+        const variant = zeroBuildResult.variants[variantName];
+        expect(variant?.kind, variantName).toBe("struct");
+        if (variant?.kind === "struct") {
+          expect(variant.fields["repo"]?.schema, variantName).toMatchObject({
+            kind: "string",
+            nonEmpty: true,
+            audience: "agent",
+          });
+        }
+      }
+    }
+    for (const checkSchemaName of [
+      "repo-head-check",
+      "repo-head-release-check",
+      "repo-head-prod-size-check",
+      "repo-head-ci-check",
+    ] as const) {
+      const checkSchema = zeroSpec.schemas[checkSchemaName];
+      expect(checkSchema?.kind, checkSchemaName).toBe("struct");
+      if (checkSchema?.kind === "struct") {
+        expect(checkSchema.fields["repo"]?.schema, checkSchemaName).toMatchObject({
+          kind: "string",
+          nonEmpty: true,
+          audience: "agent",
         });
       }
     }

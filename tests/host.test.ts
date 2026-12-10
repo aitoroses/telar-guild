@@ -11569,3 +11569,280 @@ if (cfg.spec !== undefined) {
     expect(caseOut.stdout).not.toContain("{{");
   });
 });
+
+describe("live host repo-id admission gate", () => {
+  let repoGateServer: ReturnType<typeof createServer> | undefined;
+
+  afterAll(async () => {
+    if (repoGateServer !== undefined && repoGateServer.listening) {
+      await new Promise<void>((resolve) => {
+        repoGateServer?.close(() => resolve());
+      });
+    }
+  });
+
+  const repoGateBuilding = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const head = "cafe01234567";
+    let githubHits = 0;
+    const srv = createServer((req, res) => {
+      githubHits += 1;
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (url.pathname === `/repos/acme/api/commits/${head}/pulls`) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([
+            {
+              number: 42,
+              state: "open",
+              head: { sha: head },
+              base: { ref: "main", sha: "base000" },
+              html_url: "https://github.com/acme/api/pull/42",
+              merged_at: null,
+              merge_commit_sha: null,
+            },
+          ]),
+        );
+        return;
+      }
+      if (url.pathname === "/repos/acme/api/pulls/42/files") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([{ filename: "src/app.ts", additions: 12, deletions: 4, changes: 16 }]),
+        );
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: "Not Found" }));
+    });
+    repoGateServer = srv;
+    await new Promise<void>((resolve) => {
+      srv.listen(0, "127.0.0.1", () => resolve());
+    });
+    const rawAddress = srv.address();
+    if (rawAddress === null || typeof rawAddress === "string") {
+      throw new Error("expected TCP server address");
+    }
+    const authority = `127.0.0.1:${String(rawAddress.port)}`;
+    const root = path.join(scratch, "host-repo-id-gate");
+    const installDir = path.join(root, "installation");
+    const teamDir = path.join(root, "acme-repo-gate");
+    const home = path.join(root, "home");
+    mkdirSync(teamDir, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, installDir, { recursive: true });
+
+    writeFileSync(
+      path.join(teamDir, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+export default guild.config({
+  name: "acme-repo-gate",
+  areas: [{ id: "web" }],
+  grants: {
+    githubApi: {
+      scheme: "http",
+      authority: ${JSON.stringify(authority)},
+      methods: ["GET", "PATCH"],
+      pathPrefixes: ["/repos/"],
+    },
+  },
+  projects: [
+    {
+      id: "api-proj",
+      area: "web",
+      kinds: ["service"],
+      repos: [
+        {
+          id: "api",
+          remote: "git@github.com:acme/api.git",
+          defaultBranch: "main",
+          idealPath: "docs/ideal.md",
+          ci: { _tag: "Checks", requiredChecks: ["build"] },
+        },
+        {
+          id: "worker",
+          remote: "git@github.com:acme/worker.git",
+          defaultBranch: "main",
+          idealPath: "docs/ideal.md",
+          ci: { _tag: "Checks", requiredChecks: ["build"] },
+        },
+      ],
+      doneWhen: "Repo ids are admitted only from repos[].id",
+      productionReady: false,
+    },
+  ],
+  initialCases: [
+    {
+      project: "api-proj",
+      title: "Admit repo id only",
+      doneWhen: "Built admits configured repo id only",
+      subtraction: "Removes free-text repo",
+    },
+  ],
+  seating: {
+    roles: {
+      area: { manual: true },
+      "chief-of-staff": { manual: true },
+      user: { manual: true },
+      lead: { manual: true },
+      architect: { manual: true },
+      builder: { manual: true },
+      reviewer: { manual: true },
+    },
+  },
+});
+`,
+      "utf8",
+    );
+
+    const updated = await runTelar(binPath, ["update"], teamDir, home);
+    expect(updated.status, updated.stderr).toBe(0);
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], teamDir, home);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    };
+    const statusJson = async () => {
+      const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
+      expect(res.status, res.stderr).toBe(0);
+      return parseStatusView(res);
+    };
+    const submitRaw = async (
+      caseId: string,
+      seat: string,
+      name: string,
+      payload: object,
+      extraArgs: readonly string[] = [],
+    ) => {
+      const p = path.join(root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      return runTelar(binPath, ["answer", caseId, p, ...extraArgs], teamDir, home, {
+        TELAR_SEAT: `acme-repo-gate/${seat}`,
+      });
+    };
+
+    await hostOnce();
+    const archSeat = seatOf(await statusJson(), "architect");
+    const designRes = await submitRaw("c-000002", archSeat, "design", {
+      _tag: "Design",
+      decisions: [],
+      summary: "Narrow repo to enum",
+      removes: "Free-text repo",
+      plan: [{ title: "Apply enum", estLines: 20 }],
+      estimatedLines: 20,
+      sizeReference: HOST_SIZE_REFERENCE,
+      changeKind: "same-shape",
+      invariants: ["Built admits configured repo ids only"],
+      outOfScope: [],
+    });
+    expect(designRes.status, `${designRes.stdout}\n${designRes.stderr}`).toBe(0);
+    await hostOnce();
+
+    const leadSeat = seatOf(await statusJson(), "lead");
+    const goRes = await submitRaw("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    expect(goRes.status, `${goRes.stdout}\n${goRes.stderr}`).toBe(0);
+    await hostOnce();
+
+    const builderSeat = seatOf(await statusJson(), "builder");
+    return {
+      binPath,
+      teamDir,
+      home,
+      head,
+      builderSeat,
+      hostOnce,
+      submitRaw,
+      githubHits: () => githubHits,
+    };
+  });
+
+  it("drives an outcome to building for the live repo-id admission check", async () => {
+    await repoGateBuilding();
+  });
+
+  it("refuses Built and AlreadyMet with owner/name or unknown repo naming the allowed ids and never runs result.prod-size", async () => {
+    const state = await repoGateBuilding();
+    const builtPayload = (repo: string) => ({
+      _tag: "Built",
+      decisions: [],
+      repo,
+      head: state.head,
+      prodChangedLines: 16,
+      totalChangedLines: 16,
+      removedLines: 4,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    const alreadyMetPayload = (repo: string) => ({
+      _tag: "AlreadyMet",
+      repo,
+      head: state.head,
+      metBy: { kind: "commit", id: state.head, title: "Already on default branch" },
+    });
+
+    for (const [name, payload] of [
+      ["built-owner-name", builtPayload("acme/api")],
+      ["built-unknown", builtPayload("unknown-repo")],
+      ["already-met-owner-name", alreadyMetPayload("acme/api")],
+      ["already-met-unknown", alreadyMetPayload("unknown-repo")],
+    ] as const) {
+      const dryRun = await state.submitRaw("c-000002", state.builderSeat, `${name}-dry`, payload, [
+        "--dry-run",
+      ]);
+      expect(dryRun.status, `${name} dry-run should fail`).not.toBe(0);
+      const dryOut = `${dryRun.stdout}\n${dryRun.stderr}`;
+      expect(dryOut, name).toContain("api");
+      expect(dryOut, name).toContain("worker");
+
+      const live = await state.submitRaw("c-000002", state.builderSeat, name, payload);
+      expect(live.status, `${name} submit should fail`).not.toBe(0);
+      const liveOut = `${live.stdout}\n${live.stderr}`;
+      expect(liveOut, name).toContain("api");
+      expect(liveOut, name).toContain("worker");
+    }
+
+    await state.hostOnce();
+    expect(state.githubHits()).toBe(0);
+
+    const caseOut = await runTelar(state.binPath, ["case", "c-000002"], state.teamDir, state.home);
+    expect(caseOut.status, caseOut.stderr).toBe(0);
+    expect(caseOut.stdout).toContain("c-000002 outcome building");
+    expect(caseOut.stdout).not.toContain("INVALID_OBSERVER_PARAMS");
+  });
+
+  it("admits Built with a configured repos[].id and advances cleanly through result.prod-size to reading", async () => {
+    const state = await repoGateBuilding();
+    const builtRes = await state.submitRaw("c-000002", state.builderSeat, "built-valid", {
+      _tag: "Built",
+      decisions: [],
+      repo: "api",
+      head: state.head,
+      prodChangedLines: 16,
+      totalChangedLines: 16,
+      removedLines: 4,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    expect(builtRes.status, `${builtRes.stdout}\n${builtRes.stderr}`).toBe(0);
+
+    const sizingCase = await runTelar(
+      state.binPath,
+      ["case", "c-000002"],
+      state.teamDir,
+      state.home,
+    );
+    expect(sizingCase.status, sizingCase.stderr).toBe(0);
+    expect(sizingCase.stdout).toContain("c-000002 outcome result-sizing");
+
+    await state.hostOnce();
+    expect(state.githubHits()).toBeGreaterThan(0);
+
+    const readingCase = await runTelar(
+      state.binPath,
+      ["case", "c-000002"],
+      state.teamDir,
+      state.home,
+    );
+    expect(readingCase.status, readingCase.stderr).toBe(0);
+    expect(readingCase.stdout).toContain("c-000002 outcome reading");
+    expect(readingCase.stdout).not.toContain("INVALID_OBSERVER_PARAMS");
+  });
+});

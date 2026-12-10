@@ -41,11 +41,31 @@ else
   exit 1
 fi
 
-# Test 3: Valid usage should pass
-if bash scripts/check-pin-workflow-guard.sh >/dev/null 2>&1; then
-  echo "PASS: valid script passes the guard check"
+# Test 3: Workflow file with git commit to workflows should fail
+cat > "$tmp_dir/telar-pin.yml" <<'EOF'
+name: test
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git commit -am "update" .github/workflows/release.yml
+EOF
+
+output=$(bash scripts/check-pin-workflow-guard.sh /dev/null "$tmp_dir/telar-pin.yml" 2>&1)
+exit_code=$?
+if [ "$exit_code" -eq 1 ] && echo "$output" | grep -q "references .github/workflows in a git operation"; then
+  echo "PASS: detected git commit to workflow file"
 else
-  echo "FAIL: valid script failed the guard check" >&2
+  echo "FAIL: did not detect git commit to workflow file (exit=$exit_code)" >&2
+  exit 1
+fi
+
+# Test 4: Valid usage should pass
+if bash scripts/check-pin-workflow-guard.sh >/dev/null 2>&1; then
+  echo "PASS: valid script and workflow pass the guard check"
+else
+  echo "FAIL: valid files failed the guard check" >&2
   exit 1
 fi
 

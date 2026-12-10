@@ -26,7 +26,10 @@ if [ -f "$bump_script" ] && grep -n '\.github/workflows' "$bump_script" | \
 fi
 
 # Check telar-pin.yml for .github/workflows writes in git operations
-if [ -f "$workflow_file" ] && grep -n '\.github/workflows' "$workflow_file" | grep -v '^[[:space:]]*#' | grep -Ev '(paths:|# |git status)'; then
+# Allow: paths trigger, comments, git status checks, and grep reads (drift notice)
+if [ -f "$workflow_file" ] && grep -n '\.github/workflows' "$workflow_file" | \
+   grep -v '^[[:space:]]*#' | \
+   grep -Ev '(paths:|# |git status|grep -oE)'; then
   fail "$workflow_file" "references .github/workflows in a git operation; the workflow must not commit or push workflow changes"
 fi
 

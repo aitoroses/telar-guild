@@ -101,7 +101,7 @@
       "round",
       "unresolvedVerdicts"
     ],
-    "upcasted": []
+    "upcasted": ["outcome", "outcomeTitle"]
   },
   "seen": {
     "required": [

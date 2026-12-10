@@ -34,7 +34,7 @@ This example sets `manual: true` on `user` and `chief-of-staff` so `telar host -
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.42.1";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.43.0";
 
 export default installation.config({
   name: "acme",
@@ -78,7 +78,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 75beecd8d6489b57e5e9422e5b3196d7e6f932ff20c1f55193aeb1ebc53f0ce7)
+CHECKED acme (2 scenarios, replay ok, cases 2c978c395209ac3b2a9142fb4321728b4ad25415f7c805fa4ac512208ba00817)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:

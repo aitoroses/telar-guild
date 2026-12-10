@@ -41,6 +41,13 @@ const appendDecision = (id: string, batch: string, value: unknown): UpcastFact =
   payload: { case_id: "c-000126", field: "decisions", mode: "append", value },
 });
 
+const openedWithParent = (parent: string): UpcastFact => ({
+  id: "f-000001",
+  batch: "b-000001",
+  kind: "case-opened",
+  payload: { case_id: "c-000502", protocol: "reading", parent },
+});
+
 describe("guild/upcaster/outcome/1", () => {
   const data = { project: "telar-guild", head: "abc", round: "f-018000" };
 
@@ -247,10 +254,34 @@ describe("guild/upcaster/reading/1", () => {
     consultAsk: "none",
   };
 
-  it("strips retired awaits and awaitReason while keeping every other key unchanged", () => {
+  it("strips retired awaits and awaitReason and backfills outcome from case-opened.parent and outcomeTitle from project", () => {
     const legacy = { ...baseData, awaits: ["c-000042"], awaitReason: "Waiting" };
-    expect(readingUpcaster.upcast(input("reading", legacy, [])).data).toEqual(baseData);
-    expect(readingUpcaster.upcast(input("reading", baseData, [])).data).toEqual(baseData);
+    const facts = [openedWithParent("c-000499")];
+    const once = readingUpcaster.upcast(input("reading", legacy, facts)).data;
+    expect(once).toEqual({
+      ...baseData,
+      outcome: "c-000499",
+      outcomeTitle: "beta",
+    });
+    expect(readingUpcaster.upcast(input("reading", once, facts)).data).toEqual(once);
+  });
+
+  it("falls back to project then 'outcome' when case-opened parent or project is absent, and preserves existing values", () => {
+    expect(readingUpcaster.upcast(input("reading", baseData, [])).data).toEqual({
+      ...baseData,
+      outcome: "beta",
+      outcomeTitle: "beta",
+    });
+    const { project: _p, ...withoutProject } = baseData;
+    expect(readingUpcaster.upcast(input("reading", withoutProject, [])).data).toEqual({
+      ...withoutProject,
+      outcome: "outcome",
+      outcomeTitle: "outcome",
+    });
+    const current = { ...baseData, outcome: "c-000777", outcomeTitle: "Keep existing title" };
+    expect(
+      readingUpcaster.upcast(input("reading", current, [openedWithParent("c-000499")])).data,
+    ).toEqual(current);
   });
 });
 

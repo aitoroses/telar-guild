@@ -10979,7 +10979,8 @@ export default guild.config({
     );
     expect(closedCase.status, closedCase.stderr).toBe(0);
     expect(closedCase.stdout).toContain("c-000002 outcome closed");
-    expect(closedCase.stdout).toContain("release.published release v1.0.0");
+    // telar v6.7.0 PR #517: gate results now show in structured links block with status, run count, and URL
+    expect(closedCase.stdout).toContain("release.published ok (2 runs) v1.0.0");
 
     const trailPath = path.join(state.home, ".local", "share", "telar", "acme", "trail.sqlite");
     const db = new DatabaseSync(trailPath, { readOnly: true });

@@ -21,6 +21,10 @@ Previously, green CI on `main` moved an outcome directly to `released`, and on a
 - GitHub repos that deploy directly from the default branch without GitHub Releases opt out by setting `releases: false` on the repo.
 - [ADR 0086](0086-an-outcome-waits-for-green-ci-on-its-merge-commit.md) and [ADR 0079](0079-an-outcome-on-a-repo-with-no-measure-closes-by-itself-at-released.md) are amended.
 
+## Amended
+
+Successor: [ADR 0113](0113-github-observers-use-host-token-and-surface-gate-errors.md)
+
 ## Status
 
-Accepted
+Amended

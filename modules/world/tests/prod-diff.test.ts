@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  ObserverError,
   PowerError,
   fakeFiles,
   fakeRead,
@@ -281,36 +280,6 @@ describe("prod-diff classifier and evaluator", () => {
 });
 
 describe("githubPrProdSizeObserver", () => {
-  it("falls back from env:GH_TOKEN to env:GITHUB_TOKEN to unauthenticated GET and raises GITHUB_AUTH_REQUIRED on 401", () => {
-    const seenSecrets: (string | undefined)[] = [];
-    const powers = fakePowers((req) => {
-      seenSecrets.push(req.bearerSecret);
-      if (req.bearerSecret !== undefined) {
-        throw new PowerError("SECRET_NOT_FOUND", `missing ${req.bearerSecret}`);
-      }
-      return jsonResp(401, { message: "Bad credentials" });
-    });
-
-    let caught: unknown;
-    try {
-      githubPrProdSizeObserver.observe(
-        {
-          check: "result.prod-size",
-          args: { repo: "svc", head: "head-479", maxLines: 1000 },
-          params: { byRepo: { svc: { owner: "acme", name: "svc", base: "main" } } },
-        },
-        powers,
-      );
-    } catch (err) {
-      caught = err;
-    }
-    expect(seenSecrets).toEqual(["env:GH_TOKEN", "env:GITHUB_TOKEN", undefined]);
-    expect(caught).toBeInstanceOf(ObserverError);
-    if (caught instanceof ObserverError) {
-      expect(caught.code).toBe("GITHUB_AUTH_REQUIRED");
-    }
-  });
-
   it("paginates PR files, decodes .gitattributes base64, pins head/base, and returns structured telar Evidence", () => {
     const page1 = Array.from({ length: 100 }, (_, i) => ({
       filename: `tests/t-${String(i)}.test.ts`,
@@ -487,5 +456,112 @@ describe("githubPrProdSizeObserver", () => {
     expect(seenSecrets).toEqual([undefined]);
     expect(observed.ok).toBeNull();
     expect(observed.unobservable).toContain("no pull request");
+  });
+
+  it("always sends github:token over https and returns structured observer-error on auth and rate-limit failures", () => {
+    const httpsParams = { byRepo: { svc: { owner: "acme", name: "svc", base: "main" } } };
+    const seen: (string | undefined)[] = [];
+    const missingAuth = githubPrProdSizeObserver.observe(
+      {
+        check: "result.prod-size",
+        args: { repo: "svc", head: "head-a", maxLines: 1000 },
+        params: httpsParams,
+      },
+      fakePowers((req) => {
+        seen.push(req.bearerSecret);
+        throw Object.assign(new Error("no GitHub token on host"), { code: "GITHUB_AUTH_MISSING" });
+      }),
+    );
+    expect(seen).toEqual(["github:token"]);
+    expect(missingAuth).toEqual({
+      ok: false,
+      evidence: {
+        refs: [{ kind: "observer-error", id: "GITHUB_AUTH_MISSING: no GitHub token on host" }],
+      },
+    });
+
+    const missingSecret = githubPrProdSizeObserver.observe(
+      {
+        check: "result.prod-size",
+        args: { repo: "svc", head: "head-a", maxLines: 1000 },
+        params: httpsParams,
+      },
+      fakePowers(() => {
+        throw new PowerError("SECRET_NOT_FOUND", "missing github:token");
+      }),
+    );
+    expect(missingSecret).toEqual({
+      ok: false,
+      evidence: {
+        refs: [{ kind: "observer-error", id: "SECRET_NOT_FOUND: missing github:token" }],
+      },
+    });
+
+    const auth401 = githubPrProdSizeObserver.observe(
+      {
+        check: "result.prod-size",
+        args: { repo: "svc", head: "head-a", maxLines: 1000 },
+        params: httpsParams,
+      },
+      fakePowers(() => jsonResp(401, { message: "Bad credentials" })),
+    );
+    expect(auth401).toEqual({
+      ok: false,
+      evidence: {
+        status: 401,
+        refs: [{ kind: "observer-error", id: "GITHUB_AUTH_FAILED: Bad credentials" }],
+      },
+    });
+
+    const rate403Body = githubPrProdSizeObserver.observe(
+      {
+        check: "result.prod-size",
+        args: { repo: "svc", head: "head-a", maxLines: 1000 },
+        params: httpsParams,
+      },
+      fakePowers(() => jsonResp(403, { message: "API rate limit exceeded" })),
+    );
+    expect(rate403Body).toEqual({
+      ok: false,
+      evidence: {
+        status: 403,
+        refs: [{ kind: "observer-error", id: "GITHUB_RATE_LIMITED: API rate limit exceeded" }],
+      },
+    });
+
+    const rate403Header = githubPrProdSizeObserver.observe(
+      {
+        check: "result.prod-size",
+        args: { repo: "svc", head: "head-a", maxLines: 1000 },
+        params: httpsParams,
+      },
+      fakePowers(() => ({
+        ...jsonResp(403, { message: "Forbidden" }),
+        headers: { "X-RateLimit-Remaining": "0" },
+      })),
+    );
+    expect(rate403Header).toEqual({
+      ok: false,
+      evidence: {
+        status: 403,
+        refs: [{ kind: "observer-error", id: "GITHUB_RATE_LIMITED: Forbidden" }],
+      },
+    });
+
+    const rate429 = githubPrProdSizeObserver.observe(
+      {
+        check: "result.prod-size",
+        args: { repo: "svc", head: "head-a", maxLines: 1000 },
+        params: httpsParams,
+      },
+      fakePowers(() => jsonResp(429, { message: "Too Many Requests" })),
+    );
+    expect(rate429).toEqual({
+      ok: false,
+      evidence: {
+        status: 429,
+        refs: [{ kind: "observer-error", id: "GITHUB_RATE_LIMITED: Too Many Requests" }],
+      },
+    });
   });
 });

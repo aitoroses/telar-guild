@@ -22,6 +22,10 @@ Checking a builder-reported number only on root outcomes let multi-thousand-line
 - `Design` answers without `sizeReference` and `design-size` rulings without evidence are rejected.
 - [ADR 0080](0080-pr-size-counts-production-lines.md) is amended.
 
+## Amended
+
+Successor: [ADR 0113](0113-github-observers-use-host-token-and-surface-gate-errors.md)
+
 ## Status
 
-Accepted
+Amended

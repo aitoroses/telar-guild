@@ -10,6 +10,7 @@ import {
   nonEmpty,
   parseJson,
   resolveGithubPullTarget,
+  withGithubGateErrors,
 } from "./github-http.ts";
 
 export const GITHUB_RELEASE_CONTAINS_OBSERVER_ID =
@@ -180,7 +181,7 @@ export const githubReleaseContainsObserver: Observer<
 > = defineObserver({
   id: GITHUB_RELEASE_CONTAINS_OBSERVER_ID,
   params: Schema.toStandardSchemaV1(GithubPullParamsSchema),
-  observe: ({ args, params: p }, powers) => {
+  observe: withGithubGateErrors(({ args, params: p }, powers) => {
     const { entry, head, scheme, repoBase } = resolveGithubPullTarget(p, args);
     const fetchGh = createGithubFetcher(powers, scheme);
     const rawPulls = fetchPages(
@@ -189,7 +190,6 @@ export const githubReleaseContainsObserver: Observer<
         `${repoBase}/commits/${head}/pulls?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
       MAX_PULL_PAGES,
       {
-        authErrorOn404: true,
         label: "pulls",
         on422: () => {
           throw new ObserverError(
@@ -210,7 +210,7 @@ export const githubReleaseContainsObserver: Observer<
     const shortSha = mergedPr.mergeCommitSha.slice(0, 7);
     const repoSlug = `${entry.owner}/${entry.name}`;
 
-    const latestResp = fetchGh(`${repoBase}/releases/latest`, false);
+    const latestResp = fetchGh(`${repoBase}/releases/latest`);
     if (latestResp.status === 404) {
       return {
         ok: null,
@@ -240,7 +240,6 @@ export const githubReleaseContainsObserver: Observer<
 
     const compareResp = fetchGh(
       `${repoBase}/compare/${mergedPr.mergeCommitSha}...${encodeURIComponent(latest.tagName)}`,
-      false,
     );
     if (compareResp.status === 404) {
       return {
@@ -285,5 +284,5 @@ export const githubReleaseContainsObserver: Observer<
       ok: null,
       unobservable: `merge commit ${shortSha} is not contained in latest published release ${latest.tagName} of ${repoSlug} (compare status: ${status ?? "unknown"})`,
     };
-  },
+  }),
 });

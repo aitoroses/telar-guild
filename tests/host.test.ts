@@ -10986,6 +10986,234 @@ export default guild.config({
   });
 });
 
+describe("live fake-GitHub result.prod-size rate-limit recovery", () => {
+  let sizeServer: ReturnType<typeof createServer> | undefined;
+
+  afterAll(async () => {
+    if (sizeServer !== undefined && sizeServer.listening) {
+      await new Promise<void>((resolve) => {
+        sizeServer?.close(() => resolve());
+      });
+    }
+  });
+
+  const sizeRateLimitBuilding = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const head = "deadbeef5678";
+    let rateLimited = true;
+    const srv = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (rateLimited) {
+        res.writeHead(403, {
+          "content-type": "application/json",
+          "x-ratelimit-remaining": "0",
+        });
+        res.end(JSON.stringify({ message: "API rate limit exceeded for user ID 1." }));
+        return;
+      }
+      if (url.pathname === `/repos/acme/api/commits/${head}/pulls`) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([
+            {
+              number: 12,
+              state: "open",
+              head: { sha: head },
+              base: { ref: "main", sha: "base000" },
+              html_url: "https://github.com/acme/api/pull/12",
+              merged_at: null,
+              merge_commit_sha: null,
+            },
+          ]),
+        );
+        return;
+      }
+      if (url.pathname === "/repos/acme/api/pulls/12/files") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify([{ filename: "src/app.ts", additions: 15, deletions: 5, changes: 20 }]),
+        );
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: "Not Found" }));
+    });
+    sizeServer = srv;
+    await new Promise<void>((resolve) => {
+      srv.listen(0, "127.0.0.1", () => resolve());
+    });
+    const rawAddress = srv.address();
+    if (rawAddress === null || typeof rawAddress === "string") {
+      throw new Error("expected TCP server address");
+    }
+    const authority = `127.0.0.1:${String(rawAddress.port)}`;
+    const root = path.join(scratch, "host-size-rate-limit");
+    const installDir = path.join(root, "installation");
+    const teamDir = path.join(root, "acme");
+    const home = path.join(root, "home");
+    mkdirSync(teamDir, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    cpSync(INSTALL_DIR, installDir, { recursive: true });
+
+    writeFileSync(
+      path.join(teamDir, "telar.config.ts"),
+      `import { guild } from "../installation/installation.mjs";
+
+export default guild.config({
+  name: "acme",
+  areas: [{ id: "web" }],
+  grants: {
+    githubApi: {
+      scheme: "http",
+      authority: ${JSON.stringify(authority)},
+      methods: ["GET", "PATCH"],
+      pathPrefixes: ["/repos/"],
+    },
+  },
+  projects: [
+    {
+      id: "api-proj",
+      area: "web",
+      kinds: ["service"],
+      repos: [
+        {
+          id: "api",
+          remote: "git@github.com:acme/api.git",
+          defaultBranch: "main",
+          idealPath: "docs/ideal.md",
+          ci: { _tag: "Checks", requiredChecks: ["build"] },
+        },
+      ],
+      doneWhen: "Size check recovers after rate limit",
+      productionReady: false,
+    },
+  ],
+  initialCases: [
+    { project: "api-proj", title: "Recover size gate", doneWhen: "Reviewed", subtraction: "Old" },
+  ],
+  seating: {
+    roles: {
+      area: { manual: true },
+      "chief-of-staff": { manual: true },
+      user: { manual: true },
+      lead: { manual: true },
+      architect: { manual: true },
+      builder: { manual: true },
+      reviewer: { manual: true },
+    },
+  },
+});
+`,
+      "utf8",
+    );
+
+    const updated = await runTelar(binPath, ["update"], teamDir, home);
+    expect(updated.status, updated.stderr).toBe(0);
+    const hostOnce = async () => {
+      const res = await runTelar(binPath, ["host", "--once"], teamDir, home);
+      expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+    };
+    const statusJson = async () => {
+      const res = await runTelar(binPath, ["status", "--json"], teamDir, home);
+      expect(res.status, res.stderr).toBe(0);
+      return parseStatusView(res);
+    };
+    const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
+      const p = path.join(root, `${name}.json`);
+      writeFileSync(p, JSON.stringify(payload), "utf8");
+      const res = await runTelar(binPath, ["answer", caseId, p], teamDir, home, {
+        TELAR_SEAT: `acme/${seat}`,
+      });
+      expect(res.status, `${name}: ${res.stdout}\n${res.stderr}`).toBe(0);
+    };
+
+    await hostOnce();
+    const archSeat = seatOf(await statusJson(), "architect");
+    await answerJson("c-000002", archSeat, "design", {
+      _tag: "Design",
+      decisions: [],
+      summary: "Small change",
+      removes: "Old code",
+      plan: [{ title: "Apply change", estLines: 20 }],
+      estimatedLines: 20,
+      sizeReference: HOST_SIZE_REFERENCE,
+      changeKind: "same-shape",
+      invariants: ["Existing behavior stays intact"],
+      outOfScope: [],
+    });
+    await hostOnce();
+    const leadSeat = seatOf(await statusJson(), "lead");
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
+    await hostOnce();
+    return {
+      binPath,
+      teamDir,
+      home,
+      head,
+      leadSeat,
+      hostOnce,
+      statusJson,
+      answerJson,
+      clearRateLimit: () => {
+        rateLimited = false;
+      },
+    };
+  });
+
+  it("drives an outcome to building against a rate-limited fake GitHub", async () => {
+    await sizeRateLimitBuilding();
+  });
+
+  const sizeRateLimitRefused = checkpoint(async () => {
+    const state = await sizeRateLimitBuilding();
+    const builderSeat = seatOf(await state.statusJson(), "builder");
+    await state.answerJson("c-000002", builderSeat, "built", {
+      _tag: "Built",
+      decisions: [],
+      repo: "api",
+      head: state.head,
+      prodChangedLines: 20,
+      totalChangedLines: 20,
+      removedLines: 5,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    await state.hostOnce();
+    return state;
+  });
+
+  it("moves result-sizing to size-refused with observer-error in telar case on a 403 rate limit", async () => {
+    const state = await sizeRateLimitRefused();
+    const blockedCase = await runTelar(
+      state.binPath,
+      ["case", "c-000002"],
+      state.teamDir,
+      state.home,
+    );
+    expect(blockedCase.status, blockedCase.stderr).toBe(0);
+    expect(blockedCase.stdout).toContain("size-refused");
+    expect(blockedCase.stdout).toContain("GITHUB_RATE_LIMITED");
+  });
+
+  it("recovers from size-refused to reading on RetrySize once the rate limit clears", async () => {
+    const state = await sizeRateLimitRefused();
+    state.clearRateLimit();
+    await state.answerJson("c-000002", state.leadSeat, "retry-size", {
+      _tag: "RetrySize",
+      decisions: [],
+    });
+    await state.hostOnce();
+
+    const recoveredCase = await runTelar(
+      state.binPath,
+      ["case", "c-000002"],
+      state.teamDir,
+      state.home,
+    );
+    expect(recoveredCase.status, recoveredCase.stderr).toBe(0);
+    expect(recoveredCase.stdout).toContain("c-000002 outcome reading");
+  });
+});
+
 describe("reading display title and upcast", () => {
   const readingTitleShaped = checkpoint(async () => {
     const binPath = inject("telarBin");

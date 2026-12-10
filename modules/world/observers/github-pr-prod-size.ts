@@ -20,6 +20,7 @@ import {
   nonEmpty,
   parseJson,
   resolveGithubPullTarget,
+  withGithubGateErrors,
   type GhFetch,
   type Rec,
 } from "./github-http.ts";
@@ -196,7 +197,7 @@ function fetchGitattributesText(
   attrPath: string,
   head: string,
 ): string | undefined {
-  const resp = fetchGh(`${repoBase}/contents/${attrPath}?ref=${head}`, false);
+  const resp = fetchGh(`${repoBase}/contents/${attrPath}?ref=${head}`);
   if (resp.status === 404) return undefined;
   if (resp.status < 200 || resp.status >= 300) {
     return attrPath === ".gitattributes" ? undefined : "* -linguist-generated\n";
@@ -241,7 +242,7 @@ export const githubPrProdSizeObserver: Observer<
 > = defineObserver({
   id: GITHUB_PR_PROD_SIZE_OBSERVER_ID,
   params: Schema.toStandardSchemaV1(ParamsSchema),
-  observe: ({ args, params: p }, powers) => {
+  observe: withGithubGateErrors(({ args, params: p }, powers) => {
     const { entry, head, maxLines, scheme, repoBase } = resolveTarget(p, args);
     const fetchGh = createGithubFetcher(powers, scheme);
     const fetchPulls = () =>
@@ -251,7 +252,6 @@ export const githubPrProdSizeObserver: Observer<
           `${repoBase}/commits/${head}/pulls?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
         MAX_PULL_PAGES,
         {
-          authErrorOn404: true,
           label: "pulls",
           on422: () => {
             throw new ObserverError(
@@ -273,7 +273,7 @@ export const githubPrProdSizeObserver: Observer<
       (page) =>
         `${repoBase}/pulls/${String(pr.number)}/files?per_page=${String(GITHUB_PAGE_SIZE)}&page=${String(page)}`,
       MAX_FILE_PAGES,
-      { authErrorOn404: false, label: `PR #${String(pr.number)} files` },
+      { label: `PR #${String(pr.number)} files` },
     );
     const files = parsePrFiles(rawFiles);
     const rootAttrs = fetchGitattributesText(fetchGh, repoBase, ".gitattributes", pr.headSha);
@@ -329,5 +329,5 @@ export const githubPrProdSizeObserver: Observer<
         },
       },
     };
-  },
+  }),
 });

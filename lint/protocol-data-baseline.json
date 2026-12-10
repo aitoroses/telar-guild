@@ -82,7 +82,7 @@
       "waivedRound",
       "waiverUsed"
     ],
-    "upcasted": ["resultKind"]
+    "upcasted": ["releaseAttempt", "resultKind", "sizeAttempt"]
   },
   "reading": {
     "required": [

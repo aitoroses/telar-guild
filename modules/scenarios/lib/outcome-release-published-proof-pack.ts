@@ -29,17 +29,22 @@ const ci = (repo: string, head: string, at: At, ok: boolean, after = "") =>
   ({ kind: "check", check: "ci.green", args: { repo, head, after, at }, ok }) as const;
 const merged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
-const released = (repo: string, head: string) =>
-  ({ kind: "check", check: "release.published", args: { repo, head }, ok: true }) as const;
+const released = (repo: string, head: string, attempt = "") =>
+  ({ kind: "check", check: "release.published", args: { repo, head, attempt }, ok: true }) as const;
 const seen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;
-const awaitRelease = (repo: string, head: string) => ({
+const awaitRelease = (repo: string, head: string, attempt = "") => ({
   check: "release.published",
-  args: { repo, head },
+  args: { repo, head, attempt },
 });
 const step = (from: string, to: string) => ({ kind: "step-taken", case: "$o1", from, to }) as const;
-const observedRelease = (repo: string, head: string, ok: boolean) =>
-  ({ kind: "check-observed", check: "release.published", args: { repo, head }, ok }) as const;
+const observedRelease = (repo: string, head: string, ok: boolean, attempt = "") =>
+  ({
+    kind: "check-observed",
+    check: "release.published",
+    args: { repo, head, attempt },
+    ok,
+  }) as const;
 const NOT_RELEASED = {
   absent: [step("release-waiting", "released"), step("released", "closed")],
 } as const;
@@ -565,6 +570,122 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     )
     .build();
 
+  // --- outside-service gate escapes and bounded retry (ADR 0113) ---------------------------------
+  const releaseWaitingStop = toReleaseWaiting({
+    id: "guild/story-17-release-waiting-optional-stop",
+    title:
+      "Story 17: an outcome waiting in release-waiting accepts optional Stop from the lead and escalates",
+    project: "alpha",
+    head: "head-rel-stop",
+  })
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Stop", question: "Release pipeline retired before tagging" },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "release-waiting" } },
+        },
+      },
+    )
+    .build();
+
+  const releaseRetryRecovers = toReleaseWaiting({
+    id: "guild/story-17-release-blocked-retry-recovers",
+    title:
+      "Story 17: after release.published fails into release-blocked, RetryRelease bumps releaseAttempt and re-enters release-waiting for a fresh check instead of re-firing the stale refusal",
+    project: "health-na",
+    head: "head-rel-retry",
+  })
+    .worldEvent(
+      {
+        kind: "check",
+        check: "release.published",
+        args: { repo: "health-na-svc", head: "head-rel-retry", attempt: "" },
+        ok: false,
+      },
+      {
+        expect: {
+          states: { $o1: "release-blocked" },
+          trail: {
+            scope: "step",
+            contains: [step("release-waiting", "release-blocked")],
+            absent: [step("release-waiting", "released")],
+          },
+        },
+      },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryRelease", decisions: [] } },
+      {
+        expect: {
+          states: { $o1: "release-waiting" },
+          trail: {
+            scope: "step",
+            contains: [step("release-blocked", "release-waiting")],
+            absent: [
+              step("release-waiting", "release-blocked"),
+              step("release-waiting", "released"),
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const releaseRetryBoundEscalates = mergeThroughFakeGithub(
+    {
+      id: "guild/story-17-release-blocked-retry-bound-loop-escalation",
+      title:
+        "Story 17: exhausting release-retries (max 3) on a refusing GitHub opens LoopEscalation from release-blocked",
+      config: fakeGithubConfig(),
+    },
+    CI_AND_MERGE([
+      stub(`/repos/acme/api/releases/latest`, { message: "API rate limit exceeded" }, 403),
+    ]),
+    { states: { $o1: "release-blocked" } },
+  )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryRelease", decisions: [] } },
+      { expect: { states: { $o1: "release-blocked" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryRelease", decisions: [] } },
+      { expect: { states: { $o1: "release-blocked" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryRelease", decisions: [] } },
+      { expect: { states: { $o1: "release-blocked" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetryRelease", decisions: [] } },
+      {
+        expect: {
+          result: { ok: false, code: "BOUND_REACHED" },
+          states: { $o1: "release-blocked" },
+        },
+      },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Release retries exhausted on GitHub 403" },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "release-blocked" } },
+        },
+      },
+    )
+    .build();
+
   return [
     {
       fileName: "720-story-17-release-waiting-green-main-is-not-released.scenario.json",
@@ -617,6 +738,18 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     {
       fileName: "732-story-17-release-published-already-met-skips-the-gate.scenario.json",
       scenario: alreadyMet,
+    },
+    {
+      fileName: "742-story-17-release-waiting-optional-stop.scenario.json",
+      scenario: releaseWaitingStop,
+    },
+    {
+      fileName: "743-story-17-release-blocked-retry-recovers.scenario.json",
+      scenario: releaseRetryRecovers,
+    },
+    {
+      fileName: "744-story-17-release-blocked-retry-bound-escalates.scenario.json",
+      scenario: releaseRetryBoundEscalates,
     },
   ];
 }

@@ -652,6 +652,117 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     )
     .build();
 
+  // --- outside-service gate escapes and bounded retry (ADR 0113) ---------------------------------
+  const sizeWaitingEscape = toBuilding(
+    "guild/story-16-result-sizing-optional-lead-escape",
+    "Story 16: result-sizing owes the lead nothing yet accepts optional LeadEscalation and Stop",
+  )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-wait", 120, 240) },
+      { expect: { states: { $o1: "result-sizing" }, seatDebts: { $lead: [] } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "Stop", question: "GitHub is unreachable during result-sizing" },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "result-sizing" } },
+        },
+      },
+    )
+    .build();
+
+  const sizeRetryRecovers = toBuilding(
+    "guild/story-16-size-retry-recovers-after-rate-limit",
+    "Story 16: after result.prod-size fails into size-refused, RetrySize bumps sizeAttempt and re-enters result-sizing for a fresh check instead of re-firing the stale refusal",
+  )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-rl", 200, 400) },
+      { expect: { states: { $o1: "result-sizing" } } },
+    )
+    .worldEvent(
+      {
+        kind: "check",
+        check: "result.prod-size",
+        args: { repo: REPO, head: "head-rl", maxLines: 1000, attempt: "" },
+        ok: false,
+      },
+      { expect: { states: { $o1: "size-refused" }, trail: { ...NO_READING, ...observed(false) } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
+      {
+        expect: {
+          states: { $o1: "result-sizing" },
+          trail: {
+            scope: "step",
+            contains: [
+              { kind: "step-taken", case: "$o1", from: "size-refused", to: "result-sizing" },
+            ],
+            absent: [
+              { kind: "step-taken", case: "$o1", from: "result-sizing", to: "size-refused" },
+              { kind: "step-taken", case: "$o1", from: "result-sizing", to: "result-sized" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
+  const sizeRetryBoundEscalates = toBuilding(
+    "guild/story-16-size-retry-bound-loop-escalation",
+    "Story 16: exhausting the size-retries bound (max 3) on a refusing GitHub opens LoopEscalation",
+    {
+      network: [
+        stub(
+          `/repos/${SLUG}/commits/head-rl-bound/pulls?per_page=100&page=1`,
+          { message: "API rate limit exceeded" },
+          403,
+        ),
+      ],
+    },
+  )
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(REPO, "head-rl-bound", 200, 400) },
+      { expect: { states: { $o1: "size-refused" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
+      { expect: { states: { $o1: "size-refused" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
+      { expect: { states: { $o1: "size-refused" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
+      { expect: { states: { $o1: "size-refused" } } },
+    )
+    .answer(
+      { case: "$o1", seat: "$lead", payload: { _tag: "RetrySize", decisions: [] } },
+      { expect: { result: { ok: false, code: "BOUND_REACHED" }, states: { $o1: "size-refused" } } },
+    )
+    .answer(
+      {
+        case: "$o1",
+        seat: "$lead",
+        payload: { _tag: "LoopEscalation", question: "Size retries exhausted on GitHub 403" },
+      },
+      {
+        bind: { $esc: bindChild("escalation") },
+        expect: {
+          states: { $o1: "escalated", $esc: "talking" },
+          data: { $o1: { escalatedFrom: "size-refused" } },
+        },
+      },
+    )
+    .build();
+
   return [
     { fileName: "200-c-000961-replay-479.scenario.json", scenario: r479 },
     { fileName: "201-c-000961-replay-483.scenario.json", scenario: r483 },
@@ -669,5 +780,11 @@ export function buildOutcomeProdSizeProofScenarios(): readonly NamedScenarioFile
     { fileName: "213-c-000961-size-reopen-free.scenario.json", scenario: reopenFree },
     { fileName: "214-c-000961-design-size-ref.scenario.json", scenario: designRef },
     { fileName: "215-c-000961-design-size-evidence.scenario.json", scenario: designSize },
+    { fileName: "216-story-16-result-sizing-escape.scenario.json", scenario: sizeWaitingEscape },
+    { fileName: "217-story-16-size-retry-recovers.scenario.json", scenario: sizeRetryRecovers },
+    {
+      fileName: "218-story-16-size-retry-bound-escalates.scenario.json",
+      scenario: sizeRetryBoundEscalates,
+    },
   ];
 }

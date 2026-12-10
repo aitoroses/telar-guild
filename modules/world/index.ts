@@ -2,12 +2,14 @@ import type { GranteeGrantsDecl } from "telar/spec";
 import type { AdmittedGuildConfig } from "../config/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
+  GITHUB_TOKEN_SECRET_REF,
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
   TELAR_SHOW_GRANT,
   admitRunnerSurfaces,
   attachRunnerGrants,
+  checkGithubObserverAuth,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   type GuildGrantOptions,
@@ -38,12 +40,14 @@ import {
 
 export {
   DEFAULT_GUILD_SEATING,
+  GITHUB_TOKEN_SECRET_REF,
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
   TELAR_SHOW_GRANT,
   admitRunnerSurfaces,
   attachRunnerGrants,
+  checkGithubObserverAuth,
   deriveRunnerProcessGrants,
   guildRosterGrants,
   type GuildGrantOptions,
@@ -221,7 +225,7 @@ export interface GuildWorld {
 /** Single entry point for everything guild contributes to the world: observers, grants, and runners. */
 export function guildWorld(config: AdmittedGuildConfig, options?: GuildWorldOptions): GuildWorld {
   return Object.freeze({
-    observers: guildObservers(config),
+    observers: guildObservers(config, options?.grants?.githubApi),
     grants: guildRosterGrants(config, options?.grants, options?.seating),
     runners: GUILD_RUNNERS,
   });

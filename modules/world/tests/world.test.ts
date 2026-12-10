@@ -75,9 +75,29 @@ describe("guildWorld", () => {
         authority: "api.github.com",
         methods: ["GET", "PATCH"],
         pathPrefixes: ["/repos/"],
-        secrets: ["env:GH_TOKEN", "env:GITHUB_TOKEN"],
+        secrets: ["github:token"],
       },
     ]);
+    // Loopback http test servers omit github:token and forward apiScheme/apiAuthority to observers
+    const loopbackApi = {
+      scheme: "http" as const,
+      authority: "127.0.0.1:43210",
+      methods: ["GET"] as const,
+      pathPrefixes: ["/repos/"] as const,
+    };
+    const loopbackWorld = guildWorld(admitted.success, { grants: { githubApi: loopbackApi } });
+    expect(loopbackWorld.grants["guild"]?.network).toEqual([
+      {
+        scheme: "http",
+        authority: "127.0.0.1:43210",
+        methods: ["GET", "PATCH"],
+        pathPrefixes: ["/repos/"],
+      },
+    ]);
+    expect(loopbackWorld.observers.prodSizeObserve?.params["apiScheme"]).toBe("http");
+    expect(loopbackWorld.observers.prodSizeObserve?.params["apiAuthority"]).toBe("127.0.0.1:43210");
+    expect(loopbackWorld.observers.releaseObserve?.params["apiScheme"]).toBe("http");
+    expect(loopbackWorld.observers.releaseObserve?.params["apiAuthority"]).toBe("127.0.0.1:43210");
     expect(world.grants["telar.std"]?.network?.[0]?.methods).toEqual(["GET"]);
     // Even when every role is manual, guild keeps read and GitHub API GET+PATCH network grants
     const manualGrants = guildRosterGrants(admitted.success, undefined, {

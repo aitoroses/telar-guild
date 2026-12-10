@@ -20,10 +20,10 @@ const REPO = "alpha-svc";
 
 const REAL_START = { command: "just check", result: "All checks passed from a fresh clone" };
 const INVARIANTS = ["Every prod file stays under 1,000 lines"] as const;
-const prodSizeOk = (head: string, maxLines = 1000, ok = true) => ({
+const prodSizeOk = (head: string, maxLines = 1000, ok = true, attempt = "") => ({
   kind: "check" as const,
   check: "result.prod-size",
-  args: { repo: REPO, head, maxLines },
+  args: { repo: REPO, head, maxLines, attempt },
   ok,
 });
 

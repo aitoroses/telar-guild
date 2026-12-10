@@ -493,7 +493,7 @@ describe(GITHUB_CLOSE_OUTCOME_PRS_ACTION_ID, () => {
     });
   });
 
-  it("falls back from GH_TOKEN to GITHUB_TOKEN on https, omits bearerSecret on loopback http, and handles idempotent 422", () => {
+  it("always sends github:token on https without fallback, omits bearerSecret on loopback http, and handles idempotent 422", () => {
     const rows = [
       { kind: "case", caseId: "c-000010", repo: null, value: "c-000010" },
       { kind: "head", caseId: "c-000010", repo: "beta-svc", value: "deadbeef1234" },
@@ -513,9 +513,6 @@ describe(GITHUB_CLOSE_OUTCOME_PRS_ACTION_ID, () => {
         rules: DEFAULT_RULES,
         network: (req) => {
           seenAuth.push(req.bearerSecret);
-          if (req.bearerSecret === "env:GH_TOKEN") {
-            throw new PowerError("SECRET_NOT_FOUND", "missing GH_TOKEN");
-          }
           if (req.method === "GET" && req.url.includes("/pulls?state=open")) {
             return netResp(200, [
               {
@@ -536,12 +533,7 @@ describe(GITHUB_CLOSE_OUTCOME_PRS_ACTION_ID, () => {
         },
       }),
     );
-    expect(seenAuth).toEqual([
-      "env:GH_TOKEN",
-      "env:GITHUB_TOKEN",
-      "env:GITHUB_TOKEN",
-      "env:GITHUB_TOKEN",
-    ]);
+    expect(seenAuth).toEqual(["github:token", "github:token", "github:token"]);
     expect(httpsResult).toEqual({
       caseId: "c-000010",
       checkedRepos: 1,

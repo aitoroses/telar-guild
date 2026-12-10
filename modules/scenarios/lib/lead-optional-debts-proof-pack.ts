@@ -269,7 +269,7 @@ export function buildLeadOptionalDebtsProofScenarios(): readonly NamedScenarioFi
       {
         kind: "check",
         check: "release.published",
-        args: { repo: "alpha-svc", head: "head-seen" },
+        args: { repo: "alpha-svc", head: "head-seen", attempt: "" },
         ok: true,
       },
       { expect: { states: { $o1: "seen-checking" }, seatDebts: { $lead: [] } } },

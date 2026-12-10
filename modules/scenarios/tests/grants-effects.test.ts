@@ -150,6 +150,8 @@ function buildActionHarnessSpec() {
   const grants = guildRosterGrants(testConfig(), {
     extraProcess: [{ executable: "git", args: ["--version"] }],
   });
+  const stdOnlyGrants =
+    grants["telar.std"] !== undefined ? { "telar.std": grants["telar.std"] } : {};
 
   const { brief: _brief, ...leadRole } = lead;
   return compile(
@@ -159,7 +161,7 @@ function buildActionHarnessSpec() {
       classes: [],
       root: procProto,
       protocols: [procProto],
-      roster: { seating: {}, caps: {}, grants },
+      roster: { seating: {}, caps: {}, grants: stdOnlyGrants },
     }),
   );
 }

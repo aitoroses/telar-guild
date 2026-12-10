@@ -24,11 +24,11 @@ const ci = (repo: string, head: string, at: At, ok: boolean, after = "") =>
   ({ kind: "check", check: "ci.green", args: { repo, head, after, at }, ok }) as const;
 const merged = (repo: string, head: string) =>
   ({ kind: "check", check: "github.merged", args: { repo, head }, ok: true }) as const;
-const released = (repo: string, head: string) =>
-  ({ kind: "check", check: "release.published", args: { repo, head }, ok: true }) as const;
-const awaitRelease = (repo: string, head: string) => ({
+const released = (repo: string, head: string, attempt = "") =>
+  ({ kind: "check", check: "release.published", args: { repo, head, attempt }, ok: true }) as const;
+const awaitRelease = (repo: string, head: string, attempt = "") => ({
   check: "release.published",
-  args: { repo, head },
+  args: { repo, head, attempt },
 });
 const seen = (project: string, head: string) =>
   ({ kind: "check", check: "production.seen", args: { project, head }, ok: true }) as const;

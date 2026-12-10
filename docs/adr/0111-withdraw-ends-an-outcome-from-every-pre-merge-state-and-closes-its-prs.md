@@ -21,6 +21,10 @@ Using telar's native `protocol.withdraw` and `openChild.under` removes guild's d
 - Independent outcomes ordered inside an escalation open under the enclosing `conversation` and survive parent withdrawal.
 - Proven by `outcome-withdraw-all-states-proof-pack.ts`, migrated `outcome-withdraw-proof-pack.ts` and `outcome-withdraw-pack.ts`, `modules/world/tests/github-close-outcome-prs.test.ts` (`checkAction` and `checkView`), and the live host PR-closure test in `tests/host.test.ts`.
 
+## Amended
+
+Successor: [ADR 0113](0113-github-observers-use-host-token-and-surface-gate-errors.md)
+
 ## Status
 
-Accepted
+Amended

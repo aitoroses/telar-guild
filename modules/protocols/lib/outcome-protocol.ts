@@ -41,7 +41,7 @@ const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswe
 // oxfmt-ignore
 const OUTCOME_STATES = [
   "ordered", "closed", "designing", "design-sizing", "design-size-judging", "shaped", "going", "reopening", "proving", "building", "consulting", "result-sizing", "size-refused", "result-sized", "reading", "accepted", "merging", "ci-failed", "merge-requested",
-  "main-checking", "main-failed", "release-waiting", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
+  "main-checking", "main-failed", "release-waiting", "release-blocked", "released", "seen-checking", "seen-judging", "seen-waiting", "seen", "closing",
   "escalated", "reopen-granted", "ci-retry-granted", "escalation-closed", "splitting", "parts-open", "waiting-parts", "abandoned",
 ] as const;
 const OUTCOME_FINAL = ["closed", "abandoned", "escalation-closed"] as const;
@@ -60,7 +60,7 @@ export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
   designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
   shaped: ["lead"], "size-refused": ["lead"], reading: ["lead"], merging: ["lead"], "ci-failed": ["lead"], "merge-requested": ["lead"],
-  "main-failed": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
+  "main-failed": ["lead"], "release-blocked": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
   splitting: ["lead"], "parts-open": ["lead"], "waiting-parts": ["lead"],
 };
 
@@ -73,7 +73,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const data = outcomeFields(options.projection);
   const { project, title, doneWhen, subtraction, after, area, round, seenAttempt,
     head, repo, docsPaths, changeKind, estimatedLines, prodChangedLines, totalChangedLines, approvedDesignSize, outcomeTier,
-    readingScope, grantedRecheck, ciAfter, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
+    readingScope, grantedRecheck, ciAfter, sizeAttempt, releaseAttempt, escalatedFrom, waivedRound, waiverUsed, extraReopenUsed,
     extraDesignReopenUsed, extraCiRetryUsed, seenBy, readers, regressionClass, invariants, outOfScope,
     priorFindings, proofScenarios, proofChecks, proofFindings } = data;
   const escalation = protocolRef(ESCALATION_PROTOCOL_NAME);
@@ -86,7 +86,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReady = childrenEndedIn(reading, "ready", thisReading);
   const readingsEnded = childrenEnded({ protocol: reading, ...thisReading });
   const readingApproved = anyOf(readingReady, compareString({ left: waivedRound, op: "eq", right: round }));
-  const escalatedFromIs = (origin: "shaped" | "building" | "size-refused" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed") =>
+  const escalatedFromIs = (origin: "shaped" | "building" | "result-sizing" | "size-refused" | "reading" | "ci-failed" | "merging" | "merge-requested" | "main-failed" | "release-waiting" | "release-blocked") =>
     compareString({ left: escalatedFrom, op: "eq", right: origin });
   // Origins whose GrantExtraReopen grants a fix round on a result already read.
   const fixRoundOrigin = anyOf(escalatedFromIs("reading"), escalatedFromIs("ci-failed"),
@@ -123,6 +123,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const readingReopens = bound("reopens", reopen);
   const mergeReopens = bound("merge-reopens", reopen);
   const sizeReopens = bound("size-reopens", { max: 2, onLimit: lead });
+  const sizeRetries = bound("size-retries", { max: 3, onLimit: lead });
+  const releaseRetries = bound("release-retries", { max: 3, onLimit: lead });
   const escalations = bound("escalations", projectBound(options.defaultMaxExchanges, options.projectMaxExchanges));
   const splitParts = bound("max-split-parts", { max: 10, onLimit: lead });
   const escalateFrom = <const S extends string>(from: S, opts: { readonly guide?: Guide; readonly optional?: true } = {}) =>
@@ -175,7 +177,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const headCi = ciNeeds("head");
   const mainCi = ciNeeds("merge-commit");
   const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
-  const releasedNeed = repoCheckNeed(releasePublished({ repo, head }), releaseNotApplicableRepos);
+  const releasedNeed = repoCheckNeed(releasePublished({ repo, head, attempt: releaseAttempt }), releaseNotApplicableRepos);
+  const releaseFailedNeeds = [
+    checkFailed(releasePublished({ repo, head, attempt: releaseAttempt })),
+    ...releaseNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+  ];
   const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
   const [firstHealthNa, secondHealthNa, ...restHealthNa] = healthNotApplicableRepos.map((naRepo) =>
     compareString({ left: repo, op: "eq", right: naRepo }),
@@ -331,13 +337,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(prodChangedLines, fromAnswer("prodChangedLines")), set(totalChangedLines, fromAnswer("totalChangedLines")),
           set(data.realStartCheck, fromAnswer("realStartCheck")), set(data.resultKind, literal("built")), set(ciAfter, literal("")),
-          set(round, cause.fact), decided] }),
+          set(sizeAttempt, literal("")), set(releaseAttempt, literal("")), set(round, cause.fact), decided] }),
       step("already-met", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["AlreadyMet"])],
         then: [set(repo, fromAnswer("repo")), set(head, fromAnswer("head")),
           set(prodChangedLines, 0), set(totalChangedLines, 0), set(data.realStartCheck, literal(NO_REAL_START_CHECK)),
           set(data.metBy, fromAnswer("metBy")), set(data.resultKind, literal("already-met")), set(ciAfter, literal("")),
-          set(round, cause.fact)] }),
+          set(sizeAttempt, literal("")), set(releaseAttempt, literal("")), set(round, cause.fact)] }),
       step("fits-bypass", { from: "result-sizing", to: "result-sized",
         needs: [anyOf(compareString({ left: data.resultKind, op: "eq", right: "already-met" }),
           compareString({ left: changeKind, op: "eq", right: "move" }))] }),
@@ -345,13 +351,23 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
           compareString({ left: changeKind, op: "ne", right: "move" }),
           ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
-          resultProdSize({ repo, head, maxLines: approvedDesignSize })] }),
+          resultProdSize({ repo, head, maxLines: approvedDesignSize, attempt: sizeAttempt })] }),
       step("too-big", { from: "result-sizing", to: "size-refused",
         needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
           compareString({ left: changeKind, op: "ne", right: "move" }),
           ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
-          checkFailed(resultProdSize({ repo, head, maxLines: approvedDesignSize }))] }),
+          checkFailed(resultProdSize({ repo, head, maxLines: approvedDesignSize, attempt: sizeAttempt }))] }),
       ...localSizeSteps,
+      step("stop-result-sizing", { from: "result-sizing", to: "escalated", optional: true,
+        needs: [leadAnswers("Stop"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("result-sizing")), escalateReopens],
+        guide: guide`While result-sizing waits on an outside service that cannot complete, answer Stop with a question for the chief of staff to escalate the outcome.` }),
+      escalateFrom("result-sizing", { optional: true }),
+      step("retry-size", { from: "size-refused", to: "result-sizing",
+        needs: [leadAnswers("RetrySize"), noOpenEscalation],
+        then: [set(sizeAttempt, cause.fact), decided],
+        bound: sizeRetries,
+        guide: guide`When result.prod-size failed because GitHub auth or a rate limit blocked the observer (check telar case links for observer-error), restore access or wait for the rate limit to reset and answer RetrySize to observe the PR size again without bypassing the size gate.` }),
       step("split-size-refused", { from: "size-refused", to: "parts-open",
         needs: [leadAnswers("SplitPart"), compareString({ left: outcomeTier, op: "eq", right: "root" }), noOpenEscalation],
         bound: splitParts,
@@ -359,21 +375,21 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
           project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
           subtraction, after: fromAnswer("after"), outcomeTier: literal("part"),
         } }), decided],
-        guide: guide`The built PR exceeded min(approvedDesignSize, 1,000) production lines before reading. On a root outcome, split into stacked flat sibling parts (<= 1,000 production lines each, target 600-800) with after edges for sequential dependencies.` }),
+        guide: guide`Use when a built non-move PR exceeded min(approvedDesignSize, 1,000) production lines—measured either by a size-refusal link in telar case (GitHub repos) or by the recorded prodChangedLines above the limit (non-GitHub repos). Never use for an observer-error link (which uses RetrySize after access recovers, or Stop/LoopEscalation). On a root outcome with a measured overrun, split into stacked flat sibling parts (<= 1,000 production lines each, target 600-800) with after edges for sequential dependencies.` }),
       step("reopen-size-refused", { from: "size-refused", to: "reopening",
         needs: [leadAnswers("Reopen"), noOpenEscalation],
         then: [set(data.sizeFindings, fromAnswer("findings")), decided],
         bound: sizeReopens,
-        guide: guide`Return the oversized build to the builder to shrink or split into stacked parts (<= 1,000 production lines each) before reading. Persists the lead's findings in data.sizeFindings for the builder without touching priorFindings, uses the dedicated size-reopens bound (max 2), and spends zero reading reopens.` }),
+        guide: guide`Use when a built non-move PR exceeded min(approvedDesignSize, 1,000) production lines—measured either by a size-refusal link in telar case (GitHub repos) or by the recorded prodChangedLines above the limit (non-GitHub repos). Never use for an observer-error link (which uses RetrySize after access recovers, or Stop/LoopEscalation). Return the oversized build to the builder to shrink or split into stacked parts (<= 1,000 production lines each) before reading. Persists the lead's findings in data.sizeFindings for the builder without touching priorFindings, uses the dedicated size-reopens bound (max 2), and spends zero reading reopens.` }),
       step("size-refused-loop-escalation", { from: "size-refused", to: "escalated",
-        needs: [leadAnswers("LoopEscalation"), boundReached("reopen-size-refused"), noOpenEscalation],
+        needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("reopen-size-refused"), boundReached("retry-size")), noOpenEscalation],
         then: [set(escalatedFrom, literal("size-refused")), escalateReopens],
-        guide: guide`When the size-reopens bound is reached and the PR is still oversized, use LoopEscalation so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraDesignReopen, or EndEscalation.` }),
+        guide: guide`When the size-reopens or size-retries bound is reached and no further recovery is possible, use LoopEscalation so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraDesignReopen, or EndEscalation.` }),
       step("stop-size-refused", { from: "size-refused", to: "escalated",
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("size-refused")), escalateReopens],
-        guide: guide`Stop an oversized outcome that cannot be trimmed or split here and escalate to the chief of staff.` }),
-      escalateFrom("size-refused", { guide: guide`When the size-reopens bound is reached and no further size reopen is possible, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly.` }),
+        guide: guide`Stop an outcome whose size gate cannot finish or whose oversized PR cannot be trimmed or split here, and escalate to the chief of staff.` }),
+      escalateFrom("size-refused", { guide: guide`When the size-reopens or size-retries bound is reached and no further recovery is possible, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly.` }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }),
           compareString({ left: readingScope, op: "eq", right: "reviewer" }))],
@@ -415,18 +431,18 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [compareString({ left: data.resultKind, op: "eq", right: "already-met" })] }),
       // One answer has one step per state, so the grant waits in reopen-granted and the origin picks the reading scope.
       step("grant-extra-reopen", { from: "escalated", to: "reopen-granted",
-        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("building"), escalatedFromIs("size-refused"), escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraReopen"), anyOf(escalatedFromIs("building"), escalatedFromIs("result-sizing"), escalatedFromIs("size-refused"), escalatedFromIs("reading"), escalatedFromIs("ci-failed"), escalatedFromIs("merging"), escalatedFromIs("merge-requested"), escalatedFromIs("main-failed")), unusedGuard(extraReopenUsed), noOpenEscalation],
         then: [set(grantedRecheck, fromAnswer("recheck")), recordPriorFindings, set(extraReopenUsed, cause.fact)],
         bound: bound("extra-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "building", "size-refused", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building or size-refused it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
-      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [anyOf(escalatedFromIs("building"), escalatedFromIs("size-refused")), slot("build")] }),
+        guide: guide`Only when escalatedFrom is "building", "result-sizing", "size-refused", "reading", "ci-failed", "merging", "merge-requested", or "main-failed" and extraReopenUsed is "none" (one-shot). From building, result-sizing, or size-refused it resumes the build and keeps the reading scope, so the first result gets every required reading; otherwise it grants one final builder fix round with explicit blocking findings and selective readingScope recheck.` }),
+      step("extra-reopen-resume-build", { from: "reopen-granted", to: "building", needs: [anyOf(escalatedFromIs("building"), escalatedFromIs("result-sizing"), escalatedFromIs("size-refused")), slot("build")] }),
       step("extra-reopen-round", { from: "reopen-granted", to: "building",
         needs: [fixRoundOrigin, slot("build")], then: [set(readingScope, grantedRecheck)] }),
       step("grant-extra-design-reopen", { from: "escalated", to: "designing",
-        needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building"), escalatedFromIs("size-refused")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
+        needs: [escalationAnswered("GrantExtraDesignReopen"), anyOf(escalatedFromIs("shaped"), escalatedFromIs("building"), escalatedFromIs("result-sizing"), escalatedFromIs("size-refused")), unusedGuard(extraDesignReopenUsed), noOpenEscalation],
         then: [set(extraDesignReopenUsed, cause.fact)],
         bound: bound("extra-design-reopens", { max: 2, onLimit: chiefOfStaff }),
-        guide: guide`Only when escalatedFrom is "shaped", "building", or "size-refused" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
+        guide: guide`Only when escalatedFrom is "shaped", "building", "result-sizing", or "size-refused" and extraDesignReopenUsed is "none" (one-shot). Grant one final architect redesign round with explicit blocking findings.` }),
       // One answer has one step per state, so the granted rerun goes back to where CI failed.
       step("grant-extra-ci-retry", { from: "escalated", to: "ci-retry-granted",
         needs: [escalationAnswered("GrantExtraCiRetry"), anyOf(escalatedFromIs("ci-failed"), escalatedFromIs("main-failed")), unusedGuard(extraCiRetryUsed), noOpenEscalation],
@@ -438,7 +454,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("end-escalation", { from: "escalated", to: "escalation-closed",
         needs: [escalationAnswered("EndEscalation"), noOpenEscalation],
         then: [set(data.abandonedReason, fromAnswer("reason"))],
-        guide: guide`Always available when escalated. Close this escalated outcome unmerged with the reason why work stops here.` }),
+        guide: guide`Always available when escalated. Close this escalated outcome without continuing (unmerged if escalated pre-merge, or stopped after merge if escalated from a post-merge gate) with the reason why work stops here.` }),
       step("merge", { from: "merging", to: "merge-requested",
         needs: [leadAnswers("Merge"), headCi.green, readingApproved, authorize(merge), noOpenEscalation], then: [decided],
         guide: guide`On a GitHub repo, run the merge yourself pinned to the reviewed head SHA (e.g. gh pr merge <pr> --repo <repo> --squash --delete-branch --match-head-commit <head>) and record Merge; on a non-GitHub repo, land the reviewed commit on the default branch directly and record Merge. telar only observes github.merged where applicable and does not merge PRs automatically. Answer Merge only after the merge command succeeded; if GitHub refuses it, do not answer Merge: answer Reopen from merging with the refusal as a finding.` }),
@@ -486,7 +502,26 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
       escalateFrom("main-checking", { optional: true }),
       step("released", { from: "release-waiting", to: "released", needs: [releasedNeed] }),
+      step("release-check-failed", { from: "release-waiting", to: "release-blocked", needs: releaseFailedNeeds }),
+      step("stop-release-waiting", { from: "release-waiting", to: "escalated", optional: true,
+        needs: [leadAnswers("Stop"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("release-waiting")), escalateReopens],
+        guide: guide`While release-waiting waits on an outside service that cannot complete, answer Stop with a question for the chief of staff to escalate the outcome.` }),
       escalateFrom("release-waiting", { optional: true }),
+      step("retry-release", { from: "release-blocked", to: "release-waiting",
+        needs: [leadAnswers("RetryRelease"), noOpenEscalation],
+        then: [set(releaseAttempt, cause.fact), decided],
+        bound: releaseRetries,
+        guide: guide`When release.published failed because GitHub auth or a rate limit blocked the observer (check telar case links for observer-error), restore access or wait for the rate limit to reset and answer RetryRelease to observe the release gate again without bypassing it.` }),
+      step("release-blocked-loop-escalation", { from: "release-blocked", to: "escalated",
+        needs: [leadAnswers("LoopEscalation"), boundReached("retry-release"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("release-blocked")), escalateReopens],
+        guide: guide`When the release-retries bound is reached and GitHub still refuses release.published, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with EndEscalation.` }),
+      step("stop-release-blocked", { from: "release-blocked", to: "escalated",
+        needs: [leadAnswers("Stop"), noOpenEscalation],
+        then: [set(escalatedFrom, literal("release-blocked")), escalateReopens],
+        guide: guide`Stop an outcome whose release gate GitHub keeps refusing and escalate to the chief of staff.` }),
+      escalateFrom("release-blocked", { guide: guide`When the release-retries bound is reached and no further retry is possible, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly.` }),
       step("retry-main-ci", { from: "main-failed", to: "main-checking",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],

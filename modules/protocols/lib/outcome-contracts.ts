@@ -354,6 +354,8 @@ const leadVariants = {
       guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. \`date -u +%Y-%m-%dT%H:%M:%SZ\`). On a GitHub repo, rerun the failed workflow on the same head (e.g. \`gh run rerun <run> --failed --repo <repo>\`), then record RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.`,
     },
   ),
+  RetrySize: { decisions: decisionsField },
+  RetryRelease: { decisions: decisionsField },
   EndAtReleased: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
@@ -447,7 +449,7 @@ const escalationResolutionVariants = {
   EndEscalation: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
-      "Why this outcome is closed unmerged after loop escalation",
+      "Why this escalated outcome is closed without continuing",
     ),
   },
 };
@@ -521,6 +523,8 @@ interface OutcomeFields extends FieldTable {
   readonly readingScope: FieldRef<"readingScope", ReadingScope>;
   readonly grantedRecheck: FieldRef<"grantedRecheck", ReadingScope>;
   readonly ciAfter: FieldRef<"ciAfter", string>;
+  readonly sizeAttempt: FieldRef<"sizeAttempt", string>;
+  readonly releaseAttempt: FieldRef<"releaseAttempt", string>;
   readonly escalatedFrom: FieldRef<"escalatedFrom", EscalationOrigin>;
   readonly waivedRound: FieldRef<"waivedRound", string>;
   readonly waivedReason: FieldRef<"waivedReason", string | undefined>;
@@ -614,17 +618,22 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: "full",
     }),
     ciAfter: engine(t.string(), { default: "" }),
+    sizeAttempt: engine(t.string(), { default: "" }),
+    releaseAttempt: engine(t.string(), { default: "" }),
     escalatedFrom: engine(
       t.enum([
         "none",
         "shaped",
         "building",
+        "result-sizing",
         "size-refused",
         "reading",
         "ci-failed",
         "merging",
         "merge-requested",
         "main-failed",
+        "release-waiting",
+        "release-blocked",
       ]),
       {
         default: "none",
@@ -690,13 +699,28 @@ type ProdSizeCheck = StructContract<
     readonly repo: TypeDef<string>;
     readonly head: TypeDef<string>;
     readonly maxLines: TypeDef<number>;
+    readonly attempt: TypeDef<string>;
+  }
+>;
+type ReleasePublishedCheck = StructContract<
+  string,
+  {
+    readonly repo: TypeDef<string>;
+    readonly head: TypeDef<string>;
+    readonly attempt: TypeDef<string>;
   }
 >;
 const repoHead = contract("repo-head-check", { repo: text, head: text });
+const repoHeadRelease = contract("repo-head-release-check", {
+  repo: text,
+  head: text,
+  attempt: t.string(),
+});
 const repoHeadProdSize = contract("repo-head-prod-size-check", {
   repo: text,
   head: text,
   maxLines: lines,
+  attempt: t.string(),
 });
 const repoHeadCi = contract("repo-head-ci-check", {
   repo: text,
@@ -711,9 +735,9 @@ export const ciGreen: Check<"ci.green", CiHeadCheck> = check("ci.green", {
 export const githubMerged: Check<"github.merged", HeadCheck<"repo">> = check("github.merged", {
   input: repoHead,
 });
-export const releasePublished: Check<"release.published", HeadCheck<"repo">> = check(
+export const releasePublished: Check<"release.published", ReleasePublishedCheck> = check(
   "release.published",
-  { input: repoHead },
+  { input: repoHeadRelease },
 );
 export const resultProdSize: Check<"result.prod-size", ProdSizeCheck> = check("result.prod-size", {
   input: repoHeadProdSize,
@@ -730,7 +754,7 @@ export const noRegression: Check<"health.no-regression", HeadCheck<"repo">> = ch
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", CiHeadCheck>;
   readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
-  readonly releasePublished: Check<"release.published", HeadCheck<"repo">>;
+  readonly releasePublished: Check<"release.published", ReleasePublishedCheck>;
   readonly resultProdSize: Check<"result.prod-size", ProdSizeCheck>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
@@ -756,9 +780,9 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
   const release =
     projection.releaseObserve !== undefined
       ? check("release.published", {
-          input: repoHead,
+          input: repoHeadRelease,
           observe: projection.releaseObserve,
-          guide: guide`Wait for a published GitHub release of ${repoHead.fields.repo} whose tag contains the merge commit for ${repoHead.fields.head}.`,
+          guide: guide`Wait for a published GitHub release of ${repoHeadRelease.fields.repo} whose tag contains the merge commit for ${repoHeadRelease.fields.head}.`,
         })
       : releasePublished;
   const prodSize =

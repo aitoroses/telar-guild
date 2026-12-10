@@ -16,6 +16,7 @@ import {
 } from "../../config/index.ts";
 import * as Result from "effect/Result";
 import type { GuildRole } from "../../primitives/index.ts";
+import { guildWorld } from "../../world/index.ts";
 import * as protocolsSurface from "../index.ts";
 import {
   APPROVED_USER_MESSAGE_STEPS,
@@ -582,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("0d1f0eb1c8589d1347f52ddb983271fd492921bf19582d5d4e66e0129a95c64a");
+    expect(casesHash).toBe("9be89fc63fe7c628ff67b79b282e8fed2af25b1bf41a5604019491cb3e25e96b");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2339,6 +2340,217 @@ describe("guildInstallation, roles, classes, and field tables", () => {
         expect(prefix, `${source} hold Go must be negated`).toMatch(/\bnever\b/i);
       }
     }
+  });
+
+  it("enforces github:token on HTTPS guild GitHub observers at admission and permits loopback HTTP", () => {
+    const cfg = testConfig();
+    const world = guildWorld(cfg);
+    const spec = guildInstallation(cfg, { world });
+    expect(spec.roster.grants["guild"]?.network?.[0]?.secrets).toEqual(["github:token"]);
+
+    const stripSecrets = (secrets: readonly string[] | undefined) => {
+      const guildGrant = world.grants["guild"];
+      if (guildGrant === undefined) throw new Error("missing guild grant");
+      return {
+        ...world,
+        grants: {
+          ...world.grants,
+          guild: {
+            ...guildGrant,
+            network: (guildGrant.network ?? []).map((n) => {
+              const { secrets: _old, ...rest } = n;
+              return secrets === undefined ? rest : { ...rest, secrets };
+            }),
+          },
+        },
+      };
+    };
+
+    expect(() => guildInstallation(cfg, { world: stripSecrets(undefined) })).toThrow(
+      /github:token/,
+    );
+    expect(() =>
+      guildInstallation(cfg, { world: stripSecrets(["env:GH_TOKEN", "env:GITHUB_TOKEN"]) }),
+    ).toThrow(/github:token/);
+
+    // Wrong-path grants must fail admission even when carrying github:token
+    const wrongPathWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET"],
+          pathPrefixes: ["/user"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: wrongPathWorld })).toThrow(/\/repos\//);
+
+    // Partial-segment prefix confusion and overly narrow sub-path grants must fail admission
+    const partialSegmentWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team/api-servic", "/repos/team/shared-lib/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: partialSegmentWorld })).toThrow(
+      /\/repos\/team\/api-service\//,
+    );
+
+    const subEndpointWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team/api-service/pulls/", "/repos/team/shared-lib/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: subEndpointWorld })).toThrow(
+      /\/repos\/team\/api-service\//,
+    );
+
+    // Valid repo-scoped and per-endpoint grants covering all declared endpoints must stay admitted
+    const repoScopedWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team/api-service/", "/repos/team/shared-lib/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: repoScopedWorld })).not.toThrow();
+
+    const ownerScopedWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "https",
+          authority: "api.github.com",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/team"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: ownerScopedWorld })).not.toThrow();
+
+    const perEndpointGetPrefixes = [
+      "/repos/team/api-service/commits",
+      "/repos/team/api-service/pulls",
+      "/repos/team/api-service/contents",
+      "/repos/team/api-service/releases/latest",
+      "/repos/team/api-service/compare",
+      "/repos/team/shared-lib/commits",
+      "/repos/team/shared-lib/pulls",
+      "/repos/team/shared-lib/contents",
+      "/repos/team/shared-lib/releases/latest",
+      "/repos/team/shared-lib/compare",
+    ] as const;
+    const perEndpointPatchPrefixes = [
+      "/repos/team/api-service/pulls/",
+      "/repos/team/shared-lib/pulls/",
+    ] as const;
+    const perEndpointWorld = {
+      ...world,
+      grants: {
+        ...world.grants,
+        guild: {
+          ...world.grants["guild"],
+          network: [
+            {
+              scheme: "https" as const,
+              authority: "api.github.com",
+              methods: ["GET"] as const,
+              pathPrefixes: perEndpointGetPrefixes,
+              secrets: ["github:token"] as const,
+            },
+            {
+              scheme: "https" as const,
+              authority: "api.github.com",
+              methods: ["PATCH"] as const,
+              pathPrefixes: perEndpointPatchPrefixes,
+              secrets: ["github:token"] as const,
+            },
+          ],
+        },
+      },
+    };
+    expect(() => guildInstallation(cfg, { world: perEndpointWorld })).not.toThrow();
+
+    // Missing any single required endpoint (e.g. releases/latest or exact GET /pulls) must fail admission
+    const missingReleasePrefixes: readonly [string, ...string[]] = [
+      perEndpointGetPrefixes[0],
+      ...perEndpointGetPrefixes.slice(1).filter((p) => !p.endsWith("/releases/latest")),
+    ];
+    const missingReleaseWorld = {
+      ...perEndpointWorld,
+      grants: {
+        ...perEndpointWorld.grants,
+        guild: {
+          ...perEndpointWorld.grants["guild"],
+          network: perEndpointWorld.grants["guild"].network.map((grant, idx) =>
+            idx === 0 ? { ...grant, pathPrefixes: missingReleasePrefixes } : grant,
+          ),
+        },
+      },
+    };
+    expect(() => guildInstallation(cfg, { world: missingReleaseWorld })).toThrow(
+      /\/releases\/latest/,
+    );
+
+    const trailingSlashPullsPrefixes: readonly [string, ...string[]] = [
+      perEndpointGetPrefixes[0],
+      ...perEndpointGetPrefixes.slice(1).map((p) => (p.endsWith("/pulls") ? `${p}/` : p)),
+    ];
+    const trailingSlashPullsGetWorld = {
+      ...perEndpointWorld,
+      grants: {
+        ...perEndpointWorld.grants,
+        guild: {
+          ...perEndpointWorld.grants["guild"],
+          network: perEndpointWorld.grants["guild"].network.map((grant, idx) =>
+            idx === 0 ? { ...grant, pathPrefixes: trailingSlashPullsPrefixes } : grant,
+          ),
+        },
+      },
+    };
+    expect(() => guildInstallation(cfg, { world: trailingSlashPullsGetWorld })).toThrow(
+      /GET https:\/\/api\.github\.com\/repos\/team\/api-service\/pulls /,
+    );
+
+    // Missing PATCH method for github-close-outcome-prs action must fail admission
+    const getOnlyWorld = {
+      ...world,
+      grants: {
+        ...world.grants,
+        guild: {
+          ...world.grants["guild"],
+          network: (world.grants["guild"]?.network ?? []).map((n) => ({
+            ...n,
+            methods: ["GET"] as const,
+          })),
+        },
+      },
+    };
+    expect(() => guildInstallation(cfg, { world: getOnlyWorld })).toThrow(/PATCH/);
+
+    const loopbackWorld = guildWorld(cfg, {
+      grants: {
+        githubApi: {
+          scheme: "http",
+          authority: "127.0.0.1:43210",
+          methods: ["GET", "PATCH"],
+          pathPrefixes: ["/repos/"],
+        },
+      },
+    });
+    expect(() => guildInstallation(cfg, { world: loopbackWorld })).not.toThrow();
   });
 
   it("formats reading display.title as <reader> reading of <outcome> · <outcomeTitle> without head and passes {$case: id} and title from every open-*-reading step", () => {

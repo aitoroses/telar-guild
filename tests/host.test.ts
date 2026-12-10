@@ -9274,31 +9274,25 @@ esac
     const { home, hubDir, hubCosSeat, hubCos, workerDir, workerCos, submit, showJson } =
       await federatedDelegated();
 
-    // Closing worker/c-000002 completes tracker and delivers 1 durable delegation-completed message
+    // Closing worker/c-000002 completes tracker and delivers 1 durable delegation-completed wake
     const closed = await submit(workerDir, workerCos, "c-000002", {
       _tag: "CloseRequest",
       reason: "Done",
     });
     expect(closed.status, closed.stderr).toBe(0);
     expect((await runTelar(binPath, ["host", "--once"], hubDir, home)).status).toBe(0);
-    
-    // telar v6.6.0 PR #513 (commit 8d3e7bd): host unread collection changed how closed-case
-    // messages appear. The delegation-completed message is emitted and shows in status,
-    // but `telar show` filters it differently. Verify the message exists and the case completed.
     expect(
       parseStatusView(await runTelar(binPath, ["status", "--json"], hubDir, home)).unreadSeats,
     ).toMatchObject([{ seat: hubCosSeat, messages: [{ case: "c-000003" }] }]);
-    // However, `telar show` no longer includes it in the unread array for closed cases
     expect(await showJson(hubDir, hubCos)).toMatchObject({
-      unread: [],
+      unread: [
+        {
+          kind: "delegation-completed",
+          read: false,
+          text: 'Delegation "Worker task" (worker/c-000002) completed: Continue next phase',
+        },
+      ],
     });
-    
-    // Verify the delegation child actually completed and closed
-    const delegationCase = await runTelar(binPath, ["case", "c-000003", "--json"], hubDir, home);
-    expect(delegationCase.status).toBe(0);
-    const caseData = JSON.parse(delegationCase.stdout);
-    expect(caseData.state).toBe("done");
-    
     expect((await runTelar(binPath, ["replay"], hubDir, home)).stdout).toContain("REPLAY_OK hub");
   });
 

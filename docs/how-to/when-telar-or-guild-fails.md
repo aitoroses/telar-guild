@@ -11,10 +11,10 @@ What to do when the installation itself, not the work, is broken: the host is do
 
 ## 1. Decide whose it is
 
-| The cause is                                                                | Who acts                          |
-| --------------------------------------------------------------------------- | --------------------------------- |
-| The work: a wrong design, a failing reading, a stuck outcome                | The lead, then the chief of staff |
-| The installation: the host, a telar or guild release, an account, a machine | The maintainer                    |
+| The cause is                                                                | Who acts                            |
+| --------------------------------------------------------------------------- | ----------------------------------- |
+| The work: a wrong design, a failing reading, a stuck outcome                | The lead, then the chief of staff   |
+| The installation: the host, a telar or guild release, an account, a machine | The User, or whoever the User sends |
 
 The chief of staff escalates it to the User with what failed and the evidence: the command and its output.
 

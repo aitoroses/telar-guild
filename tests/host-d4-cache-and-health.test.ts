@@ -16,7 +16,7 @@ import {
 
 const scratch = createHostScratch("host-d4-cache-and-health-");
 
-describe("guild host: D4 cargoTargetCache and health.no-regression roots", () => {
+describe("guild host: D4 workspaceCacheFiles and health.no-regression roots", () => {
   const d4CacheMaterialized = checkpoint(async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "d4-cache-origin");
@@ -40,7 +40,7 @@ describe("guild host: D4 cargoTargetCache and health.no-regression roots", () =>
     const world = openingWorld(scratch, "d4-workspace-cache", [], inject("checkedRoot"));
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
-      `import { guild, cargoTargetCache } from "../installation/installation.mjs";
+      `import { guild } from "../installation/installation.mjs";
 
 export default guild.config({
   name: "acme",
@@ -57,7 +57,12 @@ export default guild.config({
           defaultBranch: "main",
           idealPath: "README.md",
           ci: { _tag: "NotApplicable", reason: "local test repo" },
-          workspaceCacheFiles: [cargoTargetCache()],
+          workspaceCacheFiles: [
+            {
+              path: ".tool-cache.toml",
+              content: '[cache]\\ndir = "{{cache}}/tool"\\n',
+            },
+          ],
         },
       ],
       doneWhen: "Workspace cache files are materialized outside the git worktree",
@@ -103,15 +108,15 @@ export default guild.config({
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
     const workspacesRoot = path.join(stateRoots, "workspaces");
     const archWorktree = path.join(workspacesRoot, archSeat, "storefront");
-    const cargoConfigPath = path.join(workspacesRoot, ".cargo", "config.toml");
-    const expectedTargetDir = path.join(stateRoots, "cache", "storefront", "cargo-target");
+    const cacheConfigPath = path.join(workspacesRoot, ".tool-cache.toml");
+    const expectedCacheDir = path.join(stateRoots, "cache", "storefront", "tool");
 
     expect(existsSync(archWorktree)).toBe(true);
     expect(git(archWorktree, "status", "--porcelain")).toBe("");
-    // .cargo/config.toml sits directly in the ancestor workspaces root above <seat>/<repo>
+    // .tool-cache.toml sits directly in the ancestor workspaces root above <seat>/<repo>
     expect(path.relative(workspacesRoot, archWorktree)).toBe(path.join(archSeat, "storefront"));
-    const renderedToml = readFileSync(cargoConfigPath, "utf8");
-    expect(renderedToml).toBe(`[build]\ntarget-dir = "${expectedTargetDir}"\n`);
+    const renderedToml = readFileSync(cacheConfigPath, "utf8");
+    expect(renderedToml).toBe(`[cache]\ndir = "${expectedCacheDir}"\n`);
     const parsedToml: unknown = JSON.parse(
       execFileSync(
         "python3",
@@ -123,16 +128,16 @@ export default guild.config({
         { input: renderedToml, encoding: "utf8" },
       ),
     );
-    expect(parsedToml).toEqual({ build: { "target-dir": expectedTargetDir } });
-    return { world, archWorktree, cargoConfigPath };
+    expect(parsedToml).toEqual({ cache: { dir: expectedCacheDir } });
+    return { world, archWorktree, cacheConfigPath };
   });
-  it("D4: materializes cargoTargetCache() as valid TOML above the clean git worktree", async () => {
+  it("D4: materializes workspaceCacheFiles as valid TOML above the clean git worktree", async () => {
     await d4CacheMaterialized();
   });
 
-  it("D4: keeps the cargoTargetCache() file when its seat's thread is lost", async () => {
+  it("D4: keeps the workspaceCacheFiles file when its seat's thread is lost", async () => {
     const binPath = inject("telarBin");
-    const { world, archWorktree, cargoConfigPath } = await d4CacheMaterialized();
+    const { world, archWorktree, cacheConfigPath } = await d4CacheMaterialized();
     // Lose the seat's thread: the worktree and its workspace cache file both survive
     writeFileSync(
       path.join(world.binDir, "bb"),
@@ -144,7 +149,7 @@ export default guild.config({
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     expect(existsSync(archWorktree)).toBe(true);
-    expect(existsSync(cargoConfigPath)).toBe(true);
+    expect(existsSync(cacheConfigPath)).toBe(true);
   });
 
   const d4 = checkpoint(async () => {

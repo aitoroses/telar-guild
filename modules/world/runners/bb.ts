@@ -35,7 +35,16 @@ import {
   readSeat,
 } from "./bb-cursor.ts";
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
-import { pendingFindingsBlock } from "./bb-findings.ts";
+import { pendingFindingsBlock } from "../findings/index.ts";
+import { matchSeatRoutingRule, readAdoptedRoutingRules } from "../routing/index.ts";
+import {
+  BB_WORKTREE_PREFACE,
+  existingSeatEnvironment,
+  prepareSeatEnvironment,
+  projectGitRepos,
+  seatProject,
+  workspaceRoots,
+} from "../workspace/index.ts";
 import { redirectQuestions } from "./bb-interactions.ts";
 import {
   BB_RUNNER_ID,
@@ -58,16 +67,7 @@ import {
   type BbSpawnOverrides,
   type RotateBbThreadInput,
 } from "./bb-rotate.ts";
-import { matchSeatRoutingRule, readAdoptedRoutingRules } from "./bb-routing-policy.ts";
-import {
-  BB_WORKTREE_PREFACE,
-  existingSeatEnvironment,
-  prepareSeatEnvironment,
-  projectGitRepos,
-  resolveParentThread,
-  seatProject,
-  workspaceRoots,
-} from "./bb-routing.ts";
+import { resolveParentThread } from "./bb-routing.ts";
 import { parseBbThreadList, settleSeatThreads } from "./bb-seat-threads.ts";
 import { attachSeatShow, readSeatShowText } from "./bb-show.ts";
 import { collectBbWork } from "./bb-usage.ts";

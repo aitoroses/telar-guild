@@ -155,8 +155,6 @@ export interface WorkspaceCacheFile {
   readonly content: string;
 }
 
-export declare function cargoTargetCache(): WorkspaceCacheFile;
-
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;
 export declare const guild: {

@@ -39,7 +39,6 @@ import {
   ScopedSettingsSchema,
   STRICT_DECODE,
   admitGuildConfig,
-  cargoTargetCache,
   checkGuildConfig,
   findInvalidProviderOptionKey,
   schemaIssueErrors,
@@ -745,7 +744,7 @@ export interface GuildInstallation {
   readonly call: (frame: unknown) => InstallationCallReply;
 }
 
-export { cargoTargetCache, type WorkspaceCacheFile };
+export { type WorkspaceCacheFile };
 
 /** `config` compiles the team's spec only once its configuration admits, so `install:admit` can refuse it. */
 export const guild: GuildInstallation = Object.freeze({

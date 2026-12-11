@@ -26,18 +26,6 @@ Primary installation object imported in `telar.config.ts`. Calling `guild.config
 
 Learn: [Three layers](../learn/why-guild.md#three-layers), [Configuration and seating](../learn/configuration-and-seating.md).
 
-## cargoTargetCache
-
-```ts
-import { cargoTargetCache, type WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.46.1";
-
-export const checkCargoTargetCache: () => WorkspaceCacheFile = cargoTargetCache;
-```
-
-Returns a frozen [`WorkspaceCacheFile`](#workspacecachefile) (`path: ".cargo/config.toml"`, `content: '[build]\ntarget-dir = "{{cache}}/cargo-target"\n'`) for `projects[].repos[].workspaceCacheFiles`. Sharing one Cargo target directory under `<roots/cache>/<repo.id>/cargo-target` keeps seat git worktrees clean across concurrent builds. Takes no parameters and raises no errors.
-
-Learn: [Workspaces and caches](../learn/configuration-and-seating.md#workspaces-and-caches).
-
 ## declare
 
 ```ts

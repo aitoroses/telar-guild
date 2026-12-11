@@ -219,7 +219,7 @@ esac
               user: { manual: true },
               builder: {
                 runner: "guild/runner/bb/1",
-                options: { failoverCooldownMs: 600 },
+                options: { failoverCooldownMs: 1500 },
               },
             },
           },

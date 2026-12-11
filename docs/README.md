@@ -19,6 +19,7 @@ Read these pages in order. Each page builds only on concepts taught before it.
 ## Guides
 
 - [Improve with measures](how-to/improve-with-measures.md): read a vital sign, change one configuration field, adopt the change, and compare.
+- [When telar or guild fails](how-to/when-telar-or-guild-fails.md): who acts, roll back first, manual mode under the same rules, and close the incident as an outcome.
 
 ## Reference
 

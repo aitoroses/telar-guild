@@ -55,6 +55,7 @@ jobs:
       - env:
           THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           DOCS_BASE: ${{ (matrix.recipe == 'lint' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
+          FILE_SIZE_BASE: ${{ (matrix.recipe == 'lint' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           UPCASTER_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
         run: just ${{ matrix.recipe }}
 
@@ -73,9 +74,15 @@ jobs:
           - name: test-modules
             run: just test-ci modules
             timeout: 9
-          - name: test-rest
-            run: just test-ci repo
-            timeout: 9
+          - name: test-rest-1
+            run: just test-ci repo --shard=1/3
+            timeout: 5
+          - name: test-rest-2
+            run: just test-ci repo --shard=2/3
+            timeout: 5
+          - name: test-rest-3
+            run: just test-ci repo --shard=3/3
+            timeout: 5
           - name: scenarios
             run: just test-ci scenarios
             timeout: 9

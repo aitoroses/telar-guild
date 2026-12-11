@@ -8,7 +8,6 @@
     "modules/scenarios/lib/outcome-split-pack.ts": 1360,
     "modules/scenarios/lib/recorded-2026-12-09-prs.ts": 1229,
     "modules/scenarios/lib/world-observers-pack.ts": 1256,
-    "modules/world/tests/bb-runner.test.ts": 5999,
     "modules/world/tests/bb-usage.test.ts": 1577
   }
 }

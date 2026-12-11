@@ -216,6 +216,10 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
   };
 }
 
+const DEFAULT_SPEC_CACHE_LIMIT = 64;
+const defaultSpecByConfigRef = new WeakMap<AdmittedGuildConfig, TelarSpecV1>();
+const defaultSpecByConfigJson = new Map<string, TelarSpecV1>();
+
 export function guildInstallation(
   config: AdmittedGuildConfig,
   options?: GuildInstallationOptions,
@@ -223,7 +227,31 @@ export function guildInstallation(
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
+  if (options === undefined) {
+    const byRef = defaultSpecByConfigRef.get(config);
+    if (byRef !== undefined) return byRef;
+    const key = JSON.stringify(config.raw);
+    const byJson = defaultSpecByConfigJson.get(key);
+    if (byJson !== undefined) {
+      defaultSpecByConfigRef.set(config, byJson);
+      return byJson;
+    }
+    const built = buildGuildInstallation(config);
+    if (defaultSpecByConfigJson.size >= DEFAULT_SPEC_CACHE_LIMIT) {
+      const oldest = defaultSpecByConfigJson.keys().next().value;
+      if (oldest !== undefined) defaultSpecByConfigJson.delete(oldest);
+    }
+    defaultSpecByConfigJson.set(key, built);
+    defaultSpecByConfigRef.set(config, built);
+    return built;
+  }
+  return buildGuildInstallation(config, options);
+}
 
+function buildGuildInstallation(
+  config: AdmittedGuildConfig,
+  options?: GuildInstallationOptions,
+): TelarSpecV1 {
   const world = options?.world ?? guildWorld(config);
   const githubGrant = world.grants["guild"]?.network?.[0];
   const projection = projectOutcomeConfig(config, world.observers, {

@@ -3,22 +3,19 @@ import * as fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RULE_LIST = [
-  "set-timeout",
-  "set-interval",
-  "timers-promises",
-  "atomics-wait",
-  "effect-sleep",
-  "embedded-timer",
-  "shell-sleep",
-  "performance-now",
-  "process-hrtime",
-  "date-elapsed",
-  "expect-elapsed",
-] as const;
-
 export type TestTimeKind = "real-time-wait" | "elapsed-time-assertion";
-export type TestTimeRule = (typeof RULE_LIST)[number];
+export type TestTimeRule =
+  | "set-timeout"
+  | "set-interval"
+  | "timers-promises"
+  | "atomics-wait"
+  | "effect-sleep"
+  | "embedded-timer"
+  | "shell-sleep"
+  | "performance-now"
+  | "process-hrtime"
+  | "date-elapsed"
+  | "expect-elapsed";
 export interface TestTimeBaselineEntry {
   readonly file: string;
   readonly scope: string;
@@ -57,20 +54,21 @@ interface Token {
 }
 type ScopeSpan = readonly [name: string, start: number, end: number];
 type DiffHunk = readonly [start: number, count: number];
-type VarKind = "clock" | "date" | "elapsed" | "other";
-type TimerRule = "set-timeout" | "set-interval";
+type Binding = "clock" | "date" | "elapsed" | "other" | "t-out" | "t-int" | "t-ns";
 type EmitFn = (line: number, kind: TestTimeKind, rule: TestTimeRule) => void;
-interface ScanCtx {
-  readonly scopeOf: (line: number) => ScopeSpan;
-  readonly aliases: Map<string, TimerRule>;
-  readonly ns: Set<string>;
-  readonly wins: Map<string, Array<readonly [number, number]>>;
-}
+type ScanCtx = readonly [
+  (line: number) => ScopeSpan,
+  Map<string, Array<readonly [number, number]>>,
+];
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DEFAULT_BASELINE = "lint/test-time-baseline.json";
 const W = (s: string): ReadonlySet<string> => new Set(s.split(" "));
-const RULES: ReadonlySet<string> = new Set(RULE_LIST);
+const RULES = W(
+  "set-timeout set-interval timers-promises atomics-wait effect-sleep embedded-timer shell-sleep performance-now process-hrtime date-elapsed expect-elapsed",
+);
+const ENTRY_KEYS = ["file", "scope", "kind", "rule", "snippet"] as const;
+const ENTRY_ALL = W("file scope kind rule snippet count");
 const CALL_RULES: readonly (readonly [readonly string[], TestTimeKind, TestTimeRule])[] = [
   [["Atomics", "wait"], "real-time-wait", "atomics-wait"],
   [["Atomics", "waitAsync"], "real-time-wait", "atomics-wait"],
@@ -82,9 +80,14 @@ const CALL_RULES: readonly (readonly [readonly string[], TestTimeKind, TestTimeR
 ];
 const FAKE_DRIVERS =
   /^(?:advanceTimersByTime|advanceTimersToNextTimer|runAllTimers|runOnlyPendingTimers)(?:Async)?$/;
+const UNCOND_BAD = W("&& || ?? ? : => ( [ , =");
 const CMP_STOP = W(", ; ? : && || ?? = == != === !== =>");
+const CMP_KW = /^(?:return|throw|if|while|const|let|var|case)$/;
 const GLOBALS = /^(?:globalThis|window|global|self)$/;
 const MATCHERS = /^toBe(?:LessThan|GreaterThan)(?:OrEqual)?$|^toBeCloseTo$/;
+const CTRL_KW = /^(?:if|for|while|switch|catch|with)$/;
+const PARAM_MOD = /^(?:readonly|public|private|protected|override)$/;
+const CALL_SC = /^(?:describe|suite|it|test|(?:before|after)(?:Each|All))$/;
 const SH_PRE = /^(?:if|then|elif|else|do|while|until|!|exec|command|builtin|time|nohup)$/;
 const RE_KW = /^(?:return|throw|case|in|instanceof|of|typeof|void|delete|await|yield|new|else|do)$/;
 const RE_PUNCT = W(
@@ -107,6 +110,8 @@ const SH_SHEBANG =
 const CODE_STR =
   /=>|\bnew\s+Promise\b|\bfunction\b|\bawait\b|\basync\b|\bprocess\.|\b(?:const|let|var|import|export)\b|\brequire\s*\(|(?:^|[\s"'])-e\s+|;\s*$|\{[^}]*\}/;
 const EMBED_TIMER = /\b(?:(?:globalThis|window|global)\.)?(?:setTimeout|setInterval)\s*\(\s*[^)\s]/;
+const TIMER_MOD = /^(?:node:)?timers$/;
+const TIMER_P_MOD = /^(?:node:)?timers\/promises$/;
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const posix = (p: string): string => p.split(path.sep).join("/");
@@ -130,13 +135,9 @@ const tryOr = <T>(fn: () => T, fb: T): T => {
     return fb;
   }
 };
+const GIT_OPTS = { encoding: "utf8", stdio: "pipe", maxBuffer: 32 * 1024 * 1024 } as const;
 const gitOut = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "core.quotepath=false", ...args], {
-    cwd,
-    encoding: "utf8",
-    stdio: "pipe",
-    maxBuffer: 32 * 1024 * 1024,
-  });
+  execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, ...GIT_OPTS });
 const norm = (raw: string): string => {
   const s = raw.trim().replace(/\s+/g, " ");
   return s.length > 160 ? `${s.slice(0, 157)}...` : s;
@@ -148,13 +149,12 @@ const sticky = (re: RegExp, src: string, i: number): string | undefined => {
   return re.exec(src)?.[0];
 };
 const lsDir = (d: string) => tryOr(() => fs.readdirSync(d, { withFileTypes: true }), []);
-const unesc = (s: string): string =>
-  s.replace(/\\([\s\S])/g, (_, n: string) =>
-    n === "\n" ? "" : n === "n" ? "\n" : n === "r" ? "\r" : n === "t" ? "\t" : n,
-  );
+const ESC_MAP: Readonly<Record<string, string>> = { "\n": "", n: "\n", r: "\r", t: "\t" };
+const unesc = (s: string): string => s.replace(/\\([\s\S])/g, (_, n: string) => ESC_MAP[n] ?? n);
 const countNl = (s: string): number => (s.includes("\n") ? s.split("\n").length - 1 : 0);
 
 function helperFor(rule: TestTimeRule): string {
+  const f = "vi.useFakeTimers() + vi.advanceTimersByTime()/vi.setSystemTime()";
   if (rule === "effect-sleep")
     return "Use Effect TestClock.adjust(...) instead of Effect.sleep/Clock.sleep.";
   if (rule === "shell-sleep")
@@ -162,73 +162,56 @@ function helperFor(rule: TestTimeRule): string {
   if (rule === "atomics-wait" || rule === "embedded-timer")
     return "Use explicit stdout/exit/file-barrier synchronization, vi.useFakeTimers(), or an injected nowMs clock instead.";
   if (rule === "set-timeout" || rule === "set-interval" || rule === "timers-promises")
-    return "Use vi.useFakeTimers() + vi.advanceTimersByTime()/vi.setSystemTime(), an injected nowMs clock, or scenario .clock({ advanceMs }) instead.";
-  return "Use an injected nowMs clock, vi.useFakeTimers() + vi.setSystemTime()/vi.advanceTimersByTime(), scenario .clock({ advanceMs }), or Effect TestClock.adjust(...) instead.";
+    return `Use ${f}, an injected nowMs clock, or scenario .clock({ advanceMs }) instead.`;
+  return `Use an injected nowMs clock, ${f}, scenario .clock({ advanceMs }), or Effect TestClock.adjust(...) instead.`;
 }
 
-function lexSlice(
-  src: string,
-  start: number,
-  startLine: number,
-  stopBrace: boolean,
-): readonly [Token[], number, number] {
+function lexSlice(src: string, start: number, startLine: number, stopBrace: boolean) {
   const tokens: Token[] = [];
-  let i = start;
-  let line = startLine;
-  let depth = 0;
-  const push = (kind: Token["kind"], text: string, tokLine = line, endLine = line): void => {
-    tokens.push({ kind, text, line: tokLine, endLine });
+  let [i, line, depth] = [start, startLine, 0];
+  const push = (kind: Token["kind"], text: string, tl = line, el = line): void => {
+    tokens.push({ kind, text, line: tl, endLine: el });
   };
   while (i < src.length) {
     const skipped = sticky(SKIP_RE, src, i);
     if (skipped !== undefined) {
-      line += countNl(skipped);
-      i += skipped.length;
+      [line, i] = [line + countNl(skipped), i + skipped.length];
       continue;
     }
     const ch = src[i] ?? "";
-    if (ch === "\n") {
-      line += 1;
-      i += 1;
-    } else if (ch === "'" || ch === '"') {
+    const prev = tokens.at(-1);
+    if (ch === "\n") [line, i] = [line + 1, i + 1];
+    else if (ch === "'" || ch === '"') {
       const raw = sticky(STR_RE, src, i) ?? ch;
       const nl = countNl(raw);
       push("string", unesc(raw.slice(1, -1)), line, line + nl);
-      line += nl;
-      i += raw.length;
+      [line, i] = [line + nl, i + raw.length];
     } else if (ch === "`") {
       const tokLine = line;
       const exprs: Token[][] = [];
       let text = "";
       for (i += 1; i < src.length && src[i] !== "`";) {
         const chunk = sticky(TPL_RE, src, i);
-        if (chunk !== undefined) {
-          line += countNl(chunk);
-          text += unesc(chunk);
-          i += chunk.length;
-        } else if (src[i] === "$" && src[i + 1] === "{") {
+        if (chunk !== undefined)
+          [line, text, i] = [line + countNl(chunk), text + unesc(chunk), i + chunk.length];
+        else if (src[i] === "$" && src[i + 1] === "{") {
           const [inner, endIdx, endLine] = lexSlice(src, i + 2, line, true);
           exprs.push(inner);
-          text += `__EXPR__${"\n".repeat(endLine - line)}`;
-          line = endLine;
-          i = endIdx;
+          [text, line, i] = [`${text}__EXPR__${"\n".repeat(endLine - line)}`, endLine, endIdx];
         } else text += src[i++] ?? "";
       }
       if (src[i] === "`") i += 1;
       tokens.push({ kind: "template", text, line: tokLine, endLine: line, exprs });
     } else if (
       ch === "/" &&
-      (tokens.at(-1) === undefined ||
-        (tokens.at(-1)?.kind === "ident" && RE_KW.test(tokens.at(-1)?.text ?? "")) ||
-        (tokens.at(-1)?.kind === "punct" && RE_PUNCT.has(tokens.at(-1)?.text ?? "")))
+      (!prev || (prev.kind === "ident" ? RE_KW.test(prev.text) : RE_PUNCT.has(prev.text)))
     ) {
       const re = sticky(REGEX_RE, src, i);
-      const text = re ?? "/";
-      push(re !== undefined ? "regex" : "punct", text);
-      i += text.length;
+      push(re !== undefined ? "regex" : "punct", re ?? "/");
+      i += (re ?? "/").length;
     } else if (stopBrace && (ch === "{" || ch === "}")) {
       if (ch === "{") depth += 1;
-      else if (depth === 0) return [tokens, i + 1, line];
+      else if (depth === 0) return [tokens, i + 1, line] as const;
       else depth -= 1;
       push("punct", ch);
       i += 1;
@@ -240,57 +223,53 @@ function lexSlice(
       i += text.length;
     }
   }
-  return [tokens, i, line];
+  return [tokens, i, line] as const;
 }
 
-function buildCloseOf(ts: readonly Token[]): ReadonlyMap<number, number> {
-  const closeOf = new Map<number, number>();
-  const stack: Array<readonly [string, number]> = [];
+function buildBrackets(ts: readonly Token[]) {
+  const [closeOf, openOf] = [new Map<number, number>(), new Map<number, number>()];
+  const st: Array<readonly [string, number]> = [];
   for (const [i, t] of ts.entries()) {
-    if (isOpen(t)) stack.push([t.text, i]);
+    if (isOpen(t)) st.push([t.text, i]);
     else if (isClose(t)) {
       const want = t.text === ")" ? "(" : t.text === "}" ? "{" : "[";
-      for (let s = stack.length - 1; s >= 0; s -= 1) {
-        if (stack[s]?.[0] !== want) continue;
-        closeOf.set(stack[s]?.[1] ?? 0, i);
-        stack.length = s;
-        break;
+      const s = st.findLastIndex(([ch]) => ch === want);
+      if (s >= 0) {
+        const op = st[s]?.[1] ?? 0;
+        closeOf.set(op, i);
+        openOf.set(i, op);
+        st.length = s;
       }
     }
   }
-  return closeOf;
+  return [closeOf, openOf] as const;
 }
 
-function scanShellLines(
-  lines: readonly (readonly [number, string])[],
-  emit: EmitFn,
-  checkJs: boolean,
-): void {
+function scanShellLines(lines: readonly (readonly [number, string])[], emit: EmitFn, js: boolean) {
   let hd: [string, boolean, Array<readonly [number, string]>] | undefined;
   for (const [line, text] of lines) {
-    if (hd !== undefined) {
+    if (hd) {
       if ((hd[1] ? text.replace(/^\t+/, "") : text) === hd[0]) {
-        if (hd[2].length > 0 && SH_SHEBANG.test(hd[2][0]?.[1].trim() ?? ""))
-          scanShellLines(hd[2], emit, checkJs);
+        if (SH_SHEBANG.test(hd[2][0]?.[1].trim() ?? "")) scanShellLines(hd[2], emit, js);
         hd = undefined;
       } else hd[2].push([line, text]);
       continue;
     }
     const m = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/.exec(text);
-    if (m !== null) hd = [m[2] ?? m[3] ?? m[4] ?? "", m[1] === "-", []];
-    const clean = text
-      .replace(/'[^']*'/g, " Q ")
-      .replace(/"(?:\\.|[^"\\$]|\$(?!\())*"/g, " Q ")
-      .replace(/#.*$/, "");
-    for (const seg of clean.split(/[;|&(){}`]|\$\(/)) {
-      const words = seg.trim().split(/\s+/);
-      const cmd = words.find((w) => w && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && !SH_PRE.test(w));
-      if (cmd === "sleep" || cmd === "/bin/sleep" || cmd === "/usr/bin/sleep") {
-        emit(line, "real-time-wait", "shell-sleep");
-        break;
-      }
-    }
-    if (checkJs && !/^\s*#/.test(text) && EMBED_TIMER.test(text))
+    if (m) hd = [m[2] ?? m[3] ?? m[4] ?? "", m[1] === "-", []];
+    const clean = text.replace(/'[^']*'/g, " Q ").replace(/"(?:\\.|[^"\\$]|\$(?!\())*"/g, " Q ");
+    const hasSleep = clean
+      .replace(/#.*$/, "")
+      .split(/[;|&(){}`]|\$\(/)
+      .some((seg) => {
+        const c = seg
+          .trim()
+          .split(/\s+/)
+          .find((w) => w && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) && !SH_PRE.test(w));
+        return c === "sleep" || c === "/bin/sleep" || c === "/usr/bin/sleep";
+      });
+    if (hasSleep) emit(line, "real-time-wait", "shell-sleep");
+    if (js && !/^\s*#/.test(text) && EMBED_TIMER.test(text))
       emit(line, "real-time-wait", "embedded-timer");
   }
 }
@@ -298,148 +277,198 @@ function scanShellLines(
 function analyzeTokens(
   ts: readonly Token[],
   emit: EmitFn,
-  stack: Map<string, VarKind>[],
+  stack: Map<string, Binding>[],
   ctx: ScanCtx,
   scopes?: ScopeSpan[],
 ): void {
-  const closeOf = buildCloseOf(ts);
+  const [closeOf, openOf] = buildBrackets(ts);
   const isP = (i: number, s: string): boolean => ts[i]?.kind === "punct" && ts[i]?.text === s;
   const isId = (i: number, s?: string): boolean =>
     ts[i]?.kind === "ident" && (s === undefined || ts[i]?.text === s);
   const scopeKey = (line: number): string => {
-    const s = ctx.scopeOf(line);
+    const s = ctx[0](line);
     return `${String(s[1])}:${String(s[2])}`;
   };
   const stmtEnd = (start: number, limit: number, stopComma: boolean): number => {
     for (let i = start; i <= limit; i += 1) {
       const t = ts[i];
       if (t === undefined) break;
-      if (isP(i, ";") || (stopComma && isP(i, ","))) return stopComma ? i - 1 : i;
+      if (isP(i, ";")) return stopComma ? i - 1 : i;
+      if (stopComma && (isP(i, ",") || isClose(t))) return i - 1;
       if (isOpen(t)) i = Math.min(limit, closeOf.get(i) ?? i);
-      const cur = ts[i];
-      const nxt = ts[i + 1];
-      if (cur === undefined || nxt === undefined || nxt.line <= cur.endLine) continue;
-      const cont =
+      const [cur, nxt] = [ts[i], ts[i + 1]];
+      if (!cur || !nxt || nxt.line <= cur.endLine) continue;
+      const pCont =
         (cur.kind === "punct" && CONT_P.has(cur.text)) ||
-        (nxt.kind === "punct" && CONT_P.has(nxt.text)) ||
-        (nxt.kind === "ident" && CONT_K.test(nxt.text));
-      if (!cont && (stopComma || isP(i, "}") || (nxt.kind === "ident" && STMT_KW.test(nxt.text))))
-        return i;
+        (nxt.kind === "punct" && CONT_P.has(nxt.text));
+      if (!pCont && !(nxt.kind === "ident" && CONT_K.test(nxt.text)))
+        if (stopComma || isP(i, "}") || (nxt.kind === "ident" && STMT_KW.test(nxt.text))) return i;
     }
     return Math.min(limit, ts.length - 1);
   };
-
-  if (scopes !== undefined && ts.length > 0) {
-    const parseCall = (
-      start: number,
-      re: RegExp,
-    ): readonly [string, number, number] | undefined => {
-      const first = ts[start];
-      if (first?.kind !== "ident" || !re.test(first.text)) return undefined;
-      let i = start + 1;
-      while (isP(i, ".") && isId(i + 1)) i += 2;
-      if (!isP(i, "(")) return undefined;
-      let c = closeOf.get(i);
-      if (c !== undefined && isP(c + 1, "(")) {
-        i = c + 1;
-        c = closeOf.get(i);
+  const skipType = (k: number): number => {
+    if (!isP(k, ":")) return k;
+    for (let i = k + 1, ang = 0, lim = Math.min(ts.length, k + 40); i < lim; i += 1) {
+      const t = ts[i];
+      if (!t || (t.kind === "ident" && STMT_KW.test(t.text))) return -1;
+      if (isOpen(t)) i = closeOf.get(i) ?? i;
+      else if (isP(i, "<")) ang += 1;
+      else if (isP(i, ">") && ang > 0) ang -= 1;
+      else if (ang === 0 && (isClose(t) || (t.kind === "punct" && "{=>;,=".includes(t.text))))
+        return i;
+    }
+    return -1;
+  };
+  const paramIdxs = new Set<number>();
+  const braceParams = new Map<number, string[]>();
+  const arrowScopes = new Map<number, readonly [number, readonly string[]]>();
+  const collectNames = (from: number, to: number, inObj: boolean, out: string[] = []): string[] => {
+    for (let k = from, skip = 0, ang = 0; k <= to; k += 1) {
+      const t = ts[k];
+      if (!t) break;
+      if (skip > 0) {
+        if (isOpen(t)) k = closeOf.get(k) ?? k;
+        else if (skip === 1 && isP(k, "<")) ang += 1;
+        else if (skip === 1 && isP(k, ">") && ang > 0) ang -= 1;
+        else if (isP(k, "=")) [skip, ang] = [2, 0];
+        else if (ang === 0 && isP(k, ",")) skip = 0;
+      } else if (isP(k, "{") || isP(k, "[")) {
+        collectNames(k + 1, (closeOf.get(k) ?? to) - 1, isP(k, "{"), out);
+        k = closeOf.get(k) ?? k;
+      } else if (isP(k, ":") || isP(k, "=")) {
+        if (!inObj || !isP(k, ":")) skip = isP(k, ":") ? 1 : 2;
+      } else if (isId(k) && !PARAM_MOD.test(t.text) && !(inObj && isP(k + 1, ":"))) {
+        out.push(t.text);
+        paramIdxs.add(k);
       }
-      return c === undefined ? undefined : [first.text, i, c];
-    };
-    const addSc = (name: string, t: Token, endIdx: number): void => {
-      scopes.push([name, t.line, ts[endIdx]?.endLine ?? t.endLine]);
-    };
+    }
+    return out;
+  };
+  const pushFrame = (ps?: readonly string[]): void => {
+    const m = new Map<string, Binding>();
+    if (ps !== undefined) for (const nm of ps) m.set(nm, "other");
+    stack.push(m);
+  };
+
+  const isVi = (i: number): boolean =>
+    isId(i, "vi") && !isP(i - 1, ".") && isP(i + 1, ".") && isId(i + 2) && isP(i + 3, "(");
+  if (scopes !== undefined && ts.length > 0) {
     const collect = (from: number, to: number): void => {
       for (let i = from; i <= to;) {
         const t = ts[i];
         if (t === undefined) break;
-        if (isP(i, ";")) {
-          i += 1;
-          continue;
+        let call: readonly [string, number, number] | undefined;
+        if (t.kind === "ident" && CALL_SC.test(t.text)) {
+          let p = i + 1;
+          while (isP(p, ".") && isId(p + 1)) p += 2;
+          let c = isP(p, "(") ? closeOf.get(p) : undefined;
+          if (c !== undefined && isP(c + 1, "(")) [p, c] = [c + 1, closeOf.get(c + 1)];
+          if (c !== undefined) call = [t.text, p, c];
         }
-        const desc = parseCall(i, /^(?:describe|suite)$/);
-        if (desc !== undefined) {
-          for (let j = desc[1] + 1; j < desc[2]; j += 1) {
+        if (isP(i, ";")) i += 1;
+        else if (call && (call[0] === "describe" || call[0] === "suite")) {
+          for (let j = call[1] + 1; j < call[2]; j += 1) {
             const c = isP(j, "{") ? closeOf.get(j) : undefined;
-            if (c !== undefined && c < desc[2]) {
+            if (c !== undefined && c < call[2]) {
               collect(j + 1, c - 1);
               j = c;
             }
           }
-          i = desc[2] + 1;
-          continue;
-        }
-        const test = parseCall(i, /^(?:it|test)$/);
-        const call = test ?? parseCall(i, /^(?:before|after)(?:Each|All)$/);
-        if (call !== undefined) {
-          const end = isP(call[2] + 1, ";") ? call[2] + 1 : call[2];
-          const arg = ts[call[1] + 1];
+          i = call[2] + 1;
+        } else if (call) {
+          const [end, arg] = [isP(call[2] + 1, ";") ? call[2] + 1 : call[2], ts[call[1] + 1]];
           const title =
             arg?.kind === "string" || arg?.kind === "template"
               ? norm(arg.text)
               : `line ${String(t.line)}`;
-          addSc(test !== undefined ? `${call[0]}(${JSON.stringify(title)})` : call[0], t, end);
+          const nm =
+            call[0] === "it" || call[0] === "test"
+              ? `${call[0]}(${JSON.stringify(title)})`
+              : call[0];
+          scopes.push([nm, t.line, ts[end]?.endLine ?? t.endLine]);
           i = end + 1;
-          continue;
-        }
-        let cur = i;
-        while (isId(cur, "export") || isId(cur, "default") || isId(cur, "async")) cur += 1;
-        const kw = ts[cur]?.kind === "ident" ? ts[cur]?.text : undefined;
-        if (kw === "function" || kw === "class") {
-          const ni = isP(cur + 1, "*") ? cur + 2 : cur + 1;
-          let b = ni + 1;
-          while (b <= to && !isP(b, "{") && !isP(b, ";"))
-            b = isP(b, "(") || isP(b, "[") ? (closeOf.get(b) ?? b) + 1 : b + 1;
-          if (isP(b, "{")) {
-            const c = closeOf.get(b) ?? to;
-            const nm = isId(ni) ? (ts[ni]?.text ?? "") : `anon@${String(t.line)}`;
-            addSc(`${kw} ${nm}`, t, c);
-            i = c + 1;
-            continue;
+        } else {
+          let cur = i;
+          while (isId(cur, "export") || isId(cur, "default") || isId(cur, "async")) cur += 1;
+          const kw = ts[cur]?.kind === "ident" ? ts[cur]?.text : undefined;
+          if (kw === "function" || kw === "class") {
+            const ni = isP(cur + 1, "*") ? cur + 2 : cur + 1;
+            let b = ni + 1;
+            while (b <= to && !isP(b, "{") && !isP(b, ";"))
+              b = isP(b, "(") || isP(b, "[") ? (closeOf.get(b) ?? b) + 1 : b + 1;
+            const c = isP(b, "{") ? (closeOf.get(b) ?? to) : undefined;
+            if (c !== undefined) {
+              const nm = `${kw} ${isId(ni) ? (ts[ni]?.text ?? "") : `anon@${String(t.line)}`}`;
+              scopes.push([nm, t.line, ts[c]?.endLine ?? t.endLine]);
+              i = c + 1;
+              continue;
+            }
           }
-        }
-        if (kw === "const" || kw === "let" || kw === "var") {
-          const end = stmtEnd(i, to, false);
-          if (isId(cur + 1)) addSc(`${kw} ${ts[cur + 1]?.text ?? ""}`, t, end);
+          const isDecl = kw === "const" || kw === "let" || kw === "var";
+          const end = isDecl ? stmtEnd(i, to, false) : isOpen(t) ? (closeOf.get(i) ?? i) : i;
+          if (isDecl && isId(cur + 1))
+            scopes.push([
+              `${kw} ${ts[cur + 1]?.text ?? ""}`,
+              t.line,
+              ts[end]?.endLine ?? t.endLine,
+            ]);
           i = end + 1;
-          continue;
         }
-        i = isOpen(t) ? (closeOf.get(i) ?? i) + 1 : i + 1;
       }
     };
     collect(0, ts.length - 1);
 
-    const openWin = new Map<string, [number, boolean]>();
+    const isUncond = (idx: number): boolean => {
+      const st = isId(idx - 1, "await") ? idx - 1 : idx;
+      const p = ts[st - 1];
+      if (!p) return true;
+      const op = p.kind === "punct" && p.text === ")" ? openOf.get(st - 1) : undefined;
+      if (op !== undefined && isId(op - 1) && CTRL_KW.test(ts[op - 1]?.text ?? "")) return false;
+      if (p.endLine === (ts[st]?.line ?? 0)) return p.kind === "punct" && ";{}".includes(p.text);
+      return !(p.text === "else" && p.kind === "ident") && !UNCOND_BAD.has(p.text);
+    };
+    const blks: Array<[boolean, number | undefined, boolean]> = [[false, undefined, false]];
+    const endFake = (b: [boolean, number | undefined, boolean], end: number): void => {
+      if (b[1] !== undefined && b[2]) pushMap(ctx[1], scopeKey(ts[b[1]]?.line ?? 1), [b[1], end]);
+      [b[1], b[2]] = [undefined, false];
+    };
     for (let i = 0; i < ts.length; i += 1) {
-      if (!isId(i, "vi") || isP(i - 1, ".") || !isP(i + 1, ".") || !isId(i + 2) || !isP(i + 3, "("))
-        continue;
-      const fn = ts[i + 2]?.text ?? "";
-      const c = closeOf.get(i + 3);
-      const sk = scopeKey(ts[i]?.line ?? 1);
-      const w = openWin.get(sk);
-      if (fn === "useFakeTimers" && c !== undefined) {
-        if (!ts.slice(i + 4, c).some((x) => x.kind === "ident" && x.text === "shouldAdvanceTime"))
-          openWin.set(sk, [i, false]);
-      } else if (fn === "useRealTimers" && w !== undefined) {
-        if (w[1]) pushMap(ctx.wins, sk, [w[0], i]);
-        openWin.delete(sk);
-      } else if (w !== undefined && FAKE_DRIVERS.test(fn)) w[1] = true;
+      if (isP(i, "{")) blks.push([isId(i - 1, "try"), undefined, false]);
+      else if (isP(i, "}") && blks.length > 1) endFake(blks.pop() ?? [false, undefined, false], i);
+      else if (isVi(i)) {
+        const [fn, c, cur] = [ts[i + 2]?.text ?? "", closeOf.get(i + 3), blks.at(-1)];
+        if (fn === "useRealTimers") {
+          const hit = blks.findLast((b) => b[1] !== undefined);
+          if (hit) endFake(hit, i);
+        } else if (cur && isUncond(i)) {
+          const adv =
+            c !== undefined && ts.slice(i + 4, c).some((x) => x.text === "shouldAdvanceTime");
+          if (fn === "useFakeTimers" && c !== undefined && !adv) [cur[1], cur[2]] = [i, false];
+          else if (FAKE_DRIVERS.test(fn)) {
+            for (let b = blks.length - 1; b >= 0; b -= 1) {
+              const blk = blks[b];
+              if (!blk || blk[1] !== undefined || !blk[0]) {
+                if (blk && blk[1] !== undefined) blk[2] = true;
+                break;
+              }
+            }
+          }
+        }
+      }
     }
-    for (const [sk, w] of openWin) if (w[1]) pushMap(ctx.wins, sk, [w[0], ts.length]);
+    for (const blk of blks) endFake(blk, ts.length);
   }
 
-  const lookupVar = (name: string): VarKind | undefined =>
+  const lookupVar = (name: string): Binding | undefined =>
     stack.findLast((m) => m.has(name))?.get(name);
   const matchCall = (i: number, parts: readonly string[]): number | undefined => {
     let idx = isId(i) && GLOBALS.test(ts[i]?.text ?? "") && isP(i + 1, ".") ? i + 2 : i;
-    for (let k = 0; k < parts.length; k += 1) {
-      if (k > 0 && !isP(idx++, ".")) return undefined;
-      if (!isId(idx++, parts[k])) return undefined;
-    }
+    for (let k = 0; k < parts.length; k += 1)
+      if ((k > 0 && !isP(idx++, ".")) || !isId(idx++, parts[k])) return undefined;
     return isP(idx, "(") ? closeOf.get(idx) : undefined;
   };
   const getTimeEnd = (dot: number): number | undefined =>
-    isP(dot, ".") && (isId(dot + 1, "getTime") || isId(dot + 1, "valueOf")) && isP(dot + 2, "(")
+    isP(dot, ".") && /^(?:getTime|valueOf)$/.test(ts[dot + 1]?.text ?? "") && isP(dot + 2, "(")
       ? closeOf.get(dot + 2)
       : undefined;
   const matchClock = (
@@ -448,62 +477,50 @@ function analyzeTokens(
     if (isP(i - 1, ".")) return undefined;
     const dn = matchCall(i, ["Date", "now"]);
     if (dn !== undefined) return [dn, "live-date"];
-    const other =
-      matchCall(i, ["performance", "now"]) ??
-      matchCall(i, ["process", "hrtime"]) ??
-      matchCall(i, ["process", "hrtime", "bigint"]);
-    if (other !== undefined) return [other, "live-other"];
+    for (const [parts] of CALL_RULES.slice(4)) {
+      const e = matchCall(i, parts);
+      if (e !== undefined) return [e, "live-other"];
+    }
     if (isId(i, "new") && isId(i + 1, "Date") && isP(i + 2, "(") && closeOf.get(i + 2) === i + 3) {
       const mc = getTimeEnd(i + 4);
       return mc !== undefined ? [mc, "live-date"] : [i + 3, "date"];
     }
-    if (!isId(i)) return undefined;
-    const vk = lookupVar(ts[i]?.text ?? "");
-    if (vk === "clock") return [i, "var-clock"];
+    const vk = isId(i) ? lookupVar(ts[i]?.text ?? "") : undefined;
     const mc = vk === "date" ? getTimeEnd(i + 1) : undefined;
-    return mc !== undefined ? [mc, "var-clock"] : undefined;
+    return vk === "clock" ? [i, "var-clock"] : mc !== undefined ? [mc, "var-clock"] : undefined;
   };
-  const inspect = (from: number, to: number): readonly [boolean, VarKind, boolean, boolean] => {
-    if (from > to) return [false, "other", false, false];
+  const inspect = (from: number, to: number): readonly [boolean, Binding] => {
+    if (from > to) return [false, "other"];
     const d0 = matchClock(from);
-    if (d0 !== undefined && d0[0] === to) {
-      const dt = d0[1] === "date";
-      return [!dt, dt ? "date" : "clock", d0[1] === "live-date", false];
-    }
-    let flags = 0; // 1=minus, 2=time, 4=elapsed, 8=topClock, 16=live, 32=plus, 64=ident
+    if (d0 && d0[0] === to) return [d0[1] !== "date", d0[1] === "date" ? "date" : "clock"];
+    let flags = 0; // 1=clockMinus, 2=time, 4=elapsed, 8=topClock
     for (let i = from, d = 0; i <= to; i += 1) {
       const t = ts[i];
-      if (t === undefined) continue;
+      if (!t) continue;
       if (isP(i, "{")) {
         i = closeOf.get(i) ?? i;
         continue;
       }
       if (isOpen(t)) d += 1;
       else if (isClose(t)) d = Math.max(0, d - 1);
-      if (isP(i, "-") && ts[i + 1]?.kind !== "number") flags |= 1;
-      if (isP(i, "+") && d === 0) flags |= 32;
+      const rc = isP(i, "-") ? matchClock(isP(i + 1, "(") ? i + 2 : i + 1) : undefined;
+      if (rc && rc[1] !== "date") flags |= 1;
       const mc = matchClock(i);
-      if (mc !== undefined && mc[1] !== "date")
-        flags |= 2 | (d === 0 ? 8 : 0) | (mc[1] === "live-date" ? 16 : 0);
-      if (isId(i) && !isP(i - 1, ".")) {
-        if (!/^[A-Z][A-Z0-9_]*$/.test(t.text)) flags |= 64;
-        if (lookupVar(t.text) === "elapsed") flags |= 6;
-      }
+      if (mc && mc[1] !== "date") flags |= 2 | (d === 0 ? 8 : 0);
+      if (isId(i) && !isP(i - 1, ".") && lookupVar(t.text) === "elapsed") flags |= 6;
     }
-    const kind: VarKind =
+    const k: Binding =
       (flags & 4) !== 0 || (flags & 3) === 3 ? "elapsed" : (flags & 8) !== 0 ? "clock" : "other";
-    return [(flags & 2) !== 0, kind, (flags & 16) !== 0, (flags & 96) === 96];
+    return [(flags & 2) !== 0, k];
   };
   const bindTimers = (from: number, to: number, sep: "as" | ":"): void => {
     for (let k = from; k < to; k += 1) {
       if (!isId(k) || isId(k, "type")) continue;
       const imp = ts[k]?.text ?? "";
       const ren = (sep === "as" ? isId(k + 1, "as") : isP(k + 1, ":")) && isId(k + 2);
-      if (imp === "setTimeout" || imp === "setInterval")
-        ctx.aliases.set(
-          ren ? (ts[k + 2]?.text ?? "") : imp,
-          imp === "setTimeout" ? "set-timeout" : "set-interval",
-        );
+      const bnd: Binding | undefined =
+        imp === "setTimeout" ? "t-out" : imp === "setInterval" ? "t-int" : undefined;
+      if (bnd !== undefined) stack.at(-1)?.set(ren ? (ts[k + 2]?.text ?? "") : imp, bnd);
       if (ren) k += 2;
     }
   };
@@ -511,7 +528,7 @@ function analyzeTokens(
     let k = start;
     for (let d = 0; k >= 0 && k < ts.length; k += dir) {
       const tk = ts[k];
-      if (tk === undefined) break;
+      if (!tk) break;
       if (dir === 1 ? isOpen(tk) : isClose(tk)) d += 1;
       else if (dir === 1 ? isClose(tk) : isOpen(tk)) {
         if (d === 0) break;
@@ -519,9 +536,7 @@ function analyzeTokens(
       } else if (
         d === 0 &&
         ((tk.kind === "punct" && CMP_STOP.has(tk.text)) ||
-          (dir === -1 &&
-            tk.kind === "ident" &&
-            /^(?:return|throw|if|while|const|let|var|case)$/.test(tk.text)))
+          (dir === -1 && tk.kind === "ident" && CMP_KW.test(tk.text)))
       )
         break;
     }
@@ -530,151 +545,171 @@ function analyzeTokens(
 
   const clockEnds = new Map<number, "live-date" | "var-clock">();
   const dateLines = new Set<number>();
+  const popAt = new Map<number, number>();
+  const setCur = (nm: string, b: Binding): void => {
+    stack.at(-1)?.set(nm, b);
+  };
   const emitDate = (line: number): void => {
-    if (dateLines.has(line)) return;
-    dateLines.add(line);
-    emit(line, "elapsed-time-assertion", "date-elapsed");
+    if (!dateLines.has(line)) {
+      dateLines.add(line);
+      emit(line, "elapsed-time-assertion", "date-elapsed");
+    }
   };
   const isMod = (k: number, re: RegExp): boolean =>
     ts[k]?.kind === "string" && re.test(ts[k]?.text ?? "");
   const isModCall = (k: number, re: RegExp): boolean =>
     (isId(k, "require") || isId(k, "import")) && isP(k + 1, "(") && isMod(k + 2, re);
-  const isTimerSrc = (k: number): boolean => {
-    const s = isId(k, "await") ? k + 1 : k;
-    return isModCall(s, /^(?:node:)?timers$/) || (isId(s) && GLOBALS.test(ts[s]?.text ?? ""));
-  };
   const isFakeDriven = (idx: number): boolean =>
-    (ctx.wins.get(scopeKey(ts[idx]?.line ?? 1)) ?? []).some(([s, e]) => idx > s && idx < e);
+    (ctx[1].get(scopeKey(ts[idx]?.line ?? 1)) ?? []).some(([s, e]) => idx > s && idx < e);
 
   for (let i = 0; i < ts.length; i += 1) {
     const t = ts[i];
-    if (t === undefined) continue;
-    if (isP(i, "{")) stack.push(new Map<string, VarKind>());
+    if (!t) continue;
+    const ar = arrowScopes.get(i);
+    if (ar) {
+      pushFrame(ar[1]);
+      popAt.set(ar[0], (popAt.get(ar[0]) ?? 0) + 1);
+    }
+    if (isP(i, "{")) pushFrame(braceParams.get(i));
     else if (isP(i, "}")) {
       if (stack.length > 1) stack.pop();
+    } else if (isP(i, "(")) {
+      const c = closeOf.get(i);
+      if (c !== undefined && (isP(c + 1, "=>") || isP(c + 1, "{") || isP(c + 1, ":"))) {
+        const isCatch = isId(i - 1, "catch") && isP(c + 1, "{");
+        const aft = isCatch ? c + 1 : skipType(c + 1);
+        const fnPrev =
+          isP(i - 1, "*") ||
+          isP(i - 1, ">") ||
+          (isId(i - 1) && !CTRL_KW.test(ts[i - 1]?.text ?? ""));
+        if (isCatch || (isP(aft, "{") && fnPrev) || isP(aft, "=>")) {
+          const names = collectNames(i + 1, c - 1, false);
+          const br = isP(aft, "=>") ? (isP(aft + 1, "{") ? aft + 1 : -1) : aft;
+          if (br >= 0) for (const nm of names) pushMap(braceParams, br, nm);
+          else if (names.length > 0)
+            arrowScopes.set(aft, [stmtEnd(aft + 1, ts.length - 1, true), names]);
+        }
+      }
     } else if (t.kind === "string" || t.kind === "template") {
       const strLines: Array<readonly [number, string]> = t.text
         .split("\n")
         .map((text, idx) => [t.kind === "template" ? t.line + idx : t.line, text]);
-      const trimmed = t.text.trimStart();
-      const isShell = SH_SHEBANG.test(trimmed);
+      const isShell = SH_SHEBANG.test(t.text.trimStart());
       if (isShell) scanShellLines(strLines, emit, false);
-      if (isShell || trimmed.startsWith("#!") || CODE_STR.test(t.text))
+      if (isShell || t.text.trimStart().startsWith("#!") || CODE_STR.test(t.text))
         for (const [ln, text] of strLines)
           if (!/^\s*(?:\/\/|\*|#)/.test(text) && EMBED_TIMER.test(text))
             emit(ln, "real-time-wait", "embedded-timer");
-      if (t.exprs !== undefined) for (const expr of t.exprs) analyzeTokens(expr, emit, stack, ctx);
+      if (t.exprs) for (const expr of t.exprs) analyzeTokens(expr, emit, stack, ctx);
     } else if (isId(i, "import") && !isP(i + 1, "(") && !isId(i + 1, "type")) {
       let f = i + 1;
       while (f < ts.length && !isId(f, "from") && !isP(f, ";"))
         f = isOpen(ts[f]) ? (closeOf.get(f) ?? f) + 1 : f + 1;
-      if (isId(f, "from") && isMod(f + 1, /^(?:node:)?timers$/)) {
+      if (isId(f, "from") && isMod(f + 1, TIMER_MOD)) {
         for (let j = i + 1; j < f; j += 1) {
-          if (isP(j, "*") && isId(j + 1, "as") && isId(j + 2)) {
-            ctx.ns.add(ts[j + 2]?.text ?? "");
-            j += 2;
-          } else if (isP(j, "{")) {
+          if (isP(j, "*") && isId(j + 1, "as") && isId(j + 2))
+            setCur(ts[(j += 2)]?.text ?? "", "t-ns");
+          else if (isP(j, "{")) {
             const c = closeOf.get(j) ?? f;
             bindTimers(j + 1, c, "as");
             j = c;
-          } else if (isId(j)) ctx.ns.add(ts[j]?.text ?? "");
+          } else if (isId(j)) setCur(ts[j]?.text ?? "", "t-ns");
         }
         i = f + 1;
-      } else if (isId(f, "from") && isMod(f + 1, /^(?:node:)?timers\/promises$/)) {
+      } else if (isId(f, "from") && isMod(f + 1, TIMER_P_MOD)) {
         emit(ts[f]?.line ?? t.line, "real-time-wait", "timers-promises");
         i = f + 1;
       }
-    } else if (isModCall(i, /^(?:node:)?timers\/promises$/)) {
+    } else if (isModCall(i, TIMER_P_MOD)) {
       emit(t.line, "real-time-wait", "timers-promises");
+    } else if (isId(i, "function")) {
+      const ni = isP(i + 1, "*") ? i + 2 : i + 1;
+      if (isId(ni)) {
+        setCur(ts[ni]?.text ?? "", "other");
+        paramIdxs.add(ni);
+      }
     } else if (isId(i, "const") || isId(i, "let") || isId(i, "var")) {
       if (isId(i + 1)) {
-        let eq = i + 2;
-        if (isP(eq, ":"))
-          for (eq += 1; eq < ts.length && !isP(eq, "=") && !isP(eq, ";");)
-            eq = isOpen(ts[eq]) ? (closeOf.get(eq) ?? eq) + 1 : eq + 1;
-        if (isP(eq, "=")) {
-          const rs = isId(eq + 1, "await") ? eq + 2 : eq + 1;
-          if (isModCall(rs, /^(?:node:)?timers$/)) ctx.ns.add(ts[i + 1]?.text ?? "");
-          const vk = inspect(eq + 1, stmtEnd(eq + 1, ts.length - 1, true))[1];
-          stack.at(-1)?.set(ts[i + 1]?.text ?? "", vk);
-        }
+        const eq = skipType(i + 2);
+        const rs = isId(eq + 1, "await") ? eq + 2 : eq + 1;
+        let vk: Binding = "other";
+        if (isP(eq, "="))
+          vk = isModCall(rs, TIMER_MOD)
+            ? "t-ns"
+            : inspect(eq + 1, stmtEnd(eq + 1, ts.length - 1, true))[1];
+        setCur(ts[i + 1]?.text ?? "", vk);
       } else if (isP(i + 1, "{") || isP(i + 1, "[")) {
         const bc = closeOf.get(i + 1);
         if (bc !== undefined && isP(bc + 1, "=")) {
-          if (isP(i + 1, "{") && isTimerSrc(bc + 2)) {
+          const rs = isId(bc + 2, "await") ? bc + 3 : bc + 2;
+          const isTSrc = isModCall(rs, TIMER_MOD) || (isId(rs) && GLOBALS.test(ts[rs]?.text ?? ""));
+          if (isP(i + 1, "{") && isTSrc) {
             bindTimers(i + 2, bc, ":");
             i = bc;
-          } else if (isP(i + 1, "[") && matchCall(bc + 2, ["process", "hrtime"]) !== undefined)
-            for (let j = i + 2; j < bc; j += 1)
-              if (isId(j)) stack.at(-1)?.set(ts[j]?.text ?? "", "elapsed");
+          } else if (isP(i + 1, "[") && matchCall(bc + 2, ["process", "hrtime"]) !== undefined) {
+            for (let j = i + 2; j < bc; j += 1) if (isId(j)) setCur(ts[j]?.text ?? "", "elapsed");
+          } else for (const nm of collectNames(i + 2, bc - 1, isP(i + 1, "{"))) setCur(nm, "other");
         }
       }
-    } else {
+    } else if (isId(i) && !isP(i - 1, ".") && isP(i + 1, "=>")) {
+      if (isP(i + 2, "{")) pushMap(braceParams, i + 2, t.text);
+      else arrowScopes.set(i + 1, [stmtEnd(i + 2, ts.length - 1, true), [t.text]]);
+    } else if (!paramIdxs.has(i)) {
       const clk = matchClock(i);
-      if (clk !== undefined && (clk[1] === "live-date" || clk[1] === "var-clock"))
-        clockEnds.set(clk[0], clk[1]);
+      if (clk && (clk[1] === "live-date" || clk[1] === "var-clock")) clockEnds.set(clk[0], clk[1]);
       if (isId(i) && isP(i + 1, "=") && !isP(i - 1, ".")) {
         const vk = inspect(i + 2, stmtEnd(i + 2, ts.length - 1, true))[1];
         const frame = stack.findLast((m) => m.has(t.text));
-        if (frame !== undefined) frame.set(t.text, vk);
-        else if (vk !== "other") stack.at(-1)?.set(t.text, vk);
+        if (frame) frame.set(t.text, vk);
+        else if (vk !== "other") setCur(t.text, vk);
       }
-      const aliasRule = t.kind === "ident" ? ctx.aliases.get(t.text) : undefined;
-      if (aliasRule !== undefined || isId(i, "setTimeout") || isId(i, "setInterval")) {
+      const bnd = t.kind === "ident" ? lookupVar(t.text) : undefined;
+      const alias = bnd === "t-out" ? "set-timeout" : bnd === "t-int" ? "set-interval" : undefined;
+      if (alias !== undefined || isId(i, "setTimeout") || isId(i, "setInterval")) {
         const prev2 = isP(i - 1, ".") && isId(i - 2) ? (ts[i - 2]?.text ?? "") : undefined;
-        const isNs = prev2 !== undefined && ctx.ns.has(prev2);
+        const [isNs, isGlob] = [
+          prev2 !== undefined && lookupVar(prev2) === "t-ns",
+          prev2 !== undefined && GLOBALS.test(prev2),
+        ];
         const bc = isP(i - 1, "{") || isP(i - 1, ",");
-        const badProp = isP(i - 1, ".") && !isNs && !(prev2 !== undefined && GLOBALS.test(prev2));
+        const skipRaw =
+          (isP(i - 1, ".") && !isNs && !isGlob) ||
+          (!isNs && !isGlob && bnd === "other") ||
+          (bc && !isP(i + 1, "(")) ||
+          (!isNs && isFakeDriven(i));
         const skip =
-          (isP(i + 1, ":") && bc) ||
-          isId(i - 1, "function") ||
-          isId(i - 1, "as") ||
-          (aliasRule !== undefined
-            ? isP(i - 1, ".")
-            : badProp || (bc && !isP(i + 1, "(")) || (!isNs && isFakeDriven(i)));
-        const rule = aliasRule ?? (t.text === "setTimeout" ? "set-timeout" : "set-interval");
-        if (!skip) emit(t.line, "real-time-wait", rule);
+          (isP(i + 1, ":") && bc) || isId(i - 1, "as") || (alias ? isP(i - 1, ".") : skipRaw);
+        if (!skip)
+          emit(
+            t.line,
+            "real-time-wait",
+            alias ?? (t.text === "setTimeout" ? "set-timeout" : "set-interval"),
+          );
       } else if (t.kind === "ident" && !isP(i - 1, ".")) {
         const hit = CALL_RULES.find(([parts]) => matchCall(i, parts) !== undefined);
         if (hit !== undefined) emit(t.line, hit[1], hit[2]);
         else if (t.text === "expect" && isP(i + 1, "(")) {
           const c = closeOf.get(i + 1);
-          if (c === undefined) continue;
-          let end = c - 1;
-          for (let j = i + 2, d = 0; j < c; j += 1) {
-            if (isOpen(ts[j])) d += 1;
-            else if (isClose(ts[j])) d -= 1;
-            else if (d === 0 && isP(j, ",")) {
-              end = j - 1;
-              break;
-            }
+          if (c !== undefined) {
+            const end = stmtEnd(i + 2, c - 1, true);
+            const mod = isP(c + 1, ".") && /^(?:not|resolves|rejects)$/.test(ts[c + 2]?.text ?? "");
+            const m = mod ? c + 3 : c + 1;
+            const mt = isP(m, ".") && isId(m + 1) ? ts[m + 1]?.text : undefined;
+            if (mt && MATCHERS.test(mt) && isP(m + 2, "(") && inspect(i + 2, end)[0])
+              emit(t.line, "elapsed-time-assertion", "expect-elapsed");
           }
-          const mod = isP(c + 1, ".") && /^(?:not|resolves|rejects)$/.test(ts[c + 2]?.text ?? "");
-          const m = mod ? c + 3 : c + 1;
-          const mt = isP(m, ".") && isId(m + 1) ? ts[m + 1]?.text : undefined;
-          if (mt !== undefined && MATCHERS.test(mt) && isP(m + 2, "(") && inspect(i + 2, end)[0])
-            emit(t.line, "elapsed-time-assertion", "expect-elapsed");
         }
       } else if (isP(i, "-") && i > 0) {
         const lhs = clockEnds.get(i - 1);
-        const rhs = ts[i + 1];
-        const rc = matchClock(i + 1);
-        const isLiveVar =
-          lhs === "live-date" && rhs?.kind === "ident" && !/^[A-Z][A-Z0-9_]*$/.test(rhs.text);
-        if (
-          lhs !== undefined &&
-          rhs !== undefined &&
-          rhs.kind !== "number" &&
-          rhs.kind !== "string"
-        )
-          if ((rc !== undefined && rc[1] !== "date") || isLiveVar) emitDate(t.line);
+        const rc = matchClock(isP(i + 1, "(") ? i + 2 : i + 1);
+        if (lhs !== undefined && rc !== undefined && rc[1] !== "date") emitDate(t.line);
       } else if (isP(i, "<") || isP(i, "<=") || isP(i, ">") || isP(i, ">=")) {
-        const [lh, lk, ll, lo] = inspect(scanBound(i - 1, -1), i - 1);
-        const [rh, rk, rl, ro] = inspect(i + 1, scanBound(i + 1, 1));
-        if ((lh && rh) || lk === "elapsed" || rk === "elapsed" || (ll && ro) || (rl && lo))
-          emitDate(t.line);
+        const [lh, lk] = inspect(scanBound(i - 1, -1), i - 1);
+        const [rh, rk] = inspect(i + 1, scanBound(i + 1, 1));
+        if ((lh && rh) || lk === "elapsed" || rk === "elapsed") emitDate(t.line);
       }
     }
+    for (let pops = popAt.get(i) ?? 0; pops > 0 && stack.length > 1; pops -= 1) stack.pop();
   }
 }
 
@@ -686,14 +721,12 @@ export function scanTestFile(file: string, content: string): readonly TestTimeSc
   const scopeOf = (line: number): ScopeSpan => {
     let best: ScopeSpan | undefined;
     for (const s of scopes)
-      if (line >= s[1] && line <= s[2] && (best === undefined || s[2] - s[1] <= best[2] - best[1]))
-        best = s;
+      if (line >= s[1] && line <= s[2] && (!best || s[2] - s[1] <= best[2] - best[1])) best = s;
     return best ?? ["file", 1, Math.max(1, rawLines.length)];
   };
   const emit: EmitFn = (line, kind, rule) => {
     const [scope, scopeStartLine, scopeEndLine] = scopeOf(line);
-    const snippet = norm(rawLines[line - 1] ?? "");
-    const helper = helperFor(rule);
+    const [snippet, helper] = [norm(rawLines[line - 1] ?? ""), helperFor(rule)];
     hits.push({
       file: normFile,
       line,
@@ -707,13 +740,12 @@ export function scanTestFile(file: string, content: string): readonly TestTimeSc
     });
   };
   if (normFile.endsWith(".sh")) {
-    const shLines = rawLines.map((text, idx): readonly [number, string] => [idx + 1, text]);
-    scanShellLines(shLines, emit, true);
+    const sh = rawLines.map((t, idx) => [idx + 1, t] as const);
+    scanShellLines(sh, emit, true);
     return hits;
   }
   const [tokens] = lexSlice(content, 0, 1, false);
-  const ctx: ScanCtx = { scopeOf, aliases: new Map(), ns: new Set(), wins: new Map() };
-  analyzeTokens(tokens, emit, [new Map<string, VarKind>()], ctx, scopes);
+  analyzeTokens(tokens, emit, [new Map<string, Binding>()], [scopeOf, new Map()], scopes);
   return hits;
 }
 
@@ -722,10 +754,9 @@ function collectTestFiles(rootDir: string): readonly string[] {
   const walk = (dir: string): void => {
     for (const e of lsDir(dir)) {
       if (e.name === "node_modules" || e.name === ".git") continue;
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) walk(full);
+      if (e.isDirectory()) walk(path.join(dir, e.name));
       else if (e.isFile() && /\.(?:ts|mts|js|mjs)$/.test(e.name))
-        out.push(posix(path.relative(rootDir, full)));
+        out.push(posix(path.relative(rootDir, path.join(dir, e.name))));
     }
   };
   walk(path.join(rootDir, "tests"));
@@ -758,14 +789,11 @@ function parseBaseline(
       bad(`${at} must be an object.`);
       continue;
     }
-    const extra = Object.keys(item).filter(
-      (k) => !/^(?:file|scope|kind|rule|snippet|count)$/.test(k),
-    );
+    const extra = Object.keys(item).filter((k) => !ENTRY_ALL.has(k));
     if (extra.length > 0) bad(`${at} has unknown keys: ${extra.join(", ")}.`);
     const { file, scope, kind, rule, snippet, count } = item;
-    const okCount = typeof count === "number" && Number.isInteger(count) && count >= 1;
     const ok = isStr(file) && isStr(scope) && isKind(kind) && isRule(rule) && isStr(snippet);
-    if (!ok || !okCount) {
+    if (!ok || typeof count !== "number" || !Number.isInteger(count) || count < 1) {
       bad(`${at} has invalid fields.`);
       continue;
     }
@@ -774,45 +802,19 @@ function parseBaseline(
     if (seen.has(k)) bad(`${at} duplicates an earlier entry.`);
     seen.add(k);
     const p = parsed.at(-1);
-    const ord = p
-      ? cmp(p.file, file) ||
-        cmp(p.scope, scope) ||
-        cmp(p.kind, kind) ||
-        cmp(p.rule, rule) ||
-        cmp(p.snippet, snippet)
-      : 0;
-    if (ord > 0) bad(`${label} entries must be sorted by (file, scope, kind, rule, snippet).`);
+    if (p && ENTRY_KEYS.reduce((a, f) => a || cmp(p[f], entry[f]), 0) > 0)
+      bad(`${label} entries must be sorted by (file, scope, kind, rule, snippet).`);
     parsed.push(entry);
   }
   return valid ? parsed : undefined;
 }
 
-function parseDiffHunks(diff: string): ReadonlyMap<string, readonly DiffHunk[]> {
-  const byFile = new Map<string, DiffHunk[]>();
-  let cur: string | undefined;
-  for (const line of diff.split(/\r?\n/)) {
-    if (line.startsWith("+++ b/")) cur = line.slice(6);
-    else if (line.startsWith("+++ /dev/null")) cur = undefined;
-    else if (cur !== undefined && line.startsWith("@@ ")) {
-      const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
-      if (m !== null) pushMap(byFile, cur, [Number(m[1]), m[2] === undefined ? 1 : Number(m[2])]);
-    }
-  }
-  return byFile;
-}
-
-const overlapsDiff = (start: number, end: number, hunks: readonly DiffHunk[]): boolean =>
-  hunks.some(([s, c]) => (c === 0 ? s >= start && s < end : s <= end && s + c - 1 >= start));
-
 export function checkTestTime(options?: CheckTestTimeOptions): readonly TestTimeFinding[] {
   const rootDir = path.resolve(options?.rootDir ?? ROOT);
   const findings: TestTimeFinding[] = [];
   const git = (...args: string[]): string => tryOr(() => gitOut(rootDir, ...args), "");
-  const addErr = (
-    file: string,
-    message: string,
-    m?: Omit<TestTimeFinding, "file" | "message">,
-  ): void => {
+  const readJson = (s: string): unknown => tryOr<unknown>(() => JSON.parse(s), undefined);
+  const addErr = (file: string, message: string, m?: Omit<TestTimeFinding, "file" | "message">) => {
     findings.push({
       file,
       ...(m?.line !== undefined ? { line: m.line } : {}),
@@ -824,49 +826,54 @@ export function checkTestTime(options?: CheckTestTimeOptions): readonly TestTime
   };
   const baselineFile = path.resolve(rootDir, options?.baselinePath ?? DEFAULT_BASELINE);
   const relBase = posix(path.relative(rootDir, baselineFile));
-  const rawBaseline: unknown =
-    options?.baseline ??
-    tryOr<unknown>(() => JSON.parse(fs.readFileSync(baselineFile, "utf8")), undefined);
+  const rawBaseline =
+    options?.baseline ?? readJson(tryOr(() => fs.readFileSync(baselineFile, "utf8"), ""));
   if (rawBaseline === undefined) {
     addErr(relBase, `Missing or unreadable baseline file "${relBase}".`);
     return findings;
   }
   const baseline = parseBaseline(rawBaseline, relBase, addErr);
-  if (baseline === undefined) return findings;
+  if (!baseline) return findings;
 
   const rawBase =
     options?.base ??
     process.env["TEST_TIME_BASE"] ??
     git("merge-base", "origin/main", "HEAD").trim();
   const base = rawBase.length > 0 ? rawBase : undefined;
-  let baseBaseline: readonly TestTimeBaselineEntry[] | undefined;
-  let diffByFile: ReadonlyMap<string, readonly DiffHunk[]> = new Map();
-  if (base !== undefined) {
+  const diffByFile = new Map<string, DiffHunk[]>();
+  if (base) {
     const commit = git("rev-parse", "--verify", `${base}^{commit}`).trim();
-    if (commit.length === 0) {
+    if (!commit) {
       addErr(relBase, `Invalid TEST_TIME_BASE "${base}".`);
       return findings;
     }
     const spec = `${commit}:${relBase}`;
-    if (git("cat-file", "-t", spec).trim() === "blob") {
-      const raw = tryOr<unknown>(() => JSON.parse(gitOut(rootDir, "show", spec)), undefined);
-      baseBaseline = parseBaseline(raw, `${base}:${relBase}`, addErr);
+    const baseB =
+      git("cat-file", "-t", spec).trim() === "blob"
+        ? parseBaseline(readJson(git("show", spec)), `${base}:${relBase}`, addErr)
+        : undefined;
+    if (baseB) {
+      const bc = new Map(baseB.map((e) => [keyOf(e), e.count]));
+      const pfx = `${relBase} may only shrink against ${base}`;
+      for (const e of baseline) {
+        const [prev, tag] = [bc.get(keyOf(e)), `${e.file} (${e.scope}, ${e.rule})`];
+        if (prev === undefined) addErr(relBase, `${pfx}: cannot add entry for ${tag}.`, e);
+        else if (e.count > prev)
+          addErr(
+            relBase,
+            `${pfx}: count increased from ${String(prev)} to ${String(e.count)} for ${tag}.`,
+            e,
+          );
+      }
     }
-    diffByFile = parseDiffHunks(
-      git("diff", "-U0", "--no-renames", "--no-ext-diff", "--relative", commit),
-    );
-  }
-
-  if (base !== undefined && baseBaseline !== undefined) {
-    const baseCounts = new Map(baseBaseline.map((e) => [keyOf(e), e.count]));
-    const pfx = `${relBase} may only shrink against ${base}`;
-    for (const e of baseline) {
-      const prev = baseCounts.get(keyOf(e));
-      const tag = `${e.file} (${e.scope}, ${e.rule})`;
-      if (prev === undefined) addErr(relBase, `${pfx}: cannot add entry for ${tag}.`, e);
-      else if (e.count > prev) {
-        const msg = `${pfx}: count increased from ${String(prev)} to ${String(e.count)} for ${tag}.`;
-        addErr(relBase, msg, e);
+    let cur: string | undefined;
+    const diff = git("diff", "-U0", "--no-renames", "--no-ext-diff", "--relative", commit);
+    for (const ln of diff.split(/\r?\n/)) {
+      if (ln.startsWith("+++ b/")) cur = ln.slice(6);
+      else if (ln.startsWith("+++ /dev/null")) cur = undefined;
+      else if (cur && ln.startsWith("@@ ")) {
+        const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(ln);
+        if (m) pushMap(diffByFile, cur, [Number(m[1]), m[2] === undefined ? 1 : Number(m[2])]);
       }
     }
   }
@@ -875,20 +882,22 @@ export function checkTestTime(options?: CheckTestTimeOptions): readonly TestTime
   for (const rel of collectTestFiles(rootDir))
     for (const hit of scanTestFile(rel, fs.readFileSync(path.join(rootDir, rel), "utf8")))
       pushMap(hitsByKey, keyOf(hit), hit);
-  const baseMap = new Map(baseline.map((e) => [keyOf(e), e]));
+  const baseCounts = new Map(baseline.map((e) => [keyOf(e), e.count]));
 
   for (const [k, keyHits] of hitsByKey) {
-    const allowed = baseMap.get(k)?.count ?? 0;
+    const allowed = baseCounts.get(k) ?? 0;
     for (const [idx, h] of keyHits.entries()) {
+      const [a, b] = [h.scopeStartLine, h.scopeEndLine];
       if (idx >= allowed)
         addErr(h.file, `${h.kind} (${h.rule}) in ${h.scope}: "${h.snippet}". ${h.helper}`, h);
-      else {
-        const hunks = base === undefined ? undefined : diffByFile.get(h.file);
-        if (hunks !== undefined && overlapsDiff(h.scopeStartLine, h.scopeEndLine, hunks)) {
-          const span = `${String(h.scopeStartLine)}-${String(h.scopeEndLine)}`;
-          const msg = `Baselined ${h.kind} (${h.rule}) in touched scope ${h.scope} (lines ${span}) against ${base}: "${h.snippet}". ${h.helper} Remove the entry from ${relBase} once migrated.`;
-          addErr(h.file, msg, h);
-        }
+      else if (
+        base &&
+        diffByFile
+          .get(h.file)
+          ?.some(([s, c]) => (c === 0 ? s >= a && s < b : s <= b && s + c - 1 >= a))
+      ) {
+        const msg = `Baselined ${h.kind} (${h.rule}) in touched scope ${h.scope} (lines ${String(a)}-${String(b)}) against ${base}: "${h.snippet}". ${h.helper} Remove the entry from ${relBase} once migrated.`;
+        addErr(h.file, msg, h);
       }
     }
   }
@@ -896,11 +905,11 @@ export function checkTestTime(options?: CheckTestTimeOptions): readonly TestTime
   for (const e of baseline) {
     const actual = hitsByKey.get(keyOf(e))?.length ?? 0;
     const tag = `${e.file} (${e.scope}, ${e.rule})`;
-    if (actual === 0) {
-      const msg = `Stale baseline entry in ${relBase} for ${tag}: "${e.snippet}"; remove it.`;
-      addErr(relBase, msg, e);
-    } else if (actual < e.count) {
-      const msg = `Stale baseline count in ${relBase} for ${tag}: found ${String(actual)}, baseline lists ${String(e.count)}; lower it.`;
+    if (actual < e.count) {
+      const msg =
+        actual === 0
+          ? `Stale baseline entry in ${relBase} for ${tag}: "${e.snippet}"; remove it.`
+          : `Stale baseline count in ${relBase} for ${tag}: found ${String(actual)}, baseline lists ${String(e.count)}; lower it.`;
       addErr(relBase, msg, e);
     }
   }
@@ -908,7 +917,7 @@ export function checkTestTime(options?: CheckTestTimeOptions): readonly TestTime
 }
 
 const mainArg = process.argv[1];
-if (mainArg !== undefined && path.resolve(mainArg) === fileURLToPath(import.meta.url)) {
+if (mainArg && path.resolve(mainArg) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 3 || process.argv[2] !== "--check") {
     process.stderr.write("Usage: node lint/check-test-time.ts --check\n");
     process.exitCode = 2;
@@ -918,7 +927,7 @@ if (mainArg !== undefined && path.resolve(mainArg) === fileURLToPath(import.meta
       const loc = f.line !== undefined ? `${f.file}:${String(f.line)}` : f.file;
       process.stderr.write(`test-time[${loc}]: ${f.message}\n`);
     }
-    if (findings.length > 0) process.exitCode = 1;
-    else process.stdout.write("check-test-time: ok\n");
+    process.exitCode = findings.length > 0 ? 1 : 0;
+    if (findings.length === 0) process.stdout.write("check-test-time: ok\n");
   }
 }

@@ -62,18 +62,23 @@ function withTempGitRepo(
 }
 
 describe("lint/check-test-time", () => {
-  it("passes on the committed repository and baseline", () => {
+  it("passes on the committed repository baseline without git base", () => {
     expect(checkTestTime({ rootDir: ROOT, base: "" })).toEqual([]);
+  });
+
+  it("passes on the committed repository against merge-base", () => {
     expect(checkTestTime({ rootDir: ROOT })).toEqual([]);
   });
 
-  it("exits 0 via CLI --check and 2 on invalid usage", () => {
+  it("exits 0 via CLI --check", () => {
     const ok = execFileSync(process.execPath, ["lint/check-test-time.ts", "--check"], {
       cwd: ROOT,
       encoding: "utf8",
     });
     expect(ok.trim()).toBe("check-test-time: ok");
+  });
 
+  it("exits 2 on invalid CLI usage", () => {
     let exitCode = 0;
     try {
       execFileSync(process.execPath, ["lint/check-test-time.ts"], {
@@ -166,6 +171,29 @@ describe("lint/check-test-time", () => {
       }
     });
 
+    it("ignores lexically shadowed timer aliases in parameters and locals while flagging unshadowed calls", () => {
+      const src = [
+        `import { ${SET_TIMEOUT} as delay } from "${NODE_TIMERS_MOD}";`,
+        "function returnImmediately(delay: number) {",
+        "  return delay + 1;",
+        "}",
+        "const arrowInc = (delay: number) => delay + 1;",
+        "const bareInc = delay => delay + 1;",
+        "const objInc = ({ delay }: { delay: number }) => delay + 1;",
+        'it("local shadow", () => {',
+        "  const delay = 5;",
+        "  expect(returnImmediately(delay) + arrowInc(delay) + bareInc(delay) + objInc({ delay })).toBe(24);",
+        "});",
+        'it("unshadowed alias call", async () => {',
+        "  await new Promise<void>((resolve) => delay(resolve, 10));",
+        "});",
+      ].join("\n");
+      const hits = scanTestFile("tests/shadowed-alias.test.ts", src);
+      expect(hits.map((h) => [h.line, h.scope, h.kind, h.rule])).toEqual([
+        [13, 'it("unshadowed alias call")', "real-time-wait", "set-timeout"],
+      ]);
+    });
+
     it("exempts timers driven by vi.useFakeTimers within the same scope and rejects un-driven or out-of-window timers", () => {
       const cleanSrc = [
         'it("fake sync timer", () => {',
@@ -235,6 +263,39 @@ describe("lint/check-test-time", () => {
         [21, 'it("real-advancing fake")', "set-timeout"],
         [27, 'it("imported binding ignores fake")', "set-timeout"],
         [32, 'it("other scope after fake")', "set-timeout"],
+      ]);
+    });
+
+    it("rejects conditional vi.useFakeTimers setup or conditional timer drivers", () => {
+      const condSrc = [
+        'it("conditional braceless setup", async () => {',
+        '  if (process.env.FAKE_CLOCK === "1") vi.useFakeTimers();',
+        `  const waited = new Promise((resolve) => ${SET_TIMEOUT}(resolve, 10));`,
+        '  if (process.env.FAKE_CLOCK === "1") vi.runAllTimers();',
+        "  await waited;",
+        "});",
+        'it("conditional braced setup", async () => {',
+        '  if (process.env.FAKE_CLOCK === "1") {',
+        "    vi.useFakeTimers();",
+        "  }",
+        `  const waited = new Promise((resolve) => ${SET_TIMEOUT}(resolve, 10));`,
+        "  vi.runAllTimers();",
+        "  await waited;",
+        "});",
+        'it("conditional driver", async () => {',
+        "  vi.useFakeTimers();",
+        `  const waited = new Promise((resolve) => ${SET_TIMEOUT}(resolve, 10));`,
+        '  if (process.env.FAKE_CLOCK === "1") {',
+        "    vi.runAllTimers();",
+        "  }",
+        "  await waited;",
+        "});",
+      ].join("\n");
+      const hits = scanTestFile("tests/conditional-fake.test.ts", condSrc);
+      expect(hits.map((h) => [h.line, h.scope, h.kind, h.rule])).toEqual([
+        [3, 'it("conditional braceless setup")', "real-time-wait", "set-timeout"],
+        [11, 'it("conditional braced setup")', "real-time-wait", "set-timeout"],
+        [17, 'it("conditional driver")', "real-time-wait", "set-timeout"],
       ]);
     });
 
@@ -422,6 +483,11 @@ describe("lint/check-test-time", () => {
         "  expect(now.getUTCFullYear() >= 2026).toBe(true);",
         "  const dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());",
         "  expect(t2 >= dayStart).toBe(true);",
+        "  const releaseAt = Date.UTC(2035, 0, 1);",
+        "  const oneDayMs = 86400000;",
+        `  expect(${DATE_NOW}() <= releaseAt + oneDayMs).toBe(true);`,
+        `  const yesterday = ${DATE_NOW}() - oneDayMs;`,
+        "  void yesterday;",
         "});",
       ].join("\n");
       expect(scanTestFile("tests/calendar.test.ts", calendarSrc)).toEqual([]);

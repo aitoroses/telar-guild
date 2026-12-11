@@ -14,7 +14,9 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 // String-assembly helpers so synthetic test fixtures do not trigger self-matches in this file.
 const SET_TIMEOUT = ["set", "Timeout"].join("");
 const SET_INTERVAL = ["set", "Interval"].join("");
-const TIMERS_PROMISES = ["timers", "promises"].join("/");
+const TIMERS_MOD = ["ti", "mers"].join("");
+const NODE_TIMERS_MOD = ["node:", TIMERS_MOD].join("");
+const TIMERS_PROMISES = [TIMERS_MOD, "promises"].join("/");
 const NODE_TIMERS_PROMISES = ["node:", TIMERS_PROMISES].join("");
 const ATOMICS_WAIT = ["Atomics", "wait"].join(".");
 const ATOMICS_WAIT_ASYNC = ["Atomics", "waitAsync"].join(".");
@@ -134,6 +136,106 @@ describe("lint/check-test-time", () => {
         [5, "timers-promises"],
       ]);
       expect(hits[0]?.helper).toContain("vi.useFakeTimers()");
+    });
+
+    it("detects aliased and namespace node:timers callback timer bindings", () => {
+      const src = [
+        `import { ${SET_TIMEOUT} as delay, ${SET_INTERVAL} as tick } from "${NODE_TIMERS_MOD}";`,
+        `import * as timerMod from "${TIMERS_MOD}";`,
+        'it("aliased callback timers", async () => {',
+        "  await new Promise<void>((resolve) => delay(resolve, 10));",
+        "  const id = tick(() => {}, 10);",
+        `  timerMod.${SET_TIMEOUT}(() => {}, 10);`,
+        `  const { ${SET_TIMEOUT}: reqDelay } = require("${NODE_TIMERS_MOD}");`,
+        "  reqDelay(() => {}, 10);",
+        `  const { ${SET_TIMEOUT}: globDelay } = globalThis;`,
+        "  globDelay(() => {}, 10);",
+        "  clearInterval(id);",
+        "});",
+      ].join("\n");
+      const hits = scanTestFile("tests/sample.test.ts", src);
+      expect(hits.map((h) => [h.line, h.kind, h.rule])).toEqual([
+        [4, "real-time-wait", "set-timeout"],
+        [5, "real-time-wait", "set-interval"],
+        [6, "real-time-wait", "set-timeout"],
+        [8, "real-time-wait", "set-timeout"],
+        [10, "real-time-wait", "set-timeout"],
+      ]);
+      for (const h of hits) {
+        expect(h.helper).toContain("vi.useFakeTimers()");
+      }
+    });
+
+    it("exempts timers driven by vi.useFakeTimers within the same scope and rejects un-driven or out-of-window timers", () => {
+      const cleanSrc = [
+        'it("fake sync timer", () => {',
+        "  vi.useFakeTimers();",
+        "  try {",
+        "    let ran = false;",
+        `    ${SET_TIMEOUT}(() => { ran = true; }, 10);`,
+        "    vi.advanceTimersByTime(10);",
+        "    expect(ran).toBe(true);",
+        "  } finally {",
+        "    vi.useRealTimers();",
+        "  }",
+        "});",
+        'it("fake async timer", async () => {',
+        "  vi.useFakeTimers();",
+        "  try {",
+        `    const p = new Promise<void>((r) => ${SET_TIMEOUT}(r, 10));`,
+        "    await vi.advanceTimersByTimeAsync(10);",
+        "    await p;",
+        "  } finally {",
+        "    vi.useRealTimers();",
+        "  }",
+        "});",
+      ].join("\n");
+      expect(scanTestFile("tests/fake-timers.test.ts", cleanSrc)).toEqual([]);
+
+      const badSrc = [
+        `import { ${SET_TIMEOUT} as importedDelay } from "${NODE_TIMERS_MOD}";`,
+        'it("before fake", () => {',
+        `  ${SET_TIMEOUT}(() => {}, 10);`,
+        "  vi.useFakeTimers();",
+        "  vi.advanceTimersByTime(10);",
+        "  vi.useRealTimers();",
+        "});",
+        'it("after real", () => {',
+        "  vi.useFakeTimers();",
+        "  vi.advanceTimersByTime(10);",
+        "  vi.useRealTimers();",
+        `  ${SET_TIMEOUT}(() => {}, 10);`,
+        "});",
+        'it("undriven fake", () => {',
+        "  vi.useFakeTimers();",
+        `  ${SET_TIMEOUT}(() => {}, 10);`,
+        "  vi.useRealTimers();",
+        "});",
+        'it("real-advancing fake", () => {',
+        "  vi.useFakeTimers({ shouldAdvanceTime: true });",
+        `  ${SET_TIMEOUT}(() => {}, 10);`,
+        "  vi.advanceTimersByTime(10);",
+        "  vi.useRealTimers();",
+        "});",
+        'it("imported binding ignores fake", () => {',
+        "  vi.useFakeTimers();",
+        "  importedDelay(() => {}, 10);",
+        "  vi.advanceTimersByTime(10);",
+        "  vi.useRealTimers();",
+        "});",
+        'it("other scope after fake", () => {',
+        `  ${SET_TIMEOUT}(() => {}, 10);`,
+        "});",
+      ].join("\n");
+      const badHits = scanTestFile("tests/fake-timers-bad.test.ts", badSrc);
+      expect(badHits.map((h) => [h.line, h.scope, h.rule])).toEqual([
+        [3, 'it("before fake")', "set-timeout"],
+        [12, 'it("after real")', "set-timeout"],
+        [16, 'it("undriven fake")', "set-timeout"],
+        [21, 'it("real-advancing fake")', "set-timeout"],
+        [27, 'it("imported binding ignores fake")', "set-timeout"],
+        [32, 'it("other scope after fake")', "set-timeout"],
+      ]);
     });
 
     it("detects Atomics.wait, Atomics.waitAsync, Effect.sleep, and Clock.sleep", () => {
@@ -281,6 +383,48 @@ describe("lint/check-test-time", () => {
         [4, 'it("first")', "date-elapsed"],
         [6, 'it("first")', "expect-elapsed"],
       ]);
+    });
+
+    it("detects Date.now deadline comparisons while leaving calendar date comparisons unaffected", () => {
+      const badSrc = [
+        'it("deadlines", () => {',
+        `  const start = ${DATE_NOW}();`,
+        `  expect(${DATE_NOW}() <= start + 10).toBe(true);`,
+        `  expect(start + 10 >= ${DATE_NOW}()).toBe(true);`,
+        `  const deadline = ${DATE_NOW}() + 25;`,
+        `  expect(${DATE_NOW}() < deadline).toBe(true);`,
+        `  if (${DATE_NOW}() > start + 100) throw new Error("slow");`,
+        "  const t0 = new Date();",
+        "  expect(new Date().getTime() <= t0.getTime() + 10).toBe(true);",
+        "});",
+      ].join("\n");
+      const badHits = scanTestFile("tests/deadlines.test.ts", badSrc);
+      expect(badHits.map((h) => [h.line, h.kind, h.rule])).toEqual([
+        [3, "elapsed-time-assertion", "date-elapsed"],
+        [4, "elapsed-time-assertion", "date-elapsed"],
+        [6, "elapsed-time-assertion", "date-elapsed"],
+        [7, "elapsed-time-assertion", "date-elapsed"],
+        [9, "elapsed-time-assertion", "date-elapsed"],
+      ]);
+      for (const h of badHits) {
+        expect(h.helper).toContain("nowMs");
+      }
+
+      const calendarSrc = [
+        'it("calendar comparisons", () => {',
+        '  const a = new Date("2026-01-01");',
+        '  const b = new Date("2026-01-02");',
+        "  expect(a <= b).toBe(true);",
+        "  const t1 = new Date(1796155183598).getTime();",
+        "  const t2 = new Date(1796155195000).getTime();",
+        "  expect(t1 < t2).toBe(true);",
+        "  const now = new Date();",
+        "  expect(now.getUTCFullYear() >= 2026).toBe(true);",
+        "  const dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());",
+        "  expect(t2 >= dayStart).toBe(true);",
+        "});",
+      ].join("\n");
+      expect(scanTestFile("tests/calendar.test.ts", calendarSrc)).toEqual([]);
     });
   });
 

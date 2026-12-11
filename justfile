@@ -15,6 +15,7 @@ lint:
     bash scripts/build-runners-doc.sh --check
     node lint/check-docs.ts --check
     node lint/check-upcasters.ts --check
+    node lint/check-file-size.ts
     node lint/check-test-time.ts --check
     bash scripts/check-pin-workflow-guard.sh
     pnpm exec oxlint --type-aware --deny-warnings
@@ -23,10 +24,11 @@ lint:
 typecheck:
     pnpm exec tsrs --noEmit
 
-test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios") (test-ci "explore")
+test *args:
+    bash scripts/test.sh {{ args }}
 
 [private]
-test-ci suite:
+test-ci suite *args:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ '{{ suite }}' = 'explore' ]; then
@@ -43,7 +45,7 @@ test-ci suite:
         cp installation/installation.mjs installation/installation.d.mts dist/
         bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "aitoroses/telar-guild"
     else
-        pnpm exec vitest run --project '{{ suite }}'
+        pnpm exec vitest run --project '{{ suite }}' {{ args }}
     fi
 
 watch:

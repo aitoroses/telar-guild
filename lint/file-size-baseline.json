@@ -1,0 +1,13 @@
+{
+  "maxLines": 1000,
+  "ceilings": {
+    "modules/config/tests/admit.test.ts": 1861,
+    "modules/protocols/tests/guild-spec.test.ts": 2725,
+    "modules/scenarios/lib/outcome-close-pack.ts": 1959,
+    "modules/scenarios/lib/outcome-escalation-pack.ts": 1497,
+    "modules/scenarios/lib/outcome-split-pack.ts": 1360,
+    "modules/scenarios/lib/recorded-2026-12-09-prs.ts": 1229,
+    "modules/scenarios/lib/world-observers-pack.ts": 1256,
+    "modules/world/tests/bb-usage.test.ts": 1577
+  }
+}

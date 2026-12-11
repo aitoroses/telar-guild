@@ -8,7 +8,7 @@ import {
   type AdmittedGuildConfig,
 } from "../../config/index.ts";
 import { vitalSigns } from "../../queries/index.ts";
-import { measureTable } from "./measure-table.ts";
+import { casesHashOf, measureTable } from "./measure-table.ts";
 import { READY_BREAK, bindChild, driveToMerging, driveToReading } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -1198,7 +1198,7 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            "2dd142d5a8fde0c0e2b763b46c2d93863bc61f79a965024476ce064d793f78b0",
+            casesHashOf(evidence.spec),
             `
             ci-duration      90000  1767225600000  c-000001  api-proj  api  -          -         -      -                 -  -  -
             estimate-ratio   0.75   1767225600000  c-000001  api-proj  api  builder    s-000002  case   c-000001          -  -  -

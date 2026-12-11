@@ -17,6 +17,7 @@ pre-commit:
       run: taplo check {staged_files}
     - name: typos
       exclude:
+        - "CHANGELOG.md"
         - "pnpm-lock.yaml"
         - "installation/installation.mjs"
       run: typos {staged_files}

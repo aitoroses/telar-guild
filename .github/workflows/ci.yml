@@ -55,6 +55,7 @@ jobs:
       - env:
           THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           DOCS_BASE: ${{ (matrix.recipe == 'lint' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
+          FILE_SIZE_BASE: ${{ (matrix.recipe == 'lint' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           UPCASTER_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
           TEST_TIME_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
         run: just ${{ matrix.recipe }}
@@ -74,9 +75,24 @@ jobs:
           - name: test-modules
             run: just test-ci modules
             timeout: 9
-          - name: test-rest
-            run: just test-ci repo
-            timeout: 9
+          - name: test-rest-1
+            run: just test-ci repo --shard=1/6 --maxWorkers=2
+            timeout: 5
+          - name: test-rest-2
+            run: just test-ci repo --shard=2/6 --maxWorkers=2
+            timeout: 5
+          - name: test-rest-3
+            run: just test-ci repo --shard=3/6 --maxWorkers=2
+            timeout: 5
+          - name: test-rest-4
+            run: just test-ci repo --shard=4/6 --maxWorkers=2
+            timeout: 5
+          - name: test-rest-5
+            run: just test-ci repo --shard=5/6 --maxWorkers=2
+            timeout: 5
+          - name: test-rest-6
+            run: just test-ci repo --shard=6/6 --maxWorkers=2
+            timeout: 5
           - name: scenarios
             run: just test-ci scenarios
             timeout: 9

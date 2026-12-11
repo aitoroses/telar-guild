@@ -10,7 +10,7 @@ import { HOUR_MS } from "telar/std";
 import { guildInstallation } from "../../protocols/index.ts";
 import { vitalSigns } from "../../queries/index.ts";
 import { SMALL_DESIGN, buildResult, outcomeConfig, prodSizeOk } from "./outcome-template.ts";
-import { measureTable } from "./measure-table.ts";
+import { casesHashOf, measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -93,21 +93,11 @@ function clearAskBrief(
     );
 }
 
-/** Cases hashes of the Story 43/44 ack scenario specs, carried by every row of their proofs. */
-const WITHHELD_SPEC = "c1c512b16704a1af8d8fe4a31b06c9f0a870bf3f60c5ef880e5d77ab182c36d8";
-const STORY_44_SPEC = "f9748d625c800ce5ea51a5c542099ec40665ff6c4f2dda164ff5ac5390321f2a";
-const CLOCK_REWIND_SPEC = "8bafb151715d7eabc75c757a89b3bbe9bbc9a27d0b38ee3420741f8796362318";
-
-const WITHHELD_VITAL_SIGNS = measureTable(
-  WITHHELD_SPEC,
-  `
+const WITHHELD_VITAL_SIGNS_TABLE = `
   user-touches  0  1767225600000  c-000001  beta  -  user  -  -  -  -  -  -
-  `,
-);
+  `;
 
-const STORY_44_VITAL_SIGNS = measureTable(
-  STORY_44_SPEC,
-  `
+const STORY_44_VITAL_SIGNS_TABLE = `
   estimate-ratio  0.75     1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
   lines-pruned    60       1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
   review-rounds   1        1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
@@ -129,18 +119,14 @@ const STORY_44_VITAL_SIGNS = measureTable(
   wait-by-role    0        1767232950001  c-000004  beta  beta-svc  architect       s-000007  field  project=beta  -        -       -
   wait-by-role    0        1767232950001  c-000004  beta  beta-svc  builder         s-000006  case   c-000004      -        -       -
   wait-by-role    0        1767232950001  c-000004  beta  beta-svc  lead            s-000005  field  project=beta  -        -       -
-  `,
-);
+  `;
 
-const CLOCK_REWIND_VITAL_SIGNS = measureTable(
-  CLOCK_REWIND_SPEC,
-  `
+const CLOCK_REWIND_VITAL_SIGNS_TABLE = `
   time-to-ack   150000  1767225600000  c-000002  -  -  chief-of-staff  s-000001  all   -         model-a  acct-a  rt-a
   time-to-read  90000   1767225600000  c-000002  -  -  chief-of-staff  s-000001  all   -         model-a  acct-a  rt-a
   wait-by-role  0       1767225600000  c-000001  -  -  chief-of-staff  s-000001  all   -         model-a  acct-a  rt-a
   wait-by-role  0       1767225600000  c-000002  -  -  reviewer        s-000002  case  c-000002  -        -       -
-  `,
-);
+  `;
 
 const HOLDER_A = { runtime: "rt-a", model: "model-a", account: "acct-a" } as const;
 
@@ -732,6 +718,8 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
     .build();
 
   const story44Config = outcomeConfig([{ id: "beta" }]);
+  const story44AckMeasures = buildStory44AckMeasures(story44Config);
+  const story44ClockRewind = buildStory44ClockRewind(cfg);
 
   return [
     { fileName: "51-story-43-read-prevents-miss.scenario.json", scenario: readPreventsMiss },
@@ -741,17 +729,32 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
       fileName: "54-story-43-withheld-read-refused.scenario.json",
       partition: "config",
       scenario: withheldReadRefused,
-      queryProofs: [{ view: vitalSigns, rows: WITHHELD_VITAL_SIGNS }],
+      queryProofs: [
+        {
+          view: vitalSigns,
+          rows: measureTable(casesHashOf(withheldReadRefused.spec), WITHHELD_VITAL_SIGNS_TABLE),
+        },
+      ],
     },
     {
       fileName: "55-story-44-ack-measures.scenario.json",
-      scenario: buildStory44AckMeasures(story44Config),
-      queryProofs: [{ view: vitalSigns, rows: STORY_44_VITAL_SIGNS }],
+      scenario: story44AckMeasures,
+      queryProofs: [
+        {
+          view: vitalSigns,
+          rows: measureTable(casesHashOf(story44AckMeasures.spec), STORY_44_VITAL_SIGNS_TABLE),
+        },
+      ],
     },
     {
       fileName: "56-story-44-clock-rewind-first-read.scenario.json",
-      scenario: buildStory44ClockRewind(cfg),
-      queryProofs: [{ view: vitalSigns, rows: CLOCK_REWIND_VITAL_SIGNS }],
+      scenario: story44ClockRewind,
+      queryProofs: [
+        {
+          view: vitalSigns,
+          rows: measureTable(casesHashOf(story44ClockRewind.spec), CLOCK_REWIND_VITAL_SIGNS_TABLE),
+        },
+      ],
     },
   ];
 }

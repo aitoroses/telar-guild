@@ -583,7 +583,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("4ecd531d9104c8f6b3a80708422b363d943593444a08d450d70e98ac386391a5");
+    expect(casesHash).toBe("911e313ec54349796d2f53a12203cc555568fb1c89749b867ac322197eae9b14");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();
@@ -2042,6 +2042,43 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(skillText).not.toContain(".cases");
     expect(skillText).not.toContain("cases[]");
     expect(skillText).not.toContain("repo-local skills only");
+  });
+
+  it("carries interface-as-test-surface and named companion skill guidance on technical roles and skill", () => {
+    const spec = guildInstallation(testConfig());
+    for (const roleName of ["architect", "builder", "verifier", "reviewer"] as const) {
+      expect(spec.roles[roleName]?.guide?.toLowerCase(), roleName).toContain(
+        "interface is the test surface",
+      );
+    }
+    expect(spec.roles["architect"]?.guide).toContain("codebase-design");
+    expect(spec.roles["architect"]?.guide).toContain("pstack:architect");
+    expect(spec.roles["builder"]?.guide).toContain(
+      "pstack:principle-test-behavior-not-implementation",
+    );
+    expect(spec.roles["builder"]?.guide).toContain("pstack:deslop");
+    expect(spec.roles["builder"]?.guide).toContain("pstack:no-comments");
+    expect(spec.roles["verifier"]?.guide).toContain(
+      "pstack:principle-test-behavior-not-implementation",
+    );
+    expect(spec.roles["reviewer"]?.guide).toContain(
+      "pstack:principle-test-behavior-not-implementation",
+    );
+    expect(spec.roles["reviewer"]?.guide).toContain("pstack:thermo-nuclear-code-quality-review");
+
+    for (const coordRole of ["lead", "chief-of-staff", "area", "topic"] as const) {
+      expect(spec.roles[coordRole]?.guide ?? "", coordRole).not.toContain("pstack:");
+      expect(spec.roles[coordRole]?.guide ?? "", coordRole).not.toContain("poteto-mode");
+    }
+
+    const skillPath = path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md");
+    const skillText = readFileSync(skillPath, "utf8");
+    expect(skillText).toContain("`codebase-design`");
+    expect(skillText).toContain("`pstack:architect`");
+    expect(skillText).toContain("`pstack:principle-test-behavior-not-implementation`");
+    expect(skillText).toContain("`pstack:deslop`");
+    expect(skillText).toContain("`pstack:no-comments`");
+    expect(skillText).toContain("`pstack:thermo-nuclear-code-quality-review`");
   });
 
   it("wires delegation protocol, Delegate variant, and instance.case observer only when federation: true", () => {

@@ -56,6 +56,7 @@ jobs:
           THIN_BASE: ${{ (matrix.recipe == 'hygiene' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           DOCS_BASE: ${{ (matrix.recipe == 'lint' && github.event_name == 'pull_request') && 'HEAD^1' || '' }}
           UPCASTER_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
+          TEST_TIME_BASE: ${{ matrix.recipe == 'lint' && (github.event_name == 'workflow_dispatch' && 'origin/main' || 'HEAD^1') || '' }}
         run: just ${{ matrix.recipe }}
 
   telar:

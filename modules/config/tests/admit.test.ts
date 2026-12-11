@@ -8,7 +8,6 @@ import {
   accountId,
   admitGuildConfig,
   areaId,
-  cargoTargetCache,
   composeProjectDraft,
   getAdmittedProject,
   getAdmittedRepo,
@@ -1366,11 +1365,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     }
   });
 
-  it("admits workspaceCacheFiles presets, rejects unsafe paths, seat-dir overlaps, and prefix/content conflicts", () => {
-    expect(cargoTargetCache()).toEqual({
-      path: ".cargo/config.toml",
-      content: '[build]\ntarget-dir = "{{cache}}/cargo-target"\n',
-    });
+  it("admits workspaceCacheFiles, rejects unsafe paths, seat-dir overlaps, and prefix/content conflicts", () => {
     expect("pnpmStoreCache" in configApi).toBe(false);
 
     const base = testConfigInput();
@@ -1378,7 +1373,11 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     const baseRepo = baseProj?.repos[0];
     if (baseProj === undefined || baseRepo === undefined) throw new Error("missing base project");
 
-    // Valid preset + custom file on one repo
+    // Valid custom cache files on one repo
+    const tomlCache = {
+      path: ".tool-cache.toml",
+      content: '[cache]\ndir = "{{cache}}/tool"\n',
+    };
     const customCache = { path: ".tool-cache.json", content: '{"dir":"{{cache}}/tool"}\n' };
     const valid = admitGuildConfig({
       ...base,
@@ -1388,7 +1387,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
           repos: [
             {
               ...baseRepo,
-              workspaceCacheFiles: [cargoTargetCache(), customCache],
+              workspaceCacheFiles: [tomlCache, customCache],
             },
           ],
         },
@@ -1397,7 +1396,7 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     expect(Result.isSuccess(valid)).toBe(true);
     if (Result.isSuccess(valid)) {
       expect(valid.success.projects[0]?.repos[0]?.data.workspaceCacheFiles).toEqual([
-        cargoTargetCache(),
+        tomlCache,
         customCache,
       ]);
     }
@@ -1598,13 +1597,13 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
               ...baseRepo,
               id: repoId("rust-a"),
               remote: "git@github.com:org/rust-a.git",
-              workspaceCacheFiles: [cargoTargetCache()],
+              workspaceCacheFiles: [tomlCache],
             },
             {
               ...baseRepo,
               id: repoId("rust-b"),
               remote: "git@github.com:org/rust-b.git",
-              workspaceCacheFiles: [cargoTargetCache()],
+              workspaceCacheFiles: [tomlCache],
             },
           ],
         },
@@ -1646,19 +1645,19 @@ describe("admitGuildConfig single admission path (ADR 0050, F4, F19)", () => {
     });
     expect(Result.isSuccess(sharedStatic)).toBe(true);
 
-    // Allowed: same repo.id shared across two projects with identical cargoTargetCache()
+    // Allowed: same repo.id shared across two projects with identical cache file entry
     const sharedSameRepo = admitGuildConfig({
       ...base,
       projects: [
         {
           ...baseProj,
           id: projectId("proj-a"),
-          repos: [{ ...baseRepo, workspaceCacheFiles: [cargoTargetCache()] }],
+          repos: [{ ...baseRepo, workspaceCacheFiles: [tomlCache] }],
         },
         {
           ...baseProj,
           id: projectId("proj-b"),
-          repos: [{ ...baseRepo, workspaceCacheFiles: [cargoTargetCache()] }],
+          repos: [{ ...baseRepo, workspaceCacheFiles: [tomlCache] }],
         },
       ],
     });

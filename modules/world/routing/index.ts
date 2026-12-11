@@ -1,18 +1,28 @@
-/** Runtime account/provider routing policy for bb-hosted seats (QuickJS-pure). */
+/** Runtime-agnostic account and provider routing policy (QuickJS-pure). */
 
 import { RunnerError, parseIsoUtc, type RunnerSeatRef, type WorldPowers } from "telar/spec";
-import { resolveRoutingRule, type RouteContext, type RouteScopeLike } from "../../config/index.ts";
-import { isRec, optStr, type Rec } from "./bb-cli.ts";
-import { CURSOR_CLEARED, nonEmptyStr } from "./bb-cursor.ts";
-import { serializeFailedAccounts } from "./bb-failover.ts";
-import type { BbEffort } from "./bb-options.ts";
-import { seatProject } from "./bb-routing.ts";
+import {
+  resolveRoutingRule,
+  type Effort,
+  type RouteContext,
+  type RouteScopeLike,
+} from "../../config/index.ts";
+import { seatProject } from "../workspace/index.ts";
+
+type Rec = Readonly<Record<string, unknown>>;
+
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+
+const optStr = (o: Rec, k: string): string | undefined => {
+  const v = o[k];
+  return typeof v === "string" && v.length > 0 ? v : undefined;
+};
 
 export interface AdoptedAccount {
   readonly id: string;
   readonly provider: string;
   readonly defaultModel?: string | undefined;
-  readonly defaultEffort?: BbEffort | undefined;
+  readonly defaultEffort?: Effort | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
   readonly allowedAreas?: readonly string[] | undefined;
   readonly cacheTtlMs?: number | undefined;
@@ -22,7 +32,7 @@ export interface AdoptedAccount {
 export interface AdoptedRouteTarget {
   readonly account: string;
   readonly model?: string | undefined;
-  readonly effort?: BbEffort | undefined;
+  readonly effort?: Effort | undefined;
 }
 
 export interface AdoptedRoutingRule {
@@ -42,8 +52,16 @@ export interface ResolvedRouteCandidate {
   readonly account: string;
   readonly provider: string;
   readonly model?: string | undefined;
-  readonly effort?: BbEffort | undefined;
+  readonly effort?: Effort | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
+}
+
+export interface CurrentSeatRoute {
+  readonly account?: string | undefined;
+  readonly provider?: string | undefined;
+  readonly prefer?: string | undefined;
+  readonly model?: string | undefined;
+  readonly effort?: string | undefined;
 }
 
 export interface RoutedWakeStay {
@@ -66,7 +84,7 @@ export interface RoutedWakeMigrate {
 
 export type RoutedWakeDecision = RoutedWakeStay | RoutedWakeMigrate;
 
-const EFFORT_BY_NAME: Readonly<Record<string, BbEffort>> = {
+const EFFORT_BY_NAME: Readonly<Record<string, Effort>> = {
   low: "low",
   medium: "medium",
   high: "high",
@@ -74,7 +92,7 @@ const EFFORT_BY_NAME: Readonly<Record<string, BbEffort>> = {
   max: "max",
 };
 
-function optEffort(rec: Rec, key: string): BbEffort | undefined {
+function optEffort(rec: Rec, key: string): Effort | undefined {
   const val = optStr(rec, key);
   return val !== undefined ? EFFORT_BY_NAME[val] : undefined;
 }
@@ -302,25 +320,15 @@ export function matchSeatRoutingRule(
   return rule !== undefined ? { context, rule } : undefined;
 }
 
-export function routedHolderFields(
-  candidate: ResolvedRouteCandidate,
-  routedPrefer: string,
-  failedAccounts?: Readonly<Record<string, string>>,
-  clearMissing = false,
-): Record<string, string> {
-  const out: Record<string, string> = {
-    account: candidate.account,
-    routedAccount: candidate.account,
-    routedPrefer,
-    routedModel: candidate.model ?? CURSOR_CLEARED,
-    routedEffort: candidate.effort ?? CURSOR_CLEARED,
-  };
-  if (clearMissing && candidate.model === undefined) out["model"] = CURSOR_CLEARED;
-  if (clearMissing && candidate.effort === undefined) out["effort"] = CURSOR_CLEARED;
-  if (failedAccounts !== undefined) {
-    out["failedAccounts"] = serializeFailedAccounts(failedAccounts);
-  }
-  return out;
+function failedAccountsDiffer(
+  previous: Readonly<Record<string, string>> | undefined,
+  next: Readonly<Record<string, string>>,
+): boolean {
+  if (previous === undefined) return false;
+  const prevKeys = Object.keys(previous);
+  const nextKeys = Object.keys(next);
+  if (prevKeys.length !== nextKeys.length) return true;
+  return prevKeys.some((k) => previous[k] !== next[k]);
 }
 
 export function decideRoutedFollowUp(input: {
@@ -328,19 +336,18 @@ export function decideRoutedFollowUp(input: {
   readonly rule: AdoptedRoutingRule;
   readonly rules: AdoptedRoutingRules;
   readonly context: RouteContext;
-  readonly existingHolder: Readonly<Record<string, string>> | undefined;
+  readonly current: CurrentSeatRoute;
   readonly failedAccounts: Readonly<Record<string, string>>;
-  readonly rawFailedCount: number;
+  readonly previousFailedAccounts?: Readonly<Record<string, string>> | undefined;
   readonly nowMs?: number | undefined;
   readonly providerAvailability?: ReadonlyMap<string, boolean> | undefined;
 }): RoutedWakeDecision {
-  const { seat, rule, existingHolder, failedAccounts, rawFailedCount } = input;
+  const { seat, rule, current, failedAccounts, previousFailedAccounts } = input;
   const resolved = resolveEligibleCandidates(input);
   const preferred = requireEligibleCandidate(seat, resolved);
-  const currentAccount =
-    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
-  const currentProvider = nonEmptyStr(existingHolder?.["provider"]);
-  const previousPrefer = nonEmptyStr(existingHolder?.["routedPrefer"]);
+  const currentAccount = current.account;
+  const currentProvider = current.provider;
+  const previousPrefer = current.prefer;
   const preferAccount = rule.prefer.account;
   const currentCandidate =
     currentAccount !== undefined
@@ -357,21 +364,10 @@ export function decideRoutedFollowUp(input: {
       (previousPrefer !== undefined && preferAccount === previousPrefer));
 
   if (stickyHealthy) {
-    const hasRoutedModel = existingHolder !== undefined && "routedModel" in existingHolder;
-    const hasRoutedEffort = existingHolder !== undefined && "routedEffort" in existingHolder;
-    const currentModel = hasRoutedModel
-      ? nonEmptyStr(existingHolder["routedModel"])
-      : nonEmptyStr(existingHolder?.["model"]);
-    const currentEffort = hasRoutedEffort
-      ? nonEmptyStr(existingHolder["routedEffort"])
-      : nonEmptyStr(existingHolder?.["effort"]);
     // A removed override is a change too: the wake sets the provider default in place.
-    const modelChanged = currentCandidate.model !== currentModel;
-    const effortChanged = currentCandidate.effort !== currentEffort;
-    const failedAccountsChanged =
-      rawFailedCount !== Object.keys(failedAccounts).length ||
-      (rawFailedCount > 0 &&
-        existingHolder?.["failedAccounts"] !== serializeFailedAccounts(failedAccounts));
+    const modelChanged = currentCandidate.model !== current.model;
+    const effortChanged = currentCandidate.effort !== current.effort;
+    const failedAccountsChanged = failedAccountsDiffer(previousFailedAccounts, failedAccounts);
     return {
       kind: "stay",
       candidate: currentCandidate,

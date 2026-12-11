@@ -26,7 +26,6 @@ import {
   HANDOFF_OUTPUT_MAX_CHARS,
   bbRunner,
   buildRotatedPrompt,
-  existingSeatEnvironment,
   resolveParentThread,
   rotateBbThread,
   shouldIncludeHandoffOutput,
@@ -133,16 +132,17 @@ export {
   requireEligibleCandidate,
   resolveEligibleCandidates,
   resolveSeatRouteContext,
-  routedHolderFields,
   type AdoptedAccount,
   type AdoptedRouteTarget,
   type AdoptedRoutingRule,
   type AdoptedRoutingRules,
+  type CurrentSeatRoute,
   type ResolvedRouteCandidate,
   type RoutedWakeDecision,
   type RoutedWakeMigrate,
   type RoutedWakeStay,
-} from "./runners/bb-routing-policy.ts";
+} from "./routing/index.ts";
+export { readBbSeatRoute, routedHolderFields } from "./runners/bb-wake-routed.ts";
 export {
   parseBbCompletedTurns,
   type BbCompletedTurn,
@@ -163,7 +163,7 @@ export {
   type ModelRateTier,
   type UsagePricingOptions,
   type UsageTokens,
-} from "./runners/bb-pricing.ts";
+} from "./pricing/index.ts";
 export {
   TRANSCRIPT_COLLECTOR_GRANT,
   TRANSCRIPT_COLLECTOR_PY,
@@ -191,7 +191,6 @@ export {
   HANDOFF_OUTPUT_MAX_CHARS,
   bbRunner,
   buildRotatedPrompt,
-  existingSeatEnvironment,
   resolveParentThread,
   rotateBbThread,
   shouldIncludeHandoffOutput,
@@ -208,7 +207,16 @@ export {
   pendingFindings,
   pendingFindingsBlock,
   type PendingFindingRow,
-} from "./runners/bb-findings.ts";
+} from "./findings/index.ts";
+export {
+  BB_WORKTREE_PREFACE,
+  existingSeatEnvironment,
+  prepareSeatEnvironment,
+  projectGitRepos,
+  requireRoot,
+  seatProject,
+  workspaceRoots,
+} from "./workspace/index.ts";
 export { renderRunnersReference } from "./runners-doc.ts";
 
 export interface GuildWorldOptions {

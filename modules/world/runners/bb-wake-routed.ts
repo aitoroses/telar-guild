@@ -46,12 +46,12 @@ import {
   decideRoutedFollowUp,
   requireEligibleCandidate,
   resolveEligibleCandidates,
-  routedHolderFields,
   type AdoptedRoutingRule,
   type AdoptedRoutingRules,
+  type CurrentSeatRoute,
   type ResolvedRouteCandidate,
   type RoutedWakeDecision,
-} from "./bb-routing-policy.ts";
+} from "../routing/index.ts";
 
 export interface RoutedWakeDeps {
   readonly runBbRaw: (
@@ -171,6 +171,50 @@ const toCandidateOptions = (options: BbOptions, c: ResolvedRouteCandidate): BbOp
   providerOptions: c.providerOptions,
 });
 
+export function readBbSeatRoute(
+  holder: Readonly<Record<string, string>> | undefined,
+): CurrentSeatRoute {
+  const account = nonEmptyStr(holder?.["routedAccount"]) ?? nonEmptyStr(holder?.["account"]);
+  const provider = nonEmptyStr(holder?.["provider"]);
+  const prefer = nonEmptyStr(holder?.["routedPrefer"]);
+  const hasRoutedModel = holder !== undefined && "routedModel" in holder;
+  const hasRoutedEffort = holder !== undefined && "routedEffort" in holder;
+  const model = hasRoutedModel
+    ? nonEmptyStr(holder["routedModel"])
+    : nonEmptyStr(holder?.["model"]);
+  const effort = hasRoutedEffort
+    ? nonEmptyStr(holder["routedEffort"])
+    : nonEmptyStr(holder?.["effort"]);
+  return {
+    ...(account !== undefined ? { account } : {}),
+    ...(provider !== undefined ? { provider } : {}),
+    ...(prefer !== undefined ? { prefer } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {}),
+  };
+}
+
+export function routedHolderFields(
+  candidate: ResolvedRouteCandidate,
+  routedPrefer: string,
+  failedAccounts?: Readonly<Record<string, string>>,
+  clearMissing = false,
+): Record<string, string> {
+  const out: Record<string, string> = {
+    account: candidate.account,
+    routedAccount: candidate.account,
+    routedPrefer,
+    routedModel: candidate.model ?? CURSOR_CLEARED,
+    routedEffort: candidate.effort ?? CURSOR_CLEARED,
+  };
+  if (clearMissing && candidate.model === undefined) out["model"] = CURSOR_CLEARED;
+  if (clearMissing && candidate.effort === undefined) out["effort"] = CURSOR_CLEARED;
+  if (failedAccounts !== undefined) {
+    out["failedAccounts"] = serializeFailedAccounts(failedAccounts);
+  }
+  return out;
+}
+
 export function wakeRoutedBb(input: {
   readonly seat: RunnerSeatRef;
   readonly prompt: string;
@@ -250,8 +294,8 @@ export function wakeRoutedBb(input: {
   const existingHolder = readSeat(effectiveRef, powers)?.holder;
   const rawFailed = parseFailedAccounts(existingHolder);
   const rawFailedCount = Object.keys(rawFailed).length;
-  const currentAccount =
-    nonEmptyStr(existingHolder?.["routedAccount"]) ?? nonEmptyStr(existingHolder?.["account"]);
+  const currentRoute = readBbSeatRoute(existingHolder);
+  const currentAccount = currentRoute.account;
 
   // Never call `bb provider list` just to prune cooldowns on a healthy sticky wake:
   // only read host clock via `bb thread show` when the current account itself is listed in
@@ -275,9 +319,9 @@ export function wakeRoutedBb(input: {
       rule,
       rules: adoptedRules,
       context,
-      existingHolder,
+      current: currentRoute,
       failedAccounts,
-      rawFailedCount,
+      previousFailedAccounts: rawFailed,
       nowMs,
     });
   } catch (err) {
@@ -297,9 +341,9 @@ export function wakeRoutedBb(input: {
       rule,
       rules: adoptedRules,
       context,
-      existingHolder,
+      current: currentRoute,
       failedAccounts,
-      rawFailedCount,
+      previousFailedAccounts: rawFailed,
       nowMs,
       providerAvailability: probed.availability,
     });

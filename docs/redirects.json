@@ -1,4 +1,6 @@
 {
   "pages": {},
-  "anchors": {}
+  "anchors": {
+    "docs/reference/exports.md#cargotargetcache": "docs/learn/configuration-and-seating.md#workspaces-and-caches"
+  }
 }

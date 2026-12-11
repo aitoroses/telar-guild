@@ -21,12 +21,8 @@ import {
 } from "./bb-cli.ts";
 import { buildHolder, resetCursorHolderFields, type BbPollCursor } from "./bb-cursor.ts";
 import type { BbEffort, BbOptions } from "./bb-options.ts";
-import {
-  BB_WORKTREE_PREFACE,
-  existingSeatEnvironment,
-  requireRoot,
-  resolveParentThread,
-} from "./bb-routing.ts";
+import { BB_WORKTREE_PREFACE, existingSeatEnvironment, requireRoot } from "../workspace/index.ts";
+import { resolveParentThread } from "./bb-routing.ts";
 import {
   listBbThreadGraph,
   ownSeatThreads,

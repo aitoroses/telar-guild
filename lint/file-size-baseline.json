@@ -1,7 +1,7 @@
 {
   "maxLines": 1000,
   "ceilings": {
-    "modules/config/tests/admit.test.ts": 1861,
+    "modules/config/tests/admit.test.ts": 1860,
     "modules/protocols/tests/guild-spec.test.ts": 2725,
     "modules/scenarios/lib/outcome-close-pack.ts": 1959,
     "modules/scenarios/lib/outcome-escalation-pack.ts": 1497,

@@ -1,6 +1,6 @@
 # A seat sees its case, its parents and its children
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 53; [telar-proto#22](https://github.com/aitoroses/telar-proto/issues/22).
+2026-11-27 · the User's design record, decision 53; the User's design record.
 
 On 2026-11-27 the User chose that what a seat sees is declared by its role in the protocol, and set by the installation, not the core ([telar ADR 0014](https://github.com/aitoroses/telar/blob/main/docs/adr/0014-a-seats-view-is-declared-by-the-installation.md)). guild's defaults:
 

@@ -1,6 +1,6 @@
 # Each repo keeps its ideal, and nothing measured may get worse
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 10 and 11.
+2026-11-27 · the User's design record, decisions 10 and 11.
 
 On 2026-11-27 the User chose to keep each codebase's **ideal** in its own repo, as `docs/ideal.md`, with one check for each measurable sentence. An area's ideal lives in the team's configuration. Health is then measured, not felt. In operator nobody measured the shape of the code, and hotspots grew unchecked.
 

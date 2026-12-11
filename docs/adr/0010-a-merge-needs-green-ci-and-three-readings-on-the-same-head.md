@@ -1,6 +1,6 @@
 # A merge needs green CI and three readings on the same head
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 21.
+2026-11-27 · the User's design record, decision 21.
 
 On 2026-11-27 the User chose that an outcome merges only when CI is green and the three readings are ready, all on the same head. There is never an admin merge, and a rerun happens only on the current head. A gate that can be bypassed, or that judges an older head than the one merged, does not mean anything.
 

@@ -1,6 +1,6 @@
 # Seven roles, and the hub's four jobs go to four places
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 6.
+2026-11-27 · the User's design record, decision 6.
 
 On 2026-11-27 the User chose seven roles: **chief of staff** (the one seat facing the User), **lead**, **builder**, **verifier**, **reviewer**, **architect** and **maintainer**.
 

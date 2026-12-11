@@ -1,6 +1,6 @@
 # Panels describe and clients render
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 17, 51, 54, 55 and 56.
+2026-11-27 · the User's design record, decisions 17, 51, 54, 55 and 56.
 
 On 2026-11-27 the User chose this shape for everything a client shows:
 

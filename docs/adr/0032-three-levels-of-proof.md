@@ -1,6 +1,6 @@
 # Three levels of proof
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 71, 74 and 76.
+2026-11-27 · the User's design record, decisions 71, 74 and 76.
 
 On 2026-11-27 the User chose three levels of proof (decision 71):
 

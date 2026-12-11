@@ -1,6 +1,6 @@
 # Composed project kinds merge their lists, and a project's own list replaces
 
-2026-11-27 · build log, a design decision for the configuration; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 41.
+2026-11-27 · build log, a design decision for the configuration; the User's design record, decision 41.
 
 Project kinds are composable presets ([ADR 0006](0006-a-project-is-a-configuration-file-built-from-composable-kinds.md)). When two kinds both set a list, such as the protocols a project's work may use, a naive merge keeps only the last one and drops the other's entries without a word.
 

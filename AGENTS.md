@@ -6,11 +6,14 @@ guild is an installation of telar: roles, protocols, message kinds, judgments, r
 
 Decisions decide, and everything else derives from them. Before you design, write a ticket, or call a question open, search these, newest first:
 
-- [telar-proto#1](https://github.com/aitoroses/telar-proto/issues/1), the map, and [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 1–84.
 - [docs/adr/](docs/adr/) here and [telar's docs/adr/](https://github.com/aitoroses/telar/tree/main/docs/adr).
-- [telar-guild#1](https://github.com/aitoroses/telar-guild/issues/1): the spec and its stories. Its implementation decisions link their ADRs.
+- The open spec issues in this repo and in telar: what is being built and its done-when.
 
-A User decision that lives anywhere else is written into an ADR before work relies on it ([ADR 0066](docs/adr/0066-decisions-live-in-adrs-and-work-lives-in-issues.md)).
+A User decision that lives anywhere else is written into an ADR before work relies on it.
+
+## How work arrives
+
+A spec issue, written with `to-spec` and approved by the User, is the input. Its tickets are outcomes in the installation's trail (`doneWhen`, `after`), shaped with `to-tickets`; no issue per ticket. PRs write `Refs #N`; the chief of staff closes the spec when its last outcome closes. GitHub text names no machine ([ADR 0115](docs/adr/0115-work-arrives-as-a-spec-issue-and-outcomes-are-its-tickets.md)). Where the skills publish: [docs/agents/](docs/agents/).
 
 ## When to read what
 

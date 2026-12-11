@@ -1,6 +1,6 @@
 # A project is a configuration file built from composable kinds
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 8, 41 and 42.
+2026-11-27 · the User's design record, decisions 8, 41 and 42.
 
 On 2026-11-27 the User chose that a **project** is a file in the team's configuration: its repos, done-when, limits, whether it is production-ready, and its area. Its work is `outcome` cases run by its lead. An **area** is a field and a configuration folder, and a section in a client such as bb, not a layer of roles. The words card and lane are retired.
 

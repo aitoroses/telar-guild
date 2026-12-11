@@ -1,6 +1,6 @@
 # A conversation may close with no children
 
-2026-11-27 · build log, a design decision for the first milestone; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 9.
+2026-11-27 · build log, a design decision for the first milestone; the User's design record, decision 9.
 
 A conversation cannot close while it has open children ([ADR 0008](0008-the-user-talks-to-guild-through-conversations-with-the-chief-of-staff.md)). Read as "its children have ended", that need would also block a conversation that never opened any, such as a pure discussion.
 

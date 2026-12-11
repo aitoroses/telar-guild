@@ -1,6 +1,6 @@
 # The User talks to guild through conversations with the chief of staff
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 9.
+2026-11-27 · the User's design record, decision 9.
 
 On 2026-11-27 the User chose a `conversation` protocol as the one place where the User and guild talk. Its states are open → talking ⇄ waiting-on-you → closing → closed. Its data is kind, title, doneWhen, area, notes and decisions.
 

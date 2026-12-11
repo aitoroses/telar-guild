@@ -1,6 +1,6 @@
 # Notifications go out only for what blocks
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 52.
+2026-11-27 · the User's design record, decision 52.
 
 On 2026-11-27 the User chose that guild notifies only for what blocks: a question that work depends on, or an approval. The User's attention is one of the costs guild measures ([ADR 0021](0021-vital-signs-are-named-queries-one-family-per-goal.md)).
 

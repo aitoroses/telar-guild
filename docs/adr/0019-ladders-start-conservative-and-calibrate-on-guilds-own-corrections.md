@@ -1,6 +1,6 @@
 # Ladders start conservative and calibrate on guild's own corrections
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 76, which supersedes decision 74(a).
+2026-11-27 · the User's design record, decision 76, which supersedes decision 74(a).
 
 Decision 74(a) planned a **decision-level shadow**: before going live, guild's judgments and reactions (CI triage, merge-blocking findings, split, routing, alerts) would run over operator's real history, where the truth is known from what happened, to calibrate ladders and thresholds.
 

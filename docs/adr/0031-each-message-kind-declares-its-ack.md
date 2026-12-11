@@ -1,6 +1,6 @@
 # Each message kind declares its ack
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 65.
+2026-11-27 · the User's design record, decision 65.
 
 On 2026-11-27 the User chose that the ack is declared and programmable.
 

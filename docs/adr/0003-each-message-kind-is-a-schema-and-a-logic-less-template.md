@@ -1,6 +1,6 @@
 # Each message kind is a schema and a logic-less template
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 5, 57 and 61; [telar-proto#28](https://github.com/aitoroses/telar-proto/issues/28).
+2026-11-27 · the User's design record, decisions 5, 57 and 61; the User's design record.
 
 On 2026-11-27 the User chose that every message kind is an Effect Schema plus a logic-less template, validated when it is sent, over prose messages checked by a lint. Templates have no expression language. Data goes in the schema's fields, never in the prose. A message that does not fit its schema is refused when sent, so no message lint is needed.
 
@@ -14,7 +14,7 @@ In operator, messages pasted between sessions were cut, quoted wrong, sent to th
 
 ## Consequences
 
-- Only what moves into guild is polished. The inventory of travelling texts (telar-proto#28) lists what to rewrite as each piece moves.
+- Only what moves into guild is polished. The inventory of travelling texts (the User's design record) lists what to rewrite as each piece moves.
 - Texts a person reads use the Brief ([ADR 0029](0029-every-text-a-person-reads-is-a-brief.md)).
 
 ## Briefs to seats are worded neutrally

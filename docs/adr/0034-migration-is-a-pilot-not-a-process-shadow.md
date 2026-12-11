@@ -1,6 +1,6 @@
 # Migration is a pilot, not a process shadow
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 74(b) and 76.
+2026-11-27 · the User's design record, decisions 74(b) and 76.
 
 On 2026-11-27 the User chose not to run guild as a process shadow of operator, because guild's protocols differ from operator's (decision 74).
 

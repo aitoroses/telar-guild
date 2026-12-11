@@ -1,6 +1,6 @@
 # An outcome runs from order to seen, with three blind readings
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 19, 20 and 46.
+2026-11-27 · the User's design record, decisions 19, 20 and 46.
 
 On 2026-11-27 the User chose this flow for the `outcome` protocol:
 

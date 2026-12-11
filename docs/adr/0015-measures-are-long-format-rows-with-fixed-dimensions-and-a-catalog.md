@@ -1,6 +1,6 @@
 # Measures are long-format rows with fixed dimensions and a catalog
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 15, 18, 40 and 41.
+2026-11-27 · the User's design record, decisions 15, 18, 40 and 41.
 
 On 2026-11-27 the User chose to store measures in long format, one row per measure, so they can be consumed and aggregated by anyone:
 

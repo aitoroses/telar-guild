@@ -1,6 +1,6 @@
 # Corrections are classified facts
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 35.
+2026-11-27 · the User's design record, decision 35.
 
 On 2026-11-27 the User chose that every reopen, decline, override or "not like this" from the User is a `correction` fact, classified by what it corrects. This replaces operator's feedback memories, of which there were 242, with the same correction given again and again.
 

@@ -1,6 +1,6 @@
 # One home per kind of state, and nobody writes state by hand
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 77 and 78.
+2026-11-27 · the User's design record, decisions 77 and 78.
 
 On 2026-11-27 the User chose one home for each kind of state, each with its owner and its lifetime (decision 77):
 

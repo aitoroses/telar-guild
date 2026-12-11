@@ -1,6 +1,6 @@
 # The activity dashboard has six actionable zones
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 58.
+2026-11-27 · the User's design record, decision 58.
 
 On 2026-11-27 the User chose an activity dashboard with six zones: Now, Waiting on you, Vital signs, Flow, Activity and Spend. It is actionable in place (answer, approve, pause, reprioritize, move a seat, talk about this) and filterable by time, area, project, role, model and account, with deep links. It is polished over time.
 

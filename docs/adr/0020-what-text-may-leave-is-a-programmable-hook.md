@@ -1,6 +1,6 @@
 # What text may leave is a programmable hook
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 26.
+2026-11-27 · the User's design record, decision 26.
 
 On 2026-11-27 the User chose that what text may be sent to a seat is programmable, with no built-in limits: a hook in the configuration runs before any seat is sent text. Each project's data policy is enforced there, before sending.
 

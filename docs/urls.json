@@ -1,6 +1,9 @@
 {
   "pages": [
     "docs/README.md",
+    "docs/agents/domain.md",
+    "docs/agents/issue-tracker.md",
+    "docs/agents/triage-labels.md",
     "docs/how-to/configure-your-team.md",
     "docs/how-to/improve-with-measures.md",
     "docs/learn/configuration-and-seating.md",
@@ -20,6 +23,12 @@
     "docs/README.md#learn",
     "docs/README.md#quick-start",
     "docs/README.md#reference",
+    "docs/agents/domain.md#domain-docs",
+    "docs/agents/issue-tracker.md#issue-tracker",
+    "docs/agents/issue-tracker.md#specs-to-spec",
+    "docs/agents/issue-tracker.md#text",
+    "docs/agents/issue-tracker.md#tickets-to-tickets",
+    "docs/agents/triage-labels.md#triage-labels",
     "docs/how-to/configure-your-team.md#1-initialize-the-team-directory",
     "docs/how-to/configure-your-team.md#2-write-telarconfigts",
     "docs/how-to/configure-your-team.md#3-check-the-configuration",

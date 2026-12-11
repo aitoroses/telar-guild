@@ -3,7 +3,6 @@ import {
   answer,
   append,
   bound,
-  check,
   checkFailed,
   contract,
   defineEvaluator,
@@ -27,6 +26,7 @@ import {
   stdCompareChecks,
   typedRef,
 } from "telar/std";
+import { guildCheck } from "./checks.ts";
 import { consultFields, consultRef, consultSteps, consultVariants } from "./consult.ts";
 import { proofCheck, proofFinding, proofScenario } from "./outcome-contracts.ts";
 import { architect, lead, reviewer, verifier } from "./roles.ts";
@@ -234,12 +234,12 @@ const resolutionsBinding = {
   priorFindings: readingData.priorFindings,
   priorResolutions: readingData.priorResolutions,
 };
-const resolutionsCover = check("guild.prior-resolutions-cover", {
+const resolutionsCover = guildCheck("guild.prior-resolutions-cover", {
   input: resolutionsInput,
   evaluator: PRIOR_RESOLUTIONS_EVALUATOR_ID,
   guide: guide`Answer one ${resolutionsInput.fields.priorResolutions} entry per ${resolutionsInput.fields.priorFindings} entry, with the same title.`,
 })(resolutionsBinding);
-const resolutionsFixed = check("guild.prior-resolutions-fixed", {
+const resolutionsFixed = guildCheck("guild.prior-resolutions-fixed", {
   input: resolutionsInput,
   evaluator: PRIOR_RESOLUTIONS_FIXED_EVALUATOR_ID,
   guide: guide`Answer Ready only when one ${resolutionsInput.fields.priorResolutions} entry per ${resolutionsInput.fields.priorFindings} entry, with the same title, has status fixed; answer Reopen while one is still-open.`,
@@ -321,7 +321,7 @@ const exhaustedInput = contract("unresolved-verdicts-exhausted", {
 });
 // telar records no bound-limit-reached for an automatic step, so boundReached never holds on a
 // linked bound here. The reading counts its unresolved verdicts and checks the count instead.
-const unresolvedExhausted = check("guild.unresolved-verdicts-exhausted", {
+const unresolvedExhausted = guildCheck("guild.unresolved-verdicts-exhausted", {
   input: exhaustedInput,
   evaluator: UNRESOLVED_EXHAUSTED_EVALUATOR_ID,
   guide: guide`End the reading only after its reviewer returned ${exhaustedInput.fields.max} unresolved verdicts.`,

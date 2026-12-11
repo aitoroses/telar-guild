@@ -62,6 +62,38 @@ export const someDecisions: TypeDef<readonly [Decision, ...Decision[]]> = t.arra
   description: "Decisions this answer makes, each recorded on this case",
 });
 
+const promotionDecision: Contract<"promotion-decision", AnyTypeDef, Decision> = contract(
+  "promotion-decision",
+  {
+    decision: engineeringText(500, "What was decided"),
+    why: engineeringText(2000, "Why it was decided"),
+    evidence: t.array(typedRef, {
+      nonEmpty: true,
+      audience: "agent",
+      description:
+        "Typed refs to real passing work supporting this gate promotion (at least one required)",
+    }),
+    supersedes: t.optional(
+      t.string({
+        nonEmpty: true,
+        audience: "agent",
+        description: "Id of the decision this one replaces: <answer fact id>#<index>",
+      }),
+    ),
+  },
+  { description: "One gate promotion decision carrying real-pass evidence", audience: "agent" },
+);
+
+export const promotionDecisions: TypeDef<readonly [Decision, ...Decision[]]> = t.array(
+  promotionDecision,
+  {
+    nonEmpty: true,
+    audience: "agent",
+    description:
+      "Promotion decisions recorded on this case, each with at least one typed evidence ref to real passing work",
+  },
+);
+
 export const decisionRecord: Contract<"decision-record", AnyTypeDef, DecisionRecord> = contract(
   "decision-record",
   {

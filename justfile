@@ -27,6 +27,7 @@ lint:
     run_bg "config-doc" bash scripts/build-config-doc.sh --check
     run_bg "runners-doc" bash scripts/build-runners-doc.sh --check
     run_bg "check-docs" node lint/check-docs.ts --check
+    run_bg "check-gates" node lint/check-gates.ts --check
     run_bg "check-upcasters" node lint/check-upcasters.ts --check
     run_bg "check-file-size" node lint/check-file-size.ts
     run_bg "check-test-time" node lint/check-test-time.ts --check

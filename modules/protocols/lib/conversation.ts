@@ -22,6 +22,7 @@ import {
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
+import { GATE_PROMOTION_PROTOCOL_NAME } from "./gate-promotion.ts";
 import { HOLD_PROTOCOL_NAME } from "./hold.ts";
 import {
   askBrief,
@@ -35,7 +36,7 @@ import {
   talkingAnswer,
   waitingAnswer,
 } from "./conversation-contracts.ts";
-import { chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
+import { architect, chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { conversationUpcaster, escalationUpcaster } from "./upcasters.ts";
 
@@ -46,6 +47,7 @@ export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 const conversationRef = protocolRef(CONVERSATION_PROTOCOL_NAME);
 const outcomeRef = protocolRef("outcome");
 const delegationRef = protocolRef(DELEGATION_PROTOCOL_NAME);
+const gatePromotionRef = protocolRef(GATE_PROMOTION_PROTOCOL_NAME);
 const holdRef = protocolRef(HOLD_PROTOCOL_NAME);
 
 export interface ConversationProtocolOptions {
@@ -160,6 +162,29 @@ function buildDialogProtocol(
           bound: exchanges,
         }),
       ];
+  const gatePromotionSteps = opts.notifyLead
+    ? []
+    : [
+        step("propose-gate-promotion", {
+          from: "talking",
+          to: "talking",
+          ...standing,
+          needs: [answer([user, chiefOfStaff], talking, ["ProposeGatePromotion"])],
+          then: [
+            openChild(gatePromotionRef, {
+              for: architect,
+              seatScopeFrom: "project",
+              data: {
+                project: fromAnswer("project"),
+                check: fromAnswer("check"),
+                title: fromAnswer("title"),
+                rationale: fromAnswer("rationale"),
+              },
+            }),
+          ],
+          bound: exchanges,
+        }),
+      ];
 
   const esc = escalationData;
 
@@ -199,7 +224,7 @@ function buildDialogProtocol(
     children: [
       outcomeRef,
       ...(allowDelegation ? [delegationRef] : []),
-      ...(opts.notifyLead ? [] : [holdRef]),
+      ...(opts.notifyLead ? [] : [holdRef, gatePromotionRef]),
       clarityJudgment.protocol,
     ],
     steps: [
@@ -257,6 +282,7 @@ function buildDialogProtocol(
       }),
       ...delegationSteps,
       ...holdSteps,
+      ...gatePromotionSteps,
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",

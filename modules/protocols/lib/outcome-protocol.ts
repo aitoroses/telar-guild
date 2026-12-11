@@ -16,6 +16,7 @@ import {
 } from "./roles.ts";
 import { MAX_PROD_LINES, githubCloseOutcomePrs } from "../../world/index.ts";
 import { consultRef, consultSteps } from "./consult.ts";
+import type { GatePromotion } from "./checks.ts";
 import { ESCALATION_PROTOCOL_NAME } from "./conversation.ts";
 import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
 import { openJudgment, outcomeCompare, outcomeJudgments } from "./sizing.ts";
@@ -26,6 +27,7 @@ interface OutcomeProtocolOptions {
   readonly defaultMaxExchanges: number;
   readonly projectMaxExchanges: Readonly<Record<string, number>>;
   readonly projection: OutcomeConfigProjection;
+  readonly promotedChecks?: Readonly<Record<string, GatePromotion>>;
 }
 
 // AlreadyMet built nothing, so it replaces a previous round's check with one that says so.
@@ -68,7 +70,7 @@ export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const { designSize, seen } = outcomeJudgments;
   const { number: compareNumber, string: compareString } = outcomeCompare;
-  const { ciGreen, githubMerged, releasePublished, resultProdSize, productionSeen, noRegression } = outcomeChecks(options.projection);
+  const { ciGreen, githubMerged, releasePublished, resultProdSize, productionSeen, noRegression } = outcomeChecks(options.projection, options.promotedChecks);
   const resultAnswer = outcomeResultAnswer(options.projection.repoIds);
   const { ciNotApplicableRepos, mergeNotApplicableRepos, releaseNotApplicableRepos, healthNotApplicableRepos } = options.projection;
   const data = outcomeFields(options.projection);

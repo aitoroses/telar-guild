@@ -1,6 +1,5 @@
 import {
   caseRef,
-  check,
   contract,
   engine,
   fields,
@@ -35,6 +34,7 @@ import {
   type SeenPath,
 } from "../../config/index.ts";
 import { guildObservers, type GuildObservers } from "../../world/index.ts";
+import { guildCheck, type GatePromotion } from "./checks.ts";
 import type {
   ChangeKind,
   DesignPlanItem,
@@ -721,9 +721,6 @@ type ReleasePublishedCheck = StructContract<
   }
 >;
 const projectHead = contract("project-head-check", { project: text, head: text });
-const productionSeen: Check<"production.seen", HeadCheck<"project">> = check("production.seen", {
-  input: projectHead,
-});
 
 export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", CiHeadCheck>;
@@ -734,7 +731,11 @@ export interface OutcomeChecks {
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
 }
 
-export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeChecks {
+export function outcomeChecks(
+  projection: OutcomeConfigProjection,
+  promotedChecks?: Readonly<Record<string, GatePromotion>>,
+): OutcomeChecks {
+  const checkOpts = promotedChecks !== undefined ? { promotedChecks } : undefined;
   const repo = repoIdType(projection.repoIds, "Configured repository id");
   const repoHead = contract("repo-head-check", { repo, head: text });
   const repoHeadRelease = contract("repo-head-release-check", {
@@ -754,46 +755,60 @@ export function outcomeChecks(projection: OutcomeConfigProjection): OutcomeCheck
     after: t.string(),
     at: t.enum(["head", "merge-commit"]),
   });
-  const ci =
-    projection.ciObserve !== undefined
-      ? check("ci.green", {
-          input: repoHeadCi,
+  const gCheck = <
+    const Id extends string,
+    InName extends string,
+    F extends Record<string, AnyTypeDef>,
+  >(
+    id: Id,
+    def: Parameters<typeof guildCheck<Id, InName, F>>[1],
+  ) => guildCheck(id, def, checkOpts);
+  const ci = gCheck("ci.green", {
+    input: repoHeadCi,
+    ...(projection.ciObserve !== undefined
+      ? {
           observe: projection.ciObserve,
           guide: guide`Wait for all required CI checks to pass on ${repoHeadCi.fields.repo} at ${repoHeadCi.fields.head} before merging.`,
-        })
-      : check("ci.green", { input: repoHeadCi });
-  const merged =
-    projection.mergedObserve !== undefined
-      ? check("github.merged", {
-          input: repoHead,
+        }
+      : {}),
+  });
+  const merged = gCheck("github.merged", {
+    input: repoHead,
+    ...(projection.mergedObserve !== undefined
+      ? {
           observe: projection.mergedObserve,
           guide: guide`Wait for GitHub to report the pull request for ${repoHead.fields.repo} at ${repoHead.fields.head} as merged.`,
-        })
-      : check("github.merged", { input: repoHead });
-  const release =
-    projection.releaseObserve !== undefined
-      ? check("release.published", {
-          input: repoHeadRelease,
+        }
+      : {}),
+  });
+  const release = gCheck("release.published", {
+    input: repoHeadRelease,
+    ...(projection.releaseObserve !== undefined
+      ? {
           observe: projection.releaseObserve,
           guide: guide`Wait for a published GitHub release of ${repoHeadRelease.fields.repo} whose tag contains the merge commit for ${repoHeadRelease.fields.head}.`,
-        })
-      : check("release.published", { input: repoHeadRelease });
-  const prodSize =
-    projection.prodSizeObserve !== undefined
-      ? check("result.prod-size", {
-          input: repoHeadProdSize,
+        }
+      : {}),
+  });
+  const prodSize = gCheck("result.prod-size", {
+    input: repoHeadProdSize,
+    ...(projection.prodSizeObserve !== undefined
+      ? {
           observe: projection.prodSizeObserve,
           guide: guide`Wait for the observed production diff size of ${repoHeadProdSize.fields.repo} at ${repoHeadProdSize.fields.head} against min(${repoHeadProdSize.fields.maxLines}, 1000) production lines before reading.`,
-        })
-      : check("result.prod-size", { input: repoHeadProdSize });
-  const prod =
-    projection.productionObserve !== undefined
-      ? check("production.seen", { input: projectHead, observe: projection.productionObserve })
-      : productionSeen;
-  const health =
-    projection.healthObserve !== undefined
-      ? check("health.no-regression", { input: repoHead, observe: projection.healthObserve })
-      : check("health.no-regression", { input: repoHead });
+        }
+      : {}),
+  });
+  const prod = gCheck("production.seen", {
+    input: projectHead,
+    ...(projection.productionObserve !== undefined
+      ? { observe: projection.productionObserve }
+      : {}),
+  });
+  const health = gCheck("health.no-regression", {
+    input: repoHead,
+    ...(projection.healthObserve !== undefined ? { observe: projection.healthObserve } : {}),
+  });
   return Object.freeze({
     ciGreen: ci,
     githubMerged: merged,

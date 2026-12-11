@@ -205,11 +205,16 @@ const decide = <C extends AnyContract>(operation: C) => ({
 });
 
 const orderProject = "Project id that owns this outcome";
+const promotionProject = "Project id whose architect evaluates the gate promotion";
 
 export function talkingAnswer(
   [first, ...rest]: readonly string[],
   includeDelegate = false,
 ): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
+  const projectField = (description: string) =>
+    first === undefined
+      ? agentText(description, ["demo-app"])
+      : t.enum([first, ...rest], { description, audience: "agent" });
   return contract(
     "talking-answer",
     t.union({
@@ -240,10 +245,7 @@ export function talkingAnswer(
         understood: agentText("What the chief of staff understood and records"),
       },
       Order: {
-        project:
-          first === undefined
-            ? agentText(orderProject, ["demo-app"])
-            : t.enum([first, ...rest], { description: orderProject, audience: "agent" }),
+        project: projectField(orderProject),
         title: agentText("Short outcome title"),
         doneWhen: agentText("Observable condition that closes the outcome"),
         subtraction: engineeringText(
@@ -251,6 +253,17 @@ export function talkingAnswer(
           "What this outcome removes or simplifies",
         ),
         decisions: decisionsField,
+      },
+      ProposeGatePromotion: {
+        project: projectField(promotionProject),
+        check: agentText("Advisory check id proposed for promotion to gating", [
+          "guild.example-gate",
+        ]),
+        title: agentText("Short title for the gate promotion review"),
+        rationale: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "Why this advisory check is ready to be evaluated for promotion",
+        ),
       },
       ...(includeDelegate
         ? {

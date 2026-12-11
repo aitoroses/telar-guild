@@ -1,10 +1,11 @@
 // oxfmt-ignore
 import {
-  EvaluatorError, answer, bound, check, checkFailed, contract, defineEvaluator, emit, engine,
+  EvaluatorError, answer, bound, checkFailed, contract, defineEvaluator, emit, engine,
   fields, fromAnswer, guide, literal, protocol, set, step, t, type AnyProtocol, type AnyUnionType,
   type Check, type CheckObserveDecl, type Contract, type Evaluator, type StructContract, type TypeDef,
 } from "telar/spec";
 import { DelegationCompletedMessageKind, type DelegationAnswer } from "../../messages/index.ts";
+import { guildCheck, type GatePromotion } from "./checks.ts";
 import { chiefOfStaff, user } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { delegationUpcaster } from "./upcasters.ts";
@@ -47,7 +48,7 @@ export const delegationTargetEvaluator: Evaluator<typeof DELEGATION_TARGET_EVALU
   });
 
 export const delegationTargetValid: Check<typeof DELEGATION_TARGET_CHECK_ID, typeof targetInput> =
-  check(DELEGATION_TARGET_CHECK_ID, {
+  guildCheck(DELEGATION_TARGET_CHECK_ID, {
     input: targetInput,
     evaluator: DELEGATION_TARGET_EVALUATOR_ID,
     guide: guide`Validate ${targetInput.fields.targetInstance} (^[a-z][a-z0-9-]*$) and ${targetInput.fields.targetCase} (^c-[0-9]+$) before opening a delegation tracker.`,
@@ -101,17 +102,19 @@ export const DELEGATION_TURNS: Readonly<Record<string, Turn>> = {
 
 export interface DelegationProtocolOptions {
   readonly instanceCaseObserve?: CheckObserveDecl;
+  readonly promotedChecks?: Readonly<Record<string, GatePromotion>>;
 }
 
 // oxfmt-ignore
 export function delegationProtocol(options?: DelegationProtocolOptions): AnyProtocol {
-  const instanceCase: Check<typeof INSTANCE_CASE_CHECK_ID, typeof instanceCaseInput> = check(
+  const instanceCase: Check<typeof INSTANCE_CASE_CHECK_ID, typeof instanceCaseInput> = guildCheck(
     INSTANCE_CASE_CHECK_ID,
     {
       input: instanceCaseInput,
       ...(options?.instanceCaseObserve !== undefined ? { observe: options.instanceCaseObserve } : {}),
       guide: guide`Observe ${instanceCaseInput.fields.instance}/${instanceCaseInput.fields.case} until it closes or enters an attention state.`,
     },
+    options?.promotedChecks !== undefined ? { promotedChecks: options.promotedChecks } : undefined,
   );
   const targetCheck = instanceCase({ instance: data.targetInstance, case: data.targetCase, failStates: literal(FAIL_STATES) });
   const closeNeeds = [answer([user, chiefOfStaff], delegationAnswer, ["CloseDelegation"])];

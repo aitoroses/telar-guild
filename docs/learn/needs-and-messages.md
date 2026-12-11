@@ -20,6 +20,14 @@ guild defines nine authorization classes:
 
 Typed needs and reserved classes keep routine delivery moving while guaranteeing that high-risk acts block on the User.
 
+### Advisory checks and gate promotion
+
+Introducing a new check straight as a blocker turns any observer bug or misconfigured check into an immediate outage.
+
+Every new guild check starts **advisory**: telar observes it and records its verdicts on the trail, including failures, without blocking the guarded step or the case ([ADR 0116](../adr/0116-every-new-guild-gate-starts-advisory.md)). All guild protocol checks go through one helper (`guildCheck`), which defaults any unlisted check to advisory. Only checks registered in `PROMOTED_GUILD_CHECKS` gate steps; the eleven checks established before this rule remain gating as grandfathered entries.
+
+Once an advisory check has real passing runs, `user` or `chief-of-staff` submits `ProposeGatePromotion` on a root conversation to open a `gate-promotion` child case for the project's `architect`. The `architect` answers `Promote` with a recorded [decision](work-and-roles.md#decisions) carrying at least one evidence reference to real passing work (empty evidence is refused at admission), or `KeepAdvisory` with the reason it stays advisory. `just lint` enforces advisory-first starts and evidence-backed promotions via `lint/check-gates.ts` and `lint/gate-baseline.json`.
+
 ## Judgments, questions, and ladders
 
 Some calls cannot be checked by a script, such as whether an ask is clear or whether a large change should split. Escalating every such call to the User stalls the team.

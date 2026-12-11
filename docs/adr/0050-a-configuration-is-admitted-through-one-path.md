@@ -1,6 +1,6 @@
 # A configuration is admitted through one path
 
-2026-11-27 · build log, design decisions for the configuration; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 41 and 44.
+2026-11-27 · build log, design decisions for the configuration; the User's design record, decisions 41 and 44.
 
 On 2026-11-27 the maintainer, running the build on the User's handover, chose one public entry point, `admitGuildConfig(raw)`, through which every raw configuration is admitted. The scenario for story 49 and a team's CI call the same path.
 

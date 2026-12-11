@@ -1,6 +1,6 @@
 # The team configuration has a private home
 
-User, 2026-11-29 · C7 and [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 2b, 4b, 4c, and 77a.
+User, 2026-11-29 · C7 and the User's design record, decisions 2b, 4b, 4c, and 77a.
 
 The team's areas, projects, seating, accounts, and machines live only in its private `telar-guild-config` repository under [ADR 0035](0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md). Guild holds none of this team configuration.
 

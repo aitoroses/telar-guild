@@ -1,6 +1,6 @@
 # Every scenario starts from a configuration
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 72, 73 and 81; [telar-proto#16](https://github.com/aitoroses/telar-proto/issues/16).
+2026-11-27 · the User's design record, decisions 72, 73 and 81; the User's design record.
 
 On 2026-11-27 the User chose one configuration schema with three uses (decision 72): a team's real configuration, test configurations composed from the same presets, and the presets themselves. Every scenario starts from a configuration.
 

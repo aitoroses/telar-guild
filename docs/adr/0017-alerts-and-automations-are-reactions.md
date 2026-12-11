@@ -1,6 +1,6 @@
 # Alerts and automations are reactions
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 16, 30, 31 and 32.
+2026-11-27 · the User's design record, decisions 16, 30, 31 and 32.
 
 On 2026-11-27 the User chose one mechanism for everything that starts work on its own: a case starts from a world event, a schedule or a condition on a query (decision 30).
 

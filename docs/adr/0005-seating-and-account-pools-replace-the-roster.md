@@ -1,6 +1,6 @@
 # Seating and account pools replace the roster
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 7.
+2026-11-27 · the User's design record, decision 7.
 
 On 2026-11-27 the User chose **seating** over operator's roster. In operator, who sat in which role, on which account and model, was written into rule text and patched by hand when quotas ran out.
 

@@ -1,6 +1,6 @@
 # A repo is first-class, and settings resolve by specificity
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 40, 43 and 44.
+2026-11-27 · the User's design record, decisions 40, 43 and 44.
 
 On 2026-11-27 the User chose to make the **repo** a first-class element, so that projects of any shape fit. A project has N repos. Each repo has its own ideal, recipes, CI and production check, all programmable. `repo` joins the fixed dimensions of measures ([ADR 0015](0015-measures-are-long-format-rows-with-fixed-dimensions-and-a-catalog.md)), and health rolls up from repo to project to area.
 

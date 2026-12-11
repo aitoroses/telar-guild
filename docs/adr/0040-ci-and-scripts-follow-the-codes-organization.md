@@ -1,6 +1,6 @@
 # CI and scripts follow the code's organization
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 13.
+2026-11-27 · the User's design record, decision 13.
 
 On 2026-11-27 the User chose that CI and each repo's scripts follow the same organization and architecture principles as the code, over treating them as glue held to a lower standard. Queries are held to the same bar ([ADR 0014](0014-the-trail-is-the-one-truth-and-queries-are-plain-sql-with-effect-schema.md)).
 

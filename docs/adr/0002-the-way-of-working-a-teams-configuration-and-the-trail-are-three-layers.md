@@ -1,6 +1,6 @@
 # The way of working, a team's configuration and the trail are three layers
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 2 and 4.
+2026-11-27 · the User's design record, decisions 2 and 4.
 
 On 2026-11-27 the User chose to split guild into three layers:
 

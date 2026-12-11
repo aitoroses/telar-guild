@@ -6,7 +6,7 @@ Guild follows [telar ADR 0038](https://github.com/aitoroses/telar/blob/e56fbc639
 
 An installation declares named queries. Each declaration supplies SQL and an
 Effect schema for the returned rows, following
-[telar-proto#30](https://github.com/aitoroses/telar-proto/issues/30). Telar runs
+the User's design record. Telar runs
 the SQL read-only through the files power
 ([telar ADR 0017](https://github.com/aitoroses/telar/blob/main/docs/adr/0017-the-trail-store-is-its-own-crate-reached-through-the-files-power.md)).
 The installation's query module decodes the returned rows with its Effect

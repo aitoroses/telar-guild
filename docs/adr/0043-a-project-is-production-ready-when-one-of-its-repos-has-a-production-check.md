@@ -1,6 +1,6 @@
 # A project is production-ready when one of its repos has a production check
 
-2026-11-27 · build log, a design decision for the configuration; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 22.
+2026-11-27 · build log, a design decision for the configuration; the User's design record, decision 22.
 
 Decision 22 made a project not production-ready when it has neither a production check nor an agent's judgment with evidence ([ADR 0011](0011-seen-in-production-is-a-production-check-or-a-judgment-with-evidence.md)). Projects have several repos ([ADR 0007](0007-a-repo-is-first-class-and-settings-resolve-by-specificity.md)), and a project often mixes services with libraries that have nothing to check in production.
 

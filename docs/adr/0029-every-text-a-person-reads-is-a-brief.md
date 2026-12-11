@@ -1,6 +1,6 @@
 # Every text a person reads is a Brief
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 60, 63 and 64; [telar-proto#28](https://github.com/aitoroses/telar-proto/issues/28).
+2026-11-27 · the User's design record, decisions 60, 63 and 64; the User's design record.
 
 On 2026-11-27 the User set a rule for every generated text a person reads: it carries the context to act on it, the way one briefs a manager for a decision, and never a bare id.
 

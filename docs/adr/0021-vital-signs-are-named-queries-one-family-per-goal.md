@@ -1,6 +1,6 @@
 # Vital signs are named queries, one family per goal
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 34.
+2026-11-27 · the User's design record, decision 34.
 
 On 2026-11-27 the User chose to measure whether guild pays for itself with **vital signs**: named queries, one family for each of guild's goals.
 

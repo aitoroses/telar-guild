@@ -1,6 +1,6 @@
 # The desk's look is Loom
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 59, 68, 83 and 84.
+2026-11-27 · the User's design record, decisions 59, 68, 83 and 84.
 
 On 2026-11-27 the User approved the Loom direction as the desk's final look (decision 84): a near-black base with a 12-step gray scale, white as the action color, red, amber and green for state only, six muted account dyes, the woven mark, the loom visualization, and the styleguide in `?view=system` (telar-guild branch `prototype/desk-v3-fable` at d30c7a6).
 

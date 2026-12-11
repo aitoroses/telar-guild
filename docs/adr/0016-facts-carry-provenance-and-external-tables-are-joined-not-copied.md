@@ -1,6 +1,6 @@
 # Facts carry provenance, and external tables are joined, not copied
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 36.
+2026-11-27 · the User's design record, decision 36.
 
 On 2026-11-27 the User chose that every fact and measure carries its **provenance**: source, ref and method. Any number can then be traced and trusted.
 

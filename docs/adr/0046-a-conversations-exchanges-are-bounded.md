@@ -1,6 +1,6 @@
 # A conversation's exchanges are bounded
 
-2026-11-27 · build log, a design decision for the first milestone; [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 9.
+2026-11-27 · build log, a design decision for the first milestone; the User's design record, decision 9.
 
 In telar every loop passes a bound, so every case can end. A conversation loops between talking and waiting-on-you ([ADR 0008](0008-the-user-talks-to-guild-through-conversations-with-the-chief-of-staff.md)).
 

@@ -1,6 +1,6 @@
 # Seen in production is a production check or a judgment with evidence
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 22.
+2026-11-27 · the User's design record, decision 22.
 
 On 2026-11-27 the User chose that "released" and "seen in production" are different states of an outcome, and that the need between them is met in one of two ways:
 

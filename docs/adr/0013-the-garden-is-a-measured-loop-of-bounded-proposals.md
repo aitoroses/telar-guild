@@ -1,6 +1,6 @@
 # The garden is a measured loop of bounded proposals
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 12, 39, 45, 47 and 48.
+2026-11-27 · the User's design record, decisions 12, 39, 45, 47 and 48.
 
 On 2026-11-27 the User chose to treat the shape of each codebase, its **garden**, as a closed loop that is programmed and can be tuned: measure → target → judged proposal → outcome → the effect measured.
 

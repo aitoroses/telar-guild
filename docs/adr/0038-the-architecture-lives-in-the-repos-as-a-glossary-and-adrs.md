@@ -1,6 +1,6 @@
 # The architecture lives in the repos, as a glossary and ADRs
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decision 82.
+2026-11-27 · the User's design record, decision 82.
 
 On 2026-11-27 the User chose to move the architecture and its decisions out of the issue where they were taken and into the repos, in the form of mattpocock/cookout:
 

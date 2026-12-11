@@ -1,6 +1,6 @@
 # Every need is a check, a judgment or an authorization, and Jev is a seat
 
-2026-11-27 · [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 23, 24, 25 and 28.
+2026-11-27 · the User's design record, decisions 23, 24, 25 and 28.
 
 On 2026-11-27 the User chose that every need of a step in guild is one of three kinds (decision 23):
 

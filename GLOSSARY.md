@@ -1,6 +1,6 @@
 # Glossary
 
-The words of guild, an installation of telar. telar's own words (case, protocol, step, bound, role, debt, answer, message, seat, view, effect, check, action, class, revert, release, world, trail, version, schema, migration, adoption, and std's verdict, reading and plan) are defined in [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and are not redefined here. Each term cites the dated decision that approved it. "Decision N" is a decision on [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), and the ADRs under [docs/adr/](docs/adr/) give the reasons. A term with no decision of the User's is marked proposed.
+The words of guild, an installation of telar. telar's own words (case, protocol, step, bound, role, debt, answer, message, seat, view, effect, check, action, class, revert, release, world, trail, version, schema, migration, adoption, and std's verdict, reading and plan) are defined in [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md) and are not redefined here. Each term cites the dated decision that approved it. "Decision N" is a decision on the User's design record, and the ADRs under [docs/adr/](docs/adr/) give the reasons. A term with no decision of the User's is marked proposed.
 
 ## The system
 
@@ -17,7 +17,7 @@ A conversation `{ area, title, question }` or an outcome `{ project, title, done
 _Avoid_: initial case (telar's input it becomes), seed.
 
 **User**:
-The person guild works for. The User talks to guild through conversations with the chief of staff, answers what blocks on the User, and alone authorizes the reserved classes (the User, 2026-11-27, decisions 6 and 9; [telar-proto#3](https://github.com/aitoroses/telar-proto/issues/3) makes User an installation word).
+The person guild works for. The User talks to guild through conversations with the chief of staff, answers what blocks on the User, and alone authorizes the reserved classes (the User, 2026-11-27, decisions 6 and 9; the User's design record makes User an installation word).
 _Avoid_: owner, operator.
 
 **Reserved classes**:

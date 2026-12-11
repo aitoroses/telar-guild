@@ -8,7 +8,6 @@ Decisions decide, and everything else derives from them. Before you design, writ
 
 - [docs/adr/](docs/adr/) here and [telar's docs/adr/](https://github.com/aitoroses/telar/tree/main/docs/adr).
 - The open spec issues in this repo and in telar: what is being built and its done-when.
-- History: [telar-proto#1](https://github.com/aitoroses/telar-proto/issues/1), the map, and [telar-proto#29](https://github.com/aitoroses/telar-proto/issues/29), decisions 1–84, both closed; the ADRs that cite them still bind.
 
 A User decision that lives anywhere else is written into an ADR before work relies on it.
 

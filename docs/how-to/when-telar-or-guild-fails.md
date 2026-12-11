@@ -1,12 +1,12 @@
 # When telar or guild fails
 
-What to do when the installation itself, not the work, is broken: the host is down, a release breaks a protocol, or a gate blocks every outcome. The roles and the rules come from [ADR 0116](../adr/0116-the-maintainer-keeps-the-installation-running-and-the-chief-of-staff-keeps-the-work-moving.md).
+What to do when the installation itself, not the work, is broken: the host is down, a release breaks a protocol, or a gate blocks every outcome. The roles and the rules come from [ADR 0116](../adr/0116-the-chief-of-staff-escalates-a-broken-installation-to-the-user.md).
 
 <a id="prerequisites"></a>
 
 ## What it assumes
 
-- A team [configuration](../learn/configuration-and-seating.md) that seats a `maintainer` (a manual role, [ADR 0085](../adr/0085-an-outsider-reaches-a-role-with-a-word-and-telar-installs-releases.md)).
+- A checked team [configuration](../learn/configuration-and-seating.md).
 - `telar` on your `PATH`, and the version the installation ran before the failure.
 
 ## 1. Decide whose it is
@@ -16,11 +16,11 @@ What to do when the installation itself, not the work, is broken: the host is do
 | The work: a wrong design, a failing reading, a stuck outcome                | The lead, then the chief of staff |
 | The installation: the host, a telar or guild release, an account, a machine | The maintainer                    |
 
-The chief of staff tells the maintainer on the trail what failed and shows the evidence: the command and its output.
+The chief of staff escalates it to the User with what failed and the evidence: the command and its output.
 
 ## 2. Restore: roll back
 
-Roll back to the last release that worked, without asking, and record what you did.
+Roll back to the last release that worked, and record what you did. A rollback needs no further approval.
 
 ```sh
 telar upgrade <previous-telar-version>
@@ -40,10 +40,9 @@ telar status
 
 ## 3. If it is still broken: manual mode
 
-The maintainer fixes the repo outside the installation, with ordinary coding sessions, under the same rules as any outcome: a PR, CI, a verifier's proof written from the failure, and a cold review.
+Fix the repo outside the installation, with ordinary coding sessions, under the same rules as any outcome: a PR, CI, a verifier's proof written from the failure, and a cold review.
 
 - Tell the chief of staff first. While manual mode lasts, the chief of staff starts no outcome that touches that repo.
-- Tell the User in one line what is broken and what you are doing.
 - Release the fix the usual way and install it with `telar upgrade` or `telar update`.
 
 ## 4. Close the incident

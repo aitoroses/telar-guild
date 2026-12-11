@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.1](https://github.com/aitoroses/telar-guild/compare/v0.46.0...v0.46.1) (2026-12-11)
+
+
+### Performance Improvements
+
+* **test:** split host monolith, diff-scope tests, derive spec hashes, and ratchet file size ([#210](https://github.com/aitoroses/telar-guild/issues/210)) ([d8a6d2e](https://github.com/aitoroses/telar-guild/commit/d8a6d2e0d95aa55fdada82acb633c048c7795256))
+
 ## [0.46.0](https://github.com/aitoroses/telar-guild/compare/v0.45.3...v0.46.0) (2026-12-11)
 
 

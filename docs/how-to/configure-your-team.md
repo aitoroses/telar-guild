@@ -34,7 +34,7 @@ This example sets `manual: true` on `user` and `chief-of-staff` so `telar host -
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.46.1";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.46.2";
 
 export default installation.config({
   name: "acme",

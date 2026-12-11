@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.2](https://github.com/aitoroses/telar-guild/compare/v0.46.1...v0.46.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.15.0, update status/backoff tests, parallelize lint/hygiene ([#216](https://github.com/aitoroses/telar-guild/issues/216)) ([363d46e](https://github.com/aitoroses/telar-guild/commit/363d46e7ba7e1c8fb5f4cd58e77f4cd9be859792))
+
 ## [0.46.1](https://github.com/aitoroses/telar-guild/compare/v0.46.0...v0.46.1) (2026-12-11)
 
 

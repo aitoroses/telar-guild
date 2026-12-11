@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/aitoroses/telar-guild/compare/v0.45.3...v0.46.0) (2026-12-11)
+
+
+### Features
+
+* **lint:** refuse wall-clock waits and elapsed-time assertions in tests ([#204](https://github.com/aitoroses/telar-guild/issues/204)) ([a2431a2](https://github.com/aitoroses/telar-guild/commit/a2431a26a73eec91b999ec36c459e6525cd50dfd))
+
 ## [0.45.3](https://github.com/aitoroses/telar-guild/compare/v0.45.2...v0.45.3) (2026-12-11)
 
 

@@ -317,6 +317,7 @@ if in_phase outputs; then
       | .telarVersion = "0.0.0"
       | .installVersion = "<installVersion>"
       | .imports = ["<installation>"]
+      | if .disk then .disk |= (.shareBytes = 0 | .stateBytes = 0 | .totalBytes = 0) else . end
     )
     | .yourTurn |= map(.sinceMs = 0 | .ageMs = 0)
     | .running |= map(.sinceMs = 0 | .ageMs = 0)

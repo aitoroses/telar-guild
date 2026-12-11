@@ -119,6 +119,13 @@ telar status --json
   "format": "telar.status/2",
   "instances": [
     {
+      "disk": {
+        "budgetBytes": 53687091200,
+        "overBudget": false,
+        "shareBytes": 0,
+        "stateBytes": 0,
+        "totalBytes": 0
+      },
       "host": "paused",
       "imports": ["<installation>"],
       "installName": "guild",
@@ -139,6 +146,7 @@ telar status --json
       "ageMs": 0,
       "case": "c-000001",
       "protocol": "area",
+      "question": "Area acme is open. The User talks to you here: answer OpenTopic on this case to open a topic.",
       "roles": ["chief-of-staff"],
       "sinceMs": 1700000000000,
       "state": "open",

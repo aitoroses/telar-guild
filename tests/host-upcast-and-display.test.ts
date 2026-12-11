@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { parseStatusView } from "./lib/trail-seats.ts";
@@ -216,9 +216,22 @@ if (cfg.spec !== undefined) {
       inject("checkedRoot"),
     );
     // Pass 1 spawns chief-of-staff and records the first wake failure on architect's unreachable remote;
-    // Pass 2 repeats the same wake failure, transitioning architect to stuck and notifying chief-of-staff (telar#490).
+    // Pass 2 repeats the same wake failure after its runner backoff expires, transitioning architect to
+    // stuck and notifying chief-of-staff (telar#490, telar#540).
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, `${pass1.stdout}\n${pass1.stderr}`).toBe(0);
+    const runnerErrorsPath = path.join(world.home, ".local/state/telar/acme/runner-errors.json");
+    if (existsSync(runnerErrorsPath)) {
+      const parsed: unknown = JSON.parse(readFileSync(runnerErrorsPath, "utf8"));
+      if (typeof parsed === "object" && parsed !== null) {
+        const updated: Record<string, unknown> = {};
+        for (const [key, entry] of Object.entries(parsed)) {
+          updated[key] =
+            typeof entry === "object" && entry !== null ? { ...entry, nextRetryAtMs: 0 } : entry;
+        }
+        writeFileSync(runnerErrorsPath, JSON.stringify(updated, null, 2), "utf8");
+      }
+    }
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, `${pass2.stdout}\n${pass2.stderr}`).toBe(0);
     const status1 = parseStatusView(

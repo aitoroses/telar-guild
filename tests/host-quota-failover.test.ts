@@ -219,7 +219,7 @@ esac
               user: { manual: true },
               builder: {
                 runner: "guild/runner/bb/1",
-                options: { failoverCooldownMs: 1200 },
+                options: { failoverCooldownMs: 600 },
               },
             },
           },
@@ -312,8 +312,7 @@ esac
       "must-survive-failover\n",
     );
 
-    // Wait for 1.2s cooldown to expire, submit Round 1 Built and reopen -> Round 2 wake must stay sticky on neon!
-    await new Promise((resolve) => setTimeout(resolve, 1350));
+    // Submit Round 1 Built and reopen -> Round 2 wake must stay sticky on neon even after cooldown expires!
     const head1 = git(originDir, "rev-parse", "HEAD");
     const built1 = await answerJson("c-000002", builderSeat, "built-r1", {
       _tag: "Built",

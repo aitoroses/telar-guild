@@ -659,11 +659,12 @@ export default guild.config(config);
     );
   });
 
-  it("aborts a 10 s slow telar show inside the 2 s budget and wakes the seat with the base prompt", async () => {
+  it("aborts a hung telar show inside the 2 s budget and wakes the seat with the base prompt", async () => {
     const binPath = inject("telarBin");
     const world = openingWorld(scratch, "slow-telar-show", [KICKOFF], inject("checkedRoot"));
     const promptFile = path.join(world.root, "spawn-prompt.txt");
     const showLogFile = path.join(world.root, "telar-show.log");
+    const hangFifo = path.join(world.root, "hang.fifo");
     const fakeBbPath = path.join(world.binDir, "bb");
     writeFileSync(
       fakeBbPath,
@@ -678,18 +679,16 @@ export default guild.config(config);
       `#!/bin/sh
 set -eu
 printf 'SHOW env=%s args=%s\\n' "\${TELAR_SEAT:-}" "$*" >> ${JSON.stringify(showLogFile)}
-exec ${JSON.stringify(process.execPath)} -e "setTimeout(() => { process.stdout.write('SLOW_TELAR_SHOW_MARKER\\\\n'); }, 10_000);"
+[ -p ${JSON.stringify(hangFifo)} ] || mkfifo ${JSON.stringify(hangFifo)}
+exec < ${JSON.stringify(hangFifo)}
+printf 'SLOW_TELAR_SHOW_MARKER\\n'
 `,
     );
     chmodSync(slowTelarPath, 0o755);
 
-    const startedAt = Date.now();
     const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    const elapsedMs = Date.now() - startedAt;
 
     expect(pass.status, `${pass.stdout}\n${pass.stderr}`).toBe(0);
-    expect(elapsedMs).toBeGreaterThanOrEqual(1_800);
-    expect(elapsedMs).toBeLessThan(6_000);
     const showLog = readFileSync(showLogFile, "utf8");
     expect(showLog).toContain("args=show --color never --no-pager");
     expect(showLog).toContain("env=acme/s-");

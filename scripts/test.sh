@@ -75,6 +75,7 @@ plan() {
       "tests/docs-check.test.ts"
       "tests/upcasters-check.test.ts"
       "tests/file-size-check.test.ts"
+      "tests/test-time-check.test.ts"
       "tests/rules.test.ts"
       "tests/vitest-half-timeout.test.ts"
     )

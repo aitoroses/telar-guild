@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.56.0](https://github.com/aitoroses/telar-guild/compare/v0.55.0...v0.56.0) (2026-12-12)
+
+
+### Features
+
+* **config:** expose improvement policies and project evidence views ([#251](https://github.com/aitoroses/telar-guild/issues/251)) ([e5cf12b](https://github.com/aitoroses/telar-guild/commit/e5cf12be705861c7c5ffb117b2862568dfd048de))
+
 ## [0.55.0](https://github.com/aitoroses/telar-guild/compare/v0.54.0...v0.55.0) (2026-12-12)
 
 

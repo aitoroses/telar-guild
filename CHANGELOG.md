@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.52.0](https://github.com/aitoroses/telar-guild/compare/v0.51.0...v0.52.0) (2026-12-12)
+
+
+### Features
+
+* **roles:** enforce interface-as-test-surface and wire surgical companion skills ([#207](https://github.com/aitoroses/telar-guild/issues/207)) ([09d8b25](https://github.com/aitoroses/telar-guild/commit/09d8b25183edffb429ce86c9df2d005bb39b0863))
+
 ## [0.51.0](https://github.com/aitoroses/telar-guild/compare/v0.50.0...v0.51.0) (2026-12-12)
 
 

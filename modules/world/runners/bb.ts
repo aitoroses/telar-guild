@@ -1,4 +1,3 @@
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
   RunnerError,
@@ -11,7 +10,6 @@ import {
   type WorldPowers,
   type WorldProcessResult,
 } from "telar/spec";
-import { gitWorkspace } from "telar/std";
 import {
   bbArchiveArgs,
   bbProjectDeleteArgs,
@@ -38,12 +36,10 @@ import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
 import { pendingFindingsBlock } from "../findings/index.ts";
 import { matchSeatRoutingRule, readAdoptedRoutingRules } from "../routing/index.ts";
 import {
-  BB_WORKTREE_PREFACE,
+  WORKTREE_PREFACE,
   existingSeatEnvironment,
   prepareSeatEnvironment,
-  projectGitRepos,
-  seatProject,
-  workspaceRoots,
+  removeSeatEnvironment,
 } from "../workspace/index.ts";
 import { redirectQuestions } from "./bb-interactions.ts";
 import {
@@ -128,7 +124,7 @@ function runBb(
 
 /** The first prompt of a new context: the worktree preface, the pending findings, telar's prompt. */
 function firstPrompt(hasWorktree: boolean, findings: string, prompt: string): string {
-  return [hasWorktree ? BB_WORKTREE_PREFACE : "", findings, prompt]
+  return [hasWorktree ? WORKTREE_PREFACE : "", findings, prompt]
     .filter((part) => part.length > 0)
     .join("\n\n");
 }
@@ -304,14 +300,7 @@ function pollThread(
 function endBb(seat: RunnerSeatRef, ref: string, options: BbOptions, powers: WorldPowers): void {
   runBb(options, bbStopArgs(ref), powers);
   runBb(options, bbArchiveArgs(ref), powers);
-  const project = seatProject(seat, powers);
-  const repos = project !== undefined ? projectGitRepos(project, powers) : undefined;
-  if (repos !== undefined && Result.isSuccess(repos)) {
-    gitWorkspace(powers, workspaceRoots(powers)).remove({
-      seat: seat.seat,
-      repos: repos.success.map((repo) => repo.id),
-    });
-  }
+  removeSeatEnvironment(seat, powers);
   if (options.project === undefined) deleteEmptyBbProject(seat, options, powers);
 }
 

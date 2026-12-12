@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted. Extends ADRs 0109, 0115 and 0117.
+Accepted
+
+Extends ADRs 0109, 0115 and 0117.
 
 ## Decision
 

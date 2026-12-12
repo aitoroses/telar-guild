@@ -51,7 +51,10 @@ export interface GuildHostConfigInput {
   readonly name: string;
   readonly federation?: boolean;
   readonly slots?: {
-    readonly build?: number;
+    readonly build?: number | {
+      readonly limit: number;
+      readonly reserved: number;
+    };
   };
   readonly seating?: Seating;
   readonly initialCases?: readonly ({

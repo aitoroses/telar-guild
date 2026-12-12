@@ -1,6 +1,6 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed,
+  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
   childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
   slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
 } from "telar/spec";
@@ -24,6 +24,7 @@ import type { Turn } from "./turns.ts";
 import { outcomeUpcaster } from "./upcasters.ts";
 
 interface OutcomeProtocolOptions {
+  readonly allowSuspension?: boolean;
   readonly defaultMaxExchanges: number;
   readonly projectMaxExchanges: Readonly<Record<string, number>>;
   readonly projection: OutcomeConfigProjection;
@@ -55,9 +56,9 @@ type OutcomeState = Exclude<(typeof OUTCOME_STATES)[number], (typeof OUTCOME_FIN
  * is a dispute, an escalation or a stop, and is optional too. guildInstallation checks it.
  */
 // oxfmt-ignore
-export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
+export const OUTCOME_TURNS: Readonly<Record<OutcomeState | "suspended", Turn>> = {
   ordered: "system", "design-sizing": "system", "design-size-judging": "system", going: "system",
-  reopening: "system", consulting: "system", "result-sizing": "system",
+  suspended: "system", reopening: "system", consulting: "system", "result-sizing": "system",
   "result-sized": "system", accepted: "system", "main-checking": "system", "release-waiting": "system", "seen-checking": "system",
   "seen-judging": "system", seen: "system", "reopen-granted": "system", "ci-retry-granted": "system",
   designing: ["architect"], proving: ["verifier"], building: ["builder"], escalated: ["chief-of-staff"],
@@ -65,6 +66,13 @@ export const OUTCOME_TURNS: Readonly<Record<OutcomeState, Turn>> = {
   "main-failed": ["lead"], "release-blocked": ["lead"], released: ["lead"], "seen-waiting": ["lead"], closing: ["lead"],
   splitting: ["lead"], "parts-open": ["lead"], "waiting-parts": ["lead"],
 };
+
+const reason = t.string({
+  nonEmpty: true,
+  audience: "agent",
+  description: "Why the reviewed build should stop or continue",
+});
+const reviewAnswer = contract("build-review", t.union({ Suspend: { reason }, Resume: { reason } }));
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
@@ -231,7 +239,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   return protocol("outcome", {
     start: "ordered",
     final: OUTCOME_FINAL,
-    states: OUTCOME_STATES,
+    states: options.allowSuspension ? [...OUTCOME_STATES, "suspended"] : OUTCOME_STATES,
+    ...(options.allowSuspension ? { standing: ["suspended"] as const }:{}),
     orderBy: "specRef",
     slots: { build: ["proving", "building", "consulting"] },
     children: [escalation, reading, seen.protocol, outcome, designSize.protocol, consultRef],
@@ -313,6 +322,15 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("build", { from: "going", to: "building",
         needs: [slot("build"), anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }))] }),
       step("prove-before-build", { from: "going", to: "proving", needs: [slot("build"), ...proves] }),
+      ...(options.allowSuspension ? [
+        step("suspend", { from: "building", to: "suspended", optional: true,
+          needs: [answer(chiefOfStaff, reviewAnswer, ["Suspend"]), noOpenEscalation],
+          bound: bound("suspensions", { max: options.defaultMaxExchanges, onLimit: chiefOfStaff }),
+          guide: guide`Review the stalled build and confirm execution stopped before suspending it. Keep its workspace for resumption.` }),
+        step("resume", { from: "suspended", to: "reopening", optional: true,
+          needs: [answer(chiefOfStaff, reviewAnswer, ["Resume"])],
+          guide: guide`Resume through normal build admission when the blocker is resolved.` }),
+      ] : []),
       step("resume-reopened", { from: "reopening", to: "building", needs: [slot("build")] }),
       step("proof-ready", { from: "proving", to: "building", needs: [answer(verifier, proofAnswer, ["Written"])],
         then: [set(proofScenarios, fromAnswer("scenarios")), set(proofChecks, fromAnswer("checks"))] }),

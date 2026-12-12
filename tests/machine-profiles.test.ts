@@ -30,7 +30,32 @@ const scratch = createHostScratch("named-profiles-");
 function admit(config: unknown) {
   return guild.call({ type: "call", id: "1", point: "install:admit", args: { config } });
 }
+const spec = (config: unknown) =>
+  guild.call({ type: "call", id: "1", point: "install:spec", args: { config } });
 describe("named runtime profiles", () => {
+  it("only enables build review when configured", () => {
+    const stall = { warnAfterMs: 500, reviewAfterMs: 1500 };
+    const enabled = guild.config({ ...team, machine: { ...machine, stall } });
+    expect(admit(enabled)).toMatchObject({ type: "answer", value: [] });
+
+    expect(spec(enabled)).toMatchObject({
+      type: "answer",
+      value: {
+        rules: {
+          turnReview: {
+            ...stall,
+            protocol: "outcome",
+            state: "building",
+            role: "builder",
+            suspendTag: "Suspend",
+          },
+        },
+      },
+    });
+    const ordinary = spec(guild.config(team));
+    expect(ordinary.type).toBe("answer");
+    expect(JSON.stringify(ordinary)).not.toContain('"suspended"');
+  });
   it("reports the exact unknown reference through telar check", async () => {
     const world = openingWorld(scratch, "invalid-profile", [], inject("checkedRoot"));
     writeFileSync(
@@ -60,6 +85,12 @@ describe("named runtime profiles", () => {
   });
   it.each([
     [{ ...machine, roles: { builder: ["missing"] } }, "machine.roles.builder[0]"],
+    [
+      { ...machine, roles: { lead: ["first"] }, stall: { warnAfterMs: 1, reviewAfterMs: 2 } },
+      "machine.stall",
+    ],
+    [{ ...machine, stall: { warnAfterMs: 0, reviewAfterMs: 2 } }, "machine.stall.warnAfterMs"],
+    [{ ...machine, stall: { warnAfterMs: 2, reviewAfterMs: 2 } }, "machine.stall.reviewAfterMs"],
     [{ ...machine, roles: { builder: ["first", "first"] } }, "machine.roles.builder[1]"],
     [{ ...machine, roles: { nonexistent: ["first"] } }, "machine.roles.nonexistent"],
     [{ ...machine, roles: { builder: ["first", "third", "second"] } }, "machine.roles.builder[2]"],

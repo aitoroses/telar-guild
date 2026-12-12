@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { PluginCallError, type AdmissionProblem, type Profile } from "telar/spec";
 import {
   IdentifierString,
+  PositiveInt,
   RouteScopeSchema,
   STRICT_DECODE,
   resolveRoutingRule,
@@ -21,6 +22,7 @@ interface NamedProfile extends Profile {
   readonly group?: string;
 }
 interface Machine {
+  readonly stall?: { readonly warnAfterMs: number; readonly reviewAfterMs: number };
   readonly name: string;
   readonly profiles: Readonly<Record<string, NamedProfile>>;
   readonly roles: Readonly<Record<string, readonly [string, ...string[]]>>;
@@ -33,6 +35,9 @@ const ProfileSchema: Schema.Decoder<NamedProfile> = Schema.Struct({
 });
 export const MachineSchema: Schema.Decoder<Machine> = Schema.Struct({
   name: IdentifierString,
+  stall: Schema.optionalKey(
+    Schema.Struct({ warnAfterMs: PositiveInt, reviewAfterMs: PositiveInt }),
+  ),
   profiles: Schema.Record(Schema.String, ProfileSchema),
   roles: Schema.Record(Schema.String, Schema.NonEmptyArray(IdentifierString)),
 });
@@ -65,6 +70,21 @@ export function expandMachine(
   const roles: Record<string, ProfileSeat> = {};
   const reject = (path: string, message: string, fix: string) =>
     problems.push({ path: "machine." + path, message, fix });
+  if (machine.stall) {
+    const { warnAfterMs, reviewAfterMs } = machine.stall;
+    if (!Object.hasOwn(machine.roles, "builder"))
+      reject(
+        "stall",
+        "Build review requires shared builder turns",
+        "Set machine.roles.builder or remove machine.stall.",
+      );
+    if (reviewAfterMs <= warnAfterMs)
+      reject(
+        "stall.reviewAfterMs",
+        "Invalid review interval",
+        "Choose an integer greater than warnAfterMs.",
+      );
+  }
   for (const [name, profile] of Object.entries(machine.profiles)) {
     if (!/^[a-z][a-z0-9-]*$/.test(name))
       reject("profiles." + name, "Invalid profile name", "Use a lowercase identifier.");

@@ -649,7 +649,11 @@ function teamSpec(config: GuildHostConfig): TelarSpecV1 {
     ...(grants !== undefined ? { grants } : {}),
     ...(seating !== undefined ? { seating } : {}),
   });
-  return guildInstallation(team.success, { world, installationName: config.name });
+  return guildInstallation(team.success, {
+    world,
+    installationName: config.name,
+    ...(config.machine?.stall ? { stall: config.machine.stall } : {}),
+  });
 }
 
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {

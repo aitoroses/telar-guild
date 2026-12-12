@@ -257,18 +257,29 @@ export function buildOutcomeCloseCiScenarios(
           expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" }, states: { $o1: "closing" } },
         },
       )
-      .bindSeat("$user", { binding: "all", role: "user" })
+      .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
       .answer(
         {
           case: "$o1",
-          seat: "$user",
-          payload: { _tag: "CloseDespiteRegression", measure: "latency", reason: "User accepts" },
+          seat: "$cos",
+          payload: {
+            _tag: "CloseDespiteRegression",
+            measure: "latency",
+            reason: "Chief of staff accepts",
+          },
         },
         {
           expect: {
             states: { $o1: "closed" },
             trail: {
-              contains: [{ kind: "authorization-recorded", case: "$o1", class: "decide-as-user" }],
+              contains: [
+                {
+                  kind: "authorization-recorded",
+                  case: "$o1",
+                  class: "decide-as-user",
+                  by_role: "chief-of-staff",
+                },
+              ],
             },
           },
         },

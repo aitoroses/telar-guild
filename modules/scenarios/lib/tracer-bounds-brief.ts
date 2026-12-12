@@ -81,7 +81,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
     .answer(
       {
         case: "$a1",
-        seat: "$user",
+        seat: "$cos",
         payload: { _tag: "UserReply", reply: "Free exit from waiting-on-you" },
       },
       { expect: { states: { $a1: "talking" } } },
@@ -143,7 +143,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
     .answer(
       {
         case: "$a2",
-        seat: "$user",
+        seat: "$cos",
         payload: {
           _tag: "ResolveDecision",
           outcome: "approve",
@@ -251,7 +251,7 @@ export function buildTracerEdgeProofs(spec: TelarSpecV1): readonly NamedScenario
               {
                 kind: "message-recorded",
                 message_kind: "ask-brief",
-                to_role: "user",
+                to_role: "chief-of-staff",
                 rendered: TRACER_VALID_BRIEF_MARKDOWN,
               },
             ],

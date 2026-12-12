@@ -16,7 +16,7 @@ import {
 } from "telar/spec";
 import { AreaOpenedMessageKind } from "../../messages/index.ts";
 import { CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
-import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic, user } from "./roles.ts";
+import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 
 const agentText = (description: string) =>
@@ -52,9 +52,7 @@ export const AREA_TURNS: Readonly<Record<string, Turn>> = {
 };
 
 export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }): AnyProtocol {
-  const openers = multiArea
-    ? ([area, user, chiefOfStaff] as const)
-    : ([user, chiefOfStaff] as const);
+  const openers = multiArea ? ([area, chiefOfStaff] as const) : ([chiefOfStaff] as const);
   // The area's steps are optional, so nothing is owed on a fresh area. This message is what
   // spawns the seats that open its topics on the first pass.
   const told = multiArea ? ([area, chiefOfStaff] as const) : ([chiefOfStaff] as const);
@@ -96,14 +94,14 @@ export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }
             },
           }),
         ],
-        bound: bound("topics", { max: MAX_TOPICS_PER_AREA, onLimit: user }),
+        bound: bound("topics", { max: MAX_TOPICS_PER_AREA, onLimit: chiefOfStaff }),
         guide: guide`Open a topic when the User asks for one or a need has no home. Set kind to "subject" (workstream/subject), "person" (1:1 person thread), or "ritual" (recurring review/status), write the User's words as first, and name their message in heard when you relay it.`,
       }),
       step("begin-close", {
         from: "open",
         to: "closing",
         optional: true,
-        needs: [answer(user, openAnswer, ["CloseArea"])],
+        needs: [answer(chiefOfStaff, openAnswer, ["CloseArea"])],
       }),
       step("finish", {
         from: "closing",

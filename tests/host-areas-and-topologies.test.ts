@@ -673,7 +673,7 @@ esac
     expect(status1.status, status1.stderr).toBe(0);
     const view1 = parseStatusView(status1);
     expect(view1.unseatedDebts).toEqual([]);
-    expect(view1.seats.map((s) => s.role)).toEqual(["chief-of-staff", "user"]);
+    expect(view1.seats.map((s) => s.role)).toEqual(["chief-of-staff"]);
     const cosSeat = seatOf(view1, "chief-of-staff");
 
     const logAfter1 = readFileSync(world.logFile, "utf8");

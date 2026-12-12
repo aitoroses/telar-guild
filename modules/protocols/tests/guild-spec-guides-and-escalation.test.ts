@@ -28,7 +28,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(singleOpenTopic?.needs).toEqual([
       {
         kind: "answer",
-        roles: ["user", "chief-of-staff"],
+        roles: ["chief-of-staff"],
         shape: "area-answer",
         variants: ["OpenTopic"],
       },
@@ -39,7 +39,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(multiOpenTopic?.needs).toEqual([
       {
         kind: "answer",
-        roles: ["area", "user", "chief-of-staff"],
+        roles: ["area", "chief-of-staff"],
         shape: "area-answer",
         variants: ["OpenTopic"],
       },
@@ -283,7 +283,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       );
     }
 
-    expect(outcome.withdraw?.roles).toEqual(["user", "chief-of-staff"]);
+    expect(outcome.withdraw?.roles).toEqual(["chief-of-staff"]);
     expect(outcome.withdraw?.states).toHaveLength(18);
     expect(outcome.withdraw?.states).not.toContain("merge-requested");
     expect(outcome.withdraw?.states).not.toContain("escalated");
@@ -533,7 +533,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
       const ansNeed = s.needs.find((n) => n.kind === "answer");
       expect(ansNeed, s.name).toMatchObject({
         kind: "answer",
-        roles: ["user", "chief-of-staff"],
+        roles: ["chief-of-staff"],
         shape: "outcome-escalation-resolution",
       });
       expect(s.needs, s.name).toContainEqual({

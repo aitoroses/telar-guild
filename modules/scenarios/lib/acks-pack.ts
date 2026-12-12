@@ -81,9 +81,9 @@ function clearAskBrief(
                       kind: "message-recorded",
                       case_id: "$c1",
                       message_kind: "ask-brief",
-                      to_role: "user",
+                      to_role: "chief-of-staff",
                     },
-                    { kind: "message-delivered", message: "$m1", seat_id: "$user", attempt: 1 },
+                    { kind: "message-delivered", message: "$m1", seat_id: "$cos", attempt: 1 },
                   ],
                 },
               },
@@ -373,13 +373,13 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
   )
     .clock({ advanceMs: twoH }, { id: "clock-before-4h" })
     .read(
-      { seat: "$user", message: "$m1" },
+      { seat: "$cos", message: "$m1" },
       {
-        id: "user-reads-in-time",
+        id: "chief-reads-in-time",
         expect: {
           trail: {
             scope: "step",
-            sequence: [{ kind: "message-read", message: "$m1", seat_id: "$user" }],
+            sequence: [{ kind: "message-read", message: "$m1", seat_id: "$cos" }],
           },
         },
       },
@@ -425,7 +425,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
             sequence: [
               { kind: "clock-advanced" },
               { kind: "ack-missed", message: "$m1", attempt: 1, action: "redeliver" },
-              { kind: "message-delivered", message: "$m1", seat_id: "$user", attempt: 2 },
+              { kind: "message-delivered", message: "$m1", seat_id: "$cos", attempt: 2 },
             ],
           },
         },
@@ -438,7 +438,7 @@ export function buildAckScenarios(): readonly NamedScenarioFile[] {
         bind: { $ma: { kind: "case", protocol: "missed-ack" } },
         expect: {
           states: { $ma: "handling" },
-          data: { $ma: { message: "$m1", messageKind: "ask-brief", toRole: "user" } },
+          data: { $ma: { message: "$m1", messageKind: "ask-brief", toRole: "chief-of-staff" } },
           trail: {
             scope: "step",
             sequence: [

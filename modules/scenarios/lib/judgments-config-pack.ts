@@ -15,7 +15,7 @@ const MAJORITY = P.majorityPolicy(
     { role: P.reviewer, label: "medium", threshold: 0.7 },
     { role: P.reviewer, label: "strong", threshold: 0.7 },
   ],
-  { role: P.user, label: "user" },
+  { role: P.chiefOfStaff, label: "chief" },
   2,
 );
 
@@ -28,7 +28,7 @@ const EFFORT = P.scoreJudgment({
     { role: P.reviewer, label: "first" },
     { role: P.reviewer, label: "second" },
   ],
-  last: { role: P.user, label: "user" },
+  last: { role: P.chiefOfStaff, label: "chief" },
   spread: 2,
 });
 const SHAPE = "effort-answer";
@@ -66,7 +66,7 @@ function story34(): TelarScenarioV1 {
       case: "$j",
       labels: { rung: "medium" },
     })
-    .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
+    .bindSeat("$chief", { binding: "all", role: "chief-of-staff", labels: { rung: "chief" } })
     .answer(
       { case: "$j", seat: "$cheap", payload: choice("ready", 0.9) },
       { expect: { states: { $j: "asking-1" } } },
@@ -77,7 +77,7 @@ function story34(): TelarScenarioV1 {
         expect: {
           states: { $j: "settled-ready" },
           data: { $j: { settled: "ready", settledRungIndex: 1 } },
-          seatDebts: { $user: [] },
+          seatDebts: { $chief: [] },
         },
       },
     )
@@ -116,7 +116,7 @@ const scoreBase = (id: string, title: string) =>
       case: "$s",
       labels: { rung: "second" },
     })
-    .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
+    .bindSeat("$chief", { binding: "all", role: "chief-of-staff", labels: { rung: "chief" } })
     .answer(
       { case: "$s", seat: "$first", payload: scored(11) },
       {
@@ -153,7 +153,7 @@ function story36Decided(): TelarScenarioV1 {
       {
         expect: {
           states: { $s: "asking-1" },
-          seatDebts: { $second: [{ case: "$s", shape: SHAPE }], $user: [] },
+          seatDebts: { $second: [{ case: "$s", shape: SHAPE }], $chief: [] },
         },
       },
     )
@@ -162,12 +162,12 @@ function story36Decided(): TelarScenarioV1 {
       {
         expect: {
           states: { $s: "asking-2" },
-          seatDebts: { $user: [{ case: "$s", shape: SHAPE }] },
+          seatDebts: { $chief: [{ case: "$s", shape: SHAPE }] },
         },
       },
     )
     .answer(
-      { case: "$s", seat: "$user", payload: scored(5) },
+      { case: "$s", seat: "$chief", payload: scored(5) },
       { expect: { states: { $s: "settled-decided" }, data: { $s: { settledRungIndex: 2 } } } },
     )
     .build();
@@ -188,7 +188,7 @@ function story36Agreed(): TelarScenarioV1 {
         expect: {
           states: { $s: "settled-agreed" },
           data: { $s: { settled: "agreed", settledRungIndex: 1 } },
-          seatDebts: { $user: [] },
+          seatDebts: { $chief: [] },
         },
       },
     )

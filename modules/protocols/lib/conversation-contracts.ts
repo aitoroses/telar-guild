@@ -68,7 +68,7 @@ const nonReservedOp = contract(
       },
     },
     {
-      description: "Non-reserved operation delegable when the User is away",
+      description: "Non-reserved operation decided directly by the chief of staff",
       audience: "agent",
     },
   ),
@@ -307,13 +307,29 @@ export const waitingAnswer: Contract<
 > = contract(
   "waiting-on-you-answer",
   t.union({
-    UserReply: {
-      reply: engineeringText(ENGINEERING_TEXT_MAX, "The User's reply to the pending question"),
-    },
-    ResolveDecision: {
-      outcome: decisionOutcome,
-      decisions: someDecisions,
-    },
+    UserReply: t.struct(
+      {
+        reply: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "The User's reply to the pending question, recorded by the chief of staff",
+        ),
+      },
+      {
+        description: "Record the User's reply to the pending question",
+        audience: "agent",
+      },
+    ),
+    ResolveDecision: t.struct(
+      {
+        outcome: decisionOutcome,
+        decisions: someDecisions,
+      },
+      {
+        description:
+          "Record the decision resolving the pending ask; reserved classes (money, credentials, people, irreversible) require a user-message typed ref in decisions/*/evidence",
+        audience: "agent",
+      },
+    ),
   }),
 );
 

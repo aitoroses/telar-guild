@@ -1,4 +1,4 @@
-import type { ClassDecl } from "telar/spec";
+import type { ClassDecl, EvidenceDelegationDecl } from "telar/spec";
 import type { GuildRole } from "../../primitives/index.ts";
 
 export const RESERVED_CLASS_NAMES = ["money", "credentials", "people", "irreversible"] as const;
@@ -17,8 +17,18 @@ export function guildClassName(cls: GuildClass): GuildClass {
   return cls;
 }
 
+export const RESERVED_EVIDENCE_DELEGATION: readonly [EvidenceDelegationDecl] = Object.freeze([
+  Object.freeze({
+    role: "chief-of-staff",
+    forRole: "user",
+    field: "decisions/*/evidence",
+    kinds: ["user-message"] as const,
+  }),
+]);
+
 export function defineReservedClass(input: {
   readonly authorizedRoles: readonly [GuildRole, ...GuildRole[]];
+  readonly delegatedWithEvidence?: readonly EvidenceDelegationDecl[];
   readonly requires?: readonly string[];
   readonly admitsImpossible?: boolean;
   readonly delegatedWhenAway?: never;
@@ -28,37 +38,36 @@ export function defineReservedClass(input: {
   }
   return {
     authorizedRoles: input.authorizedRoles,
-    requires: input.requires ?? [],
-    admitsImpossible: input.admitsImpossible ?? false,
-  };
-}
-
-export function defineDelegatedClass(input: {
-  readonly authorizedRoles: readonly [GuildRole, ...GuildRole[]];
-  readonly delegatedWhenAway: readonly {
-    readonly role: GuildRole;
-    readonly forRole: GuildRole;
-  }[];
-  readonly requires?: readonly string[];
-  readonly admitsImpossible?: boolean;
-}): ClassDecl {
-  return {
-    authorizedRoles: input.authorizedRoles,
-    delegatedWhenAway: input.delegatedWhenAway,
+    ...(input.delegatedWithEvidence !== undefined
+      ? { delegatedWithEvidence: input.delegatedWithEvidence }
+      : {}),
     requires: input.requires ?? [],
     admitsImpossible: input.admitsImpossible ?? false,
   };
 }
 
 export const GUILD_CLASSES: Readonly<Record<GuildClass, ClassDecl>> = Object.freeze({
-  "decide-as-user": defineDelegatedClass({
+  "decide-as-user": {
+    authorizedRoles: ["chief-of-staff", "user"],
+    requires: [],
+    admitsImpossible: false,
+  },
+  money: defineReservedClass({
     authorizedRoles: ["user"],
-    delegatedWhenAway: [{ role: "chief-of-staff", forRole: "user" }],
+    delegatedWithEvidence: RESERVED_EVIDENCE_DELEGATION,
   }),
-  money: defineReservedClass({ authorizedRoles: ["user"] }),
-  credentials: defineReservedClass({ authorizedRoles: ["user"] }),
-  people: defineReservedClass({ authorizedRoles: ["user"] }),
-  irreversible: defineReservedClass({ authorizedRoles: ["user"] }),
+  credentials: defineReservedClass({
+    authorizedRoles: ["user"],
+    delegatedWithEvidence: RESERVED_EVIDENCE_DELEGATION,
+  }),
+  people: defineReservedClass({
+    authorizedRoles: ["user"],
+    delegatedWithEvidence: RESERVED_EVIDENCE_DELEGATION,
+  }),
+  irreversible: defineReservedClass({
+    authorizedRoles: ["user"],
+    delegatedWithEvidence: RESERVED_EVIDENCE_DELEGATION,
+  }),
   work: {
     authorizedRoles: ["user", "chief-of-staff", "lead", "maintainer"],
     requires: [],

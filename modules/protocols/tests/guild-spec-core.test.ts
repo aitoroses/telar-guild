@@ -112,10 +112,17 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     for (const reserved of ["money", "credentials", "people", "irreversible"] as const) {
       expect(GUILD_CLASSES[reserved].delegatedWhenAway).toBeUndefined();
       expect(GUILD_CLASSES[reserved].authorizedRoles).toEqual(["user"]);
+      expect(GUILD_CLASSES[reserved].delegatedWithEvidence).toEqual([
+        {
+          role: "chief-of-staff",
+          forRole: "user",
+          field: "decisions/*/evidence",
+          kinds: ["user-message"],
+        },
+      ]);
     }
-    expect(GUILD_CLASSES["decide-as-user"].delegatedWhenAway).toEqual([
-      { role: "chief-of-staff", forRole: "user" },
-    ]);
+    expect(GUILD_CLASSES["decide-as-user"].delegatedWhenAway).toBeUndefined();
+    expect(GUILD_CLASSES["decide-as-user"].authorizedRoles).toEqual(["chief-of-staff", "user"]);
     expect(Object.keys(GUILD_ROLES).toSorted()).toEqual([
       "architect",
       "area",
@@ -287,18 +294,31 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     expect(guildInstallation(withHook).hooks).toEqual({ send: "guild.send" });
   });
 
-  it("holds back any Message to user unless originated from an approved step, matches compiled spec emits, and composes before team hooks", () => {
+  it("holds back any ask-brief or Message to user unless originated from an approved step, matches compiled spec emits, and composes before team hooks", () => {
     const compiled = guildInstallation(testConfig());
-    const emitToUser = Object.entries(compiled.protocols)
+    const emitToUser = Object.entries(compiled.protocols).flatMap(([protocol, decl]) =>
+      decl.steps.flatMap((step) =>
+        step.then
+          .filter((eff) => eff.kind === "emit-message" && eff.toRole === "user")
+          .map(() => ({ protocol, step: step.name })),
+      ),
+    );
+    expect(emitToUser).toEqual([]);
+    const emitAskBrief = Object.entries(compiled.protocols)
       .flatMap(([protocol, decl]) =>
         decl.steps.flatMap((step) =>
           step.then
-            .filter((eff) => eff.kind === "emit-message" && eff.toRole === "user")
+            .filter(
+              (eff) =>
+                eff.kind === "emit-message" &&
+                eff.messageKind === "ask-brief" &&
+                eff.toRole === "chief-of-staff",
+            )
             .map(() => ({ protocol, step: step.name })),
         ),
       )
       .toSorted((a, b) => `${a.protocol}.${a.step}`.localeCompare(`${b.protocol}.${b.step}`));
-    expect(emitToUser).toEqual(APPROVED_USER_MESSAGE_STEPS);
+    expect(emitAskBrief).toEqual(APPROVED_USER_MESSAGE_STEPS);
 
     const base = {
       case: { id: "c-000001", protocol: "conversation" },
@@ -517,7 +537,7 @@ describe("guildInstallation, roles, classes, and field tables", () => {
     const spec = guildInstallation(admitted.success);
     const { cases, roster } = splitParts(spec);
     const casesHash = createHash("sha256").update(canon(cases)).digest("hex");
-    expect(casesHash).toBe("d3e0a7be9c172e55cfff7c72e879474a0176570d367b937f14c1f11ee8377f9e");
+    expect(casesHash).toBe("642555b5dee94bfe8db84f6c6b595dd86cabf9814c1d65a7fb202da3bc739ac2");
     expect(spec.checks["ci.green"]?.observe).toBeUndefined();
     expect(spec.checks["ci.green"]?.guide).toBeUndefined();
     expect(spec.checks["release.published"]?.observe).toBeUndefined();

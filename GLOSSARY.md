@@ -27,7 +27,7 @@ _Avoid_: protected actions, admin actions.
 ## Roles and seating
 
 **Chief of staff**:
-The role whose seat is the one conversational seat facing the User. It answers the debts of the User's conversations and, when the User is away, decides in the User's name outside the reserved classes (the User, 2026-11-27, decision 6; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md)).
+The role whose seat is the one conversational seat facing the User. It answers the debts of the User's conversations, decides non-reserved classes directly, records reserved-class decisions with a `user-message` evidence ref, and pays every `ask-brief` read acknowledgement (the User, 2026-11-27, decision 6; [ADR 0004](docs/adr/0004-seven-roles-and-the-hubs-four-jobs-go-to-four-places.md); amended by [ADR 0117](docs/adr/0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)).
 _Avoid_: hub, conductor.
 
 **Lead**:

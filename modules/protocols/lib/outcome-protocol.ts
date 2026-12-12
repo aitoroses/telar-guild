@@ -12,7 +12,7 @@ import {
 // oxfmt-ignore
 import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
-  user, verifier,
+  verifier,
 } from "./roles.ts";
 import { MAX_PROD_LINES, githubCloseOutcomePrs } from "../../world/index.ts";
 import { consultRef, consultSteps } from "./consult.ts";
@@ -38,7 +38,7 @@ export const NO_REAL_START_CHECK = {
 } as const;
 const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
 const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswer>) =>
-  answer([user, chiefOfStaff], escalationResolutionAnswer, [variant]);
+  answer(chiefOfStaff, escalationResolutionAnswer, [variant]);
 
 // oxfmt-ignore
 const OUTCOME_STATES = [
@@ -256,7 +256,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     guide: guide`Moves one project outcome from design through build, review, merge, and close.`,
     upcaster: outcomeUpcaster.id,
     withdraw: {
-      roles: [user, chiefOfStaff],
+      roles: [chiefOfStaff],
       states: [
         "ordered", "designing", "design-sizing", "design-size-judging", "shaped", "going",
         "reopening", "proving", "building", "consulting", "result-sizing", "size-refused",
@@ -306,7 +306,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("design-loop-escalation", { from: "shaped", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("design-reopened"), noOpenEscalation],
         then: [set(escalatedFrom, literal("shaped")), escalateReopens],
-        guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
+        guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
       step("go", { from: "shaped", to: "going", needs: [leadAnswers("Go"), authorize(go), noOpenEscalation], then: [decided],
         guide: guide`Answer Go once a case is shaped and you accept the design: telar's build slot holds it in going until a slot frees, so never count slots or hold Go back with telar wait for the build limit.` }),
       step("build", { from: "going", to: "building",
@@ -325,7 +325,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         optional: true,
         needs: [leadAnswers("LoopEscalation"), boundReached("reprove"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
-        guide: guide`When the reprove bound is reached and the proof still misreads the order, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
+        guide: guide`When the reprove bound is reached and the proof still misreads the order, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
       step("stop-building", { from: "building", to: "escalated", optional: true,
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("building")), escalateReopens],
@@ -333,7 +333,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       ...consult("proving", verifier, lead, proofAnswer),
       ...consult("building", builder, architect, resultAnswer),
       escalateFrom("consulting", { optional: true }),
-      escalateFrom("shaped", { guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
+      escalateFrom("shaped", { guide: guide`When the design reopen bound is reached and no further design reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraDesignReopen or EndEscalation.` }),
 
       step("result", { from: "building", to: "result-sizing",
         needs: [answer(builder, resultAnswer, ["Built"])],
@@ -387,12 +387,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("size-refused-loop-escalation", { from: "size-refused", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("reopen-size-refused"), boundReached("retry-size")), noOpenEscalation],
         then: [set(escalatedFrom, literal("size-refused")), escalateReopens],
-        guide: guide`When the size-reopens or size-retries bound is reached and no further recovery is possible, use LoopEscalation so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraDesignReopen, or EndEscalation.` }),
+        guide: guide`When the size-reopens or size-retries bound is reached and no further recovery is possible, use LoopEscalation so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraDesignReopen, or EndEscalation.` }),
       step("stop-size-refused", { from: "size-refused", to: "escalated",
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("size-refused")), escalateReopens],
         guide: guide`Stop an outcome whose size gate cannot finish or whose oversized PR cannot be trimmed or split here, and escalate to the chief of staff.` }),
-      escalateFrom("size-refused", { guide: guide`When the size-reopens or size-retries bound is reached and no further recovery is possible, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly.` }),
+      escalateFrom("size-refused", { guide: guide`When the size-reopens or size-retries bound is reached and no further recovery is possible, use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly.` }),
       step("open-reviewer-reading", { from: "result-sized", to: "reading",
         needs: [anyOf(readersAre("reviewer"), compareString({ left: changeKind, op: "ne", right: "new-shape" }),
           compareString({ left: readingScope, op: "eq", right: "reviewer" }))],
@@ -415,8 +415,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("loop-escalation", { from: "reading", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen"), readingsEnded, noOpenEscalation],
         then: [set(escalatedFrom, literal("reading")), escalateReopens],
-        guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
-      escalateFrom("reading", { guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
+        guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
+      escalateFrom("reading", { guide: guide`When the reading reopen bound is reached and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with AcceptWithWaiver, GrantExtraReopen, or EndEscalation.` }),
       // Recovery steps use one-shot `*Used == "none"` guards for strict single use and `max: 2` bounds
       // to satisfy static cycle-boundedness without tripping telar's FirstHit/pending_bound trap on a
       // rejected duplicate attempt (count stays at 1 forever once `*Used` is stamped).
@@ -470,8 +470,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("merging-loop-escalation", { from: "merging", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merging"), noOpenEscalation],
         then: [set(escalatedFrom, literal("merging")), escalateReopens],
-        guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
-      escalateFrom("merging", { guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
+        guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
+      escalateFrom("merging", { guide: guide`When the merge reopen bound (shared by merging, ci-failed and main-failed) is reached while merging and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       step("retry-ci", { from: "ci-failed", to: "merging",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],
@@ -485,8 +485,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("ci-loop-escalation", { from: "ci-failed", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-ci"), boundReached("reopen-ci-failed")), noOpenEscalation],
         then: [set(escalatedFrom, literal("ci-failed")), escalateReopens],
-        guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
-      escalateFrom("ci-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+        guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+      escalateFrom("ci-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
       step("merged", { from: "merge-requested", to: "main-checking", needs: [mergedNeed] }),
       // An AlreadyMet outcome that recorded Merge before already-met-released existed has no pull request to merge.
       step("already-met-merge-requested-released", { from: "merge-requested", to: "released",
@@ -499,7 +499,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("merge-requested-loop-escalation", { from: "merge-requested", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("reopen-merge-requested"), checkFailed(githubMerged({ repo, head })), noOpenEscalation],
         then: [set(escalatedFrom, literal("merge-requested")), escalateReopens],
-        guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
+        guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       escalateFrom("merge-requested"),
       step("main-green", { from: "main-checking", to: "release-waiting", needs: [mainCi.green] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
@@ -519,12 +519,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("release-blocked-loop-escalation", { from: "release-blocked", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), boundReached("retry-release"), noOpenEscalation],
         then: [set(escalatedFrom, literal("release-blocked")), escalateReopens],
-        guide: guide`When the release-retries bound is reached and GitHub still refuses release.published, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with EndEscalation.` }),
+        guide: guide`When the release-retries bound is reached and GitHub still refuses release.published, use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with EndEscalation.` }),
       step("stop-release-blocked", { from: "release-blocked", to: "escalated",
         needs: [leadAnswers("Stop"), noOpenEscalation],
         then: [set(escalatedFrom, literal("release-blocked")), escalateReopens],
         guide: guide`Stop an outcome whose release gate GitHub keeps refusing and escalate to the chief of staff.` }),
-      escalateFrom("release-blocked", { guide: guide`When the release-retries bound is reached and no further retry is possible, use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly.` }),
+      escalateFrom("release-blocked", { guide: guide`When the release-retries bound is reached and no further retry is possible, use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly.` }),
       step("retry-main-ci", { from: "main-failed", to: "main-checking",
         needs: [leadAnswers("RetryCi"), noOpenEscalation],
         then: [set(ciAfter, fromAnswer("after"))],
@@ -538,8 +538,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("main-loop-escalation", { from: "main-failed", to: "escalated",
         needs: [leadAnswers("LoopEscalation"), anyOf(boundReached("retry-main-ci"), boundReached("reopen-main-failed")), noOpenEscalation],
         then: [set(escalatedFrom, literal("main-failed")), escalateReopens],
-        guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
-      escalateFrom("main-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff or user can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+        guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
+      escalateFrom("main-failed", { guide: guide`When the retry bound or the merge reopen bound (shared by merging, ci-failed and main-failed) is reached and no further recovery is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen, GrantExtraCiRetry, or EndEscalation.` }),
 
       step("await-seen-check", { from: "released", to: "seen-checking",
         needs: [compareString({ left: seenBy, op: "eq", right: "check" })] }),
@@ -570,7 +570,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         needs: [leadAnswers("Close"), closeHealthNeed, allChildrenEnded],
         then: [set(data.prune, fromAnswer("prune"))] }),
       step("close-despite-regression", { from: "closing", to: "closed",
-        needs: [answer([lead, user, chiefOfStaff], leadAnswer, ["CloseDespiteRegression"]),
+        needs: [answer([lead, chiefOfStaff], leadAnswer, ["CloseDespiteRegression"]),
           authorize.fromField(regressionClass, [acceptRegression, decideAsUser]), allChildrenEnded],
         then: [set(data.regressionMeasure, fromAnswer("measure")), set(data.regressionReason, fromAnswer("reason"))] }),
       escalateFrom("closing"),

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/aitoroses/telar-guild/compare/v0.48.2...v0.49.0) (2026-12-12)
+
+
+### Features
+
+* **world:** add guild/runtime/acp/1 running ACP turns in the seat worktree ([#237](https://github.com/aitoroses/telar-guild/issues/237)) ([9f11d0f](https://github.com/aitoroses/telar-guild/commit/9f11d0f87a80adaf22acfdcf55fe32ddddda12ac))
+
 ## [0.48.2](https://github.com/aitoroses/telar-guild/compare/v0.48.1...v0.48.2) (2026-12-12)
 
 

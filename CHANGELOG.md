@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.0](https://github.com/aitoroses/telar-guild/compare/v0.47.0...v0.48.0) (2026-12-12)
+
+
+### Features
+
+* **protocols:** remove all user-seat debts and answer through chief of staff ([#222](https://github.com/aitoroses/telar-guild/issues/222)) ([5ee7dce](https://github.com/aitoroses/telar-guild/commit/5ee7dce0d6f85fa979a984af643fc46e31e9809f)), closes [#188](https://github.com/aitoroses/telar-guild/issues/188)
+
 ## [0.47.0](https://github.com/aitoroses/telar-guild/compare/v0.46.3...v0.47.0) (2026-12-12)
 
 

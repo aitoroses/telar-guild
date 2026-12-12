@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.0](https://github.com/aitoroses/telar-guild/compare/v0.50.0...v0.51.0) (2026-12-12)
+
+
+### Features
+
+* **config:** reserve build openings for ranked outcomes ([fa36d0a](https://github.com/aitoroses/telar-guild/commit/fa36d0a7cd674ea8e381ef0f13d3c959d95cdbb8))
+
 ## [0.50.0](https://github.com/aitoroses/telar-guild/compare/v0.49.0...v0.50.0) (2026-12-12)
 
 

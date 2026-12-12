@@ -1,0 +1,44 @@
+{
+  "stdGating": [
+    "clarity.policy",
+    "design-size.policy",
+    "guild.compare-number",
+    "guild.compare-string",
+    "seen.policy"
+  ],
+  "gates": {
+    "ci.green": {
+      "status": "grandfathered"
+    },
+    "github.merged": {
+      "status": "grandfathered"
+    },
+    "guild.delegation-target": {
+      "status": "grandfathered"
+    },
+    "guild.prior-resolutions-cover": {
+      "status": "grandfathered"
+    },
+    "guild.prior-resolutions-fixed": {
+      "status": "grandfathered"
+    },
+    "guild.unresolved-verdicts-exhausted": {
+      "status": "grandfathered"
+    },
+    "health.no-regression": {
+      "status": "grandfathered"
+    },
+    "instance.case": {
+      "status": "grandfathered"
+    },
+    "production.seen": {
+      "status": "grandfathered"
+    },
+    "release.published": {
+      "status": "grandfathered"
+    },
+    "result.prod-size": {
+      "status": "grandfathered"
+    }
+  }
+}

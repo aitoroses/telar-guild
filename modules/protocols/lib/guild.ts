@@ -87,6 +87,7 @@ import {
   type GuildWorld,
 } from "../../world/index.ts";
 import { AREA_TURNS, buildAreaProtocol } from "./area.ts";
+import type { GatePromotion } from "./checks.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { CONSULT_PROTOCOL_NAME, CONSULT_TURNS, consultProtocol } from "./consult.ts";
 import {
@@ -98,6 +99,11 @@ import {
   escalationProtocol,
 } from "./conversation.ts";
 import { DELEGATION_PROTOCOL_NAME, DELEGATION_TURNS, delegationProtocol } from "./delegation.ts";
+import {
+  GATE_PROMOTION_PROTOCOL_NAME,
+  GATE_PROMOTION_TURNS,
+  gatePromotionProtocol,
+} from "./gate-promotion.ts";
 import { HOLD_PROTOCOL_NAME, HOLD_TURNS, holdProtocol } from "./hold.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { OUTCOME_TURNS, outcomeProtocol } from "./outcome-protocol.ts";
@@ -140,6 +146,7 @@ export const GUILD_TURNS: DeclaredTurns = {
   [CONVERSATION_PROTOCOL_NAME]: CONVERSATION_TURNS,
   [ESCALATION_PROTOCOL_NAME]: ESCALATION_TURNS,
   [DELEGATION_PROTOCOL_NAME]: DELEGATION_TURNS,
+  [GATE_PROMOTION_PROTOCOL_NAME]: GATE_PROMOTION_TURNS,
   [HOLD_PROTOCOL_NAME]: HOLD_TURNS,
   outcome: OUTCOME_TURNS,
   [CONSULT_PROTOCOL_NAME]: CONSULT_TURNS,
@@ -151,6 +158,7 @@ export interface GuildInstallationOptions {
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly world?: GuildWorld;
   readonly installationName?: string;
+  readonly promotedChecks?: Readonly<Record<string, GatePromotion>>;
 }
 
 function projectRouteTarget(target: RouteTarget): JsonObject {
@@ -314,13 +322,25 @@ function buildGuildInstallation(
   const delegation = config.data.federation
     ? [
         delegationProtocol(
-          world.observers.instanceCaseObserve !== undefined
-            ? { instanceCaseObserve: world.observers.instanceCaseObserve }
+          world.observers.instanceCaseObserve !== undefined || options?.promotedChecks !== undefined
+            ? {
+                ...(world.observers.instanceCaseObserve !== undefined
+                  ? { instanceCaseObserve: world.observers.instanceCaseObserve }
+                  : {}),
+                ...(options?.promotedChecks !== undefined
+                  ? { promotedChecks: options.promotedChecks }
+                  : {}),
+              }
             : undefined,
         ),
       ]
     : [];
-  const outcome = outcomeProtocol({ defaultMaxExchanges, projectMaxExchanges, projection });
+  const outcome = outcomeProtocol({
+    defaultMaxExchanges,
+    projectMaxExchanges,
+    projection,
+    ...(options?.promotedChecks !== undefined ? { promotedChecks: options.promotedChecks } : {}),
+  });
   const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
     m.ack.kind === "none"
       ? []
@@ -345,8 +365,18 @@ function buildGuildInstallation(
 
   const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
   const hold = holdProtocol();
+  const gatePromotion = gatePromotionProtocol();
   const turnViolations = checkTurns(
-    [areaProto, conversation, escalation, ...delegation, hold, outcome, consultProtocol],
+    [
+      areaProto,
+      conversation,
+      escalation,
+      ...delegation,
+      gatePromotion,
+      hold,
+      outcome,
+      consultProtocol,
+    ],
     GUILD_TURNS,
   );
   if (turnViolations.length > 0) {
@@ -366,6 +396,7 @@ function buildGuildInstallation(
         conversation,
         escalation,
         ...delegation,
+        gatePromotion,
         hold,
         clarityJudgment.protocol,
         clarityOverride,

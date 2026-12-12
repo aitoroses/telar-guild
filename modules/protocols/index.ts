@@ -9,10 +9,12 @@ export type {
   TelarSpecV1,
   TypeSchema,
 } from "telar/spec";
+export * from "./lib/checks.ts";
 export * from "./lib/roles.ts";
 export * from "./lib/classes.ts";
 export * from "./lib/conversation.ts";
 export * from "./lib/delegation.ts";
+export * from "./lib/gate-promotion.ts";
 export type { DecisionRoutes } from "./lib/conversation-contracts.ts";
 export {
   CLARITY_QUESTION_ID,

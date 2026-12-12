@@ -126,6 +126,13 @@ export type TalkingAnswer =
       readonly summary: string;
     }
   | {
+      readonly _tag: "ProposeGatePromotion";
+      readonly project: string;
+      readonly check: string;
+      readonly title: string;
+      readonly rationale: string;
+    }
+  | {
       readonly _tag: "AskNonReserved";
       readonly brief: StdBrief;
       readonly operation: NonReservedOperation;
@@ -181,6 +188,14 @@ export type TalkingAnswer =
 export type DelegationAnswer =
   | { readonly _tag: "ResumeTracking" }
   | { readonly _tag: "CloseDelegation"; readonly resolution: string };
+
+export type GatePromotionAnswer =
+  | { readonly _tag: "Promote"; readonly decisions: Decisions }
+  | {
+      readonly _tag: "KeepAdvisory";
+      readonly reason: string;
+      readonly decisions: readonly Decision[];
+    };
 
 export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
 export type ResolveDecision = {

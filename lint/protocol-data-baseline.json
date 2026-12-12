@@ -43,6 +43,10 @@
     "required": ["area", "decisions", "doneWhen", "kind", "notes", "project", "title"],
     "upcasted": []
   },
+  "gate-promotion": {
+    "required": ["check", "decisions", "project", "rationale", "title"],
+    "upcasted": []
+  },
   "hold": {
     "required": ["after", "note", "title"],
     "upcasted": []

@@ -20,6 +20,16 @@ guild defines nine authorization classes:
 
 Typed needs and reserved classes keep routine delivery moving while guaranteeing that high-risk acts block on the User.
 
+### Advisory checks and gate promotion
+
+Introducing a new check straight as a blocker turns any observer bug or misconfigured check into an immediate outage.
+
+Every new guild check starts **advisory**: telar observes it and records its verdicts on the trail, including failures, without blocking the guarded step or the case ([ADR 0116](../adr/0116-every-new-guild-gate-starts-advisory.md)). All guild protocol checks go through one helper (`guildCheck`), which defaults any unlisted check to advisory. Among guild-authored checks, only checks registered in `PROMOTED_GUILD_CHECKS` gate steps; the eleven guild checks established before this rule remain gating as grandfathered entries. Five engine-synthesized `telar/std` checks (`clarity.policy`, `design-size.policy`, `seen.policy`, `guild.compare-number`, and `guild.compare-string`) also gate steps and are tracked separately under `stdGating` in `lint/gate-baseline.json`.
+
+Promotion happens in two steps: first the decision on the trail, then the rollout PR. Once an advisory check has real passing runs, `user` or `chief-of-staff` submits `ProposeGatePromotion` on a root conversation to open a `gate-promotion` child case for the project's `architect`. The `architect` answers `Promote` with a recorded [decision](work-and-roles.md#decisions) carrying at least one `case`-kind evidence reference (empty or non-`case` evidence is refused at admission), or `KeepAdvisory` with the reason it stays advisory. Answering `Promote` records the decision only; the check stays advisory until a follow-up PR adds the check (citing the `gate-promotion` case, recorded decision, and matching `case`-kind evidence) to `PROMOTED_GUILD_CHECKS` and `lint/gate-baseline.json`, rebuilds the installation bundle, and ships the updated specification.
+
+`just lint` (`lint/check-gates.ts`) enforces single-helper usage, advisory-first starts, non-growing `grandfathered` and `stdGating` sets, and matching `case`-kind promotion metadata between the registry and baseline. Because CI has no live trail, CI does not verify that the cited cases passed; the project `architect` and the promotion PR reviewer judge that from the trail evidence.
+
 ## Judgments, questions, and ladders
 
 Some calls cannot be checked by a script, such as whether an ask is clear or whether a large change should split. Escalating every such call to the User stalls the team.

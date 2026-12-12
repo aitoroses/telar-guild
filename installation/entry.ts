@@ -771,6 +771,33 @@ const guildInstallationDef: GuildDef = defineInstallation({
   },
 });
 
+type WorkTarget = `group:${string}/${string}#${bigint}` | `case:${string}`;
+type WorkOrder = { readonly target: WorkTarget; readonly reason: string };
+type Move = WorkOrder & { readonly expiresAtMs?: number } & (
+    | { readonly position: "first"; readonly before?: never }
+    | { readonly position: "before"; readonly before: WorkTarget }
+  );
+type Clear = WorkOrder & { readonly expiresAtMs?: never };
+type Priority = { readonly _tag: "Prioritize" };
+export const work: {
+  readonly prioritize: (order: Move) => Priority & Move;
+  readonly clearPriority: (order: Clear) => Priority & WorkOrder & { readonly position: "clear" };
+} = {
+  prioritize: ({ target, reason, position, before, expiresAtMs }) => ({
+    _tag: "Prioritize",
+    target,
+    reason,
+    ...(position === "before" ? { position, before } : { position }),
+    ...(expiresAtMs === undefined ? {} : { expiresAtMs }),
+  }),
+  clearPriority: ({ target, reason }) => ({
+    _tag: "Prioritize",
+    target,
+    reason,
+    position: "clear",
+  }),
+};
+
 export const declare: DeclareFrame<"guild"> = guildInstallationDef.declare;
 export const call: (frame: unknown) => InstallationCallReply = guildInstallationDef.call;
 export interface GuildInstallation {

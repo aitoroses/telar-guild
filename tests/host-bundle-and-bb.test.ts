@@ -58,6 +58,7 @@ describe("guild host: bundle freshness, hooks, openings, and bb lifecycle", () =
       capabilities: ["process", "network", "read", "files"],
       fills: [
         "input:guild.config-check",
+        "hook:guild.profiles",
         "hook:guild.send",
         "runner:wake",
         "runner:poll",
@@ -65,7 +66,10 @@ describe("guild host: bundle freshness, hooks, openings, and bb lifecycle", () =
         "runtime:start",
         "runtime:outcome",
         "runtime:transcript-path",
+        "runtime:resume-cmd",
         "runtime:end",
+        "surface:inbox",
+        "surface:attach",
         "evaluator:guild/evaluator/majority/1",
         "evaluator:guild/evaluator/score/1",
         "evaluator:guild/evaluator/delegation-target/1",

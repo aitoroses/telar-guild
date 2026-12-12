@@ -80,7 +80,17 @@ An existing routing rule narrows and orders the role's choices for a turn. A tar
 
 To review stalled builds, set `machine.stall` to positive millisecond intervals such as `{ warnAfterMs: 900000, reviewAfterMs: 1800000 }`. The builder must use shared capacity. Inspect `telar status` at the warning and check for progress or an intentional wait.
 
-Once the review interval passes, the chief can answer `Suspend` with a reason on the building outcome. Wait for the host to stop and for Telar to confirm the turn has exited and returned its lease. The suspended outcome keeps its workspace and releases its build slot. To continue, answer `Resume` with a reason. The outcome waits in `reopening` for normal slot admission.
+Once the review interval passes, stop the host and confirm the turn has exited and returned its lease. The chief can then answer `Suspend` with a reason on the building outcome. The suspended outcome keeps its workspace and releases its build slot. To continue, answer `Resume` with a reason. The outcome waits in `reopening` for normal slot admission.
+
+### Put a spec first
+
+Use `OrderPart` with `specRef: "example/project#1"` when the chief opens a linked outcome. Split parts inherit that reference. Use `Order` for unrelated work.
+
+On the root conversation, the chief can answer with `{"_tag":"Prioritize","target":"group:example/project#1","position":"first","reason":"Unblock the release"}`. The next eligible part takes the next available opening. The lead can give Go as soon as the work is ready.
+
+Use `position: "before"` with a ranked target such as `before: "group:example/project#2"` for relative order. To make an exception for one outcome, target `case:c-000002`. For a temporary change, add `expiresAtMs` as a UTC timestamp in milliseconds. Use `position: "clear"` with the target and a reason when the work ships. Clearing a case exception restores the spec's order.
+
+Run `telar query queue` to see occupants and waiters, then `telar query explain-work c-000002` to inspect one outcome. With `slots: { build: 3 }`, all three openings can serve ordinary work. With `slots: { build: { limit: 3, reserved: 1 } }`, at most two can serve ordinary work. The third may sit idle while no ranked work is ready.
 
 ## 3. Check the configuration
 
@@ -92,7 +102,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases ce23642b2ab04e3ce137577596f9d1003f9ca379025a575ef1740c144efa56d5)
+CHECKED acme (2 scenarios, replay ok, cases ccb40526fd22bb7a53802fb0c08f9c0187bebf8e151a248f831a37ce61f2688c)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:

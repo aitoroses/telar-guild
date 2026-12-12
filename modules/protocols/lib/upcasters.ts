@@ -48,7 +48,7 @@ const AWAIT_DATA_FIELDS = ["awaits", "awaitReason"] as const;
 const ESCALATION_RETIRED_DATA_FIELDS = ["awaits", "awaitReason", "orderedProject"] as const;
 const OUTCOME_AWAIT_DATA_FIELDS = ["awaits", "awaitReason", "awaitFrom"] as const;
 
-/** An outcome written before resultKind, sizeAttempt, releaseAttempt, or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and backfills missing fields. */
+/** An outcome written before specRef, resultKind, sizeAttempt, releaseAttempt, or with retired per-shape await fields: strips awaits/awaitReason/awaitFrom and backfills missing fields. */
 export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcaster({
   id: "guild/upcaster/outcome/1",
   upcast: ({ data, facts }) => {
@@ -56,7 +56,9 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
     const needsResultKind = cleaned["resultKind"] === undefined;
     const needsSizeAttempt = cleaned["sizeAttempt"] === undefined;
     const needsReleaseAttempt = cleaned["releaseAttempt"] === undefined;
-    if (!needsResultKind && !needsSizeAttempt && !needsReleaseAttempt) return { data: cleaned };
+    const needsSpecRef = cleaned["specRef"] === undefined;
+    if (!needsSpecRef && !needsResultKind && !needsSizeAttempt && !needsReleaseAttempt)
+      return { data: cleaned };
     const resultTag = needsResultKind
       ? facts
           .filter(
@@ -74,6 +76,7 @@ export const outcomeUpcaster: Upcaster<"guild/upcaster/outcome/1"> = defineUpcas
         ...(needsResultKind
           ? { resultKind: resultTag === "AlreadyMet" ? "already-met" : "built" }
           : {}),
+        ...(needsSpecRef ? { specRef: "" } : {}),
         ...(needsSizeAttempt ? { sizeAttempt: "" } : {}),
         ...(needsReleaseAttempt ? { releaseAttempt: "" } : {}),
       },

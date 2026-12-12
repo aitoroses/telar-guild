@@ -215,6 +215,13 @@ export function talkingAnswer(
     first === undefined
       ? agentText(description, ["demo-app"])
       : t.enum([first, ...rest], { description, audience: "agent" });
+  const order = {
+    project: projectField(orderProject),
+    title: agentText("Short outcome title"),
+    doneWhen: agentText("Observable condition that closes the outcome"),
+    subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
+    decisions: decisionsField,
+  };
   return contract(
     "talking-answer",
     t.union({
@@ -244,15 +251,21 @@ export function talkingAnswer(
         summary: agentText("Concise summary of the reply"),
         understood: agentText("What the chief of staff understood and records"),
       },
-      Order: {
-        project: projectField(orderProject),
-        title: agentText("Short outcome title"),
-        doneWhen: agentText("Observable condition that closes the outcome"),
-        subtraction: engineeringText(
-          ENGINEERING_TEXT_MAX,
-          "What this outcome removes or simplifies",
+      Order: order,
+      OrderPart: {
+        ...order,
+        specRef: agentText("Repository-qualified spec issue", ["example/project#1"]),
+      },
+      Prioritize: {
+        target: agentText(
+          "Use group:owner/repository#number for a spec or case:id for one outcome",
         ),
-        decisions: decisionsField,
+        position: t.enum(["first", "before", "clear"], {
+          description: "Move first, move before another ranked target, or clear the position",
+          audience: "agent",
+        }),
+        before: t.optional(agentText("Ranked target to precede when position is before")),
+        reason: agentText("Why the order is changing"),
       },
       ProposeGatePromotion: {
         project: projectField(promotionProject),

@@ -86,7 +86,7 @@
       "waivedRound",
       "waiverUsed"
     ],
-    "upcasted": ["releaseAttempt", "resultKind", "sizeAttempt"]
+    "upcasted": ["releaseAttempt", "resultKind", "sizeAttempt", "specRef"]
   },
   "reading": {
     "required": [

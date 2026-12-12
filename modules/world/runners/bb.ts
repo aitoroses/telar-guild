@@ -34,6 +34,7 @@ import {
 } from "./bb-cursor.ts";
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
 import { pendingFindingsBlock } from "../findings/index.ts";
+import { isInvestigator, isolationRequired } from "../investigation.ts";
 import { matchSeatRoutingRule, readAdoptedRoutingRules } from "../routing/index.ts";
 import {
   WORKTREE_PREFACE,
@@ -187,6 +188,7 @@ function wakeBb(
   options: BbOptions,
   powers: WorldPowers,
 ): RunnerReport {
+  if (isInvestigator(seat.role)) throw new RunnerError("RUNNER_ERROR", isolationRequired);
   const wakePrompt = attachSeatShow(prompt, readSeatShowText(seat, powers));
   const findings = (): string => pendingFindingsBlock(debts, powers.read);
   const adoptedRules = readAdoptedRoutingRules(powers.read);

@@ -47,7 +47,7 @@ The role that tries to break an outcome's result and checks that every test is j
 _Avoid_: approver.
 
 **Architect**:
-The role that answers for a codebase's health: it writes each outcome's design, answers health rounds with a reading, and proposes gardening (the User, 2026-11-27, decisions 6, 10 and 12; [ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
+The role that writes each outcome's design and checks the result against the design ([ADR 0077](docs/adr/0077-the-architect-designs-the-lead-says-go-and-one-reviewer-reads.md)).
 _Avoid_: tech lead.
 
 **Area seat**:
@@ -58,9 +58,11 @@ _Avoid_: hub, operator.
 The role that answers for quality and order across one area (the User, 2026-11-30, W66; [ADR 0073](docs/adr/0073-an-area-is-a-long-lived-case-with-its-own-seat-architect-and-topics.md)).
 _Avoid_: chief architect.
 
-**Maintainer**:
-The role that improves guild itself through measured and tried changes, adopted under its own class (the User, 2026-11-27, decisions 6, 37 and 38; [ADR 0023](docs/adr/0023-the-maintainer-adopts-one-tried-change-at-a-time-and-reports-after.md)).
-_Avoid_: admin, operator.
+**Retro**:
+A case that examines completed work in one project. Its `retro` seat reads the evidence and proposes changes. This role replaces the former `maintainer` role. Historical facts keep their original role names (the User, 2026-12-12, [ADR 0122](docs/adr/0122-retro-learns-from-execution.md)).
+
+**Gardener**:
+The seat that tests proposals for one Garden case in isolation (the User, 2026-12-12, [ADR 0123](docs/adr/0123-garden-tests-proposals-in-isolation.md)).
 
 **Seating**:
 The configuration of which model and effort sit in each role, kept apart from the rules. It is not a lease of an account, which the priority role makes while running (the User, 2026-11-27, decision 7; [ADR 0005](docs/adr/0005-seating-and-account-pools-replace-the-roster.md)). In telar's terms it is part of a version's roster part ([telar ADR 0009](https://github.com/aitoroses/telar/blob/main/docs/adr/0009-a-version-has-a-cases-part-and-a-roster-part.md)).
@@ -262,19 +264,22 @@ What a codebase should be, kept in its repo as `docs/ideal.md` with one check pe
 _Avoid_: standards, guidelines.
 
 **Health**:
-How far a codebase is from its ideal, measured by a case on the `health` protocol: a small health round after each closed outcome and a full one weekly, each answered by the architect with a reading (the User, 2026-11-27, decision 10).
+How far a codebase is from its ideal. Guild checks the repo's declared measures for regressions when an outcome closes ([ADR 0012](docs/adr/0012-each-repo-keeps-its-ideal-and-nothing-measured-may-get-worse.md)).
 _Avoid_: health file (it is a view), vital signs (those are guild's).
 
 **Garden**:
-A repo's code seen as a whole that is measured and tended: its growth, pruning, structure and navigation, with programmable targets (the User, 2026-11-27, decision 45; [ADR 0013](docs/adr/0013-the-garden-is-a-measured-loop-of-bounded-proposals.md)).
+A case that investigates one repository and tests a way to improve it (the User, 2026-12-12, [ADR 0123](docs/adr/0123-garden-tests-proposals-in-isolation.md)).
 _Avoid_: codebase quality, tech debt.
 
 **Gardening**:
-The proposal step of the health round. Its proposals are ranked by a judgment and become debts of the lead, at most N open at once; the lead accepts one by opening a gardening outcome, or declines it with a reason. Gardening outcomes are separate from product outcomes and bounded in number (the User, 2026-11-27, decisions 12, 39 and 47).
+The gardener's work of finding a problem, reproducing it and testing a change in a disposable copy ([ADR 0123](docs/adr/0123-garden-tests-proposals-in-isolation.md)).
 _Avoid_: cleanup, refactoring sprint.
 
+**Improvement**:
+A follow-up case for an accepted or deferred proposal from Retro or Garden. The chief of staff revisits a deferral and evaluates the effect of an accepted change after its outcome closes (the User, 2026-12-12, [ADR 0122](docs/adr/0122-retro-learns-from-execution.md)).
+
 **Prune**:
-To remove or simplify code within an outcome. Every outcome's design states what it prunes, and closing prunes one thing. It is not a gardening outcome (the User, 2026-11-27, decision 46).
+To remove or simplify code within an outcome. Every outcome's design states what it prunes, and closing prunes one thing (the User, 2026-11-27, decision 46).
 _Avoid_: cleanup.
 
 **Generated artifact**:
@@ -332,8 +337,7 @@ A fact recording that the User reopened, declined, overrode or said "not like th
 _Avoid_: feedback, feedback memory.
 
 **Round**:
-The maintainer's improvement case on the `round` protocol: measure, listen, diagnose, propose one change as a candidate version, try it by replay, adopt or reject it, and prune one thing. Full weekly, small when an alert fires. A health round is the architect's, on the `health` protocol (the User, 2026-11-27, decision 38).
-_Avoid_: retro, iteration.
+The original proposal for a maintainer's improvement cycle (the User, 2026-11-27, decision 38). See **Retro** and **Improvement** for the current protocols ([ADR 0122](docs/adr/0122-retro-learns-from-execution.md)).
 
 **Workspace**:
 One seat's worktree for temporary work, prepared by guild with telar/std `gitWorkspace` inside a root telar grants, and deleted when the seat's runner ends (the User, 2026-11-27, decisions 77 and 78; [ADR 0035](docs/adr/0035-one-home-per-kind-of-state-and-nobody-writes-state-by-hand.md); the User, 2026-11-30, [ADR 0076](docs/adr/0076-guild-owns-bb-its-roles-and-the-worktrees-and-the-home-repo-is-personal.md)).

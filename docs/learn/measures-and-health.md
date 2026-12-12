@@ -53,7 +53,6 @@ Shipping fast while tests slow down or lint warnings climb quietly degrades a re
 
 - A repo's **ideal** lives in the repo at `idealPath` (typically `docs/ideal.md`), with one check per measurable sentence.
 - **Health** measures how far a repo is from its ideal. Closing an [outcome](work-and-roles.md#outcomes-and-orders) checks `health.no-regression` against the repo's declared `measures` and `measureCommand`, so nothing measured gets worse unless explicitly overridden.
-- The **garden** is a repo's code seen as a whole that is measured and tended. **Gardening** turns health-round observations into bounded, ranked proposals for the lead, kept separate from product outcomes.
 
 <!-- x-release-please-start-version -->
 
@@ -88,7 +87,21 @@ export default guild.config({
 
 <!-- x-release-please-end -->
 
-Measuring repository health prevents drift across outcomes.
+## Retro and Garden
+
+Repeated reopens tell you work took extra passes. They rarely tell you which change would prevent the next one.
+
+**Retro** examines one project's completed work. A full Retro looks back to the start of the last completed full Retro. A targeted Retro examines one outcome and leaves that window intact. For example, two reviews might have caught the same invalid input.
+
+**Garden** tests an idea on one repository in isolation. For those two reviews, the gardener might try a validation check against both past inputs and a valid control. A project can use either investigation independently. Neither needs an ideal document.
+
+## Improvements
+
+A promising test still leaves two questions. Should the team adopt it? Did it help?
+
+A clean investigation ends immediately. Otherwise the chief of staff reviews the proposals in a [ritual](work-and-roles.md#conversations-and-topics). A declined proposal keeps its reason. A deferred or accepted proposal gets an **improvement** case. A deferral returns to the chief when the named cases end. Acceptance starts an ordinary [outcome](work-and-roles.md#outcomes-and-orders).
+
+After delivery the chief compares the result with the proposal's baseline and criterion. A regression can justify a new proposal to reverse the change. Insufficient evidence leaves the question open. See [Run Retro and Garden](../how-to/run-retro-and-garden.md).
 
 ## Pruning and rounds
 
@@ -96,7 +109,7 @@ Adding features without removing obsolete code bloats both repositories and guil
 
 - To **prune** is to remove or simplify code inside an outcome. Every outcome's order and design name what the change removes, and closing prunes one thing.
 - A **correction** is a classified fact recording that the User reopened, declined, overrode, or rejected something.
-- A **round** is the `maintainer`'s improvement case: measure vital signs and corrections, diagnose one cause, propose one candidate change, test it by replay, adopt or reject it, and prune one thing.
+- Earlier designs called a cycle of measurement and change a _round_. [Improvements](#improvements) track each adopted change separately.
 
 <details>
 <summary>Moving an existing project with a pilot</summary>

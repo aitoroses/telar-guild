@@ -281,7 +281,7 @@ describe("guild/runner/bb/1: project ensure, titles, and thread hierarchy", () =
     ).toBeUndefined();
     expect(
       resolveParentThread(
-        { installation: "acme", seat: "s-maint", role: "maintainer", binding: { kind: "all" } },
+        { installation: "acme", seat: "s-user", role: "user", binding: { kind: "all" } },
         {},
         withAll,
       ),

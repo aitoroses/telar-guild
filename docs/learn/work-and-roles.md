@@ -24,7 +24,7 @@ Separating outcomes from conversations lets one conversation start several indep
 
 When one agent both designs, builds, and reviews its own change, blind spots pass unchecked. Visibility also leaks when a reviewer reads the builder's notes before judging the code.
 
-guild defines eleven roles with explicit seat bindings and trail views:
+Each role has a seat binding and a trail view.
 
 | Role             | Job                                                                                                                               | Binding         | View      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------- |
@@ -38,7 +38,8 @@ guild defines eleven roles with explicit seat bindings and trail views:
 | `builder`        | The **builder** building an outcome's change from the design                                                                      | `case`          | `lineage` |
 | `verifier`       | The **verifier** writing and running an outcome's proof blindly                                                                   | `case`          | `blind`   |
 | `reviewer`       | The **reviewer** trying to break the result and auditing tests                                                                    | `case`          | `blind`   |
-| `maintainer`     | The **maintainer** improving guild through measured changes                                                                       | `all`           | `all`     |
+| `retro`          | Examines the history of completed work for one project                                                                            | `case`          | `all`     |
+| `gardener`       | Tests proposed changes to one repository in isolation                                                                             | `case`          | `all`     |
 
 A `blind` view restricts a seat to its own case and parent metadata. A `lineage` view exposes the case's ancestor chain. An `all` view sees every case in the installation. Each role also declares a concise `brief` (case fields and a recent `decisions` section) so `telar show` prints compact text (`telar.show/2`) under 8 KB per debt, while `telar case <id>` renders each protocol's declared `display` title, ordered fields, and `decisions` section.
 

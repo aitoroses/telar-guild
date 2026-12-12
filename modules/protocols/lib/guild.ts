@@ -17,8 +17,8 @@
  *   outcomes from order through merge and close), builder (builds the change from the
  *   architect's design), verifier (opt-in: writes the proof blindly from the order and runs
  *   it), reviewer (tries to break the result and checks tests blindly, cheap and strong judgment
- *   rungs), architect (writes each outcome's design, persistent per project), maintainer (declared
- *   for improving guild).
+ *   rungs), architect (writes each outcome's design, persistent per project), retro and gardener
+ *   (one investigator per run).
  *
  * work:
  *   Areas (root protocol, one per configured area) open topics, which are conversations.
@@ -89,6 +89,7 @@ import {
   guildWorld,
   type GuildWorld,
 } from "../../world/index.ts";
+import { investigation, improvementProtocol, IMPROVEMENT_TURNS } from "./improvement.ts";
 import { AREA_TURNS, buildAreaProtocol } from "./area.ts";
 import type { GatePromotion } from "./checks.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
@@ -118,6 +119,7 @@ import {
   guildClasses,
   guildRoles,
   withDelegationBrief,
+  withInvestigationBrief,
 } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
 import { checkNoUserDebts, checkTurns, type DeclaredTurns } from "./turns.ts";
@@ -259,13 +261,61 @@ export function guildInstallation(
   return buildGuildInstallation(config, options);
 }
 
-function areaFor(config: AdmittedGuildConfig) {
+function areaProtocols(config: AdmittedGuildConfig) {
   const policies = improvementPolicies(config).map((policy) => ({
     ...policy,
     repos:
       config.projects.find((p) => p.data.id === policy.project)?.data.repos.map((r) => r.id) ?? [],
   }));
-  return buildAreaProtocol({ multiArea: config.data.areas.length > 1, policies });
+  const investigations = (["retro", "garden"] as const)
+    .filter((k) => policies.some((p) => p[k]))
+    .map((k) => investigation(k, policies));
+  const improvementProtocols = investigations.length
+    ? [...investigations.map((i) => i.proto), improvementProtocol()]
+    : [];
+  const turns = {
+    ...GUILD_TURNS,
+    ...Object.fromEntries(investigations.map((i) => [i.proto.name, i.turns])),
+    improvement: IMPROVEMENT_TURNS,
+  };
+  const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1, policies });
+  return { areaProto, turns, improvementProtocols };
+}
+function assertTurns(turnViolations: readonly string[]) {
+  if (turnViolations.length > 0) {
+    throw new Error(
+      `guild protocol states answered outside their turn (ADR 0103); make each step optional or fix the turn:\n${turnViolations.join("\n")}`,
+    );
+  }
+}
+function installationRoles(
+  config: AdmittedGuildConfig,
+  improvementProtocols: readonly AnyProtocol[],
+  options?: GuildInstallationOptions,
+) {
+  const extraSeatLabels: Readonly<Record<string, SeatLabelsDecl | undefined>> =
+    options?.seatLabels ?? {};
+  const roles: readonly AnyRole[] = guildRoles.map((original) => {
+    const base = withInvestigationBrief(original, improvementProtocols);
+    const withBrief =
+      config.data.federation && (base.name === "user" || base.name === "chief-of-staff")
+        ? { ...base, brief: withDelegationBrief(base.brief) }
+        : base;
+    const rungs = rungLabels[withBrief.name];
+    const withRungs =
+      rungs === undefined ? withBrief : { ...withBrief, ...withRungLabels(withBrief, rungs) };
+    const extra = extraSeatLabels[withBrief.name];
+    if (extra === undefined) return withRungs;
+    const merged: Record<string, readonly [string, ...string[]]> = { ...withRungs.seatLabels };
+    for (const [key, values] of Object.entries(extra)) {
+      const existing = merged[key] ?? [];
+      const combined = [...new Set([...existing, ...values])].toSorted();
+      const [first, ...rest] = combined;
+      if (first !== undefined) merged[key] = [first, ...rest];
+    }
+    return { ...withRungs, seatLabels: merged };
+  });
+  return roles;
 }
 function buildGuildInstallation(
   config: AdmittedGuildConfig,
@@ -295,27 +345,8 @@ function buildGuildInstallation(
     ]),
   );
 
-  const extraSeatLabels: Readonly<Record<string, SeatLabelsDecl | undefined>> =
-    options?.seatLabels ?? {};
-  const roles: readonly AnyRole[] = guildRoles.map((base) => {
-    const withBrief =
-      config.data.federation && (base.name === "user" || base.name === "chief-of-staff")
-        ? { ...base, brief: withDelegationBrief(base.brief) }
-        : base;
-    const rungs = rungLabels[withBrief.name];
-    const withRungs =
-      rungs === undefined ? withBrief : { ...withBrief, ...withRungLabels(withBrief, rungs) };
-    const extra = extraSeatLabels[withBrief.name];
-    if (extra === undefined) return withRungs;
-    const merged: Record<string, readonly [string, ...string[]]> = { ...withRungs.seatLabels };
-    for (const [key, values] of Object.entries(extra)) {
-      const existing = merged[key] ?? [];
-      const combined = [...new Set([...existing, ...values])].toSorted();
-      const [first, ...rest] = combined;
-      if (first !== undefined) merged[key] = [first, ...rest];
-    }
-    return { ...withRungs, seatLabels: merged };
-  });
+  const { areaProto, turns, improvementProtocols } = areaProtocols(config);
+  const roles = installationRoles(config, improvementProtocols, options);
   const findRole = (name: string): AnyRole => {
     const found = roles.find((r) => r.name === name);
     if (found === undefined) throw new Error(`Unknown guild role ${name}`);
@@ -375,12 +406,12 @@ function buildGuildInstallation(
   }
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
-  const areaProto = areaFor(config);
   const hold = holdProtocol(dialogOptions.projectIds);
   const gatePromotion = gatePromotionProtocol();
   const turnViolations = checkTurns(
     [
       areaProto,
+      ...improvementProtocols,
       conversation,
       escalation,
       ...delegation,
@@ -389,13 +420,9 @@ function buildGuildInstallation(
       outcome,
       consultProtocol,
     ],
-    GUILD_TURNS,
+    turns,
   );
-  if (turnViolations.length > 0) {
-    throw new Error(
-      `guild protocol states answered outside their turn (ADR 0103); make each step optional or fix the turn:\n${turnViolations.join("\n")}`,
-    );
-  }
+  assertTurns(turnViolations);
 
   const compiled = compile(
     installation({
@@ -405,6 +432,7 @@ function buildGuildInstallation(
       root: areaProto,
       protocols: [
         areaProto,
+        ...improvementProtocols,
         conversation,
         escalation,
         ...delegation,
@@ -443,7 +471,7 @@ function buildGuildInstallation(
       },
     }),
   );
-  const userDebtViolations = checkNoUserDebts(compiled, GUILD_TURNS);
+  const userDebtViolations = checkNoUserDebts(compiled, turns);
   if (userDebtViolations.length > 0) {
     throw new Error(
       `guild user seat must hold zero debts (ADR 0117):\n${userDebtViolations.join("\n")}`,

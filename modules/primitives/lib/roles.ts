@@ -11,7 +11,8 @@ export const GUILD_ROLE_NAMES = [
   "verifier",
   "reviewer",
   "architect",
-  "maintainer",
+  "retro",
+  "gardener",
 ] as const;
 
 export type GuildRole = (typeof GUILD_ROLE_NAMES)[number];

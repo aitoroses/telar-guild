@@ -29,7 +29,7 @@ For a published release, run `telar init github:aitoroses/telar-guild@<tag>` ins
 
 Replace `telar.config.ts` with your team name, one [project](../learn/why-guild.md#areas-projects-and-repos), and your [seating](../learn/configuration-and-seating.md#seating-and-runners) by passing a [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) to [`guild.config`](../reference/exports.md#guild). Keep the import path that `telar init` wrote. Single-area teams omit `areas`, `project.area`, and [openings](../learn/configuration-and-seating.md#openings) (`initialCases`).
 
-This example sets `manual: true` on `user` and `chief-of-staff` so `telar host --once` runs without an external runner installed. It also sets `manual: true` on `maintainer`, as guild's default seating does: the person or outside agent who maintains the installation sends a [word](#send-a-word-to-a-role) as `maintainer` and needs no runner. To run seats automatically with `bb` or Claude Code, configure [`Seating`](../reference/exports.md#seating) for your runner instead (see [Team configuration](../reference/config.md) and [Guild seat runners](../reference/runners.md)).
+This example sets `manual: true` on `user` and `chief-of-staff` so `telar host --once` runs without an external runner installed. To run seats automatically with `bb` or Claude Code, configure [`Seating`](../reference/exports.md#seating) for your runner instead (see [Team configuration](../reference/config.md) and [Guild seat runners](../reference/runners.md)).
 
 <!-- x-release-please-start-version -->
 
@@ -57,7 +57,6 @@ export default installation.config({
   seating: {
     roles: {
       user: { manual: true },
-      maintainer: { manual: true },
       "chief-of-staff": { manual: true },
     },
   },
@@ -102,7 +101,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases c049a5c365fe273246e40d566da127abff24016440c2d6acdb6a029d35f493c6)
+CHECKED acme (2 scenarios, replay ok, cases 70d6e7bac05d6c3bc35b02dd37d31ae9d0ad5a19f850b3ea11711b5ffa9be7f1)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -208,7 +207,7 @@ When more than one manual seat owes on a case (such as `area` and `chief-of-staf
 
 ### Send a word to a role
 
-A person or outside agent with no seat reaches a role on a case with a `word`: one Brief that informs and wakes the role's seat and never moves the case. Send it with `telar send` as a manual role, such as `maintainer`. telar binds that role's manual seat if it has none and refuses a role that a runner seats. Never reach a seat through a stored thread id: the seat's thread changes when its runner rotates it, and the word stays unread until the seat reads it.
+A person or outside agent with no seat reaches a role on a case with a `word`: one Brief that informs and wakes the role's seat and never moves the case. Send it with `telar send` as a manual role, such as `chief-of-staff`. telar binds that role's manual seat if it has none and refuses a role that a runner seats. Never reach a seat through a stored thread id: the seat's thread changes when its runner rotates it, and the word stays unread until the seat reads it.
 
 Write the word to a file, for example `word.json`:
 
@@ -240,7 +239,7 @@ Write the word to a file, for example `word.json`:
 Then send it to the case, adding `--dry-run` first to check it without writing:
 
 ```sh
-telar send c-000002 word.json --as maintainer
+telar send c-000002 word.json --as chief-of-staff
 ```
 
 A `word` has no ack, so an unread word opens no `missed-ack` case. guild's send policy still withholds a word addressed to `user`: a Brief reaches the User only through its clarity step.

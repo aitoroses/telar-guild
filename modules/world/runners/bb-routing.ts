@@ -44,7 +44,6 @@ export function resolveParentThread(
       : undefined;
   switch (seat.role) {
     case "chief-of-staff":
-    case "maintainer":
     case "user":
       return undefined;
     case "area":

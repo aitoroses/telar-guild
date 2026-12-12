@@ -18,6 +18,7 @@ import {
   type AdmittedGuildConfig,
 } from "../config/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
+import { investigationSeats, isInvestigator, isolationRequired } from "./investigation.ts";
 import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
 import { TELAR_SHOW_GRANT } from "./runners/bb-show.ts";
 import { TRANSCRIPT_COLLECTOR_GRANT } from "./runners/bb-transcript-collect.ts";
@@ -56,6 +57,20 @@ function roleProfiles(entry: RoleSeatingBase): readonly Profile[] | undefined {
 
 export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionProblem[] {
   const problems: AdmissionProblem[] = [];
+  for (const role of Object.keys(investigationSeats)) {
+    const entry = seating.roles?.[role];
+    if (
+      entry === undefined ||
+      (entry.manual === true && Object.keys(entry).every((key) => key === "manual"))
+    ) {
+      continue;
+    }
+    problems.push({
+      path: "seating.roles." + role,
+      message: isolationRequired,
+      fix: "Remove the role from machine.roles and seating.roles, or use a manual seat.",
+    });
+  }
   for (const role of INTERACTIVE_GUILD_ROLES) {
     const entry = seating.roles?.[role];
     if (entry?.manual === true || (entry !== undefined && roleProfiles(entry) !== undefined)) {
@@ -81,7 +96,7 @@ export const DEFAULT_GUILD_SEATING: GuildSeating = {
   onStuckRole: "chief-of-staff",
   roles: {
     user: { manual: true },
-    maintainer: { manual: true },
+    ...investigationSeats,
   },
 };
 
@@ -387,11 +402,11 @@ export function deriveRunnerProcessGrants(
     }
   };
   const roles = seating.roles ?? {};
-  if (GUILD_ROLE_NAMES.some((name) => roles[name] === undefined)) {
+  if (GUILD_ROLE_NAMES.some((name) => !isInvestigator(name) && roles[name] === undefined)) {
     record(defaultRunner, seating.options);
   }
-  for (const role of Object.values(roles)) {
-    if (role.manual === true) continue;
+  for (const [name, role] of Object.entries(roles)) {
+    if (isInvestigator(name) || role.manual === true) continue;
     const profiles = roleProfiles(role);
     if (profiles === undefined) record(role.runner ?? defaultRunner, role.options);
     else if (profiles.some((p) => p.runtime === GUILD_ACP_RUNTIME_ID)) usesGuildRuntime = true;

@@ -331,7 +331,7 @@ describe("guildInstallation display, briefs, federation, and repo gates", () => 
     }
   });
 
-  it("declares protocol display sections on decision protocols and RoleBriefMap briefs on all 11 roles (delegation only when federated)", () => {
+  it("declares protocol display sections on decision protocols and RoleBriefMap briefs on every role (delegation only when federated)", () => {
     const decisionProtocols = new Set(["conversation", "escalation", "outcome", "consult"]);
     for (const federation of [false, true] as const) {
       const spec = guildInstallation(testConfig({ federation }));
@@ -362,7 +362,7 @@ describe("guildInstallation display, briefs, federation, and repo gates", () => 
       }
 
       const roleNames = Object.keys(spec.roles);
-      expect(roleNames).toHaveLength(11);
+      expect(roleNames).toHaveLength(12);
       for (const rname of roleNames) {
         const brief = spec.roles[rname]?.brief;
         expect(brief, `${rname} brief`).toBeDefined();

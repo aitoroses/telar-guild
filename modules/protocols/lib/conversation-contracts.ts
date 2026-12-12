@@ -153,6 +153,7 @@ type SharedConversationFields = {
   readonly pendingDecisionClass: EngineFieldDef<OptionalType<typeof decisionClassContract>>;
   readonly pendingBrief: EngineFieldDef<OptionalType<typeof stdBrief>>;
   readonly pendingAsk: ManagedOptional<string>;
+  readonly improvementRun: Optional<string>;
   readonly previousCase: Optional<string>;
 };
 
@@ -173,6 +174,7 @@ const sharedConversationFields: SharedConversationFields = {
   }),
   pendingBrief: engine(t.optional(stdBrief), { allowFromParentEffect: false }),
   pendingAsk: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
+  improvementRun: t.optional(nonEmpty),
   previousCase: t.optional(nonEmpty),
 };
 

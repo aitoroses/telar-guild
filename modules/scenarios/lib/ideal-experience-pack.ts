@@ -338,6 +338,32 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
     .open("$wait9", openOutcome("Waiting 9"))
     .answer({ case: "$wait9", seat: "$architect", payload: design })
     .answer({ case: "$wait9", seat: "$lead", payload: go })
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "Prioritize",
+          target: "group:1",
+          position: "first",
+          reason: "Ambiguous issue",
+        },
+      },
+      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+    )
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "OrderPart",
+          specRef: "1",
+          ...openOutcome("Ambiguous").data,
+          decisions: [],
+        },
+      },
+      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+    )
     .answer({
       case: "$conv",
       seat: "$cos",

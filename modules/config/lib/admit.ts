@@ -27,6 +27,8 @@ import {
   RepoId,
   RepoRecipesSchema,
   ResolvedSettingsSchema,
+  RepoSettingsSchema,
+  improvementFields,
   RoutingRuleSchema,
   ScopedSettingsSchema,
   SeatingConfigSchema,
@@ -49,10 +51,8 @@ import {
   type GuildOpening,
   type ProjectDraft,
   type RepoConfigData,
-  type ResolvedSettings,
   type RouteTarget,
   type RoutingRule,
-  type ScopedSettings,
   type SeatingConfig,
 } from "./schema.ts";
 
@@ -121,6 +121,7 @@ export const isAdmittedRepo = (v: unknown): v is AdmittedRepo =>
   typeof v === "object" && v !== null && admittedRepos.has(v);
 
 const ROOT_KEYS = new Set([
+  ...Object.keys(improvementFields),
   "format",
   "federation",
   "slots",
@@ -147,7 +148,7 @@ const ProjectConfigDataSchema = Schema.Struct({
       id: RepoId,
       remote: NE,
       defaultBranch: NE,
-      idealPath: NE,
+      idealPath: opt(NE),
       docsPath: opt(DocsPathSchema),
       releases: opt(Schema.Boolean),
       recipes: RepoRecipesSchema,
@@ -156,7 +157,7 @@ const ProjectConfigDataSchema = Schema.Struct({
       measures: Schema.Array(MeasureDeclSchema),
       measureCommand: opt(Schema.NonEmptyArray(NE)),
       workspaceCacheFiles: opt(Schema.Array(WorkspaceCacheFileSchema)),
-      overrides: opt(ScopedSettingsSchema),
+      overrides: opt(RepoSettingsSchema),
     }),
   ),
   doneWhen: NE,
@@ -168,7 +169,6 @@ const ProjectConfigDataSchema = Schema.Struct({
 const decFormat = Schema.decodeUnknownResult(GuildConfigFormatSchema);
 const decFederation = Schema.decodeUnknownResult(Schema.Boolean);
 const decSlots = Schema.decodeUnknownResult(GuildSlotsConfigSchema);
-const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
 const decSendHook = Schema.decodeUnknownResult(SendHookRefSchema);
 const decSeating = Schema.decodeUnknownResult(SeatingConfigSchema);
 const decAccount = Schema.decodeUnknownResult(AccountConfigSchema);
@@ -206,6 +206,8 @@ function fixForSchemaIssue(
   path: readonly ConfigPathSegment[],
 ): string {
   const leaf = path.at(-1);
+  if (path.includes("rotation") && path.includes("modes"))
+    return "Choose one or more distinct modes from shape, formal, verify and no-prose. Challenge requires a manual prompt.";
   if (code === "MissingField") {
     if (leaf === "command" && path.includes("productionCheck")) {
       return 'Add required "command" argv array (e.g. ["log-query", "--source", "..."]) to LogQuery productionCheck';
@@ -220,6 +222,12 @@ function fixForSchemaIssue(
     return `Remove unsupported field "${String(leaf ?? "value")}"`;
   }
   if (leaf === "better") return BETTER_FIX;
+  if (leaf === "maxProposals") return "Set maxProposals to an integer from 1 to 10";
+  if (leaf === "everyOutcomes") return "Set everyOutcomes to a positive safe integer";
+  if (leaf === "approval") return 'Set approval to "user" or "tiered"';
+  if (leaf === "cadence") return 'Set cadence to "daily", "weekly", or "monthly"';
+  if (leaf === "every") return 'Set rotation.every to "weekly" or "monthly"';
+  if (leaf === "weeds") return 'Use "weekly" or { everyOutcomes: 5 }';
   if (leaf === "cap") return "Set account cap to a finite number in (0, 1]";
   if (leaf === "defaultEffort" || leaf === "effort") {
     return 'Set effort to one of "low", "medium", "high", "xhigh", "max"';
@@ -305,12 +313,6 @@ function decodeSection<T>(
   return undefined;
 }
 
-function mergeDefaults(overrides: ScopedSettings | undefined): ResolvedSettings {
-  return overrides === undefined
-    ? GUILD_DEFAULT_SETTINGS
-    : { ...GUILD_DEFAULT_SETTINGS, ...overrides };
-}
-
 function semErr(
   path: readonly ConfigPathSegment[],
   code: ConfigValidationErrorCode,
@@ -380,7 +382,7 @@ export function admitGuildConfig(
         path: [key],
         code: "UnexpectedField",
         reason: `Unknown top-level configuration field "${key}"`,
-        fix: `Remove "${key}"; allowed top-level fields are format, defaults, seating, accounts, areas, projects`,
+        fix: `Remove "${key}". Allowed top-level fields are ${[...ROOT_KEYS].join(", ")}`,
       });
     }
   }
@@ -392,9 +394,7 @@ export function admitGuildConfig(
   const slots: GuildSlotsConfig | undefined = Object.hasOwn(raw, "slots")
     ? decodeSection(decSlots, raw["slots"], ["slots"], errors)
     : undefined;
-  const defaultsOverrides = Object.hasOwn(raw, "defaults")
-    ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
-    : undefined;
+  const { improvements, defaultsOverrides } = decodeSettings(raw, errors);
   const sendHook = Object.hasOwn(raw, "sendHook")
     ? decodeSection(decSendHook, raw["sendHook"], ["sendHook"], errors)
     : undefined;
@@ -890,7 +890,7 @@ export function admitGuildConfig(
 
   const resolvedDefaults = decodeSection(
     decResolvedDefaults,
-    mergeDefaults(defaultsOverrides),
+    { ...GUILD_DEFAULT_SETTINGS, ...improvements, ...defaultsOverrides },
     ["defaults"],
     errors,
   );
@@ -906,6 +906,7 @@ export function admitGuildConfig(
     format,
     federation: federation ?? false,
     ...(slots !== undefined ? { slots } : {}),
+    ...improvements,
     defaults: resolvedDefaults,
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
@@ -931,6 +932,7 @@ export function admitGuildConfig(
     format,
     ...(federation !== undefined ? { federation } : {}),
     ...(slots !== undefined ? { slots } : {}),
+    ...improvements,
     ...(defaultsOverrides !== undefined ? { defaults: defaultsOverrides } : {}),
     ...(sendHook !== undefined ? { sendHook } : {}),
     seating,
@@ -962,4 +964,23 @@ export function getAdmittedRepo(
 ): AdmittedRepo | undefined {
   const project = getAdmittedProject(config, pId);
   return project?.repos.find((r) => r.data.id === rId);
+}
+
+const decImprovements = Schema.decodeUnknownResult(Schema.Struct(improvementFields));
+const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
+function decodeSettings(raw: Readonly<Record<string, unknown>>, errors: ConfigValidationError[]) {
+  const improvements = decodeSection(
+    decImprovements,
+    Object.fromEntries(
+      Object.keys(improvementFields)
+        .filter((key) => Object.hasOwn(raw, key))
+        .map((key) => [key, raw[key]]),
+    ),
+    [],
+    errors,
+  );
+  const defaultsOverrides = Object.hasOwn(raw, "defaults")
+    ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
+    : undefined;
+  return { improvements, defaultsOverrides };
 }

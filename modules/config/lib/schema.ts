@@ -240,7 +240,69 @@ export const ProviderOptionsSchema: Schema.Decoder<Readonly<Record<string, strin
 export type Readers = "reviewer" | "full";
 export const ReadersSchema: Schema.Decoder<Readers> = Schema.Literals(["reviewer", "full"]);
 
-export interface ResolvedSettings {
+export type GardenRotationMode = "shape" | "formal" | "verify" | "no-prose";
+export interface ImprovementSettings {
+  readonly improvements?: { readonly approval?: "user" | "tiered" };
+  readonly retro?:
+    | boolean
+    | {
+        readonly maxProposals?: number;
+        readonly everyOutcomes?: number;
+        readonly cadence?: "daily" | "weekly" | "monthly";
+      };
+  readonly garden?:
+    | boolean
+    | {
+        readonly maxProposals?: number;
+        readonly weeds?: "weekly" | { readonly everyOutcomes: number };
+        readonly rotation?: {
+          readonly every: "weekly" | "monthly";
+          readonly modes: readonly [GardenRotationMode, ...GardenRotationMode[]];
+        };
+      };
+}
+
+const maxProposals = opt(PositiveInt.check(Schema.isLessThanOrEqualTo(10)));
+const rotationModes = Schema.NonEmptyArray(
+  Schema.Literals(["shape", "formal", "verify", "no-prose"]),
+).check(
+  Schema.makeFilter(
+    (modes) => new Set(modes).size === modes.length || "Choose distinct rotation modes",
+  ),
+);
+
+export const improvementFields: {
+  readonly [K in keyof ImprovementSettings]-?: Schema.optionalKey<
+    Schema.Decoder<Required<ImprovementSettings>[K]>
+  >;
+} = {
+  improvements: opt(Schema.Struct({ approval: opt(Schema.Literals(["user", "tiered"])) })),
+  retro: opt(
+    Schema.Union([
+      Schema.Boolean,
+      Schema.Struct({
+        maxProposals,
+        everyOutcomes: opt(PositiveInt),
+        cadence: opt(Schema.Literals(["daily", "weekly", "monthly"])),
+      }),
+    ]),
+  ),
+  garden: opt(
+    Schema.Union([
+      Schema.Boolean,
+      Schema.Struct({
+        maxProposals,
+        weeds: opt(
+          Schema.Union([Schema.Literal("weekly"), Schema.Struct({ everyOutcomes: PositiveInt })]),
+        ),
+        rotation: opt(
+          Schema.Struct({ every: Schema.Literals(["weekly", "monthly"]), modes: rotationModes }),
+        ),
+      }),
+    ]),
+  ),
+};
+export interface ResolvedSettings extends ImprovementSettings {
   readonly maxReopenRounds: number;
   readonly readers: Readers;
   readonly maxExchangesPerConversation: number;
@@ -248,14 +310,21 @@ export interface ResolvedSettings {
   readonly spendCapUsd: number;
 }
 export type ScopedSettings = { readonly [K in keyof ResolvedSettings]?: ResolvedSettings[K] };
-export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struct({
+const repoSettingsFields = {
   maxReopenRounds: opt(MaxReopenRounds),
   readers: opt(ReadersSchema),
   maxExchangesPerConversation: opt(PositiveInt),
   allowNoRegressionOverride: opt(Schema.Boolean),
   spendCapUsd: opt(PositiveFinite),
+};
+type RepoSettings = Omit<ScopedSettings, keyof ImprovementSettings>;
+export const RepoSettingsSchema: Schema.Decoder<RepoSettings> = Schema.Struct(repoSettingsFields);
+export const ScopedSettingsSchema: Schema.Decoder<ScopedSettings> = Schema.Struct({
+  ...repoSettingsFields,
+  ...improvementFields,
 });
 export const ResolvedSettingsSchema: Schema.Decoder<ResolvedSettings> = Schema.Struct({
+  ...improvementFields,
   maxReopenRounds: MaxReopenRounds,
   readers: ReadersSchema,
   maxExchangesPerConversation: PositiveInt,
@@ -425,7 +494,7 @@ export interface RepoDraft {
   readonly id: RepoId;
   readonly remote: string;
   readonly defaultBranch: string;
-  readonly idealPath: string;
+  readonly idealPath?: string;
   readonly docsPath?: string;
   readonly releases?: boolean;
   readonly recipes?: RepoRecipes;
@@ -434,13 +503,13 @@ export interface RepoDraft {
   readonly measures?: readonly MeasureDecl[];
   readonly measureCommand?: readonly [string, ...string[]];
   readonly workspaceCacheFiles?: readonly WorkspaceCacheFile[];
-  readonly overrides?: ScopedSettings;
+  readonly overrides?: RepoSettings;
 }
 export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   id: RepoId,
   remote: NE,
   defaultBranch: NE,
-  idealPath: NE,
+  idealPath: opt(NE),
   docsPath: opt(DocsPathSchema),
   releases: opt(Schema.Boolean),
   recipes: opt(RepoRecipesSchema),
@@ -449,7 +518,7 @@ export const RepoDraftSchema: Schema.Decoder<RepoDraft> = Schema.Struct({
   measures: opt(Schema.Array(MeasureDeclSchema)),
   measureCommand: opt(Schema.NonEmptyArray(NE)),
   workspaceCacheFiles: opt(Schema.Array(WorkspaceCacheFileSchema)),
-  overrides: opt(ScopedSettingsSchema),
+  overrides: opt(RepoSettingsSchema),
 });
 
 export interface ProjectDraft {
@@ -609,7 +678,7 @@ export const GuildSlotsConfigSchema: Schema.Decoder<GuildSlotsConfig> = Schema.S
   ),
 });
 
-export interface GuildConfigInput {
+export interface GuildConfigInput extends ImprovementSettings {
   readonly format: "telar-guild.config/1";
   readonly federation?: boolean;
   readonly slots?: GuildSlotsConfig;
@@ -623,6 +692,7 @@ export interface GuildConfigInput {
   readonly initialCases?: readonly GuildOpening[];
 }
 export const GuildConfigInputSchema: Schema.Decoder<GuildConfigInput> = Schema.Struct({
+  ...improvementFields,
   format: GuildConfigFormatSchema,
   federation: opt(Schema.Boolean),
   slots: opt(GuildSlotsConfigSchema),

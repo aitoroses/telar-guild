@@ -35,6 +35,34 @@ import {
 const scratch = createHostScratch("host-bundle-and-bb-");
 
 describe("guild host: bundle freshness, hooks, openings, and bb lifecycle", () => {
+  it("admits serialized improvement settings and points to invalid rotation modes", () => {
+    const input = {
+      name: "sample",
+      improvements: { approval: "tiered" },
+      retro: { everyOutcomes: 5, cadence: "weekly" },
+      garden: { rotation: { every: "monthly", modes: ["shape", "formal"] } },
+      defaults: { garden: true },
+    } as const;
+    const admit = (config: unknown) =>
+      call({ type: "call", id: input.name, point: "install:admit", args: { config } });
+    const config: unknown = JSON.parse(JSON.stringify(guild.config(input)));
+    expect(config).toMatchObject(input);
+    expect(admit(config)).toMatchObject({ type: "answer", value: [] });
+    const invalid = {
+      ...input,
+      garden: { rotation: { every: "monthly", modes: ["shape", "challenge"] } },
+    };
+    expect(admit(invalid)).toMatchObject({
+      type: "answer",
+      value: [
+        {
+          path: "garden.rotation.modes[1]",
+          fix: "Choose one or more distinct modes from shape, formal, verify and no-prose. Challenge requires a manual prompt.",
+        },
+      ],
+    });
+  });
+
   it("matches the generator output, compiled guildInstallation spec, and telar.lock", async () => {
     await assertInstallationFresh(INSTALL_DIR);
 

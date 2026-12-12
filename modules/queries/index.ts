@@ -61,3 +61,6 @@ export {
 } from "./lib/works.ts";
 export * from "./lib/decisions.ts";
 export { vitalSigns } from "./lib/vital-signs.ts";
+export { gardenContext, retroWindow } from "./lib/contexts.ts";
+export { improvements, improvementHistory } from "./lib/improvements.ts";
+export { improvementsDue } from "./lib/improvements-due.ts";

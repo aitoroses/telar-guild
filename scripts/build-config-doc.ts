@@ -79,6 +79,12 @@ function isSection(value: string): value is Section {
 }
 
 const RAW_META_ROWS = `
+improvements.approval | top | \`"user"\` | Choose \`"user"\` (default) or \`"tiered"\` | Approval policy shared by retro and garden | Project policy | |
+retro | top | \`{ everyOutcomes: 5 }\` | Positive outcome count, valid cadence and proposal limit | Enable retrospectives for each project | Project policy | |
+garden | top | \`{ weeds: "weekly" }\` | Valid weeds schedule, rotation and proposal limit | Enable project maintenance | Project policy | |
+defaults.improvements.approval | defaults | \`"tiered"\` | Same as \`improvements.approval\` | Override the top-level approval policy | Project policy | |
+defaults.retro | defaults | \`{ cadence: "monthly" }\` | Same as \`retro\` | Replace the top-level retro setting | Project policy | |
+defaults.garden | defaults | \`true\` | Same as \`garden\` | Replace the top-level garden setting | Project policy | |
 name | top | \`"acme"\` | \`name\` empty or non-string (\`install:admit\`) | Installation home path and \`TELAR_SEAT\` prefix | Spec \`name\` | |
 federation | top | \`true\` | \`InvalidType\` when not a boolean | Opts the installation into cross-instance \`delegation\` child cases, \`telar.std/observe/instance-case/1\`, and \`instances: ["*"]\` read-only grant on \`telar.std\` (default \`false\`, keeping product installations isolated) | Spec protocols and \`roster.grants["telar.std"].instances\` | |
 machine.name | top | \`"shared"\` | Unknown shared installation or a reference to this team | Selects the installation that grants a turn | \`case-opened\` (lease) | |
@@ -129,7 +135,7 @@ projects[].overrides | projects | \`{ maxReopenRounds: 1 }\` | Same rules as \`d
 projects[].repos[].id | repos | \`"storefront-api"\` | \`InvalidValue\`, or \`DuplicateRepoId\` within a project or across projects with different remotes | Repository id on outcome cases and health checks | \`case-opened\`, \`case-data-recorded\` (\`repo\`) | |
 projects[].repos[].remote | repos | \`"git@github.com:acme/storefront.git"\` | \`InvalidValue\`, or \`InvalidRepoRemote\` when \`ci\` is \`Checks\` without \`owner/name\` | GitHub slug for the \`ci.green\` observer | \`check-observed\` (\`ci.green\`) | |
 projects[].repos[].defaultBranch | repos | \`"main"\` | \`InvalidValue\` when empty | Recorded on the admitted repo | None | |
-projects[].repos[].idealPath | repos | \`"docs/ideal.md"\` | \`InvalidValue\` when empty | Path to the repository ideal document | None | |
+projects[].repos[].idealPath | repos | \`"docs/ideal.md"\` | \`InvalidValue\` when empty | Optional path to a repository ideal document | None | |
 projects[].repos[].docsPath | repos | \`"docs"\` | \`InvalidValue\` on unsafe relative path (\`..\`, \`.\`, leading/trailing \`/\`, \`\\\`, empty/whitespace, or control chars) | Declares the repository documentation root so \`architect\`, \`builder\`, and \`reviewer\` apply \`perfect-docs\` on public-surface or doc changes (default \`"docs"\` on \`docs\` kind; exempt on \`changeKind: "move"\`) | \`case-opened\` (\`docsPaths\`), \`rules-adopted\` | |
 projects[].repos[].releases | repos | \`false\` | \`InvalidType\` when not a boolean | Whether an outcome waits in \`release-waiting\` for observed check \`release.published\` (the repository's latest published GitHub release from \`GET /releases/latest\` whose tag contains the merge commit). Defaults to \`true\` for GitHub repos; set \`false\` (or use a non-GitHub remote) to pass straight through \`release-waiting\` to \`released\` | \`check-observed\` (\`release.published\`), \`step-taken\` | |
 projects[].repos[].recipes | repos | \`{ check: { _tag: "Command", command: "just check" }, ... }\` | \`MissingResolvedField\` when neither kind nor repo supplies recipes | Local \`check\`, \`build\`, \`lint\`, \`typecheck\`, and \`test\` commands | None | |
@@ -138,7 +144,7 @@ projects[].repos[].productionCheck | repos | \`{ _tag: "Endpoint", url: "https:/
 projects[].repos[].measures | repos | \`[{ id: "lint-warnings", unit: "warnings" }]\` | \`DuplicateMeasureId\` or \`InvalidValue\` | Declared repo health measures checked by \`health.no-regression\` | \`check-observed\` (\`health.no-regression\`) | |
 projects[].repos[].measureCommand | repos | \`["just", "measure"]\` | \`InvalidValue\` when empty array or empty element, or \`ConflictingRepoMeasureCommand\` when another project declares the same repo id with a different measureCommand | \`command\` observer for \`health.no-regression\`, its \`process\` grant, and \`telar.std\` \`repos\` root | \`check-observed\` (\`health.no-regression\`) | |
 projects[].repos[].workspaceCacheFiles | repos | \`[{ path: ".tool-cache.json", content: '{"dir":"{{cache}}/tool"}\\n' }]\` | \`InvalidValue\` on unsafe relative path (\`..\`, \`.\`, leading/trailing \`/\`, \`\\\`, control chars, or managed seat directory \`s-<digits>\`), or \`ConflictingWorkspaceCacheFile\` when entries write conflicting content or overlapping file/directory prefixes | Materialized idempotently under \`roots/workspaces/<path>\` before worktree spawn for tools that walk parent directories, keeping git worktrees clean (\`{{cache}}\` expands to \`<roots/cache>/<repo.id>\`) | \`rules-adopted\` | |
-projects[].repos[].overrides | repos | \`{ spendCapUsd: 25 }\` | Same rules as \`defaults.*\` | Repo-level overrides for scoped settings | Resolved settings | |
+projects[].repos[].overrides | repos | \`{ spendCapUsd: 25 }\` | Excludes \`improvements\`, \`retro\` and \`garden\` | Repo-level overrides for scoped settings | Resolved settings | |
 initialCases[] | openings | \`{ area: "web", title: "Kickoff", question: "What ships first?" }\` | \`UnknownArea\` on conversations, \`UnknownProject\` on outcomes, or \`InvalidValue\` | Opens each listed conversation or outcome once per content hash on \`telar host\` | \`case-opened\` | initialCases[]. |
 `.trim();
 
@@ -398,6 +404,14 @@ export function renderConfigReference(
         `\`${JSON.stringify(v)}\``,
       ]),
     ),
+    "",
+    "## Retro and garden",
+    "",
+    "Both are off by default. Use `true` for manual runs or an object to set a schedule or proposal limit. Each run accepts up to `maxProposals` proposals (1 to 10, default 5). Set `improvements.approval` to `user` (default) or `tiered` for both.",
+    "",
+    "Each project resolves `retro`, `garden` and `improvements` separately. Project overrides take precedence over area overrides, then `defaults`, then top-level settings. Each value replaces the entire inherited setting. Use `retro: false` to disable an inherited retrospective or `retro: true` to keep it manual. Repository overrides cannot change project policy.",
+    "",
+    "For `retro`, set `everyOutcomes` to a positive integer or `cadence` to `daily`, `weekly` or `monthly`. For `garden`, set `weeds` to `weekly` or `{ everyOutcomes: 5 }`. An optional `rotation` takes `every` (`weekly` or `monthly`) and a non-empty list of distinct `modes` drawn from `shape`, `formal`, `verify` and `no-prose`. Challenge requires a manual prompt. Schedules are recorded when an area opens. The chief checks `telar query improvements-due` on normal passes. The query suggests answers for active windows and does not wake a seat.",
     "",
     "## Built-in project kinds",
     "",

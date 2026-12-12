@@ -1,5 +1,5 @@
 import type { AdmittedGuildConfig } from "../../config/index.ts";
-import { vitalSigns } from "../../queries/index.ts";
+import { gardenContext, retroWindow, vitalSigns } from "../../queries/index.ts";
 import {
   FINDING,
   READY_BREAK_FIXED,
@@ -29,7 +29,7 @@ const work = (
       id,
       startedAt: `2026-01-01T00:00:${from}Z`,
       endedAt: `2026-01-01T00:00:${to}Z`,
-      evidence: { readings },
+      evidence: { readings, readingsScope: "turn" as const },
     },
   ],
 });
@@ -210,6 +210,18 @@ function buildMeasuresRegressedScenarios(
       { case: "$o2", seat: "$lead", payload: { _tag: "Close", prune: "Removed legacy path" } },
       { expect: { states: { $o2: "closed" } } },
     );
+  const context = {
+    project: "alpha",
+    repo: "alpha-svc",
+    state: "closed",
+    protocol: "outcome",
+    at: 1767225600000,
+    elapsedMs: 0,
+    reviewRounds: 1,
+    reopens: 0,
+    findings: [],
+    decisions: [],
+  };
   const midwayBuilt = midway.build();
   const shippedBuilt = shipped.build();
   return [
@@ -230,6 +242,53 @@ function buildMeasuresRegressedScenarios(
         {
           view: vitalSigns,
           rows: measureTable(casesHashOf(shippedBuilt.spec), REGRESSED_SHIPPED_TABLE),
+        },
+        {
+          view: gardenContext,
+          args: { project: "alpha", repo: "alpha-svc" },
+          rows: [
+            {
+              ...context,
+              case: "c-000003",
+              title: "Reworked outcome",
+              health: [
+                {
+                  fact: "f-000175",
+                  ok: 0,
+                  readings: { "lint-warnings": 6, "test-duration": 1000 },
+                },
+                {
+                  fact: "f-000265",
+                  ok: 1,
+                  readings: { "lint-warnings": 3, "test-duration": 1000 },
+                },
+              ],
+            },
+            {
+              ...context,
+              case: "c-000005",
+              title: "Third outcome",
+              health: [
+                {
+                  fact: "f-000259",
+                  ok: 1,
+                  readings: { "lint-warnings": 5, "test-duration": 900, coverage: 10 },
+                },
+              ],
+            },
+            {
+              ...context,
+              case: "c-000001",
+              title: "First outcome",
+              health: [
+                {
+                  fact: "f-000086",
+                  ok: 1,
+                  readings: { "lint-warnings": 3, "test-duration": 1000 },
+                },
+              ],
+            },
+          ],
         },
       ],
     },
@@ -429,6 +488,84 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
       fileName: "57-story-55-vital-signs.scenario.json",
       scenario: builtScenario,
       queryProofs: [
+        {
+          view: retroWindow,
+          args: { project: "alpha", outcome: "all" },
+          rows: [
+            {
+              case: "c-000001",
+              project: "alpha",
+              repo: "alpha-svc",
+              protocol: "outcome",
+              state: "closed",
+              title: "Alpha seen outcome",
+              at: 1767225610000,
+              elapsedMs: 10000,
+              reviewRounds: 1,
+              reopens: 0,
+              consults: [],
+              escalations: [],
+              findings: [],
+              health: [],
+              decisions: [],
+              usd: 0.5,
+              turns: [
+                {
+                  fact: "f-000232",
+                  seat: "s-000002",
+                  role: "builder",
+                  profile: null,
+                  session: null,
+                  result: null,
+                  usd: 0.5,
+                  input: 1000,
+                  output: 200,
+                  cacheRead: 5000,
+                  cacheWrite: 300,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          view: retroWindow,
+          args: { project: "beta", outcome: "c-000003" },
+          rows: [
+            {
+              case: "c-000003",
+              project: "beta",
+              repo: "beta-svc",
+              protocol: "outcome",
+              state: "closed",
+              title: "Beta reopened outcome",
+              at: 1767225635000,
+              elapsedMs: 25000,
+              reviewRounds: 2,
+              reopens: 1,
+              consults: [],
+              escalations: [],
+              findings: [{ case: "c-000004", title: FINDING.title }],
+              health: [],
+              decisions: [],
+              usd: 0.25,
+              turns: [
+                {
+                  fact: "f-000234",
+                  seat: "s-000005",
+                  role: "lead",
+                  profile: null,
+                  session: null,
+                  result: null,
+                  usd: 0.25,
+                  input: null,
+                  output: null,
+                  cacheRead: null,
+                  cacheWrite: null,
+                },
+              ],
+            },
+          ],
+        },
         {
           view: vitalSigns,
           rows: measureTable(

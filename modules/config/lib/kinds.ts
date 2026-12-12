@@ -296,7 +296,7 @@ export function composeProjectDraft(
         id: repo.id,
         remote: repo.remote,
         defaultBranch: repo.defaultBranch,
-        idealPath: repo.idealPath,
+        ...(repo.idealPath !== undefined ? { idealPath: repo.idealPath } : {}),
         ...(docsPath !== undefined ? { docsPath } : {}),
         ...(repo.releases !== undefined ? { releases: repo.releases } : {}),
         recipes,

@@ -48,6 +48,24 @@ export type Seating = GuildRunnerChoice & {
 };
 
 export interface GuildHostConfigInput {
+  readonly improvements?: {
+    readonly approval?: "user" | "tiered";
+  };
+  readonly retro?: boolean | {
+    readonly maxProposals?: number;
+    readonly everyOutcomes?: number;
+    readonly cadence?: "daily" | "weekly" | "monthly";
+  };
+  readonly garden?: boolean | {
+    readonly maxProposals?: number;
+    readonly weeds?: "weekly" | {
+      readonly everyOutcomes: number;
+    };
+    readonly rotation?: {
+      readonly every: "weekly" | "monthly";
+      readonly modes: readonly ["shape" | "formal" | "verify" | "no-prose", ...("shape" | "formal" | "verify" | "no-prose")[]];
+    };
+  };
   readonly name: string;
   readonly federation?: boolean;
   readonly slots?: {
@@ -95,6 +113,24 @@ export interface GuildHostConfigInput {
     readonly maxExchangesPerConversation?: number;
     readonly allowNoRegressionOverride?: boolean;
     readonly spendCapUsd?: number;
+    readonly improvements?: {
+      readonly approval?: "user" | "tiered";
+    };
+    readonly retro?: boolean | {
+      readonly maxProposals?: number;
+      readonly everyOutcomes?: number;
+      readonly cadence?: "daily" | "weekly" | "monthly";
+    };
+    readonly garden?: boolean | {
+      readonly maxProposals?: number;
+      readonly weeds?: "weekly" | {
+        readonly everyOutcomes: number;
+      };
+      readonly rotation?: {
+        readonly every: "weekly" | "monthly";
+        readonly modes: readonly ["shape" | "formal" | "verify" | "no-prose", ...("shape" | "formal" | "verify" | "no-prose")[]];
+      };
+    };
   };
   readonly accounts?: readonly {
     readonly id: string;
@@ -134,6 +170,24 @@ export interface GuildHostConfigInput {
       readonly maxExchangesPerConversation?: number;
       readonly allowNoRegressionOverride?: boolean;
       readonly spendCapUsd?: number;
+      readonly improvements?: {
+        readonly approval?: "user" | "tiered";
+      };
+      readonly retro?: boolean | {
+        readonly maxProposals?: number;
+        readonly everyOutcomes?: number;
+        readonly cadence?: "daily" | "weekly" | "monthly";
+      };
+      readonly garden?: boolean | {
+        readonly maxProposals?: number;
+        readonly weeds?: "weekly" | {
+          readonly everyOutcomes: number;
+        };
+        readonly rotation?: {
+          readonly every: "weekly" | "monthly";
+          readonly modes: readonly ["shape" | "formal" | "verify" | "no-prose", ...("shape" | "formal" | "verify" | "no-prose")[]];
+        };
+      };
     };
   }[];
   readonly projects?: readonly {
@@ -144,7 +198,7 @@ export interface GuildHostConfigInput {
       readonly id: string;
       readonly remote: string;
       readonly defaultBranch: string;
-      readonly idealPath: string;
+      readonly idealPath?: string;
       readonly docsPath?: string;
       readonly releases?: boolean;
       readonly recipes?: {
@@ -240,6 +294,24 @@ export interface GuildHostConfigInput {
       readonly maxExchangesPerConversation?: number;
       readonly allowNoRegressionOverride?: boolean;
       readonly spendCapUsd?: number;
+      readonly improvements?: {
+        readonly approval?: "user" | "tiered";
+      };
+      readonly retro?: boolean | {
+        readonly maxProposals?: number;
+        readonly everyOutcomes?: number;
+        readonly cadence?: "daily" | "weekly" | "monthly";
+      };
+      readonly garden?: boolean | {
+        readonly maxProposals?: number;
+        readonly weeds?: "weekly" | {
+          readonly everyOutcomes: number;
+        };
+        readonly rotation?: {
+          readonly every: "weekly" | "monthly";
+          readonly modes: readonly ["shape" | "formal" | "verify" | "no-prose", ...("shape" | "formal" | "verify" | "no-prose")[]];
+        };
+      };
     };
   }[];
 }

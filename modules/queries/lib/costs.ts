@@ -41,7 +41,7 @@ ORDER BY at, "case"
  * operation happens in the same order as `CAST(ROUND((julianday(col) - 2440587.5) * 86400000) AS INTEGER)`.
  * Returns NULL for NULL or inputs SQLite's julianday() rejects.
  */
-const isoToEpochMsSql = (col: string): string => `(SELECT
+export const isoToEpochMsSql = (col: string): string => `(SELECT
   CASE
     WHEN s_ok
       AND m0 BETWEEN 1 AND 12 AND d BETWEEN 1 AND 31

@@ -6,6 +6,7 @@ import {
 } from "./admit.ts";
 import type {
   AreaId,
+  ImprovementSettings,
   ProjectId,
   RepoId,
   ResolvedSettings,
@@ -98,7 +99,13 @@ export function resolveSettings(
   }
 
   const d = config.data.defaults;
+  const retro = resolveKey("retro", undefined, projectOverrides, area.overrides, d);
+  const garden = resolveKey("garden", undefined, projectOverrides, area.overrides, d);
+  const improvements = resolveKey("improvements", undefined, projectOverrides, area.overrides, d);
   return Object.freeze({
+    ...(retro.value !== undefined ? { retro } : {}),
+    ...(garden.value !== undefined ? { garden } : {}),
+    ...(improvements.value !== undefined ? { improvements } : {}),
     maxReopenRounds: resolveKey(
       "maxReopenRounds",
       repoOverrides,
@@ -122,5 +129,36 @@ export function resolveSettings(
       d,
     ),
     spendCapUsd: resolveKey("spendCapUsd", repoOverrides, projectOverrides, area.overrides, d),
+  });
+}
+
+export interface ImprovementPolicy {
+  readonly project: string;
+  readonly area: string;
+  readonly approval: "user" | "tiered";
+  readonly retro?: Exclude<ImprovementSettings["retro"], boolean | undefined> & {
+    readonly maxProposals: number;
+  };
+  readonly garden?: Exclude<ImprovementSettings["garden"], boolean | undefined> & {
+    readonly maxProposals: number;
+  };
+}
+
+/** One policy per opted-in project. A boolean true enables manual runs only. */
+export function improvementPolicies(config: AdmittedGuildConfig): readonly ImprovementPolicy[] {
+  return config.projects.flatMap(({ data }) => {
+    const settings = resolveSettings(config, { projectId: data.id, areaId: data.area });
+    const retro = settings.retro?.value;
+    const garden = settings.garden?.value;
+    if (!retro && !garden) return [];
+    return [
+      {
+        project: data.id,
+        area: data.area,
+        approval: settings.improvements?.value?.approval ?? "user",
+        ...(retro ? { retro: { maxProposals: 5, ...(retro === true ? {} : retro) } } : {}),
+        ...(garden ? { garden: { maxProposals: 5, ...(garden === true ? {} : garden) } } : {}),
+      },
+    ];
   });
 }

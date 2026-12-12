@@ -124,16 +124,52 @@ describe("named runtime profiles", () => {
         expect.objectContaining({ path: "machine.roles.builder" }),
       );
   });
-  it("refuses a scoped override that would change the named model", () => {
-    const config = guild.config({
-      ...team,
-      accounts: [{ id: "one", provider: "demo", cap: 1 }],
-      routing: [{ match: { role: "builder" }, prefer: { account: "one", model: "large" } }],
+  const routed = {
+    ...team,
+    areas: [{ id: "blue" }],
+    accounts: [
+      { id: "one", provider: "demo", cap: 1 },
+      { id: "two", provider: "demo", cap: 1 },
+    ],
+  };
+  const incompatible = { account: "one", model: "large" };
+  const compatible = { account: "two", model: "small" };
+  it.each([{ role: "builder" }, { area: "blue" }, {}] as const)(
+    "refuses a route with no compatible model for %j",
+    (match) => {
+      const result = admit(guild.config({ ...routed, routing: [{ match, prefer: incompatible }] }));
+      expect(result.type).toBe("answer");
+      if (result.type === "answer")
+        expect(result.value).toContainEqual(expect.objectContaining({ path: "routing[0].prefer" }));
+    },
+  );
+  it("allows a shared role to use a compatible fallback on a broad route", () => {
+    const routing = [{ match: {}, prefer: incompatible, fallback: [compatible] }];
+    expect(admit(guild.config({ ...routed, routing }))).toMatchObject({
+      type: "answer",
+      value: [],
     });
-    const result = admit(config);
+  });
+  it("keeps a broad route for other roles when a specific rule covers the shared role", () => {
+    const routing = [
+      { match: { area: "blue" }, prefer: incompatible },
+      { match: { area: "blue", role: "builder" }, prefer: compatible },
+    ] as const;
+    expect(admit(guild.config({ ...routed, routing }))).toMatchObject({
+      type: "answer",
+      value: [],
+    });
+  });
+  it("requires compatible fallbacks on a role-specific route", () => {
+    const routing = [
+      { match: { role: "builder" }, prefer: compatible, fallback: [incompatible] },
+    ] as const;
+    const result = admit(guild.config({ ...routed, routing }));
     expect(result.type).toBe("answer");
     if (result.type === "answer")
-      expect(result.value).toContainEqual(expect.objectContaining({ path: "routing[0].prefer" }));
+      expect(result.value).toContainEqual(
+        expect.objectContaining({ path: "routing[0].fallback[0]" }),
+      );
   });
   it("keeps all cases on a shared seat inside their allowed areas", () => {
     const config = guild.config({

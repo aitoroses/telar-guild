@@ -13,7 +13,7 @@ A team installs a released guild with `telar` alone and no credential:
 <!-- x-release-please-start-version -->
 
 ```sh
-telar init github:aitoroses/telar-guild@v0.51.0
+telar init github:aitoroses/telar-guild@v0.52.0
 telar check
 ```
 

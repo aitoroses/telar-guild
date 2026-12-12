@@ -76,7 +76,7 @@ Set `machine.name` to the registered installation name. Give each profile in `ma
 
 List the profile names under `machine.roles.builder` in preference order. Give adjacent profiles the same `group` when their runtime and settings are identical and spending policy may choose between their accounts. Each account can appear once per role.
 
-An existing routing rule narrows and orders the role's choices for a turn. A target with a model must match the profile's model. Omit effort for this ACP runtime. Disabled accounts, accounts outside the case's allowed area and accounts in cooldown stay excluded on retry. For a seat with several cases the account must be eligible for all of them.
+An existing routing rule narrows and orders the role's choices for a turn. For a role-specific rule, every target must match a profile for that role. A rule without a role must offer at least one compatible target for each shared role it governs. A fallback can satisfy this requirement. If a target specifies a model, it must match the profile's model. Omit effort for this ACP runtime. Disabled accounts, accounts outside the case's allowed area and accounts in cooldown stay excluded on retry. For a seat with several cases the account must be eligible for all of them.
 
 To review stalled builds, set `machine.stall` to positive millisecond intervals such as `{ warnAfterMs: 900000, reviewAfterMs: 1800000 }`. The builder must use shared capacity. Inspect `telar status` at the warning and check for progress or an intentional wait.
 

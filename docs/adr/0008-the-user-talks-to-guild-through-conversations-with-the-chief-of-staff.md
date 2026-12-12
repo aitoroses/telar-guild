@@ -20,6 +20,12 @@ In operator, decisions were relayed by hand between sessions, and relays lost or
 - The loop between talking and waiting-on-you is bounded ([ADR 0046](0046-a-conversations-exchanges-are-bounded.md)).
 - An `Order` no longer copies the governing decisions onto its outcome. Decisions are recorded on their own case and read through the lineage ([ADR 0084](0084-decisions-are-typed-answer-fields-recorded-on-their-own-case.md)).
 
+## Amended
+
+Successor: [ADR 0117](0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)
+
+The `user` seat holds no debts in conversations or escalations: clarity-checked `ask-brief` messages, `waiting-on-you` answers, read acknowledgements, and close/reopen steps belong to `chief-of-staff`, who records reserved-class answers with `user-message` evidence.
+
 ## Status
 
-Accepted
+Amended

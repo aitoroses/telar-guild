@@ -22,6 +22,7 @@ import {
 import { CLARITY_QUESTION_ID, CLARITY_QUESTION_VERSION, clarityJudgment } from "./clarity.ts";
 import { DECISIONS_SECTION, recordDecisions } from "./decisions.ts";
 import { DELEGATION_PROTOCOL_NAME, delegationTargetValid } from "./delegation.ts";
+import { GATE_PROMOTION_PROTOCOL_NAME } from "./gate-promotion.ts";
 import { HOLD_PROTOCOL_NAME } from "./hold.ts";
 import {
   askBrief,
@@ -35,7 +36,7 @@ import {
   talkingAnswer,
   waitingAnswer,
 } from "./conversation-contracts.ts";
-import { chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
+import { architect, chiefOfStaff, decisionClasses, lead, reviewer, topic } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { conversationUpcaster, escalationUpcaster } from "./upcasters.ts";
 
@@ -46,6 +47,7 @@ export const BRIEF_CLEAR_STEP_NAME = "brief-clear";
 const conversationRef = protocolRef(CONVERSATION_PROTOCOL_NAME);
 const outcomeRef = protocolRef("outcome");
 const delegationRef = protocolRef(DELEGATION_PROTOCOL_NAME);
+const gatePromotionRef = protocolRef(GATE_PROMOTION_PROTOCOL_NAME);
 const holdRef = protocolRef(HOLD_PROTOCOL_NAME);
 
 export interface ConversationProtocolOptions {
@@ -94,7 +96,7 @@ function buildDialogProtocol(
           from: "talking",
           to: "checking-delegation",
           ...standing,
-          needs: [answer([user, chiefOfStaff], talking, ["Delegate"])],
+          needs: [answer(chiefOfStaff, talking, ["Delegate"])],
           then: [
             set(fed.pendingTargetInstance, fromAnswer("targetInstance")),
             set(fed.pendingTargetCase, fromAnswer("targetCase")),
@@ -160,6 +162,29 @@ function buildDialogProtocol(
           bound: exchanges,
         }),
       ];
+  const gatePromotionSteps = opts.notifyLead
+    ? []
+    : [
+        step("propose-gate-promotion", {
+          from: "talking",
+          to: "talking",
+          ...standing,
+          needs: [answer(chiefOfStaff, talking, ["ProposeGatePromotion"])],
+          then: [
+            openChild(gatePromotionRef, {
+              for: architect,
+              seatScopeFrom: "project",
+              data: {
+                project: fromAnswer("project"),
+                check: fromAnswer("check"),
+                title: fromAnswer("title"),
+                rationale: fromAnswer("rationale"),
+              },
+            }),
+          ],
+          bound: exchanges,
+        }),
+      ];
 
   const esc = escalationData;
 
@@ -199,7 +224,7 @@ function buildDialogProtocol(
     children: [
       outcomeRef,
       ...(allowDelegation ? [delegationRef] : []),
-      ...(opts.notifyLead ? [] : [holdRef]),
+      ...(opts.notifyLead ? [] : [holdRef, gatePromotionRef]),
       clarityJudgment.protocol,
     ],
     steps: [
@@ -222,7 +247,7 @@ function buildDialogProtocol(
           from: "talking",
           to: "talking",
           ...standing,
-          needs: [answer([user, chiefOfStaff], talking, [decide]), authorize(cls)],
+          needs: [answer(chiefOfStaff, talking, [decide]), authorize(cls)],
           then: [
             recordDecisions(data.decisions, {
               operation: fromAnswer("operation"),
@@ -233,30 +258,46 @@ function buildDialogProtocol(
           bound: exchanges,
         }),
       ),
-      step("order-outcome", {
-        from: "talking",
-        to: "talking",
-        ...standing,
-        needs: [answer(chiefOfStaff, talking, ["Order"])],
-        then: [
-          openChild(outcomeRef, {
-            ...(opts.notifyLead ? { under: conversationRef } : {}),
-            for: lead,
-            seatScopeFrom: "project",
-            data: {
-              project: fromAnswer("project"),
-              title: fromAnswer("title"),
-              doneWhen: fromAnswer("doneWhen"),
-              subtraction: fromAnswer("subtraction"),
-            },
-          }),
-          recordDecisions(data.decisions),
-          ...answered("title"),
-        ],
-        bound: exchanges,
-      }),
+      ...(!opts.notifyLead
+        ? [
+            step("prioritize", {
+              from: "talking",
+              to: "talking",
+              optional: true,
+              order: "target",
+              needs: [answer(chiefOfStaff, talking, ["Prioritize"])],
+              bound: exchanges,
+            }),
+          ]
+        : []),
+      ...(["Order", "OrderPart"] as const).map((tag) =>
+        step(tag === "Order" ? "order-outcome" : "order-part", {
+          from: "talking",
+          to: "talking",
+          ...standing,
+          needs: [answer(chiefOfStaff, talking, [tag])],
+          then: [
+            openChild(outcomeRef, {
+              ...(opts.notifyLead ? { under: conversationRef } : {}),
+              for: lead,
+              seatScopeFrom: "project",
+              data: {
+                project: fromAnswer("project"),
+                title: fromAnswer("title"),
+                doneWhen: fromAnswer("doneWhen"),
+                ...(tag === "OrderPart" ? { specRef: fromAnswer("specRef") } : {}),
+                subtraction: fromAnswer("subtraction"),
+              },
+            }),
+            recordDecisions(data.decisions),
+            ...answered("title"),
+          ],
+          bound: exchanges,
+        }),
+      ),
       ...delegationSteps,
       ...holdSteps,
+      ...gatePromotionSteps,
       ...decisionRoutes.map(({ ask, suffix, cls }) =>
         step(`ask-${suffix}`, {
           from: "talking",
@@ -291,7 +332,7 @@ function buildDialogProtocol(
             allowEmpty: false,
           }),
         ],
-        then: [emit(askBrief, { to: user, payload: { brief: data.pendingBrief } })],
+        then: [emit(askBrief, { to: chiefOfStaff, payload: { brief: data.pendingBrief } })],
       }),
       step("brief-unclear", {
         from: "checking-brief",
@@ -306,7 +347,7 @@ function buildDialogProtocol(
       step("user-answers", {
         from: "waiting-on-you",
         to: "talking",
-        needs: [answer(user, waitingAnswer, ["UserReply"])],
+        needs: [answer(chiefOfStaff, waitingAnswer, ["UserReply"])],
         then: [
           append(data.notes, fromAnswer("reply")),
           emit(conversationAnswered, {
@@ -319,7 +360,7 @@ function buildDialogProtocol(
         from: "waiting-on-you",
         to: "talking",
         needs: [
-          answer([user, chiefOfStaff], waitingAnswer, ["ResolveDecision"]),
+          answer(chiefOfStaff, waitingAnswer, ["ResolveDecision"]),
           authorize.fromField(data.pendingDecisionClass, decisionClasses),
         ],
         then: [
@@ -334,7 +375,7 @@ function buildDialogProtocol(
         from: "talking",
         to: "closing",
         ...standing,
-        needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
+        needs: [answer(chiefOfStaff, talking, ["CloseRequest"])],
         ...(opts.notifyLead
           ? {
               then: answered("reason"),
@@ -345,7 +386,7 @@ function buildDialogProtocol(
       step("reopen-close", {
         from: "closing",
         to: "talking",
-        needs: [answer([user, chiefOfStaff], reopenRequest)],
+        needs: [answer(chiefOfStaff, reopenRequest)],
         bound: exchanges,
       }),
       step("finish", {
@@ -363,8 +404,8 @@ const dialogTurns = (talking: Turn): Readonly<Record<string, Turn>> => ({
   open: "system",
   talking,
   "checking-brief": "system",
-  "waiting-on-you": ["user"],
-  closing: ["user", "chief-of-staff"],
+  "waiting-on-you": ["chief-of-staff"],
+  closing: ["chief-of-staff"],
 });
 export const CONVERSATION_TURNS: Readonly<Record<string, Turn>> = {
   ...dialogTurns("system"),

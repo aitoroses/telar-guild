@@ -67,12 +67,12 @@ Running several project seats in one checkout corrupts branches and build artifa
 
 Each project seat runs inside its own **workspace**: an isolated git worktree prepared by guild with `telar/std` `gitWorkspace` under a telar-granted root and deleted when the seat ends.
 
-To share build caches across worktrees without dirtying git status, configure `workspaceCacheFiles` with [`WorkspaceCacheFile`](../reference/exports.md#workspacecachefile) entries such as [`cargoTargetCache`](../reference/exports.md#cargotargetcache). guild writes each file under `roots/workspaces/<path>` and expands `{{cache}}` to `<roots/cache>/<repo.id>`:
+To share build caches across worktrees without dirtying git status, configure `workspaceCacheFiles` with [`WorkspaceCacheFile`](../reference/exports.md#workspacecachefile) entries. guild writes each file under `roots/workspaces/<path>` and expands `{{cache}}` to `<roots/cache>/<repo.id>`:
 
 <!-- x-release-please-start-version -->
 
 ```ts
-import { cargoTargetCache, guild } from "github:aitoroses/telar-guild@v0.45.3";
+import { guild } from "github:aitoroses/telar-guild@v0.51.0";
 
 export default guild.config({
   name: "acme",
@@ -104,10 +104,15 @@ export default guild.config({
           remote: "https://github.com/acme/engine.git",
           defaultBranch: "main",
           idealPath: "docs/ideal.md",
-          workspaceCacheFiles: [cargoTargetCache()],
+          workspaceCacheFiles: [
+            {
+              path: ".tool-cache.json",
+              content: '{"dir":"{{cache}}/tool"}\n',
+            },
+          ],
         },
       ],
-      doneWhen: "All cargo tests pass in CI",
+      doneWhen: "All checks pass in CI",
       productionReady: false,
     },
   ],

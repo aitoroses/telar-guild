@@ -36,7 +36,7 @@ export const DEFAULT_LADDER: LadderPolicy = ladder(
     { role: P.reviewer, label: "cheap", threshold: 0.9 },
     { role: P.reviewer, label: "strong", threshold: 0.8 },
   ],
-  { role: P.user, label: "user" },
+  { role: P.chiefOfStaff, label: "chief" },
 );
 
 export const RELEASE_INPUT = { head: "4f2a9c1" } as const;
@@ -133,14 +133,14 @@ const ladderBase = (id: string, title: string, story: string) =>
       labels: { rung: "strong" },
     })
     .bindSeat(
-      "$user",
-      { binding: "all", role: "user", labels: { rung: "user" } },
+      "$chief",
+      { binding: "all", role: "chief-of-staff", labels: { rung: "chief" } },
       {
         expect: {
           seatDebts: {
             $cheap: [{ case: "$j", shape: ANSWER_SHAPE }],
             $strong: [],
-            $user: [],
+            $chief: [],
           },
         },
       },
@@ -149,7 +149,7 @@ const ladderBase = (id: string, title: string, story: string) =>
 function story33Climbs(): TelarScenarioV1 {
   return ladderBase(
     "guild/story-33-ladder-climbs",
-    "Story 33: an unsure classifier escalates and the strong rung settles before the User",
+    "Story 33: an unsure classifier escalates and the strong rung settles before the chief of staff",
     "story-33",
   )
     .answer(
@@ -157,7 +157,7 @@ function story33Climbs(): TelarScenarioV1 {
       {
         expect: {
           states: { $j: "asking-1" },
-          seatDebts: { $cheap: [], $strong: [{ case: "$j", shape: ANSWER_SHAPE }], $user: [] },
+          seatDebts: { $cheap: [], $strong: [{ case: "$j", shape: ANSWER_SHAPE }], $chief: [] },
         },
       },
     )
@@ -168,7 +168,7 @@ function story33Climbs(): TelarScenarioV1 {
           states: { $j: "settled-not-ready" },
           phases: { $j: "closed" },
           data: { $j: { settled: "not-ready", settledRungIndex: 1 } },
-          seatDebts: { $strong: [], $user: [] },
+          seatDebts: { $strong: [], $chief: [] },
         },
       },
     )
@@ -188,7 +188,7 @@ function story33StopsCheap(): TelarScenarioV1 {
           states: { $j: "settled-ready" },
           phases: { $j: "closed" },
           data: { $j: { settled: "ready", settledRungIndex: 0 } },
-          seatDebts: { $strong: [], $user: [] },
+          seatDebts: { $strong: [], $chief: [] },
         },
       },
     )

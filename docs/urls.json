@@ -66,6 +66,7 @@
     "docs/learn/measures-and-health.md#measures-and-health",
     "docs/learn/measures-and-health.md#pruning-and-rounds",
     "docs/learn/measures-and-health.md#queries-and-vital-signs",
+    "docs/learn/needs-and-messages.md#advisory-checks-and-gate-promotion",
     "docs/learn/needs-and-messages.md#briefs-typed-refs-and-acks",
     "docs/learn/needs-and-messages.md#judgments-questions-and-ladders",
     "docs/learn/needs-and-messages.md#needs-and-authorization-classes",
@@ -96,7 +97,6 @@
     "docs/reference/config.md#top-level-settings",
     "docs/reference/exports.md#bboptions",
     "docs/reference/exports.md#call",
-    "docs/reference/exports.md#cargotargetcache",
     "docs/reference/exports.md#declare",
     "docs/reference/exports.md#exports",
     "docs/reference/exports.md#guild",
@@ -105,6 +105,7 @@
     "docs/reference/exports.md#guildrunnerchoice",
     "docs/reference/exports.md#openinginput",
     "docs/reference/exports.md#roleseating",
+    "docs/reference/exports.md#runtimeseating",
     "docs/reference/exports.md#seating",
     "docs/reference/exports.md#workspacecachefile",
     "docs/reference/measures.md#not-ready-yet",
@@ -115,6 +116,7 @@
     "docs/reference/runners.md#grants",
     "docs/reference/runners.md#guild-seat-runners",
     "docs/reference/runners.md#guildrunnerbb1",
+    "docs/reference/runners.md#guildruntimeacp1",
     "docs/reference/runners.md#options"
   ]
 }

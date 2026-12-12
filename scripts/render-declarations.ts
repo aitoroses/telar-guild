@@ -115,6 +115,8 @@ import type {
   NetworkGrantDecl,
   NonEmpty,
   ProcessGrantDecl,
+  Profile,
+  RuntimeMode,
   TelarSpecV1,
 } from "telar/spec";
 
@@ -125,9 +127,21 @@ export type GuildRunnerChoice =
   | { readonly runner: ClaudeCodeRunnerId; readonly options?: ClaudeCodeRunnerOptions }
   | { readonly runner?: undefined; readonly options?: BbOptions | ClaudeCodeRunnerOptions };
 
-export type RoleSeating = {
+export type RuntimeSeating = {
   readonly manual?: boolean;
-} & GuildRunnerChoice;
+  readonly mode?: RuntimeMode;
+  readonly runner?: never;
+  readonly options?: never;
+} & (
+  | { readonly profile: Profile; readonly profiles?: never }
+  | { readonly profile?: never; readonly profiles: readonly [Profile, ...Profile[]] }
+);
+
+export type RoleSeating =
+  | ({
+      readonly manual?: boolean;
+    } & GuildRunnerChoice)
+  | RuntimeSeating;
 
 export type Seating = GuildRunnerChoice & {
   readonly roles?: Readonly<Record<string, RoleSeating>>;
@@ -154,8 +168,6 @@ export interface WorkspaceCacheFile {
   readonly path: string;
   readonly content: string;
 }
-
-export declare function cargoTargetCache(): WorkspaceCacheFile;
 
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;

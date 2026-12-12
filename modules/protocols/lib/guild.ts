@@ -3,14 +3,15 @@
  *
  * demands:
  *   Bounded loops (exchanges, design and build reopens, split parts, escalations, seen retries),
- *   blind and lineage role views, authorization classes with away delegation and reserved classes,
- *   multi-rung judgment ladders with higher-rung overrides, message acknowledgements with miss
- *   handling, and a send hook.
+ *   blind and lineage role views, authorization classes with evidence-gated delegation on reserved
+ *   classes, multi-rung judgment ladders with higher-rung overrides, message acknowledgements with
+ *   miss handling, and a send hook.
  *
  * roles:
- *   user (the person guild works for, alone authorizes reserved classes: money, credentials,
- *   people, irreversible), chief-of-staff (faces the User in conversations, opens outcomes,
- *   writes Briefs, decides non-reserved classes when the User is away), area (holds one area's
+ *   user (the person guild works for, holds zero debts and alone authorizes reserved classes:
+ *   money, credentials, people, irreversible), chief-of-staff (faces the User in conversations,
+ *   opens outcomes, writes Briefs, decides non-reserved classes directly, records reserved
+ *   decisions with user-message evidence, and pays ask-brief read acknowledgements), area (holds one area's
  *   context for its whole life and opens its topics), area-architect (answers for quality and
  *   order across one area), topic (holds one conversation with the User), lead (runs a project's
  *   outcomes from order through merge and close), builder (builds the change from the
@@ -41,9 +42,11 @@
  *   scenarios). The installation declares read-only queries over it; telar query <name> runs them.
  *
  * human:
- *   The User talks to the chief of staff in conversation cases, receives clarity-checked
- *   ask-brief messages, and authorizes reserved classes. Teams run telar init, telar check,
- *   and telar host. Seats run telar show, telar read, and telar answer.
+ *   The User talks to the chief of staff in conversation and never drives telar directly. The
+ *   chief of staff receives clarity-checked ask-brief messages, pays their read acknowledgements,
+ *   decides non-reserved classes directly, and records reserved-class answers with user-message
+ *   evidence. Teams run telar init, telar check, and telar host. Seats run telar show, telar read,
+ *   and telar answer.
  *
  * measures:
  *   Acknowledgement latency (time-to-read, time-to-ack) in modules/queries/ and judgment
@@ -87,6 +90,7 @@ import {
   type GuildWorld,
 } from "../../world/index.ts";
 import { AREA_TURNS, buildAreaProtocol } from "./area.ts";
+import type { GatePromotion } from "./checks.ts";
 import { clarityJudgment, clarityOverride } from "./clarity.ts";
 import { CONSULT_PROTOCOL_NAME, CONSULT_TURNS, consultProtocol } from "./consult.ts";
 import {
@@ -98,6 +102,11 @@ import {
   escalationProtocol,
 } from "./conversation.ts";
 import { DELEGATION_PROTOCOL_NAME, DELEGATION_TURNS, delegationProtocol } from "./delegation.ts";
+import {
+  GATE_PROMOTION_PROTOCOL_NAME,
+  GATE_PROMOTION_TURNS,
+  gatePromotionProtocol,
+} from "./gate-promotion.ts";
 import { HOLD_PROTOCOL_NAME, HOLD_TURNS, holdProtocol } from "./hold.ts";
 import { projectOutcomeConfig } from "./outcome-contracts.ts";
 import { OUTCOME_TURNS, outcomeProtocol } from "./outcome-protocol.ts";
@@ -111,7 +120,7 @@ import {
   withDelegationBrief,
 } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
-import { checkTurns, type DeclaredTurns } from "./turns.ts";
+import { checkNoUserDebts, checkTurns, type DeclaredTurns } from "./turns.ts";
 
 export {
   caseHead,
@@ -130,7 +139,7 @@ const defaultMessages: readonly AnyMessageKind[] = [
   WordMessageKind,
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
-  user: ["user"],
+  "chief-of-staff": ["chief"],
   reviewer: ["cheap", "strong"],
 };
 
@@ -140,6 +149,7 @@ export const GUILD_TURNS: DeclaredTurns = {
   [CONVERSATION_PROTOCOL_NAME]: CONVERSATION_TURNS,
   [ESCALATION_PROTOCOL_NAME]: ESCALATION_TURNS,
   [DELEGATION_PROTOCOL_NAME]: DELEGATION_TURNS,
+  [GATE_PROMOTION_PROTOCOL_NAME]: GATE_PROMOTION_TURNS,
   [HOLD_PROTOCOL_NAME]: HOLD_TURNS,
   outcome: OUTCOME_TURNS,
   [CONSULT_PROTOCOL_NAME]: CONSULT_TURNS,
@@ -151,6 +161,7 @@ export interface GuildInstallationOptions {
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
   readonly world?: GuildWorld;
   readonly installationName?: string;
+  readonly promotedChecks?: Readonly<Record<string, GatePromotion>>;
 }
 
 function projectRouteTarget(target: RouteTarget): JsonObject {
@@ -216,6 +227,10 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
   };
 }
 
+const DEFAULT_SPEC_CACHE_LIMIT = 64;
+const defaultSpecByConfigRef = new WeakMap<AdmittedGuildConfig, TelarSpecV1>();
+const defaultSpecByConfigJson = new Map<string, TelarSpecV1>();
+
 export function guildInstallation(
   config: AdmittedGuildConfig,
   options?: GuildInstallationOptions,
@@ -223,7 +238,31 @@ export function guildInstallation(
   if (!isAdmittedGuildConfig(config)) {
     throw new TypeError("guildInstallation requires an AdmittedGuildConfig from admitGuildConfig");
   }
+  if (options === undefined) {
+    const byRef = defaultSpecByConfigRef.get(config);
+    if (byRef !== undefined) return byRef;
+    const key = JSON.stringify(config.raw);
+    const byJson = defaultSpecByConfigJson.get(key);
+    if (byJson !== undefined) {
+      defaultSpecByConfigRef.set(config, byJson);
+      return byJson;
+    }
+    const built = buildGuildInstallation(config);
+    if (defaultSpecByConfigJson.size >= DEFAULT_SPEC_CACHE_LIMIT) {
+      const oldest = defaultSpecByConfigJson.keys().next().value;
+      if (oldest !== undefined) defaultSpecByConfigJson.delete(oldest);
+    }
+    defaultSpecByConfigJson.set(key, built);
+    defaultSpecByConfigRef.set(config, built);
+    return built;
+  }
+  return buildGuildInstallation(config, options);
+}
 
+function buildGuildInstallation(
+  config: AdmittedGuildConfig,
+  options?: GuildInstallationOptions,
+): TelarSpecV1 {
   const world = options?.world ?? guildWorld(config);
   const githubGrant = world.grants["guild"]?.network?.[0];
   const projection = projectOutcomeConfig(config, world.observers, {
@@ -286,13 +325,25 @@ export function guildInstallation(
   const delegation = config.data.federation
     ? [
         delegationProtocol(
-          world.observers.instanceCaseObserve !== undefined
-            ? { instanceCaseObserve: world.observers.instanceCaseObserve }
+          world.observers.instanceCaseObserve !== undefined || options?.promotedChecks !== undefined
+            ? {
+                ...(world.observers.instanceCaseObserve !== undefined
+                  ? { instanceCaseObserve: world.observers.instanceCaseObserve }
+                  : {}),
+                ...(options?.promotedChecks !== undefined
+                  ? { promotedChecks: options.promotedChecks }
+                  : {}),
+              }
             : undefined,
         ),
       ]
     : [];
-  const outcome = outcomeProtocol({ defaultMaxExchanges, projectMaxExchanges, projection });
+  const outcome = outcomeProtocol({
+    defaultMaxExchanges,
+    projectMaxExchanges,
+    projection,
+    ...(options?.promotedChecks !== undefined ? { promotedChecks: options.promotedChecks } : {}),
+  });
   const extraResponsible = (options?.extraMessages ?? []).flatMap((m) =>
     m.ack.kind === "none"
       ? []
@@ -317,8 +368,18 @@ export function guildInstallation(
 
   const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
   const hold = holdProtocol();
+  const gatePromotion = gatePromotionProtocol();
   const turnViolations = checkTurns(
-    [areaProto, conversation, escalation, ...delegation, hold, outcome, consultProtocol],
+    [
+      areaProto,
+      conversation,
+      escalation,
+      ...delegation,
+      gatePromotion,
+      hold,
+      outcome,
+      consultProtocol,
+    ],
     GUILD_TURNS,
   );
   if (turnViolations.length > 0) {
@@ -338,6 +399,7 @@ export function guildInstallation(
         conversation,
         escalation,
         ...delegation,
+        gatePromotion,
         hold,
         clarityJudgment.protocol,
         clarityOverride,
@@ -358,6 +420,12 @@ export function guildInstallation(
       rules: guildRules(config),
     }),
   );
+  const userDebtViolations = checkNoUserDebts(compiled, GUILD_TURNS);
+  if (userDebtViolations.length > 0) {
+    throw new Error(
+      `guild user seat must hold zero debts (ADR 0117):\n${userDebtViolations.join("\n")}`,
+    );
+  }
   const githubAuthViolations = checkGithubObserverAuth(compiled);
   if (githubAuthViolations.length > 0) {
     throw new Error(

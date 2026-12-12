@@ -21,12 +21,8 @@ import {
 } from "./bb-cli.ts";
 import { buildHolder, resetCursorHolderFields, type BbPollCursor } from "./bb-cursor.ts";
 import type { BbEffort, BbOptions } from "./bb-options.ts";
-import {
-  BB_WORKTREE_PREFACE,
-  existingSeatEnvironment,
-  requireRoot,
-  resolveParentThread,
-} from "./bb-routing.ts";
+import { WORKTREE_PREFACE, existingSeatEnvironment, requireRoot } from "../workspace/index.ts";
+import { resolveParentThread } from "./bb-routing.ts";
 import {
   listBbThreadGraph,
   ownSeatThreads,
@@ -184,7 +180,7 @@ export function buildRotatedPrompt(
   const lines = [
     `You are seat ${seat.installation}/${seat.seat} (${seat.role}) of a telar installation, continuing on a fresh thread rotated from ${oldRef} (${reason}).`,
     hasWorktree
-      ? `${BB_WORKTREE_PREFACE} Your existing branch, commits, and files are preserved in this worktree; inspect \`git status\` / \`git diff\`, run \`telar show\`, and continue your work.`
+      ? `${WORKTREE_PREFACE} Your existing branch, commits, and files are preserved in this worktree; inspect \`git status\` / \`git diff\`, run \`telar show\`, and continue your work.`
       : "Run `telar show` and continue your work.",
   ];
   if (lastOutput !== undefined && lastOutput.length > 0) {

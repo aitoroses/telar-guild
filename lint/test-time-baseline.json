@@ -1,0 +1,18 @@
+[
+  {
+    "file": "modules/primitives/tests/telar-pin.test.ts",
+    "scope": "const FAKE_GH",
+    "kind": "real-time-wait",
+    "rule": "shell-sleep",
+    "snippet": "sleep \"\\${FAKE_DELAY:-0}\"",
+    "count": 1
+  },
+  {
+    "file": "tests/vitest-half-timeout.test.ts",
+    "scope": "it(\"reports a slow rerun and keeps watching, then reports a fast rerun clean\")",
+    "kind": "real-time-wait",
+    "rule": "embedded-timer",
+    "snippet": "`it(\"t\", { timeout: 1000 }, async () => { await new Promise((r) => setTimeout(r, ${sleepMs})); });\\n`,",
+    "count": 1
+  }
+]

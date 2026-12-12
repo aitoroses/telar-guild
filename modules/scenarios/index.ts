@@ -25,6 +25,7 @@ export { buildAckScenarios } from "./lib/acks-pack.ts";
 export { buildAreaScenarios } from "./lib/area-pack.ts";
 export { buildConfigAdmissionScenarios } from "./lib/config-admission-pack.ts";
 export { buildDelegationScenarios } from "./lib/delegation-pack.ts";
+export { buildGateAdvisoryProofScenarios } from "./lib/gate-advisory-proof-pack.ts";
 export { buildJudgmentConfigScenarios } from "./lib/judgments-config-pack.ts";
 export { buildJudgmentOverrideScenarios } from "./lib/judgments-override-pack.ts";
 export { buildJudgmentScenarios } from "./lib/judgments-pack.ts";
@@ -49,6 +50,7 @@ export { buildOutcomeMainCheckingProofScenarios } from "./lib/outcome-main-check
 export { buildOutcomeReleasePublishedProofScenarios } from "./lib/outcome-release-published-proof-pack.ts";
 export { buildOutcomeMergeRequestedProofScenarios } from "./lib/outcome-merge-requested-proof-pack.ts";
 export { buildStandingStepsProofScenarios } from "./lib/standing-steps-proof-pack.ts";
+export { buildUserZeroDebtProofScenarios } from "./lib/user-zero-debt-proof-pack.ts";
 export { buildLeadOptionalDebtsProofScenarios } from "./lib/lead-optional-debts-proof-pack.ts";
 export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";

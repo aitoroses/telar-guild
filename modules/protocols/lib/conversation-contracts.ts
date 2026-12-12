@@ -37,6 +37,14 @@ const agentText = (description: string, examples?: readonly string[]) =>
     ...(examples !== undefined ? { examples } : {}),
   });
 
+const workTarget = (description: string) =>
+  t.string({
+    nonEmpty: true,
+    audience: "agent",
+    description,
+    validator: "telar.std/work-target/1",
+  });
+
 const decisionClassContract: Contract<"decision-class", AnyTypeDef, DecisionClass> = contract(
   "decision-class",
   t.enum(["decide-as-user", "money", "credentials", "people", "irreversible"], {
@@ -68,7 +76,7 @@ const nonReservedOp = contract(
       },
     },
     {
-      description: "Non-reserved operation delegable when the User is away",
+      description: "Non-reserved operation decided directly by the chief of staff",
       audience: "agent",
     },
   ),
@@ -205,11 +213,23 @@ const decide = <C extends AnyContract>(operation: C) => ({
 });
 
 const orderProject = "Project id that owns this outcome";
+const promotionProject = "Project id whose architect evaluates the gate promotion";
 
 export function talkingAnswer(
   [first, ...rest]: readonly string[],
   includeDelegate = false,
 ): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
+  const projectField = (description: string) =>
+    first === undefined
+      ? agentText(description, ["demo-app"])
+      : t.enum([first, ...rest], { description, audience: "agent" });
+  const order = {
+    project: projectField(orderProject),
+    title: agentText("Short outcome title"),
+    doneWhen: agentText("Observable condition that closes the outcome"),
+    subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
+    decisions: decisionsField,
+  };
   return contract(
     "talking-answer",
     t.union({
@@ -239,18 +259,38 @@ export function talkingAnswer(
         summary: agentText("Concise summary of the reply"),
         understood: agentText("What the chief of staff understood and records"),
       },
-      Order: {
-        project:
-          first === undefined
-            ? agentText(orderProject, ["demo-app"])
-            : t.enum([first, ...rest], { description: orderProject, audience: "agent" }),
-        title: agentText("Short outcome title"),
-        doneWhen: agentText("Observable condition that closes the outcome"),
-        subtraction: engineeringText(
-          ENGINEERING_TEXT_MAX,
-          "What this outcome removes or simplifies",
+      Order: order,
+      OrderPart: {
+        ...order,
+        specRef: t.string({
+          nonEmpty: true,
+          audience: "agent",
+          description: "Repository-qualified spec issue",
+          examples: ["example/project#1"],
+          validator: "telar.std/issue-ref/1",
+        }),
+      },
+      Prioritize: {
+        target: workTarget(
+          "Use group:owner/repository#number for a spec or case:id for one outcome",
         ),
-        decisions: decisionsField,
+        position: t.enum(["first", "before", "clear"], {
+          description: "Move first, move before another ranked target, or clear the position",
+          audience: "agent",
+        }),
+        before: t.optional(workTarget("Ranked target to precede when position is before")),
+        reason: agentText("Why the order is changing"),
+      },
+      ProposeGatePromotion: {
+        project: projectField(promotionProject),
+        check: agentText("Advisory check id proposed for promotion to gating", [
+          "guild.example-gate",
+        ]),
+        title: agentText("Short title for the gate promotion review"),
+        rationale: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "Why this advisory check is ready to be evaluated for promotion",
+        ),
       },
       ...(includeDelegate
         ? {
@@ -294,13 +334,29 @@ export const waitingAnswer: Contract<
 > = contract(
   "waiting-on-you-answer",
   t.union({
-    UserReply: {
-      reply: engineeringText(ENGINEERING_TEXT_MAX, "The User's reply to the pending question"),
-    },
-    ResolveDecision: {
-      outcome: decisionOutcome,
-      decisions: someDecisions,
-    },
+    UserReply: t.struct(
+      {
+        reply: engineeringText(
+          ENGINEERING_TEXT_MAX,
+          "The User's reply to the pending question, recorded by the chief of staff",
+        ),
+      },
+      {
+        description: "Record the User's reply to the pending question",
+        audience: "agent",
+      },
+    ),
+    ResolveDecision: t.struct(
+      {
+        outcome: decisionOutcome,
+        decisions: someDecisions,
+      },
+      {
+        description:
+          "Record the decision resolving the pending ask; reserved classes (money, credentials, people, irreversible) require a user-message typed ref in decisions/*/evidence",
+        audience: "agent",
+      },
+    ),
   }),
 );
 

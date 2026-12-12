@@ -11,7 +11,7 @@ import {
   outcomeConfig,
   prodSizeOk,
 } from "./outcome-template.ts";
-import { measureTable } from "./measure-table.ts";
+import { casesHashOf, measureTable } from "./measure-table.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import { TRACER_VALID_BRIEF, type NamedScenarioFile } from "./tracer-fixtures.ts";
@@ -60,13 +60,8 @@ const healthEvent = (head: string, ok: boolean, readings: Readonly<Record<string
   evidence: { readings },
 });
 
-/** The cases hash of the vital-signs configuration's spec, shared by every scenario in this pack. */
-const VITAL_SIGNS_SPEC = "9215e80af159583c9eb2ca718c7f1980d5c471ebae8cfb3f158ad19deb1a8429";
-
 /** O3 shipped while O2 failed: both later outcomes read as a regression of the shipped O1. */
-const REGRESSED_MIDWAY_ROWS = measureTable(
-  VITAL_SIGNS_SPEC,
-  `
+const REGRESSED_MIDWAY_TABLE = `
   estimate-ratio      0.75  1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
   estimate-ratio      0.75  1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
   estimate-ratio      0.75  1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
@@ -112,12 +107,9 @@ const REGRESSED_MIDWAY_ROWS = measureTable(
   wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
   wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
   wait-by-role        0     1767225600000  c-000006  alpha  alpha-svc  reviewer   s-000010  case   c-000006       -  -  -
-  `,
-);
+  `;
 
-const REGRESSED_SHIPPED_ROWS = measureTable(
-  VITAL_SIGNS_SPEC,
-  `
+const REGRESSED_SHIPPED_TABLE = `
   estimate-ratio      0.75  1767225600000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       -  -  -
   estimate-ratio      0.75  1767225600000  c-000003  alpha  alpha-svc  builder    s-000005  case   c-000003       -  -  -
   estimate-ratio      0.75  1767225600000  c-000005  alpha  alpha-svc  builder    s-000008  case   c-000005       -  -  -
@@ -165,8 +157,7 @@ const REGRESSED_SHIPPED_ROWS = measureTable(
   wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
   wait-by-role        0     1767225600000  c-000005  alpha  alpha-svc  lead       s-000001  field  project=alpha  -  -  -
   wait-by-role        0     1767225600000  c-000006  alpha  alpha-svc  reviewer   s-000010  case   c-000006       -  -  -
-  `,
-);
+  `;
 
 function o3ShippedWhileO2Fails(config: AdmittedGuildConfig, id: string, title: string) {
   const opened = storyScenario({
@@ -219,16 +210,28 @@ function buildMeasuresRegressedScenarios(
       { case: "$o2", seat: "$lead", payload: { _tag: "Close", prune: "Removed legacy path" } },
       { expect: { states: { $o2: "closed" } } },
     );
+  const midwayBuilt = midway.build();
+  const shippedBuilt = shipped.build();
   return [
     {
       fileName: "77-w54-measures-regressed-midway.scenario.json",
-      scenario: midway.build(),
-      queryProofs: [{ view: vitalSigns, rows: REGRESSED_MIDWAY_ROWS }],
+      scenario: midwayBuilt,
+      queryProofs: [
+        {
+          view: vitalSigns,
+          rows: measureTable(casesHashOf(midwayBuilt.spec), REGRESSED_MIDWAY_TABLE),
+        },
+      ],
     },
     {
       fileName: "77-w54-measures-regressed.scenario.json",
-      scenario: shipped.build(),
-      queryProofs: [{ view: vitalSigns, rows: REGRESSED_SHIPPED_ROWS }],
+      scenario: shippedBuilt,
+      queryProofs: [
+        {
+          view: vitalSigns,
+          rows: measureTable(casesHashOf(shippedBuilt.spec), REGRESSED_SHIPPED_TABLE),
+        },
+      ],
     },
   ];
 }
@@ -429,7 +432,7 @@ export function buildVitalSignsScenarios(): readonly NamedScenarioFile[] {
         {
           view: vitalSigns,
           rows: measureTable(
-            VITAL_SIGNS_SPEC,
+            casesHashOf(builtScenario.spec),
             `
             estimate-ratio      0.75   1767225610000  c-000001  alpha  alpha-svc  builder    s-000002  case   c-000001       model-a  acct-a  rt-a
             estimate-ratio      2.5    1767225630000  c-000003  beta   beta-svc   builder    s-000006  case   c-000003       -        -       -

@@ -5,7 +5,7 @@
 
 import { parseIsoUtc } from "telar/spec";
 import { isRec, optStr, type Rec } from "./bb-cli.ts";
-import { calculateUsageUsd, type UsageTokens } from "./bb-pricing.ts";
+import { calculateUsageUsd, type UsageTokens } from "../pricing/index.ts";
 
 export interface TranscriptUsageEntry {
   readonly timestampMs: number;

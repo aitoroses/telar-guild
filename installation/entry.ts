@@ -39,7 +39,6 @@ import {
   ScopedSettingsSchema,
   STRICT_DECODE,
   admitGuildConfig,
-  cargoTargetCache,
   checkGuildConfig,
   findInvalidProviderOptionKey,
   schemaIssueErrors,
@@ -76,6 +75,7 @@ import {
   buildConfigAdmissionScenarios,
   buildConfigScenarios,
   buildDelegationScenarios,
+  buildGateAdvisoryProofScenarios,
   buildJudgmentConfigScenarios,
   buildJudgmentOverrideScenarios,
   buildJudgmentScenarios,
@@ -95,6 +95,7 @@ import {
   buildOutcomeReleasePublishedProofScenarios,
   buildOutcomeMergeRequestedProofScenarios,
   buildStandingStepsProofScenarios,
+  buildUserZeroDebtProofScenarios,
   buildLeadOptionalDebtsProofScenarios,
   buildNoDialogsProofScenarios,
   buildOutcomeAlreadyMetProofScenarios,
@@ -121,6 +122,7 @@ import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
   admitRunnerSurfaces,
+  guildAcpRuntime,
   githubCloseOutcomePrs,
   githubPrProdSizeObserver,
   githubReleaseContainsObserver,
@@ -309,6 +311,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildOutcomeReleasePublishedProofScenarios,
   buildOutcomeMergeRequestedProofScenarios,
   buildStandingStepsProofScenarios,
+  buildUserZeroDebtProofScenarios,
   buildLeadOptionalDebtsProofScenarios,
   buildNoDialogsProofScenarios,
   buildOutcomeAlreadyMetProofScenarios,
@@ -328,6 +331,7 @@ export const SCENARIO_PACKS: readonly (() => readonly NamedScenarioFile[])[] = [
   buildConfigScenarios,
   buildConfigAdmissionScenarios,
   buildDelegationScenarios,
+  buildGateAdvisoryProofScenarios,
   buildProbeScenarios,
   buildVitalSignsScenarios,
   buildWorldObserverScenarios,
@@ -694,6 +698,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process", "network", "read", "files"],
   runners: GUILD_RUNNERS,
+  runtimes: [guildAcpRuntime],
   observers: [
     commandObserver,
     githubChecksObserver,
@@ -745,7 +750,7 @@ export interface GuildInstallation {
   readonly call: (frame: unknown) => InstallationCallReply;
 }
 
-export { cargoTargetCache, type WorkspaceCacheFile };
+export { type WorkspaceCacheFile };
 
 /** `config` compiles the team's spec only once its configuration admits, so `install:admit` can refuse it. */
 export const guild: GuildInstallation = Object.freeze({

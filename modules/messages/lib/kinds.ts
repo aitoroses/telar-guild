@@ -104,6 +104,22 @@ type Decisions = readonly [Decision, ...Decision[]];
 
 export type TalkingAnswer =
   | {
+      readonly _tag: "Prioritize";
+      readonly target: string;
+      readonly position: "first" | "before" | "clear";
+      readonly before?: string;
+      readonly reason: string;
+    }
+  | {
+      readonly _tag: "OrderPart";
+      readonly specRef: string;
+      readonly project: string;
+      readonly title: string;
+      readonly doneWhen: string;
+      readonly subtraction: string;
+      readonly decisions: readonly Decision[];
+    }
+  | {
       readonly _tag: "Note";
       readonly understood: string;
       readonly openQuestions?: readonly string[];
@@ -124,6 +140,13 @@ export type TalkingAnswer =
       readonly targetCase: string;
       readonly title: string;
       readonly summary: string;
+    }
+  | {
+      readonly _tag: "ProposeGatePromotion";
+      readonly project: string;
+      readonly check: string;
+      readonly title: string;
+      readonly rationale: string;
     }
   | {
       readonly _tag: "AskNonReserved";
@@ -181,6 +204,14 @@ export type TalkingAnswer =
 export type DelegationAnswer =
   | { readonly _tag: "ResumeTracking" }
   | { readonly _tag: "CloseDelegation"; readonly resolution: string };
+
+export type GatePromotionAnswer =
+  | { readonly _tag: "Promote"; readonly decisions: Decisions }
+  | {
+      readonly _tag: "KeepAdvisory";
+      readonly reason: string;
+      readonly decisions: readonly Decision[];
+    };
 
 export type UserReply = { readonly _tag: "UserReply"; readonly reply: string };
 export type ResolveDecision = {

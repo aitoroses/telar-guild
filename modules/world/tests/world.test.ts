@@ -16,12 +16,17 @@ import {
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
   admitRunnerSurfaces,
+  decideRoutedFollowUp,
   guildObservers,
   guildRosterGrants,
   guildWorld,
+  readBbSeatRoute,
+  routedHolderFields,
+  type AdoptedRoutingRules,
   type GuildRunnerId,
   type GuildRunners,
   type RunnerSurface,
+  GUILD_ACP_RUNTIME_ID,
 } from "../index.ts";
 
 describe("guildWorld", () => {
@@ -293,6 +298,18 @@ describe("admitRunnerSurfaces", () => {
       },
     });
     expect(hybrid).toEqual([]);
+
+    const profile = { runtime: GUILD_ACP_RUNTIME_ID, account: "primary", cfg: {} } as const;
+    const onProfiles = admitRunnerSurfaces({
+      runner: CLAUDE_CODE_RUNNER_ID,
+      roles: {
+        "chief-of-staff": { profile },
+        area: { profiles: [profile] },
+        "area-architect": { manual: true },
+        topic: { manual: true },
+      },
+    });
+    expect(onProfiles).toEqual([]);
   });
 
   it("classifies every runner in GUILD_RUNNERS with matching keys", () => {
@@ -345,6 +362,99 @@ describe("federation opt-in", () => {
         case: { $check: "case" },
         failStates: { $check: "failStates" },
       },
+    });
+  });
+});
+
+describe("routing policy boundary", () => {
+  it("decides follow-up wakes from typed CurrentSeatRoute and decodes/encodes bb holder fields at the bb boundary", () => {
+    const rule = {
+      match: { role: "builder" },
+      prefer: { account: "primary", model: "claude-opus-5-5", effort: "high" as const },
+      fallback: [{ account: "backup", model: "claude-sonnet-5-5", effort: "medium" as const }],
+    };
+    const rules: AdoptedRoutingRules = {
+      projectAreas: { app: "core" },
+      accounts: new Map([
+        ["primary", { id: "primary", provider: "anthropic", enabled: true }],
+        ["backup", { id: "backup", provider: "anthropic", enabled: true }],
+      ]),
+      routing: [rule],
+    };
+    const seat = {
+      installation: "demo",
+      seat: "s-000001",
+      role: "builder",
+      binding: { kind: "case" as const, case_id: "c-000001" },
+    };
+
+    const holder = routedHolderFields(
+      { account: "primary", provider: "anthropic", model: "claude-sonnet-5-5" },
+      "primary",
+      { backup: "2026-12-11T20:00:00Z" },
+      true,
+    );
+    expect(holder).toEqual({
+      account: "primary",
+      routedAccount: "primary",
+      routedPrefer: "primary",
+      routedModel: "claude-sonnet-5-5",
+      routedEffort: "(none)",
+      effort: "(none)",
+      failedAccounts: '{"backup":"2026-12-11T20:00:00Z"}',
+    });
+
+    const decoded = readBbSeatRoute({ ...holder, provider: "anthropic" });
+    expect(decoded).toEqual({
+      account: "primary",
+      provider: "anthropic",
+      prefer: "primary",
+      model: "claude-sonnet-5-5",
+    });
+
+    const stay = decideRoutedFollowUp({
+      seat,
+      rule,
+      rules,
+      context: { role: "builder", project: "app", area: "core" },
+      current: decoded,
+      failedAccounts: {},
+      previousFailedAccounts: { backup: "2026-12-11T20:00:00Z" },
+    });
+    expect(stay).toEqual({
+      kind: "stay",
+      candidate: {
+        account: "primary",
+        provider: "anthropic",
+        model: "claude-opus-5-5",
+        effort: "high",
+      },
+      routedPrefer: "primary",
+      modelChanged: true,
+      effortChanged: true,
+      failedAccounts: {},
+      failedAccountsChanged: true,
+    });
+
+    const migrate = decideRoutedFollowUp({
+      seat,
+      rule,
+      rules,
+      context: { role: "builder", project: "app", area: "core" },
+      current: decoded,
+      failedAccounts: { primary: "2026-12-11T21:00:00Z" },
+    });
+    expect(migrate).toEqual({
+      kind: "migrate",
+      candidate: {
+        account: "backup",
+        provider: "anthropic",
+        model: "claude-sonnet-5-5",
+        effort: "medium",
+      },
+      routedPrefer: "primary",
+      reason: "account-failover:primary->backup",
+      failedAccounts: { primary: "2026-12-11T21:00:00Z" },
     });
   });
 });

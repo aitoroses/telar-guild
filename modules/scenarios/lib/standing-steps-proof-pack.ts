@@ -75,14 +75,14 @@ export function buildStandingStepsProofScenarios(): readonly NamedScenarioFile[]
       },
     )
     .answer(
-      { case: "$a", seat: "$user", payload: topic("Billing") },
+      { case: "$a", seat: "$cos", payload: topic("Billing") },
       {
         bind: { $t2: bindChildOn("$a", "conversation", "topic") },
         expect: { states: { $a: "open", $t2: "talking" }, seatDebts: { $cos: [], $user: [] } },
       },
     )
     .answer(
-      { case: "$t2", seat: "$user", payload: { _tag: "CloseRequest", reason: "Not needed" } },
+      { case: "$t2", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Not needed" } },
       { expect: { states: { $t2: "closed" }, seatDebts: { $cos: [], $user: [] } } },
     )
     .answer(
@@ -163,7 +163,7 @@ export function buildStandingStepsProofScenarios(): readonly NamedScenarioFile[]
     .answer(
       {
         case: "$c1",
-        seat: "$user",
+        seat: "$cos",
         payload: { _tag: "UserReply", reply: "Ship on Thursday" },
       },
       {

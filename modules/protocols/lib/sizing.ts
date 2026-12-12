@@ -19,7 +19,7 @@ import {
   type StdCompareChecks,
 } from "telar/std";
 import { designPlan, head } from "./outcome-contracts.ts";
-import { reviewer, user } from "./roles.ts";
+import { chiefOfStaff, reviewer } from "./roles.ts";
 
 export type SizeOutcome = "one" | "split";
 export type SeenOutcome = "yes" | "no";
@@ -46,7 +46,7 @@ export const outcomeJudgments: OutcomeJudgments = (() => {
       { role: reviewer, label: "cheap", threshold: 0.9 },
       { role: reviewer, label: "strong", threshold: 0.8 },
     ],
-    { role: user, label: "user" },
+    { role: chiefOfStaff, label: "chief" },
   );
   const rationale = engineeringText(ENGINEERING_TEXT_MAX, "Why this option was chosen");
   const designSizeRationale = engineeringText(

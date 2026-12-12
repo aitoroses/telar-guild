@@ -10,22 +10,53 @@ fmt-check:
     pnpm exec oxfmt --check .
 
 lint:
-    bash scripts/build-measures-doc.sh --check
-    bash scripts/build-config-doc.sh --check
-    bash scripts/build-runners-doc.sh --check
-    node lint/check-docs.ts --check
-    node lint/check-upcasters.ts --check
-    bash scripts/check-pin-workflow-guard.sh
-    pnpm exec oxlint --type-aware --deny-warnings
-    bash "$(node --input-type=module -e 'import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);')/scripts/ci-lint.sh" .github/workflows
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    pids=()
+    labels=()
+    run_bg() {
+        local idx="$(( ${#pids[@]} + 1 ))"
+        labels+=("$1")
+        shift
+        "$@" >"$tmp/$idx.out" 2>"$tmp/$idx.err" &
+        pids+=("$!")
+    }
+    run_bg "measures-doc" bash scripts/build-measures-doc.sh --check
+    run_bg "config-doc" bash scripts/build-config-doc.sh --check
+    run_bg "runners-doc" bash scripts/build-runners-doc.sh --check
+    run_bg "check-docs" node lint/check-docs.ts --check
+    run_bg "check-gates" node lint/check-gates.ts --check
+    run_bg "check-upcasters" node lint/check-upcasters.ts --check
+    run_bg "check-file-size" node lint/check-file-size.ts
+    run_bg "check-test-time" node lint/check-test-time.ts --check
+    run_bg "check-pin-workflow-guard" bash scripts/check-pin-workflow-guard.sh
+    run_bg "oxlint" pnpm exec oxlint --type-aware --deny-warnings
+    run_bg "ci-lint" bash -euo pipefail -c 'bash "$(node --input-type=module -e '\''import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);'\'')/scripts/ci-lint.sh" .github/workflows'
+    failed=0
+    for idx in "${!pids[@]}"; do
+        n=$((idx + 1))
+        if ! wait "${pids[$idx]}"; then
+            echo "lint: ${labels[$idx]} failed:" >&2
+            cat "$tmp/$n.out" >&2
+            cat "$tmp/$n.err" >&2
+            failed=1
+        else
+            cat "$tmp/$n.out"
+            cat "$tmp/$n.err" >&2
+        fi
+    done
+    exit "$failed"
 
 typecheck:
     pnpm exec tsrs --noEmit
 
-test: (test-ci "modules") (test-ci "repo") (test-ci "scenarios") (test-ci "explore")
+test *args:
+    bash scripts/test.sh {{ args }}
 
 [private]
-test-ci suite:
+test-ci suite *args:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ '{{ suite }}' = 'explore' ]; then
@@ -42,18 +73,45 @@ test-ci suite:
         cp installation/installation.mjs installation/installation.d.mts dist/
         bash scripts/verify-guide.sh --telar "$bin" --installation "$PWD/dist/installation.mjs" --repo "aitoroses/telar-guild"
     else
-        pnpm exec vitest run --project '{{ suite }}'
+        pnpm exec vitest run --project '{{ suite }}' {{ args }}
     fi
 
 watch:
     pnpm exec vitest --watch
 
 hygiene:
-    bash scripts/check-thin.sh
-    bash scripts/check-just-recipes.sh
-    bash scripts/check-adr-status.sh
-    scripts/check-personal.sh
-    typos
-    taplo check
-    actionlint
-    zizmor .github/workflows
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    pids=()
+    labels=()
+    run_bg() {
+        local idx="$(( ${#pids[@]} + 1 ))"
+        labels+=("$1")
+        shift
+        "$@" >"$tmp/$idx.out" 2>"$tmp/$idx.err" &
+        pids+=("$!")
+    }
+    run_bg "check-thin" bash scripts/check-thin.sh
+    run_bg "check-just-recipes" bash scripts/check-just-recipes.sh
+    run_bg "check-adr-status" bash scripts/check-adr-status.sh
+    run_bg "check-personal" scripts/check-personal.sh
+    run_bg "typos" typos
+    run_bg "taplo" taplo check
+    run_bg "actionlint" actionlint
+    run_bg "zizmor" zizmor .github/workflows
+    failed=0
+    for idx in "${!pids[@]}"; do
+        n=$((idx + 1))
+        if ! wait "${pids[$idx]}"; then
+            echo "hygiene: ${labels[$idx]} failed:" >&2
+            cat "$tmp/$n.out" >&2
+            cat "$tmp/$n.err" >&2
+            failed=1
+        else
+            cat "$tmp/$n.out"
+            cat "$tmp/$n.err" >&2
+        fi
+    done
+    exit "$failed"

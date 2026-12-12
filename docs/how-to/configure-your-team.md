@@ -34,7 +34,7 @@ This example sets `manual: true` on `user` and `chief-of-staff` so `telar host -
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.45.3";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.51.0";
 
 export default installation.config({
   name: "acme",
@@ -78,7 +78,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 7cd4f8313b81a2f101cfc90f1be70eceee502fd54192c140734fc561d6efd6c0)
+CHECKED acme (2 scenarios, replay ok, cases e6fe00ef42024d0f7a538087f8df358118be01a87bb6dc7ffad51ce6eb99d3db)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -119,6 +119,13 @@ telar status --json
   "format": "telar.status/2",
   "instances": [
     {
+      "disk": {
+        "budgetBytes": 53687091200,
+        "overBudget": false,
+        "shareBytes": 0,
+        "stateBytes": 0,
+        "totalBytes": 0
+      },
       "host": "paused",
       "imports": ["<installation>"],
       "installName": "guild",
@@ -139,6 +146,7 @@ telar status --json
       "ageMs": 0,
       "case": "c-000001",
       "protocol": "area",
+      "question": "Area acme is open. The User talks to you here: answer OpenTopic on this case to open a topic.",
       "roles": ["chief-of-staff"],
       "sinceMs": 1700000000000,
       "state": "open",
@@ -157,12 +165,12 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 11 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 9 entries
 ```
 
 ## 6. Inspect a seat view
 
-`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles) (`chief-of-staff` as `s-000001` and `user` as `s-000002`), and `telar case c-000001` shows what a case waits on.
+`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles) (`chief-of-staff` as `s-000001`), and `telar case c-000001` shows what a case waits on. The `user` seat holds no debts and is not bound on a fresh installation ([ADR 0117](../adr/0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)).
 
 Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's compact `telar.show/2` view (debts, unread messages, and the role's declared brief, or `--json` for scripts), and use `telar case <id>` to inspect any visible case's declared display fields and recent decisions:
 
@@ -172,7 +180,7 @@ TELAR_SEAT=acme/s-000001 telar show
 
 Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) fails with `INVALID_SEAT` because `telar show` expects `<installation>/<seat>`.
 
-When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000001`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar case <id>`) or set `TELAR_SEAT=acme/<seat>`.
+When more than one manual seat owes on a case (such as `area` and `chief-of-staff` on a multi-area team), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar case <id>`) or set `TELAR_SEAT=acme/<seat>`.
 
 ### Send a word to a role
 

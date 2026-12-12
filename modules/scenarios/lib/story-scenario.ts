@@ -43,15 +43,6 @@ export type ScenarioConfigOrigin =
     };
 
 const decStories = Schema.decodeUnknownSync(Schema.NonEmptyArray(StoryId));
-const compiledGuildSpecs = new WeakMap<AdmittedGuildConfig, TelarSpecV1>();
-
-function compiledSpecForConfig(config: AdmittedGuildConfig): TelarSpecV1 {
-  const cached = compiledGuildSpecs.get(config);
-  if (cached !== undefined) return cached;
-  const compiled = guildInstallation(config);
-  compiledGuildSpecs.set(config, compiled);
-  return compiled;
-}
 
 export function storyScenario(init: {
   readonly id: ScenarioId;
@@ -81,7 +72,7 @@ export function storyScenario(init: {
   }
   const spec =
     origin.extraProtocols === undefined && origin.seatLabels === undefined
-      ? compiledSpecForConfig(config)
+      ? guildInstallation(config)
       : guildInstallation(config, {
           ...(origin.extraProtocols !== undefined ? { extraProtocols: origin.extraProtocols } : {}),
           ...(origin.seatLabels !== undefined ? { seatLabels: origin.seatLabels } : {}),

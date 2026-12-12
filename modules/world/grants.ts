@@ -5,6 +5,8 @@ import {
   type GranteeGrantsDecl,
   type NetworkGrantDecl,
   type ProcessGrantDecl,
+  type Profile,
+  type RoleSeatingBase,
   type RootGrantDecl,
   type Seating,
   type TelarSpecV1,
@@ -20,6 +22,7 @@ import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
 import { TELAR_SHOW_GRANT } from "./runners/bb-show.ts";
 import { TRANSCRIPT_COLLECTOR_GRANT } from "./runners/bb-transcript-collect.ts";
 import { BB_RUNNER_ID, bbRunner } from "./runners/bb.ts";
+import { GUILD_ACP_RUNTIME_ID } from "./runtime/acp.ts";
 
 export { TELAR_SHOW_GRANT };
 
@@ -45,11 +48,19 @@ function isGuildRunnerId(runner: string): runner is GuildRunnerId {
   return Object.hasOwn(GUILD_RUNNER_SURFACES, runner);
 }
 
+/** A role seated on runtime profiles, which never inherits `seating.runner`. */
+function roleProfiles(entry: RoleSeatingBase): readonly Profile[] | undefined {
+  if (entry.profiles !== undefined) return entry.profiles;
+  return entry.profile !== undefined ? [entry.profile] : undefined;
+}
+
 export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionProblem[] {
   const problems: AdmissionProblem[] = [];
   for (const role of INTERACTIVE_GUILD_ROLES) {
     const entry = seating.roles?.[role];
-    if (entry?.manual === true) continue;
+    if (entry?.manual === true || (entry !== undefined && roleProfiles(entry) !== undefined)) {
+      continue;
+    }
     const runner = entry?.runner ?? seating.runner;
     if (runner === undefined || !isGuildRunnerId(runner)) continue;
     if (GUILD_RUNNER_SURFACES[runner] === "headless") {
@@ -367,6 +378,7 @@ export function deriveRunnerProcessGrants(
   const defaultBin = bbExecutable(seating.options);
   const bbBins = new Set<string>();
   let usesClaude = false;
+  let usesGuildRuntime = false;
   const record = (runner: string | undefined, options: unknown): void => {
     if (runner === BB_RUNNER_ID) {
       bbBins.add(options !== undefined ? bbExecutable(options) : defaultBin);
@@ -379,7 +391,10 @@ export function deriveRunnerProcessGrants(
     record(defaultRunner, seating.options);
   }
   for (const role of Object.values(roles)) {
-    if (role.manual !== true) record(role.runner ?? defaultRunner, role.options);
+    if (role.manual === true) continue;
+    const profiles = roleProfiles(role);
+    if (profiles === undefined) record(role.runner ?? defaultRunner, role.options);
+    else if (profiles.some((p) => p.runtime === GUILD_ACP_RUNTIME_ID)) usesGuildRuntime = true;
   }
   const bbProcess = [...bbBins]
     .toSorted()
@@ -398,7 +413,9 @@ export function deriveRunnerProcessGrants(
           TRANSCRIPT_COLLECTOR_GRANT,
           ...GIT_WORKSPACE_GRANT,
         ])
-      : Object.freeze([]);
+      : usesGuildRuntime
+        ? Object.freeze([...GIT_WORKSPACE_GRANT])
+        : Object.freeze([]);
   const std = usesClaude
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]
     : [];

@@ -1,5 +1,101 @@
 # Changelog
 
+## [0.51.0](https://github.com/aitoroses/telar-guild/compare/v0.50.0...v0.51.0) (2026-12-12)
+
+
+### Features
+
+* **config:** reserve build openings for ranked outcomes ([fa36d0a](https://github.com/aitoroses/telar-guild/commit/fa36d0a7cd674ea8e381ef0f13d3c959d95cdbb8))
+
+## [0.50.0](https://github.com/aitoroses/telar-guild/compare/v0.49.0...v0.50.0) (2026-12-12)
+
+
+### Features
+
+* **protocols:** let the chief prioritize a spec and its outcome parts ([683fa32](https://github.com/aitoroses/telar-guild/commit/683fa322cb08354e42e99f5b1cfd07f1d3cd5965))
+* **protocols:** let the chief prioritize a spec and its outcome parts ([7a25af5](https://github.com/aitoroses/telar-guild/commit/7a25af5abf0da70596e65fa08ac1c747f6105115))
+
+
+### Bug Fixes
+
+* **protocols:** refuse unqualified priority and part references ([9524874](https://github.com/aitoroses/telar-guild/commit/95248742c3b789194fba720c0ac720d45cb0023d))
+
+## [0.49.0](https://github.com/aitoroses/telar-guild/compare/v0.48.2...v0.49.0) (2026-12-12)
+
+
+### Features
+
+* **world:** add guild/runtime/acp/1 running ACP turns in the seat worktree ([#237](https://github.com/aitoroses/telar-guild/issues/237)) ([9f11d0f](https://github.com/aitoroses/telar-guild/commit/9f11d0f87a80adaf22acfdcf55fe32ddddda12ac))
+
+## [0.48.2](https://github.com/aitoroses/telar-guild/compare/v0.48.1...v0.48.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.26.0 ([#235](https://github.com/aitoroses/telar-guild/issues/235)) ([7972aa5](https://github.com/aitoroses/telar-guild/commit/7972aa51cf789ea2542dfe7b0cdbc72e20b47170))
+
+## [0.48.1](https://github.com/aitoroses/telar-guild/compare/v0.48.0...v0.48.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.18.0 ([e1abd3a](https://github.com/aitoroses/telar-guild/commit/e1abd3af2220c9cc457e8a94debf9d97b2b18ea5))
+* **deps:** pin telar 6.18.0 ([f99c7a8](https://github.com/aitoroses/telar-guild/commit/f99c7a84e177825be0a854af912eb572db8df11e))
+
+
+### Performance Improvements
+
+* **queries:** replace julianday with pure-integer epoch-ms SQL in vital-signs ([#226](https://github.com/aitoroses/telar-guild/issues/226)) ([4eb30fa](https://github.com/aitoroses/telar-guild/commit/4eb30fa2849965dc97d5c80504e8f42a623f92dd))
+
+## [0.48.0](https://github.com/aitoroses/telar-guild/compare/v0.47.0...v0.48.0) (2026-12-12)
+
+
+### Features
+
+* **protocols:** remove all user-seat debts and answer through chief of staff ([#222](https://github.com/aitoroses/telar-guild/issues/222)) ([5ee7dce](https://github.com/aitoroses/telar-guild/commit/5ee7dce0d6f85fa979a984af643fc46e31e9809f)), closes [#188](https://github.com/aitoroses/telar-guild/issues/188)
+
+## [0.47.0](https://github.com/aitoroses/telar-guild/compare/v0.46.3...v0.47.0) (2026-12-12)
+
+
+### Features
+
+* **protocols:** start every new guild gate advisory with promotion protocol ([#220](https://github.com/aitoroses/telar-guild/issues/220)) ([8e37459](https://github.com/aitoroses/telar-guild/commit/8e374593a1b28338cdc5709a5a7c1e6efcd25b4c))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.16.0 ([1b5ee07](https://github.com/aitoroses/telar-guild/commit/1b5ee07c0d502c05309c8c7b65ef3f13bea7f0ee))
+* **deps:** pin telar 6.16.0 ([5a010bf](https://github.com/aitoroses/telar-guild/commit/5a010bfdf3cf032751ae6bd2615d37cc019d021b))
+
+## [0.46.3](https://github.com/aitoroses/telar-guild/compare/v0.46.2...v0.46.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.15.1 ([44b1bec](https://github.com/aitoroses/telar-guild/commit/44b1becd6c692706af66369184cee6b5295bce5a))
+* **deps:** pin telar 6.15.1 ([4369607](https://github.com/aitoroses/telar-guild/commit/4369607c08275e5ab6a2fcb11bc8838bd8f8909f))
+
+## [0.46.2](https://github.com/aitoroses/telar-guild/compare/v0.46.1...v0.46.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.15.0, update status/backoff tests, parallelize lint/hygiene ([#216](https://github.com/aitoroses/telar-guild/issues/216)) ([363d46e](https://github.com/aitoroses/telar-guild/commit/363d46e7ba7e1c8fb5f4cd58e77f4cd9be859792))
+
+## [0.46.1](https://github.com/aitoroses/telar-guild/compare/v0.46.0...v0.46.1) (2026-12-11)
+
+
+### Performance Improvements
+
+* **test:** split host monolith, diff-scope tests, derive spec hashes, and ratchet file size ([#210](https://github.com/aitoroses/telar-guild/issues/210)) ([d8a6d2e](https://github.com/aitoroses/telar-guild/commit/d8a6d2e0d95aa55fdada82acb633c048c7795256))
+
+## [0.46.0](https://github.com/aitoroses/telar-guild/compare/v0.45.3...v0.46.0) (2026-12-11)
+
+
+### Features
+
+* **lint:** refuse wall-clock waits and elapsed-time assertions in tests ([#204](https://github.com/aitoroses/telar-guild/issues/204)) ([a2431a2](https://github.com/aitoroses/telar-guild/commit/a2431a26a73eec91b999ec36c459e6525cd50dfd))
+
 ## [0.45.3](https://github.com/aitoroses/telar-guild/compare/v0.45.2...v0.45.3) (2026-12-11)
 
 

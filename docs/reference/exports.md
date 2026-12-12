@@ -26,6 +26,27 @@ Primary installation object imported in `telar.config.ts`. Calling `guild.config
 
 Learn: [Three layers](../learn/why-guild.md#three-layers), [Configuration and seating](../learn/configuration-and-seating.md).
 
+## work
+
+```ts
+import { work } from "github:aitoroses/telar-guild@v0.49.0";
+
+const target = "group:example/project#7";
+export const move = work.prioritize({
+  target,
+  position: "before",
+  before: "case:c-000002",
+  reason: "Unblocks the release",
+});
+export const clear = work.clearPriority({ target, reason: "Release shipped" });
+```
+
+Both functions build a `Prioritize` answer. The chief of staff submits it on the root conversation. Telar checks authority and validates the answer on submission.
+
+Use `group:owner/repository#number` for a spec or `case:id` for one outcome. Both functions require a reason. `work.prioritize` accepts `position: "first"` or `position: "before"` with a ranked target in `before`. Set `expiresAtMs` to a UTC deadline in milliseconds for a temporary order. `work.clearPriority` removes the target’s position. An outcome then follows its spec again.
+
+Learn more about [outcomes and orders](../learn/work-and-roles.md#outcomes-and-orders).
+
 ## declare
 
 ```ts

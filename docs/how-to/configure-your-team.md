@@ -78,6 +78,10 @@ List the profile names under `machine.roles.builder` in preference order. Give a
 
 An existing routing rule narrows and orders the role's choices for a turn. A target with a model must match the profile's model. Omit effort for this ACP runtime. Disabled accounts, accounts outside the case's allowed area and accounts in cooldown stay excluded on retry. For a seat with several cases the account must be eligible for all of them.
 
+To review stalled builds, set `machine.stall` to positive millisecond intervals such as `{ warnAfterMs: 900000, reviewAfterMs: 1800000 }`. The builder must use shared capacity. Inspect `telar status` at the warning and check for progress or an intentional wait.
+
+Once the review interval passes, the chief can answer `Suspend` with a reason on the building outcome. Wait for the host to stop and for Telar to confirm the turn has exited and returned its lease. The suspended outcome keeps its workspace and releases its build slot. To continue, answer `Resume` with a reason. The outcome waits in `reopening` for normal slot admission.
+
 ## 3. Check the configuration
 
 Run `telar check` to register the renamed team, type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies `telar.lock` written by `telar init` and never writes it, so run `telar update` whenever the imports change:

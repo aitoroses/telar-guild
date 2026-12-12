@@ -156,6 +156,7 @@ export const GUILD_TURNS: DeclaredTurns = {
 };
 
 export interface GuildInstallationOptions {
+  readonly stall?: { readonly warnAfterMs: number; readonly reviewAfterMs: number };
   readonly extraProtocols?: readonly AnyProtocol[];
   readonly extraMessages?: readonly AnyMessageKind[];
   readonly seatLabels?: Readonly<Partial<Record<GuildRole, SeatLabelsDecl>>>;
@@ -339,6 +340,7 @@ function buildGuildInstallation(
       ]
     : [];
   const outcome = outcomeProtocol({
+    allowSuspension: options?.stall !== undefined,
     defaultMaxExchanges,
     projectMaxExchanges,
     projection,
@@ -417,7 +419,21 @@ function buildGuildInstallation(
         grants: world.grants,
       },
       hooks: { send: "guild.send" },
-      rules: guildRules(config),
+      rules: {
+        ...guildRules(config),
+        ...(options?.stall
+          ? {
+              turnReview: {
+                protocol: "outcome",
+                state: "building",
+                role: "builder",
+                suspendTag: "Suspend",
+                warnAfterMs: options.stall.warnAfterMs,
+                reviewAfterMs: options.stall.reviewAfterMs,
+              },
+            }
+          : {}),
+      },
     }),
   );
   const userDebtViolations = checkNoUserDebts(compiled, GUILD_TURNS);

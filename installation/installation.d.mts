@@ -58,6 +58,10 @@ export interface GuildHostConfigInput {
   };
   readonly machine?: {
     readonly name: string;
+    readonly stall?: {
+      readonly warnAfterMs: number;
+      readonly reviewAfterMs: number;
+    };
     readonly profiles: Readonly<Record<string, {
       readonly runtime: "guild/runtime/acp/1";
       readonly account: string;

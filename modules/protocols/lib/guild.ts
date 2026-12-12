@@ -79,7 +79,6 @@ import {
   DelegationCompletedMessageKind,
   DelegationRejectedMessageKind,
   MISSED_ACK,
-  NoteDueMessageKind,
   WordMessageKind,
 } from "../../messages/index.ts";
 import type { GuildRole } from "../../primitives/index.ts";
@@ -135,7 +134,6 @@ const defaultMessages: readonly AnyMessageKind[] = [
   AskBriefMessageKind,
   BriefReturnedMessageKind,
   ConversationAnsweredMessageKind,
-  NoteDueMessageKind,
   WordMessageKind,
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
@@ -369,7 +367,7 @@ function buildGuildInstallation(
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
   const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
-  const hold = holdProtocol();
+  const hold = holdProtocol(dialogOptions.projectIds);
   const gatePromotion = gatePromotionProtocol();
   const turnViolations = checkTurns(
     [

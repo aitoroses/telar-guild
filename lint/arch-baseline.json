@@ -4,7 +4,6 @@
     "modules/config/lib/admit.ts::<anon>@598": 158,
     "modules/config/lib/admit.ts::admitGuildConfig": 571,
     "modules/config/lib/kinds.ts::composeProjectDraft": 112,
-    "modules/protocols/lib/conversation-contracts.ts::talkingAnswer": 116,
     "modules/protocols/lib/conversation.ts::buildDialogProtocol": 333,
     "modules/protocols/lib/guild.ts::buildGuildInstallation": 185,
     "modules/protocols/lib/outcome-contracts.ts::outcomeFields": 113,

@@ -212,24 +212,62 @@ const decide = <C extends AnyContract>(operation: C) => ({
   decisions: someDecisions,
 });
 
-const orderProject = "Project id that owns this outcome";
 const promotionProject = "Project id whose architect evaluates the gate promotion";
 
+const projectField = ([first, ...rest]: readonly string[], description: string) =>
+  first === undefined
+    ? agentText(description, ["demo-app"])
+    : t.enum([first, ...rest], { description, audience: "agent" });
+
+/** What an Order opens: the outcome's project, title, doneWhen and subtraction. */
+const orderFields = (projectIds: readonly string[]) => ({
+  project: projectField(projectIds, "Project id that owns this outcome"),
+  title: agentText("Short outcome title"),
+  doneWhen: agentText("Observable condition that closes the outcome"),
+  subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
+});
+
+/** An OrderPart is an Order that also names the spec issue it is part of (ADR 0118). */
+const specRef = t.string({
+  nonEmpty: true,
+  audience: "agent",
+  description: "Repository-qualified spec issue",
+  examples: ["example/project#1"],
+  validator: "telar.std/issue-ref/1",
+});
+
+const after = t.array(caseRef, {
+  nonEmpty: true,
+  audience: "agent",
+  description: "Case ids this note waits for; the chief of staff owes the hold when all have ended",
+});
+
+/**
+ * What the chief of staff answers on a due hold: Order or OrderPart opens the work under the root
+ * conversation, Hold waits again on new cases, and Drop ends it. Decisions stay on the conversation.
+ */
+export function holdAnswer(
+  projectIds: readonly string[],
+): Contract<"hold-answer", AnyUnionType, unknown, "Order" | "OrderPart" | "Hold" | "Drop"> {
+  const order = orderFields(projectIds);
+  return contract(
+    "hold-answer",
+    t.union({
+      Order: order,
+      OrderPart: { ...order, specRef },
+      Hold: { after },
+      Drop: {
+        reason: agentText("Why the held note is dropped instead of acted on"),
+      },
+    }),
+  );
+}
+
 export function talkingAnswer(
-  [first, ...rest]: readonly string[],
+  projectIds: readonly string[],
   includeDelegate = false,
 ): Contract<"talking-answer", AnyUnionType, unknown, TalkingAnswer["_tag"]> {
-  const projectField = (description: string) =>
-    first === undefined
-      ? agentText(description, ["demo-app"])
-      : t.enum([first, ...rest], { description, audience: "agent" });
-  const order = {
-    project: projectField(orderProject),
-    title: agentText("Short outcome title"),
-    doneWhen: agentText("Observable condition that closes the outcome"),
-    subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
-    decisions: decisionsField,
-  };
+  const order = { ...orderFields(projectIds), decisions: decisionsField };
   return contract(
     "talking-answer",
     t.union({
@@ -243,33 +281,19 @@ export function talkingAnswer(
         ),
       },
       Hold: {
-        // The same limit as note-due's note, so a note the wake cannot carry is refused here.
+        // Bounded, because the hold this opens shows the note on the chief of staff's debt.
         understood: engineeringText(
           ENGINEERING_TEXT_MAX,
           "The note to act on once the named cases end",
         ),
-        after: t.array(caseRef, {
-          nonEmpty: true,
-          audience: "agent",
-          description:
-            "Case ids this note waits for; the chief of staff is woken when all have ended",
-        }),
+        after,
       },
       Reply: {
         summary: agentText("Concise summary of the reply"),
         understood: agentText("What the chief of staff understood and records"),
       },
       Order: order,
-      OrderPart: {
-        ...order,
-        specRef: t.string({
-          nonEmpty: true,
-          audience: "agent",
-          description: "Repository-qualified spec issue",
-          examples: ["example/project#1"],
-          validator: "telar.std/issue-ref/1",
-        }),
-      },
+      OrderPart: { ...order, specRef },
       Prioritize: {
         target: workTarget(
           "Use group:owner/repository#number for a spec or case:id for one outcome",
@@ -289,7 +313,7 @@ export function talkingAnswer(
         reason: agentText("Why the order is changing"),
       },
       ProposeGatePromotion: {
-        project: projectField(promotionProject),
+        project: projectField(projectIds, promotionProject),
         check: agentText("Advisory check id proposed for promotion to gating", [
           "guild.example-gate",
         ]),

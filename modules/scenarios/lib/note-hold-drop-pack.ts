@@ -3,12 +3,12 @@ import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Held notes beyond the proof's wake. A held note whose cases can never end, here its own conversation, would strand both: the hold
-// waits for the conversation and the conversation cannot finish while the hold is open. The chief
-// of staff's Drop ends the hold with no note-due, and the conversation then closes.
+// Held notes beyond the proof's debt. A held note whose cases can never end, here its own
+// conversation, would strand both: the hold waits for the conversation and the conversation cannot
+// finish while the hold is open. The chief of staff's Drop ends the hold, which never came due and
+// left no debt, and the conversation then closes.
 
 const cfg = outcomeConfig([{ id: "beta" }]);
-const toChief = { kind: "message-recorded", to_role: "chief-of-staff" } as const;
 const conversation = (title: string) =>
   ({
     protocol: "conversation",
@@ -45,18 +45,18 @@ export function buildNoteHoldDropScenarios(): readonly NamedScenarioFile[] {
       {
         expect: {
           states: { $h: "dropped", $c1: "closed" },
-          trail: { scope: "step", absent: [toChief] },
+          seatDebts: { $cos: [] },
         },
       },
     )
     .build();
 
-  // note-due carries the note with a 2,000-character limit, so Hold refuses a longer note at
-  // admission instead of failing the pass that ends the awaited case.
+  // The hold shows its note on the chief's debt, so Hold takes a note of at most 2,000 characters
+  // and refuses a longer one at admission.
   const limit = storyScenario({
     id: scenarioId("guild/story-2-hold-longer-than-its-wake-is-refused"),
     title:
-      "Story 2: a held note up to the note-due limit is accepted and one character more is refused",
+      "Story 2: a held note up to 2,000 characters is accepted and one character more is refused",
     stories: [storyId("story-2")],
     origin: { kind: "compiled-from-config", config: cfg },
   })
@@ -74,14 +74,15 @@ export function buildNoteHoldDropScenarios(): readonly NamedScenarioFile[] {
     )
     .answer(
       { case: "$c1", seat: "$cos", payload: hold(noteOf(2000), ["$c2"]) },
-      { expect: { states: { $c1: "talking" }, trail: { scope: "step", absent: [toChief] } } },
+      { bind: { $h: bindChildOn("$c1", "hold") }, expect: { states: { $c1: "talking" } } },
     )
     .answer(
       { case: "$c2", seat: "$cos", payload: { _tag: "CloseRequest", reason: "Awaited case done" } },
       {
         expect: {
-          states: { $c2: "closed" },
-          trail: { scope: "step", contains: [toChief], counts: [{ match: toChief, equals: 1 }] },
+          states: { $c2: "closed", $h: "due" },
+          data: { $h: { note: noteOf(2000) } },
+          seatDebts: { $cos: [{ case: "$h", shape: "hold-answer" }] },
         },
       },
     )

@@ -168,7 +168,7 @@ Parking an open case on another open case or an observed check using `telar wait
 _Avoid_: poll, sleep, blocked, per-shape Await.
 
 **Held note**:
-The chief of staff's `Hold` answer on a root conversation: a note to act on once the cases it names in `after` have ended. It opens a `hold` case that waits on the trail and sends the chief of staff one `note-due` message on the pass that ends the last named case. The chief's `Drop` ends a hold that can never come due. A plain `Note` waits for nothing. Proposed: the lead's, 2026-12-08, on outcome c-000602, not yet decided by the User ([ADR 0102](docs/adr/0102-a-held-note-waits-on-the-trail-for-the-cases-it-names.md)).
+The chief of staff's `Hold` answer on a root conversation: a note to act on once the cases it names in `after` have ended. It opens a `hold` case that waits on the trail. On the pass that ends the last named case the hold is due, and the chief of staff owes it until it answers `Order` or `OrderPart` (the outcome opens under the root conversation), `Hold` (wait again on new cases) or `Drop`. The chief's `Drop` also ends a hold that can never come due. A plain `Note` waits for nothing. Proposed: the lead's, 2026-12-08, on outcome c-000602, and 2026-12-12, on outcome c-000330, not yet decided by the User ([ADR 0102](docs/adr/0102-a-held-note-waits-on-the-trail-for-the-cases-it-names.md), [ADR 0121](docs/adr/0121-a-due-hold-is-a-debt-on-the-chief-of-staff.md)).
 _Avoid_: queued note, reminder, follow-up.
 
 **Reproduction**:

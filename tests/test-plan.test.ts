@@ -32,7 +32,7 @@ describe("scripts/test.sh diff-scoping", () => {
 
   it("scopes lint/ edits to lint-related repo tests", () => {
     expect(planFor("lint/check-file-size.ts")).toBe(
-      "scoped repo:tests/docs-check.test.ts tests/file-size-check.test.ts tests/rules.test.ts tests/test-time-check.test.ts tests/upcasters-check.test.ts tests/vitest-half-timeout.test.ts",
+      "scoped repo:tests/arch-check.test.ts tests/docs-check.test.ts tests/file-size-check.test.ts tests/rules.test.ts tests/test-time-check.test.ts tests/upcasters-check.test.ts tests/vitest-half-timeout.test.ts",
     );
   });
 

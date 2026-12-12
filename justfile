@@ -30,6 +30,7 @@ lint:
     run_bg "check-gates" node lint/check-gates.ts --check
     run_bg "check-upcasters" node lint/check-upcasters.ts --check
     run_bg "check-file-size" node lint/check-file-size.ts
+    run_bg "check-arch" node lint/check-arch.ts
     run_bg "check-test-time" node lint/check-test-time.ts --check
     run_bg "check-pin-workflow-guard" bash scripts/check-pin-workflow-guard.sh
     run_bg "oxlint" pnpm exec oxlint --type-aware --deny-warnings

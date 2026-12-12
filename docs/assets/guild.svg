@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="270" viewBox="0 0 1200 270" role="img" aria-labelledby="title">
+  <title id="title">Guild · Software delivery</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.25" fill="#8095AF" opacity=".34"/>
+    </pattern>
+    <linearGradient id="veil">
+      <stop offset="0" stop-color="#0D1726"/>
+      <stop offset=".34" stop-color="#0D1726"/>
+      <stop offset=".52" stop-color="#0D1726" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1200" height="270" rx="20"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="270" fill="#0D1726"/>
+    <rect width="1200" height="270" fill="url(#grid)"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M475 135H568Q592 135 609 118L671 56Q688 39 712 39H844Q868 39 885 56L948 119Q964 135 988 135H1240" stroke="#0D1726" stroke-width="24"/>
+      <path d="M475 135H568Q592 135 609 118L671 56Q688 39 712 39H844Q868 39 885 56L948 119Q964 135 988 135H1240" stroke="#FFBE73" stroke-width="8"/>
+      <path d="M475 135H616Q640 135 657 152L719 214Q736 231 760 231H844Q868 231 885 214L947 152Q964 135 988 135H1240" stroke="#0D1726" stroke-width="24"/>
+      <path d="M475 135H616Q640 135 657 152L719 214Q736 231 760 231H844Q868 231 885 214L947 152Q964 135 988 135H1240" stroke="#FF846E" stroke-width="8"/>
+      <path d="M475 135H704Q728 135 745 152L775 182Q792 199 816 199H944Q968 199 985 182L1094 73Q1112 55 1136 55H1240" stroke="#0D1726" stroke-width="24"/>
+      <path d="M475 135H704Q728 135 745 152L775 182Q792 199 816 199H944Q968 199 985 182L1094 73Q1112 55 1136 55H1240" stroke="#F8D77F" stroke-width="8"/>
+      <path d="M475 135H704Q728 135 745 118L775 88Q792 71 816 71H944Q968 71 985 88L1094 197Q1112 215 1136 215H1240" stroke="#0D1726" stroke-width="24"/>
+      <path d="M475 135H704Q728 135 745 118L775 88Q792 71 816 71H944Q968 71 985 88L1094 197Q1112 215 1136 215H1240" stroke="#92DCBE" stroke-width="8"/>
+    </g>
+    <circle cx="558" cy="135" r="12" fill="#0D1726" stroke="#FFBE73" stroke-width="6"/>
+    <circle cx="731" cy="39" r="12" fill="#0D1726" stroke="#FFBE73" stroke-width="6"/>
+    <circle cx="797" cy="231" r="12" fill="#0D1726" stroke="#FF846E" stroke-width="6"/>
+    <circle cx="851" cy="71" r="12" fill="#0D1726" stroke="#92DCBE" stroke-width="6"/>
+    <circle cx="897" cy="199" r="12" fill="#0D1726" stroke="#F8D77F" stroke-width="6"/>
+    <circle cx="1128" cy="135" r="12" fill="#0D1726" stroke="#FFBE73" stroke-width="6"/>
+    <rect width="1200" height="270" fill="url(#veil)"/>
+    <text x="66" y="156" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="136" letter-spacing="-2" fill="#F7FAFF">guild</text>
+    <text x="74" y="222" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="bold" letter-spacing="3.6" fill="#FFBE73">SOFTWARE DELIVERY</text>
+  </g>
+</svg>

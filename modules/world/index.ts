@@ -209,15 +209,17 @@ export {
   type PendingFindingRow,
 } from "./findings/index.ts";
 export {
-  BB_WORKTREE_PREFACE,
+  WORKTREE_PREFACE,
   existingSeatEnvironment,
   prepareSeatEnvironment,
+  removeSeatEnvironment,
   projectGitRepos,
   requireRoot,
   seatProject,
   workspaceRoots,
 } from "./workspace/index.ts";
 export { renderRunnersReference } from "./runners-doc.ts";
+export { GUILD_ACP_RUNTIME_ID, guildAcpRuntime } from "./runtime/acp.ts";
 
 export interface GuildWorldOptions {
   readonly grants?: GuildGrantOptions;

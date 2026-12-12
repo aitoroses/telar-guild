@@ -9,8 +9,9 @@ import {
   type WorldProcessRequest,
   type WorldProcessResult,
 } from "telar/spec";
-import { GIT_WORKSPACE_GRANT } from "telar/std";
+import { ACP_RUNTIME_ID, GIT_WORKSPACE_GRANT } from "telar/std";
 import { testConfig } from "../../config/index.ts";
+import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import {
   BB_RUNNER_ID,
   TELAR_SHOW_GRANT,
@@ -28,6 +29,7 @@ import {
   parseBbShow,
   parseBbSpawn,
   resolveParentThread,
+  GUILD_ACP_RUNTIME_ID,
 } from "../index.ts";
 import {
   createWorkspaceBox,
@@ -130,6 +132,21 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         ...GIT_WORKSPACE_GRANT,
       ],
       std: [{ executable: "claude", argsPrefix: [] }],
+    });
+
+    const profile = { runtime: GUILD_ACP_RUNTIME_ID, account: "primary", cfg: {} } as const;
+    const everyRole = Object.fromEntries(GUILD_ROLE_NAMES.map((role) => [role, { profile }]));
+    expect(deriveRunnerProcessGrants({ runner: BB_RUNNER_ID, roles: everyRole })).toEqual({
+      guild: [...GIT_WORKSPACE_GRANT],
+      std: [],
+    });
+    const stdProfile = { ...profile, runtime: ACP_RUNTIME_ID } as const;
+    const everyRoleOnStd = Object.fromEntries(
+      GUILD_ROLE_NAMES.map((role) => [role, { profiles: [stdProfile] as const }]),
+    );
+    expect(deriveRunnerProcessGrants({ runner: BB_RUNNER_ID, roles: everyRoleOnStd })).toEqual({
+      guild: [],
+      std: [],
     });
 
     const rosterGrants = guildRosterGrants(testConfig());

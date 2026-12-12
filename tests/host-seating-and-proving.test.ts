@@ -47,11 +47,10 @@ describe("guild host: default seating, proving, and worktrees", () => {
     expect(view1.unseatedDebts).toEqual([]);
     const cosSeat = seatOf(view1, "chief-of-staff");
     const archSeat = seatOf(view1, "architect");
-    const userSeat = seatOf(view1, "user");
+    expect(view1.seats.find((s) => s.role === "user")).toBeUndefined();
 
     const logAfter1 = readFileSync(world.logFile, "utf8");
     expect(logAfter1).toContain(`SPAWN env=acme/${cosSeat}`);
-    expect(logAfter1).not.toContain(`env=acme/${userSeat}`);
 
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
@@ -77,7 +76,7 @@ describe("guild host: default seating, proving, and worktrees", () => {
       { ...world.env, TELAR_SEAT: `acme/${archSeat}` },
     );
     expect(designed.status, designed.stderr).toBe(0);
-    return { world, cosSeat, userSeat };
+    return { world, cosSeat };
   });
   it("spawns the chief of staff but not the user and records the architect's design under guild's default seating", async () => {
     await defaultSeatingDesigned();
@@ -85,7 +84,7 @@ describe("guild host: default seating, proving, and worktrees", () => {
 
   it("binds and wakes chief-of-staff on an escalation under guild's default seating", async () => {
     const binPath = inject("telarBin");
-    const { world, cosSeat, userSeat } = await defaultSeatingDesigned();
+    const { world, cosSeat } = await defaultSeatingDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(
@@ -147,7 +146,7 @@ describe("guild host: default seating, proving, and worktrees", () => {
     expect(cosTells[0]?.prompt).toContain(
       "- chief-of-staff owes `talking-answer` on case c-000003",
     );
-    expect(logAfter3).not.toContain(`env=acme/${userSeat}`);
+    expect(view3.seats.find((s) => s.role === "user")).toBeUndefined();
 
     const shown = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
       ...world.env,

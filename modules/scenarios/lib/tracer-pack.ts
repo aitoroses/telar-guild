@@ -76,7 +76,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     .world({
       clockStart: "2026-01-01T00:00:00Z",
       seats: {
-        user: [
+        "chief-of-staff": [
           {
             onCase: "$c1",
             onShape: "waiting-on-you-answer",
@@ -151,7 +151,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     .answer(
       { case: "$cl1", seat: "$clarity", payload: CLARITY_CLEAR_ANSWER },
       {
-        note: "clarity clears and scripted user seat replies immediately on waiting-on-you-answer",
+        note: "clarity clears and scripted chief-of-staff seat replies immediately on waiting-on-you-answer",
         expect: {
           states: { $c1: "talking" },
           data: { $c1: { notes: ["Release checklist reviewed", "Ship v2 after green CI"] } },
@@ -173,7 +173,7 @@ export function buildTracerScenarios(): readonly NamedScenarioFile[] {
     .answer(
       {
         case: "$c1",
-        seat: "$user",
+        seat: "$cos",
         payload: {
           _tag: "DecideNonReserved",
           operation: { _tag: "ScheduleWindow", project: "beta", window: "now" },

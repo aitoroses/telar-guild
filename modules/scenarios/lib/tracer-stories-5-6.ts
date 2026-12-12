@@ -176,7 +176,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
     })
     .answer({
       case: "$r1",
-      seat: "$user",
+      seat: "$cos",
       payload: {
         _tag: "DecideNonReserved",
         operation: { _tag: "SetPriority", project: "beta", level: "high" },
@@ -223,7 +223,7 @@ export function buildTracerStories5And6(cfg: AdmittedGuildConfig): readonly Name
                   decisions: [
                     {
                       fact: "f-000011",
-                      role: "user",
+                      role: "chief-of-staff",
                       decisions: [
                         {
                           decision: "Approve the operation",

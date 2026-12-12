@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import type { SendHookInput, SendVerdict } from "../../config/index.ts";
+import { askBrief } from "./conversation-contracts.ts";
 import {
   BRIEF_CLEAR_STEP_NAME,
   CONVERSATION_PROTOCOL_NAME,
@@ -19,10 +20,12 @@ export const APPROVED_USER_MESSAGE_STEPS: readonly ApprovedUserMessageStep[] = [
 ];
 
 export function evaluateGuildSendPolicy(input: SendHookInput): SendVerdict {
-  if (
+  const isUserRecipient = input.toRole === "user" || input.seat.role === "user";
+  const isChiefAskBrief =
     input.subject["_tag"] === "Message" &&
-    (input.toRole === "user" || input.seat.role === "user")
-  ) {
+    input.subject.messageKind === askBrief.name &&
+    (input.toRole === "chief-of-staff" || input.seat.role === "chief-of-staff");
+  if (input.subject["_tag"] === "Message" && (isUserRecipient || isChiefAskBrief)) {
     const origin = input.subject.origin;
     const approved =
       origin !== undefined &&

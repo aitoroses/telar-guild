@@ -176,7 +176,7 @@ describe("guild host: verify-guide script and drift detection", () => {
     const staleReplayGuide = path.join(driftDir, "stale-replay.md");
     writeFileSync(
       staleReplayGuide,
-      guideSource.replace("1 cases, 11 entries", "2 cases, 11 entries"),
+      guideSource.replace("1 cases, 9 entries", "2 cases, 9 entries"),
     );
     const replayDrift = await runGuideVerify(binPath, [
       "--phase",

@@ -420,28 +420,22 @@ EOF
     fi
     run_telar "$work/upgrade-team" "$work/upgrade-home" host --once > /dev/null
 
-    user_seat=""
     cos_seat=""
     for cand in s-000001 s-000002 s-000003 s-000004; do
       cand_json="$(cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cand" telar show --json 2>/dev/null || true)"
       cand_role="$(jq -r '.seat.role // empty' <<<"$cand_json" 2>/dev/null || true)"
       case "$cand_role" in
-        user) [ -z "$user_seat" ] && user_seat="$cand" ;;
         chief-of-staff) [ -z "$cos_seat" ] && cos_seat="$cand" ;;
       esac
     done
-    if [ -z "$user_seat" ]; then
-      printf 'verify-guide: expected an active manual user seat after host --once (requires telar#306)\n' >&2
-      exit 1
-    fi
     if [ -z "$cos_seat" ]; then
       printf 'verify-guide: expected an active manual chief-of-staff seat after host --once\n' >&2
       exit 1
     fi
   fi
   if [ "$phase" = "upgrade-setup" ]; then
-    printf 'init_import=%q\nprev_cases_hash=%q\nuser_seat=%q\ncos_seat=%q\n' \
-      "$init_import" "$prev_cases_hash" "$user_seat" "$cos_seat" > "$upgrade_state"
+    printf 'init_import=%q\nprev_cases_hash=%q\ncos_seat=%q\n' \
+      "$init_import" "$prev_cases_hash" "$cos_seat" > "$upgrade_state"
     printf 'verify-guide: step 7 upgrade setup from %s saved in %s\n' "$upgrade_from" "$work"
     exit 0
   fi
@@ -533,7 +527,7 @@ EOF
   (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cos_seat" telar answer c-000001 "$work/open-topic-after-upgrade.json" > /dev/null)
 
   case_json_to() {
-    (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$user_seat" telar case "$1" --json > "$2")
+    (cd "$work/upgrade-team" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/upgrade-home" TELAR_SEAT="acme/$cos_seat" telar case "$1" --json > "$2")
   }
   case_json_to c-000001 "$work/upgrade-c1.json" & p1=$!
   case_json_to c-000002 "$work/upgrade-c2.json" & p2=$!

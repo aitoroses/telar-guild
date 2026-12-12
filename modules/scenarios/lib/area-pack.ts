@@ -162,7 +162,7 @@ export function buildAreaScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $t: "waiting-on-you" } } },
     )
     .answer(
-      { case: "$t", seat: "$user", payload: { _tag: "UserReply", reply: "Ship on Thursday" } },
+      { case: "$t", seat: "$cos", payload: { _tag: "UserReply", reply: "Ship on Thursday" } },
       {
         expect: {
           states: { $t: "talking" },

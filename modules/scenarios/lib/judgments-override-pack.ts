@@ -18,14 +18,14 @@ import {
 } from "./judgments-pack.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-const USER = { role: P.user, label: "user" } as const;
+const CHIEF = { role: P.chiefOfStaff, label: "chief" } as const;
 const FOUR_RUNGS: LadderPolicy = ladder(
   [
     { role: P.reviewer, label: "cheap", threshold: 0.9 },
     { role: P.reviewer, label: "mid", threshold: 0.8 },
     { role: P.reviewer, label: "strong", threshold: 0.8 },
   ],
-  USER,
+  CHIEF,
 );
 const OVERRIDE = "release-ready-override";
 const judgment = {
@@ -69,7 +69,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     extraProtocols: [bundle.protocol, overrideProto],
     seatLabels: { reviewer: { rung: ["mid", "strong"] } },
   })
-    .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
+    .bindSeat("$chief", { binding: "all", role: "chief-of-staff", labels: { rung: "chief" } })
     .open("$j1", judgment)
     .bindSeat("$r1", { binding: "case", role: "reviewer", case: "$j1", labels: { rung: "cheap" } })
     .answer(
@@ -172,7 +172,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .answer({ case: "$j3", seat: "$mid_j3", payload: choice("ready", 0.5) })
     .answer({ case: "$j3", seat: "$strong_j3", payload: choice("ready", 0.5) })
     .answer(
-      { case: "$j3", seat: "$user", payload: choice("not-ready", 0.5) },
+      { case: "$j3", seat: "$chief", payload: choice("not-ready", 0.5) },
       { expect: { states: { $j3: "settled-not-ready" }, data: { $j3: { settledRungIndex: 3 } } } },
     )
     .openUnbound(override("$j3"), { expect: { result: { ok: false, code: "NO_DECISION" } } })
@@ -185,7 +185,7 @@ export function story35OverrideAuthority(): TelarScenarioV1 {
     .build();
 }
 
-export const SINGLE_RUNG: LadderPolicy = ladder([], USER);
+export const SINGLE_RUNG: LadderPolicy = ladder([], CHIEF);
 
 export function story35SingleRung(): TelarScenarioV1 {
   const answered = {
@@ -197,7 +197,7 @@ export function story35SingleRung(): TelarScenarioV1 {
       question: RELEASE_READY.id,
       questionVersion: RELEASE_READY.version,
       inputHash: RELEASE_INPUT_HASH,
-      seat: "$user",
+      seat: "$chief",
       rung: 0,
       option: "ready",
       probability: 0.7,
@@ -218,10 +218,10 @@ export function story35SingleRung(): TelarScenarioV1 {
     extraProtocols:
       overrideProto === undefined ? [bundle.protocol] : [bundle.protocol, overrideProto],
   })
-    .bindSeat("$user", { binding: "all", role: "user", labels: { rung: "user" } })
+    .bindSeat("$chief", { binding: "all", role: "chief-of-staff", labels: { rung: "chief" } })
     .open("$j", judgment)
     .answer(
-      { case: "$j", seat: "$user", payload: choice("ready", 0.7) },
+      { case: "$j", seat: "$chief", payload: choice("ready", 0.7) },
       {
         expect: {
           states: { $j: "settled-ready" },

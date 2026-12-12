@@ -1,4 +1,4 @@
-import type { AnyProtocol, AnyStep, Need } from "telar/spec";
+import type { AnyProtocol, AnyStep, Need, NeedDecl, TelarSpecV1 } from "telar/spec";
 import type { GuildRole } from "../../primitives/index.ts";
 
 /**
@@ -18,6 +18,11 @@ const answerRoles = (needs: readonly Need[]): readonly string[] =>
       : need.kind === "any-need"
         ? answerRoles(need.of)
         : [],
+  );
+
+const specAnswerRoles = (needs: readonly NeedDecl[]): readonly string[] =>
+  needs.flatMap((need) =>
+    need.kind === "answer" ? need.roles : need.kind === "any" ? specAnswerRoles(need.of) : [],
   );
 
 const describe = (roles: readonly string[]) => roles.join("|");
@@ -54,4 +59,65 @@ export function checkTurns(
           );
       });
   });
+}
+
+/**
+ * The User seat never owes a debt: no non-optional answer step names "user", no bound escalates
+ * onLimit to "user", no protocol emits an ack-bearing message to "user", no message miss handler
+ * opens a case for "user", and no declared turn names "user" (ADR 0117).
+ */
+export function checkNoUserDebts(spec: TelarSpecV1, turns: DeclaredTurns): readonly string[] {
+  const violations: string[] = [];
+  for (const [protoName, proto] of Object.entries(spec.protocols)) {
+    for (const [boundName, boundDecl] of Object.entries(proto.bounds ?? {})) {
+      if (boundDecl.onLimit === "user") {
+        violations.push(`${protoName}.bounds.${boundName}: bound onLimit is user`);
+      }
+    }
+    for (const s of proto.steps) {
+      if (s.optional !== true && specAnswerRoles(s.needs).includes("user")) {
+        violations.push(`${protoName}.${s.name}: non-optional answer step names user`);
+      }
+      if (s.bound !== undefined && "onLimit" in s.bound && s.bound.onLimit === "user") {
+        violations.push(`${protoName}.${s.name}: inline bound onLimit is user`);
+      }
+      for (const effect of s.then) {
+        if (effect.kind === "emit-message" && effect.toRole === "user") {
+          const msg = spec.messages[effect.messageKind];
+          if (msg !== undefined && msg.ack.kind !== "none") {
+            violations.push(
+              `${protoName}.${s.name}: emits ack-bearing message ${effect.messageKind} to user`,
+            );
+          }
+        }
+      }
+    }
+    for (const effect of proto.withdraw?.then ?? []) {
+      if (effect.kind === "emit-message" && effect.toRole === "user") {
+        const msg = spec.messages[effect.messageKind];
+        if (msg !== undefined && msg.ack.kind !== "none") {
+          violations.push(
+            `${protoName}.withdraw: emits ack-bearing message ${effect.messageKind} to user`,
+          );
+        }
+      }
+    }
+  }
+  for (const [msgName, msg] of Object.entries(spec.messages)) {
+    if (msg.ack.kind !== "none") {
+      for (const action of msg.ack.onMiss) {
+        if (action.kind === "open" && action.forRole === "user") {
+          violations.push(`messages.${msgName}: ack onMiss opens ${action.protocol} for user`);
+        }
+      }
+    }
+  }
+  for (const [protoName, states] of Object.entries(turns)) {
+    for (const [state, turn] of Object.entries(states)) {
+      if (turn !== "system" && turn.includes("user")) {
+        violations.push(`${protoName}.${state}: declared turn includes user`);
+      }
+    }
+  }
+  return violations;
 }

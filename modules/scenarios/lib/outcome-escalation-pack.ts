@@ -357,7 +357,6 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
                 "GrantExtraReopen",
                 "EndEscalation",
               ]),
-              user: escalationDebt(["AcceptWithWaiver", "GrantExtraReopen", "EndEscalation"]),
             },
           },
           seatDebts: { $lead: [] },
@@ -591,7 +590,6 @@ export function buildOutcomeEscalationScenarios(): readonly NamedScenarioFile[] 
           debts: {
             $o2: {
               "chief-of-staff": escalationDebt(["GrantExtraReopen", "EndEscalation"]),
-              user: escalationDebt(["GrantExtraReopen", "EndEscalation"]),
             },
           },
         },

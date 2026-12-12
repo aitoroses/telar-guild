@@ -447,10 +447,7 @@ export default guild.config(config);
     );
     expect(status.status, status.stderr).toBe(0);
     const view = parseStatusView(status);
-    expect(view.seats).toEqual([
-      { seat: "s-000001", role: "chief-of-staff" },
-      { seat: "s-000002", role: "user" },
-    ]);
+    expect(view.seats).toEqual([{ seat: "s-000001", role: "chief-of-staff" }]);
     expect(existsSync(path.join(world.home, ".config", "telar", "acme", "host.json"))).toBe(true);
     expect(
       existsSync(path.join(world.home, ".local", "share", "telar", "acme", "trail.sqlite")),
@@ -506,7 +503,7 @@ export default guild.config(config);
         world.home,
         {
           ...world.env,
-          TELAR_SEAT: "acme/s-000002",
+          TELAR_SEAT: "acme/s-000001",
         },
       );
       expect(shown.status, shown.stderr).toBe(0);
@@ -560,7 +557,7 @@ export default guild.config(config);
     expect(logAfter1).toContain("PROJECT_CREATE args=project create --name acme --root ");
     expect(logAfter1).toContain("SPAWN env=acme/s-000001");
     expect(logAfter1).toContain("SPAWN env=acme/s-000002");
-    expect(logAfter1).toContain("SPAWN env=acme/s-000004");
+    expect(logAfter1).toContain("SPAWN env=acme/s-000003");
     expect(logAfter1).toContain("--project proj_fake_1");
     return world;
   });
@@ -609,8 +606,9 @@ export default guild.config(config);
     expect(statusIdle.status, statusIdle.stderr).toBe(0);
     const idleView = parseStatusView(statusIdle);
     expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-    const userSeat = seatOf(idleView, "user");
-    return { world, userSeat };
+    const cosSeat = seatOf(idleView, "chief-of-staff");
+    expect(idleView.seats.find((s) => s.role === "user")).toBeUndefined();
+    return { world, cosSeat };
   });
   it("drives guild/runner/bb/1 via fake bb on PATH: standing states do not re-wake", async () => {
     await bbLifecycleIdle();
@@ -618,7 +616,7 @@ export default guild.config(config);
 
   it("drives guild/runner/bb/1 via fake bb on PATH: end archives and stops", async () => {
     const binPath = inject("telarBin");
-    const { world, userSeat } = await bbLifecycleIdle();
+    const { world, cosSeat } = await bbLifecycleIdle();
     const closePath = path.join(world.root, "close-area.json");
     writeFileSync(closePath, '{"_tag":"CloseArea","reason":"Finished."}\n');
     const closed = await runTelar(
@@ -626,7 +624,7 @@ export default guild.config(config);
       ["answer", "c-000001", closePath],
       world.config,
       world.home,
-      { ...world.env, TELAR_SEAT: `acme/${userSeat}` },
+      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
     );
     expect(closed.status, closed.stderr).toBe(0);
 

@@ -48,7 +48,12 @@ const msg = (rendered: unknown, extra: readonly Readonly<Record<string, unknown>
     trail: {
       scope: "step" as const,
       contains: [
-        { kind: "message-recorded", message_kind: "ask-brief", to_role: "user", rendered },
+        {
+          kind: "message-recorded",
+          message_kind: "ask-brief",
+          to_role: "chief-of-staff",
+          rendered,
+        },
         ...extra,
       ],
     },
@@ -67,7 +72,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
       .bindSeat("$user", { binding: "all", role: "user" });
 
-  const delivered = [{ kind: "message-delivered", case_id: "$c1", seat_id: "$user", attempt: 1 }];
+  const delivered = [{ kind: "message-delivered", case_id: "$c1", seat_id: "$cos", attempt: 1 }];
   const s8Title = "Story 8: Brief renders from structured fields as Markdown with titled links";
   const story8 = start("guild/story-8-brief-renders", s8Title, "story-8")
     .answer(ask(TRACER_VALID_BRIEF), {
@@ -85,7 +90,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       msg(TRACER_VALID_BRIEF_MARKDOWN, delivered),
     )
     .answer(
-      { case: "$c1", seat: "$user", payload: { _tag: "UserReply", reply: "Drop v1 now" } },
+      { case: "$c1", seat: "$cos", payload: { _tag: "UserReply", reply: "Drop v1 now" } },
       { expect: { states: { $c1: "talking" } } },
     )
     .answer(
@@ -249,21 +254,6 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                       required: true,
                       audience: "agent",
                     },
-                  ],
-                },
-              },
-              user: {
-                shape: "talking-answer",
-                variants: [
-                  "CloseRequest",
-                  "DecideCredential",
-                  "DecideExternalMessage",
-                  "DecideIrreversible",
-                  "DecideNonReserved",
-                  "DecideSpend",
-                ],
-                instructions: {
-                  fields: [
                     {
                       path: "/reason",
                       description:
@@ -298,14 +288,15 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
           states: { $c1: "waiting-on-you" },
           debts: {
             $c1: {
-              user: {
+              "chief-of-staff": {
                 shape: "waiting-on-you-answer",
                 variants: ["ResolveDecision", "UserReply"],
                 instructions: {
                   fields: [
                     {
                       path: "/reply",
-                      description: "The User's reply to the pending question",
+                      description:
+                        "The User's reply to the pending question, recorded by the chief of staff",
                       kind: "string",
                       required: true,
                       audience: "agent",
@@ -591,7 +582,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .answer(
       { case: "$cl1", seat: "$revClarity", payload: CLARITY_CLEAR_ANSWER },
       {
-        id: "clarity-approved-delivers-to-user",
+        id: "clarity-approved-delivers-to-chief",
         expect: {
           states: { $c1: "waiting-on-you" },
           trail: {
@@ -601,12 +592,12 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                 kind: "message-recorded",
                 case_id: "$c1",
                 message_kind: "ask-brief",
-                to_role: "user",
+                to_role: "chief-of-staff",
                 rendered: TRACER_VALID_BRIEF_MARKDOWN,
               },
-              { kind: "message-delivered", case_id: "$c1", seat_id: "$user", attempt: 1 },
+              { kind: "message-delivered", case_id: "$c1", seat_id: "$cos", attempt: 1 },
             ],
-            absent: [{ kind: "message-withheld", seat_id: "$user" }],
+            absent: [{ kind: "message-withheld", seat_id: "$cos" }],
           },
         },
       },
@@ -723,7 +714,15 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
         expect: {
           states: { $cl2: "settled-yes", $c1: "waiting-on-you" },
           phases: { $cl2: "closed" },
-          seatDebts: { $user: [{ case: "$c1", shape: "waiting-on-you-answer" }] },
+          seatDebts: { $user: [] },
+          debts: {
+            $c1: {
+              "chief-of-staff": {
+                shape: "waiting-on-you-answer",
+                variants: ["ResolveDecision", "UserReply"],
+              },
+            },
+          },
           trail: {
             scope: "step",
             contains: [
@@ -731,7 +730,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
                 kind: "message-recorded",
                 case_id: "$c1",
                 message_kind: "ask-brief",
-                to_role: "user",
+                to_role: "chief-of-staff",
                 rendered: TRACER_SPEND_BRIEF_MARKDOWN,
               },
             ],
@@ -752,7 +751,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       },
       {
         expect: {
-          result: { ok: false, code: "UNAUTHORIZED_CLASS" },
+          result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" },
           states: { $c1: "waiting-on-you" },
         },
       },
@@ -760,12 +759,18 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     .answer(
       {
         case: "$c1",
-        seat: "$user",
+        seat: "$cos",
         payload: {
           _tag: "ResolveDecision",
           outcome: "approve",
           decisions: [
-            { decision: "Approve the operation", why: "Approved Q4 spend", evidence: [] },
+            {
+              decision: "Approve the operation",
+              why: "Approved Q4 spend",
+              evidence: [
+                { kind: "user-message", id: "msg-spend-42", title: "User approved Q4 spend" },
+              ],
+            },
           ],
         },
       },
@@ -774,7 +779,14 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
           states: { $c1: "talking" },
           trail: {
             scope: "step",
-            contains: [{ kind: "authorization-recorded", class: "money", by_role: "user" }],
+            contains: [
+              {
+                kind: "authorization-recorded",
+                class: "money",
+                by_role: "chief-of-staff",
+                on_behalf_of: "user",
+              },
+            ],
           },
         },
       },

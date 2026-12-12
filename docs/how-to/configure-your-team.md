@@ -78,7 +78,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases 1a3b40d268b437c490c2201486d45cdb5a1c6966b0de5098ac684ae977c667fb)
+CHECKED acme (2 scenarios, replay ok, cases 883866bedcf7ea17374b9a095a1fbbf2b0eec6a3fbad1744a0eb16fbe5151fb2)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:
@@ -165,12 +165,12 @@ telar replay
 ```
 
 ```text
-REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 11 entries
+REPLAY_OK acme (/Users/.../.local/share/telar/acme/trail.sqlite): 1 cases, 9 entries
 ```
 
 ## 6. Inspect a seat view
 
-`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles) (`chief-of-staff` as `s-000001` and `user` as `s-000002`), and `telar case c-000001` shows what a case waits on.
+`telar host --once` binds a seat for each owing manual [role](../learn/work-and-roles.md#roles) (`chief-of-staff` as `s-000001`), and `telar case c-000001` shows what a case waits on. The `user` seat holds no debts and is not bound on a fresh installation ([ADR 0117](../adr/0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)).
 
 Set `TELAR_SEAT=<installation>/<seat>` to read a bound seat's compact `telar.show/2` view (debts, unread messages, and the role's declared brief, or `--json` for scripts), and use `telar case <id>` to inspect any visible case's declared display fields and recent decisions:
 
@@ -180,7 +180,7 @@ TELAR_SEAT=acme/s-000001 telar show
 
 Passing only the seat id without the installation name (`TELAR_SEAT=s-000001`) fails with `INVALID_SEAT` because `telar show` expects `<installation>/<seat>`.
 
-When more than one manual seat owes on a case (such as `chief-of-staff` and `user` on `c-000001`), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar case <id>`) or set `TELAR_SEAT=acme/<seat>`.
+When more than one manual seat owes on a case (such as `area` and `chief-of-staff` on a multi-area team), `telar answer` refuses with `AMBIGUOUS_SEAT` unless you pass `--seat <seat>` (from `telar case <id>`) or set `TELAR_SEAT=acme/<seat>`.
 
 ### Send a word to a role
 

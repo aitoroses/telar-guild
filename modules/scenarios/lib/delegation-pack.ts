@@ -18,7 +18,6 @@ const CONV = {
 } as const;
 const debts = (variants: readonly [string, ...string[]]) => ({
   "chief-of-staff": { shape: "delegation-answer", variants },
-  user: { shape: "delegation-answer", variants },
 });
 const checkEv = (ok: boolean) => ({
   kind: "check" as const,
@@ -94,11 +93,11 @@ export function buildDelegationScenarios(): readonly NamedScenarioFile[] {
     .bindSeat("$user", { binding: "all", role: "user" })
     .answer({ case: "$c1", seat: "$cos", payload: { ...DEL, targetInstance: "Bad_Name" } }, rejected)
     .answer({ case: "$c1", seat: "$cos", payload: { ...DEL, targetCase: "not-a-case" } }, rejected)
-    .answer({ case: "$c1", seat: "$user", payload: DEL }, { bind: { $d1: bindChildOn("$c1", "delegation", "chief-of-staff") }, expect: { states: { $d1: "tracking" } } })
+    .answer({ case: "$c1", seat: "$cos", payload: DEL }, { bind: { $d1: bindChildOn("$c1", "delegation", "chief-of-staff") }, expect: { states: { $d1: "tracking" }, seatDebts: { $user: [] } } })
     .answer({ case: "$d1", seat: "$cos", payload: { _tag: "CloseDelegation", resolution: "Superseded" } }, { expect: { states: { $d1: "done" }, caseData: { $d1: { resolution: "Superseded" } }, world: { awaitedChecks: [] } } })
     .answer({ case: "$c1", seat: "$cos", payload: DEL }, { bind: { $d2: bindChildOn("$c1", "delegation", "chief-of-staff") }, expect: { states: { $d2: "tracking" } } })
-    .worldEvent(checkEv(false), { expect: { states: { $d2: "attention" } } })
-    .answer({ case: "$d2", seat: "$user", payload: { _tag: "CloseDelegation", resolution: "Cancelled" } }, { expect: { states: { $d2: "done" }, caseData: { $d2: { resolution: "Cancelled" } } } })
+    .worldEvent(checkEv(false), { expect: { states: { $d2: "attention" }, seatDebts: { $user: [] } } })
+    .answer({ case: "$d2", seat: "$cos", payload: { _tag: "CloseDelegation", resolution: "Cancelled" } }, { expect: { states: { $d2: "done" }, caseData: { $d2: { resolution: "Cancelled" } } } })
     .build();
 
   return [

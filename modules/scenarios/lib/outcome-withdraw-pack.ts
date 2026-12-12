@@ -204,7 +204,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .withdraw(
-      { case: "$o1", seat: "$user", reason: REASON },
+      { case: "$o1", seat: "$cos", reason: REASON },
       {
         expect: {
           states: { $o2: "building" },
@@ -356,7 +356,7 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
       },
     )
     .withdraw(
-      { case: "$o1", seat: "$user", reason: REASON },
+      { case: "$o1", seat: "$cos", reason: REASON },
       {
         expect: {
           states: { $independent: "designing", $o2: "building" },

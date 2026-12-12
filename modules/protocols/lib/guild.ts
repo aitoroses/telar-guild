@@ -3,14 +3,15 @@
  *
  * demands:
  *   Bounded loops (exchanges, design and build reopens, split parts, escalations, seen retries),
- *   blind and lineage role views, authorization classes with away delegation and reserved classes,
- *   multi-rung judgment ladders with higher-rung overrides, message acknowledgements with miss
- *   handling, and a send hook.
+ *   blind and lineage role views, authorization classes with evidence-gated delegation on reserved
+ *   classes, multi-rung judgment ladders with higher-rung overrides, message acknowledgements with
+ *   miss handling, and a send hook.
  *
  * roles:
- *   user (the person guild works for, alone authorizes reserved classes: money, credentials,
- *   people, irreversible), chief-of-staff (faces the User in conversations, opens outcomes,
- *   writes Briefs, decides non-reserved classes when the User is away), area (holds one area's
+ *   user (the person guild works for, holds zero debts and alone authorizes reserved classes:
+ *   money, credentials, people, irreversible), chief-of-staff (faces the User in conversations,
+ *   opens outcomes, writes Briefs, decides non-reserved classes directly, records reserved
+ *   decisions with user-message evidence, and pays ask-brief read acknowledgements), area (holds one area's
  *   context for its whole life and opens its topics), area-architect (answers for quality and
  *   order across one area), topic (holds one conversation with the User), lead (runs a project's
  *   outcomes from order through merge and close), builder (builds the change from the
@@ -41,9 +42,11 @@
  *   scenarios). The installation declares read-only queries over it; telar query <name> runs them.
  *
  * human:
- *   The User talks to the chief of staff in conversation cases, receives clarity-checked
- *   ask-brief messages, and authorizes reserved classes. Teams run telar init, telar check,
- *   and telar host. Seats run telar show, telar read, and telar answer.
+ *   The User talks to the chief of staff in conversation and never drives telar directly. The
+ *   chief of staff receives clarity-checked ask-brief messages, pays their read acknowledgements,
+ *   decides non-reserved classes directly, and records reserved-class answers with user-message
+ *   evidence. Teams run telar init, telar check, and telar host. Seats run telar show, telar read,
+ *   and telar answer.
  *
  * measures:
  *   Acknowledgement latency (time-to-read, time-to-ack) in modules/queries/ and judgment
@@ -117,7 +120,7 @@ import {
   withDelegationBrief,
 } from "./roles.ts";
 import { outcomeJudgments } from "./sizing.ts";
-import { checkTurns, type DeclaredTurns } from "./turns.ts";
+import { checkNoUserDebts, checkTurns, type DeclaredTurns } from "./turns.ts";
 
 export {
   caseHead,
@@ -136,7 +139,7 @@ const defaultMessages: readonly AnyMessageKind[] = [
   WordMessageKind,
 ];
 const rungLabels: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
-  user: ["user"],
+  "chief-of-staff": ["chief"],
   reviewer: ["cheap", "strong"],
 };
 
@@ -417,6 +420,12 @@ function buildGuildInstallation(
       rules: guildRules(config),
     }),
   );
+  const userDebtViolations = checkNoUserDebts(compiled, GUILD_TURNS);
+  if (userDebtViolations.length > 0) {
+    throw new Error(
+      `guild user seat must hold zero debts (ADR 0117):\n${userDebtViolations.join("\n")}`,
+    );
+  }
   const githubAuthViolations = checkGithubObserverAuth(compiled);
   if (githubAuthViolations.length > 0) {
     throw new Error(

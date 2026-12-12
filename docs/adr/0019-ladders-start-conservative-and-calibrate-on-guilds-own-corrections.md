@@ -11,6 +11,12 @@ On 2026-11-27 the User replaced it with decision 76: ladders start with **conser
 - Early on, more questions climb to stronger seats or to the User.
 - The proof level that replays real recordings records guild's own trails, starting with the pilot ([ADR 0032](0032-three-levels-of-proof.md)).
 
+## Amended
+
+Successor: [ADR 0117](0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)
+
+The top rung of `design-size` and `seen` ladders is `chief-of-staff` (`chief`), never `user`, so judgment ladders never leave a debt on the `user` seat.
+
 ## Status
 
-Accepted
+Amended

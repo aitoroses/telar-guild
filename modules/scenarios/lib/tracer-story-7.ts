@@ -175,13 +175,17 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
       },
       {
         expect: {
-          result: { ok: false, code: "UNAUTHORIZED_CLASS" },
+          result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" },
           states: { $c1: "waiting-on-you" },
           debts: {
             $c1: {
-              user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
+              "chief-of-staff": {
+                shape: "waiting-on-you-answer",
+                variants: ["ResolveDecision", "UserReply"],
+              },
             },
           },
+          seatDebts: { $user: [] },
         },
       },
     )
@@ -196,7 +200,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           decisions: [{ decision: "Approve the operation", why: "Blocked money", evidence: [] }],
         },
       },
-      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+      { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
     )
     .answer(
       {
@@ -211,7 +215,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           ],
         },
       },
-      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+      { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
     )
     .answer(
       {
@@ -224,7 +228,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           decisions: [{ decision: "Approve the operation", why: "Blocked people", evidence: [] }],
         },
       },
-      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+      { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
     )
     .answer(
       {
@@ -239,7 +243,7 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           ],
         },
       },
-      { expect: { result: { ok: false, code: "UNAUTHORIZED_CLASS" } } },
+      { expect: { result: { ok: false, code: "MISSING_AUTHORIZATION_EVIDENCE" } } },
     )
     .answer(
       {
@@ -308,7 +312,6 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
                 kind: "authorization-recorded",
                 class: "decide-as-user",
                 by_role: "chief-of-staff",
-                on_behalf_of: "user",
               },
             ],
           },
@@ -318,12 +321,18 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
     .answer(
       {
         case: "$c1",
-        seat: "$user",
+        seat: "$cos",
         payload: {
           _tag: "ResolveDecision",
           outcome: "approve",
           decisions: [
-            { decision: "Approve the operation", why: "User approves Q4 spend", evidence: [] },
+            {
+              decision: "Approve the operation",
+              why: "User approves Q4 spend",
+              evidence: [
+                { kind: "user-message", id: "msg-q4-spend", title: "User approved spend" },
+              ],
+            },
           ],
         },
       },
@@ -335,12 +344,14 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
               decisions: [
                 {
                   fact: "f-000058",
-                  role: "user",
+                  role: "chief-of-staff",
                   decisions: [
                     {
                       decision: "Approve the operation",
                       why: "User approves Q4 spend",
-                      evidence: [],
+                      evidence: [
+                        { kind: "user-message", id: "msg-q4-spend", title: "User approved spend" },
+                      ],
                     },
                   ],
                   operation: { _tag: "ApproveSpend", budgetRef: "infra-q4", maxUsd: 500 },
@@ -352,7 +363,14 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           },
           trail: {
             scope: "step",
-            contains: [{ kind: "authorization-recorded", class: "money", by_role: "user" }],
+            contains: [
+              {
+                kind: "authorization-recorded",
+                class: "money",
+                by_role: "chief-of-staff",
+                on_behalf_of: "user",
+              },
+            ],
           },
         },
       },
@@ -386,11 +404,11 @@ export function buildTracerStory7(cfg: AdmittedGuildConfig): NamedScenarioFile {
           {
             ts: 1767225600000,
             case: "c-000001",
-            role: "user",
+            role: "chief-of-staff",
             id: "f-000058#0",
             decision: "Approve the operation",
             why: "User approves Q4 spend",
-            evidence: [],
+            evidence: [{ kind: "user-message", id: "msg-q4-spend", title: "User approved spend" }],
             supersedes: null,
           },
         ],

@@ -28,7 +28,7 @@ const C1_DECISIONS = [
   { fact: "f-000027", role: "chief-of-staff", decisions: [] },
   {
     fact: "f-000032",
-    role: "user",
+    role: "chief-of-staff",
     decisions: [SCOPE_DECISION],
     operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
     outcome: "approve",
@@ -135,7 +135,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
     .answer(
       {
         case: "$c1",
-        seat: "$user",
+        seat: "$cos",
         payload: {
           _tag: "DecideNonReserved",
           operation: { _tag: "AcceptScope", project: "beta", scopeId: "v2-api" },
@@ -217,7 +217,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
 
   const story4Pre = storyScenario({
     id: scenarioId("guild/story-4-lead-question-via-conversation"),
-    title: "Story 4: lead escalates via child conversation with Brief and unified user debt",
+    title: "Story 4: lead escalates via child conversation with Brief delivered to chief of staff",
     stories: [storyId("story-4")],
     origin,
   })
@@ -292,11 +292,15 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
           states: { $c_esc: "waiting-on-you" },
           debts: {
             $c_esc: {
-              user: { shape: "waiting-on-you-answer", variants: ["ResolveDecision", "UserReply"] },
+              "chief-of-staff": {
+                shape: "waiting-on-you-answer",
+                variants: ["ResolveDecision", "UserReply"],
+              },
             },
           },
           seatDebts: {
             $lead: [],
+            $user: [],
           },
           trail: {
             scope: "step",
@@ -304,7 +308,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
               {
                 kind: "message-recorded",
                 message_kind: "ask-brief",
-                to_role: "user",
+                to_role: "chief-of-staff",
                 rendered: TRACER_VALID_BRIEF_MARKDOWN,
               },
             ],
@@ -313,7 +317,7 @@ export function buildTracerStories3And4(cfg: AdmittedGuildConfig): readonly Name
       },
     )
     .answer(
-      { case: "$c_esc", seat: "$user", payload: { _tag: "UserReply", reply: "Drop v1 now" } },
+      { case: "$c_esc", seat: "$cos_esc", payload: { _tag: "UserReply", reply: "Drop v1 now" } },
       { expect: { states: { $c_esc: "talking" } } },
     )
     .answer(

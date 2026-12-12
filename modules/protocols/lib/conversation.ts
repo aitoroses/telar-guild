@@ -36,7 +36,7 @@ import {
   talkingAnswer,
   waitingAnswer,
 } from "./conversation-contracts.ts";
-import { architect, chiefOfStaff, decisionClasses, lead, reviewer, topic, user } from "./roles.ts";
+import { architect, chiefOfStaff, decisionClasses, lead, reviewer, topic } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { conversationUpcaster, escalationUpcaster } from "./upcasters.ts";
 
@@ -96,7 +96,7 @@ function buildDialogProtocol(
           from: "talking",
           to: "checking-delegation",
           ...standing,
-          needs: [answer([user, chiefOfStaff], talking, ["Delegate"])],
+          needs: [answer(chiefOfStaff, talking, ["Delegate"])],
           then: [
             set(fed.pendingTargetInstance, fromAnswer("targetInstance")),
             set(fed.pendingTargetCase, fromAnswer("targetCase")),
@@ -169,7 +169,7 @@ function buildDialogProtocol(
           from: "talking",
           to: "talking",
           ...standing,
-          needs: [answer([user, chiefOfStaff], talking, ["ProposeGatePromotion"])],
+          needs: [answer(chiefOfStaff, talking, ["ProposeGatePromotion"])],
           then: [
             openChild(gatePromotionRef, {
               for: architect,
@@ -247,7 +247,7 @@ function buildDialogProtocol(
           from: "talking",
           to: "talking",
           ...standing,
-          needs: [answer([user, chiefOfStaff], talking, [decide]), authorize(cls)],
+          needs: [answer(chiefOfStaff, talking, [decide]), authorize(cls)],
           then: [
             recordDecisions(data.decisions, {
               operation: fromAnswer("operation"),
@@ -317,7 +317,7 @@ function buildDialogProtocol(
             allowEmpty: false,
           }),
         ],
-        then: [emit(askBrief, { to: user, payload: { brief: data.pendingBrief } })],
+        then: [emit(askBrief, { to: chiefOfStaff, payload: { brief: data.pendingBrief } })],
       }),
       step("brief-unclear", {
         from: "checking-brief",
@@ -332,7 +332,7 @@ function buildDialogProtocol(
       step("user-answers", {
         from: "waiting-on-you",
         to: "talking",
-        needs: [answer(user, waitingAnswer, ["UserReply"])],
+        needs: [answer(chiefOfStaff, waitingAnswer, ["UserReply"])],
         then: [
           append(data.notes, fromAnswer("reply")),
           emit(conversationAnswered, {
@@ -345,7 +345,7 @@ function buildDialogProtocol(
         from: "waiting-on-you",
         to: "talking",
         needs: [
-          answer([user, chiefOfStaff], waitingAnswer, ["ResolveDecision"]),
+          answer(chiefOfStaff, waitingAnswer, ["ResolveDecision"]),
           authorize.fromField(data.pendingDecisionClass, decisionClasses),
         ],
         then: [
@@ -360,7 +360,7 @@ function buildDialogProtocol(
         from: "talking",
         to: "closing",
         ...standing,
-        needs: [answer([user, chiefOfStaff], talking, ["CloseRequest"])],
+        needs: [answer(chiefOfStaff, talking, ["CloseRequest"])],
         ...(opts.notifyLead
           ? {
               then: answered("reason"),
@@ -371,7 +371,7 @@ function buildDialogProtocol(
       step("reopen-close", {
         from: "closing",
         to: "talking",
-        needs: [answer([user, chiefOfStaff], reopenRequest)],
+        needs: [answer(chiefOfStaff, reopenRequest)],
         bound: exchanges,
       }),
       step("finish", {
@@ -389,8 +389,8 @@ const dialogTurns = (talking: Turn): Readonly<Record<string, Turn>> => ({
   open: "system",
   talking,
   "checking-brief": "system",
-  "waiting-on-you": ["user"],
-  closing: ["user", "chief-of-staff"],
+  "waiting-on-you": ["chief-of-staff"],
+  closing: ["chief-of-staff"],
 });
 export const CONVERSATION_TURNS: Readonly<Record<string, Turn>> = {
   ...dialogTurns("system"),

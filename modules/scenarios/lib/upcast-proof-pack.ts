@@ -160,6 +160,12 @@ function legacyConversation(spec: Rec): void {
     };
     protocol["steps"] = list(protocol["steps"]).map((s) => ({
       ...s,
+      needs:
+        s["name"] === "decide-non-reserved"
+          ? list(s["needs"] ?? []).map((n) =>
+              n["kind"] === "answer" ? { ...n, roles: ["user", "chief-of-staff"] } : n,
+            )
+          : s["needs"],
       then: list(s["then"] ?? []).flatMap((t) => {
         if (t["targetField"] !== "decisions") return [t];
         const map = rec(t["valueMap"]);

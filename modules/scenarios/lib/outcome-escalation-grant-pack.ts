@@ -199,7 +199,6 @@ export function buildOutcomeEscalationGrantScenarios(
           debts: {
             $o1: {
               "chief-of-staff": escalationDebt(["AcceptWithWaiver", "EndEscalation"]),
-              user: escalationDebt(["AcceptWithWaiver", "EndEscalation"]),
             },
           },
         },
@@ -293,14 +292,14 @@ export function buildOutcomeEscalationGrantScenarios(
         {
           case: "$esc_o2",
           seat: "$cos",
-          payload: { _tag: "CloseRequest", reason: "User grants one extra reopen" },
+          payload: { _tag: "CloseRequest", reason: "Chief of staff grants one extra reopen" },
         },
-        { expect: { states: { $esc_o2: "closed", $o2: "escalated" } } },
+        { expect: { states: { $esc_o2: "closed", $o2: "escalated" }, seatDebts: { $user: [] } } },
       )
       .answer(
         {
           case: "$o2",
-          seat: "$user",
+          seat: "$cos",
           payload: { _tag: "GrantExtraReopen", findings: [FINDING], recheck: "reviewer" },
         },
         { expect: { states: { $o2: "building" } } },
@@ -388,7 +387,6 @@ export function buildOutcomeEscalationGrantScenarios(
           debts: {
             $o1: {
               "chief-of-staff": escalationDebt(["GrantExtraDesignReopen", "EndEscalation"]),
-              user: escalationDebt(["GrantExtraDesignReopen", "EndEscalation"]),
             },
           },
         },
@@ -447,7 +445,6 @@ export function buildOutcomeEscalationGrantScenarios(
           debts: {
             $o1: {
               "chief-of-staff": escalationDebt(["EndEscalation"]),
-              user: escalationDebt(["EndEscalation"]),
             },
           },
         },
@@ -536,7 +533,6 @@ export function buildOutcomeEscalationGrantScenarios(
                 "GrantExtraCiRetry",
                 "EndEscalation",
               ]),
-              user: escalationDebt(["GrantExtraReopen", "GrantExtraCiRetry", "EndEscalation"]),
             },
           },
         },
@@ -618,7 +614,6 @@ export function buildOutcomeEscalationGrantScenarios(
           debts: {
             $o1: {
               "chief-of-staff": escalationDebt(["GrantExtraReopen", "EndEscalation"]),
-              user: escalationDebt(["GrantExtraReopen", "EndEscalation"]),
             },
           },
         },
@@ -740,7 +735,6 @@ export function buildOutcomeEscalationGrantScenarios(
             debts: {
               $o1: {
                 "chief-of-staff": escalationDebt(["GrantExtraReopen", "EndEscalation"]),
-                user: escalationDebt(["GrantExtraReopen", "EndEscalation"]),
               },
             },
           },

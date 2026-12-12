@@ -6,7 +6,7 @@ import {
 } from "telar/spec";
 import { DelegationCompletedMessageKind, type DelegationAnswer } from "../../messages/index.ts";
 import { guildCheck, type GatePromotion } from "./checks.ts";
-import { chiefOfStaff, user } from "./roles.ts";
+import { chiefOfStaff } from "./roles.ts";
 import type { Turn } from "./turns.ts";
 import { delegationUpcaster } from "./upcasters.ts";
 
@@ -94,10 +94,10 @@ const data = fields({
   resolution: engine(t.optional(nonEmpty), { allowFromParentEffect: false }),
 });
 
-/** The host moves tracking on the target's case; attention waits on the chief of staff or the User (ADR 0103). */
+/** The host moves tracking on the target's case; attention waits on the chief of staff (ADR 0103). */
 export const DELEGATION_TURNS: Readonly<Record<string, Turn>> = {
   tracking: "system",
-  attention: ["user", "chief-of-staff"],
+  attention: ["chief-of-staff"],
 };
 
 export interface DelegationProtocolOptions {
@@ -117,7 +117,7 @@ export function delegationProtocol(options?: DelegationProtocolOptions): AnyProt
     options?.promotedChecks !== undefined ? { promotedChecks: options.promotedChecks } : undefined,
   );
   const targetCheck = instanceCase({ instance: data.targetInstance, case: data.targetCase, failStates: literal(FAIL_STATES) });
-  const closeNeeds = [answer([user, chiefOfStaff], delegationAnswer, ["CloseDelegation"])];
+  const closeNeeds = [answer(chiefOfStaff, delegationAnswer, ["CloseDelegation"])];
   const setResolution = [set(data.resolution, fromAnswer("resolution"))];
 
   return protocol(DELEGATION_PROTOCOL_NAME, {
@@ -142,7 +142,7 @@ export function delegationProtocol(options?: DelegationProtocolOptions): AnyProt
       step("delegation-needs-attention", { from: "tracking", to: "attention", needs: [checkFailed(targetCheck)] }),
       step("resume-tracking", {
         from: "attention", to: "tracking",
-        needs: [answer([user, chiefOfStaff], delegationAnswer, ["ResumeTracking"])],
+        needs: [answer(chiefOfStaff, delegationAnswer, ["ResumeTracking"])],
         bound: bound("resume-tracking", { max: 5, onLimit: chiefOfStaff }),
       }),
       step("close-delegation", { from: "tracking", to: "done", optional: true, needs: closeNeeds, then: setResolution }),

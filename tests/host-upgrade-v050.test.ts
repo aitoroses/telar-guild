@@ -297,9 +297,9 @@ export default {
     const finalStatus = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(finalStatus.status, finalStatus.stderr).toBe(0);
     const finalView = parseStatusView(finalStatus);
-    const userSeat = seatOf(finalView, "user");
+    const cosSeat = seatOf(finalView, "chief-of-staff");
     const userCase = await runTelar(binPath, ["case", "c-000003", "--json"], configDir, home, {
-      TELAR_SEAT: `acme/${userSeat}`,
+      TELAR_SEAT: `acme/${cosSeat}`,
     });
     expect(userCase.status, userCase.stderr).toBe(0);
     expect(JSON.parse(userCase.stdout)).toMatchObject({

@@ -68,6 +68,30 @@ export default installation.config({
 
 Private GitHub repositories need no token configuration. `ci.green` uses `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth login` automatically.
 
+### Give a role shared capacity
+
+Register the shared installation first and grant this team access to every account the role may use. Then add `machine` to [the team configuration](../reference/config.md) and remove that role from `seating.roles`. Other roles keep their existing seats.
+
+Set `machine.name` to the registered installation name. Give each profile in `machine.profiles` a name, the runtime `guild/runtime/acp/1`, an account reference and a `cfg` with the ACP executable and any explicit model. The adapter receives the selected reference through `TELAR_ACCOUNT`. Keep credentials in the adapter's private store.
+
+List the profile names under `machine.roles.builder` in preference order. Give adjacent profiles the same `group` when their runtime and settings are identical and spending policy may choose between their accounts. Each account can appear once per role.
+
+An existing routing rule narrows and orders the role's choices for a turn. For a role-specific rule, every target must match a profile for that role. A rule without a role must offer at least one compatible target for each shared role it governs. A fallback can satisfy this requirement. If a target specifies a model, it must match the profile's model. Omit effort for this ACP runtime. Disabled accounts, accounts outside the case's allowed area and accounts in cooldown stay excluded on retry. For a seat with several cases the account must be eligible for all of them.
+
+To review stalled builds, set `machine.stall` to positive millisecond intervals such as `{ warnAfterMs: 900000, reviewAfterMs: 1800000 }`. The builder must use shared capacity. Inspect `telar status` at the warning and check for progress or an intentional wait.
+
+Once the review interval passes, stop the host and confirm the turn has exited and returned its lease. The chief can then answer `Suspend` with a reason on the building outcome. The suspended outcome keeps its workspace and releases its build slot. To continue, answer `Resume` with a reason. The outcome waits in `reopening` for normal slot admission.
+
+### Put a spec first
+
+Use `OrderPart` with `specRef: "example/project#1"` when the chief opens a linked outcome. Split parts inherit that reference. Use `Order` for unrelated work.
+
+On the root conversation, the chief can answer with `{"_tag":"Prioritize","target":"group:example/project#1","position":"first","reason":"Unblock the release"}`. The next eligible part takes the next available opening. The lead can give Go as soon as the work is ready.
+
+Use `position: "before"` with a ranked target such as `before: "group:example/project#2"` for relative order. To make an exception for one outcome, target `case:c-000002`. For a temporary change, add `expiresAtMs` as a UTC timestamp in milliseconds. Use `position: "clear"` with the target and a reason when the work ships. Clearing a case exception restores the spec's order.
+
+Run `telar query queue` to see occupants and waiters, then `telar query explain-work c-000002` to inspect one outcome. With `slots: { build: 3 }`, all three openings can serve ordinary work. With `slots: { build: { limit: 3, reserved: 1 } }`, at most two can serve ordinary work. The third may sit idle while no ranked work is ready.
+
 ## 3. Check the configuration
 
 Run `telar check` to register the renamed team, type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies `telar.lock` written by `telar init` and never writes it, so run `telar update` whenever the imports change:
@@ -78,7 +102,7 @@ telar update
 ```
 
 ```text
-CHECKED acme (2 scenarios, replay ok, cases e6fe00ef42024d0f7a538087f8df358118be01a87bb6dc7ffad51ce6eb99d3db)
+CHECKED acme (2 scenarios, replay ok, cases 29cc23f7697a1ca42f72ce43df6f02704fc05f939d31048b1a7ba4e82441c187)
 ```
 
 If a field breaks admission, `telar check` exits 1 and prints the field path, the reason, the refusal code, and a fix. For example, setting `area: "mobile"` on the project produces:

@@ -27,6 +27,7 @@ import {
   httpStatusObserver,
   instanceCaseObserver,
   judgmentAccuracy,
+  workViews,
 } from "telar/std";
 import {
   AccountConfigSchema,
@@ -135,7 +136,10 @@ import {
 } from "../modules/world/index.ts";
 import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
+import { MachineSchema, expandMachine, routeProfiles, admitProfileRoutes } from "./profiles.ts";
+
 export interface GuildHostConfigInput {
+  readonly machine?: typeof MachineSchema.Type;
   readonly name: string;
   readonly federation?: boolean;
   readonly slots?: GuildSlotsConfig;
@@ -186,6 +190,7 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   name: Schema.String,
   federation: opt(Schema.Boolean),
   slots: opt(GuildSlotsConfigSchema),
+  machine: opt(MachineSchema),
   seating: opt(telarType<GuildSeating>("Seating")),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
@@ -508,6 +513,7 @@ function preserveHiddenInvalidProviderOptions(
 }
 
 function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
+  const { seating } = expandMachine(input.machine, input.seating, canonicalJson);
   const openings: unknown = input.initialCases;
   const accounts = preserveHiddenInvalidProviderOptions(input.accounts);
   const normalizedInput =
@@ -520,7 +526,8 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(input.federation !== undefined ? { federation: input.federation } : {}),
     ...(input.slots !== undefined ? { slots: input.slots } : {}),
-    ...(input.seating !== undefined ? { seating: input.seating } : {}),
+    ...(input.machine !== undefined ? { machine: input.machine } : {}),
+    ...(seating !== undefined ? { seating } : {}),
     ...(input.grants !== undefined ? { grants: input.grants } : {}),
     ...(input.checks !== undefined ? { checks: input.checks } : {}),
     ...(input.pollIntervalMs !== undefined ? { pollIntervalMs: input.pollIntervalMs } : {}),
@@ -534,6 +541,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
 
 /** Keys guild copies unchanged from the team's input. telar replaces `seating` with its merge. */
 const COPIED_KEYS = [
+  "machine",
   "name",
   "federation",
   "slots",
@@ -641,7 +649,11 @@ function teamSpec(config: GuildHostConfig): TelarSpecV1 {
     ...(grants !== undefined ? { grants } : {}),
     ...(seating !== undefined ? { seating } : {}),
   });
-  return guildInstallation(team.success, { world, installationName: config.name });
+  return guildInstallation(team.success, {
+    world,
+    installationName: config.name,
+    ...(config.machine?.stall ? { stall: config.machine.stall } : {}),
+  });
 }
 
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
@@ -683,6 +695,16 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
   for (const error of errors) {
     addProblem({ path: problemPath(error.path), message: error.reason, fix: error.fix });
   }
+  if (Result.isSuccess(decoded)) {
+    for (const problem of admitProfileRoutes(decoded.success.machine, decoded.success.routing))
+      addProblem(problem);
+    for (const problem of expandMachine(
+      decoded.success.machine,
+      decoded.success.seating,
+      canonicalJson,
+    ).problems)
+      addProblem(problem);
+  }
   const effectiveSeating = mergeSeating(DEFAULT_GUILD_SEATING, config.seating);
   if (effectiveSeating !== undefined) {
     for (const problem of admitRunnerSurfaces(effectiveSeating)) {
@@ -715,7 +737,14 @@ const guildInstallationDef: GuildDef = defineInstallation({
   test: guildTests,
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
-  views: [judgmentAccuracy, decisions, vitalSigns, pendingFindings, outcomeWithdrawTargets],
+  views: [
+    ...workViews,
+    judgmentAccuracy,
+    decisions,
+    vitalSigns,
+    pendingFindings,
+    outcomeWithdrawTargets,
+  ],
   evaluators: [
     majorityEvaluator,
     scoreEvaluator,
@@ -734,12 +763,40 @@ const guildInstallationDef: GuildDef = defineInstallation({
       scenarioConfig = checked.success.scenarioConfig ?? scenarioConfig;
       return { extensions: checked.success.extensions };
     },
+    "hook:guild.profiles": routeProfiles,
     "hook:guild.send": (args) => {
       const input = toGuildSendInput(decodeSendHookArgs(args));
       return toWireVerdict(Effect.runSync(composeGuildSendPolicy(input, teamSendHook())));
     },
   },
 });
+
+type WorkTarget = `group:${string}/${string}#${bigint}` | `case:${string}`;
+type WorkOrder = { readonly target: WorkTarget; readonly reason: string };
+type Move = WorkOrder & { readonly expiresAtMs?: number } & (
+    | { readonly position: "first"; readonly before?: never }
+    | { readonly position: "before"; readonly before: WorkTarget }
+  );
+type Clear = WorkOrder & { readonly expiresAtMs?: never };
+type Priority = { readonly _tag: "Prioritize" };
+export const work: {
+  readonly prioritize: (order: Move) => Priority & Move;
+  readonly clearPriority: (order: Clear) => Priority & WorkOrder & { readonly position: "clear" };
+} = {
+  prioritize: ({ target, reason, position, before, expiresAtMs }) => ({
+    _tag: "Prioritize",
+    target,
+    reason,
+    ...(position === "before" ? { position, before } : { position }),
+    ...(expiresAtMs === undefined ? {} : { expiresAtMs }),
+  }),
+  clearPriority: ({ target, reason }) => ({
+    _tag: "Prioritize",
+    target,
+    reason,
+    position: "clear",
+  }),
+};
 
 export const declare: DeclareFrame<"guild"> = guildInstallationDef.declare;
 export const call: (frame: unknown) => InstallationCallReply = guildInstallationDef.call;

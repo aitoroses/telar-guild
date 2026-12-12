@@ -14,8 +14,6 @@ import {
   teamConfigSource,
 } from "./lib/host-harness.ts";
 
-const scratch = createHostScratch("host-acp-runtime-");
-
 // An ACP agent that answers the architect's design through `telar answer` and logs each prompt.
 const FAKE_ACP = `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,7 +30,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ id: msg.id, result: { sessionId: "sess-arch-1", models: { currentModelId: "model-a" } } });
   } else if (msg.method === "session/prompt") {
     const text = msg.params.prompt.map((block) => block.text ?? "").join("");
-    appendFileSync(cfg.log, JSON.stringify({ cwd: process.cwd(), text }) + "\\n");
+    appendFileSync(cfg.log, JSON.stringify({ cwd: process.cwd(), text, account: process.env.TELAR_ACCOUNT }) + "\\n");
     writeFileSync(cfg.answerFile, JSON.stringify(cfg.answer));
     execFileSync(process.env.TELAR_BIN, ["answer", cfg.answerCase, cfg.answerFile]);
     const usage = { inputTokens: 1000, outputTokens: 200 };
@@ -57,9 +55,10 @@ const DESIGN = {
 const MANUAL = { manual: true } as const;
 
 describe("guild host: a role seated on guild/runtime/acp/1", () => {
-  const seated = checkpoint(async () => {
+  const scratch = createHostScratch("host-acp-runtime-");
+  async function seatArchitect(shared = false) {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "acp-origin");
+    const originDir = path.join(scratch, shared ? "shared-origin" : "acp-origin");
     mkdirSync(originDir, { recursive: true });
     const gitEnv = {
       ...process.env,
@@ -75,7 +74,12 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
     git(originDir, "init", "-q", "-b", "main");
     git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
 
-    const world = openingWorld(scratch, "acp-architect", [], inject("checkedRoot"));
+    const world = openingWorld(
+      scratch,
+      shared ? "shared-architect" : "acp-architect",
+      [],
+      inject("checkedRoot"),
+    );
     const fakeAcp = path.join(world.binDir, "fake-acp");
     writeFileSync(fakeAcp, `#!${process.execPath}\n${FAKE_ACP}`);
     chmodSync(fakeAcp, 0o755);
@@ -99,11 +103,51 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
         pricing: { "model-a": { input: 3, output: 15 } },
       },
     };
-    const writeConfig = (architect: object): void =>
+    const machine = path.join(world.root, "machine");
+    if (shared) {
+      mkdirSync(machine);
+      writeFileSync(
+        path.join(machine, "installation.ts"),
+        `import { machine as std } from "telar/std";
+export const machine = std.withReaders({
+  sample: (account, at) => ({ kind: "observed", observedAt: at, windows: [{ id: "sample", usedFraction: account === "acct-full" ? 1 : 0.1 }] })
+});
+export const { declare, call } = machine;
+`,
+      );
+      writeFileSync(
+        path.join(machine, "telar.config.ts"),
+        `import { machine } from "./installation.ts";
+export default machine.config({
+  name: "machine", capacity: { turns: 1 },
+  accounts: { "acct-full": { provider: "sample", cap: 1 }, "acct-arch": { provider: "sample", cap: 1 } },
+  installations: { acme: { accounts: ["acct-full", "acct-arch"] } },
+  policy: { spend: [], quota: { refreshMs: 5000, staleAfterMs: 60000 }, leases: { heartbeatMs: 5000, expiresAfterMs: 30000 } }
+});
+`,
+      );
+      for (const args of [["update"], ["host", "--once"]]) {
+        const run = await runTelar(binPath, args, machine, world.home, world.env);
+        expect(run.status, run.stdout + run.stderr).toBe(0);
+      }
+    }
+    const writeConfig = (architect: object | undefined): void =>
       writeFileSync(
         path.join(world.config, "telar.config.ts"),
         teamConfigSource({
           name: "acme",
+          ...(shared
+            ? {
+                machine: {
+                  name: "machine",
+                  profiles: {
+                    primary: { ...profile, account: "acct-full", group: "design" },
+                    alternate: { ...profile, group: "design" },
+                  },
+                  roles: { architect: ["primary", "alternate"] },
+                },
+              }
+            : {}),
           areas: [{ id: "web" }],
           projects: [
             {
@@ -144,7 +188,7 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
           },
         }),
       );
-    writeConfig({ mode: "turn", profile });
+    writeConfig(shared ? undefined : { mode: "turn", profile });
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, `${pass1.stdout}\n${pass1.stderr}`).toBe(0);
@@ -163,7 +207,36 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
       archSeat,
       "storefront",
     );
-    return { world, archSeat, worktree, acpLog, git, writeConfig };
+    return { world, archSeat, worktree, acpLog, git, writeConfig, machine };
+  }
+  const seated = checkpoint(() => seatArchitect());
+
+  it("skips a full account for a shared architect turn and returns the selected lease", async () => {
+    const { world, machine, acpLog } = await seatArchitect(true);
+    const leases = await runTelar(
+      inject("telarBin"),
+      ["query", "leases", "--json"],
+      machine,
+      world.home,
+      world.env,
+    );
+    expect(leases.status, leases.stdout + leases.stderr).toBe(0);
+    const query: unknown = JSON.parse(leases.stdout);
+    const rows: unknown = isJsonRecord(query) && query["rows"];
+    expect(rows).toHaveLength(1);
+    const row: unknown = Array.isArray(rows) && rows[0];
+    const details: unknown = JSON.parse(String(isJsonRecord(row) && row["details"]));
+    const grant = isJsonRecord(details) && details["grant"];
+    expect(grant).toMatchObject({ account: "acct-arch", installation: "acme" });
+    expect(JSON.parse(String(isJsonRecord(grant) && grant["explanation"]))).toEqual([
+      { account: "acct-full", reason: "exhausted" },
+      { account: "acct-arch", reason: "eligible" },
+    ]);
+    expect(JSON.parse(String(isJsonRecord(details) && details["latest"]))).toEqual({
+      kind: "return",
+    });
+    const turn: unknown = JSON.parse(readFileSync(acpLog, "utf8"));
+    expect(turn).toMatchObject({ account: "acct-arch" });
   });
 
   it("runs the architect's turn in its seat worktree with the worktree preface", async () => {

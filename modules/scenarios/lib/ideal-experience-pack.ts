@@ -1,3 +1,4 @@
+import { guildInstallation } from "../../protocols/index.ts";
 import { testConfig, testConfigInput } from "../../config/index.ts";
 import {
   READY_BREAK,
@@ -461,7 +462,66 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
       { expect: { states: { $urgent: "building", $wait1: "going" } } },
     )
     .build();
+  const stallConfig = testConfig({ ...input, slots: { build: 1 } });
+  const suspend = { _tag: "Suspend", reason: "The reviewed turn has stopped." };
+  const suspension = storyScenario({
+    id: scenarioId("guild/story-12-suspend-and-readmit"),
+    title: "Story 12: the chief suspends a stopped build and resumes through normal slot admission",
+    stories: [storyId("story-12")],
+    origin: {
+      kind: "plugin-config",
+      config: stallConfig,
+      spec: guildInstallation(stallConfig, {
+        stall: { warnAfterMs: 60000, reviewAfterMs: 120000 },
+      }),
+    },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$first", openOutcome("Reviewed build"))
+    .open("$next", openOutcome("Ready build"))
+    .bindSeat("$chief", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: PROJECT })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: PROJECT,
+    })
+    .answer({ case: "$first", seat: "$architect", payload: design })
+    .answer({ case: "$first", seat: "$lead", payload: go })
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$first" })
+    .answer({ case: "$next", seat: "$architect", payload: design })
+    .answer(
+      { case: "$next", seat: "$lead", payload: go },
+      { expect: { states: { $first: "building", $next: "going" } } },
+    )
+    .answer(
+      { case: "$first", seat: "$architect", payload: suspend },
+      { expect: { result: { ok: false, code: "WRONG_ROLE" }, states: { $first: "building" } } },
+    )
+    .answer(
+      { case: "$first", seat: "$chief", payload: suspend },
+      {
+        expect: { states: { $first: "suspended", $next: "building" }, seatDebts: { $builder: [] } },
+      },
+    )
+    .answer(
+      {
+        case: "$first",
+        seat: "$chief",
+        payload: { _tag: "Resume", reason: "The blocker is resolved." },
+      },
+      { expect: { states: { $first: "reopening", $next: "building" } } },
+    )
+    .bindSeat("$other", { binding: "case", role: "builder", case: "$next" })
+    .answer(
+      { case: "$next", seat: "$other", payload: built("head-other") },
+      { expect: { states: { $first: "building" } } },
+    )
+    .answer({ case: "$first", seat: "$builder", payload: built("head-resumed") })
+    .build();
   return [
+    { fileName: "707-story-12-suspend-and-readmit.scenario.json", scenario: suspension },
     { fileName: "706-story-12-reserved-opening.scenario.json", scenario: reservedOpening },
     { fileName: "705-story-12-prioritize-spec.scenario.json", scenario: priorityScenario },
     {

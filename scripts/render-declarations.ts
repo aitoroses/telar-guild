@@ -169,6 +169,24 @@ export interface WorkspaceCacheFile {
   readonly content: string;
 }
 
+// Keep the work payload types private to this declaration file.
+export {};
+
+type WorkTarget = \`group:\${string}/\${string}#\${bigint}\` | \`case:\${string}\`;
+type WorkOrder = { readonly target: WorkTarget; readonly reason: string };
+type Move = WorkOrder &
+  { readonly expiresAtMs?: number } &
+  (
+    | { readonly position: "first"; readonly before?: never }
+    | { readonly position: "before"; readonly before: WorkTarget }
+  );
+type Clear = WorkOrder & { readonly expiresAtMs?: never };
+type Priority = { readonly _tag: "Prioritize" };
+export declare const work: {
+  readonly prioritize: (order: Move) => Priority & Move;
+  readonly clearPriority: (order: Clear) => Priority & WorkOrder & { readonly position: "clear" };
+};
+
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;
 export declare const guild: {

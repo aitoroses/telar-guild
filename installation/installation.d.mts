@@ -56,6 +56,20 @@ export interface GuildHostConfigInput {
       readonly reserved: number;
     };
   };
+  readonly machine?: {
+    readonly name: string;
+    readonly stall?: {
+      readonly warnAfterMs: number;
+      readonly reviewAfterMs: number;
+    };
+    readonly profiles: Readonly<Record<string, {
+      readonly runtime: "guild/runtime/acp/1";
+      readonly account: string;
+      readonly cfg: Readonly<Record<string, unknown>>;
+      readonly group?: string;
+    }>>;
+    readonly roles: Readonly<Record<string, NonEmpty<string>>>;
+  };
   readonly seating?: Seating;
   readonly initialCases?: readonly ({
     readonly area: string;
@@ -249,6 +263,24 @@ export interface WorkspaceCacheFile {
   readonly path: string;
   readonly content: string;
 }
+
+// Keep the work payload types private to this declaration file.
+export {};
+
+type WorkTarget = `group:${string}/${string}#${bigint}` | `case:${string}`;
+type WorkOrder = { readonly target: WorkTarget; readonly reason: string };
+type Move = WorkOrder &
+  { readonly expiresAtMs?: number } &
+  (
+    | { readonly position: "first"; readonly before?: never }
+    | { readonly position: "before"; readonly before: WorkTarget }
+  );
+type Clear = WorkOrder & { readonly expiresAtMs?: never };
+type Priority = { readonly _tag: "Prioritize" };
+export declare const work: {
+  readonly prioritize: (order: Move) => Priority & Move;
+  readonly clearPriority: (order: Clear) => Priority & WorkOrder & { readonly position: "clear" };
+};
 
 export declare const declare: DeclareFrame<"guild">;
 export declare function call(frame: unknown): InstallationCallReply;

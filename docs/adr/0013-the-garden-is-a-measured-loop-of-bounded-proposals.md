@@ -18,6 +18,10 @@ Pruning inside every product outcome is a separate rule ([ADR 0009](0009-an-outc
 
 On 2026-11-28 the maintainer, on the User's order to learn from the build, chose that each reading's cut list and non-blocking notes become one gardening proposal of the repo's architect. The lead opens it as a gardening outcome after the merge, and it is measured by lines removed with tests green. The cuts never ride on a fix round. The readings of the first engine slice proposed cutting about 3,400 lines. The builder took part of it, and nothing scheduled the rest until a separate pass ([telar#28](https://github.com/aitoroses/telar/pull/28)).
 
+## Superseded
+
+Successor: [ADR 0123](0123-garden-tests-proposals-in-isolation.md)
+
 ## Status
 
-Accepted
+Superseded

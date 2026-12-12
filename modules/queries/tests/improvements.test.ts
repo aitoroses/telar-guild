@@ -1,0 +1,223 @@
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { improvements, improvementHistory } from "../index.ts";
+
+const evidence = [{ kind: "fact", id: "review", title: "Repeated review round" }];
+function finding(fact: string) {
+  return {
+    fact,
+    key: "review-delay",
+    title: "Shorten review",
+    risk: "hygiene",
+    evidence,
+    target: "review",
+    change: "Combine checks",
+    doneWhen: "One round",
+    subtraction: "Drop duplicate check",
+    baseline: "three rounds",
+    signal: "rounds",
+    criterion: "one round",
+  };
+}
+function decision(proposal: string, disposition: string) {
+  return { proposal, disposition, fact: "decision-" + proposal, reason: "Reduces waiting" };
+}
+const assessment = {
+  result: "Inconclusive",
+  reason: "Only one observation",
+  before: "three",
+  after: "two",
+  sampleSize: 1,
+  evidence,
+  fact: "reading",
+};
+
+function trail() {
+  const db = new DatabaseSync(":memory:");
+  onTestFinished(() => db.close());
+  db.exec(`
+    CREATE TABLE cases (id TEXT PRIMARY KEY, parent TEXT, protocol TEXT, state TEXT, data TEXT);
+    CREATE TABLE facts (id TEXT PRIMARY KEY, seq INTEGER, at_ms INTEGER);
+  `);
+  const add = (id: string, parent: string | null, protocol: string, state: string, data: object) =>
+    db
+      .prepare("INSERT INTO cases VALUES (?, ?, ?, ?, ?)")
+      .run(id, parent, protocol, state, JSON.stringify({ project: "alpha", ...data }));
+  const run = (
+    id: string,
+    state: string,
+    proposals: readonly string[],
+    decisions: readonly object[],
+    project = "alpha",
+    protocol: "garden" | "retro" = "garden",
+  ) => {
+    for (const fact of proposals)
+      db.prepare("INSERT INTO facts SELECT ?, count(*)+1, 1000 FROM facts").run(fact);
+    add(id, "area", protocol, state, {
+      project,
+      mode: protocol === "garden" ? "weeds" : "retro",
+      ...(protocol === "garden" ? { repo: "service" } : {}),
+      proposals: proposals.map(finding),
+      decisions,
+    });
+  };
+  const rows = (view: typeof improvements) =>
+    db
+      .prepare(view.sql)
+      .all({ project: "alpha" })
+      .map((row) => {
+        const checked = view.row["~standard"].validate(row);
+        if (!("value" in checked)) throw new Error(JSON.stringify(checked));
+        return checked.value;
+      });
+  return { add, run, rows };
+}
+
+describe("improvement views", () => {
+  it("points at the next triage answer and keeps drafts and other projects out", () => {
+    const { add, run, rows } = trail();
+    run("private", "triaging-1", ["hidden"], [], "beta");
+    run("draft", "collecting-1", ["draft"], []);
+    run("run", "triaging-2", ["low", "next", "last"], [decision("last", "Decline")]);
+    add("ritual", "area", "conversation", "open", { improvementRun: "run" });
+    expect(rows(improvements)).toMatchObject([
+      { case: "run", ritual: "ritual", proposal: "next", action: "triage", evidence },
+    ]);
+    expect(rows(improvementHistory)).toMatchObject([
+      {
+        proposal: "last",
+        disposition: "declined",
+        decision: "decision-last",
+        reason: "Reduces waiting",
+      },
+      { proposal: "next" },
+      { proposal: "low" },
+    ]);
+  });
+
+  it("keeps decisions on repeated keys separate and surfaces the latest reason after a revisit", () => {
+    const { add, run, rows } = trail();
+    run("older", "closed", ["original"], [decision("original", "Decline")]);
+    run("newer", "closed", ["repeat"], [decision("repeat", "Defer")], "alpha", "retro");
+    add("revisited", "area", "improvement", "declined", {
+      run: "newer",
+      proposal: "repeat",
+      disposition: "declined",
+      reason: "The blocker was removed",
+    });
+    expect(rows(improvements)).toEqual([]);
+    expect(rows(improvementHistory)).toMatchObject([
+      {
+        proposal: "repeat",
+        mode: "retro",
+        repo: null,
+        disposition: "declined",
+        reason: "The blocker was removed",
+      },
+      {
+        proposal: "original",
+        mode: "weeds",
+        repo: "service",
+        disposition: "declined",
+        reason: "Reduces waiting",
+      },
+    ]);
+  });
+
+  it("prioritizes due decisions and measurements ahead of delivery and waiting", () => {
+    const { add, run, rows } = trail();
+    run(
+      "run",
+      "closed",
+      ["a", "b", "c", "d", "e"],
+      [
+        decision("e", "Defer"),
+        decision("d", "Accept"),
+        decision("c", "Accept"),
+        decision("b", "Accept"),
+        decision("a", "Defer"),
+      ],
+    );
+    add("due", "area", "improvement", "due", {
+      run: "run",
+      proposal: "a",
+      disposition: "deferred",
+    });
+    add("measure", "area", "improvement", "measuring", {
+      run: "run",
+      proposal: "b",
+      disposition: "accepted",
+    });
+    add("sample", "area", "improvement", "sampling", {
+      run: "run",
+      proposal: "c",
+      disposition: "accepted",
+      assessments: [assessment],
+      after: ["another"],
+    });
+    add("delivery", "area", "improvement", "delivering", {
+      run: "run",
+      proposal: "d",
+      disposition: "accepted",
+    });
+    add("wait", "area", "improvement", "deferred", {
+      run: "run",
+      proposal: "e",
+      disposition: "deferred",
+      after: ["dependency"],
+    });
+    add("other", "delivery", "outcome", "ordered", { project: "beta" });
+    add("order", "delivery", "outcome", "designing", {});
+    expect(rows(improvements)).toMatchObject([
+      { action: "revisit", case: "due", proposal: "a" },
+      { action: "evaluate", case: "measure" },
+      {
+        action: "deliver",
+        case: "order",
+        outcome: "order",
+        outcomeState: "designing",
+        improvement: "delivery",
+      },
+      { action: "wait", case: "wait", after: ["dependency"] },
+      { action: "wait", case: "sample", assessments: [assessment], after: ["another"] },
+    ]);
+  });
+
+  it("retains the evidence trail after delivery and distinguishes failed delivery from a measured change", () => {
+    const { add, run, rows } = trail();
+    run("run", "closed", ["a", "b"], [decision("b", "Accept"), decision("a", "Defer")]);
+    const measured = {
+      ...assessment,
+      result: "Effective",
+      sampleSize: 12,
+      after: "one",
+      reason: "Target met",
+      fact: "test",
+    };
+    add("follow", "area", "improvement", "closed", {
+      run: "run",
+      proposal: "a",
+      disposition: "accepted",
+      assessments: [assessment, measured],
+    });
+    add("shipped", "follow", "outcome", "closed", {});
+    add("failed", "area", "improvement", "undelivered", {
+      run: "run",
+      proposal: "b",
+      disposition: "accepted",
+    });
+    add("aborted", "failed", "outcome", "abandoned", {});
+    expect(rows(improvements)).toEqual([]);
+    expect(rows(improvementHistory)).toMatchObject([
+      { proposal: "b", state: "undelivered", outcomeState: "abandoned", result: null },
+      {
+        proposal: "a",
+        state: "closed",
+        disposition: "accepted",
+        outcome: "shipped",
+        result: "Effective",
+        assessments: [assessment, measured],
+      },
+    ]);
+  });
+});

@@ -35,6 +35,8 @@ import {
   AreaId,
   GuildOpeningSchema,
   GuildSlotsConfigSchema,
+  improvementFields,
+  type ImprovementSettings,
   ProjectDraftSchema,
   RoutingRuleSchema,
   ScopedSettingsSchema,
@@ -118,7 +120,15 @@ import {
   buildWorldObserverScenarios,
   type NamedScenarioFile,
 } from "../modules/scenarios/index.ts";
-import { decisions, vitalSigns } from "../modules/queries/index.ts";
+import {
+  decisions,
+  vitalSigns,
+  retroWindow,
+  gardenContext,
+  improvements as improvementsView,
+  improvementHistory,
+  improvementsDue,
+} from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
@@ -138,7 +148,7 @@ import { restrictBetaToLead } from "../scenarios/config/lead-only-send-hook.ts";
 
 import { MachineSchema, expandMachine, routeProfiles, admitProfileRoutes } from "./profiles.ts";
 
-export interface GuildHostConfigInput {
+export interface GuildHostConfigInput extends ImprovementSettings {
   readonly machine?: typeof MachineSchema.Type;
   readonly name: string;
   readonly federation?: boolean;
@@ -187,6 +197,7 @@ function telarType<T>(name: string): Schema.Decoder<T> {
 
 /** What a team writes in `guild.config(...)`. `installation.d.mts` is generated from it. */
 export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = Schema.Struct({
+  ...improvementFields,
   name: Schema.String,
   federation: opt(Schema.Boolean),
   slots: opt(GuildSlotsConfigSchema),
@@ -512,6 +523,18 @@ function preserveHiddenInvalidProviderOptions(
   return changed ? next : accounts;
 }
 
+function improvementOptions({
+  retro,
+  garden,
+  improvements,
+}: ImprovementSettings): ImprovementSettings {
+  return {
+    ...(retro !== undefined ? { retro } : {}),
+    ...(garden !== undefined ? { garden } : {}),
+    ...(improvements !== undefined ? { improvements } : {}),
+  };
+}
+
 function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHostConfig {
   const { seating } = expandMachine(input.machine, input.seating, canonicalJson);
   const openings: unknown = input.initialCases;
@@ -525,6 +548,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(openings !== undefined ? { openings } : {}),
     ...(inputs.length > 0 ? { initialCases: inputs } : {}),
     ...(input.federation !== undefined ? { federation: input.federation } : {}),
+    ...improvementOptions(input),
     ...(input.slots !== undefined ? { slots: input.slots } : {}),
     ...(input.machine !== undefined ? { machine: input.machine } : {}),
     ...(seating !== undefined ? { seating } : {}),
@@ -545,6 +569,9 @@ const COPIED_KEYS = [
   "name",
   "federation",
   "slots",
+  "retro",
+  "garden",
+  "improvements",
   "grants",
   "checks",
   "pollIntervalMs",
@@ -610,6 +637,7 @@ function admitTeam(
   return admitGuildConfig({
     format: "telar-guild.config/1",
     ...(config.federation !== undefined ? { federation: config.federation } : {}),
+    ...improvementOptions(config),
     ...(config.slots !== undefined ? { slots: config.slots } : {}),
     seating: {},
     ...(config.defaults !== undefined ? { defaults: config.defaults } : {}),
@@ -742,6 +770,11 @@ const guildInstallationDef: GuildDef = defineInstallation({
     judgmentAccuracy,
     decisions,
     vitalSigns,
+    retroWindow,
+    gardenContext,
+    improvementsView,
+    improvementHistory,
+    improvementsDue,
     pendingFindings,
     outcomeWithdrawTargets,
   ],

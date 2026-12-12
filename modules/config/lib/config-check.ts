@@ -77,7 +77,7 @@ export function checkGuildConfig(
     };
     extensions["guild.resolved-repo"] = {
       repoId: repo.data.id,
-      idealPath: repo.data.idealPath,
+      ...(repo.data.idealPath !== undefined ? { idealPath: repo.data.idealPath } : {}),
       recipes: repo.data.recipes,
       ci: repo.data.ci,
       productionCheck: repo.data.productionCheck,

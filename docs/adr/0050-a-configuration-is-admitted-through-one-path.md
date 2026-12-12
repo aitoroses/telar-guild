@@ -11,6 +11,10 @@ On 2026-11-27 the maintainer, running the build on the User's handover, chose on
 
 The proof is a raw configuration with three chosen errors across both stages, reported together. The composition a team runs is the composition its CI checks.
 
+## Amended
+
+Successor: [ADR 0123](0123-garden-tests-proposals-in-isolation.md)
+
 ## Status
 
-Accepted
+Amended

@@ -52,7 +52,7 @@ guild organizes a team's configuration into three nested scopes:
 
 - An **area** is a long-lived root case that groups related projects. Single-area teams omit `areas` and default to one area named after the configuration's `name`.
 - A **project** belongs to one area. It declares its repos, its `doneWhen` criteria, and its limits.
-- A **repo** is a first-class part of a project. Each repo carries its own `id`, `remote`, `defaultBranch`, and `idealPath`. A project has one or more repos.
+- A **repo** is a first-class part of a project. Each repo carries its own `id`, `remote` and `defaultBranch`. It can also name an `idealPath`. A project has one or more repos.
 
 <!-- x-release-please-start-version -->
 

@@ -17,12 +17,11 @@ import {
 import { AreaOpenedMessageKind } from "../../messages/index.ts";
 import { CONVERSATION_PROTOCOL_NAME } from "./conversation.ts";
 import { AREA_PROTOCOL_NAME, area, chiefOfStaff, topic } from "./roles.ts";
+import { scheduleFields } from "./schedule.ts";
 import type { Turn } from "./turns.ts";
 
 const agentText = (description: string) =>
   t.string({ nonEmpty: true, audience: "agent", description });
-
-const areaData = fields({ area: t.string({ nonEmpty: true }) });
 
 const MAX_TOPICS_PER_AREA = 500;
 
@@ -51,7 +50,14 @@ export const AREA_TURNS: Readonly<Record<string, Turn>> = {
   closing: "system",
 };
 
-export function buildAreaProtocol({ multiArea }: { readonly multiArea: boolean }): AnyProtocol {
+export function buildAreaProtocol({
+  multiArea,
+  policies = [],
+}: {
+  readonly multiArea: boolean;
+  readonly policies?: Parameters<typeof scheduleFields>[0];
+}): AnyProtocol {
+  const areaData = fields({ area: t.string({ nonEmpty: true }), ...scheduleFields(policies) });
   const openers = multiArea ? ([area, chiefOfStaff] as const) : ([chiefOfStaff] as const);
   // The area's steps are optional, so nothing is owed on a fresh area. This message is what
   // spawns the seats that open its topics on the first pass.

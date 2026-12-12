@@ -1,0 +1,217 @@
+import * as Schema from "effect/Schema";
+import { defineView, type View, type ViewArg } from "telar/spec";
+import { compactSql } from "./catalog.ts";
+import { DecisionEvidenceRefSchema } from "./decisions.ts";
+
+type Result = "Effective" | "Regression" | "Inconclusive";
+type Evidence = readonly (typeof DecisionEvidenceRefSchema.Type)[];
+interface ImprovementRow {
+  readonly case: string;
+  readonly run: string;
+  readonly ritual: string | null;
+  readonly improvement: string | null;
+  readonly outcome: string | null;
+  readonly outcomeState: string | null;
+  readonly project: string;
+  readonly repo: string | null;
+  readonly mode: string;
+  readonly proposal: string;
+  readonly at: number;
+  readonly key: string;
+  readonly title: string;
+  readonly target: string;
+  readonly change: string;
+  readonly doneWhen: string;
+  readonly subtraction: string;
+  readonly category: string | null;
+  readonly layerShift: string | null;
+  readonly empiricalEvidence: string | null;
+  readonly risk: "hygiene" | "structural" | "protected";
+  readonly evidence: Evidence;
+  readonly baseline: string;
+  readonly signal: string;
+  readonly criterion: string;
+  readonly decision: string | null;
+  readonly disposition: "accepted" | "deferred" | "declined" | null;
+  readonly reason: string | null;
+  readonly state: string;
+  readonly action: "triage" | "revisit" | "evaluate" | "deliver" | "wait" | null;
+  readonly after: readonly string[];
+  readonly result: Result | null;
+  readonly assessments: readonly {
+    readonly fact: string;
+    readonly result: Result;
+    readonly evidence: Evidence;
+    readonly before: string;
+    readonly after: string;
+    readonly sampleSize: number;
+    readonly reason: string;
+  }[];
+}
+const text = Schema.NonEmptyString;
+const optional = Schema.NullOr(text);
+const result = Schema.Literals(["Effective", "Regression", "Inconclusive"]);
+const evidence = Schema.Array(DecisionEvidenceRefSchema);
+const assessment = Schema.Struct({
+  fact: text,
+  result,
+  evidence,
+  before: text,
+  after: text,
+  sampleSize: Schema.Int,
+  reason: text,
+});
+const row: Schema.Decoder<ImprovementRow> = Schema.Struct({
+  case: text,
+  run: text,
+  ritual: optional,
+  improvement: optional,
+  outcome: optional,
+  outcomeState: optional,
+  project: text,
+  repo: optional,
+  mode: text,
+  proposal: text,
+  at: Schema.Int,
+  key: text,
+  title: text,
+  target: text,
+  change: text,
+  doneWhen: text,
+  subtraction: text,
+  category: optional,
+  layerShift: optional,
+  empiricalEvidence: optional,
+  risk: Schema.Literals(["hygiene", "structural", "protected"]),
+  evidence: Schema.fromJsonString(evidence),
+  baseline: text,
+  signal: text,
+  criterion: text,
+  decision: optional,
+  disposition: Schema.NullOr(Schema.Literals(["accepted", "deferred", "declined"])),
+  reason: optional,
+  state: text,
+  action: Schema.NullOr(Schema.Literals(["triage", "revisit", "evaluate", "deliver", "wait"])),
+  after: Schema.fromJsonString(Schema.Array(text)),
+  result: Schema.NullOr(result),
+  assessments: Schema.fromJsonString(Schema.Array(assessment)),
+});
+
+// A problem key can recur, including after a regression. The proposal's answer
+// fact identifies exactly one attempt across its decision, delivery and tests.
+const proposals = `
+WITH submitted AS (
+  SELECT r.id AS run, r.parent AS area_id, r.state AS stage, r.data, p.key AS position, p.value AS finding,
+         f.id AS proposal, f.seq, f.at_ms AS at, d.value AS triage
+  FROM cases r
+  JOIN json_each(r.data, '$.proposals') p
+  JOIN facts f ON f.id = json_extract(p.value, '$.fact')
+  LEFT JOIN json_each(r.data, '$.decisions') d
+    ON json_extract(d.value, '$.proposal') = f.id
+  WHERE r.protocol IN ('retro', 'garden') AND json_extract(r.data, '$.project') = :project
+    AND (r.state LIKE 'triaging-%' OR r.state = 'closed')
+),
+lifecycle AS (
+  SELECT s.*, i.id AS improvement, i.data AS follow, o.id AS outcome, o.state AS outcomeState,
+         COALESCE(i.state, s.stage) AS state,
+         CASE WHEN i.state = 'due' THEN 'revisit'
+              WHEN i.state = 'measuring' THEN 'evaluate'
+              WHEN i.state = 'delivering' THEN 'deliver'
+              WHEN i.state IN ('deferred','sampling','pending') THEN 'wait'
+              WHEN s.triage IS NULL AND s.stage = 'triaging-' || (s.position + 1) THEN 'triage'
+         END AS action
+  FROM submitted s
+  LEFT JOIN cases i ON i.parent = s.area_id AND i.protocol = 'improvement'
+    AND json_extract(i.data, '$.run') = s.run
+    AND json_extract(i.data, '$.proposal') = s.proposal AND json_extract(i.data, '$.project') = :project
+  LEFT JOIN cases o ON o.parent = i.id AND o.protocol = 'outcome' AND json_extract(o.data, '$.project') = :project
+)
+SELECT COALESCE(CASE WHEN action = 'deliver' THEN outcome END, improvement, run) AS "case",
+       run, (SELECT c.id FROM cases c WHERE c.parent = area_id AND c.protocol = 'conversation'
+             AND json_extract(c.data, '$.improvementRun') = run LIMIT 1) AS ritual,
+       improvement, outcome, outcomeState,
+       :project AS project, json_extract(data, '$.repo') AS repo,
+       json_extract(data, '$.mode') AS mode, proposal, at,
+       json_extract(finding, '$.key') AS key, json_extract(finding, '$.title') AS title,
+       json_extract(finding, '$.target') AS target, json_extract(finding, '$.change') AS change, json_extract(finding,'$.doneWhen') AS doneWhen,json_extract(finding,'$.subtraction') AS subtraction,
+       json_extract(finding, '$.category') AS category,
+       json_extract(finding, '$.layerShift') AS layerShift,
+       json_extract(finding, '$.empiricalEvidence') AS empiricalEvidence,
+       json_extract(finding, '$.risk') AS risk, json_extract(finding, '$.evidence') AS evidence,
+       json_extract(finding, '$.baseline') AS baseline, json_extract(finding, '$.signal') AS signal,
+       json_extract(finding, '$.criterion') AS criterion, json_extract(triage, '$.fact') AS decision,
+       COALESCE(json_extract(follow, '$.disposition'),
+                CASE json_extract(triage, '$.disposition') WHEN 'Accept' THEN 'accepted'
+                  WHEN 'Decline' THEN 'declined' WHEN 'Defer' THEN 'deferred' END) AS disposition,
+       COALESCE(json_extract(follow, '$.reason'),json_extract(triage, '$.reason')) AS reason,
+       state, action, COALESCE(json_extract(follow, '$.after'), '[]') AS "after",
+       json_extract(follow, '$.assessments[#-1].result') AS result,
+       COALESCE(json_extract(follow, '$.assessments'), '[]') AS assessments
+FROM lifecycle
+`;
+
+type ImprovementView = View<ImprovementRow, { readonly project: ViewArg<string> }>;
+const args = { project: { schema: Schema.toStandardSchemaV1(text), description: "project id" } };
+const common = {
+  row: Schema.toStandardSchemaV1(row),
+  columns: {
+    case: "case",
+    run: "case",
+    ritual: "case",
+    improvement: "case",
+    outcome: "case",
+    outcomeState: "state",
+    project: "enum",
+    repo: "enum",
+    mode: "enum",
+    proposal: "fact",
+    at: "time",
+    key: "text",
+    title: "title",
+    target: "text",
+    change: "text",
+    doneWhen: "text",
+    subtraction: "text",
+    category: "enum",
+    layerShift: "text",
+    empiricalEvidence: "text",
+    risk: "enum",
+    evidence: "refs",
+    baseline: "text",
+    signal: "text",
+    criterion: "text",
+    decision: "fact",
+    disposition: "enum",
+    reason: "text",
+    state: "state",
+    action: "enum",
+    after: "json",
+    result: "enum",
+    assessments: "json",
+  },
+  match: ["key", "title", "reason"],
+} as const;
+
+export const improvements: ImprovementView = defineView({
+  ...common,
+  args,
+  name: "improvements",
+  summary: "Next decisions and measurements, then improvements in delivery or waiting",
+  sql: compactSql(`${proposals} WHERE action IS NOT NULL
+ ORDER BY CASE action WHEN 'revisit' THEN 1 WHEN 'evaluate' THEN 2 WHEN 'triage' THEN 3
+   WHEN 'deliver' THEN 4 ELSE 5 END, seq DESC`),
+  show: ["case", "action", "title", "risk"],
+  empty: "no visible improvements awaiting action or delivery",
+  examples: ["telar query improvements alpha --json"],
+});
+
+export const improvementHistory: ImprovementView = defineView({
+  ...common,
+  args,
+  name: "improvement-history",
+  summary: "Submitted proposals, decisions, deliveries and assessments, newest proposal first",
+  sql: compactSql(`${proposals} ORDER BY seq DESC`),
+  show: ["key", "title", "disposition", "result"],
+  empty: "no visible submitted proposals",
+  examples: ["telar query improvement-history alpha --json"],
+});

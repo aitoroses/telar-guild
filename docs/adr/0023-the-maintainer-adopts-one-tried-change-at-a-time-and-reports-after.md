@@ -18,6 +18,10 @@ There is one change at a time per area. The next round checks the change's effec
 
 Trying, comparing, adopting and reverting a version are telar's mechanisms ([telar ADR 0008](https://github.com/aitoroses/telar/blob/main/docs/adr/0008-a-version-is-a-content-hash-and-open-cases-end-on-theirs.md)).
 
+## Superseded
+
+Successor: [ADR 0122](0122-retro-learns-from-execution.md)
+
 ## Status
 
-Accepted
+Superseded

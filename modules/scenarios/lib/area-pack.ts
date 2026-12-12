@@ -1,3 +1,4 @@
+import { improvementsDueProof } from "./improvements-due-pack.ts";
 import { bindChildOn, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -182,6 +183,7 @@ export function buildAreaScenarios(): readonly NamedScenarioFile[] {
     .build();
 
   return [
+    improvementsDueProof(),
     { fileName: "area-opens-topic-only-in-its-area.scenario.json", scenario: topicInItsArea },
     { fileName: "area-opened-and-user-reply-carry-long-ids.scenario.json", scenario: longIds },
   ];

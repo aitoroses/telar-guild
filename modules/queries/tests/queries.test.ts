@@ -14,7 +14,9 @@ import {
   WORK_SPEND_SQL,
   decisions,
   defineMeasureCatalog,
+  gardenContext,
   renderMeasuresReference,
+  retroWindow,
   vitalSigns,
   type MeasureCatalogEntry,
 } from "../index.ts";
@@ -94,6 +96,8 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
     expect(decisions.name).toBe("decisions");
     expect(admitView(vitalSigns)).toEqual([]);
     expect(admitView(decisions)).toEqual([]);
+    expect(admitView(retroWindow)).toEqual([]);
+    expect(admitView(gardenContext)).toEqual([]);
     for (const entry of VITAL_SIGN_CATALOG) {
       if (entry.ready) {
         expect(entry.query, entry.name).toBe(vitalSigns.name);
@@ -271,7 +275,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
     expect(rendered).toContain("`tokens-output`");
   });
 
-  it("keeps vital-signs, cost queries, and decisions free of date/time and volatile SQL functions", () => {
+  it("keeps trail views and cost queries free of date/time and volatile SQL functions", () => {
     const IMPURE_CALL_RE =
       /\b(?:date|time|datetime|julianday|strftime|unixepoch|timediff|random|randomblob|changes|last_insert_rowid|sqlite_[a-z0-9_]*)\s*\(/gi;
     const VOLATILE_KEYWORD_RE = /\b(?:current_timestamp|current_date|current_time)\b/gi;
@@ -346,6 +350,8 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       ["WORK_SPEND_SQL", WORK_SPEND_SQL],
       ["IDLE_WAKES_SQL", IDLE_WAKES_SQL],
       ["decisions.sql", decisions.sql],
+      ["retroWindow.sql", retroWindow.sql],
+      ["gardenContext.sql", gardenContext.sql],
     ];
 
     for (const [label, sql] of targets) {

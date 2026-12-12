@@ -65,6 +65,7 @@ import {
 } from "telar/spec";
 import { missedAckProtocol, withRungLabels } from "telar/std";
 import {
+  improvementPolicies,
   isAdmittedGuildConfig,
   projectRoster,
   resolveSettings,
@@ -258,6 +259,14 @@ export function guildInstallation(
   return buildGuildInstallation(config, options);
 }
 
+function areaFor(config: AdmittedGuildConfig) {
+  const policies = improvementPolicies(config).map((policy) => ({
+    ...policy,
+    repos:
+      config.projects.find((p) => p.data.id === policy.project)?.data.repos.map((r) => r.id) ?? [],
+  }));
+  return buildAreaProtocol({ multiArea: config.data.areas.length > 1, policies });
+}
 function buildGuildInstallation(
   config: AdmittedGuildConfig,
   options?: GuildInstallationOptions,
@@ -366,7 +375,7 @@ function buildGuildInstallation(
   }
   for (const m of options?.extraMessages ?? []) mergedMessages.set(m.name, m);
 
-  const areaProto = buildAreaProtocol({ multiArea: config.data.areas.length > 1 });
+  const areaProto = areaFor(config);
   const hold = holdProtocol(dialogOptions.projectIds);
   const gatePromotion = gatePromotionProtocol();
   const turnViolations = checkTurns(

@@ -580,7 +580,7 @@ export function configScenarioPack(rawTeamConfig: unknown): readonly TelarScenar
               },
               "guild.resolved-repo": {
                 repoId: repo.data.id,
-                idealPath: repo.data.idealPath,
+                ...(repo.data.idealPath !== undefined ? { idealPath: repo.data.idealPath } : {}),
                 ci: repo.data.ci,
                 productionCheck: repo.data.productionCheck,
               },

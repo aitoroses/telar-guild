@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -158,6 +159,23 @@ export interface WorkspaceBox {
   readonly cleanup: () => void;
 }
 
+const within = (base: string, target: string): boolean => {
+  const rel = relative(base, target);
+  return rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel);
+};
+
+/** The nearest path at or above `target` that exists, a dangling symbolic link included. */
+const existingAncestor = (target: string): string => {
+  for (let at = target; ; at = dirname(at)) {
+    try {
+      lstatSync(at);
+      return at;
+    } catch {
+      if (at === dirname(at)) return at;
+    }
+  }
+};
+
 /** A files power on disk over the box roots, so gitWorkspace's file acts and its real git agree. */
 function diskFiles(roots: Readonly<Record<string, string>>): WorldFilesPower {
   const at = (root: string, path = ""): string => {
@@ -166,8 +184,10 @@ function diskFiles(roots: Readonly<Record<string, string>>): WorldFilesPower {
       throw new PowerError("GRANT_REFUSED", `root ${JSON.stringify(root)} is not granted`);
     }
     const target = resolve(base, path);
-    const rel = relative(base, target);
-    if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) {
+    if (
+      !within(base, target) ||
+      !within(realpathSync(base), realpathSync(existingAncestor(target)))
+    ) {
       throw new PowerError("GRANT_REFUSED", `path escapes granted root: ${path}`);
     }
     return target;

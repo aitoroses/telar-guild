@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.47.0](https://github.com/aitoroses/telar-guild/compare/v0.46.3...v0.47.0) (2026-12-12)
+
+
+### Features
+
+* **protocols:** start every new guild gate advisory with promotion protocol ([#220](https://github.com/aitoroses/telar-guild/issues/220)) ([8e37459](https://github.com/aitoroses/telar-guild/commit/8e374593a1b28338cdc5709a5a7c1e6efcd25b4c))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.16.0 ([1b5ee07](https://github.com/aitoroses/telar-guild/commit/1b5ee07c0d502c05309c8c7b65ef3f13bea7f0ee))
+* **deps:** pin telar 6.16.0 ([5a010bf](https://github.com/aitoroses/telar-guild/commit/5a010bfdf3cf032751ae6bd2615d37cc019d021b))
+
 ## [0.46.3](https://github.com/aitoroses/telar-guild/compare/v0.46.2...v0.46.3) (2026-12-11)
 
 

@@ -89,7 +89,7 @@ const decision = contract(
 );
 function distinctKeys(count: number): Need[] {
   return Array.from({ length: count }, (_, i) =>
-    Array.from({ length: i }, (_, j) =>
+    Array.from({ length: i }, (_prior, j) =>
       compare({ left: numbered(i + 1, "key"), op: "ne", right: numbered(j + 1, "key") }),
     ),
   ).flat();

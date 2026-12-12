@@ -96,7 +96,7 @@ describe("lint/check-gates", () => {
     expect(checkGates({ rootDir: ROOT, base: "" })).toEqual([]);
   });
 
-  it("refuses raw telar/spec check() imports outside checks.ts", () => {
+  it("refuses raw telar/spec check() and namespace imports across statement boundaries", () => {
     withTempDir("guild-gates-imports-", (dir) => {
       fs.writeFileSync(
         path.join(dir, "checks.ts"),
@@ -104,24 +104,50 @@ describe("lint/check-gates", () => {
       );
       fs.writeFileSync(
         path.join(dir, "allowed.ts"),
-        'import { checkFailed, type Check } from "telar/spec";\nexport type C = Check;\nexport const f = checkFailed;\n',
+        [
+          'import { check } from "./other.ts";',
+          'import { checkFailed, type Check, type check as CheckFn } from "telar/spec";',
+          'import type * as SpecTypes from "telar/spec";',
+          "export type C = Check;",
+          "export type F = CheckFn;",
+          "export type S = SpecTypes.TelarSpecV1;",
+          "export const f = [check, checkFailed];",
+        ].join("\n"),
       );
       expect(checkGates({ rootDir: ROOT, protocolsLibDir: dir, base: "" })).toEqual([]);
 
-      fs.writeFileSync(
-        path.join(dir, "raw-named.ts"),
+      const assertRefused = (fileName: string, content: string): void => {
+        const abs = path.join(dir, fileName);
+        fs.writeFileSync(abs, content);
+        const findings = checkGates({ rootDir: ROOT, protocolsLibDir: dir, base: "" });
+        fs.rmSync(abs);
+        expect(
+          findings.some((f) => f.message.includes(fileName)),
+          fileName,
+        ).toBe(true);
+      };
+
+      assertRefused(
+        "raw-named.ts",
         'import { check, contract, t } from "telar/spec";\nexport const bad = check;\n',
       );
-      const namedFindings = checkGates({ rootDir: ROOT, protocolsLibDir: dir, base: "" });
-      expect(namedFindings.some((f) => f.message.includes("raw-named.ts"))).toBe(true);
-      fs.rmSync(path.join(dir, "raw-named.ts"));
-
-      fs.writeFileSync(
-        path.join(dir, "raw-ns.ts"),
+      assertRefused(
+        "after-node-import.ts",
+        'import { createHash } from "node:crypto";\nimport { check, contract, t } from "telar/spec";\nexport const bad = [createHash, check];\n',
+      );
+      assertRefused(
+        "after-line-comment.ts",
+        'const x = 1// comment\nimport { check } from "telar/spec";\nexport const bad = [x, check];\n',
+      );
+      assertRefused(
+        "raw-ns-destructure.ts",
+        'import * as spec from "telar/spec";\nconst { check } = spec;\nexport const bad = check;\n',
+      );
+      assertRefused(
+        "raw-ns-dot.ts",
         'import * as spec from "telar/spec";\nexport const bad = spec.check;\n',
       );
-      const nsFindings = checkGates({ rootDir: ROOT, protocolsLibDir: dir, base: "" });
-      expect(nsFindings.some((f) => f.message.includes("raw-ns.ts"))).toBe(true);
+      assertRefused("raw-export-star.ts", 'export * from "telar/spec";\n');
     });
   });
 
@@ -153,29 +179,67 @@ describe("lint/check-gates", () => {
     ).toBe(true);
   });
 
-  it("refuses promoting without non-empty case, decision, and typed evidence refs", () => {
+  it("refuses promoting without canonical gate-promotion case, decision, and case-kind evidence refs", () => {
     const base = readCommittedBaseline();
     const specs = addCheckToSpecs(compiledPair(), "guild.new-probe", false);
-    const badGates: Record<string, unknown> = {
-      ...base.gates,
-      "guild.new-probe": {
+    const checkBadPromoted = (entry: Record<string, unknown>, label: string): void => {
+      const badGates: Record<string, unknown> = { ...base.gates, "guild.new-probe": entry };
+      const badBaseline = {
+        stdGating: base.stdGating,
+        gates: Object.fromEntries(
+          Object.keys(badGates)
+            .toSorted()
+            .map((k) => [k, badGates[k]]),
+        ),
+      };
+      const findings = checkGates({ rootDir: ROOT, specs, baseline: badBaseline, base: "" });
+      expect(
+        findings.some(
+          (f) => f.check === "guild.new-probe" && /case-kind evidence/i.test(f.message),
+        ),
+        label,
+      ).toBe(true);
+    };
+
+    checkBadPromoted(
+      { status: "promoted", case: "c-000099", decision: "f-000100#0", evidence: [] },
+      "empty evidence",
+    );
+    checkBadPromoted(
+      {
         status: "promoted",
         case: "c-000099",
         decision: "f-000100#0",
-        evidence: [],
+        evidence: [{ kind: "pr", id: "220", title: "Non-case ref" }],
       },
-    };
-    const badBaseline = {
-      stdGating: base.stdGating,
-      gates: Object.fromEntries(
-        Object.keys(badGates)
-          .toSorted()
-          .map((k) => [k, badGates[k]]),
-      ),
-    };
-    const findings = checkGates({ rootDir: ROOT, specs, baseline: badBaseline, base: "" });
-    expect(findings.some((f) => f.check === "guild.new-probe" && /evidence/i.test(f.message))).toBe(
-      true,
+      "non-case evidence kind",
+    );
+    checkBadPromoted(
+      {
+        status: "promoted",
+        case: "not-a-case",
+        decision: "f-000100#0",
+        evidence: VALID_EVIDENCE,
+      },
+      "malformed gate-promotion case id",
+    );
+    checkBadPromoted(
+      {
+        status: "promoted",
+        case: "c-000099",
+        decision: "not-a-decision",
+        evidence: VALID_EVIDENCE,
+      },
+      "malformed decision id",
+    );
+    checkBadPromoted(
+      {
+        status: "promoted",
+        case: "c-000099",
+        decision: "f-000100#0",
+        evidence: [{ kind: "case", id: "arbitrary-id", title: "Bad case id" }],
+      },
+      "malformed evidence case id",
     );
 
     const mismatchedRegistry: Readonly<Record<string, GatePromotion>> = {

@@ -9,7 +9,11 @@ import {
   type StdEvaluatorId,
   type StructContract,
 } from "telar/spec";
-import type { StdTypedRef } from "telar/std";
+export type GatePromotionEvidenceRef = {
+  readonly kind: "case";
+  readonly id: string;
+  readonly title: string;
+};
 
 export type GatePromotion =
   | { readonly kind: "grandfathered" }
@@ -17,7 +21,7 @@ export type GatePromotion =
       readonly kind: "promoted";
       readonly case: string;
       readonly decision: string;
-      readonly evidence: readonly [StdTypedRef, ...StdTypedRef[]];
+      readonly evidence: readonly [GatePromotionEvidenceRef, ...GatePromotionEvidenceRef[]];
     };
 
 export interface GuildCheckOptions {

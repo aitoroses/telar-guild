@@ -194,6 +194,23 @@ export function buildGateAdvisoryProofScenarios(): readonly NamedScenarioFile[] 
         case: "$gp",
         seat: "$arch",
         payload: {
+          _tag: "Promote",
+          decisions: [
+            {
+              decision: `Promote ${PROBE_CHECK_ID}`,
+              why: "Non-case evidence ref must be refused",
+              evidence: [{ kind: "pr", id: "220", title: "Not a case ref" }],
+            },
+          ],
+        },
+      },
+      { expect: { result: { ok: false }, states: { $gp: "reviewing" } } },
+    )
+    .answer(
+      {
+        case: "$gp",
+        seat: "$arch",
+        payload: {
           _tag: "KeepAdvisory",
           reason: "No real passing cases observed yet",
           decisions: [],

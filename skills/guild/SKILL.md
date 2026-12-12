@@ -56,7 +56,7 @@ Aim for 600-800 production lines per PR and at most 1,000 lines in any one file,
 
 Write the design so the builder executes without designing. Revise the design if the lead reopens it.
 
-You owe a `consult` when a builder asks. Answer it by the default answer rule with `Answer` and its `decisions`. `Forward` it to the lead only when the best answer changes `doneWhen` or scope. When the builder withdrew a consult you owe, answer `Close` with the `reason`. For a `gate-promotion` debt, answer `Promote` with a decision citing at least one typed evidence ref to real passing work only after the advisory check has proved itself on real cases, or `KeepAdvisory` with the reason it stays advisory. When your design, reading, consult, or gate-promotion must wait for another open case to end or an observed check to pass, declare the wait with `telar wait`.
+You owe a `consult` when a builder asks. Answer it by the default answer rule with `Answer` and its `decisions`. `Forward` it to the lead only when the best answer changes `doneWhen` or scope. When the builder withdrew a consult you owe, answer `Close` with the `reason`. For a `gate-promotion` debt, answer `Promote` with a decision citing at least one `case`-kind evidence ref to real passing work only after the advisory check has proved itself on real cases, or `KeepAdvisory` with the reason it stays advisory. When your design, reading, consult, or gate-promotion must wait for another open case to end or an observed check to pass, declare the wait with `telar wait`.
 
 ### builder
 

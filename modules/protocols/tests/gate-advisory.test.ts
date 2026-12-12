@@ -152,7 +152,21 @@ describe("guildCheck advisory-by-default and gate-promotion protocol", () => {
       expect(evidenceSchema?.kind).toBe("array");
       if (evidenceSchema?.kind === "array") {
         expect(evidenceSchema.nonEmpty).toBe(true);
+        expect(evidenceSchema.item).toEqual({ kind: "ref", schema: "promotion-case-ref" });
       }
+    }
+    const promotionCaseRefSchema = spec.schemas["promotion-case-ref"];
+    expect(promotionCaseRefSchema?.kind).toBe("struct");
+    if (promotionCaseRefSchema?.kind === "struct") {
+      expect(promotionCaseRefSchema.fields["kind"]?.schema).toMatchObject({
+        kind: "literal",
+        value: "case",
+      });
+      expect(promotionCaseRefSchema.fields["id"]?.schema).toMatchObject({
+        kind: "string",
+        brand: "CaseRef",
+        nonEmpty: true,
+      });
     }
 
     const conv = spec.protocols["conversation"];

@@ -1,5 +1,6 @@
 import {
   append,
+  caseRef,
   cause,
   contract,
   fromAnswer,
@@ -62,16 +63,37 @@ export const someDecisions: TypeDef<readonly [Decision, ...Decision[]]> = t.arra
   description: "Decisions this answer makes, each recorded on this case",
 });
 
+const promotionCaseRef = contract(
+  "promotion-case-ref",
+  {
+    kind: t.literal("case", {
+      audience: "agent",
+      description:
+        'Evidence ref kind; gate promotion accepts only "case" refs to real passing cases',
+    }),
+    id: caseRef,
+    title: t.string({
+      nonEmpty: true,
+      audience: "person",
+      description: "One-line human-readable title shown as the link label",
+    }),
+  },
+  {
+    description: "Typed ref to a real passing case supporting a gate promotion",
+    audience: "agent",
+  },
+);
+
 const promotionDecision: Contract<"promotion-decision", AnyTypeDef, Decision> = contract(
   "promotion-decision",
   {
     decision: engineeringText(500, "What was decided"),
     why: engineeringText(2000, "Why it was decided"),
-    evidence: t.array(typedRef, {
+    evidence: t.array(promotionCaseRef, {
       nonEmpty: true,
       audience: "agent",
       description:
-        "Typed refs to real passing work supporting this gate promotion (at least one required)",
+        "Case-kind typed refs to real passing cases supporting this gate promotion (at least one required)",
     }),
     supersedes: t.optional(
       t.string({
@@ -81,7 +103,10 @@ const promotionDecision: Contract<"promotion-decision", AnyTypeDef, Decision> = 
       }),
     ),
   },
-  { description: "One gate promotion decision carrying real-pass evidence", audience: "agent" },
+  {
+    description: "One gate promotion decision carrying real-pass case evidence",
+    audience: "agent",
+  },
 );
 
 export const promotionDecisions: TypeDef<readonly [Decision, ...Decision[]]> = t.array(

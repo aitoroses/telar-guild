@@ -27,6 +27,7 @@ import {
   httpStatusObserver,
   instanceCaseObserver,
   judgmentAccuracy,
+  workViews,
 } from "telar/std";
 import {
   AccountConfigSchema,
@@ -715,7 +716,14 @@ const guildInstallationDef: GuildDef = defineInstallation({
   test: guildTests,
   admit: admitHostConfig,
   seating: DEFAULT_GUILD_SEATING,
-  views: [judgmentAccuracy, decisions, vitalSigns, pendingFindings, outcomeWithdrawTargets],
+  views: [
+    ...workViews,
+    judgmentAccuracy,
+    decisions,
+    vitalSigns,
+    pendingFindings,
+    outcomeWithdrawTargets,
+  ],
   evaluators: [
     majorityEvaluator,
     scoreEvaluator,

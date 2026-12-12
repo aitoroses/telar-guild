@@ -279,6 +279,13 @@ export function talkingAnswer(
           audience: "agent",
         }),
         before: t.optional(workTarget("Ranked target to precede when position is before")),
+        expiresAtMs: t.optional(
+          t.int({
+            min: 1,
+            description: "UTC millisecond deadline for a temporary order. Omit for clear.",
+            audience: "agent",
+          }),
+        ),
         reason: agentText("Why the order is changing"),
       },
       ProposeGatePromotion: {

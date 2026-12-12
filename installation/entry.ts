@@ -122,6 +122,7 @@ import {
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
   admitRunnerSurfaces,
+  guildAcpRuntime,
   githubCloseOutcomePrs,
   githubPrProdSizeObserver,
   githubReleaseContainsObserver,
@@ -697,6 +698,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   name: "guild",
   capabilities: ["process", "network", "read", "files"],
   runners: GUILD_RUNNERS,
+  runtimes: [guildAcpRuntime],
   observers: [
     commandObserver,
     githubChecksObserver,

@@ -145,16 +145,41 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## RoleSeating
 
 ```ts
-import type { GuildRunnerChoice, RoleSeating } from "github:aitoroses/telar-guild@v0.48.2";
+import type {
+  GuildRunnerChoice,
+  RoleSeating,
+  RuntimeSeating,
+} from "github:aitoroses/telar-guild@v0.48.2";
 
 export const checkRoleSeating = (
   roleSeating: RoleSeating,
-): { readonly manual?: boolean } & GuildRunnerChoice => roleSeating;
+): ({ readonly manual?: boolean } & GuildRunnerChoice) | RuntimeSeating => roleSeating;
 ```
 
-Per-role entry under [`Seating`](#seating)`.roles`. Set `manual: true` for human-driven seats (such as `user`) or supply a [`GuildRunnerChoice`](#guildrunnerchoice) to override the default runner or options for that role.
+Per-role entry under [`Seating`](#seating)`.roles`. Set `manual: true` for human-driven seats (such as `user`), supply a [`GuildRunnerChoice`](#guildrunnerchoice) to override the default runner or options for that role, or seat the role on runtime profiles with a [`RuntimeSeating`](#runtimeseating).
 
 Learn: [Roles](../learn/work-and-roles.md#roles), [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
+
+## RuntimeSeating
+
+```ts
+import type { RuntimeSeating } from "github:aitoroses/telar-guild@v0.48.2";
+
+export const architect: RuntimeSeating = {
+  mode: "turn",
+  profiles: [
+    {
+      runtime: "guild/runtime/acp/1",
+      account: "primary",
+      cfg: { executable: "claude-agent-acp", model: "opus" },
+    },
+  ],
+};
+```
+
+Per-role entry under [`Seating`](#seating)`.roles` that seats the role on one runtime `profile` or an ordered failover list of `profiles`, never both, and never with a `runner` or `options`. A role seated this way does not inherit `seating.runner`. The guild runtime `guild/runtime/acp/1` runs each turn in the seat's worktree; see [`guild/runtime/acp/1`](runners.md#guildruntimeacp1).
+
+Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 
 ## GuildRunnerChoice
 

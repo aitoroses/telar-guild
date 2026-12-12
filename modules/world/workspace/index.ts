@@ -180,7 +180,7 @@ function materializeWorkspaceCacheFiles(
   }
 }
 
-export const BB_WORKTREE_PREFACE =
+export const WORKTREE_PREFACE =
   "Work directly in this seat worktree; do not copy the repo elsewhere.";
 
 export function existingSeatEnvironment(
@@ -247,6 +247,17 @@ function reposWithoutSeatWorktree(
       );
     }
     return false;
+  });
+}
+
+/** Removes the seat's worktrees, seat directory and seat branch when its project is in the adopted rules. */
+export function removeSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): void {
+  const project = seatProject(seat, powers);
+  const repos = project !== undefined ? projectGitRepos(project, powers) : undefined;
+  if (repos === undefined || Result.isFailure(repos)) return;
+  gitWorkspace(powers, workspaceRoots(powers)).remove({
+    seat: seat.seat,
+    repos: repos.success.map((repo) => repo.id),
   });
 }
 

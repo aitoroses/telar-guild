@@ -26,6 +26,7 @@ import {
   type GuildRunnerId,
   type GuildRunners,
   type RunnerSurface,
+  GUILD_ACP_RUNTIME_ID,
 } from "../index.ts";
 
 describe("guildWorld", () => {
@@ -297,6 +298,18 @@ describe("admitRunnerSurfaces", () => {
       },
     });
     expect(hybrid).toEqual([]);
+
+    const profile = { runtime: GUILD_ACP_RUNTIME_ID, account: "primary", cfg: {} } as const;
+    const onProfiles = admitRunnerSurfaces({
+      runner: CLAUDE_CODE_RUNNER_ID,
+      roles: {
+        "chief-of-staff": { profile },
+        area: { profiles: [profile] },
+        "area-architect": { manual: true },
+        topic: { manual: true },
+      },
+    });
+    expect(onProfiles).toEqual([]);
   });
 
   it("classifies every runner in GUILD_RUNNERS with matching keys", () => {

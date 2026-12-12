@@ -164,20 +164,27 @@ export function admitProfileRoutes(
   const problems: AdmissionProblem[] = [];
   if (!machine) return problems;
   for (const [index, route] of (routing ?? []).entries()) {
-    const role = route.match.role;
-    if (!role || !Object.hasOwn(machine.roles, role)) continue;
-    const names = machine.roles[role] ?? [];
-    for (const [i, target] of [route.prefer, ...(route.fallback ?? [])].entries()) {
-      const matches = names.some((name) => {
-        const profile = machine.profiles[name];
-        return profile?.account === target.account && accepts(profile, target);
-      });
-      if (!matches)
+    const targets = [route.prefer, ...(route.fallback ?? [])];
+    for (const [role, names] of Object.entries(machine.roles)) {
+      const explicit = route.match.role !== undefined;
+      if (explicit && route.match.role !== role) continue;
+      const context = { ...route.match, role, estimatedLines: route.match.maxEstimatedLines };
+      if (!explicit && resolveRoutingRule(routing, context) !== route) continue;
+      const matches = (target: RoutingRule["prefer"]) =>
+        names.some((name) => {
+          const profile = machine.profiles[name];
+          return profile?.account === target.account && accepts(profile, target);
+        });
+      if (!explicit && targets.some(matches)) continue;
+      for (const [i, target] of targets.entries()) {
+        if (matches(target)) continue;
         problems.push({
           path: "routing[" + index + "]." + (i === 0 ? "prefer" : "fallback[" + (i - 1) + "]"),
           message: "Route does not match a profile for " + role,
           fix: "Use an account and model from machine.roles." + role + " and omit effort for ACP.",
         });
+        if (!explicit) break;
+      }
     }
   }
   return problems;

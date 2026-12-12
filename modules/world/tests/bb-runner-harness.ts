@@ -1,14 +1,23 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { expect } from "vitest";
 import {
+  PowerError,
   RunnerError,
-  fakeFiles,
   fakeRead,
   type FakeReadSeat,
   type ShowCase,
+  type WorldFilesPower,
   type WorldPowers,
   type WorldProcessRequest,
   type WorldProcessResult,
@@ -149,6 +158,48 @@ export interface WorkspaceBox {
   readonly cleanup: () => void;
 }
 
+/** A files power on disk over the box roots, so gitWorkspace's file acts and its real git agree. */
+function diskFiles(roots: Readonly<Record<string, string>>): WorldFilesPower {
+  const at = (root: string, path = ""): string => {
+    const base = roots[root];
+    if (base === undefined) {
+      throw new PowerError("GRANT_REFUSED", `root ${JSON.stringify(root)} is not granted`);
+    }
+    const target = resolve(base, path);
+    const rel = relative(base, target);
+    if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) {
+      throw new PowerError("GRANT_REFUSED", `path escapes granted root: ${path}`);
+    }
+    return target;
+  };
+  return {
+    read: (root, path) => {
+      const file = at(root, path);
+      return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+    },
+    write: (root, path, content) => {
+      const file = at(root, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, content);
+    },
+    remove: (root, path) => {
+      const file = at(root, path);
+      if (!existsSync(file)) return false;
+      rmSync(file);
+      return true;
+    },
+    removeDir: (root, path) => {
+      const dir = at(root, path);
+      if (dir === at(root) || !existsSync(dir)) return false;
+      rmSync(dir, { recursive: true, force: true });
+      return true;
+    },
+    checkWritable: (root, path) => {
+      at(root, path);
+    },
+  };
+}
+
 export function createWorkspaceBox(): WorkspaceBox {
   const rawDir = mkdtempSync(join(tmpdir(), "guild-bb-ws-"));
   const root = realpathSync(rawDir);
@@ -186,7 +237,7 @@ export function createWorkspaceBox(): WorkspaceBox {
   ): WorldPowers => ({
     roots,
     read: fakeRead(input),
-    files: fakeFiles(),
+    files: diskFiles(roots),
     network() {
       throw new Error("the bb runner makes no network call");
     },

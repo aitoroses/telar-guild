@@ -340,6 +340,9 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["list", "spawn", "stop", "archive"]);
       expect(existsSync(expectedDir)).toBe(false);
       expect(existsSync(join(box.roots.workspaces, "s-000001"))).toBe(false);
+      expect(
+        gitOutput(join(box.roots.repos, "app.git"), "branch", "--list", "seat/acme/s-000001"),
+      ).toBe("");
     } finally {
       box.cleanup();
     }

@@ -5,6 +5,7 @@ import {
   RunnerError,
   fakeFiles,
   fakeRead,
+  type WorldFilesPower,
   type WorldPowers,
   type WorldProcessRequest,
   type WorldProcessResult,
@@ -646,13 +647,12 @@ describe("guild/runner/bb/1: D2 regressions, cache files, and seat show", () => 
       readonly path: string;
       readonly content: string;
     }> = [];
-    const trackedFiles = {
-      read: (root: string, filePath: string) => backing.read(root, filePath),
-      write: (root: string, filePath: string, content: string) => {
+    const trackedFiles: WorldFilesPower = {
+      ...backing,
+      write: (root, filePath, content) => {
         writes.push({ root, path: filePath, content });
         backing.write(root, filePath, content);
       },
-      remove: (root: string, filePath: string) => backing.remove(root, filePath),
     };
 
     const defaultFiles = [

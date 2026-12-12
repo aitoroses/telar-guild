@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.48.1](https://github.com/aitoroses/telar-guild/compare/v0.48.0...v0.48.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.18.0 ([e1abd3a](https://github.com/aitoroses/telar-guild/commit/e1abd3af2220c9cc457e8a94debf9d97b2b18ea5))
+* **deps:** pin telar 6.18.0 ([f99c7a8](https://github.com/aitoroses/telar-guild/commit/f99c7a84e177825be0a854af912eb572db8df11e))
+
+
+### Performance Improvements
+
+* **queries:** replace julianday with pure-integer epoch-ms SQL in vital-signs ([#226](https://github.com/aitoroses/telar-guild/issues/226)) ([4eb30fa](https://github.com/aitoroses/telar-guild/commit/4eb30fa2849965dc97d5c80504e8f42a623f92dd))
+
 ## [0.48.0](https://github.com/aitoroses/telar-guild/compare/v0.47.0...v0.48.0) (2026-12-12)
 
 

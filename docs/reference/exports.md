@@ -63,7 +63,9 @@ export const checkGuildHostConfigInput = (
 ): {
   readonly name: string;
   readonly seating?: Seating;
-  readonly slots?: { readonly build?: number };
+  readonly slots?: {
+    readonly build?: number | { readonly limit: number; readonly reserved: number };
+  };
   readonly initialCases?: GuildHostConfigInput["initialCases"];
   readonly grants?: {
     readonly githubApi?: NetworkGrantDecl;

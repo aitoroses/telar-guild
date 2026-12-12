@@ -593,10 +593,20 @@ export const GuildOpeningSchema: Schema.Decoder<GuildOpening> = Schema.Union([
 ]);
 
 export type GuildSlotsConfig = {
-  readonly build?: number;
+  readonly build?: number | { readonly limit: number; readonly reserved: number };
 };
 export const GuildSlotsConfigSchema: Schema.Decoder<GuildSlotsConfig> = Schema.Struct({
-  build: opt(PositiveInt),
+  build: opt(
+    Schema.Union([
+      PositiveInt,
+      Schema.Struct({ limit: PositiveInt, reserved: NonNegativeInt }).check(
+        Schema.makeFilter(
+          ({ limit, reserved }) =>
+            reserved <= limit || "Reserved openings cannot exceed the build limit",
+        ),
+      ),
+    ]),
+  ),
 });
 
 export interface GuildConfigInput {

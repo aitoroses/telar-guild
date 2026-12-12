@@ -282,6 +282,69 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const reservedOpening = storyScenario({
+    id: scenarioId("guild/story-12-reserved-opening"),
+    title: "Story 12: only ranked work can use a reserved opening",
+    stories: [storyId("story-12")],
+    origin: {
+      kind: "compiled-from-config",
+      config: testConfig({ ...input, slots: { build: { limit: 2, reserved: 1 } } }),
+    },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$conv", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Schedule",
+        doneWhen: "Work ordered",
+        area: "core",
+        notes: [],
+      },
+    })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: PROJECT })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: PROJECT,
+    })
+    .open("$holder", openOutcome("Ordinary"))
+    .answer({ case: "$holder", seat: "$architect", payload: design })
+    .answer({ case: "$holder", seat: "$lead", payload: go })
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "OrderPart",
+          specRef: "example/project#2",
+          ...openOutcome("Waiting").data,
+          decisions: [],
+        },
+      },
+      { bind: { $waiting: { kind: "case", protocol: "outcome", parent: "$conv", index: -1 } } },
+    )
+    .answer({ case: "$waiting", seat: "$architect", payload: design })
+    .answer(
+      { case: "$waiting", seat: "$lead", payload: go },
+      { expect: { states: { $waiting: "going", $holder: "building" } } },
+    )
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "Prioritize",
+          target: "group:example/project#2",
+          position: "first",
+          reason: "Time sensitive",
+        },
+      },
+      { expect: { states: { $waiting: "building", $holder: "building" } } },
+    )
+    .build();
   const ordered = storyScenario({
     id: scenarioId("guild/story-12-prioritize-spec"),
     title: "Story 12: chief orders a spec ahead of nine waiting outcomes",
@@ -373,6 +436,7 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
   return [
+    { fileName: "706-story-12-reserved-opening.scenario.json", scenario: reservedOpening },
     { fileName: "705-story-12-prioritize-spec.scenario.json", scenario: priorityScenario },
     {
       fileName: "702-story-12-slot-build-five-outcomes-fifo-and-reopen-priority.scenario.json",

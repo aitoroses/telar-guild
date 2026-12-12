@@ -233,7 +233,7 @@ function fixForSchemaIssue(
   if (leaf === "spendCapUsd") return "Set spendCapUsd to a finite number greater than 0";
   if (leaf === "minChecks") return "Set minChecks to a positive safe integer (>= 1)";
   if (leaf === "build" && path[0] === "slots") {
-    return "Set slots.build to a positive integer (>= 1) or omit it for unlimited concurrent builds";
+    return "Set slots.build to a positive integer or { limit, reserved } with 0 <= reserved <= limit, or omit it for unlimited concurrent builds";
   }
   if (leaf === "path" && path.includes("workspaceCacheFiles")) {
     return "Use a relative path under roots/workspaces without leading '/', trailing '/', '.', '..', backslashes, or control characters (for example \".cargo/config.toml\")";

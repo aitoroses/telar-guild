@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -301,6 +301,25 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
     ]);
   });
 
+  it("refuses a files act through a symbolic link inside a granted root that points outside it", () => {
+    const box = createWorkspaceBox();
+    try {
+      const outside = box.origin("app");
+      const before = readdirSync(outside);
+      symlinkSync(outside, join(box.roots.workspaces, "link"));
+      const files = box.powers().files;
+
+      expect(() => files.write("workspaces", "link/new/file.txt", "x")).toThrow(
+        /escapes granted root/,
+      );
+      expect(() => files.read("workspaces", "link/.git/HEAD")).toThrow(/escapes granted root/);
+      expect(() => files.removeDir("workspaces", "link/.git")).toThrow(/escapes granted root/);
+      expect(readdirSync(outside)).toEqual(before);
+    } finally {
+      box.cleanup();
+    }
+  });
+
   it("gives a builder on a one-repo project its own worktree and branch, and removes it on end", () => {
     const box = createWorkspaceBox();
     try {
@@ -340,6 +359,9 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       expect(box.bbCalls.map((c) => c.args?.[1])).toEqual(["list", "spawn", "stop", "archive"]);
       expect(existsSync(expectedDir)).toBe(false);
       expect(existsSync(join(box.roots.workspaces, "s-000001"))).toBe(false);
+      expect(
+        gitOutput(join(box.roots.repos, "app.git"), "branch", "--list", "seat/acme/s-000001"),
+      ).toBe("");
     } finally {
       box.cleanup();
     }

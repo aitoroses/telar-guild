@@ -104,6 +104,22 @@ type Decisions = readonly [Decision, ...Decision[]];
 
 export type TalkingAnswer =
   | {
+      readonly _tag: "Prioritize";
+      readonly target: string;
+      readonly position: "first" | "before" | "clear";
+      readonly before?: string;
+      readonly reason: string;
+    }
+  | {
+      readonly _tag: "OrderPart";
+      readonly specRef: string;
+      readonly project: string;
+      readonly title: string;
+      readonly doneWhen: string;
+      readonly subtraction: string;
+      readonly decisions: readonly Decision[];
+    }
+  | {
       readonly _tag: "Note";
       readonly understood: string;
       readonly openQuestions?: readonly string[];

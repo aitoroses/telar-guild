@@ -155,7 +155,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       ...(stepGuide !== undefined ? { guide: stepGuide } : {}),
       then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
         project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-        subtraction, after: fromAnswer("after"), outcomeTier: literal("part"),
+        subtraction, specRef: data.specRef, after: fromAnswer("after"), outcomeTier: literal("part"),
       } }), decided],
     });
 
@@ -232,6 +232,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
     start: "ordered",
     final: OUTCOME_FINAL,
     states: OUTCOME_STATES,
+    orderBy: "specRef",
     slots: { build: ["proving", "building", "consulting"] },
     children: [escalation, reading, seen.protocol, outcome, designSize.protocol, consultRef],
     data,
@@ -376,7 +377,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         bound: splitParts,
         then: [openChild(outcome, { for: lead, seatScopeFrom: project, data: {
           project, title: fromAnswer("title"), doneWhen: fromAnswer("doneWhen"),
-          subtraction, after: fromAnswer("after"), outcomeTier: literal("part"),
+          subtraction, specRef: data.specRef, after: fromAnswer("after"), outcomeTier: literal("part"),
         } }), decided],
         guide: guide`Use when a built non-move PR exceeded min(approvedDesignSize, 1,000) production lines—measured either by a size-refusal link in telar case (GitHub repos) or by the recorded prodChangedLines above the limit (non-GitHub repos). Never use for an observer-error link (which uses RetrySize after access recovers, or Stop/LoopEscalation). On a root outcome with a measured overrun, split into stacked flat sibling parts (<= 1,000 production lines each, target 600-800) with after edges for sequential dependencies.` }),
       step("reopen-size-refused", { from: "size-refused", to: "reopening",

@@ -66,6 +66,7 @@ describe("guild/upcaster/outcome/1", () => {
       ...data,
       resultKind: "already-met",
       sizeAttempt: "",
+      specRef: "",
       releaseAttempt: "",
     });
   });
@@ -86,12 +87,14 @@ describe("guild/upcaster/outcome/1", () => {
       ...data,
       resultKind: "built",
       sizeAttempt: "",
+      specRef: "",
       releaseAttempt: "",
     });
     const withAttempts = {
       ...data,
       resultKind: "built",
       sizeAttempt: "f-000010",
+      specRef: "example/project#1",
       releaseAttempt: "f-000020",
     };
     expect(outcomeUpcaster.upcast(input("outcome", withAttempts, facts)).data).toEqual(

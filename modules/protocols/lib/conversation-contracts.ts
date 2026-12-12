@@ -37,6 +37,14 @@ const agentText = (description: string, examples?: readonly string[]) =>
     ...(examples !== undefined ? { examples } : {}),
   });
 
+const workTarget = (description: string) =>
+  t.string({
+    nonEmpty: true,
+    audience: "agent",
+    description,
+    validator: "telar.std/work-target/1",
+  });
+
 const decisionClassContract: Contract<"decision-class", AnyTypeDef, DecisionClass> = contract(
   "decision-class",
   t.enum(["decide-as-user", "money", "credentials", "people", "irreversible"], {
@@ -215,6 +223,13 @@ export function talkingAnswer(
     first === undefined
       ? agentText(description, ["demo-app"])
       : t.enum([first, ...rest], { description, audience: "agent" });
+  const order = {
+    project: projectField(orderProject),
+    title: agentText("Short outcome title"),
+    doneWhen: agentText("Observable condition that closes the outcome"),
+    subtraction: engineeringText(ENGINEERING_TEXT_MAX, "What this outcome removes or simplifies"),
+    decisions: decisionsField,
+  };
   return contract(
     "talking-answer",
     t.union({
@@ -244,15 +259,27 @@ export function talkingAnswer(
         summary: agentText("Concise summary of the reply"),
         understood: agentText("What the chief of staff understood and records"),
       },
-      Order: {
-        project: projectField(orderProject),
-        title: agentText("Short outcome title"),
-        doneWhen: agentText("Observable condition that closes the outcome"),
-        subtraction: engineeringText(
-          ENGINEERING_TEXT_MAX,
-          "What this outcome removes or simplifies",
+      Order: order,
+      OrderPart: {
+        ...order,
+        specRef: t.string({
+          nonEmpty: true,
+          audience: "agent",
+          description: "Repository-qualified spec issue",
+          examples: ["example/project#1"],
+          validator: "telar.std/issue-ref/1",
+        }),
+      },
+      Prioritize: {
+        target: workTarget(
+          "Use group:owner/repository#number for a spec or case:id for one outcome",
         ),
-        decisions: decisionsField,
+        position: t.enum(["first", "before", "clear"], {
+          description: "Move first, move before another ranked target, or clear the position",
+          audience: "agent",
+        }),
+        before: t.optional(workTarget("Ranked target to precede when position is before")),
+        reason: agentText("Why the order is changing"),
       },
       ProposeGatePromotion: {
         project: projectField(promotionProject),

@@ -282,7 +282,124 @@ export function buildIdealExperienceScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
+  const ordered = storyScenario({
+    id: scenarioId("guild/story-12-prioritize-spec"),
+    title: "Story 12: chief orders a spec ahead of nine waiting outcomes",
+    stories: [storyId("story-12")],
+    origin: { kind: "compiled-from-config", config: testConfig({ ...input, slots: { build: 1 } }) },
+  })
+    .world({ clockStart: "2026-01-01T00:00:00Z" })
+    .open("$conv", {
+      protocol: "conversation",
+      data: {
+        kind: "subject",
+        title: "Schedule",
+        doneWhen: "Work ordered",
+        area: "core",
+        notes: [],
+      },
+    })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: PROJECT })
+    .bindSeat("$architect", {
+      binding: "field",
+      role: "architect",
+      field: "project",
+      value: PROJECT,
+    })
+    .open("$holder", openOutcome("Current work"))
+    .answer({ case: "$holder", seat: "$architect", payload: design })
+    .answer({ case: "$holder", seat: "$lead", payload: go });
+  const priorityScenario = ordered
+    .open("$wait1", openOutcome("Waiting 1"))
+    .answer({ case: "$wait1", seat: "$architect", payload: design })
+    .answer({ case: "$wait1", seat: "$lead", payload: go })
+    .open("$wait2", openOutcome("Waiting 2"))
+    .answer({ case: "$wait2", seat: "$architect", payload: design })
+    .answer({ case: "$wait2", seat: "$lead", payload: go })
+    .open("$wait3", openOutcome("Waiting 3"))
+    .answer({ case: "$wait3", seat: "$architect", payload: design })
+    .answer({ case: "$wait3", seat: "$lead", payload: go })
+    .open("$wait4", openOutcome("Waiting 4"))
+    .answer({ case: "$wait4", seat: "$architect", payload: design })
+    .answer({ case: "$wait4", seat: "$lead", payload: go })
+    .open("$wait5", openOutcome("Waiting 5"))
+    .answer({ case: "$wait5", seat: "$architect", payload: design })
+    .answer({ case: "$wait5", seat: "$lead", payload: go })
+    .open("$wait6", openOutcome("Waiting 6"))
+    .answer({ case: "$wait6", seat: "$architect", payload: design })
+    .answer({ case: "$wait6", seat: "$lead", payload: go })
+    .open("$wait7", openOutcome("Waiting 7"))
+    .answer({ case: "$wait7", seat: "$architect", payload: design })
+    .answer({ case: "$wait7", seat: "$lead", payload: go })
+    .open("$wait8", openOutcome("Waiting 8"))
+    .answer({ case: "$wait8", seat: "$architect", payload: design })
+    .answer({ case: "$wait8", seat: "$lead", payload: go })
+    .open("$wait9", openOutcome("Waiting 9"))
+    .answer({ case: "$wait9", seat: "$architect", payload: design })
+    .answer({ case: "$wait9", seat: "$lead", payload: go })
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "Prioritize",
+          target: "group:1",
+          position: "first",
+          reason: "Ambiguous issue",
+        },
+      },
+      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+    )
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "OrderPart",
+          specRef: "1",
+          ...openOutcome("Ambiguous").data,
+          decisions: [],
+        },
+      },
+      { expect: { result: { ok: false, code: "INVALID_ANSWER_SHAPE" } } },
+    )
+    .answer({
+      case: "$conv",
+      seat: "$cos",
+      payload: {
+        _tag: "Prioritize",
+        target: "group:example/project#1",
+        position: "first",
+        reason: "Critical dependency",
+      },
+    })
+    .answer(
+      {
+        case: "$conv",
+        seat: "$cos",
+        payload: {
+          _tag: "OrderPart",
+          specRef: "example/project#1",
+          ...openOutcome("Urgent").data,
+          decisions: [],
+        },
+      },
+      { bind: { $urgent: { kind: "case", protocol: "outcome", parent: "$conv", index: -1 } } },
+    )
+    .answer({ case: "$urgent", seat: "$architect", payload: design })
+    .answer(
+      { case: "$urgent", seat: "$lead", payload: go },
+      { expect: { states: { $urgent: "going", $holder: "building", $wait1: "going" } } },
+    )
+    .bindSeat("$builder", { binding: "case", role: "builder", case: "$holder" })
+    .answer(
+      { case: "$holder", seat: "$builder", payload: built("head-holder") },
+      { expect: { states: { $urgent: "building", $wait1: "going" } } },
+    )
+    .build();
   return [
+    { fileName: "705-story-12-prioritize-spec.scenario.json", scenario: priorityScenario },
     {
       fileName: "702-story-12-slot-build-five-outcomes-fifo-and-reopen-priority.scenario.json",
       scenario: fiveOutcomesFifoAndReopenPriority,

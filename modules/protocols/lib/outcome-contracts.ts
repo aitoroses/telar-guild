@@ -521,6 +521,7 @@ interface OutcomeFields extends FieldTable {
   readonly title: FieldRef<"title", string>;
   readonly doneWhen: FieldRef<"doneWhen", string>;
   readonly subtraction: FieldRef<"subtraction", string>;
+  readonly specRef: FieldRef<"specRef", string>;
   readonly after: FieldRef<"after", readonly CaseRef[]>;
   readonly area: FieldRef<"area", string>;
   readonly seenBy: FieldRef<"seenBy", "check" | "judgment" | "none">;
@@ -583,6 +584,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     title: text,
     doneWhen: text,
     subtraction: engineeringText(),
+    specRef: engine(t.string(), { default: "", allowFromParentEffect: true }),
     after: engine(t.array(caseRef), {
       default: [],
       allowFromParentEffect: true,

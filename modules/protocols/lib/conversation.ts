@@ -258,28 +258,43 @@ function buildDialogProtocol(
           bound: exchanges,
         }),
       ),
-      step("order-outcome", {
-        from: "talking",
-        to: "talking",
-        ...standing,
-        needs: [answer(chiefOfStaff, talking, ["Order"])],
-        then: [
-          openChild(outcomeRef, {
-            ...(opts.notifyLead ? { under: conversationRef } : {}),
-            for: lead,
-            seatScopeFrom: "project",
-            data: {
-              project: fromAnswer("project"),
-              title: fromAnswer("title"),
-              doneWhen: fromAnswer("doneWhen"),
-              subtraction: fromAnswer("subtraction"),
-            },
-          }),
-          recordDecisions(data.decisions),
-          ...answered("title"),
-        ],
-        bound: exchanges,
-      }),
+      ...(!opts.notifyLead
+        ? [
+            step("prioritize", {
+              from: "talking",
+              to: "talking",
+              optional: true,
+              order: "target",
+              needs: [answer(chiefOfStaff, talking, ["Prioritize"])],
+              bound: exchanges,
+            }),
+          ]
+        : []),
+      ...(["Order", "OrderPart"] as const).map((tag) =>
+        step(tag === "Order" ? "order-outcome" : "order-part", {
+          from: "talking",
+          to: "talking",
+          ...standing,
+          needs: [answer(chiefOfStaff, talking, [tag])],
+          then: [
+            openChild(outcomeRef, {
+              ...(opts.notifyLead ? { under: conversationRef } : {}),
+              for: lead,
+              seatScopeFrom: "project",
+              data: {
+                project: fromAnswer("project"),
+                title: fromAnswer("title"),
+                doneWhen: fromAnswer("doneWhen"),
+                ...(tag === "OrderPart" ? { specRef: fromAnswer("specRef") } : {}),
+                subtraction: fromAnswer("subtraction"),
+              },
+            }),
+            recordDecisions(data.decisions),
+            ...answered("title"),
+          ],
+          bound: exchanges,
+        }),
+      ),
       ...delegationSteps,
       ...holdSteps,
       ...gatePromotionSteps,

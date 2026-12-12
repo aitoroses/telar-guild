@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.57.0](https://github.com/aitoroses/telar-guild/compare/v0.56.0...v0.57.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **protocols:** replace maintainer with Retro and Garden ([#252](https://github.com/aitoroses/telar-guild/issues/252))
+
+### Features
+
+* **protocols:** replace maintainer with Retro and Garden ([#252](https://github.com/aitoroses/telar-guild/issues/252)) ([514a923](https://github.com/aitoroses/telar-guild/commit/514a9234c9129b7dcb365603f9d182d00ee4c14e))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.29.0 ([24033c5](https://github.com/aitoroses/telar-guild/commit/24033c5719df9e96ddb99caffc15e406920aad74))
+* **deps:** pin telar 6.29.0 ([329ce2e](https://github.com/aitoroses/telar-guild/commit/329ce2e8d79be0bfbc41ab602660046300547666))
+
 ## [0.56.0](https://github.com/aitoroses/telar-guild/compare/v0.55.0...v0.56.0) (2026-12-12)
 
 

@@ -1,6 +1,11 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { RunnerError, type RunnerSeatRef, type WorldPowers } from "telar/spec";
+import {
+  RunnerError,
+  type ProcessGrantDecl,
+  type RunnerSeatRef,
+  type WorldPowers,
+} from "telar/spec";
 import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 
 const WorkspaceCacheFileRuleSchema = Schema.Struct({
@@ -183,13 +188,23 @@ function materializeWorkspaceCacheFiles(
 export const WORKTREE_PREFACE =
   "Work directly in this seat worktree; do not copy the repo elsewhere.";
 
-export function existingSeatEnvironment(
-  seat: RunnerSeatRef,
-  powers: WorldPowers,
-): { readonly dir: string; readonly hasWorktree: boolean } {
+/** `git ls-remote`, which `prepareSeatEnvironment` runs to find a predecessor's pushed branch. */
+export const SEAT_BASE_GRANT: ProcessGrantDecl = Object.freeze({
+  executable: "git",
+  argsPrefix: Object.freeze(["ls-remote"] as const),
+});
+
+/** A seat's directory, whether it holds worktrees, and the preface its first prompt starts with. */
+interface SeatEnvironment {
+  readonly dir: string;
+  readonly hasWorktree: boolean;
+  readonly preface: string;
+}
+
+export function existingSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): SeatEnvironment {
   const project = seatProject(seat, powers);
   if (project === undefined) {
-    return { dir: requireRoot(powers, "home"), hasWorktree: false };
+    return { dir: requireRoot(powers, "home"), hasWorktree: false, preface: "" };
   }
   const repos = projectGitRepos(project, powers);
   if (Result.isFailure(repos)) {
@@ -202,6 +217,7 @@ export function existingSeatEnvironment(
         ? `${seatDir}/${repos.success[0].id}`
         : seatDir,
     hasWorktree: true,
+    preface: WORKTREE_PREFACE,
   };
 }
 
@@ -261,13 +277,65 @@ export function removeSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers):
   });
 }
 
-export function prepareSeatEnvironment(
-  seat: RunnerSeatRef,
+/**
+ * The branches of this seat's closed predecessors, newest first: seats with its role and its case
+ * binding. A project-bound, ancestor-bound or home seat has none.
+ */
+function predecessorBranches(seat: RunnerSeatRef, powers: WorldPowers): readonly string[] {
+  const { binding } = seat;
+  if (binding.kind !== "case") return [];
+  return powers.read
+    .seats({ role: seat.role })
+    .filter(
+      (s) =>
+        s.id !== seat.seat &&
+        s.phase === "closed" &&
+        s.binding.kind === "case" &&
+        s.binding.case === binding.case_id,
+    )
+    .map((s) => s.id)
+    .toSorted((a, b) => b.localeCompare(a, "en", { numeric: true }))
+    .map((id) => `seat/${seat.installation}/${id}`);
+}
+
+function remoteHasBranch(repo: ProjectRepoRule, branch: string, powers: WorldPowers): boolean {
+  try {
+    const out = powers.process({
+      executable: "git",
+      args: ["ls-remote", "--heads", "--", repo.remote, `refs/heads/${branch}`],
+      cwd: requireRoot(powers, "repos"),
+    });
+    return out.exitCode === 0 && out.stdout.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The newest predecessor branch on the repo's remote, or undefined when none was pushed. */
+function predecessorBase(
+  predecessors: readonly string[],
+  repo: ProjectRepoRule,
   powers: WorldPowers,
-): { readonly dir: string; readonly hasWorktree: boolean } {
+): string | undefined {
+  return predecessors.find((branch) => remoteHasBranch(repo, branch, powers));
+}
+
+function continuedPreface(
+  continued: readonly { readonly repo: string; readonly base: string }[],
+): string {
+  const starts = continued.map(({ repo, base }) => `repo ${repo} starts from ${base}`).join("; ");
+  return `This seat continues its predecessor's pushed work: ${starts}. Push your own branch, open the pull request from it, and close any open pull request from the predecessor branch with a comment linking the new one. Never check out another seat's branch.`;
+}
+
+/**
+ * Prepares the worktrees a seat still lacks on its own branch `seat/<installation>/<seat>`. A
+ * case-bound seat whose closed predecessor pushed its branch starts from that branch, not from
+ * the default branch, and its preface names it.
+ */
+export function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): SeatEnvironment {
   const project = seatProject(seat, powers);
   if (project === undefined) {
-    return { dir: requireRoot(powers, "home"), hasWorktree: false };
+    return { dir: requireRoot(powers, "home"), hasWorktree: false, preface: "" };
   }
   const repoRules = projectRepoRules(project, powers);
   if (Result.isFailure(repoRules)) {
@@ -275,12 +343,21 @@ export function prepareSeatEnvironment(
   }
   materializeWorkspaceCacheFiles(repoRules.success, powers);
   const missing = reposWithoutSeatWorktree(seat, repoRules.success, powers);
-  if (missing.length > 0) {
-    gitWorkspace(powers, workspaceRoots(powers)).prepare({
-      seat: seat.seat,
-      branch: `seat/${seat.installation}/${seat.seat}`,
-      repos: missing.map((repo) => ({ id: repo.id, url: repo.remote, base: repo.defaultBranch })),
-    });
-  }
-  return existingSeatEnvironment(seat, powers);
+  if (missing.length === 0) return existingSeatEnvironment(seat, powers);
+  const predecessors = predecessorBranches(seat, powers);
+  const continued: { readonly repo: string; readonly base: string }[] = [];
+  const repos = missing.map((repo): GitRepo => {
+    const base = predecessorBase(predecessors, repo, powers);
+    if (base !== undefined) continued.push({ repo: repo.id, base });
+    return { id: repo.id, url: repo.remote, base: base ?? repo.defaultBranch };
+  });
+  gitWorkspace(powers, workspaceRoots(powers)).prepare({
+    seat: seat.seat,
+    branch: `seat/${seat.installation}/${seat.seat}`,
+    repos,
+  });
+  const environment = existingSeatEnvironment(seat, powers);
+  return continued.length === 0
+    ? environment
+    : { ...environment, preface: `${environment.preface} ${continuedPreface(continued)}` };
 }

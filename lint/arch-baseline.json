@@ -159,7 +159,6 @@
     "modules/world/index.ts::parseBbShowFailure",
     "modules/world/index.ts::parseFailedAccounts",
     "modules/world/index.ts::pendingFindingsBlock",
-    "modules/world/index.ts::prepareSeatEnvironment",
     "modules/world/index.ts::projectGitRepos",
     "modules/world/index.ts::recordFailedAccount",
     "modules/world/index.ts::removeSeatEnvironment",

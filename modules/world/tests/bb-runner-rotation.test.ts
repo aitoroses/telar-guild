@@ -250,6 +250,7 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
       expect(existingSeatEnvironment(seat, basePowers)).toEqual({
         dir: worktreeDir,
         hasWorktree: true,
+        preface: "Work directly in this seat worktree; do not copy the repo elsewhere.",
       });
 
       // Builder switches to a custom PR branch, makes a commit, and leaves dirty uncommitted files.
@@ -652,7 +653,11 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
         throw new Error("existingSeatEnvironment must never spawn processes");
       },
     });
-    expect(multiEnv).toEqual({ dir: "/r/workspaces/s-multi", hasWorktree: true });
+    expect(multiEnv).toEqual({
+      dir: "/r/workspaces/s-multi",
+      hasWorktree: true,
+      preface: "Work directly in this seat worktree; do not copy the repo elsewhere.",
+    });
   });
 
   it("is fail-safe when replacement spawn fails or stopping the old thread fails, and supports spawnOverrides for hot provider migration", () => {

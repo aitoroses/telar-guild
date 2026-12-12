@@ -24,6 +24,7 @@ import { TELAR_SHOW_GRANT } from "./runners/bb-show.ts";
 import { TRANSCRIPT_COLLECTOR_GRANT } from "./runners/bb-transcript-collect.ts";
 import { BB_RUNNER_ID, bbRunner } from "./runners/bb.ts";
 import { GUILD_ACP_RUNTIME_ID } from "./runtime/acp.ts";
+import { SEAT_BASE_GRANT } from "./workspace/index.ts";
 
 export { TELAR_SHOW_GRANT };
 
@@ -427,9 +428,10 @@ export function deriveRunnerProcessGrants(
           TELAR_SHOW_GRANT,
           TRANSCRIPT_COLLECTOR_GRANT,
           ...GIT_WORKSPACE_GRANT,
+          SEAT_BASE_GRANT,
         ])
       : usesGuildRuntime
-        ? Object.freeze([...GIT_WORKSPACE_GRANT])
+        ? Object.freeze([...GIT_WORKSPACE_GRANT, SEAT_BASE_GRANT])
         : Object.freeze([]);
   const std = usesClaude
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]

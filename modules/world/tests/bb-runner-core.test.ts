@@ -28,6 +28,7 @@ import {
   guildRosterGrants,
   parseBbShow,
   parseBbSpawn,
+  prepareSeatEnvironment,
   resolveParentThread,
   GUILD_ACP_RUNTIME_ID,
 } from "../index.ts";
@@ -40,6 +41,45 @@ import {
   processResult,
   projectArgOf,
 } from "./bb-runner-harness.ts";
+
+const reseatRules = (remote: string) => ({
+  projects: { storefront: { repos: [{ id: "app", remote, defaultBranch: "main" }] } },
+});
+const reseatCases = [
+  makeCase("c-000001", "outcome", { project: "storefront" }),
+  makeCase("c-000002", "outcome", { project: "storefront" }),
+];
+const caseSeat = (seat: string, caseId = "c-000001", role = "builder") => ({
+  installation: "acme",
+  seat,
+  role,
+  binding: { kind: "case", case_id: caseId } as const,
+});
+type CaseSeat = ReturnType<typeof caseSeat>;
+const readSeat = (seat: CaseSeat, phase: "active" | "closed") => ({
+  id: seat.seat,
+  role: seat.role,
+  binding: { kind: "case", case: seat.binding.case_id } as const,
+  labels: {},
+  phase,
+  eligibleFor: [],
+});
+const wake = (seat: CaseSeat, powers: WorldPowers) =>
+  bbRunner.wake(
+    { debts: [], continuing: false, seat, prompt: "build", options: { project: "bb_proj" } },
+    powers,
+  );
+const lastSpawnStdin = (box: ReturnType<typeof createWorkspaceBox>) =>
+  box.bbCalls.findLast((c) => c.args?.[0] === "thread" && c.args?.[1] === "spawn")?.stdin;
+
+/** Puts `seat`'s pushed branch, one commit ahead of main, on the origin; returns its head. */
+const pushedBranch = (remote: string, seat: CaseSeat): string => {
+  gitOutput(remote, "switch", "-q", "-c", `seat/acme/${seat.seat}`);
+  gitOutput(remote, "commit", "-q", "--allow-empty", "-m", `work of ${seat.seat}`);
+  const head = gitOutput(remote, "rev-parse", "HEAD");
+  gitOutput(remote, "switch", "-q", "main");
+  return head;
+};
 
 describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
   it("builds bb CLI args, admits options (deleting environment, keeping project), and derives grants", () => {
@@ -107,6 +147,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         TELAR_SHOW_GRANT,
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
+        { executable: "git", argsPrefix: ["ls-remote"] },
       ],
       std: [],
     });
@@ -130,6 +171,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         TELAR_SHOW_GRANT,
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
+        { executable: "git", argsPrefix: ["ls-remote"] },
       ],
       std: [{ executable: "claude", argsPrefix: [] }],
     });
@@ -137,7 +179,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
     const profile = { runtime: GUILD_ACP_RUNTIME_ID, account: "primary", cfg: {} } as const;
     const everyRole = Object.fromEntries(GUILD_ROLE_NAMES.map((role) => [role, { profile }]));
     expect(deriveRunnerProcessGrants({ runner: BB_RUNNER_ID, roles: everyRole })).toEqual({
-      guild: [...GIT_WORKSPACE_GRANT],
+      guild: [...GIT_WORKSPACE_GRANT, { executable: "git", argsPrefix: ["ls-remote"] }],
       std: [],
     });
     const stdProfile = { ...profile, runtime: ACP_RUNTIME_ID } as const;
@@ -166,6 +208,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         TELAR_SHOW_GRANT,
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
+        { executable: "git", argsPrefix: ["ls-remote"] },
       ],
     });
   });
@@ -458,6 +501,105 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
     } finally {
       box.cleanup();
     }
+  });
+
+  describe("a replacement seat continues its predecessor's pushed branch", () => {
+    it("starts on its own branch from the newest pushed predecessor and names it in the preface", () => {
+      const box = createWorkspaceBox();
+      try {
+        const remote = box.origin("app");
+        const pushed = caseSeat("s-000001");
+        const unpushed = caseSeat("s-000002");
+        const next = caseSeat("s-000003");
+        const pushedHead = pushedBranch(remote, pushed);
+        const powers = box.powers({
+          rules: reseatRules(remote),
+          cases: reseatCases,
+          seats: [
+            readSeat(pushed, "closed"),
+            readSeat(unpushed, "closed"),
+            readSeat(next, "active"),
+          ],
+        });
+
+        wake(next, powers);
+        const dir = join(box.roots.workspaces, "s-000003", "app");
+        expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000003");
+        expect(gitOutput(dir, "rev-parse", "HEAD")).toBe(pushedHead);
+        expect(lastSpawnStdin(box)).toContain(
+          "This seat continues its predecessor's pushed work: repo app starts from seat/acme/s-000001.",
+        );
+        expect(lastSpawnStdin(box)).toContain(
+          "close any open pull request from the predecessor branch with a comment linking the new one",
+        );
+
+        const lsRemotes = () => box.gitCalls.filter((c) => c.args?.[0] === "ls-remote").length;
+        const before = lsRemotes();
+        expect(prepareSeatEnvironment(next, powers)).toEqual({
+          dir,
+          hasWorktree: true,
+          preface: "Work directly in this seat worktree; do not copy the repo elsewhere.",
+        });
+        expect(lsRemotes()).toBe(before);
+        expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000003");
+      } finally {
+        box.cleanup();
+      }
+    });
+
+    it("starts from main when its predecessor never pushed", () => {
+      const box = createWorkspaceBox();
+      try {
+        const remote = box.origin("app");
+        const mainHead = gitOutput(remote, "rev-parse", "HEAD");
+        const unpushed = caseSeat("s-000001");
+        const next = caseSeat("s-000002");
+        wake(
+          next,
+          box.powers({
+            rules: reseatRules(remote),
+            cases: reseatCases,
+            seats: [readSeat(unpushed, "closed"), readSeat(next, "active")],
+          }),
+        );
+        const dir = join(box.roots.workspaces, "s-000002", "app");
+        expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000002");
+        expect(gitOutput(dir, "rev-parse", "HEAD")).toBe(mainHead);
+        expect(lastSpawnStdin(box)).toBe(
+          "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild",
+        );
+      } finally {
+        box.cleanup();
+      }
+    });
+
+    it.each([
+      ["another role", caseSeat("s-000002", "c-000001", "reviewer")],
+      ["another case", caseSeat("s-000002", "c-000002")],
+    ])("starts a seat of %s from main", (_, seat) => {
+      const box = createWorkspaceBox();
+      try {
+        const remote = box.origin("app");
+        const mainHead = gitOutput(remote, "rev-parse", "HEAD");
+        const pushed = caseSeat("s-000001");
+        pushedBranch(remote, pushed);
+
+        wake(
+          seat,
+          box.powers({
+            rules: reseatRules(remote),
+            cases: reseatCases,
+            seats: [readSeat(pushed, "closed"), readSeat(seat, "active")],
+          }),
+        );
+        const dir = join(box.roots.workspaces, "s-000002", "app");
+        expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000002");
+        expect(gitOutput(dir, "rev-parse", "HEAD")).toBe(mainHead);
+        expect(lastSpawnStdin(box)).not.toContain("continues its predecessor");
+      } finally {
+        box.cleanup();
+      }
+    });
   });
 
   it("gives a multi-repo project seat workspace.dir containing every repo worktree", () => {

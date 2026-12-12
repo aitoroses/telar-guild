@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.50.0](https://github.com/aitoroses/telar-guild/compare/v0.49.0...v0.50.0) (2026-12-12)
+
+
+### Features
+
+* **protocols:** let the chief prioritize a spec and its outcome parts ([683fa32](https://github.com/aitoroses/telar-guild/commit/683fa322cb08354e42e99f5b1cfd07f1d3cd5965))
+* **protocols:** let the chief prioritize a spec and its outcome parts ([7a25af5](https://github.com/aitoroses/telar-guild/commit/7a25af5abf0da70596e65fa08ac1c747f6105115))
+
+
+### Bug Fixes
+
+* **protocols:** refuse unqualified priority and part references ([9524874](https://github.com/aitoroses/telar-guild/commit/95248742c3b789194fba720c0ac720d45cb0023d))
+
 ## [0.49.0](https://github.com/aitoroses/telar-guild/compare/v0.48.2...v0.49.0) (2026-12-12)
 
 

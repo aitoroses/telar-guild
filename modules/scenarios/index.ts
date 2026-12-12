@@ -56,6 +56,7 @@ export { buildNoDialogsProofScenarios } from "./lib/no-dialogs-proof-pack.ts";
 export { buildOutcomeAlreadyMetProofScenarios } from "./lib/outcome-already-met-proof-pack.ts";
 export { buildOutcomeRepoIdProofScenarios } from "./lib/outcome-repo-id-proof-pack.ts";
 export { buildOutcomeBuildSlotProofScenarios } from "./lib/outcome-build-slot-proof-pack.ts";
+export { buildOutcomeReseatProofScenarios } from "./lib/outcome-reseat-proof-pack.ts";
 export { buildIdealExperienceScenarios } from "./lib/ideal-experience-pack.ts";
 export { buildOutcomeWithdrawProofScenarios } from "./lib/outcome-withdraw-proof-pack.ts";
 export { buildOutcomeWithdrawAllStatesProofScenarios } from "./lib/outcome-withdraw-all-states-proof-pack.ts";

@@ -37,7 +37,6 @@ import { pendingFindingsBlock } from "../findings/index.ts";
 import { isInvestigator, isolationRequired } from "../investigation.ts";
 import { matchSeatRoutingRule, readAdoptedRoutingRules } from "../routing/index.ts";
 import {
-  WORKTREE_PREFACE,
   existingSeatEnvironment,
   prepareSeatEnvironment,
   removeSeatEnvironment,
@@ -124,10 +123,8 @@ function runBb(
 }
 
 /** The first prompt of a new context: the worktree preface, the pending findings, telar's prompt. */
-function firstPrompt(hasWorktree: boolean, findings: string, prompt: string): string {
-  return [hasWorktree ? WORKTREE_PREFACE : "", findings, prompt]
-    .filter((part) => part.length > 0)
-    .join("\n\n");
+function firstPrompt(preface: string, findings: string, prompt: string): string {
+  return [preface, findings, prompt].filter((part) => part.length > 0).join("\n\n");
 }
 
 function spawnFreshSeat(
@@ -151,7 +148,7 @@ function spawnFreshSeat(
     powers,
   });
   if (adopted !== undefined) {
-    const wakePrompt = firstPrompt(seatEnvironment.hasWorktree, findings(), prompt);
+    const wakePrompt = firstPrompt(seatEnvironment.preface, findings(), prompt);
     runBb(options, bbTellArgs(adopted), powers, { stdin: wakePrompt, seat });
     return {
       ref: adopted,
@@ -159,8 +156,8 @@ function spawnFreshSeat(
       holder: buildHolder(adopted, options, providerId, undefined, holderExtra),
     };
   }
-  const { dir: environment, hasWorktree } = prepareSeatEnvironment(seat, powers);
-  const wakePrompt = firstPrompt(hasWorktree, findings(), prompt);
+  const { dir: environment, preface } = prepareSeatEnvironment(seat, powers);
+  const wakePrompt = firstPrompt(preface, findings(), prompt);
   const args = bbSpawnArgs({
     title,
     project,

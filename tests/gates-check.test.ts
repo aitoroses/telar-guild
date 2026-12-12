@@ -132,6 +132,10 @@ describe("lint/check-gates", () => {
         'import { check, contract, t } from "telar/spec";\nexport const bad = check;\n',
       );
       assertRefused(
+        "raw-quoted.ts",
+        'import { "check" as rawCheck } from "telar/spec";\nexport { rawCheck };\n',
+      );
+      assertRefused(
         "after-node-import.ts",
         'import { createHash } from "node:crypto";\nimport { check, contract, t } from "telar/spec";\nexport const bad = [createHash, check];\n',
       );

@@ -257,9 +257,14 @@ function checkRawSpecCheckImports(
           else if (cur.value === "{") [inBraces, itemStart, itemType] = [true, true, false];
         } else if (cur.value === "}") inBraces = false;
         else if (cur.value === ",") [itemStart, itemType] = [true, false];
-        else if (itemStart && cur.kind === "id") {
+        else if (itemStart && (cur.kind === "id" || cur.kind === "str")) {
           const next = tokens[j + 1];
-          if (cur.value === "type" && next?.kind === "id" && next.value !== "as") itemType = true;
+          if (
+            cur.kind === "id" &&
+            cur.value === "type" &&
+            (next?.kind === "str" || (next?.kind === "id" && next.value !== "as"))
+          )
+            itemType = true;
           else {
             if (!itemType && cur.value === "check") importsCheck = true;
             itemStart = false;

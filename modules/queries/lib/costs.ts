@@ -34,20 +34,87 @@ LEFT JOIN seats s ON ${seatAsOf("s", "bo.only_seat", "bo.only_seq")}
 ORDER BY at, "case"
 `);
 
-const isoMs = (path: string): string =>
-  `CAST(ROUND((julianday(json_extract(w.payload, '${path}')) - 2440587.5) * 86400000) AS INTEGER)`;
+/**
+ * Convert an ISO-8601 UTC/offset timestamp column to integer epoch milliseconds using only
+ * deterministic SQLite functions allowed by telar's query-cache purity audit (no date/time
+ * functions), mirroring SQLite's `date.c` (`parseHhMmSs` + `computeJD`) so every floating-point
+ * operation happens in the same order as `CAST(ROUND((julianday(col) - 2440587.5) * 86400000) AS INTEGER)`.
+ * Returns NULL for NULL or inputs SQLite's julianday() rejects.
+ */
+const isoToEpochMsSql = (col: string): string => `(SELECT
+  CASE
+    WHEN s_ok
+      AND m0 BETWEEN 1 AND 12 AND d BETWEEN 1 AND 31
+      AND frac_sec IS NOT NULL AND tz_ms IS NOT NULL
+      AND (
+        (hh BETWEEN 0 AND 23 AND mm BETWEEN 0 AND 59 AND ss BETWEEN 0 AND 59)
+        OR (hh = 24 AND mm = 0 AND ss = 0 AND frac_sec = 0.0)
+      )
+    THEN (
+      era * 146097
+      + yoe * 365 + yoe / 4 - yoe / 100
+      + (153 * m + 2) / 5 + d - 1 - 719468
+    ) * 86400000 + hh * 3600000 + mm * 60000
+      + CAST((ss + frac_sec) * 1000.0 + 0.5 AS INTEGER) - tz_ms
+  END
+FROM (
+  SELECT s_ok, m0, d, hh, mm, ss, m, era, y - era * 400 AS yoe, frac_sec, tz_ms
+  FROM (
+    SELECT s_ok, m0, d, hh, mm, ss, y, m,
+           (CASE WHEN y >= 0 THEN y ELSE y - 399 END) / 400 AS era,
+           CASE
+             WHEN frac_part = '' THEN 0.0
+             WHEN substr(frac_part, 1, 1) = '.' AND length(frac_part) >= 2
+                  AND substr(frac_part, 2) NOT GLOB '*[^0-9]*'
+             THEN (
+               WITH RECURSIVE frac_acc AS (
+                 SELECT 2 AS i, 0.0 AS m, 1.0 AS sc
+                 UNION ALL
+                 SELECT i + 1, m * 10.0 + CAST(substr(frac_part, i, 1) AS REAL), sc * 10.0
+                 FROM frac_acc
+                 WHERE i <= length(frac_part)
+               )
+               SELECT MIN(m / sc, 0.999) FROM frac_acc ORDER BY i DESC LIMIT 1
+             )
+           END AS frac_sec,
+           CASE
+             WHEN tz_part IN ('', 'Z', 'z') THEN 0
+             WHEN tz_part GLOB '[+-][0-9][0-9]:[0-9][0-9]'
+                  AND CAST(substr(tz_part, 2, 2) AS INTEGER) <= 14
+                  AND CAST(substr(tz_part, 5, 2) AS INTEGER) <= 59
+             THEN (CASE WHEN substr(tz_part, 1, 1) = '-' THEN -1 ELSE 1 END)
+                  * (CAST(substr(tz_part, 2, 2) AS INTEGER) * 3600000
+                     + CAST(substr(tz_part, 5, 2) AS INTEGER) * 60000)
+           END AS tz_ms
+    FROM (
+      SELECT s_ok, m0, d, hh, mm, ss,
+             y0 - CASE WHEN m0 <= 2 THEN 1 ELSE 0 END AS y,
+             m0 + CASE WHEN m0 <= 2 THEN 9 ELSE -3 END AS m,
+             CASE WHEN tz_pos > 0 THEN substr(tail, 1, tz_pos - 1) ELSE tail END AS frac_part,
+             CASE WHEN tz_pos > 0 THEN substr(tail, tz_pos) ELSE '' END AS tz_part
+      FROM (
+        SELECT typeof(${col}) = 'text' AND length(${col}) >= 19
+                 AND substr(${col}, 1, 19) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T ][0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AS s_ok,
+               CAST(substr(${col}, 1, 4) AS INTEGER) AS y0,
+               CAST(substr(${col}, 6, 2) AS INTEGER) AS m0,
+               CAST(substr(${col}, 9, 2) AS INTEGER) AS d,
+               CAST(substr(${col}, 12, 2) AS INTEGER) AS hh,
+               CAST(substr(${col}, 15, 2) AS INTEGER) AS mm,
+               CAST(substr(${col}, 18, 2) AS INTEGER) AS ss,
+               substr(${col}, 20) AS tail,
+               CASE
+                 WHEN instr(substr(${col}, 20), 'Z') > 0 THEN instr(substr(${col}, 20), 'Z')
+                 WHEN instr(substr(${col}, 20), 'z') > 0 THEN instr(substr(${col}, 20), 'z')
+                 WHEN instr(substr(${col}, 20), '+') > 0 THEN instr(substr(${col}, 20), '+')
+                 WHEN instr(substr(${col}, 20), '-') > 0 THEN instr(substr(${col}, 20), '-')
+                 ELSE 0
+               END AS tz_pos
+      )
+    )
+  )
+))`;
 
-const WORK_CTES = `
-  work AS (
-    SELECT w.seq, w.at_ms, w.spec_version, json_extract(w.payload, '$.seat_id') AS seat_id,
-           json_extract(w.payload, '$.work_id') AS work_id,
-           COALESCE(
-             json_extract(w.payload, '$.evidence.readings'),
-             json_extract(w.payload, '$.readings')
-           ) AS readings,
-           ${isoMs("$.started_at")} AS started_ms, ${isoMs("$.ended_at")} AS ended_ms
-    FROM facts w WHERE w.kind = 'work-recorded'
-  ),
+const WORK_ROWS_CTE = `
   work_rows AS (
     SELECT wk.*, s.role, s.key_kind, s.seat_key, s.model, s.account, s.runtime,
            CASE WHEN s.key_kind = 'case' THEN COALESCE(co.outcome_id, s.seat_key) END AS case_id
@@ -56,12 +123,40 @@ const WORK_CTES = `
     LEFT JOIN case_outcome co ON s.key_kind = 'case' AND co.case_id = s.seat_key
   )`;
 
+const WORK_SPEND_CTES = `
+  work AS (
+    SELECT w.seq, w.at_ms, w.spec_version, json_extract(w.payload, '$.seat_id') AS seat_id,
+           json_extract(w.payload, '$.work_id') AS work_id,
+           COALESCE(
+             json_extract(w.payload, '$.evidence.readings'),
+             json_extract(w.payload, '$.readings')
+           ) AS readings
+    FROM facts w WHERE w.kind = 'work-recorded'
+  ),
+  ${WORK_ROWS_CTE}`;
+
+const IDLE_WAKES_CTES = `
+  work_raw AS (
+    SELECT w.seq, w.at_ms, w.spec_version, json_extract(w.payload, '$.seat_id') AS seat_id,
+           json_extract(w.payload, '$.work_id') AS work_id,
+           json_extract(w.payload, '$.started_at') AS started_at,
+           json_extract(w.payload, '$.ended_at') AS ended_at
+    FROM facts w WHERE w.kind = 'work-recorded'
+  ),
+  work AS (
+    SELECT wr.seq, wr.at_ms, wr.spec_version, wr.seat_id, wr.work_id,
+           ${isoToEpochMsSql("wr.started_at")} AS started_ms,
+           ${isoToEpochMsSql("wr.ended_at")} AS ended_ms
+    FROM work_raw wr
+  ),
+  ${WORK_ROWS_CTE}`;
+
 const WORK_DIMENSIONS = `wr.at_ms AS at, wr.case_id AS "case", cd.project, cd.repo, wr.role,
   wr.seat_id AS seat, wr.key_kind AS keyKind, wr.seat_key AS "key", wr.model, wr.account,
   wr.runtime, wr.spec_version AS specVersion`;
 
 export const WORK_SPEND_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES}, ${WORK_CTES},
+WITH RECURSIVE ${TRAIL_DIMENSION_CTES}, ${WORK_SPEND_CTES},
 reading_measures(reading, measure) AS (
   VALUES ('usd', 'usd'), ('tokens.input', 'tokens-input'), ('tokens.output', 'tokens-output'),
          ('tokens.cacheRead', 'tokens-cache-read'), ('tokens.cacheWrite', 'tokens-cache-write')
@@ -75,7 +170,7 @@ ORDER BY at, "case", seat, measure
 `);
 
 export const IDLE_WAKES_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES}, ${WORK_CTES}
+WITH RECURSIVE ${TRAIL_DIMENSION_CTES}, ${IDLE_WAKES_CTES}
 SELECT 'costs' AS family, 'idle-wakes' AS measure, 1 AS value, ${WORK_DIMENSIONS}
 FROM work_rows wr
 LEFT JOIN case_dims cd ON cd.case_id = wr.case_id

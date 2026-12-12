@@ -7,9 +7,11 @@ import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 import {
   ACK_MEASURE_CATALOG,
   DecisionRowSchema,
+  IDLE_WAKES_SQL,
   MeasureCatalogEntrySchema,
   MeasureRowSchema,
   VITAL_SIGN_CATALOG,
+  WORK_SPEND_SQL,
   decisions,
   defineMeasureCatalog,
   renderMeasuresReference,
@@ -267,5 +269,102 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
     expect(rendered).toContain("## Not ready yet");
     expect(rendered).toContain("`tokens-input`");
     expect(rendered).toContain("`tokens-output`");
+  });
+
+  it("keeps vital-signs, cost queries, and decisions free of date/time and volatile SQL functions", () => {
+    const IMPURE_CALL_RE =
+      /\b(?:date|time|datetime|julianday|strftime|unixepoch|timediff|random|randomblob|changes|last_insert_rowid|sqlite_[a-z0-9_]*)\s*\(/gi;
+    const VOLATILE_KEYWORD_RE = /\b(?:current_timestamp|current_date|current_time)\b/gi;
+    // Matches telar's query_cache::PURE_FUNCTIONS allowlist.
+    const PURE_FUNCTIONS = new Set([
+      ...`abs acos acosh asin asinh atan atan2 atanh avg ceil ceiling char
+       coalesce concat concat_ws cos cosh count cume_dist degrees dense_rank exp first_value floor
+       format glob group_concat hex ifnull instr json json_array json_array_length
+       json_error_position json_extract json_group_array json_group_object json_insert json_object
+       json_patch json_pretty json_quote json_remove json_replace json_set json_type json_valid
+       jsonb jsonb_array jsonb_extract jsonb_group_array jsonb_group_object jsonb_insert jsonb_object
+       jsonb_patch jsonb_remove jsonb_replace jsonb_set jsonb_type lag last_value lead length like
+       ln log log10 log2 lower ltrim max min mod nth_value ntile nullif octet_length percent_rank pi
+       pow power printf quote radians rank replace round row_number rtrim sign sin sinh sqrt
+       string_agg substr substring sum tan tanh total trim trunc typeof unhex unicode upper zeroblob`
+        .trim()
+        .split(/\s+/),
+      ["i", "if"].join(""),
+    ]);
+    const SQL_NON_FUNCTIONS = new Set([
+      "all",
+      "and",
+      "as",
+      "asc",
+      "between",
+      "by",
+      "case",
+      "cast",
+      "desc",
+      "distinct",
+      "else",
+      "end",
+      "exists",
+      "from",
+      "glob",
+      "group",
+      "having",
+      "in",
+      "inner",
+      "is",
+      "join",
+      "left",
+      "like",
+      "limit",
+      "not",
+      "null",
+      "offset",
+      "on",
+      "or",
+      "order",
+      "over",
+      "partition",
+      "recursive",
+      "select",
+      "then",
+      "union",
+      "values",
+      "when",
+      "where",
+      "with",
+      // CTE column-list headers and cacheable table-valued functions
+      "case_lineage",
+      "case_outcome",
+      "json_each",
+      "json_tree",
+      "measures",
+      "reading_measures",
+    ]);
+
+    const targets: readonly (readonly [string, string])[] = [
+      ["vitalSigns.sql", vitalSigns.sql],
+      ["WORK_SPEND_SQL", WORK_SPEND_SQL],
+      ["IDLE_WAKES_SQL", IDLE_WAKES_SQL],
+      ["decisions.sql", decisions.sql],
+    ];
+
+    for (const [label, sql] of targets) {
+      const stripped = sql.replace(/'(?:''|[^'])*'/g, "''");
+      expect(
+        [...stripped.matchAll(IMPURE_CALL_RE)].map((m) => m[0]),
+        label,
+      ).toEqual([]);
+      expect(
+        [...stripped.matchAll(VOLATILE_KEYWORD_RE)].map((m) => m[0]),
+        label,
+      ).toEqual([]);
+      const disallowed = [...stripped.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g)]
+        .map((m) => (m[1] ?? "").toLowerCase())
+        .filter((name) => !SQL_NON_FUNCTIONS.has(name) && !PURE_FUNCTIONS.has(name));
+      expect(disallowed, `${label} invoked non-pure SQL functions`).toEqual([]);
+    }
+
+    expect(WORK_SPEND_SQL).not.toContain("started_at");
+    expect(WORK_SPEND_SQL).not.toContain("ended_at");
   });
 });

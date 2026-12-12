@@ -71,6 +71,7 @@ export const checkGuildHostConfigInput = (
     readonly githubApi?: NetworkGrantDecl;
     readonly extraProcess?: readonly ProcessGrantDecl[];
   };
+  readonly machine?: GuildHostConfigInput["machine"];
   readonly checks?: { readonly command?: readonly string[] };
   readonly pollIntervalMs?: number;
   readonly defaults?: GuildHostConfigInput["defaults"];

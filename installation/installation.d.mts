@@ -56,6 +56,16 @@ export interface GuildHostConfigInput {
       readonly reserved: number;
     };
   };
+  readonly machine?: {
+    readonly name: string;
+    readonly profiles: Readonly<Record<string, {
+      readonly runtime: "guild/runtime/acp/1";
+      readonly account: string;
+      readonly cfg: Readonly<Record<string, unknown>>;
+      readonly group?: string;
+    }>>;
+    readonly roles: Readonly<Record<string, NonEmpty<string>>>;
+  };
   readonly seating?: Seating;
   readonly initialCases?: readonly ({
     readonly area: string;

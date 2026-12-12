@@ -68,6 +68,16 @@ export default installation.config({
 
 Private GitHub repositories need no token configuration. `ci.green` uses `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth login` automatically.
 
+### Give a role shared capacity
+
+Register the shared installation first and grant this team access to every account the role may use. Then add `machine` to [the team configuration](../reference/config.md) and remove that role from `seating.roles`. Other roles keep their existing seats.
+
+Set `machine.name` to the registered installation name. Give each profile in `machine.profiles` a name, the runtime `guild/runtime/acp/1`, an account reference and a `cfg` with the ACP executable and any explicit model. The adapter receives the selected reference through `TELAR_ACCOUNT`. Keep credentials in the adapter's private store.
+
+List the profile names under `machine.roles.builder` in preference order. Give adjacent profiles the same `group` when their runtime and settings are identical and spending policy may choose between their accounts. Each account can appear once per role.
+
+An existing routing rule narrows and orders the role's choices for a turn. A target with a model must match the profile's model. Omit effort for this ACP runtime. Disabled accounts, accounts outside the case's allowed area and accounts in cooldown stay excluded on retry. For a seat with several cases the account must be eligible for all of them.
+
 ## 3. Check the configuration
 
 Run `telar check` to register the renamed team, type-check `telar.config.ts`, run guild's admission, verify the compiled spec, and replay guild's pack scenarios on a fake world. `telar check` verifies `telar.lock` written by `telar init` and never writes it, so run `telar update` whenever the imports change:

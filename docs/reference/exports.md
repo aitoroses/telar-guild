@@ -29,7 +29,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Configuration and se
 ## work
 
 ```ts
-import { work } from "github:aitoroses/telar-guild@v0.49.0";
+import { work } from "github:aitoroses/telar-guild@v0.50.0";
 
 const target = "group:example/project#7";
 export const move = work.prioritize({

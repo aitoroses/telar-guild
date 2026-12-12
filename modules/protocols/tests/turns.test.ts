@@ -92,8 +92,14 @@ describe("checkTurns", () => {
   it("refuses at admission a hold whose drop lost its optional flag: the host moves holding", async () => {
     vi.resetModules();
     vi.doMock("../lib/hold.ts", async (original) => {
-      const hold = await original<{ readonly holdProtocol: () => AnyProtocol }>();
-      return { ...hold, holdProtocol: () => withRequired(hold.holdProtocol(), ["drop"]) };
+      const hold = await original<{
+        readonly holdProtocol: (projectIds: readonly string[]) => AnyProtocol;
+      }>();
+      return {
+        ...hold,
+        holdProtocol: (projectIds: readonly string[]) =>
+          withRequired(hold.holdProtocol(projectIds), ["drop"]),
+      };
     });
     try {
       const fresh = await import("../index.ts");

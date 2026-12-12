@@ -1,14 +1,14 @@
-import { outcomeConfig } from "./outcome-template.ts";
+import { bindChildOn, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Proof for the order "a queued Note names the cases it waits for, and the host wakes the chief
-// when they end", written from its doneWhen, invariants and outOfScope alone. The held note is the
-// talking answer Hold { understood, after } (the lead's decision at Go: telar refuses two steps
-// answering the same variant, so Note keeps its shape). While any case in `after` is open nothing
-// reaches the chief of staff. On the host pass that ends the last of them, one message reaches the
-// chief of staff, once. A Note without `after` appends to notes and opens nothing, as today.
+// Proof for the order "a due hold leaves a debt on its holder until acted on or dropped", written
+// from its doneWhen, invariants and outOfScope alone. While any case a hold names is open, the
+// chief of staff owes nothing on it. On the pass that ends the last of them the hold is due and the
+// chief's seat owes hold-answer on it, with no message sent. The debt clears only when the chief
+// answers Order (the outcome opens under the root conversation, for the lead), Hold (the hold waits
+// again on the new cases and the debt returns when they end) or Drop.
 
 const cfg = outcomeConfig([{ id: "beta" }]);
 const toChief = { kind: "message-recorded", to_role: "chief-of-staff" } as const;
@@ -17,20 +17,27 @@ const conversation = (title: string) =>
     protocol: "conversation",
     data: { kind: "subject", title, doneWhen: `${title} is done`, area: "beta", notes: [] },
   }) as const;
-const note = (understood: string) => ({ _tag: "Note", understood }) as const;
 const hold = (understood: string, after: readonly string[]) =>
   ({ _tag: "Hold", understood, after }) as const;
 const closeRequest = (reason: string) => ({ _tag: "CloseRequest", reason }) as const;
-const nothingToChief = { trail: { scope: "step", absent: [toChief] } } as const;
-const onceToChief = {
-  trail: {
-    scope: "step",
-    contains: [toChief],
-    counts: [{ match: toChief, equals: 1 }],
-  },
+const ORDER = {
+  _tag: "Order",
+  project: "beta",
+  title: "Write the CLI ADR",
+  doneWhen: "The CLI ADR is merged",
+  subtraction: "Nothing is removed",
 } as const;
 
-const start = (id: string, title: string) =>
+const HOLD_VARIANTS = ["Drop", "Hold", "Order", "OrderPart"] as const;
+/** The chief's seat owes hold-answer on the hold and nothing else. */
+const owesHold = {
+  debts: { $h: { "chief-of-staff": { shape: "hold-answer", variants: HOLD_VARIANTS } } },
+  seatDebts: { $cos: [{ case: "$h", shape: "hold-answer" }] },
+} as const;
+const owesNothing = { debts: { $h: {} }, seatDebts: { $cos: [] } } as const;
+const noMessage = { trail: { scope: "step", absent: [toChief] } } as const;
+
+const start = (id: string, title: string, after: readonly string[]) =>
   storyScenario({
     id: scenarioId(id),
     title,
@@ -40,77 +47,107 @@ const start = (id: string, title: string) =>
     .open("$c1", conversation("Queue holder"))
     .open("$c2", conversation("First awaited case"))
     .open("$c3", conversation("Second awaited case"))
-    .open("$c4", conversation("Plain note holder"))
-    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" });
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
+    .answer(
+      { case: "$c1", seat: "$cos", payload: hold("Order the CLI ADR", after) },
+      {
+        bind: { $h: bindChildOn("$c1", "hold") },
+        expect: { states: { $h: "holding" }, ...owesNothing },
+      },
+    );
+
+/** A hold on $c2 alone, driven to due. */
+const due = (id: string, title: string) =>
+  start(id, title, ["$c2"]).answer(
+    { case: "$c2", seat: "$cos", payload: closeRequest("Awaited case done") },
+    { expect: { states: { $c2: "closed", $h: "due" }, ...owesHold, ...noMessage } },
+  );
 
 export function buildNoteHoldProofScenarios(): readonly NamedScenarioFile[] {
-  const wakesOnLastEnd = start(
-    "guild/story-2-held-note-wakes-chief-when-awaited-case-ends",
-    "Story 2: a Hold naming a case in after reaches the chief of staff, once, on the pass that ends that case and not before",
+  const owes = start(
+    "guild/story-2-hold-due-owes-chief-a-debt",
+    "Story 2: a hold naming two cases leaves the chief no hold debt while either is open; on the pass that ends the last it is due and the chief's seat owes hold-answer on it",
+    ["$c2", "$c3"],
   )
     .answer(
-      { case: "$c1", seat: "$cos", payload: hold("Order the CLI ADR", ["$c2"]) },
-      { expect: { states: { $c1: "talking", $c2: "talking" }, ...nothingToChief } },
+      { case: "$c3", seat: "$cos", payload: closeRequest("Second case done first") },
+      { expect: { states: { $c3: "closed", $h: "holding" }, ...owesNothing } },
     )
-    // An unrelated case ending does not wake it.
     .answer(
-      { case: "$c3", seat: "$cos", payload: closeRequest("Unrelated") },
-      { expect: { states: { $c3: "closed", $c2: "talking" }, ...nothingToChief } },
+      { case: "$c2", seat: "$cos", payload: closeRequest("Last awaited case done") },
+      { expect: { states: { $c2: "closed", $h: "due" }, ...owesHold, ...noMessage } },
     )
-    // The named case ends: the very pass that ends it wakes the chief.
+    .build();
+
+  const order = due(
+    "guild/story-2-order-clears-a-due-hold-debt",
+    "Story 2: Order on a due hold ends it ordered, opens an outcome under the root conversation for the lead, and the chief's seat owes nothing on the hold",
+  )
     .answer(
-      { case: "$c2", seat: "$cos", payload: closeRequest("Awaited case done") },
-      { expect: { states: { $c2: "closed" }, ...onceToChief } },
+      { case: "$h", seat: "$cos", payload: ORDER },
+      {
+        bind: { $o: bindChildOn("$c1", "outcome", "lead") },
+        expect: {
+          states: { $h: "ordered", $o: "designing" },
+          data: { $o: { project: "beta", title: ORDER.title, doneWhen: ORDER.doneWhen } },
+          ...owesNothing,
+        },
+      },
     )
-    // Exactly once: nothing further reaches the chief afterwards.
+    .build();
+
+  const rehold = due(
+    "guild/story-2-rehold-clears-a-due-hold-debt-and-it-returns",
+    "Story 2: Hold on a due hold returns it to holding with the new after and clears the debt; when that case ends the debt is back",
+  )
     .answer(
-      { case: "$c1", seat: "$cos", payload: note("Later plain note") },
-      { expect: { states: { $c1: "talking" }, ...nothingToChief } },
-    )
-    // A Note without after is only appended to notes: it opens nothing, and no case ending wakes
-    // the chief for it.
-    .answer(
-      { case: "$c4", seat: "$cos", payload: note("Plain note kept as is") },
+      { case: "$h", seat: "$cos", payload: { _tag: "Hold", after: ["$c3"] } },
       {
         expect: {
-          states: { $c4: "talking" },
-          data: { $c4: { notes: ["Plain note kept as is"] } },
-          trail: { scope: "step", absent: [{ kind: "case-opened" }, toChief] },
+          states: { $h: "holding" },
+          data: { $h: { after: ["$c3"], note: "Order the CLI ADR" } },
+          ...owesNothing,
         },
       },
     )
     .answer(
-      { case: "$c4", seat: "$cos", payload: closeRequest("Closes with no hold on it") },
-      { expect: { states: { $c4: "closed" }, ...nothingToChief } },
+      { case: "$c3", seat: "$cos", payload: closeRequest("New awaited case done") },
+      { expect: { states: { $c3: "closed", $h: "due" }, ...owesHold } },
+    )
+    .answer(
+      { case: "$h", seat: "$cos", payload: { _tag: "Drop", reason: "No longer wanted" } },
+      { expect: { states: { $h: "dropped" }, ...owesNothing } },
     )
     .build();
 
-  const waitsForAll = start(
-    "guild/story-2-held-note-waits-for-every-named-case",
-    "Story 2: a Hold naming two cases wakes the chief of staff only when the last of them has ended",
+  const drop = due(
+    "guild/story-2-drop-clears-a-due-hold-debt",
+    "Story 2: Drop on a due hold ends it dropped and clears the debt, and a hold due with no seat owing is never reached",
   )
     .answer(
-      { case: "$c1", seat: "$cos", payload: hold("Order both follow-ups", ["$c2", "$c3"]) },
-      { expect: { states: { $c1: "talking" }, ...nothingToChief } },
+      { case: "$h", seat: "$cos", payload: { _tag: "Drop", reason: "No longer wanted" } },
+      {
+        expect: {
+          states: { $h: "dropped" },
+          trail: { scope: "step", absent: [{ kind: "case-opened" }, toChief] },
+          ...owesNothing,
+        },
+      },
     )
+    // With no hold open, the conversation that held it closes.
     .answer(
-      { case: "$c3", seat: "$cos", payload: closeRequest("Second case done first") },
-      { expect: { states: { $c3: "closed", $c2: "talking" }, ...nothingToChief } },
-    )
-    .answer(
-      { case: "$c2", seat: "$cos", payload: closeRequest("Last awaited case done") },
-      { expect: { states: { $c2: "closed" }, ...onceToChief } },
+      { case: "$c1", seat: "$cos", payload: closeRequest("Queue empty") },
+      { expect: { states: { $c1: "closed" } } },
     )
     .build();
 
   return [
+    { fileName: "540-story-2-hold-due-owes-chief-a-debt.scenario.json", scenario: owes },
+    { fileName: "541-story-2-order-clears-a-due-hold-debt.scenario.json", scenario: order },
     {
-      fileName: "540-story-2-held-note-wakes-chief-when-awaited-case-ends.scenario.json",
-      scenario: wakesOnLastEnd,
+      fileName: "544-story-2-rehold-clears-a-due-hold-debt-and-it-returns.scenario.json",
+      scenario: rehold,
     },
-    {
-      fileName: "541-story-2-held-note-waits-for-every-named-case.scenario.json",
-      scenario: waitsForAll,
-    },
+    { fileName: "545-story-2-drop-clears-a-due-hold-debt.scenario.json", scenario: drop },
   ];
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.2](https://github.com/aitoroses/telar-guild/compare/v0.57.1...v0.57.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **runner:** a replacement seat continues its predecessor's pushed branch ([#261](https://github.com/aitoroses/telar-guild/issues/261)) ([0d81d1a](https://github.com/aitoroses/telar-guild/commit/0d81d1a24e3493dc2f3fad7d7c289662c20a9584))
+
 ## [0.57.1](https://github.com/aitoroses/telar-guild/compare/v0.57.0...v0.57.1) (2026-12-12)
 
 

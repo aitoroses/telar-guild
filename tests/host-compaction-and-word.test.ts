@@ -19,7 +19,7 @@ import {
 
 const scratch = createHostScratch("host-compaction-and-word-");
 
-describe("guild host: idle cache-TTL compaction and maintainer word delivery", () => {
+describe("guild host: idle cache-TTL compaction and chief word delivery", () => {
   const rotationReopened = checkpoint(async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "r8-f2-rotation-origin");
@@ -491,12 +491,12 @@ esac
     expect(replayed.stdout).toContain("REPLAY_OK");
   }, 30_000);
 
-  it("delivers a maintainer word sent with telar send to the lead, whose owing thread continues and shows it unread", async () => {
+  it("delivers a chief word sent with telar send to the lead, whose owing thread continues and shows it unread", async () => {
     const binPath = inject("telarBin");
     const outcome = {
       project: "storefront",
       title: "Word survives rotation",
-      doneWhen: "The lead reads the maintainer's word",
+      doneWhen: "The lead reads the chief's word",
       subtraction: "Drop stored thread ids.",
     };
     const seating = {
@@ -508,7 +508,6 @@ esac
         builder: { manual: true },
         reviewer: { manual: true },
         user: { manual: true },
-        maintainer: { manual: true },
         lead: { runner: "guild/runner/bb/1" },
       },
     };
@@ -651,7 +650,6 @@ esac
     const leadSeat = seatOf(await statusView(), "lead");
     expect(readFileSync(world.logFile, "utf8")).toContain(`SPAWN id=thread-1 env=acme/${leadSeat}`);
 
-    // The maintainer sends a word while thread-1 is still working on its turn.
     const word = {
       headline: "Builder runs stopped overnight",
       context: "The runner parked the builder while two test runs were still going.",
@@ -668,7 +666,7 @@ esac
     writeFileSync(wordPath, JSON.stringify({ to: "lead", kind: "word", payload: { brief: word } }));
     const sent = await runTelar(
       binPath,
-      ["send", "c-000002", wordPath, "--as", "maintainer"],
+      ["send", "c-000002", wordPath, "--as", "chief-of-staff"],
       world.config,
       world.home,
       world.env,

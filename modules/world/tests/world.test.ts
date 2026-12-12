@@ -117,7 +117,8 @@ describe("guildWorld", () => {
         verifier: { manual: true },
         reviewer: { manual: true },
         architect: { manual: true },
-        maintainer: { manual: true },
+        retro: { manual: true },
+        gardener: { manual: true },
       },
     });
     expect(manualGrants["guild"]?.read).toBe(true);

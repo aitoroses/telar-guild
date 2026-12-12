@@ -148,7 +148,7 @@ export interface GuildHostConfigInput {
       readonly area?: string;
       readonly project?: string;
       readonly topicKind?: "subject" | "person" | "ritual";
-      readonly role?: "user" | "chief-of-staff" | "area" | "area-architect" | "topic" | "lead" | "builder" | "verifier" | "reviewer" | "architect" | "maintainer";
+      readonly role?: "user" | "chief-of-staff" | "area" | "area-architect" | "topic" | "lead" | "builder" | "verifier" | "reviewer" | "architect" | "retro" | "gardener";
       readonly maxEstimatedLines?: number;
     };
     readonly prefer: {

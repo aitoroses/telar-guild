@@ -8,6 +8,7 @@ export type NonReservedClass = "decide-as-user";
 export type GuildClass =
   | NonReservedClass
   | ReservedClass
+  | "approve-improvement"
   | "work"
   | "go"
   | "merge"
@@ -68,8 +69,12 @@ export const GUILD_CLASSES: Readonly<Record<GuildClass, ClassDecl>> = Object.fre
     authorizedRoles: ["user"],
     delegatedWithEvidence: RESERVED_EVIDENCE_DELEGATION,
   }),
+  "approve-improvement": defineReservedClass({
+    authorizedRoles: ["user"],
+    delegatedWithEvidence: RESERVED_EVIDENCE_DELEGATION,
+  }),
   work: {
-    authorizedRoles: ["user", "chief-of-staff", "lead", "maintainer"],
+    authorizedRoles: ["user", "chief-of-staff", "lead"],
     requires: [],
     admitsImpossible: false,
   },

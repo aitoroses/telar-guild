@@ -795,9 +795,9 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
 
   const word = { brief: TRACER_VALID_BRIEF };
   const wordToLead = storyScenario({
-    id: scenarioId("messages-pack/maintainer-word-reaches-lead"),
+    id: scenarioId("messages-pack/chief-word-reaches-lead"),
     title:
-      "Story 43: a manual maintainer's word reaches the lead on an outcome and moves no case nor debt",
+      "Story 43: a manual chief's word reaches the lead on an outcome and moves no case nor debt",
     stories: [storyId("story-43")],
     origin,
   })
@@ -816,12 +816,12 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       },
       { id: "open-outcome", expect: { states: { $o1: "designing" } } },
     )
-    .bindSeat("$maintainer", { binding: "all", role: "maintainer" })
+    .bindSeat("$cos", { binding: "all", role: "chief-of-staff" })
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "demo-app" })
     .message(
-      { case: "$o1", seat: "$maintainer", toRole: "lead", messageKind: "word", payload: word },
+      { case: "$o1", seat: "$cos", toRole: "lead", messageKind: "word", payload: word },
       {
-        id: "maintainer-word-to-lead",
+        id: "chief-word-to-lead",
         bind: { $mWord: { kind: "message", messageKind: "word", case: "$o1" } },
         expect: {
           result: { ok: true },
@@ -862,9 +862,8 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
     "Story 39: a word addressed to the user is withheld by the send policy",
     "story-39",
   )
-    .bindSeat("$maintainer", { binding: "all", role: "maintainer" })
     .message(
-      { case: "$c1", seat: "$maintainer", toRole: "user", messageKind: "word", payload: word },
+      { case: "$c1", seat: "$cos", toRole: "user", messageKind: "word", payload: word },
       {
         id: "word-to-user-withheld",
         bind: { $mWord: { kind: "message", messageKind: "word", case: "$c1" } },
@@ -903,7 +902,7 @@ export function buildMessagesScenarios(): readonly NamedScenarioFile[] {
       scenario: story39,
     },
     { fileName: "15-story-42-unclear-brief-returns.scenario.json", scenario: story42 },
-    { fileName: "16-maintainer-word-reaches-lead.scenario.json", scenario: wordToLead },
+    { fileName: "16-chief-word-reaches-lead.scenario.json", scenario: wordToLead },
     { fileName: "17-word-to-user-refused.scenario.json", scenario: wordToUser },
   ];
 }

@@ -14,10 +14,11 @@ Read these pages in order. Each page builds only on concepts taught before it.
 2. [Work and roles](learn/work-and-roles.md): conversations, topics, outcomes, orders, roles, proofs, readings, and production checks.
 3. [Needs and messages](learn/needs-and-messages.md): needs, authorization classes, judgments, ladders, Briefs, acks, reactions, alerts, and sources.
 4. [Configuration and seating](learn/configuration-and-seating.md): project kinds, specificity, openings, seating, runners, account pools, routing rules, workspaces, and caches.
-5. [Measures and health](learn/measures-and-health.md): facts, provenance, measures, queries, vital signs, ideal, health, the garden, pruning, and rounds.
+5. [Measures and health](learn/measures-and-health.md): facts, provenance, measures, queries, vital signs, health, Retro, Garden, and improvements.
 
 ## Guides
 
+- [Run Retro and Garden](how-to/run-retro-and-garden.md) to investigate completed work, test a fix in isolation, and measure its effect.
 - [Improve with measures](how-to/improve-with-measures.md): read a vital sign, change one configuration field, adopt the change, and compare.
 
 ## Reference

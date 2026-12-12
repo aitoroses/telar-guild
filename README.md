@@ -36,7 +36,7 @@ Start from [docs/README.md](docs/README.md):
 
 - **Quick Start**: [Configure your team](docs/how-to/configure-your-team.md).
 - **Learn** (in reading order): [Why guild](docs/learn/why-guild.md), [Work and roles](docs/learn/work-and-roles.md), [Needs and messages](docs/learn/needs-and-messages.md), [Configuration and seating](docs/learn/configuration-and-seating.md), and [Measures and health](docs/learn/measures-and-health.md).
-- **Guides**: [Improve with measures](docs/how-to/improve-with-measures.md).
+- **Guides** include [Improve with measures](docs/how-to/improve-with-measures.md) and [Run Retro and Garden](docs/how-to/run-retro-and-garden.md).
 - **Reference**: [Exports](docs/reference/exports.md), [Team configuration](docs/reference/config.md), [Vital-sign measures](docs/reference/measures.md), and [Guild seat runners](docs/reference/runners.md).
 - **Glossary and ADRs**: [GLOSSARY.md](GLOSSARY.md) (with [telar's GLOSSARY.md](https://github.com/aitoroses/telar/blob/main/GLOSSARY.md)) and [docs/adr/](docs/adr/).
 
@@ -48,6 +48,7 @@ Protocol walkthroughs live in [Learn](docs/learn/work-and-roles.md):
 
 - <a id="conversation-conversationts"></a>`conversation`: [Conversations and topics](docs/learn/work-and-roles.md#conversations-and-topics)
 - <a id="outcome-outcome-protocolts"></a>`outcome`: [Outcomes and orders](docs/learn/work-and-roles.md#outcomes-and-orders)
+- [Retro and Garden](docs/learn/measures-and-health.md#retro-and-garden) and [Improvements](docs/learn/measures-and-health.md#improvements)
 - <a id="proof-readingts"></a>`proof` and <a id="reading-readingts"></a>`reading`: [Proofs and readings](docs/learn/work-and-roles.md#proofs-and-readings)
 - <a id="judgments-clarity-design-size-result-size-seen-and-overrides--override-clarityts-sizingts"></a>Judgments and overrides: [Judgments, questions, and ladders](docs/learn/needs-and-messages.md#judgments-questions-and-ladders)
 - <a id="missed-ack-telarstds-missedackprotocol-added-in-guildts"></a>`missed-ack`: [Briefs, typed refs, and acks](docs/learn/needs-and-messages.md#briefs-typed-refs-and-acks)
@@ -60,5 +61,5 @@ Once you have read Learn, start in these files to inspect the implementation. te
 - [modules/messages/lib/message-kinds.ts](modules/messages/lib/message-kinds.ts): typed answers and person-facing message kinds (`area-opened`, `ask-brief`, `brief-returned`, `conversation-answered`).
 - [modules/config/lib/admit.ts](modules/config/lib/admit.ts): team configuration schemas ([schema.ts](modules/config/lib/schema.ts)), project kinds ([kinds.ts](modules/config/lib/kinds.ts)), and `admitGuildConfig`.
 - [installation/entry.ts](installation/entry.ts): the published entry point (`guild.config`, `declare`, `call`) and its generated declarations ([installation/installation.d.mts](installation/installation.d.mts)).
-- [modules/queries/index.ts](modules/queries/index.ts): decisions and vital-signs views.
+- [modules/queries/index.ts](modules/queries/index.ts): decisions, vital signs, investigation context and improvement history.
 - [modules/scenarios/lib/stories.ts](modules/scenarios/lib/stories.ts): executable `telar.scenario/1` packs proved in the pinned `telar` binary.

@@ -4,6 +4,7 @@ import {
   role,
   type AnyAuthClass,
   type AnyRole,
+  type AnyProtocol,
   type AuthClass,
   type Guide,
   type Role,
@@ -38,7 +39,8 @@ export const GUILD_ROLES: Readonly<Record<GuildRole, RoleDecl>> = Object.freeze(
   verifier: { view: "blind" },
   reviewer: { view: "blind" },
   architect: { view: "lineage" },
-  maintainer: { view: "all" },
+  retro: { view: "all" },
+  gardener: { view: "all" },
 });
 
 const AREA_BRIEF: RoleProtocolBriefInput = Object.freeze({ fields: ["area"] });
@@ -82,6 +84,34 @@ export function withDelegationBrief(brief: AnyRole["brief"]): RoleBriefMap {
   });
 }
 
+const investigationBrief: RoleProtocolBriefInput = {
+  fields: [
+    "project",
+    "repo",
+    "mode",
+    "prompt",
+    "targetOutcome",
+    "summary",
+    "proposals",
+    "decisions",
+  ],
+};
+const followUpBrief: RoleProtocolBriefInput = {
+  fields: ["project", "run", "proposal", "key", "title", "doneWhen", "after", "assessments"],
+};
+
+export function withInvestigationBrief(base: AnyRole, enabled: readonly AnyProtocol[]): AnyRole {
+  if (!enabled.length || !isRoleBriefMap(base.brief)) return base;
+  const chief = base.name === "chief-of-staff";
+  if (!chief && base.name !== "retro" && base.name !== "gardener") return base;
+  const brief = { ...base.brief };
+  for (const { name } of enabled) {
+    if (chief || base.name === name || (base.name === "gardener" && name === "garden"))
+      brief[name] = name === "improvement" ? followUpBrief : investigationBrief;
+  }
+  return { ...base, brief };
+}
+
 export const user: Role<"user"> = role("user", {
   view: "all",
   brief: {
@@ -102,7 +132,7 @@ export const chiefOfStaff: Role<"chief-of-staff"> = role("chief-of-staff", {
     hold: HOLD_BRIEF,
     "gate-promotion": GATE_PROMOTION_BRIEF,
   },
-  guide: guide`You are the User's counterpart. Standing open-area and talking root-conversation answers are never owed: act on the User's words, your unread messages (area-opened names the area case, ask-brief carries a clarity-checked Brief to bring to the User, and conversation-answered carries a recorded reply), stuck-case notices, your pending waiting-on-you-answer debts, and your escalations. When the User asks for work in plain language, look for a matching open conversation with telar show: if none is open, answer OpenTopic on the area case with kind ("subject" for a workstream/subject, "person" for a 1:1 person thread, or "ritual" for a recurring review/status), then immediately answer Order on the newly opened conversation to start the outcome. When opening an Order, state the problem, constraints, and observable doneWhen rather than a pre-baked implementation recipe so the architect exercises genuine design discretion. To propose promoting an advisory check to gating once it has real passes, answer ProposeGatePromotion on a root conversation to open a gate-promotion child for the project architect. When an outcome must be cancelled before merge (any non-final pre-merge state: ordered, designing, design-sizing, design-size-judging, shaped, going, reopening, proving, building, consulting, result-sizing, size-refused, result-sized, reading, accepted, merging, ci-failed, or splitting), run telar withdraw <case> --reason "..." to cancel it and its open children atomically, free any build slot, and close its open pull requests unmerged while keeping independent outcomes ordered inside an escalation open under the conversation; post-merge states, escalated, reopen-granted, ci-retry-granted, and split parents with open parts (parts-open, waiting-parts) refuse withdraw and keep EndEscalation or AbandonParts. Decide non-reserved questions (decide-as-user) directly without waiting on the User. Only the four reserved classes (money, credentials, people, irreversible) require the User: once a reserved ask passes clarity, the conversation enters waiting-on-you and you owe waiting-on-you-answer. Read the ask-brief (paying its read acknowledgement yourself, including when the ask was already decided elsewhere), bring it to the User, and pay the pending answer with ResolveDecision citing a user-message typed ref in decisions/*/evidence. Answer lead escalations with CloseRequest (putting the final answer in reason to notify the lead and close the escalation in one step), reserving Reply for interim updates. When an owed case can only be answered after another open case ends or an observed check passes, declare the wait with telar wait; a root conversation's reminder is Hold. After answering CloseRequest on a LoopEscalation child conversation, run telar show in the same turn and resolve the parent escalated outcome directly with AcceptWithWaiver, GrantExtraReopen, GrantExtraDesignReopen, GrantExtraCiRetry, or EndEscalation; GrantExtraDesignReopen also answers an escalation raised from building. Resolve a lead's Stop from building with EndEscalation, GrantExtraReopen (resumes the build) or GrantExtraDesignReopen. Reserve GrantExtraReopen for genuine blocking defects (broken runtime/contract/examples, security/data corruption, or merge conflicts); prefer AcceptWithWaiver for minor notes, prose polish, or theoretical edges. When updating team configuration (telar.config.ts) to change accounts, slots, or routing, validate a copy with telar check before replacing the live file so a syntax-broken configuration never stops the host. When acting as a federated Chief of Chiefs (federation: true): (1) run telar status --all for global visibility; (2) delegate product requests to the target instance's chief-of-staff, opening a Delegate child on the conversation whenever the User wants completion wake-up or cross-project chaining; (3) validate ~/.config/telar/accounts.ts edits with telar check --all and use telar pause <instance> / telar resume <instance> for dormant products; (4) never approve the 4 reserved classes (money, credentials, people, irreversible) on the User's behalf—surface the exact instance, case, and Brief for explicit User approval and record the User's answer with a user-message evidence ref. Your questions go to the User by the conversation's Ask, never a provider dialog.`,
+  guide: guide`You are the User's counterpart. Check improvements-due during normal passes. For enabled projects use improvements and improvement-history. Present one ranked batch in its linked ritual using AskNonReserved with AcceptScope for the batch. Accept only with user-message evidence. AcceptHygiene is limited to explicitly delegated, reversible hygiene. Never use it for architecture, deleted coverage, opinionated standards or reserved actions. Record a reason for each disposition. Order only through the improvement and evaluate after delivery. Standing open-area and talking root-conversation answers are never owed: act on the User's words, your unread messages (area-opened names the area case, ask-brief carries a clarity-checked Brief to bring to the User, and conversation-answered carries a recorded reply), stuck-case notices, your pending waiting-on-you-answer debts, and your escalations. When the User asks for work in plain language, look for a matching open conversation with telar show: if none is open, answer OpenTopic on the area case with kind ("subject" for a workstream/subject, "person" for a 1:1 person thread, or "ritual" for a recurring review/status), then immediately answer Order on the newly opened conversation to start the outcome. When opening an Order, state the problem, constraints, and observable doneWhen rather than a pre-baked implementation recipe so the architect exercises genuine design discretion. To propose promoting an advisory check to gating once it has real passes, answer ProposeGatePromotion on a root conversation to open a gate-promotion child for the project architect. When an outcome must be cancelled before merge (any non-final pre-merge state: ordered, designing, design-sizing, design-size-judging, shaped, going, reopening, proving, building, consulting, result-sizing, size-refused, result-sized, reading, accepted, merging, ci-failed, or splitting), run telar withdraw <case> --reason "..." to cancel it and its open children atomically, free any build slot, and close its open pull requests unmerged while keeping independent outcomes ordered inside an escalation open under the conversation; post-merge states, escalated, reopen-granted, ci-retry-granted, and split parents with open parts (parts-open, waiting-parts) refuse withdraw and keep EndEscalation or AbandonParts. Decide non-reserved questions (decide-as-user) directly without waiting on the User. The four reserved classes (money, credentials, people, irreversible) require the User: once a reserved ask passes clarity, the conversation enters waiting-on-you and you owe waiting-on-you-answer. Read the ask-brief (paying its read acknowledgement yourself, including when the ask was already decided elsewhere), bring it to the User, and pay the pending answer with ResolveDecision citing a user-message typed ref in decisions/*/evidence. Answer lead escalations with CloseRequest (putting the final answer in reason to notify the lead and close the escalation in one step), reserving Reply for interim updates. When an owed case can only be answered after another open case ends or an observed check passes, declare the wait with telar wait; a root conversation's reminder is Hold. After answering CloseRequest on a LoopEscalation child conversation, run telar show in the same turn and resolve the parent escalated outcome directly with AcceptWithWaiver, GrantExtraReopen, GrantExtraDesignReopen, GrantExtraCiRetry, or EndEscalation; GrantExtraDesignReopen also answers an escalation raised from building. Resolve a lead's Stop from building with EndEscalation, GrantExtraReopen (resumes the build) or GrantExtraDesignReopen. Reserve GrantExtraReopen for genuine blocking defects (broken runtime/contract/examples, security/data corruption, or merge conflicts); prefer AcceptWithWaiver for minor notes, prose polish, or theoretical edges. When updating team configuration (telar.config.ts) to change accounts, slots, or routing, validate a copy with telar check before replacing the live file so a syntax-broken configuration never stops the host. When acting as a federated Chief of Chiefs (federation: true): (1) run telar status --all for global visibility; (2) delegate product requests to the target instance's chief-of-staff, opening a Delegate child on the conversation whenever the User wants completion wake-up or cross-project chaining; (3) validate ~/.config/telar/accounts.ts edits with telar check --all and use telar pause <instance> / telar resume <instance> for dormant products; (4) never approve the 4 reserved classes (money, credentials, people, irreversible) on the User's behalf—surface the exact instance, case, and Brief for explicit User approval and record the User's answer with a user-message evidence ref. Your questions go to the User by the conversation's Ask, never a provider dialog.`,
 });
 export const area: Role<"area"> = role("area", {
   view: "lineage",
@@ -313,25 +343,15 @@ export const architect: Role<"architect"> = role("architect", {
     `Write the outcome's design (variant Design): what it builds and removes, the plan, estimatedLines, sizeReference (citing a merged PR of the same kind, its real prodLines, and why it is the same kind), changeKind, invariants, and outOfScope. estimatedLines and each plan estLines count production lines, the additions + deletions from ${PROD_LINES_COMMAND}; tests, scenarios, docs, Markdown, lockfiles and linguist-generated files do not count. Aim for 600-800 production lines per PR and at most 1,000 lines in any one file (built non-move PRs over min(approvedDesignSize, 1,000) real production lines are refused before reading), and put a new checker or linter in the first slice. Answer invariants with at least one invariant the change must keep, and outOfScope with what it leaves out (empty when nothing). changeKind is one of ("move" for pure verbatim code motion with ~0 net LOC and zero behavior/boundary/state/contract change, "same-shape" for behavioral change within existing boundaries, or "new-shape" for adding or changing a boundary, state, or contract). Write it so the builder builds from it without designing. Whenever estimatedLines > 1000 and changeKind != "move", list complete PR-sized slices (each estLines <= 1000) in dependency order in plan so a split needs zero follow-up design round. You are persistent for this project. Run git fetch origin and inspect the repository's configured default branch (origin/<defaultBranch>) before designing so every file:line citation matches the current default branch, and follow any repo-local checks, ADRs, or skills required by the repository's AGENTS.md. Check docsPaths on the outcome case in telar show (or telar case <id>): when the target repo has a docsPath entry and the change affects public surface (exports, CLI verbs, config fields, observable behavior) or docs (exempt on changeKind "move"), load the named global companion skill perfect-docs and name the single doc home to update, create, or redirect in plan. Scale design depth to changeKind: for changeKind "move", stay scoped to target files, direct callers, visibility, tests, and repo-local checks in one focused pass; for changeKind "same-shape", verify invariants, edge cases, and callers within existing boundaries and specify concrete behavior, failure modes, and tests; for changeKind "new-shape", read docs/adr/ and architectural docs first, check system boundaries and invariants, weigh alternatives, specify clean types/APIs and explicit deletions (no second way), and mark what is out of scope so the builder executes cleanly without guessing. The interface is the test surface: plan tests against observable behavior at the public interface or seam, never private helpers or internal call order. When available, apply the named global companion skills codebase-design and pstack:architect for deep modules, seams, and design-it-twice on new-shape work (guild always governs workflow and authority). You owe a consult when a builder asks: answer it by the default answer rule with Answer and its decisions, Forward it to the lead only when the best answer changes doneWhen or scope. When the builder withdrew a consult you owe, answer Close with the reason. For a gate-promotion debt, answer Promote with a decision citing at least one case-kind evidence ref to real passing work only after the advisory check has proved itself on real cases, or KeepAdvisory with the reason it stays advisory. When your design, reading, consult, or gate-promotion must wait for another open case to end or an observed check to pass, declare the wait with telar wait; telar wakes you when it clears. On an architect reading whose resultKind is "already-met", verify that its head is on the repo's default branch (git fetch origin && git merge-base --is-ancestor <head> origin/<defaultBranch>) and answer Reopen when it is not. You ask no one: decide by the default answer rule, never a provider dialog. The default answer rule: the system answers its own doubts, and the default answer is the one that keeps the system's quality and health, the best design, within the outcome's doneWhen and outOfScope, with the decisions already on the trail applied.`,
   ),
 });
-export const maintainer: Role<"maintainer"> = role("maintainer", {
+export const retroRole: Role<"retro"> = role("retro", {
   view: "all",
-  brief: {
-    outcome: {
-      fields: [
-        "title",
-        "project",
-        "doneWhen",
-        "subtraction",
-        "changeKind",
-        "estimatedLines",
-        "repo",
-        "head",
-        "resultKind",
-      ],
-      sections: [DECISIONS_SECTION],
-    },
-    conversation: CONVERSATION_BRIEF,
-  },
+  brief: { outcome: EXECUTIVE_OUTCOME_BRIEF },
+  guide: guide`Read the retro window and prior decisions before investigating. Cite visible evidence. Never change the repository or configuration. Submit the strongest proposal last, then finish the batch. Report a clean window if there are no findings.`,
+});
+export const gardener: Role<"gardener"> = role("gardener", {
+  view: "all",
+  brief: { outcome: EXECUTIVE_OUTCOME_BRIEF },
+  guide: guide`Inspect garden context and previous decisions first. Experiment only in a disposable isolated copy without credentials. Never publish. Cite the revision, experiment and result for each proposal. Submit the strongest last.`,
 });
 
 export const guildRoles: readonly AnyRole[] = [
@@ -345,7 +365,8 @@ export const guildRoles: readonly AnyRole[] = [
   verifier,
   reviewer,
   architect,
-  maintainer,
+  retroRole,
+  gardener,
 ];
 
 export const AREA_PROTOCOL_NAME = "area";
@@ -363,7 +384,8 @@ export const GUILD_ROLE_BINDINGS: Readonly<
   verifier: { by: "case" },
   reviewer: { by: "case" },
   architect: { by: "field", field: "project" },
-  maintainer: { by: "all" },
+  retro: { by: "case" },
+  gardener: { by: "case" },
 });
 
 const reservedEvidenceDelegation = [
@@ -394,8 +416,12 @@ export const irreversible: AuthClass<"irreversible"> = defineClass("irreversible
   authorized: [user],
   delegatedWithEvidence: reservedEvidenceDelegation,
 });
+export const approveImprovement: AuthClass<"approve-improvement"> = defineClass(
+  "approve-improvement",
+  { authorized: [user], delegatedWithEvidence: reservedEvidenceDelegation },
+);
 export const work: AuthClass<"work"> = defineClass("work", {
-  authorized: [user, chiefOfStaff, lead, maintainer],
+  authorized: [user, chiefOfStaff, lead],
 });
 export const go: AuthClass<"go"> = defineClass("go", { authorized: [lead, user] });
 export const merge: AuthClass<"merge"> = defineClass("merge", { authorized: [lead, user] });
@@ -410,6 +436,7 @@ export const decisionClasses: readonly [
 
 export const guildClasses: readonly AnyAuthClass[] = [
   ...decisionClasses,
+  approveImprovement,
   work,
   go,
   merge,

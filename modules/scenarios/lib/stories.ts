@@ -168,8 +168,8 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [60, "D", "Clients theme, override, or add pieces with basic fallbacks"],
     [61, "D", "Panel actions only answer debts or open cases with schema forms"],
     [62, "D", "User reopens, declines, and overrides recorded as classified corrections"],
-    [63, "D", "Maintainer round measures, tries candidate by replay, adopts, prunes"],
-    [64, "D", "Maintainer adopts non-reserved improvements alone and reports after"],
+    [63, "D", "Retro studies execution and tracks approved improvements through delivery"],
+    [64, "D", "Garden tests improvements in isolation and delegates reversible hygiene only"],
   ]),
 ];
 

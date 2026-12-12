@@ -14,9 +14,10 @@ A **need** is what must hold for a protocol step to move. Every need has one of 
 
 guild defines nine authorization classes:
 
-- `decide-as-user`: authorized directly for `chief-of-staff` and `user`. The chief of staff decides non-reserved matters directly without waiting on the User ([ADR 0117](../adr/0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)).
+- `decide-as-user`: authorized directly for `chief-of-staff` and `user`. The chief of staff decides ordinary matters directly without waiting on the User ([ADR 0117](../adr/0117-the-user-seat-owes-nothing-and-the-chief-of-staff-answers-for-the-user.md)).
 - **Reserved classes** (`money`, `credentials`, `people`, `irreversible`): authorized only by `user`, and delegated with evidence (`delegatedWithEvidence`) to `chief-of-staff` when `decisions/*/evidence` cites a `user-message` typed ref. The engine refuses any reserved-class answer from `chief-of-staff` without a `user-message` reference (`MISSING_AUTHORIZATION_EVIDENCE`), and records User attribution and the message link on the trail when admitted.
-- Operational classes include _work_ (`user`, `chief-of-staff`, `lead`, `maintainer`), `go` (`lead`, `user`), `merge` (`lead`, `user`), and `accept-regression` (`lead`, `user`).
+- The `approve-improvement` class lets the chief of staff accept a proposal with a `user-message` ref to the User's approval. The [improvement policy](../reference/config.md#retro-and-garden) can delegate reversible hygiene separately.
+- Operational classes include _work_ (`user`, `chief-of-staff`, `lead`), `go` (`lead`, `user`), `merge` (`lead`, `user`), and `accept-regression` (`lead`, `user`).
 
 Typed needs, direct non-reserved authority, and evidence-gated reserved classes keep routine delivery moving while guaranteeing that high-risk acts carry explicit User approval without leaving debts on the `user` seat.
 

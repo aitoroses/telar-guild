@@ -98,7 +98,7 @@ export function expandMachine(
   }
   for (const [role, names] of Object.entries(machine.roles)) {
     const path = "roles." + role;
-    if (!isGuildRole(role) || role === "user" || role === "maintainer") {
+    if (!isGuildRole(role) || role === "user" || role === "retro" || role === "gardener") {
       reject(path, "Unknown or manual role", "Select an automated Guild role.");
       continue;
     }

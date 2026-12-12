@@ -492,7 +492,7 @@ esac
           fallback: [{ account: "infra-only" }, { account: "global-acct" }],
         },
         {
-          match: { role: "maintainer" },
+          match: { role: "area" },
           prefer: { account: "zero-areas" },
         },
       ],
@@ -586,7 +586,7 @@ esac
           seat: {
             installation: "acme",
             seat: "s-maint",
-            role: "maintainer",
+            role: "area",
             binding: { kind: "all" },
           },
           prompt: "Audit",

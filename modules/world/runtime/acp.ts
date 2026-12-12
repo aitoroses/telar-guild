@@ -1,5 +1,6 @@
-import { defineRuntime, type RuntimePlugin } from "telar/spec";
+import { RuntimeError, defineRuntime, type RuntimePlugin } from "telar/spec";
 import { acpRuntime, type AcpRuntimeCfg } from "telar/std";
+import { isInvestigator, isolationRequired } from "../investigation.ts";
 import {
   WORKTREE_PREFACE,
   prepareSeatEnvironment,
@@ -19,6 +20,8 @@ export const guildAcpRuntime: RuntimePlugin<typeof GUILD_ACP_RUNTIME_ID, AcpRunt
     modes: acpRuntime.modes,
     cfg: acpRuntime.cfg,
     start: (input, powers) => {
+      if (isInvestigator(input.seat.role))
+        throw new RuntimeError("ISOLATION_REQUIRED", isolationRequired);
       const { dir, hasWorktree } = prepareSeatEnvironment(input.seat, powers);
       const spec = acpRuntime.start({ ...input, workspace: dir }, powers);
       return { ...spec, ...(hasWorktree ? { promptPrefix: WORKTREE_PREFACE } : {}) };

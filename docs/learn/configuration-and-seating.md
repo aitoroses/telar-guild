@@ -32,6 +32,8 @@ Binding a role's model or runner directly inside protocol rules would force prot
 - `guild/runner/bb/1` (default), configured with [`BbOptions`](../reference/exports.md#bboptions) to drive `bb` threads.
 - `telar.std/runner/claude-code/1` for direct Claude Code seats.
 
+The `retro` and `gardener` seats require manual operation. Guild refuses runner overrides because the runner cannot isolate an experiment from host credentials and the original checkout.
+
 <details>
 <summary>Seating versus the priority role</summary>
 

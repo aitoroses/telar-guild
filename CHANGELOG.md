@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.53.0](https://github.com/aitoroses/telar-guild/compare/v0.52.0...v0.53.0) (2026-12-12)
+
+
+### Features
+
+* **guild:** route shared turns through named profiles and expose work priority ([027d21c](https://github.com/aitoroses/telar-guild/commit/027d21ce63d25db643cac1ad4774d49b782f2e45))
+
+
+### Bug Fixes
+
+* **guild:** reject broad routes with no compatible shared profile ([b5e89ed](https://github.com/aitoroses/telar-guild/commit/b5e89edc8593d0aa720e469b9d1f16b21bc1a00b))
+
 ## [0.52.0](https://github.com/aitoroses/telar-guild/compare/v0.51.0...v0.52.0) (2026-12-12)
 
 

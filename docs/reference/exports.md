@@ -11,7 +11,7 @@ import {
   guild,
   type GuildHostConfig,
   type GuildHostConfigInput,
-} from "github:aitoroses/telar-guild@v0.52.0";
+} from "github:aitoroses/telar-guild@v0.53.0";
 import type { DeclareFrame, InstallationCallReply } from "telar/spec";
 
 export const checkGuild: {
@@ -29,7 +29,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Configuration and se
 ## work
 
 ```ts
-import { work } from "github:aitoroses/telar-guild@v0.52.0";
+import { work } from "github:aitoroses/telar-guild@v0.53.0";
 
 const target = "group:example/project#7";
 export const move = work.prioritize({
@@ -50,7 +50,7 @@ Learn more about [outcomes and orders](../learn/work-and-roles.md#outcomes-and-o
 ## declare
 
 ```ts
-import { declare } from "github:aitoroses/telar-guild@v0.52.0";
+import { declare } from "github:aitoroses/telar-guild@v0.53.0";
 import type { DeclareFrame } from "telar/spec";
 
 export const checkDeclare: DeclareFrame<"guild"> = declare;
@@ -63,7 +63,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Seating and runners]
 ## call
 
 ```ts
-import { call } from "github:aitoroses/telar-guild@v0.52.0";
+import { call } from "github:aitoroses/telar-guild@v0.53.0";
 import type { InstallationCallReply } from "telar/spec";
 
 export const checkCall: (frame: unknown) => InstallationCallReply = call;
@@ -76,7 +76,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Briefs, typed refs, 
 ## GuildHostConfigInput
 
 ```ts
-import type { GuildHostConfigInput, Seating } from "github:aitoroses/telar-guild@v0.52.0";
+import type { GuildHostConfigInput, Seating } from "github:aitoroses/telar-guild@v0.53.0";
 import type { NetworkGrantDecl, ProcessGrantDecl } from "telar/spec";
 
 export const checkGuildHostConfigInput = (
@@ -114,7 +114,7 @@ import type {
   GuildHostConfig,
   GuildHostConfigInput,
   OpeningInput,
-} from "github:aitoroses/telar-guild@v0.52.0";
+} from "github:aitoroses/telar-guild@v0.53.0";
 import type { TelarSpecV1 } from "telar/spec";
 
 export const checkGuildHostConfig = (
@@ -133,7 +133,7 @@ Learn: [Three layers](../learn/why-guild.md#three-layers), [Openings](../learn/c
 ## OpeningInput
 
 ```ts
-import type { OpeningInput } from "github:aitoroses/telar-guild@v0.52.0";
+import type { OpeningInput } from "github:aitoroses/telar-guild@v0.53.0";
 
 type OpeningInputShape = {
   readonly kind: "open";
@@ -153,7 +153,7 @@ Learn: [Openings](../learn/configuration-and-seating.md#openings).
 ## Seating
 
 ```ts
-import type { GuildRunnerChoice, RoleSeating, Seating } from "github:aitoroses/telar-guild@v0.52.0";
+import type { GuildRunnerChoice, RoleSeating, Seating } from "github:aitoroses/telar-guild@v0.53.0";
 
 export const checkSeating = (
   seating: Seating,
@@ -173,7 +173,7 @@ import type {
   GuildRunnerChoice,
   RoleSeating,
   RuntimeSeating,
-} from "github:aitoroses/telar-guild@v0.52.0";
+} from "github:aitoroses/telar-guild@v0.53.0";
 
 export const checkRoleSeating = (
   roleSeating: RoleSeating,
@@ -187,7 +187,7 @@ Learn: [Roles](../learn/work-and-roles.md#roles), [Seating and runners](../learn
 ## RuntimeSeating
 
 ```ts
-import type { RuntimeSeating } from "github:aitoroses/telar-guild@v0.52.0";
+import type { RuntimeSeating } from "github:aitoroses/telar-guild@v0.53.0";
 
 export const architect: RuntimeSeating = {
   mode: "turn",
@@ -208,7 +208,7 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## GuildRunnerChoice
 
 ```ts
-import type { BbOptions, GuildRunnerChoice } from "github:aitoroses/telar-guild@v0.52.0";
+import type { BbOptions, GuildRunnerChoice } from "github:aitoroses/telar-guild@v0.53.0";
 import type { ClaudeCodeRunnerId, ClaudeCodeRunnerOptions } from "telar/std";
 
 export const checkGuildRunnerChoice = (
@@ -227,7 +227,7 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## BbOptions
 
 ```ts
-import type { BbOptions } from "github:aitoroses/telar-guild@v0.52.0";
+import type { BbOptions } from "github:aitoroses/telar-guild@v0.53.0";
 
 export const checkBbOptions = (
   options: BbOptions,
@@ -250,7 +250,7 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 ## WorkspaceCacheFile
 
 ```ts
-import type { WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.52.0";
+import type { WorkspaceCacheFile } from "github:aitoroses/telar-guild@v0.53.0";
 
 export const checkWorkspaceCacheFile = (
   file: WorkspaceCacheFile,

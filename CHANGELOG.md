@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.54.0](https://github.com/aitoroses/telar-guild/compare/v0.53.0...v0.54.0) (2026-12-12)
+
+
+### Features
+
+* **lint:** enforce shrink-only function-size and dead-exports ratchets ([#247](https://github.com/aitoroses/telar-guild/issues/247)) ([60dbdc8](https://github.com/aitoroses/telar-guild/commit/60dbdc808e9d50753ac79647356bb0e75cfdb613))
+
 ## [0.53.0](https://github.com/aitoroses/telar-guild/compare/v0.52.0...v0.53.0) (2026-12-12)
 
 

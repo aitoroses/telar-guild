@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.0](https://github.com/aitoroses/telar-guild/compare/v0.54.0...v0.55.0) (2026-12-12)
+
+
+### Features
+
+* **guild:** a due hold leaves a debt on the chief of staff ([#249](https://github.com/aitoroses/telar-guild/issues/249)) ([2bb9893](https://github.com/aitoroses/telar-guild/commit/2bb9893a3444910d680a95755faff3bccf25cbae))
+
 ## [0.54.0](https://github.com/aitoroses/telar-guild/compare/v0.53.0...v0.54.0) (2026-12-12)
 
 

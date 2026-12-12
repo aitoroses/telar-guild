@@ -547,6 +547,38 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       }
     });
 
+    it("fails the wake when the remote lookup fails, and the next wake continues the predecessor", () => {
+      const box = createWorkspaceBox();
+      try {
+        const remote = box.origin("app");
+        const pushed = caseSeat("s-000001");
+        const next = caseSeat("s-000002");
+        const pushedHead = pushedBranch(remote, pushed);
+        const powers = box.powers({
+          rules: reseatRules(remote),
+          cases: reseatCases,
+          seats: [readSeat(pushed, "closed"), readSeat(next, "active")],
+        });
+        const flaky: WorldPowers = {
+          ...powers,
+          process: (req) =>
+            req.args?.[0] === "ls-remote"
+              ? processResult(128, "", "fatal: unable to access remote")
+              : powers.process(req),
+        };
+        const dir = join(box.roots.workspaces, "s-000002", "app");
+
+        expect(() => wake(next, flaky)).toThrow(/ls-remote .*unable to access remote/);
+        expect(existsSync(dir)).toBe(false);
+
+        wake(next, powers);
+        expect(gitOutput(dir, "rev-parse", "HEAD")).toBe(pushedHead);
+        expect(lastSpawnStdin(box)).toContain("repo app starts from seat/acme/s-000001.");
+      } finally {
+        box.cleanup();
+      }
+    });
+
     it("starts from main when its predecessor never pushed", () => {
       const box = createWorkspaceBox();
       try {

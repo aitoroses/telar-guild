@@ -5,6 +5,7 @@ import {
   type ProcessGrantDecl,
   type RunnerSeatRef,
   type WorldPowers,
+  type WorldProcessResult,
 } from "telar/spec";
 import { gitWorkspace, type GitRepo, type GitWorkspaceRoots } from "telar/std";
 
@@ -298,17 +299,28 @@ function predecessorBranches(seat: RunnerSeatRef, powers: WorldPowers): readonly
     .map((id) => `seat/${seat.installation}/${id}`);
 }
 
+/**
+ * Whether `branch` is on the repo's remote. A failed lookup throws, so the wake fails before any
+ * worktree exists and the next wake looks again, instead of settling on an older base.
+ */
 function remoteHasBranch(repo: ProjectRepoRule, branch: string, powers: WorldPowers): boolean {
+  const failed = (why: string): RunnerError =>
+    new RunnerError(
+      "RUNNER_ERROR",
+      `git ls-remote for ${branch} on repo ${repo.id} failed: ${why}; the next wake retries`,
+    );
+  let out: WorldProcessResult;
   try {
-    const out = powers.process({
+    out = powers.process({
       executable: "git",
       args: ["ls-remote", "--heads", "--", repo.remote, `refs/heads/${branch}`],
       cwd: requireRoot(powers, "repos"),
     });
-    return out.exitCode === 0 && out.stdout.trim().length > 0;
-  } catch {
-    return false;
+  } catch (error) {
+    throw failed(error instanceof Error ? error.message : String(error));
   }
+  if (out.exitCode !== 0) throw failed(out.stderr.trim() || `exit ${String(out.exitCode)}`);
+  return out.stdout.trim().length > 0;
 }
 
 /** The newest predecessor branch on the repo's remote, or undefined when none was pushed. */

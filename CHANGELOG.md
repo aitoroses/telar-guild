@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.58.0](https://github.com/aitoroses/telar-guild/compare/v0.57.10...v0.58.0) (2026-12-13)
+
+
+### Features
+
+* **world:** register guild/surface/bb/1 and resume guild ACP seats in their own directory ([#281](https://github.com/aitoroses/telar-guild/issues/281)) ([2287929](https://github.com/aitoroses/telar-guild/commit/22879297ec48064295ff8459e117b887cbe5c9b0))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.35.1 ([d40cfbe](https://github.com/aitoroses/telar-guild/commit/d40cfbe7a8f1dff2878ce241fab4355035adeade))
+
 ## [0.57.10](https://github.com/aitoroses/telar-guild/compare/v0.57.9...v0.57.10) (2026-12-13)
 
 

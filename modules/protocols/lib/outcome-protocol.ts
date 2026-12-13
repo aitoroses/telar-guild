@@ -2,14 +2,13 @@
 import {
   answer, anyOf, append, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
   childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
-  slot, step, type AnyProtocol, type ArgInput, type RecordInput, type FieldRef, type Guide, type Need, type VariantsOf,
+  slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type Need, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
   designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
   outcomeResultAnswer, proofAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
-import type { PartReplacement } from "../../messages/index.ts";
 // oxfmt-ignore
 import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
@@ -38,11 +37,6 @@ export const NO_REAL_START_CHECK = {
   result:
     "Not applicable: the order was already met, so nothing was built to run from the real start.",
 } as const;
-// ReplacePart's withdrawn part and the outcome that delivered it, the pair parts-done reads.
-const replacement: RecordInput<PartReplacement> = {
-  part: fromAnswer("part"),
-  by: fromAnswer("by"),
-};
 const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
 const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswer>) =>
   answer(chiefOfStaff, escalationResolutionAnswer, [variant]);
@@ -622,7 +616,7 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("split-done", { from: "parts-open", to: "waiting-parts", needs: [leadAnswers("SplitDone"), noOpenEscalation] }),
       escalateFrom("splitting"),
       escalateFrom("parts-open"),
-      step("replace-part", { from: "waiting-parts", to: "waiting-parts", needs: [leadAnswers("ReplacePart"), noOpenEscalation], bound: leadDecides, then: [append(data.partReplacements, replacement), decided] }),
+      step("replace-part", { from: "waiting-parts", to: "waiting-parts", needs: [leadAnswers("ReplacePart"), noOpenEscalation], bound: leadDecides, then: [append(data.partReplacements, fromAnswer("replacement")), recordDecisions(data.decisions, { replacement: fromAnswer("replacement") })] }),
       step("parts-done", { from: "waiting-parts", to: "closed",
         needs: [leadAnswers("Close"), childrenEndedIn(outcome, "closed", { allowEmpty: false, replacements: data.partReplacements }), allChildrenEnded],
         then: [set(data.prune, fromAnswer("prune"))] }),

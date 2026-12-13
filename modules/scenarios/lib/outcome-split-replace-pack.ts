@@ -13,23 +13,19 @@ const close = {
   seat: "$lead",
   payload: { _tag: "Close", prune: "Split parent" },
 } as const;
+// Evidence left empty: the recorded decision names both cases through its replacement field.
+const REPLACED = {
+  decision: "Part two was delivered by the outcome re-ordered in its place",
+  why: "Part two was withdrawn and its work re-ordered as its own outcome",
+  evidence: [],
+} as const;
 const replacePart = {
   case: "$o1",
   seat: "$lead",
   payload: {
     _tag: "ReplacePart",
-    part: "$p2",
-    by: "$r",
-    decisions: [
-      {
-        decision: "Part two was delivered by the outcome re-ordered in its place",
-        why: "Part two was withdrawn and its work re-ordered as its own outcome",
-        evidence: [
-          { kind: "case", id: "$p2", title: "Withdrawn part two" },
-          { kind: "case", id: "$r", title: "Outcome that delivered part two" },
-        ],
-      },
-    ],
+    replacement: { part: "$p2", by: "$r" },
+    decisions: [REPLACED],
   },
 } as const;
 
@@ -127,7 +123,22 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
     .answer(replacePart, {
       expect: {
         states: { $o1: "waiting-parts" },
-        data: { $o1: { partReplacements: [{ part: "$p2", by: "$r" }] } },
+        data: {
+          $o1: {
+            partReplacements: [{ part: "$p2", by: "$r" }],
+            decisions: [
+              { fact: "f-000007", role: "architect", decisions: [] },
+              { fact: "f-000036", role: "lead", decisions: [] },
+              { fact: "f-000041", role: "lead", decisions: [] },
+              {
+                fact: "f-000235",
+                role: "lead",
+                decisions: [REPLACED],
+                replacement: { part: "$p2", by: "$r" },
+              },
+            ],
+          },
+        },
       },
     })
     .answer(close, { expect: { states: { $o1: "closed" } } })

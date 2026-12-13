@@ -20,6 +20,7 @@ import type {
   DecisionClass,
   DecisionOutcome,
   DecisionRecord,
+  PartReplacement,
   PendingOperation,
 } from "../../messages/index.ts";
 
@@ -119,6 +120,16 @@ export const promotionDecisions: TypeDef<readonly [Decision, ...Decision[]]> = t
   },
 );
 
+// One struct for the pair parts-done checks and the ReplacePart decision that records it.
+export const partReplacement: Contract<"part-replacement", AnyTypeDef, PartReplacement> = contract(
+  "part-replacement",
+  { part: caseRef, by: caseRef },
+  {
+    description: "A withdrawn split part and the outcome that delivered its work",
+    audience: "agent",
+  },
+);
+
 export const decisionRecord: Contract<"decision-record", AnyTypeDef, DecisionRecord> = contract(
   "decision-record",
   {
@@ -128,6 +139,7 @@ export const decisionRecord: Contract<"decision-record", AnyTypeDef, DecisionRec
     operation: t.optional(t.ref<PendingOperation>("pending-op")),
     outcome: t.optional(decisionOutcome),
     class: t.optional(t.ref<DecisionClass>("decision-class")),
+    replacement: t.optional(partReplacement),
   },
   { description: "The decisions one answer recorded on its own case", audience: "agent" },
 );
@@ -136,6 +148,7 @@ type RecordExtra = {
   readonly operation?: ArgInput<PendingOperation>;
   readonly outcome?: ArgInput<DecisionOutcome>;
   readonly class?: ArgInput<DecisionClass>;
+  readonly replacement?: ArgInput<PartReplacement>;
 };
 
 export const DECISIONS_SECTION: DisplaySectionInput = Object.freeze({

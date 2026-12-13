@@ -35,7 +35,6 @@ import {
 import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
 import { pendingFindingsBlock } from "../findings/index.ts";
 import { isInvestigator, isolationRequired } from "../investigation.ts";
-import { matchSeatRoutingRule, readAdoptedRoutingRules } from "../routing/index.ts";
 import {
   existingSeatEnvironment,
   prepareSeatEnvironment,
@@ -53,12 +52,10 @@ import {
   type BbOptions,
 } from "./bb-options.ts";
 import {
-  HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
   ensureBbProject,
   rotateBbThread,
   shouldIncludeHandoffOutput,
-  truncateHandoffOutput,
   type BbCompactionTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
@@ -67,7 +64,6 @@ import { resolveParentThread } from "./bb-routing.ts";
 import { parseBbThreadList, settleSeatThreads } from "./bb-seat-threads.ts";
 import { attachSeatShow, readSeatShowText } from "./bb-show.ts";
 import { collectBbWork } from "./bb-usage.ts";
-import { wakeRoutedBb } from "./bb-wake-routed.ts";
 
 export {
   BB_RUNNER_ID,
@@ -78,13 +74,11 @@ export {
   type BbOptions,
 };
 export {
-  HANDOFF_OUTPUT_MAX_CHARS,
   buildRotatedPrompt,
   existingSeatEnvironment,
   resolveParentThread,
   rotateBbThread,
   shouldIncludeHandoffOutput,
-  truncateHandoffOutput,
   type BbCompactionTrigger,
   type BbSpawnOverrides,
   type RotateBbThreadInput,
@@ -181,30 +175,12 @@ function wakeBb(
   prompt: string,
   debts: readonly RunnerDebt[],
   ref: string | undefined,
-  continuing: boolean,
   options: BbOptions,
   powers: WorldPowers,
 ): RunnerReport {
   if (isInvestigator(seat.role)) throw new RunnerError("RUNNER_ERROR", isolationRequired);
   const wakePrompt = attachSeatShow(prompt, readSeatShowText(seat, powers));
   const findings = (): string => pendingFindingsBlock(debts, powers.read);
-  const adoptedRules = readAdoptedRoutingRules(powers.read);
-  const matched = matchSeatRoutingRule(seat, adoptedRules, powers);
-  if (matched !== undefined) {
-    return wakeRoutedBb({
-      seat,
-      prompt: wakePrompt,
-      findings,
-      ref,
-      continuing,
-      options,
-      powers,
-      adoptedRules,
-      context: matched.context,
-      rule: matched.rule,
-      deps: { runBbRaw, runBb, spawnFreshSeat },
-    });
-  }
   if (ref !== undefined) {
     runBb(options, bbTellArgs(ref), powers, { stdin: wakePrompt, seat });
     return { ref, state: "working" };
@@ -329,15 +305,7 @@ export const bbRunner: Runner<typeof BB_RUNNER_ID, BbOptions> = defineRunner({
     parseOptions: { onExcessProperty: "error" },
   }),
   wake: (input, powers) =>
-    wakeBb(
-      input.seat,
-      input.prompt,
-      input.debts,
-      input.ref,
-      input.continuing,
-      input.options,
-      powers,
-    ),
+    wakeBb(input.seat, input.prompt, input.debts, input.ref, input.options, powers),
   poll: ({ ref, options }, powers) => pollBb(ref, options, powers),
   end: ({ seat, ref, options }, powers) => endBb(seat, ref, options, powers),
 });

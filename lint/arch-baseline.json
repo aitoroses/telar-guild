@@ -12,8 +12,7 @@
     "modules/world/observers.ts::guildObservers": 211,
     "modules/world/runners/bb-log.ts::parseBbCompletedTurns": 208,
     "modules/world/runners/bb-rotate.ts::rotateBbThread": 108,
-    "modules/world/runners/bb-usage.ts::collectBbWork": 226,
-    "modules/world/runners/bb-wake-routed.ts::wakeRoutedBb": 302
+    "modules/world/runners/bb-usage.ts::collectBbWork": 226
   },
   "deadExports": [
     "modules/config/lib/schema.ts::MeasureBetter",
@@ -111,7 +110,6 @@
     "modules/world/index.ts::BbListedThread",
     "modules/world/index.ts::BbNativeTurnUsage",
     "modules/world/index.ts::BbOptions",
-    "modules/world/index.ts::BbProviderInventory",
     "modules/world/index.ts::BbProviderThreadIdRank",
     "modules/world/index.ts::BbShowFailure",
     "modules/world/index.ts::BbShowResult",
@@ -137,7 +135,6 @@
     "modules/world/index.ts::PrDiffFile",
     "modules/world/index.ts::PrProdSizeOptions",
     "modules/world/index.ts::PrProdSizeResult",
-    "modules/world/index.ts::ProviderCaps",
     "modules/world/index.ts::ResolvedRouteCandidate",
     "modules/world/index.ts::RotateBbThreadInput",
     "modules/world/index.ts::RoutedWakeDecision",
@@ -176,13 +173,11 @@
     "modules/world/observers/github-http.ts::ResolvedGithubPullTarget",
     "modules/world/observers/github-http.ts::SLUG_RE",
     "modules/world/observers/github-http.ts::githubGateBlockedResult",
-    "modules/world/runners/bb-cli.ts::BbProviderDefault",
     "modules/world/runners/bb-cli.ts::BbSpawnSpec",
     "modules/world/runners/bb-interactions.ts::CONVERSATION_REDIRECT_TEXT",
     "modules/world/runners/bb-interactions.ts::REDIRECT_TEXT",
     "modules/world/runners/bb-log.ts::BbUsdBaseline",
     "modules/world/runners/bb-seat-threads.ts::BbThreadGraph",
-    "modules/world/runners/bb-wake-routed.ts::RoutedWakeDeps",
     "modules/world/runners/bb.ts::BbEffortSchema",
     "modules/world/runners/bb.ts::existingSeatEnvironment"
   ]

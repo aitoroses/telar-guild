@@ -61,7 +61,6 @@ export interface World {
   readonly threads: FakeThread[];
   readonly bbCalls: WorldProcessRequest[];
   readonly gitCalls: WorldProcessRequest[];
-  showStatus: "active" | "idle";
   spawnThrows: boolean;
   /** A bb call this returns true for exits 1. */
   failBb: (args: readonly string[]) => boolean;
@@ -100,7 +99,6 @@ export function createWorld(): World {
     threads: [],
     bbCalls: [],
     gitCalls: [],
-    showStatus: "idle",
     spawnThrows: false,
     failBb: () => false,
     powers: (read) => ({
@@ -160,7 +158,7 @@ export function createWorld(): World {
           );
         }
         if (group === "thread" && sub === "show") {
-          return ok(JSON.stringify({ thread: { id, status: world.showStatus, archivedAt: null } }));
+          return ok(JSON.stringify({ thread: { id, status: "idle", archivedAt: null } }));
         }
         // bb's own effects: a re-parent moves the thread, an archive takes its descendants with it.
         if (group === "thread" && sub === "update" && args.includes("--parent-thread")) {

@@ -9,7 +9,6 @@ import {
   HOST_SIZE_REFERENCE,
   checkpoint,
   createHostScratch,
-  idleCompactionRouting,
   isJsonRecord,
   openingWorld,
   runTelar,
@@ -19,7 +18,7 @@ import {
 
 const scratch = createHostScratch("host-compaction-and-word-");
 
-describe("guild host: idle cache-TTL compaction and chief word delivery", () => {
+describe("guild host: reopen rounds on one thread and chief word delivery", () => {
   const rotationReopened = checkpoint(async () => {
     const binPath = inject("telarBin");
     const originDir = path.join(scratch, "r8-f2-rotation-origin");
@@ -165,8 +164,8 @@ esac
         initialCases: [
           {
             project: "storefront",
-            title: "In-worktree compaction outcome",
-            doneWhen: "Builder compacts cleanly on reopen without losing worktree edits",
+            title: "In-worktree reopen outcome",
+            doneWhen: "Builder reopens cleanly without losing worktree edits",
             subtraction: "Drop redundant prompt replay.",
           },
         ],
@@ -182,7 +181,6 @@ esac
             builder: { runner: "guild/runner/bb/1" },
           },
         },
-        ...idleCompactionRouting("builder"),
       }),
     );
 
@@ -216,7 +214,7 @@ esac
     const designed = await answerJson("c-000002", archSeat, "design", {
       _tag: "Design",
       decisions: [],
-      summary: "Targeted compaction test change",
+      summary: "Targeted reopen test change",
       removes: "Old code",
       plan: [{ title: "Edit storefront", estLines: 15 }],
       estimatedLines: 15,
@@ -333,7 +331,7 @@ esac
     await rotationReopened();
   }, 30_000);
 
-  it("compacts the builder's thread idle past its cache TTL across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD, and REPLAY_OK", async () => {
+  it("tells the builder's same thread across reopen rounds via telar host --once, preserving custom branch, dirty edits, cumulative USD, and REPLAY_OK", async () => {
     const binPath = inject("telarBin");
     const {
       world,
@@ -345,18 +343,15 @@ esac
       answerJson,
       hostOnce,
     } = await rotationReopened();
-    // Pass 5: host wakes the builder idle past its cache TTL -> compacts thread-1 and tells it.
-    const logBeforeCompact = readFileSync(world.logFile, "utf8");
+    // Pass 5: host wakes the reopened builder -> tells thread-1 plainly, no compaction or move.
+    const logBeforeTell = readFileSync(world.logFile, "utf8");
     await hostOnce();
-    const compactSlice = readFileSync(world.logFile, "utf8").slice(logBeforeCompact.length);
-    expect(compactSlice).toContain(`TELL id=thread-1 env=acme/${builderSeat}`);
-    expect(compactSlice).toContain("--compact-first");
-    expect(compactSlice).toMatch(
-      /continuing on the same thread after compaction \(idle=\d+m>=ttl=1m\)/,
-    );
-    expect(compactSlice).not.toContain("SPAWN");
-    expect(compactSlice).not.toContain("STOP id=thread-1");
-    expect(compactSlice).not.toContain("ARCHIVE id=thread-1");
+    const tellSlice = readFileSync(world.logFile, "utf8").slice(logBeforeTell.length);
+    expect(tellSlice).toContain(`TELL id=thread-1 env=acme/${builderSeat}`);
+    expect(tellSlice).not.toContain("--compact-first");
+    expect(tellSlice).not.toContain("SPAWN");
+    expect(tellSlice).not.toContain("STOP id=thread-1");
+    expect(tellSlice).not.toContain("ARCHIVE id=thread-1");
 
     // Custom branch, Round 1 commit, and dirty uncommitted edit are 100% preserved!
     expect(git(worktreeDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("feat/custom-r8-branch");
@@ -372,7 +367,7 @@ esac
       "SPAWN",
     );
 
-    // The compacted thread runs Round 2 as its second turn.
+    // The same thread runs Round 2 as its second turn.
     writeThreadLog("thread-1", [
       {
         id: "e1",
@@ -536,7 +531,6 @@ esac
         projects: [{ ...storefront, repos: [repo] }],
         initialCases: [outcome],
         seating,
-        ...idleCompactionRouting("lead"),
       }),
     );
     const seqFile = path.join(world.root, "bb-seq.txt");

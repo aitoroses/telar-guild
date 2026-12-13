@@ -24,6 +24,12 @@ Compaction keeps what a seat decided and costs one summary, where a fresh thread
 - The sections the runner already created on a host stay until the maintainer deletes them with `bb thread section delete`.
 - The runner's process grants add `bb project delete` and `bb provider models`.
 
+## Amended
+
+Successor: [ADR 0128](0128-the-bb-runner-is-retired-in-steps.md).
+
+The bb runner no longer compacts idle threads, updates model or effort in place, or moves seats between accounts.
+
 ## Status
 
-Accepted
+Amended

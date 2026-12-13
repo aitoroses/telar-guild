@@ -107,13 +107,12 @@ export const bbProjectCreateArgs = (name: string, root: string): readonly string
   "--json",
 ];
 
-export const bbTellArgs = (id: string, compactFirst = false): readonly string[] => [
+export const bbTellArgs = (id: string): readonly string[] => [
   "thread",
   "tell",
   id,
   "--mode",
   "queue",
-  ...(compactFirst ? ["--compact-first"] : []),
   "--message-file",
   "-",
 ];
@@ -147,24 +146,7 @@ export const bbThreadReparentArgs = (id: string, parentThread: string): readonly
   parentThread,
   "--json",
 ];
-export function bbThreadUpdateModelArgs(
-  id: string,
-  update: { readonly model?: string | undefined; readonly effort?: string | undefined },
-): readonly string[] {
-  const args = ["thread", "update", id];
-  if (update.model !== undefined) args.push("--model", update.model);
-  if (update.effort !== undefined) args.push("--reasoning-level", update.effort);
-  args.push("--json");
-  return args;
-}
 export const bbThreadOutputArgs = (id: string): readonly string[] => ["thread", "output", id];
-export const bbProviderListArgs = (): readonly string[] => ["provider", "list", "--all", "--json"];
-export const bbProviderModelsArgs = (provider: string): readonly string[] => [
-  "provider",
-  "models",
-  provider,
-  "--json",
-];
 
 function parseJsonRoot(stdout: string, cmd: string): Rec {
   let parsed: unknown;
@@ -293,75 +275,4 @@ export function parseBbShowFailure(stdout: string): BbShowFailure {
     .filter((v): v is string => v !== undefined && v.length > 0);
   const errorText = texts.length > 0 ? texts.join(" | ") : undefined;
   return { isError, ...(errorText !== undefined ? { errorText } : {}) };
-}
-
-export interface ProviderCaps {
-  readonly compaction?: boolean;
-}
-
-export interface BbProviderInventory {
-  readonly availability: ReadonlyMap<string, boolean>;
-  readonly capabilities: ReadonlyMap<string, ProviderCaps>;
-}
-
-/** Parses `bb provider list --json` into availability and typed provider capability maps. Fails soft (`undefined`). */
-export function parseBbProviderInventory(stdout: string): BbProviderInventory | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return undefined;
-  }
-  const rawList: readonly unknown[] | undefined = Array.isArray(parsed)
-    ? parsed
-    : isRec(parsed) && Array.isArray(parsed["providers"])
-      ? parsed["providers"]
-      : undefined;
-  if (rawList === undefined) return undefined;
-  const availability = new Map<string, boolean>();
-  const capabilities = new Map<string, ProviderCaps>();
-  for (const item of rawList) {
-    if (!isRec(item)) continue;
-    const id = optStr(item, "id");
-    if (id === undefined) continue;
-    const available = item["available"];
-    if (typeof available === "boolean") {
-      availability.set(id, available);
-    }
-    const info = isRec(item["info"]) ? item["info"] : undefined;
-    const caps =
-      info !== undefined && isRec(info["capabilities"]) ? info["capabilities"] : undefined;
-    const supportsCompaction = caps?.["supportsCompaction"];
-    if (typeof supportsCompaction === "boolean") {
-      capabilities.set(id, { compaction: supportsCompaction });
-    }
-  }
-  return { availability, capabilities };
-}
-
-/** Parses `bb provider list --json` into a map of `providerId -> available`. Fails soft (`undefined`). */
-export function parseBbProviderAvailability(
-  stdout: string,
-): ReadonlyMap<string, boolean> | undefined {
-  return parseBbProviderInventory(stdout)?.availability;
-}
-
-export interface BbProviderDefault {
-  readonly model: string;
-  readonly effort?: string | undefined;
-}
-
-/** The provider's default model (`isDefault`) and its `defaultReasoningEffort` from `bb provider models --json`. Fails soft (`undefined`). */
-export function parseBbProviderDefault(stdout: string): BbProviderDefault | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return undefined;
-  }
-  if (!Array.isArray(parsed)) return undefined;
-  const row = parsed.find((m): m is Rec => isRec(m) && m["isDefault"] === true);
-  const model = row !== undefined ? (optStr(row, "model") ?? optStr(row, "id")) : undefined;
-  if (row === undefined || model === undefined) return undefined;
-  return { model, effort: optStr(row, "defaultReasoningEffort") };
 }

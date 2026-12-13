@@ -12,7 +12,6 @@ import {
 import {
   bbRunner,
   bbSpawnArgs,
-  bbTellArgs,
   bbThreadListArgs,
   bbThreadReparentArgs,
   existingSeatEnvironment,
@@ -27,11 +26,10 @@ import {
   gitOutput,
   makeCase,
   processResult,
-  routedCosHolder,
   testRunBb,
 } from "./bb-runner-harness.ts";
 
-describe("guild/runner/bb/1: provider options, rotation, and compaction", () => {
+describe("guild/runner/bb/1: provider options and rotation", () => {
   it("emits sorted repeatable --option flags for providerOptions, validates keys/values, and forwards them on wake", () => {
     const withOptions = bbSpawnArgs({
       title: "telar acme s-1 · lead",
@@ -505,122 +503,7 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
     }
   });
 
-  it("compacts a routed seat's thread idle past its account's cacheTtlMs with the idle reason, and tells it plainly inside it", () => {
-    const baseSeat = {
-      installation: "acme",
-      seat: "s-000001",
-      role: "chief-of-staff",
-      binding: { kind: "all" } as const,
-    };
-    // processResult runs at 2026-11-30T10:00Z; the account keeps its cache for one hour.
-    const rules = {
-      accounts: [
-        { id: "claude-1", provider: "acp-claude-1", enabled: true, cacheTtlMs: 3_600_000 },
-      ],
-      routing: [{ match: { role: "chief-of-staff" }, prefer: { account: "claude-1" } }],
-    };
-    const makePowers = (holder: Record<string, string>) => {
-      const calls: WorldProcessRequest[] = [];
-      const powers: WorldPowers = {
-        roots: {
-          config: "/r/config",
-          home: "/r/home",
-          repos: "/r/repos",
-          workspaces: "/r/workspaces",
-        },
-        read: fakeRead({
-          rules,
-          seats: [
-            {
-              id: "s-000001",
-              role: baseSeat.role,
-              phase: "active",
-              binding: { kind: "all" },
-              eligibleFor: [],
-              labels: {},
-              holder,
-            },
-          ],
-        }),
-        files: fakeFiles(),
-        network() {
-          throw new Error("no network");
-        },
-        process(req): WorldProcessResult {
-          if (req.executable === "telar") return processResult(1, "", "telar unavailable");
-          calls.push(req);
-          const [group, sub] = req.args ?? [];
-          if (group === "thread" && sub === "show") {
-            return processResult(
-              0,
-              JSON.stringify({
-                thread: { id: "thread-1", status: "idle", archivedAt: null, deletedAt: null },
-              }),
-            );
-          }
-          return processResult(0, "{}");
-        },
-      };
-      return { calls, powers };
-    };
-
-    // Last turn ended 59 minutes ago: inside the cache lifetime, the wake tells the same thread.
-    const inside = makePowers(routedCosHolder("2026-11-30T09:01:00.000Z"));
-    const tellReport = bbRunner.wake(
-      {
-        debts: [],
-        continuing: false,
-        seat: baseSeat,
-        prompt: "Continue",
-        ref: "thread-1",
-        options: { project: "p1" },
-      },
-      inside.powers,
-    );
-    expect(tellReport.ref).toBe("thread-1");
-    expect(inside.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread show",
-      "thread tell",
-    ]);
-    expect(inside.calls[1]?.args).toEqual(bbTellArgs("thread-1"));
-    expect(inside.calls[1]?.stdin).toBe("Continue");
-
-    // Last turn ended exactly one hour ago: the same thread is compacted, then told.
-    const past = makePowers(routedCosHolder("2026-11-30T09:00:00.000Z"));
-    const compacted = bbRunner.wake(
-      {
-        debts: [],
-        continuing: false,
-        seat: baseSeat,
-        prompt: "Next debt",
-        ref: "thread-1",
-        options: { project: "p1" },
-      },
-      past.powers,
-    );
-    expect(compacted.ref).toBe("thread-1");
-    expect(compacted.holder?.["thread"]).toBe("thread-1");
-    expect(compacted.holder?.["rotations"]).toBeUndefined();
-    expect(past.calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`)).toEqual([
-      "thread show",
-      "thread tell",
-    ]);
-    const tell = past.calls[1];
-    expect(tell?.args).toEqual([
-      "thread",
-      "tell",
-      "thread-1",
-      "--mode",
-      "queue",
-      "--compact-first",
-      "--message-file",
-      "-",
-    ]);
-    expect(tell?.stdin).toBe(
-      "You are seat acme/s-000001 (chief-of-staff), continuing on the same thread after compaction (idle=60m>=ttl=60m). Run telar show and continue.\n\nNext debt",
-    );
-
-    // Multi-repo project resolves to workspaces/<seat>.
+  it("resolves a multi-repo project seat's environment to workspaces/<seat>", () => {
     const multiRepoSeat = {
       installation: "acme",
       seat: "s-multi",

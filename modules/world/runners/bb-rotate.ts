@@ -1,25 +1,16 @@
-import {
-  RunnerError,
-  parseIsoUtc,
-  type RunnerReport,
-  type RunnerSeatRef,
-  type WorldPowers,
-  type WorldProcessResult,
-} from "telar/spec";
+import { RunnerError, type RunnerReport, type RunnerSeatRef, type WorldPowers } from "telar/spec";
 import {
   bbArchiveArgs,
   bbProjectCreateArgs,
-  bbShowArgs,
   bbSpawnArgs,
   bbStopArgs,
   bbThreadOutputArgs,
   bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
-  parseBbShow,
   parseBbSpawn,
 } from "./bb-cli.ts";
-import { buildHolder, resetCursorHolderFields, type BbPollCursor } from "./bb-cursor.ts";
+import { buildHolder, resetCursorHolderFields } from "./bb-cursor.ts";
 import type { BbEffort, BbOptions } from "./bb-options.ts";
 import { WORKTREE_PREFACE, existingSeatEnvironment, requireRoot } from "../workspace/index.ts";
 import { resolveParentThread } from "./bb-routing.ts";
@@ -86,12 +77,12 @@ const HANDOFF_OUTPUT_ROLES: ReadonlySet<string> = new Set([
   "architect",
 ]);
 
-export const HANDOFF_OUTPUT_MAX_CHARS: number = 2500;
+const HANDOFF_OUTPUT_MAX_CHARS: number = 2500;
 
 export const shouldIncludeHandoffOutput = (role: string): boolean => HANDOFF_OUTPUT_ROLES.has(role);
 
 /** Truncates `bb thread output` cleanly to `maxChars` on a UTF-16 surrogate-safe line boundary. */
-export function truncateHandoffOutput(
+function truncateHandoffOutput(
   raw: string | undefined,
   maxChars: number = HANDOFF_OUTPUT_MAX_CHARS,
 ): string | undefined {
@@ -109,64 +100,8 @@ export function truncateHandoffOutput(
   return `${trimmed.slice(0, cut).trimEnd()}${suffix}`;
 }
 
-const minutes = (ms: number): number => Math.floor(ms / 60_000);
-
-/**
- * The one idle rule: a seat's thread is compacted when its last turn ended at least the account's
- * `cacheTtlMs` ago, unless the wake is continuing, the account sets no `cacheTtlMs`, or the thread
- * is running a turn. The host clock is the `bb thread show` process time.
- */
-export function idleCompaction(input: {
-  readonly ref: string;
-  readonly cursor: BbPollCursor;
-  readonly cacheTtlMs: number | undefined;
-  readonly continuing: boolean;
-  readonly options: BbOptions;
-  readonly powers: WorldPowers;
-  readonly runBbRaw: (
-    options: BbOptions,
-    args: readonly string[],
-    powers: WorldPowers,
-  ) => WorldProcessResult;
-}): BbCompactionTrigger | undefined {
-  const { ref, cursor, cacheTtlMs, continuing, options, powers, runBbRaw } = input;
-  if (continuing || cacheTtlMs === undefined) return undefined;
-  const ended = (cursor.recentTurns ?? []).flatMap((t) => {
-    const ms = parseIsoUtc(t.endedAt);
-    return ms === undefined ? [] : [ms];
-  });
-  if (ended.length === 0) return undefined;
-  const lastEnded = Math.max(...ended);
-  let out: WorldProcessResult;
-  try {
-    out = runBbRaw(options, bbShowArgs(ref), powers);
-    if (out.exitCode !== 0 || parseBbShow(out.stdout, ref).state === "working") return undefined;
-  } catch {
-    return undefined;
-  }
-  const nowMs = parseIsoUtc(out.endedAt) ?? parseIsoUtc(out.startedAt);
-  if (nowMs === undefined || nowMs - lastEnded < cacheTtlMs) return undefined;
-  return { reason: `idle=${minutes(nowMs - lastEnded)}m>=ttl=${minutes(cacheTtlMs)}m` };
-}
-
 const withFindings = (lines: readonly string[], findings: string, prompt: string): string =>
   `${[...lines, ...(findings.length > 0 ? ["", findings] : [])].join("\n")}\n\n${prompt}`;
-
-/** The first prompt after `bb thread tell --compact-first`: the same thread, a compacted context. */
-export function buildCompactionPrompt(
-  seat: RunnerSeatRef,
-  reason: string,
-  findings: string,
-  prompt: string,
-): string {
-  return withFindings(
-    [
-      `You are seat ${seat.installation}/${seat.seat} (${seat.role}), continuing on the same thread after compaction (${reason}). Run telar show and continue.`,
-    ],
-    findings,
-    prompt,
-  );
-}
 
 export function buildRotatedPrompt(
   seat: RunnerSeatRef,

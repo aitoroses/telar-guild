@@ -86,7 +86,8 @@ else
   work="$(mktemp -d "${scratch_base%/}/verify-guide.XXXXXX")"
 fi
 readme_job=""
-trap 'if [ -n "$readme_job" ]; then wait "$readme_job" 2>/dev/null || true; fi; if [ -z "$work_dir" ]; then rm -rf "$work"; fi' EXIT
+examples_job=""
+trap 'for job in "$readme_job" "$examples_job"; do if [ -n "$job" ]; then wait "$job" 2>/dev/null || true; fi; done; if [ -z "$work_dir" ]; then rm -rf "$work"; fi' EXIT
 
 mkdir -p "$work/bin" "$work/readme-home" "$work/readme-team" "$work/guide-home" "$work/acme-team"
 ln -sfn "$telar_bin" "$work/bin/telar"
@@ -141,6 +142,45 @@ extract_section_block() {
     in_fence { print }
     END { if (!found) exit 1 }
   ' "$file"
+}
+
+extract_rp_examples() {
+  awk -v out="$2" '
+    /x-release-please-start-version/ { rp = 1; next }
+    /x-release-please-end/ { rp = 0; next }
+    rp && !fence && $0 == "```ts" { fence = 1; n++; next }
+    fence && $0 == "```" { fence = 0; next }
+    fence { print > (out "/example-" n ".ts") }
+  ' "$1"
+}
+
+check_rp_examples() {
+  local example n team home
+  mkdir -p "$work/rp-examples"
+  extract_rp_examples "$guide" "$work/rp-examples"
+  for example in "$work"/rp-examples/example-*.ts; do
+    [ -e "$example" ] || continue
+    cmp -s "$example" "$guide_config" && continue
+    n="$(basename "$example" .ts)"
+    if [ "$(head -n 1 "$example")" != "$expected_guide_import" ]; then
+      printf 'verify-guide: %s release-please %s must start with %s\n' "$guide" "$n" "$expected_guide_import" >&2
+      exit 1
+    fi
+    team="$work/rp-$n-team"
+    home="$work/rp-$n-home"
+    mkdir -p "$team" "$home"
+    run_telar "$team" "$home" init "$install_spec" > /dev/null
+    {
+      head -n 1 "$team/telar.config.ts"
+      tail -n +2 "$example"
+    } > "$work/rp-$n.ts"
+    mv "$work/rp-$n.ts" "$team/telar.config.ts"
+    if ! run_telar "$team" "$home" check > "$work/rp-$n-check.txt" 2>&1; then
+      printf 'verify-guide: %s release-please %s fails telar check:\n' "$guide" "$n" >&2
+      cat "$work/rp-$n-check.txt" >&2
+      exit 1
+    fi
+  done
 }
 
 assert_equal() {
@@ -239,6 +279,8 @@ require_phase() {
 }
 
 if in_phase init; then
+  check_rp_examples &
+  examples_job=$!
   run_telar "$work/acme-team" "$work/guide-home" init "$install_spec" > "$work/actual-init.txt"
   assert_equal "step 1 telar init output" "$expected_init" "$work/actual-init.txt"
   init_import="$(head -n 1 "$work/acme-team/telar.config.ts")"
@@ -255,6 +297,11 @@ if in_phase init; then
   run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
   run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
   assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
+  if ! wait "$examples_job"; then
+    examples_job=""
+    exit 1
+  fi
+  examples_job=""
 
   if [ -n "$phase" ]; then
     : > "$work/guide-init.done"

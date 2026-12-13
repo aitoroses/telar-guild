@@ -138,6 +138,34 @@ describe("guild host: verify-guide script and drift detection", () => {
     expect(hostDrift.stderr).toContain("RUNNER_NOT_FOUND");
   });
 
+  it("fails verify-guide.sh when a later release-please example fails telar check", async () => {
+    const driftDir = path.join(scratch, "guide-example-drift");
+    mkdirSync(driftDir, { recursive: true });
+    const guideSource = readFileSync(
+      path.join(REPO_ROOT, "docs", "how-to", "configure-your-team.md"),
+      "utf8",
+    );
+    const bbConfig = 'surfaces: { "guild/surface/bb/1": {} },';
+    expect(guideSource).toContain(bbConfig);
+    const brokenGuide = path.join(driftDir, "broken-bb-example.md");
+    writeFileSync(
+      brokenGuide,
+      guideSource.replace(bbConfig, 'surfaces: { "guild/surface/bb/1": { a: 1 } },'),
+    );
+    const work = path.join(driftDir, "work");
+    const drift = await runGuideVerify(inject("telarBin"), [
+      "--phase",
+      "init",
+      "--work",
+      work,
+      "--guide",
+      brokenGuide,
+    ]);
+    expect(drift.status).not.toBe(0);
+    expect(drift.stderr).toContain(`${brokenGuide} release-please example-2 fails telar check`);
+    expect(drift.stderr).toContain("unknown a (INVALID_SURFACE)");
+  });
+
   it("fails verify-guide.sh when status output drifts from configure-your-team.md", async () => {
     const binPath = inject("telarBin");
     const driftDir = path.join(scratch, "guide-output-drift");

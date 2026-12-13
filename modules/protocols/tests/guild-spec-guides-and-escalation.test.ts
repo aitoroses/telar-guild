@@ -656,6 +656,7 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     expect(intoReleased.map((s) => [s.name, s.from])).toEqual([
       ["already-met-released", "accepted"],
       ["already-met-merge-requested-released", "merge-requested"],
+      ["main-green-no-code", "main-checking"],
       ["released", "release-waiting"],
     ]);
     // Only an AlreadyMet outcome leaves merge-requested without github.merged.

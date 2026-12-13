@@ -6,6 +6,7 @@ import {
   testConfig,
   testConfigInput,
   type AdmittedGuildConfig,
+  type RepoCiConfig,
 } from "../../config/index.ts";
 import {
   READY_BREAK,
@@ -13,6 +14,7 @@ import {
   driveToBuilding,
   driveToMerging,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -22,7 +24,9 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // observed check release.published passes. A repo with no GitHub remote, or a GitHub repo that
 // sets releases: false, never waits there, and an AlreadyMet result never reaches it. A merge
 // that no published release contains stays waiting. Draft and prerelease releases do not count.
-// Nothing in the fake GitHub or the config is read from the build.
+// Nothing in the fake GitHub or the config is read from the build. A result with no production
+// lines, confirmed by result.prod-size at 0 lines, goes from main-checking straight to released;
+// a zero claim the observed diff contradicts still waits (ADR 0127).
 
 type At = "head" | "merge-commit";
 const ci = (repo: string, head: string, at: At, ok: boolean, after = "") =>
@@ -36,6 +40,11 @@ const seen = (project: string, head: string) =>
 const awaitRelease = (repo: string, head: string, attempt = "") => ({
   check: "release.published",
   args: { repo, head, attempt },
+});
+const noCodeSize = (repo: string, head: string, ok: boolean) => prodSizeOk(repo, head, 0, ok);
+const awaitNoCodeSize = (repo: string, head: string) => ({
+  check: "result.prod-size",
+  args: { repo, head, maxLines: 0, attempt: "" },
 });
 const step = (from: string, to: string) => ({ kind: "step-taken", case: "$o1", from, to }) as const;
 const observedRelease = (repo: string, head: string, ok: boolean, attempt = "") =>
@@ -73,6 +82,7 @@ function toMainChecking(o: {
   readonly title: string;
   readonly project: string;
   readonly head: string;
+  readonly resultLines?: number;
 }) {
   const repo = `${o.project}-svc`;
   return driveToMerging({ ...o, stories: ["story-17", "story-18"], config: cfg })
@@ -165,6 +175,45 @@ function nonGithubConfig(): AdmittedGuildConfig {
         doneWhen: "non-GitHub repo ships on lead merge",
         productionReady: false,
       },
+    ],
+  });
+}
+
+/** A GitHub repo and a non-GitHub repo in one installation, neither with a health measure. */
+function mixedConfig(): AdmittedGuildConfig {
+  const base = testConfigInput();
+  const baseRepo = base.projects[0]?.repos[0];
+  if (baseRepo === undefined) throw new Error("base config missing repo");
+  const project = (id: string, repo: string, remote: string, repoCi: RepoCiConfig) => ({
+    id: projectId(id),
+    area: areaId("core"),
+    kinds: [kindId("service")],
+    repos: [
+      {
+        ...baseRepo,
+        id: repoId(repo),
+        remote,
+        ci: repoCi,
+        productionCheck: { _tag: "NotProductionReady", reason: "mixed repo scenario" } as const,
+      },
+    ] as const,
+    doneWhen: "ships without a health measure",
+    productionReady: false,
+  });
+  return testConfig({
+    accounts: base.accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
+    ),
+    areas: [{ id: areaId("core") }],
+    projects: [
+      project("gh-proj", "gh-svc", "git@github.com:acme/gh-svc.git", {
+        _tag: "Checks",
+        requiredChecks: ["build"],
+      }),
+      project("local-proj", "local-svc", "/local/path/local-svc", {
+        _tag: "NotApplicable",
+        reason: "non-GitHub repo",
+      }),
     ],
   });
 }
@@ -686,6 +735,154 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     )
     .build();
 
+  // ------------------------------------------- a result with no production lines (ADR 0127)
+  const noCodeCloses = toMainChecking({
+    id: "guild/story-17-no-code-outcome-closes-without-a-release",
+    title:
+      "Story 17: an outcome whose result has no production lines moves from main-checking to released on green merge-commit CI once result.prod-size confirms 0 lines, and closes with no release",
+    project: "health-na",
+    head: "head-docs",
+    resultLines: 0,
+  })
+    .worldEvent(ci("health-na-svc", "head-docs", "merge-commit", true), {
+      expect: {
+        states: { $o1: "main-checking" },
+        world: { awaitedChecks: [awaitNoCodeSize("health-na-svc", "head-docs")] },
+      },
+    })
+    .worldEvent(noCodeSize("health-na-svc", "head-docs", true), {
+      expect: {
+        states: { $o1: "closed" },
+        world: { awaitedChecks: [] },
+        trail: {
+          scope: "all",
+          contains: [step("main-checking", "released"), step("released", "closed")],
+          absent: [
+            step("main-checking", "release-waiting"),
+            step("release-waiting", "released"),
+            { kind: "check-observed", check: "release.published" },
+          ],
+        },
+      },
+    })
+    .build();
+
+  const codeWaits = toMainChecking({
+    id: "guild/story-17-code-outcome-still-waits-for-its-release",
+    title:
+      "Story 17: an outcome whose result has production lines moves from main-checking to release-waiting on green merge-commit CI with no 0-line size observation, and reaches released only after release.published",
+    project: "health-na",
+    head: "head-code",
+  })
+    .worldEvent(ci("health-na-svc", "head-code", "merge-commit", true), {
+      expect: {
+        states: { $o1: "release-waiting" },
+        world: { awaitedChecks: [awaitRelease("health-na-svc", "head-code")] },
+        trail: {
+          scope: "all",
+          absent: [
+            step("main-checking", "released"),
+            { kind: "check-observed", ...awaitNoCodeSize("health-na-svc", "head-code") },
+          ],
+        },
+      },
+    })
+    .worldEvent(released("health-na-svc", "head-code"), {
+      expect: {
+        states: { $o1: "closed" },
+        trail: { scope: "step", contains: [step("release-waiting", "released")] },
+      },
+    })
+    .build();
+
+  const contradictedZeroWaits = toMainChecking({
+    id: "guild/story-17-contradicted-no-code-claim-waits-for-its-release",
+    title:
+      "Story 17: a result that records 0 production lines but fails result.prod-size at 0 lines moves from main-checking to release-waiting",
+    project: "health-na",
+    head: "head-claim",
+    resultLines: 0,
+  })
+    .worldEvent(ci("health-na-svc", "head-claim", "merge-commit", true), {
+      expect: { states: { $o1: "main-checking" } },
+    })
+    .worldEvent(noCodeSize("health-na-svc", "head-claim", false), {
+      expect: {
+        states: { $o1: "release-waiting" },
+        world: { awaitedChecks: [awaitRelease("health-na-svc", "head-claim")] },
+        trail: { scope: "step", absent: [step("main-checking", "released")] },
+      },
+    })
+    .build();
+
+  // A GitHub repo observes the zero claim; a non-GitHub repo has no pull request to observe.
+  const mixedGithubNoCode = driveToMerging({
+    id: "guild/story-17-mixed-repos-github-no-code-observes-its-size",
+    title:
+      "Story 17: beside a non-GitHub repo, a GitHub repo's zero-line result reaches released only once result.prod-size confirms 0 lines",
+    stories: ["story-17", "story-18"],
+    config: mixedConfig(),
+    project: "gh-proj",
+    repo: "gh-svc",
+    head: "head-gh",
+    resultLines: 0,
+  })
+    .worldEvent(ci("gh-svc", "head-gh", "head", true))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: MERGE },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .worldEvent(merged("gh-svc", "head-gh"), { expect: { states: { $o1: "main-checking" } } })
+    .worldEvent(ci("gh-svc", "head-gh", "merge-commit", true), {
+      expect: {
+        states: { $o1: "main-checking" },
+        world: { awaitedChecks: [awaitNoCodeSize("gh-svc", "head-gh")] },
+      },
+    })
+    .worldEvent(noCodeSize("gh-svc", "head-gh", true), {
+      expect: {
+        states: { $o1: "closed" },
+        trail: {
+          scope: "all",
+          contains: [
+            step("main-checking", "released"),
+            { kind: "check-observed", ...awaitNoCodeSize("gh-svc", "head-gh") },
+          ],
+          absent: [step("main-checking", "release-waiting")],
+        },
+      },
+    })
+    .build();
+
+  const mixedLocalNoCode = driveToMerging({
+    id: "guild/story-17-mixed-repos-non-github-no-code-skips-the-size-observation",
+    title:
+      "Story 17: beside a GitHub repo, a non-GitHub repo's zero-line result goes from main-checking to released and closes with no size observation",
+    stories: ["story-17", "story-18"],
+    config: mixedConfig(),
+    project: "local-proj",
+    repo: "local-svc",
+    head: "head-local",
+    resultLines: 0,
+  })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: MERGE },
+      {
+        expect: {
+          states: { $o1: "closed" },
+          trail: {
+            scope: "all",
+            contains: [step("main-checking", "released"), step("released", "closed")],
+            absent: [
+              step("main-checking", "release-waiting"),
+              { kind: "check-observed", check: "result.prod-size" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     {
       fileName: "720-story-17-release-waiting-green-main-is-not-released.scenario.json",
@@ -750,6 +947,27 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     {
       fileName: "744-story-17-release-blocked-retry-bound-escalates.scenario.json",
       scenario: releaseRetryBoundEscalates,
+    },
+    {
+      fileName: "752-story-17-no-code-outcome-closes-without-a-release.scenario.json",
+      scenario: noCodeCloses,
+    },
+    {
+      fileName: "753-story-17-code-outcome-still-waits-for-its-release.scenario.json",
+      scenario: codeWaits,
+    },
+    {
+      fileName: "754-story-17-contradicted-no-code-claim-waits-for-its-release.scenario.json",
+      scenario: contradictedZeroWaits,
+    },
+    {
+      fileName: "755-story-17-mixed-repos-github-no-code-observes-its-size.scenario.json",
+      scenario: mixedGithubNoCode,
+    },
+    {
+      fileName:
+        "756-story-17-mixed-repos-non-github-no-code-skips-the-size-observation.scenario.json",
+      scenario: mixedLocalNoCode,
     },
   ];
 }

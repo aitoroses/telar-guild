@@ -58,7 +58,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
     };
     expect(() =>
       guildAcpRuntime.start(
-        { seat, profile, prompt: "inspect", workspace: "scratch", session: "" },
+        { seat, profile, prompt: "inspect", workspace: "scratch", session: "", debts: [] },
         powers,
       ),
     ).toThrow(expect.objectContaining({ code: "ISOLATION_REQUIRED" }));

@@ -127,7 +127,6 @@
     "modules/world/index.ts::WORKTREE_PREFACE",
     "modules/world/index.ts::attachRunnerGrants",
     "modules/world/index.ts::bbLogArgs",
-    "modules/world/index.ts::pendingFindingsBlock",
     "modules/world/index.ts::projectGitRepos",
     "modules/world/index.ts::removeSeatEnvironment",
     "modules/world/index.ts::requireRoot",

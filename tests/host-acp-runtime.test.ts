@@ -5,6 +5,8 @@ import { acpEvents, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
+  acmeConfig,
+  acpSeating,
   checkpoint,
   createHostScratch,
   git,
@@ -30,6 +32,9 @@ const DESIGN = {
 };
 
 const MANUAL = { manual: true } as const;
+
+const promptsIn = (log: string) =>
+  acpEvents(readFileSync(log, "utf8")).filter((e) => e.event === "prompt");
 
 describe("guild host: a role seated on guild/runtime/acp/1", () => {
   const scratch = createHostScratch("host-acp-runtime-");
@@ -250,6 +255,121 @@ export default machine.config({
       /^Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch\.\n\n/,
     );
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
+  });
+
+  /**
+   * A new-shape outcome with full readers, designed. The verifier runs on its own fake ACP agent,
+   * which pays the proof on its first prompt.
+   */
+  const designed = checkpoint(async () => {
+    const binPath = inject("telarBin");
+    const opening = {
+      project: "storefront",
+      title: "Ship typed dispatch",
+      doneWhen: "Dispatch takes a typed request",
+      subtraction: "Remove the switch block.",
+    };
+    const world = openingWorld(scratch, "acp-pending-findings", [opening], inject("checkedRoot"));
+    const acme = acmeConfig(world.origin);
+    const seatVerifier = (verifier: object): void =>
+      writeFileSync(
+        path.join(world.config, "telar.config.ts"),
+        teamConfigSource({
+          ...acme,
+          projects: [{ ...acme.projects[0], overrides: { readers: "full" } }],
+          initialCases: [opening],
+          seating: acpSeating(world.acp, { verifier }),
+        }),
+      );
+    const pass = async (): Promise<void> => {
+      const run = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+    };
+    const seatFor = async (role: string): Promise<string> =>
+      seatOf(
+        parseStatusView(
+          await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
+        ),
+        role,
+      );
+    const answer = async (role: string, name: string, payload: object): Promise<void> => {
+      const file = path.join(world.root, `${name}.json`);
+      writeFileSync(file, JSON.stringify(payload));
+      const run = await runTelar(binPath, ["answer", "c-000002", file], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${await seatFor(role)}`,
+      });
+      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+    };
+    const check = {
+      title: "Transport retry is refused",
+      setup: "pnpm install --frozen-lockfile",
+      command: "pnpm exec vitest run dispatch-retry",
+      expected: "1 passed, 0 failed",
+    };
+    const detail = "The check proves retries, which the order leaves out of scope";
+    // The verifier pays the proof on its first prompt, so the lead can dispute it.
+    const verifierAcp = writeFakeAcp(
+      world.binDir,
+      path.join(world.root, "verifier-acp.jsonl"),
+      {
+        answerCase: "c-000002",
+        answer: {
+          _tag: "Written",
+          scenarios: [{ kind: "case", id: "proof-scenario-1", title: "Typed dispatch proof" }],
+          checks: [check],
+        },
+      },
+      "verifier-acp",
+    );
+
+    seatVerifier({ mode: "turn", profile: verifierAcp.profile("acct-a") });
+    await pass();
+    await answer("architect", "design", { ...DESIGN, changeKind: "new-shape" });
+    return { binPath, world, verifierAcp, seatVerifier, pass, answer, check, detail };
+  });
+  it("shapes a new-shape outcome whose verifier proves on ACP", async () => {
+    await designed();
+  });
+
+  /** The verifier has proved the outcome and owes nothing while it builds. */
+  const proved = checkpoint(async () => {
+    const state = await designed();
+    await state.pass();
+    await state.answer("lead", "go", { _tag: "Go", decisions: [] });
+    await state.pass(); // the verifier's turn pays the proof
+    await state.pass(); // and ends
+    return state;
+  });
+
+  it("adds no findings block to a new session when none is pending", async () => {
+    const { verifierAcp } = await proved();
+    const prompts = promptsIn(verifierAcp.log);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.text).not.toContain("Pending findings");
+  });
+
+  it("lists the pending findings in a new session's first prompt, after the worktree preface", async () => {
+    const { binPath, world, verifierAcp, seatVerifier, pass, answer, check, detail } =
+      await proved();
+    // telar keeps one session per profile: on the next profile the verifier's thread starts anew.
+    seatVerifier({ mode: "turn", profile: verifierAcp.profile("acct-b") });
+    const checked = await runTelar(binPath, ["check"], world.config, world.home, world.env);
+    expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
+    await answer("lead", "reprove", {
+      _tag: "Reprove",
+      findings: [{ proof: check.title, order: "Transport retries", detail }],
+      decisions: [],
+    });
+    await pass();
+
+    const prompts = promptsIn(verifierAcp.log);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]?.text).toMatch(
+      new RegExp(
+        `^Work directly in this seat worktree[^\n]*\n\nPending findings on your debts:\n- c-000002 proofFindings: ${check.title} — ${detail}\n\n\\S`,
+      ),
+    );
   });
 
   it("records the turn's cost on the case", async () => {

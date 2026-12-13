@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.63.0](https://github.com/aitoroses/telar-guild/compare/v0.62.5...v0.63.0) (2026-12-13)
+
+
+### Features
+
+* **protocols:** count a withdrawn split part through a recorded closed replacement ([#321](https://github.com/aitoroses/telar-guild/issues/321)) ([360925e](https://github.com/aitoroses/telar-guild/commit/360925e1deb6ec92cf79ea6338a4a46e1f43750a))
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.41.0 ([c913f11](https://github.com/aitoroses/telar-guild/commit/c913f11f886b3a28014f472f11a3d2d2cf5ba0e5))
+* **deps:** pin telar 6.41.0 ([590ed68](https://github.com/aitoroses/telar-guild/commit/590ed68c89cb643f80dfd4c182f772df1980b21e))
+
 ## [0.62.5](https://github.com/aitoroses/telar-guild/compare/v0.62.4...v0.62.5) (2026-12-13)
 
 

@@ -68,16 +68,6 @@ export {
 } from "./actions/github-close-outcome-prs.ts";
 export { bbLogArgs, parseBbShow, type BbShowResult } from "./runners/bb-cli.ts";
 export {
-  parseBbCompletedTurns,
-  type BbCompletedTurn,
-  type BbCompletedTurnsResult,
-  type BbNativeTurnUsage,
-  type BbProviderThreadIdRank,
-  type BbTrailingNativeUsage,
-  type BbTrailingNativeUsd,
-  type BbTranscriptHomes,
-} from "./runners/bb-log.ts";
-export {
   MODEL_PRICING,
   calculateUsageUsd,
   lookupModelPricing,

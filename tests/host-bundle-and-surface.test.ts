@@ -12,6 +12,7 @@ import {
   ACME_CONFIG,
   INSTALL_DIR,
   KICKOFF,
+  REPO_ROOT,
   acmeConfig,
   acpSeating,
   assertInstallationFresh,
@@ -514,7 +515,7 @@ export default guild.config(config as never);
     }
   });
 
-  it("names no bb executable in any process grant of the checked spec", () => {
+  it("names no bb runner in any process grant, the declarations, the bundle or the source", () => {
     const origin = path.join(scratch, "no-bb-origin");
     const seated = guild.config({
       ...acmeConfig(origin),
@@ -531,6 +532,31 @@ export default guild.config(config as never);
     expect(seated.spec?.roster.grants?.["guild"]?.process).toEqual(
       expect.arrayContaining([expect.objectContaining({ executable: "git" })]),
     );
+
+    const declarations = readFileSync(path.join(INSTALL_DIR, "installation.d.mts"), "utf8");
+    expect(declarations).not.toMatch(/guild\/runner\/bb|BbOptions|bbRunner/);
+
+    const bundle = readFileSync(path.join(INSTALL_DIR, "installation.mjs"), "utf8");
+    const retiredIdUses = bundle.split("guild/runner/bb/1").length - 1;
+    const refusalUses =
+      bundle.match(
+        /RETIRED_RUNNER: runner "guild\/runner\/bb\/1"|===\s*[`"']guild\/runner\/bb\/1[`"']/g,
+      ) ?? [];
+    expect(retiredIdUses).toBeGreaterThan(0);
+    expect(refusalUses).toHaveLength(retiredIdUses);
+    const q = "[`\"']";
+    for (const subprocess of [
+      `${q}bb${q}`,
+      `${q}thread${q},\\s*${q}[a-z-]+${q}`,
+      `${q}project${q},\\s*${q}(create|delete)${q}`,
+      `${q}--provider${q}`,
+      "bb thread spawn",
+      "python3",
+    ]) {
+      expect(bundle).not.toMatch(new RegExp(subprocess));
+    }
+
+    expect(existsSync(path.join(REPO_ROOT, "modules", "world", "runners"))).toBe(false);
   });
 
   it("runs an ACP turn and records it with only the fake agent on PATH", async () => {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.4](https://github.com/aitoroses/telar-guild/compare/v0.62.3...v0.62.4) (2026-12-13)
+
+
+### Refactoring
+
+* **world:** delete the last bb runner modules ([#316](https://github.com/aitoroses/telar-guild/issues/316)) ([0491f3f](https://github.com/aitoroses/telar-guild/commit/0491f3f050028fef44d4bae56f59e85c2e369395))
+
 ## [0.62.3](https://github.com/aitoroses/telar-guild/compare/v0.62.2...v0.62.3) (2026-12-13)
 
 

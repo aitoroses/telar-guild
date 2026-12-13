@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.62.0](https://github.com/aitoroses/telar-guild/compare/v0.61.0...v0.62.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **world:** guild/runner/bb/1 is no longer registered and is no longer the default runner. Seat each automated role on guild/runtime/acp/1 profiles, or set manual: true; telar check refuses a role the work needs that has no seat (UNKNOWN_RUNNER), and a seating that names guild/runner/bb/1 fails admission with RETIRED_RUNNER. BbOptions is removed from the declarations.
+
+### Features
+
+* **world:** unregister the bb runner ([#303](https://github.com/aitoroses/telar-guild/issues/303)) ([ab60da4](https://github.com/aitoroses/telar-guild/commit/ab60da45e918a7ab83ca1f80ffdb9025df8540d6))
+
 ## [0.61.0](https://github.com/aitoroses/telar-guild/compare/v0.60.0...v0.61.0) (2026-12-13)
 
 

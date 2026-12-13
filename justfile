@@ -12,6 +12,7 @@ fmt-check:
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
+    telar_src="$(node --input-type=module -e 'import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);')"
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
     pids=()
@@ -33,8 +34,10 @@ lint:
     run_bg "check-arch" node lint/check-arch.ts
     run_bg "check-test-time" node lint/check-test-time.ts --check
     run_bg "check-pin-workflow-guard" bash scripts/check-pin-workflow-guard.sh
+    run_bg "check-release-merge" bash scripts/check-release-merge.sh
     run_bg "oxlint" pnpm exec oxlint --type-aware --deny-warnings
-    run_bg "ci-lint" bash -euo pipefail -c 'bash "$(node --input-type=module -e '\''import { resolvePinnedTelarCheckout } from "./modules/primitives/index.ts"; process.stdout.write(resolvePinnedTelarCheckout().checkoutDir);'\'')/scripts/ci-lint.sh" .github/workflows'
+    run_bg "ci-lint" bash "$telar_src/scripts/ci-lint.sh" .github/workflows
+    run_bg "release-cut-test" bash "$telar_src/scripts/release-cut-test.sh"
     failed=0
     for idx in "${!pids[@]}"; do
         n=$((idx + 1))

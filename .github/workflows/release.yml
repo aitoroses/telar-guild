@@ -13,6 +13,10 @@ on:
       - scripts/verify-guide.sh
   schedule:
     - cron: "*/10 * * * *"
+  workflow_run: # zizmor: ignore[dangerous-triggers] the release job reads only the GitHub API, merges by exact head and checks out nothing from the triggering run
+    workflows: [ci]
+    types: [completed]
+    branches: [release-please--branches--main--components--telar-guild]
   workflow_dispatch:
     inputs:
       tag:
@@ -28,17 +32,17 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.tag)
+    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && !inputs.tag)
     permissions:
       actions: write
       contents: write
       pull-requests: write
       statuses: write
-    uses: aitoroses/telar/.github/workflows/release-pr.yml@963baadf3f81169418f3bbfd717cfe25ecee6345
+    uses: aitoroses/telar/.github/workflows/release-pr.yml@57bd32acb4c6761640f0fbc24fbc860a791d6cc1
 
   build:
     needs: release
-    if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name != 'push' || needs.release.outputs.release_created == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event_name != 'workflow_run' && (github.event_name != 'push' || needs.release.outputs.release_created == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

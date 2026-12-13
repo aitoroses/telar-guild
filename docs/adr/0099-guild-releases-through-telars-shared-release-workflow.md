@@ -26,3 +26,12 @@ Pin-bump and release PRs report Commit Status `pr-title` so they satisfy the req
 ---
 
 2026-12-10 · Relaxes "one pin moves both": `scripts/bump-telar-pin.sh` now updates only `telar-pin.json` and package.json, never files under `.github/workflows`. The script exits 1 if any workflow file would be modified after it runs. The shared workflow SHA in `release.yml` now advances only by manual PR, since `release-pr.yml` is byte-identical at v6.4.0, v6.9.0 and main (sha256 `2c43706d3ad00f04ca715e6a85417d9ad9c46202fcfe72a78319e2c412203812`), and GITHUB_TOKEN cannot push workflow changes without the `workflows` permission, which ADR 0064 forbids.
+
+---
+
+2026-12-13 · outcome c-000643, Refs [telar#544](https://github.com/aitoroses/telar/issues/544). The release PR merges when its CI completes. A green release PR waited for a 10-minute tick, and that tick merged only once main's head had stayed unchanged long enough, so on busy days release PRs went unmerged for hours. The old merge step also skipped without merging and still reported success. From the pin of telar v6.41.1 ([telar#672](https://github.com/aitoroses/telar/pull/672)) onward:
+
+- **`release.yml` also runs on `workflow_run`** for a completed `ci.yml` run on the release PR branch `release-please--branches--main--components--telar-guild`. Its `release` job runs only when that run comes from this repository, and `build`, `publish` and `verify` skip it. Nothing checks out the triggering head. The shared job reads the GitHub API only.
+- **The shared workflow merges by exact head.** It merges the release PR with `--match-head-commit` only when `ci.yml` passed on the PR's current head and main's head is green. A head that moved waits for the next completion. A red head is refused, and its own `workflow_run` run fails. Every path writes `merged`, `waiting` or `refused` and its reason to the step summary and the job outputs.
+- **The tick stays as the fallback.** GitHub keeps one pending run per concurrency group, so a tick can replace a queued `workflow_run` run. Every tick applies the same rule, which recovers a lost event.
+- **`just lint` proves it.** It runs the pinned telar's `scripts/release-cut-test.sh`, which covers merged, waiting and refused heads. `scripts/check-release-merge.sh` checks guild's routing, which `ci-lint.sh` does not cover. The pinned checkout now also fetches telar's `.github/workflows/`, which that test reads.

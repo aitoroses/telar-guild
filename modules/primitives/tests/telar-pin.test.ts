@@ -229,9 +229,11 @@ function tagRepo(tagAt: "pinned" | "other") {
     spawnSync("git", ["-C", repo, ...GIT_CFG, ...args], { encoding: "utf8" }).stdout.trim();
   mkdirSync(path.join(repo, "docs", "design"), { recursive: true });
   mkdirSync(path.join(repo, "scripts"));
+  mkdirSync(path.join(repo, ".github", "workflows"), { recursive: true });
   mkdirSync(path.join(repo, "crates"));
   writeFileSync(path.join(repo, "docs", "design", "v.json"), "{}\n");
   writeFileSync(path.join(repo, "scripts", "ci-lint.sh"), "exit 0\n");
+  writeFileSync(path.join(repo, ".github", "workflows", "release-pr.yml"), "name: x\n");
   writeFileSync(path.join(repo, "crates", "big.rs"), "\n");
   git("init", "-q");
   git("add", ".");
@@ -246,11 +248,12 @@ function tagRepo(tagAt: "pinned" | "other") {
 }
 
 describe("resolvePinnedTelarCheckout (the pinned tag's sources)", () => {
-  it("fetches only scripts/ and docs/design/ of the tag that points at the pinned commit", () => {
+  it("fetches only scripts/, docs/design/ and .github/workflows/ of the tag that points at the pinned commit", () => {
     const { r, source } = tagRepo("pinned");
     const { checkoutDir } = resolvePinnedTelarCheckout({ repoRoot: r.root, source });
     expect(existsSync(path.join(checkoutDir, "docs", "design", "v.json"))).toBe(true);
     expect(existsSync(path.join(checkoutDir, "scripts", "ci-lint.sh"))).toBe(true);
+    expect(existsSync(path.join(checkoutDir, ".github", "workflows", "release-pr.yml"))).toBe(true);
     expect(existsSync(path.join(checkoutDir, "crates"))).toBe(false);
   });
 

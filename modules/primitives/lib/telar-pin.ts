@@ -135,11 +135,11 @@ function loadPinFor(root: string, options?: ResolveTelarOptions): TelarPin {
   return loadTelarPin(options?.pinPath ?? path.join(root, "telar-pin.json"));
 }
 
-// Shallow, sparse fetch of the pin's tag: only scripts/ and docs/design/ are read from source.
+// Shallow, sparse fetch of the pin's tag: only scripts/, docs/design/ and .github/workflows/ are read from source.
 function fetchTag(dir: string, source: string, pin: TelarPin): "ok" | "moved" | "failed" {
   const steps = [
     ["init", "-q"],
-    ["sparse-checkout", "set", "scripts", "docs/design"],
+    ["sparse-checkout", "set", "scripts", "docs/design", ".github/workflows"],
     ["fetch", "-q", "--depth", "1", source, `refs/tags/${pin.tag}`],
   ] as const;
   for (const step of steps) if (git(dir, step) === undefined) return "failed";
@@ -177,7 +177,7 @@ function materializeTag(root: string, pin: TelarPin, source: string | undefined)
   return dest;
 }
 
-/** The pinned tag's sources (scripts/ and docs/design/ only), checked against the pinned commit. */
+/** The pinned tag's sources (scripts/, docs/design/ and .github/workflows/ only), checked against the pinned commit. */
 export function resolvePinnedTelarCheckout(options?: ResolveTelarOptions): {
   readonly checkoutDir: string;
   readonly pin: TelarPin;

@@ -177,10 +177,12 @@ describe("guild host: verify-guide script and drift detection", () => {
       "utf8",
     );
 
+    const statusLine = '"missing": "chief-of-staff to read area-opened"';
+    expect(guideSource).toContain(statusLine);
     const staleStatusGuide = path.join(driftDir, "stale-status.md");
     writeFileSync(
       staleStatusGuide,
-      guideSource.replace('"roles": ["chief-of-staff"]', '"roles": ["topic"]'),
+      guideSource.replace(statusLine, '"missing": "topic to read area-opened"'),
     );
     const statusDrift = await runGuideVerify(binPath, [
       "--phase",

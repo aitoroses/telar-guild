@@ -227,23 +227,22 @@ telar status --json
   "next": ["telar case <id>"],
   "running": [],
   "stuck": [],
-  "waiting": [],
-  "yourTurn": [
+  "waiting": [
     {
       "ageMs": 0,
       "case": "c-000001",
+      "missing": "chief-of-staff to read area-opened",
       "protocol": "area",
-      "question": "Area acme is open. The User talks to you here: answer OpenTopic on this case to open a topic.",
-      "roles": ["chief-of-staff"],
       "sinceMs": 1700000000000,
       "state": "open",
       "title": "Area acme"
     }
-  ]
+  ],
+  "yourTurn": []
 }
 ```
 
-The chief of staff's unread message is `area-opened`: the area owes nothing, and this message is what brings the chief of staff to its first turn.
+The area case waits on the chief of staff reading `area-opened`, a notice that needs no answer, so nothing is your turn yet. That message is what brings the chief of staff to its first turn.
 
 Replay [the trail](../learn/why-guild.md#three-layers) from the installation home to confirm every stored fact is valid:
 

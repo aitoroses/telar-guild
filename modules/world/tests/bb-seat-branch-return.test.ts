@@ -70,6 +70,39 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     ).toEqual(["worktree", "worktree"]);
   });
 
+  it("keeps a worktree on one of the seat's stack branches as is", () => {
+    const { w, wake, dir } = seated();
+    git(dir, "checkout", "-q", "-b", "seat/acme/s-000007-part2");
+    git(dir, "commit", "-q", "--allow-empty", "-m", "part two");
+    writeFileSync(join(dir, "part.txt"), "tracked\n");
+    git(dir, "add", "part.txt");
+    git(dir, "commit", "-q", "-m", "part file");
+    writeFileSync(join(dir, "part.txt"), "edited\n");
+    const status = git(dir, "status", "--porcelain");
+    const before = refs(dir, SEAT, `${SEAT}-part2`);
+    const calls = w.gitCalls.length;
+
+    expect(refusal(wake())).toBeUndefined();
+
+    expect(git(dir, "symbolic-ref", "HEAD")).toBe(`${SEAT}-part2`);
+    expect(refs(dir, SEAT, `${SEAT}-part2`)).toEqual(before);
+    expect(git(dir, "status", "--porcelain")).toBe(status);
+    expect(w.gitCalls.slice(calls).map((c) => c.args?.[0])).toEqual(["worktree"]);
+    expect(worktreeAdds(w)).toBe(1);
+  });
+
+  it("returns a worktree on a branch that only shares the seat branch's prefix", () => {
+    const { wake, dir } = seated();
+    git(dir, "checkout", "-q", "-b", "seat/acme/s-000007x");
+    git(dir, "commit", "-q", "--allow-empty", "-m", "not the stack");
+    const [head] = refs(dir, "HEAD");
+
+    expect(refusal(wake())).toBeUndefined();
+
+    expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
+    expect(refs(dir, SEAT)).toEqual([head]);
+  });
+
   it("returns a worktree on a new branch to the seat branch, keeping every change", () => {
     const { w, wake, dir } = seated();
     git(dir, "checkout", "-q", "-b", "feat/other");
@@ -147,7 +180,7 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     const before = refs(dir, "HEAD", SEAT, "refs/heads/feat/side");
 
     const refused = refusal(wake());
-    expect(refused?.message).toContain("is on refs/heads/feat/side, and " + SEAT);
+    expect(refused?.message).toContain("is on refs/heads/feat/side, and seat/acme/s-000007 is not");
     expect(refused?.message).toContain("is not an ancestor of it; nothing was changed");
     expect(refused?.message).toContain(
       `Repair in ${dir}: commit or stash, git switch seat/acme/s-000007, bring the seat's commits over from feat/side with git merge or git cherry-pick`,
@@ -162,9 +195,11 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     git(dir, "branch", "-q", "-D", "seat/acme/s-000007");
 
     const refused = refusal(wake());
-    expect(refused?.message).toContain(`${SEAT} is missing; nothing was changed`);
     expect(refused?.message).toContain(
-      `Repair in ${dir}: git branch seat/acme/s-000007 origin/seat/acme/s-000007 if seat/acme/s-000007 was pushed, else git branch seat/acme/s-000007 feat/other;`,
+      "is on refs/heads/feat/other, and seat/acme/s-000007 is missing; nothing was changed",
+    );
+    expect(refused?.message).toContain(
+      `Repair in ${dir}: if seat/acme/s-000007 was pushed, git branch seat/acme/s-000007 origin/seat/acme/s-000007; otherwise git branch seat/acme/s-000007 feat/other. The next wake returns the worktree.`,
     );
     expect(git(dir, "symbolic-ref", "HEAD")).toBe("refs/heads/feat/other");
 
@@ -180,9 +215,11 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     git(dir, "worktree", "add", "-q", holder, "seat/acme/s-000007");
 
     const refused = refusal(wake());
-    expect(refused?.message).toContain(`is on refs/heads/feat/other, and ${SEAT} is checked out`);
     expect(refused?.message).toContain(
-      `Repair in ${holder}: commit its work, then git switch --detach;`,
+      `is on refs/heads/feat/other, and seat/acme/s-000007 is checked out in ${holder}`,
+    );
+    expect(refused?.message).toContain(
+      `Repair in ${holder}: commit, then git switch --detach. The next wake returns the worktree.`,
     );
     expect(git(dir, "symbolic-ref", "HEAD")).toBe("refs/heads/feat/other");
 

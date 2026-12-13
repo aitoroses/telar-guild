@@ -421,7 +421,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       expect(box.bbCalls[0]?.args).toEqual(bbThreadListArgs);
       expect(envArgOf(box.bbCalls[1]?.args)).toBe(expectedDir);
       expect(box.bbCalls[1]?.stdin).toBe(
-        "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.\n\nbuild",
+        "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.\n\nbuild",
       );
       expect(existsSync(expectedDir)).toBe(true);
       expect(gitOutput(expectedDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe(
@@ -506,7 +506,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       );
       expect(spawnCalls).toHaveLength(2);
       expect(spawnCalls[0]?.stdin).toBe(
-        "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.\n\naudit head",
+        "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.\n\naudit head",
       );
       expect(spawnCalls[1]?.stdin).toBe("talk");
       expect(tellCalls).toHaveLength(1);
@@ -552,7 +552,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
           dir,
           hasWorktree: true,
           preface:
-            "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.",
+            "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.",
         });
         expect(lsRemotes()).toBe(before);
         expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000003");
@@ -612,7 +612,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000002");
         expect(gitOutput(dir, "rev-parse", "HEAD")).toBe(mainHead);
         expect(lastSpawnStdin(box)).toBe(
-          "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.\n\nbuild",
+          "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.\n\nbuild",
         );
       } finally {
         box.cleanup();

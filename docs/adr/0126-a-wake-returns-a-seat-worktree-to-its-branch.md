@@ -5,6 +5,7 @@
 A builder that ran `git checkout -b <branch>` in its seat worktree left the worktree off its seat branch `seat/<installation>/<seat>`. Every later wake, a fresh `bb` spawn or an ACP turn start, refused the seat with `WORKSPACE_FOREIGN_BRANCH`, and the seat stayed unwakeable until someone repaired the worktree by hand with `git branch -f` and `git checkout`.
 
 - **The wake returns the worktree when that is safe.** `prepareSeatEnvironment`, which both runtimes call, finds the seat worktree on another branch. When the seat branch exists, is checked out in no other worktree and is an ancestor of the branch checked out, it fast-forwards the seat branch to that commit with a compare-and-swap `git update-ref <seat> <new> <old>`, then renames the worktree's HEAD with `git symbolic-ref HEAD <seat>`. HEAD keeps its commit, so the index, uncommitted edits and untracked files stay as they were.
+- **The seat's stack branches are its own.** A worktree on `seat/<installation>/<seat>-<part>`, a part of a stacked split, is kept as is, like one on the seat branch or detached. The hyphen keeps seat `s-000007` from claiming `s-0000070`.
 - **Every other case fails closed with a repair that works for its reason.** It throws `WORKSPACE_FOREIGN_BRANCH` naming the worktree and both branches, and changes nothing. A git failure during the return is `RUNNER_ERROR`.
   - A missing seat branch: recreate it with `git branch <seat> origin/<seat>` if it was pushed, else `git branch <seat> <other>`. The next wake returns the worktree.
   - A seat branch checked out in another worktree: commit that worktree's work, then run `git switch --detach` there. The next wake returns the worktree.
@@ -20,7 +21,7 @@ git has no hook that can refuse a checkout: `post-checkout` runs after the switc
 
 - The runner's process grants gain `git merge-base --is-ancestor` and `git symbolic-ref HEAD`. The agent's shell gains nothing.
 - The branch the agent created stays, local and remote: nothing is deleted, pushed or fetched.
-- A worktree on its seat branch or detached costs no new git call.
+- A worktree on its seat branch, on a stack branch or detached costs no new git call.
 - A continuing `bb` wake that tells a live thread without a fresh spawn runs no return, as it ran no guard before.
 
 ## Status

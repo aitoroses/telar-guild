@@ -251,7 +251,7 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
         dir: worktreeDir,
         hasWorktree: true,
         preface:
-          "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.",
+          "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.",
       });
 
       // Builder switches to a custom PR branch, makes a commit, and leaves dirty uncommitted files.
@@ -651,7 +651,7 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
       dir: "/r/workspaces/s-multi",
       hasWorktree: true,
       preface:
-        "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.",
+        "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.",
     });
   });
 

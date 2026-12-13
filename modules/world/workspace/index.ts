@@ -187,7 +187,7 @@ function materializeWorkspaceCacheFiles(
 }
 
 export const WORKTREE_PREFACE =
-  "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.";
+  "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.";
 
 /** `git ls-remote`, which `prepareSeatEnvironment` runs to find a predecessor's pushed branch. */
 export const SEAT_BASE_GRANT: ProcessGrantDecl = Object.freeze({
@@ -284,7 +284,7 @@ function returnSeatBranch(
   const refuse = (reason: string, repair: string): RunnerError =>
     new RunnerError(
       "WORKSPACE_FOREIGN_BRANCH",
-      `seat worktree ${path} is on ${branch}, and ${seatBranch} ${reason}; nothing was changed. Repair ${repair}`,
+      `seat worktree ${path} is on ${branch}, and ${seat} ${reason}; nothing was changed. Repair ${repair}`,
     );
   const sha = (ref: string): string | undefined => {
     const args = ["rev-parse", "--verify", "--quiet", ref];
@@ -298,7 +298,7 @@ function returnSeatBranch(
   if (seatSha === undefined) {
     throw refuse(
       "is missing",
-      `in ${path}: git branch ${seat} origin/${seat} if ${seat} was pushed, else git branch ${seat} ${other}; the next wake returns the worktree.`,
+      `in ${path}: if ${seat} was pushed, git branch ${seat} origin/${seat}; otherwise git branch ${seat} ${other}. The next wake returns the worktree.`,
     );
   }
   const elsewhere = otherBlocks.find((lines) => lines.includes(`branch ${seatBranch}`));
@@ -306,7 +306,7 @@ function returnSeatBranch(
     const holder = elsewhere.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
     throw refuse(
       `is checked out in ${String(holder)}`,
-      `in ${String(holder)}: commit its work, then git switch --detach; the next wake returns the worktree.`,
+      `in ${String(holder)}: commit, then git switch --detach. The next wake returns the worktree.`,
     );
   }
   const branchSha = sha(branch);
@@ -340,15 +340,15 @@ function returnedPreface(returned: readonly ReturnedRepo[]): string {
   return returned
     .map(
       ({ repo, from, to }) =>
-        `The wake returned repo ${repo} from branch ${from} to this seat's branch ${to} at the same commit, with uncommitted changes kept; ${from} is left as it was. Commit only on ${to}; never check out or create another branch in this worktree.`,
+        `The wake returned repo ${repo} from branch ${from} to this seat's branch ${to} at the same commit, with uncommitted changes kept; ${from} is left as it was. Commit only on ${to}, or its ${to}-<part> branches for a stacked split; never check out or create any other branch in this worktree.`,
     )
     .join(" ");
 }
 
 /**
  * The repos that still need this seat's worktree, and the worktrees the wake returned to the seat
- * branch. A repo whose worktree is on the seat branch or detached is kept as is; one on another
- * branch goes through `returnSeatBranch`.
+ * branch. A repo whose worktree is on the seat branch, on one of its `<seat branch>-<part>` stack
+ * branches or detached is kept as is; one on another branch goes through `returnSeatBranch`.
  */
 function reposWithoutSeatWorktree(
   seat: RunnerSeatRef,
@@ -379,7 +379,9 @@ function reposWithoutSeatWorktree(
     );
     if (entry === undefined) return true;
     const branch = entry.find((l) => l.startsWith("branch "))?.slice("branch ".length);
-    if (branch !== undefined && branch !== seatBranch) {
+    // seat/<installation>/<seat>-<part> branches are the seat's stack; the hyphen keeps s-000007
+    // from claiming s-0000070.
+    if (branch !== undefined && branch !== seatBranch && !branch.startsWith(`${seatBranch}-`)) {
       const path = entry.find((l) => l.startsWith("worktree "))?.slice("worktree ".length) ?? "";
       const others = blocks.filter((lines) => lines !== entry);
       returned.push(returnSeatBranch(repo.id, path, branch, seatBranch, others, powers));

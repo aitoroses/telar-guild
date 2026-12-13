@@ -3,10 +3,15 @@ import { describe, expect, it } from "vitest";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { DEFAULT_GUILD_SEATING } from "../modules/world/index.ts";
 
-const base = { format: "telar-guild.config/1", accounts: [], areas: [{ id: "guild" }], projects: [] };
+const base = {
+  format: "telar-guild.config/1",
+  accounts: [],
+  areas: [{ id: "guild" }],
+  projects: [],
+};
 
 function refusal(seating: unknown): string {
-  const admitted = admitGuildConfig({ ...base, seating } as never);
+  const admitted = admitGuildConfig({ ...base, seating });
   expect(Result.isFailure(admitted)).toBe(true);
   return JSON.stringify(admitted);
 }
@@ -23,7 +28,7 @@ describe("the bb runner is retired", () => {
   });
 
   it("admits an empty seating, and the default seating names no runner", () => {
-    expect(Result.isSuccess(admitGuildConfig({ ...base, seating: {} } as never))).toBe(true);
+    expect(Result.isSuccess(admitGuildConfig({ ...base, seating: {} }))).toBe(true);
     expect(DEFAULT_GUILD_SEATING.runner).toBeUndefined();
     expect(JSON.stringify(DEFAULT_GUILD_SEATING)).not.toContain("bb");
   });

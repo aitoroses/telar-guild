@@ -103,6 +103,20 @@ describe("lint/check-docs", () => {
         },
       ]),
     );
+    const firstMatch = `export const versions = ["0.15.0", "123.456.789+abcdefghijklmn", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"];`;
+    expect(firstMatch).toHaveLength(100);
+    const firstMatchDoc = `# Exports\n\n<!-- x-release-please-start-version -->\n\n\`\`\`ts\n${firstMatch}\n\`\`\`\n\n<!-- x-release-please-end -->\n`;
+    withFixture({ "docs/reference/exports.md": firstMatchDoc }, (dir) =>
+      expect(docs.checkReleaseFormat(dir)).toEqual([
+        {
+          check: "release-format",
+          file: "docs/reference/exports.md",
+          line: 6,
+          message:
+            "Release rewrite to v999.999.999 reformats this line; keep version-bearing lines formatted the same at every version length.",
+        },
+      ]),
+    );
     withFixture({}, (dir) => expect(docs.checkReleaseFormat(dir)).toEqual([]));
     withFixture(
       {
@@ -140,17 +154,19 @@ describe("lint/check-docs", () => {
     const src = [
       "keep 1.2.3",
       "<!-- x-release-please-start-version -->",
-      "pin @v0.15.0 and 1.0.0-rc.1+build.5",
-      "<!-- x-release-please-end -->",
-      "outside 0.15.0",
+      "pin @v1.0.0-rc.1+build.5 and 0.15.0",
+      "inline 0.15.0 and 0.15.0 # x-release-please-version",
+      "<!-- x-release-please-end 0.15.0 -->",
+      "outside 0.15.0 <!-- x-release-please-end -->",
       "inline 0.15.0-beta.2 # x-release-please-version",
     ].join("\n");
     expect(docs.rewriteRelease(src, "2.0.0").split("\n")).toEqual([
       "keep 1.2.3",
       "<!-- x-release-please-start-version -->",
-      "pin @v2.0.0 and 2.0.0",
-      "<!-- x-release-please-end -->",
-      "outside 0.15.0",
+      "pin @v2.0.0 and 0.15.0",
+      "inline 2.0.0 and 0.15.0 # x-release-please-version",
+      "<!-- x-release-please-end 2.0.0 -->",
+      "outside 0.15.0 <!-- x-release-please-end -->",
       "inline 2.0.0 # x-release-please-version",
     ]);
   });

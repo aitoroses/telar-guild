@@ -52,7 +52,7 @@ const REDIRECTS_FILE = "docs/redirects.json";
 const KINDS = ["pages", "anchors"] as const;
 const RELEASE_CONFIG = "release-please-config.json";
 const RELEASE_PROBES = ["0.0.0", "999.999.999"] as const;
-const RELEASE_VERSION_RE = /(\d+)\.(\d+)\.(\d+)(-[\w.]+)?(\+[-\w.]+)?/g;
+const RELEASE_VERSION_RE = /\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[-\w.]+)?/;
 const RELEASE_MARKER_RE = /x-release-please-([\w-]+)/g;
 const RELEASE_MARKERS = new Set(["start-version", "end", "version"]);
 const JSONPATH_RE = /^\$(?:\.[A-Za-z_$][\w$-]*)+$/;
@@ -368,10 +368,12 @@ export function rewriteRelease(content: string, version: string): string {
     .split(/\r?\n/)
     .map((l) => {
       if (l.includes("x-release-please-version")) return l.replace(RELEASE_VERSION_RE, version);
-      if (l.includes("x-release-please-start-version")) inBlock = true;
-      else if (inBlock && l.includes("x-release-please-end")) inBlock = false;
-      else if (inBlock) return l.replace(RELEASE_VERSION_RE, version);
-      return l;
+      if (!inBlock) {
+        inBlock = l.includes("x-release-please-start-version");
+        return l;
+      }
+      inBlock = !l.includes("x-release-please-end");
+      return l.replace(RELEASE_VERSION_RE, version);
     })
     .join("\n");
 }

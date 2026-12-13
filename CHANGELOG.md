@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.58.1](https://github.com/aitoroses/telar-guild/compare/v0.58.0...v0.58.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **release:** keep release-please rewrites format-neutral ([#285](https://github.com/aitoroses/telar-guild/issues/285)) ([8f6e2ad](https://github.com/aitoroses/telar-guild/commit/8f6e2ad39a0f9121808bbe59e32c7ae7b4de4fc6))
+
 ## [0.58.0](https://github.com/aitoroses/telar-guild/compare/v0.57.10...v0.58.0) (2026-12-13)
 
 

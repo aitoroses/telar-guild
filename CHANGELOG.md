@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.58.3](https://github.com/aitoroses/telar-guild/compare/v0.58.2...v0.58.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.35.4 ([b10c9ec](https://github.com/aitoroses/telar-guild/commit/b10c9ecbaa39328a09eae1b07c261b3183862c60))
+* **deps:** pin telar 6.35.4 ([3b079ef](https://github.com/aitoroses/telar-guild/commit/3b079ef98826a8f76c3c7ab3d36b46bc8b89be40))
+* **runner:** a wake returns a seat worktree to its branch ([#289](https://github.com/aitoroses/telar-guild/issues/289)) ([beed373](https://github.com/aitoroses/telar-guild/commit/beed373f53f498711ee2b4d75a7839e0c20d7fd5))
+
 ## [0.58.2](https://github.com/aitoroses/telar-guild/compare/v0.58.1...v0.58.2) (2026-12-13)
 
 

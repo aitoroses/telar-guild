@@ -47,6 +47,7 @@
     "docs/how-to/configure-your-team.md#upgrading-from-per-shape-await-to-telar-wait",
     "docs/how-to/configure-your-team.md#upgrading-from-v040-to-v050",
     "docs/how-to/configure-your-team.md#upgrading-to-telar-300",
+    "docs/how-to/configure-your-team.md#watch-and-attach-from-a-bb-terminal",
     "docs/how-to/improve-with-measures.md#1-read-the-current-vital-signs",
     "docs/how-to/improve-with-measures.md#2-find-the-configuration-lever",
     "docs/how-to/improve-with-measures.md#3-change-one-configuration-field-and-check-it",
@@ -128,6 +129,7 @@
     "docs/reference/runners.md#guild-seat-runners",
     "docs/reference/runners.md#guildrunnerbb1",
     "docs/reference/runners.md#guildruntimeacp1",
+    "docs/reference/runners.md#guildsurfacebb1",
     "docs/reference/runners.md#options"
   ]
 }

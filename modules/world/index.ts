@@ -220,6 +220,7 @@ export {
 } from "./workspace/index.ts";
 export { renderRunnersReference } from "./runners-doc.ts";
 export { GUILD_ACP_RUNTIME_ID, guildAcpRuntime } from "./runtime/acp.ts";
+export { guildBbSurface } from "./surface/bb.ts";
 
 export interface GuildWorldOptions {
   readonly grants?: GuildGrantOptions;

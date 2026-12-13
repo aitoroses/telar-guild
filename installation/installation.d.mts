@@ -30,6 +30,7 @@ export type GuildRunnerChoice =
 export type RuntimeSeating = {
   readonly manual?: boolean;
   readonly mode?: RuntimeMode;
+  readonly surface?: string;
   readonly runner?: never;
   readonly options?: never;
 } & (
@@ -89,6 +90,7 @@ export interface GuildHostConfigInput {
     readonly roles: Readonly<Record<string, NonEmpty<string>>>;
   };
   readonly seating?: Seating;
+  readonly surfaces?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly initialCases?: readonly ({
     readonly area: string;
     readonly title: string;

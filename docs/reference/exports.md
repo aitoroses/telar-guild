@@ -153,7 +153,11 @@ Learn: [Openings](../learn/configuration-and-seating.md#openings).
 ## Seating
 
 ```ts
-import type { GuildRunnerChoice, RoleSeating, Seating } from "github:aitoroses/telar-guild@v0.57.10";
+import type {
+  GuildRunnerChoice,
+  RoleSeating,
+  Seating,
+} from "github:aitoroses/telar-guild@v0.57.10";
 
 export const checkSeating = (
   seating: Seating,
@@ -201,7 +205,7 @@ export const architect: RuntimeSeating = {
 };
 ```
 
-Per-role entry under [`Seating`](#seating)`.roles` that seats the role on one runtime `profile` or an ordered failover list of `profiles`, never both, and never with a `runner` or `options`. A role seated this way does not inherit `seating.runner`. The guild runtime `guild/runtime/acp/1` runs each turn in the seat's worktree; see [`guild/runtime/acp/1`](runners.md#guildruntimeacp1).
+Per-role entry under [`Seating`](#seating)`.roles` that seats the role on one runtime `profile` or an ordered failover list of `profiles`, never both, and never with a `runner` or `options`. A role seated this way does not inherit `seating.runner`. The guild runtime `guild/runtime/acp/1` runs each turn in the seat's worktree; see [`guild/runtime/acp/1`](runners.md#guildruntimeacp1). Optional `surface` names the surface `telar attach` opens the role's seat on when no `--surface` is given, such as [`guild/surface/bb/1`](runners.md#guildsurfacebb1); it never changes who wakes the role.
 
 Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 

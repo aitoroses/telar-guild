@@ -130,6 +130,7 @@ export type GuildRunnerChoice =
 export type RuntimeSeating = {
   readonly manual?: boolean;
   readonly mode?: RuntimeMode;
+  readonly surface?: string;
   readonly runner?: never;
   readonly options?: never;
 } & (

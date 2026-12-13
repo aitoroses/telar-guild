@@ -645,13 +645,6 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
           },
         },
       }),
-      files: fakeFiles(),
-      network() {
-        throw new Error("no network");
-      },
-      process() {
-        throw new Error("existingSeatEnvironment must never spawn processes");
-      },
     });
     expect(multiEnv).toEqual({
       dir: "/r/workspaces/s-multi",

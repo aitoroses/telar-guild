@@ -65,7 +65,7 @@ export function readGuildRules(read: WorldPowers["read"]): GuildRules {
 }
 
 export function requireRoot(
-  powers: WorldPowers,
+  powers: Pick<WorldPowers, "roots">,
   name: "config" | "home" | "repos" | "workspaces" | "cache",
 ): string {
   const dir = powers.roots[name];
@@ -106,7 +106,7 @@ type ProjectRepoRule = Schema.Schema.Type<typeof ProjectRepoRuleSchema>;
 
 function projectRepoRules(
   project: string,
-  powers: WorldPowers,
+  powers: Pick<WorldPowers, "read">,
 ): Result.Result<readonly ProjectRepoRule[], string> {
   const decoded = decodeGuildRules(powers.read.rules());
   if (Result.isFailure(decoded)) {
@@ -121,7 +121,7 @@ function projectRepoRules(
 
 export function projectGitRepos(
   project: string,
-  powers: WorldPowers,
+  powers: Pick<WorldPowers, "read">,
 ): Result.Result<readonly GitRepo[], string> {
   const repos = projectRepoRules(project, powers);
   if (Result.isFailure(repos)) return Result.fail(repos.failure);
@@ -202,7 +202,10 @@ interface SeatEnvironment {
   readonly preface: string;
 }
 
-export function existingSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers): SeatEnvironment {
+export function existingSeatEnvironment(
+  seat: RunnerSeatRef,
+  powers: Pick<WorldPowers, "read" | "roots">,
+): SeatEnvironment {
   const project = seatProject(seat, powers);
   if (project === undefined) {
     return { dir: requireRoot(powers, "home"), hasWorktree: false, preface: "" };

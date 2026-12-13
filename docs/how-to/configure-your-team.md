@@ -81,6 +81,59 @@ To review stalled builds, set `machine.stall` to positive millisecond intervals 
 
 Once the review interval passes, stop the host and confirm the turn has exited and returned its lease. The chief can then answer `Suspend` with a reason on the building outcome. The suspended outcome keeps its workspace and releases its build slot. To continue, answer `Resume` with a reason. The outcome waits in `reopening` for normal slot admission.
 
+### Watch and attach from a bb terminal
+
+The surface [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) lets you watch the inbox and open a role's current session in a bb environment terminal. It changes no wake: roles on `guild/runner/bb/1` keep their bb threads. Attach needs a role seated on `guild/runtime/acp/1` with a resumable profile: a `resumeCmd` whose `{session}` telar replaces with the session ID, a `transcriptDir` where the adapter writes `<session>.jsonl`, and `pricing` for the model.
+
+<!-- x-release-please-start-version -->
+
+```ts
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.57.10";
+
+export default installation.config({
+  name: "acme",
+  surfaces: { "guild/surface/bb/1": {} },
+  seating: {
+    roles: {
+      user: { manual: true },
+      architect: {
+        mode: "turn",
+        surface: "guild/surface/bb/1",
+        profile: {
+          runtime: "guild/runtime/acp/1",
+          account: "primary",
+          cfg: {
+            executable: "claude-agent-acp",
+            model: "opus",
+            resumeCmd: ["claude", "--resume", "{session}"],
+            transcriptDir: "/srv/acme/transcripts",
+            pricing: { opus: { input: 15, output: 75 } },
+          },
+        },
+      },
+    },
+  },
+});
+```
+
+<!-- x-release-please-end -->
+
+The surface takes only `{}`. A runtime role's `surface` is its default for `telar attach`. Without one, attach uses `telar.std/surface/terminal/1`. `--surface` overrides both for one call, which is also how to choose it for a role listed in `machine.roles`.
+
+Run these as yourself, without `TELAR_SEAT`. In one bb environment terminal, watch the inbox:
+
+```sh
+telar -i acme status --surface guild/surface/bb/1 --watch
+```
+
+In another, open the seat:
+
+```sh
+telar attach acme/s-000004 --surface guild/surface/bb/1
+```
+
+telar waits for a running turn (or cancels it with `--now`), holds the seat and runs the native program in the foreground in the directory the seat's turns used. While you are attached the host gives the seat no turn, and a second `telar attach` is refused with `SEAT_HELD`. Exit the native program to detach. telar then records the new usage once and releases the seat, and the next turn continues the same session. Disconnecting from a persistent terminal can leave the native program running, and telar keeps holding the seat until it exits.
+
 ### Put a spec first
 
 Use `OrderPart` with `specRef: "example/project#1"` when the chief opens a linked outcome. Split parts inherit that reference. Use `Order` for unrelated work.

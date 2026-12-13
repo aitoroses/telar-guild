@@ -135,6 +135,7 @@ import {
   GUILD_RUNNERS,
   admitRunnerSurfaces,
   guildAcpRuntime,
+  guildBbSurface,
   githubCloseOutcomePrs,
   githubPrProdSizeObserver,
   githubReleaseContainsObserver,
@@ -155,6 +156,7 @@ export interface GuildHostConfigInput extends ImprovementSettings {
   readonly federation?: boolean;
   readonly slots?: GuildSlotsConfig;
   readonly seating?: GuildSeating;
+  readonly surfaces?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly initialCases?: readonly GuildOpening[];
   readonly grants?: GuildGrantOptions;
   readonly checks?: { readonly command?: readonly string[] };
@@ -204,6 +206,7 @@ export const GuildHostConfigInputSchema: Schema.Decoder<GuildHostConfigInput> = 
   slots: opt(GuildSlotsConfigSchema),
   machine: opt(MachineSchema),
   seating: opt(telarType<GuildSeating>("Seating")),
+  surfaces: opt(Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown))),
   initialCases: opt(Schema.Array(GuildOpeningSchema)),
   grants: opt(
     Schema.Struct({
@@ -554,6 +557,7 @@ function buildHostConfig(input: GuildHostConfigInput | GuildHostConfig): GuildHo
     ...(input.slots !== undefined ? { slots: input.slots } : {}),
     ...(input.machine !== undefined ? { machine: input.machine } : {}),
     ...(seating !== undefined ? { seating } : {}),
+    ...(input.surfaces !== undefined ? { surfaces: input.surfaces } : {}),
     ...(input.grants !== undefined ? { grants: input.grants } : {}),
     ...(input.checks !== undefined ? { checks: input.checks } : {}),
     ...(input.pollIntervalMs !== undefined ? { pollIntervalMs: input.pollIntervalMs } : {}),
@@ -571,6 +575,7 @@ const COPIED_KEYS = [
   "name",
   "federation",
   "slots",
+  "surfaces",
   "retro",
   "garden",
   "improvements",
@@ -751,6 +756,7 @@ const guildInstallationDef: GuildDef = defineInstallation({
   capabilities: ["process", "network", "read", "files"],
   runners: GUILD_RUNNERS,
   runtimes: [guildAcpRuntime],
+  surfaces: [guildBbSurface],
   observers: [
     commandObserver,
     githubChecksObserver,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.5](https://github.com/aitoroses/telar-guild/compare/v0.62.4...v0.62.5) (2026-12-13)
+
+
+### Bug Fixes
+
+* **queries:** speed up vital-signs and read historical roles ([#318](https://github.com/aitoroses/telar-guild/issues/318)) ([e1aa861](https://github.com/aitoroses/telar-guild/commit/e1aa861d083e9936e2fc0031301c474ff6d23596)), closes [#202](https://github.com/aitoroses/telar-guild/issues/202)
+
 ## [0.62.4](https://github.com/aitoroses/telar-guild/compare/v0.62.3...v0.62.4) (2026-12-13)
 
 

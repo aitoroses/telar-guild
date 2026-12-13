@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.63.3](https://github.com/aitoroses/telar-guild/compare/v0.63.2...v0.63.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** pin telar 6.42.0 ([ec868eb](https://github.com/aitoroses/telar-guild/commit/ec868ebca745afd46e5005db99d8280ff148a0aa))
+* **deps:** pin telar 6.42.0 ([7f40430](https://github.com/aitoroses/telar-guild/commit/7f40430badffa7ed1ec6fcc02b0ac8fada3d070e))
+
 ## [0.63.2](https://github.com/aitoroses/telar-guild/compare/v0.63.1...v0.63.2) (2026-12-13)
 
 

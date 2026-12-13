@@ -230,6 +230,10 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       specVersion: "a".repeat(64),
     };
     expect(decodeMeasure(sampleMeasure)).toEqual(sampleMeasure);
+    // ADR 0122 retired the seat. Historical measures still record the role that acted.
+    const historical = { ...sampleMeasure, role: "maintainer" };
+    expect(decodeMeasure(historical)).toEqual(historical);
+    expect(() => decodeMeasure({ ...sampleMeasure, role: "unknown-role" })).toThrow();
     const unkeyed = { value: null, case: null, role: null, seat: null, keyKind: null, key: null };
     expect(decodeMeasure({ ...sampleMeasure, ...unkeyed })).toEqual({
       ...sampleMeasure,
@@ -309,6 +313,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       "else",
       "end",
       "exists",
+      "filter",
       "from",
       "glob",
       "group",
@@ -320,6 +325,7 @@ describe("MeasureCatalogEntry, VITAL_SIGN_CATALOG and defineMeasureCatalog", () 
       "left",
       "like",
       "limit",
+      "materialized",
       "not",
       "null",
       "offset",

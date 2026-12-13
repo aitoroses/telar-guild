@@ -1,20 +1,20 @@
 import * as Schema from "effect/Schema";
 import { defineView, type NoViewArgs, type View } from "telar/spec";
-import { ARRIVES_MEASURE_SQLS } from "./arrives.ts";
-import { MeasureRowSchema, compactSql, type MeasureRow } from "./catalog.ts";
-import { CONVERGES_MEASURE_SQLS } from "./converges.ts";
-import { COSTS_MEASURE_SQLS } from "./costs.ts";
-import { WORKS_MEASURE_SQLS } from "./works.ts";
+import { ARRIVES_SELECTS } from "./arrives.ts";
+import { MeasureRowSchema, TRAIL_DIMENSION_CTES, compactSql, type MeasureRow } from "./catalog.ts";
+import { CONVERGES_SELECTS } from "./converges.ts";
+import { COSTS_SELECTS } from "./costs.ts";
+import { WORKS_SELECTS } from "./works.ts";
 
-const ALL_MEASURE_SQLS: readonly string[] = [
-  ...WORKS_MEASURE_SQLS,
-  ...CONVERGES_MEASURE_SQLS,
-  ...ARRIVES_MEASURE_SQLS,
-  ...COSTS_MEASURE_SQLS,
+const ALL_SELECTS: readonly string[] = [
+  ...WORKS_SELECTS,
+  ...CONVERGES_SELECTS,
+  ...ARRIVES_SELECTS,
+  ...COSTS_SELECTS,
 ];
 
 const VITAL_SIGNS_SQL: string = compactSql(
-  `${ALL_MEASURE_SQLS.map((sql) => `SELECT * FROM (${sql})`).join(" UNION ALL ")} ORDER BY measure, at, "case", role, seat, value`,
+  `WITH RECURSIVE ${TRAIL_DIMENSION_CTES} ${ALL_SELECTS.map((sql) => `SELECT * FROM (${sql})`).join(" UNION ALL ")} ORDER BY measure, at, "case", role, seat, value`,
 );
 
 export const vitalSigns: View<MeasureRow, NoViewArgs> = defineView({

@@ -1,7 +1,5 @@
 import { RunnerError, type RunnerState } from "telar/spec";
 
-export const BB_DEFAULT_BIN = "bb";
-
 export interface BbShowResult {
   readonly id: string;
   readonly state: RunnerState;

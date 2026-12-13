@@ -10,8 +10,7 @@
     "modules/protocols/lib/outcome-contracts.ts::projectOutcomeConfig": 115,
     "modules/protocols/lib/outcome-protocol.ts::outcomeProtocol": 514,
     "modules/world/observers.ts::guildObservers": 211,
-    "modules/world/runners/bb-log.ts::parseBbCompletedTurns": 208,
-    "modules/world/runners/bb-usage.ts::collectBbWork": 224
+    "modules/world/runners/bb-log.ts::parseBbCompletedTurns": 208
   },
   "deadExports": [
     "modules/config/lib/schema.ts::MeasureBetter",
@@ -123,9 +122,6 @@
     "modules/world/index.ts::PrDiffFile",
     "modules/world/index.ts::PrProdSizeOptions",
     "modules/world/index.ts::PrProdSizeResult",
-    "modules/world/index.ts::SeatTranscriptCollectInput",
-    "modules/world/index.ts::TranscriptHomes",
-    "modules/world/index.ts::TranscriptProviderFamily",
     "modules/world/index.ts::TurnWindowInput",
     "modules/world/index.ts::UsagePricingOptions",
     "modules/world/index.ts::WORKTREE_PREFACE",

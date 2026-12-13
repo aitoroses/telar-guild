@@ -1,6 +1,8 @@
 import { RunnerError, formatIsoUtc, parseIsoUtc } from "telar/spec";
 import { isRec, optNum, optStr, type Rec } from "./bb-cli.ts";
-import { MAX_RECENT_TURNS, THREAD_START } from "./bb-cursor.ts";
+
+const MAX_RECENT_TURNS = 32;
+const THREAD_START = "thread-start";
 
 export interface BbNativeTurnUsage {
   readonly readings: Readonly<Record<string, number>>;

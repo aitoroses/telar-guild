@@ -19,10 +19,18 @@ import {
 afterEach(removeWorlds);
 
 const SEAT = "refs/heads/seat/acme/s-000007";
-/** A world whose seat worktree exists, with one seat commit on its branch. */
-const seated = () => {
+/**
+ * A world whose seat worktree exists, with one seat commit on its branch. With `bare`, the repo's
+ * remote is a bare clone the seat can push to.
+ */
+const seated = (options: { readonly bare?: boolean } = {}) => {
   const w = createWorld();
-  const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
+  let remote = w.remote;
+  if (options.bare === true) {
+    remote = `${w.remote}.git`;
+    git(w.roots.home, "clone", "-q", "--bare", w.remote, remote);
+  }
+  const read = { cases: [outcome], rules: rulesFor(remote), seats: [activeSeat("s-000007")] };
   const wake = (powers: WorldPowers = w.powers(read)): unknown => {
     w.threads.length = 0;
     try {
@@ -199,13 +207,51 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
       "is on refs/heads/feat/other, and seat/acme/s-000007 is missing; nothing was changed",
     );
     expect(refused?.message).toContain(
-      `Repair in ${dir}: if seat/acme/s-000007 was pushed, git branch seat/acme/s-000007 origin/seat/acme/s-000007; otherwise git branch seat/acme/s-000007 feat/other. The next wake returns the worktree.`,
+      `Repair in ${dir}: if seat/acme/s-000007 was pushed, git fetch origin seat/acme/s-000007:seat/acme/s-000007; otherwise git branch seat/acme/s-000007 feat/other. The next wake returns the worktree, or, if seat/acme/s-000007 is not an ancestor of feat/other, refuses with the diverged repair.`,
     );
     expect(git(dir, "symbolic-ref", "HEAD")).toBe("refs/heads/feat/other");
 
     git(dir, "branch", "seat/acme/s-000007", "feat/other");
     expect(refusal(wake())).toBeUndefined();
     expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
+  });
+
+  it("restores a pushed seat branch with the fetch repair, and the next wake returns", () => {
+    const { wake, dir } = seated({ bare: true });
+    git(dir, "push", "-q", "origin", "seat/acme/s-000007");
+    git(dir, "checkout", "-q", "-b", "feat/other");
+    git(dir, "commit", "-q", "--allow-empty", "-m", "builds on the pushed seat branch");
+    git(dir, "branch", "-q", "-D", "seat/acme/s-000007");
+    expect(refusal(wake())?.message).toContain("seat/acme/s-000007 is missing");
+
+    git(dir, "fetch", "-q", "origin", "seat/acme/s-000007:seat/acme/s-000007");
+    const [head] = refs(dir, "HEAD");
+    expect(refusal(wake())).toBeUndefined();
+    expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
+    expect(refs(dir, SEAT)).toEqual([head]);
+  });
+
+  it("refuses a restored seat branch that diverged with the diverged repair, which then works", () => {
+    const { wake, dir } = seated({ bare: true });
+    git(dir, "commit", "-q", "--allow-empty", "-m", "pushed seat work");
+    git(dir, "push", "-q", "origin", "seat/acme/s-000007");
+    git(dir, "checkout", "-q", "-b", "feat/other", "HEAD~1");
+    git(dir, "commit", "-q", "--allow-empty", "-m", "side work");
+    git(dir, "branch", "-q", "-D", "seat/acme/s-000007");
+    expect(refusal(wake())?.message).toContain("seat/acme/s-000007 is missing");
+
+    git(dir, "fetch", "-q", "origin", "seat/acme/s-000007:seat/acme/s-000007");
+    const refused = refusal(wake());
+    expect(refused?.message).toContain("is not an ancestor of it; nothing was changed");
+    expect(refused?.message).toContain(
+      `Repair in ${dir}: commit or stash, git switch seat/acme/s-000007, bring the seat's commits over from feat/other with git merge or git cherry-pick`,
+    );
+
+    git(dir, "switch", "-q", "seat/acme/s-000007");
+    git(dir, "merge", "-q", "--no-edit", "feat/other");
+    expect(refusal(wake())).toBeUndefined();
+    expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
+    expect(git(dir, "merge-base", "--is-ancestor", "feat/other", SEAT)).toBe("");
   });
 
   it("fails closed when another worktree holds the seat branch, and its repair lets the next wake return", () => {

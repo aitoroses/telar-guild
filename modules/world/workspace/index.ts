@@ -298,7 +298,7 @@ function returnSeatBranch(
   if (seatSha === undefined) {
     throw refuse(
       "is missing",
-      `in ${path}: if ${seat} was pushed, git branch ${seat} origin/${seat}; otherwise git branch ${seat} ${other}. The next wake returns the worktree.`,
+      `in ${path}: if ${seat} was pushed, git fetch origin ${seat}:${seat}; otherwise git branch ${seat} ${other}. The next wake returns the worktree, or, if ${seat} is not an ancestor of ${other}, refuses with the diverged repair.`,
     );
   }
   const elsewhere = otherBlocks.find((lines) => lines.includes(`branch ${seatBranch}`));

@@ -68,6 +68,7 @@ describe("guild/upcaster/outcome/1", () => {
       sizeAttempt: "",
       specRef: "",
       releaseAttempt: "",
+      partReplacements: [],
     });
   });
 
@@ -89,6 +90,7 @@ describe("guild/upcaster/outcome/1", () => {
       sizeAttempt: "",
       specRef: "",
       releaseAttempt: "",
+      partReplacements: [],
     });
     const withAttempts = {
       ...data,
@@ -96,6 +98,7 @@ describe("guild/upcaster/outcome/1", () => {
       sizeAttempt: "f-000010",
       specRef: "example/project#1",
       releaseAttempt: "f-000020",
+      partReplacements: [{ part: "c-000010", by: "c-000020" }],
     };
     expect(outcomeUpcaster.upcast(input("outcome", withAttempts, facts)).data).toEqual(
       withAttempts,

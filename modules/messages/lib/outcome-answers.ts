@@ -1,6 +1,6 @@
 import type { CaseRef } from "telar/spec";
 import type { StdTypedRef } from "telar/std";
-import type { Decision, LeadEscalation } from "./kinds.ts";
+import type { Decision, LeadEscalation, PartReplacement } from "./kinds.ts";
 import type { Head } from "./refs.ts";
 
 export type ChangedLines = number;
@@ -219,6 +219,11 @@ export type LeadAnswer =
       readonly decisions: Decisions;
     }
   | { readonly _tag: "SplitDone" }
+  | {
+      readonly _tag: "ReplacePart";
+      readonly replacement: PartReplacement;
+      readonly decisions: readonly [Decision, ...Decision[]];
+    }
   | { readonly _tag: "AbandonParts"; readonly reason: string }
   | LeadEscalation;
 

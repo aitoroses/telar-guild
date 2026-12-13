@@ -91,6 +91,12 @@ export type Decision = {
 };
 
 // One record per answer that carries decisions, appended to the case where it was answered.
+// A withdrawn split part and the closed outcome that delivered it (ADR 0131).
+export type PartReplacement = {
+  readonly part: CaseRef;
+  readonly by: CaseRef;
+};
+
 export type DecisionRecord = {
   readonly fact: string;
   readonly role: string;
@@ -98,6 +104,7 @@ export type DecisionRecord = {
   readonly operation?: PendingOperation;
   readonly outcome?: DecisionOutcome;
   readonly class?: DecisionClass;
+  readonly replacement?: PartReplacement;
 };
 
 type Decisions = readonly [Decision, ...Decision[]];

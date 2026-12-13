@@ -15,6 +15,7 @@ import {
 } from "./lib/host-harness.ts";
 
 // An ACP agent that answers the architect's design through `telar answer` and logs each prompt.
+// On `cfg.limitedAccount` it answers the prompt with a JSON-RPC 429, which acpRuntime classifies `limited`.
 const FAKE_ACP = `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -31,6 +32,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (msg.method === "session/prompt") {
     const text = msg.params.prompt.map((block) => block.text ?? "").join("");
     appendFileSync(cfg.log, JSON.stringify({ cwd: process.cwd(), text, account: process.env.TELAR_ACCOUNT }) + "\\n");
+    if (cfg.limitedAccount !== undefined && process.env.TELAR_ACCOUNT === cfg.limitedAccount) {
+      send({ id: msg.id, error: { code: 429, message: "usage limit" } });
+      continue;
+    }
     writeFileSync(cfg.answerFile, JSON.stringify(cfg.answer));
     execFileSync(process.env.TELAR_BIN, ["answer", cfg.answerCase, cfg.answerFile]);
     const usage = { inputTokens: 1000, outputTokens: 200 };
@@ -56,9 +61,14 @@ const MANUAL = { manual: true } as const;
 
 describe("guild host: a role seated on guild/runtime/acp/1", () => {
   const scratch = createHostScratch("host-acp-runtime-");
-  async function seatArchitect(shared = false) {
+  /**
+   * Seats the architect on ACP. `shared` seats it on two machine profiles, the first on an
+   * exhausted account; `failover` seats it on two profiles with quota, the first answering 429.
+   */
+  async function seatArchitect(machineMode?: "shared" | "failover") {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, shared ? "shared-origin" : "acp-origin");
+    const shared = machineMode !== undefined;
+    const originDir = path.join(scratch, machineMode ? `${machineMode}-origin` : "acp-origin");
     mkdirSync(originDir, { recursive: true });
     const gitEnv = {
       ...process.env,
@@ -76,7 +86,7 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
 
     const world = openingWorld(
       scratch,
-      shared ? "shared-architect" : "acp-architect",
+      machineMode ? `${machineMode}-architect` : "acp-architect",
       [],
       inject("checkedRoot"),
     );
@@ -92,6 +102,7 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
         answerFile: path.join(world.root, "design.json"),
         answerCase: "c-000002",
         answer: DESIGN,
+        ...(machineMode === "failover" ? { limitedAccount: "acct-full" } : {}),
       }),
     );
     const profile = {
@@ -105,12 +116,13 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
     };
     const machine = path.join(world.root, "machine");
     if (shared) {
+      const fullFraction = machineMode === "shared" ? 1 : 0.1;
       mkdirSync(machine);
       writeFileSync(
         path.join(machine, "installation.ts"),
         `import { machine as std } from "telar/std";
 export const machine = std.withReaders({
-  sample: (account, at) => ({ kind: "observed", observedAt: at, windows: [{ id: "sample", usedFraction: account === "acct-full" ? 1 : 0.1 }] })
+  sample: (account, at) => ({ kind: "observed", observedAt: at, windows: [{ id: "sample", usedFraction: account === "acct-full" ? ${fullFraction} : 0.1 }] })
 });
 export const { declare, call } = machine;
 `,
@@ -212,7 +224,7 @@ export default machine.config({
   const seated = checkpoint(() => seatArchitect());
 
   it("skips a full account for a shared architect turn and returns the selected lease", async () => {
-    const { world, machine, acpLog } = await seatArchitect(true);
+    const { world, machine, acpLog } = await seatArchitect("shared");
     const leases = await runTelar(
       inject("telarBin"),
       ["query", "leases", "--json"],
@@ -237,6 +249,52 @@ export default machine.config({
     });
     const turn: unknown = JSON.parse(readFileSync(acpLog, "utf8"));
     expect(turn).toMatchObject({ account: "acct-arch" });
+  });
+
+  it("moves a limited (429) architect turn to the second profile in the same pass", async () => {
+    const binPath = inject("telarBin");
+    const { world, machine, acpLog } = await seatArchitect("failover");
+    const accounts = readFileSync(acpLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((line): unknown => {
+        const turn: unknown = JSON.parse(line);
+        return isJsonRecord(turn) && turn["account"];
+      });
+    expect(accounts).toEqual(["acct-full", "acct-arch"]);
+    const leases = await runTelar(
+      binPath,
+      ["query", "leases", "--json"],
+      machine,
+      world.home,
+      world.env,
+    );
+    expect(leases.status, leases.stdout + leases.stderr).toBe(0);
+    const query: unknown = JSON.parse(leases.stdout);
+    const rows: unknown = isJsonRecord(query) && query["rows"];
+    const turns = (Array.isArray(rows) ? rows : []).map((row: unknown) => {
+      const details: unknown = JSON.parse(String(isJsonRecord(row) && row["details"]));
+      const grant = isJsonRecord(details) && details["grant"];
+      const latest: unknown = JSON.parse(String(isJsonRecord(details) && details["latest"]));
+      return {
+        account: isJsonRecord(grant) && grant["account"],
+        turn: isJsonRecord(grant) && grant["turn"],
+        limited: isJsonRecord(latest) && typeof latest["limitedUntil"] === "number",
+      };
+    });
+    expect(turns.toSorted((x, y) => String(x.turn).localeCompare(String(y.turn)))).toEqual([
+      { account: "acct-full", turn: "turn:0:1", limited: true },
+      { account: "acct-arch", turn: "turn:1:2", limited: false },
+    ]);
+    const shown = await runTelar(
+      binPath,
+      ["case", "c-000002", "--json"],
+      world.config,
+      world.home,
+      world.env,
+    );
+    expect(shown.status, shown.stderr).toBe(0);
+    expect(JSON.parse(shown.stdout)).toMatchObject({ state: "shaped" });
   });
 
   it("runs the architect's turn in its seat worktree with the worktree preface", async () => {

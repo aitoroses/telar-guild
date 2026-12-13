@@ -22,17 +22,10 @@ import { guildObservers, type GuildObservers } from "./observers.ts";
 import {
   BB_RUNNER_ID,
   BbOptionsSchema,
-  DEFAULT_FAILOVER_COOLDOWN_MS,
   bbRunner,
-  buildRotatedPrompt,
   resolveParentThread,
-  rotateBbThread,
-  shouldIncludeHandoffOutput,
   type BbEffort,
   type BbOptions,
-  type BbCompactionTrigger,
-  type BbSpawnOverrides,
-  type RotateBbThreadInput,
 } from "./runners/bb.ts";
 
 export {
@@ -92,13 +85,10 @@ export {
   bbSpawnArgs,
   bbStopArgs,
   bbTellArgs,
-  bbThreadReparentArgs,
   bbThreadTitle,
   parseBbProjectCreate,
   parseBbShow,
-  parseBbShowFailure,
   parseBbSpawn,
-  type BbShowFailure,
   type BbShowResult,
 } from "./runners/bb-cli.ts";
 export {
@@ -107,28 +97,6 @@ export {
   parseBbThreadList,
   type BbListedThread,
 } from "./runners/bb-seat-threads.ts";
-export {
-  extractBbLogErrorText,
-  hasRecordedFailedAccounts,
-  parseFailedAccounts,
-  recordFailedAccount,
-  serializeFailedAccounts,
-} from "./runners/bb-failover.ts";
-export {
-  decideRoutedFollowUp,
-  matchSeatRoutingRule,
-  requireEligibleCandidate,
-  resolveEligibleCandidates,
-  type AdoptedAccount,
-  type AdoptedRouteTarget,
-  type AdoptedRoutingRule,
-  type AdoptedRoutingRules,
-  type CurrentSeatRoute,
-  type ResolvedRouteCandidate,
-  type RoutedWakeDecision,
-  type RoutedWakeMigrate,
-  type RoutedWakeStay,
-} from "./routing/index.ts";
 export {
   parseBbCompletedTurns,
   type BbCompletedTurn,
@@ -173,17 +141,10 @@ export {
 export {
   BB_RUNNER_ID,
   BbOptionsSchema,
-  DEFAULT_FAILOVER_COOLDOWN_MS,
   bbRunner,
-  buildRotatedPrompt,
   resolveParentThread,
-  rotateBbThread,
-  shouldIncludeHandoffOutput,
   type BbEffort,
   type BbOptions,
-  type BbCompactionTrigger,
-  type BbSpawnOverrides,
-  type RotateBbThreadInput,
 };
 export {
   PENDING_FINDING_FIELDS,

@@ -211,26 +211,6 @@ export function readPollCursor(
   };
 }
 
-export function resetCursorHolderFields(
-  thread: string,
-  rotations: number,
-): Readonly<Record<string, string>> {
-  return {
-    pollThread: thread,
-    pollUpdatedAt: CURSOR_CLEARED,
-    pollLastSeq: "-1",
-    pollLastUsd: "0",
-    pollLastUsdTurn: THREAD_START,
-    pollRecentTurns: "[]",
-    pollProviderThreadId: CURSOR_CLEARED,
-    pollProviderThreadIdRank: CURSOR_CLEARED,
-    pollTranscriptHomes: "{}",
-    pollEvictedFixedUsd: "0",
-    pollFailedEvidence: CURSOR_CLEARED,
-    rotations: String(rotations),
-  };
-}
-
 export function cursorHolderFields(
   thread: string,
   cursor: BbPollCursor,

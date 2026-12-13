@@ -3,7 +3,6 @@ import { EffortSchema, type Effort } from "../../config/index.ts";
 import { BB_DEFAULT_BIN } from "./bb-cli.ts";
 
 export const BB_RUNNER_ID = "guild/runner/bb/1" as const;
-export const DEFAULT_FAILOVER_COOLDOWN_MS: number = 15 * 60 * 1000;
 
 export const BbEffortSchema: Schema.Literals<readonly ["low", "medium", "high", "xhigh", "max"]> =
   EffortSchema;
@@ -18,14 +17,9 @@ export interface BbOptions {
   readonly model?: string | undefined;
   readonly effort?: BbEffort | undefined;
   readonly providerOptions?: Readonly<Record<string, string>> | undefined;
-  readonly failoverCooldownMs?: number | undefined;
 }
 
 export const bbBin = (options: BbOptions): string => options.bin ?? BB_DEFAULT_BIN;
-export const failoverCooldownMs = (options: BbOptions): number =>
-  options.failoverCooldownMs ?? DEFAULT_FAILOVER_COOLDOWN_MS;
-
-const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
 const PROVIDER_OPTION_KEY_RE = /^[^\s=]+$/;
 
@@ -78,15 +72,6 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
             : `providerOptions key ${JSON.stringify(invalidKey)} must be non-empty and contain no whitespace, "=", or NUL`;
         }),
       ),
-    ),
-  ),
-  failoverCooldownMs: Schema.optionalKey(
-    PositiveInt.pipe(
-      Schema.annotate({
-        description:
-          "Optional positive integer milliseconds a poll records a failed account in `holder.failedAccounts` after a provider-level error.",
-        default: DEFAULT_FAILOVER_COOLDOWN_MS,
-      }),
     ),
   ),
 });

@@ -51,11 +51,11 @@ Running too many builds at once saturates machine resources and multiplies merge
 
 ## Account pools and routing rules
 
-Teams with multiple model accounts need hard area boundaries and automatic failover when an account hits a rate limit.
+Teams with multiple model accounts need hard area boundaries, and a role on ACP profiles needs to fail over to its next profile when an account hits a rate limit.
 
 - An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas` and `enabled` flag.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). An optional `maxEstimatedLines` bound in `match` routes a seat by the size of its case's design, so small builds can run on a cheaper model; see [`routing[].match.maxEstimatedLines`](../reference/config.md#routing). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
-- A role seated on `guild/runtime/acp/1` profiles in [`machine.roles`](../reference/config.md#top-level-settings) runs on the profiles its matching rule orders, and admission refuses a rule whose accounts give such a role no compatible model. When the ACP runtime reports a turn `limited`, the seat moves to the role's next profile. `guild/runner/bb/1` does not read `routing[]`: it spawns every seat from its [`BbOptions`](../reference/exports.md#bboptions) ([ADR 0128](../adr/0128-the-bb-runner-is-retired-in-steps.md)).
+- A role seated on `guild/runtime/acp/1` profiles in [`machine.roles`](../reference/config.md#top-level-settings) runs on the profiles its matching rule orders, and admission refuses a rule whose accounts give such a role no compatible model. When the ACP runtime reports a turn `limited`, the seat moves to the role's next profile. `guild/runner/bb/1` does not read `routing[]` and does not fail over between accounts: it spawns every seat from its [`BbOptions`](../reference/exports.md#bboptions) ([ADR 0128](../adr/0128-the-bb-runner-is-retired-in-steps.md)).
 
 ## Federation
 

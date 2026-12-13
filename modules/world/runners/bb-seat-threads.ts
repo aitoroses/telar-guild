@@ -67,7 +67,7 @@ export function parseBbThreadList(stdout: string): readonly BbListedThread[] | u
   return threads;
 }
 
-export function tryBb(
+function tryBb(
   options: BbOptions,
   args: readonly string[],
   powers: WorldPowers,
@@ -93,16 +93,13 @@ function heldThreads(read: WorldPowers["read"]): ReadonlySet<string> {
  * One listing of every thread on the host. `children(id)` is every thread `bb thread archive`
  * would take with it directly: its children and its lifecycle-owned threads.
  */
-export interface BbThreadGraph {
+interface BbThreadGraph {
   readonly threads: readonly BbListedThread[];
   readonly nowMs: number;
   readonly children: (id: string) => readonly BbListedThread[];
 }
 
-export function listBbThreadGraph(
-  options: BbOptions,
-  powers: WorldPowers,
-): BbThreadGraph | undefined {
+function listBbThreadGraph(options: BbOptions, powers: WorldPowers): BbThreadGraph | undefined {
   let threads: readonly BbListedThread[] | undefined;
   let nowMs: number | undefined;
   try {
@@ -143,7 +140,7 @@ function seatIsAmbiguous(seat: RunnerSeatRef, read: WorldPowers["read"]): boolea
  * could also use: the title and environment then do not tell their threads apart, so none of
  * `threads` may be treated as this seat's.
  */
-export function ownSeatThreads(
+function ownSeatThreads(
   graph: BbThreadGraph,
   input: {
     readonly seat: RunnerSeatRef;

@@ -167,7 +167,6 @@ export function collectBbWork(
   readonly work?: readonly RunnerWork[] | undefined;
   readonly overlay?: BbHolderOverlay | undefined;
   readonly cursor?: BbPollCursor | undefined;
-  readonly rawLog?: string | undefined;
 } {
   const logOut = powers.process({
     executable: bbBin(options),
@@ -389,6 +388,5 @@ export function collectBbWork(
     ...(work.length > 0 ? { work } : {}),
     ...(overlay !== undefined ? { overlay } : {}),
     cursor: nextCursor,
-    rawLog: logOut.stdout,
   };
 }

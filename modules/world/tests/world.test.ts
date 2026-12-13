@@ -16,11 +16,9 @@ import {
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
   admitRunnerSurfaces,
-  decideRoutedFollowUp,
   guildObservers,
   guildRosterGrants,
   guildWorld,
-  type AdoptedRoutingRules,
   type GuildRunnerId,
   type GuildRunners,
   type RunnerSurface,
@@ -361,82 +359,6 @@ describe("federation opt-in", () => {
         case: { $check: "case" },
         failStates: { $check: "failStates" },
       },
-    });
-  });
-});
-
-describe("routing policy boundary", () => {
-  it("decides follow-up wakes from a typed CurrentSeatRoute", () => {
-    const rule = {
-      match: { role: "builder" },
-      prefer: { account: "primary", model: "claude-opus-5-5", effort: "high" as const },
-      fallback: [{ account: "backup", model: "claude-sonnet-5-5", effort: "medium" as const }],
-    };
-    const rules: AdoptedRoutingRules = {
-      projectAreas: { app: "core" },
-      accounts: new Map([
-        ["primary", { id: "primary", provider: "anthropic", enabled: true }],
-        ["backup", { id: "backup", provider: "anthropic", enabled: true }],
-      ]),
-      routing: [rule],
-    };
-    const seat = {
-      installation: "demo",
-      seat: "s-000001",
-      role: "builder",
-      binding: { kind: "case" as const, case_id: "c-000001" },
-    };
-
-    const current = {
-      account: "primary",
-      provider: "anthropic",
-      prefer: "primary",
-      model: "claude-sonnet-5-5",
-    };
-
-    const stay = decideRoutedFollowUp({
-      seat,
-      rule,
-      rules,
-      context: { role: "builder", project: "app", area: "core" },
-      current,
-      failedAccounts: {},
-      previousFailedAccounts: { backup: "2026-12-11T20:00:00Z" },
-    });
-    expect(stay).toEqual({
-      kind: "stay",
-      candidate: {
-        account: "primary",
-        provider: "anthropic",
-        model: "claude-opus-5-5",
-        effort: "high",
-      },
-      routedPrefer: "primary",
-      modelChanged: true,
-      effortChanged: true,
-      failedAccounts: {},
-      failedAccountsChanged: true,
-    });
-
-    const migrate = decideRoutedFollowUp({
-      seat,
-      rule,
-      rules,
-      context: { role: "builder", project: "app", area: "core" },
-      current,
-      failedAccounts: { primary: "2026-12-11T21:00:00Z" },
-    });
-    expect(migrate).toEqual({
-      kind: "migrate",
-      candidate: {
-        account: "backup",
-        provider: "anthropic",
-        model: "claude-sonnet-5-5",
-        effort: "medium",
-      },
-      routedPrefer: "primary",
-      reason: "account-failover:primary->backup",
-      failedAccounts: { primary: "2026-12-11T21:00:00Z" },
     });
   });
 });

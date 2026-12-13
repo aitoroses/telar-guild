@@ -17,97 +17,9 @@ import {
   bbRunner,
   readSeatShowText,
 } from "../index.ts";
-import { processResult, timedResult } from "./bb-runner-harness.ts";
+import { processResult } from "./bb-runner-harness.ts";
 
 describe("guild/runner/bb/1: D2 regressions, cache files, and seat show", () => {
-  it("deduplicates an unchanged poll error after cooldown expiry and records new failure evidence", () => {
-    // An unchanged poll error after the cooldown expires must not renew failedAccounts; new failure evidence does.
-    let errHolder: Record<string, string> = {
-      runner: "bb",
-      thread: "thread-err",
-      account: "claude-1",
-      routedAccount: "claude-1",
-      provider: "acp-claude-1",
-    };
-    const mergeErr = (next: Readonly<Record<string, string | undefined>> | undefined) => {
-      if (next === undefined) return;
-      for (const [k, v] of Object.entries(next)) {
-        if (typeof v === "string" && v.length > 0) errHolder[k] = v;
-      }
-    };
-    const pollErrAt = (atIso: string, updatedAt: number, logCallsOut: WorldProcessRequest[]) =>
-      bbRunner.poll(
-        { ref: "thread-err", options: { project: "p1", failoverCooldownMs: 60_000 } },
-        {
-          roots: { config: "/r/c", home: "/r/h", repos: "/r/r", workspaces: "/r/w" },
-          read: fakeRead({
-            seats: [
-              {
-                id: "s-err",
-                role: "builder",
-                phase: "active",
-                binding: { kind: "all" },
-                eligibleFor: [],
-                labels: {},
-                holder: errHolder,
-              },
-            ],
-          }),
-          files: fakeFiles(),
-          network() {
-            throw new Error("no network");
-          },
-          process(req) {
-            const [g, s] = req.args ?? [];
-            if (g === "thread" && s === "show") {
-              return timedResult(
-                atIso,
-                0,
-                JSON.stringify({
-                  thread: {
-                    id: "thread-err",
-                    status: "error",
-                    providerId: "acp-claude-1",
-                    archivedAt: null,
-                    deletedAt: null,
-                    updatedAt,
-                    error: "HTTP 429 quota exhausted",
-                  },
-                }),
-              );
-            }
-            if (g === "thread" && s === "log") {
-              logCallsOut.push(req);
-              return timedResult(atIso, 0, "[]");
-            }
-            return timedResult(atIso, 0, "{}");
-          },
-        },
-      );
-
-    const logCalls1: WorldProcessRequest[] = [];
-    const p1 = pollErrAt("2026-12-01T10:00:00.000Z", 1796119200000, logCalls1);
-    expect(p1.holder?.["failedAccounts"]).toBe(
-      JSON.stringify({ "claude-1": "2026-12-01T10:01:00.000Z" }),
-    );
-    expect(p1.holder?.["pollFailedEvidence"]).toBe("thread-err|1796119200000|-1");
-    mergeErr(p1.holder);
-
-    // 5 minutes later (AFTER cooldown expired!), same unchanged updatedAt=1796119200000 -> must NOT renew cooldown or call log.
-    const logCalls2: WorldProcessRequest[] = [];
-    const p2 = pollErrAt("2026-12-01T10:05:00.000Z", 1796119200000, logCalls2);
-    expect(p2.holder).toBeUndefined();
-    expect(logCalls2).toHaveLength(0);
-
-    // New failure evidence (updatedAt advanced) -> DOES record a fresh cooldown.
-    const logCalls3: WorldProcessRequest[] = [];
-    const p3 = pollErrAt("2026-12-01T10:06:00.000Z", 1796119560000, logCalls3);
-    expect(p3.holder?.["failedAccounts"]).toBe(
-      JSON.stringify({ "claude-1": "2026-12-01T10:07:00.000Z" }),
-    );
-    expect(p3.holder?.["pollFailedEvidence"]).toBe("thread-err|1796119560000|-1");
-  });
-
   it("materializes workspaceCacheFiles idempotently via powers.files with {{cache}} expansion, TOML/JSON control-char escaping, and unquoted control-char refusal", () => {
     const backing = fakeFiles({ roots: { workspaces: {}, cache: {} } });
     const writes: Array<{

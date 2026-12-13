@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.62.2](https://github.com/aitoroses/telar-guild/compare/v0.62.1...v0.62.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **release:** refactor commits cut a patch release ([#312](https://github.com/aitoroses/telar-guild/issues/312)) ([d192458](https://github.com/aitoroses/telar-guild/commit/d192458d48bac83dfe3d9f9cfd53305ea30ac90e))
+* **world:** list pending findings in a new ACP session's first prompt ([#311](https://github.com/aitoroses/telar-guild/issues/311)) ([ad3adc9](https://github.com/aitoroses/telar-guild/commit/ad3adc9835e246d89af9c6eff5d65200eef9d0bf))
+
+
+### Refactoring
+
+* **world:** delete the bb usage poll and transcript collector ([#309](https://github.com/aitoroses/telar-guild/issues/309)) ([c7bc784](https://github.com/aitoroses/telar-guild/commit/c7bc7846bbd7d8c0d6b55de21ae08fa81aa256da))
+
 ## [0.62.1](https://github.com/aitoroses/telar-guild/compare/v0.62.0...v0.62.1) (2026-12-13)
 
 

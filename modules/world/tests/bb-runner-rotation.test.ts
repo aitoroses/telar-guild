@@ -250,7 +250,8 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
       expect(existingSeatEnvironment(seat, basePowers)).toEqual({
         dir: worktreeDir,
         hasWorktree: true,
-        preface: "Work directly in this seat worktree; do not copy the repo elsewhere.",
+        preface:
+          "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.",
       });
 
       // Builder switches to a custom PR branch, makes a commit, and leaves dirty uncommitted files.
@@ -649,7 +650,8 @@ describe("guild/runner/bb/1: provider options, rotation, and compaction", () => 
     expect(multiEnv).toEqual({
       dir: "/r/workspaces/s-multi",
       hasWorktree: true,
-      preface: "Work directly in this seat worktree; do not copy the repo elsewhere.",
+      preface:
+        "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.",
     });
   });
 

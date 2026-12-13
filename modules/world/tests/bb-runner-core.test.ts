@@ -42,6 +42,12 @@ import {
   projectArgOf,
 } from "./bb-runner-harness.ts";
 
+/** The return of a seat worktree to its branch: the ancestry check and the HEAD rename. */
+const RETURN_GRANTS = [
+  { executable: "git", argsPrefix: ["merge-base", "--is-ancestor"] },
+  { executable: "git", argsPrefix: ["symbolic-ref", "HEAD"] },
+];
+
 const reseatRules = (remote: string) => ({
   projects: { storefront: { repos: [{ id: "app", remote, defaultBranch: "main" }] } },
 });
@@ -148,6 +154,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
         { executable: "git", argsPrefix: ["ls-remote"] },
+        ...RETURN_GRANTS,
       ],
       std: [],
     });
@@ -172,6 +179,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
         { executable: "git", argsPrefix: ["ls-remote"] },
+        ...RETURN_GRANTS,
       ],
       std: [{ executable: "claude", argsPrefix: [] }],
     });
@@ -179,7 +187,11 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
     const profile = { runtime: GUILD_ACP_RUNTIME_ID, account: "primary", cfg: {} } as const;
     const everyRole = Object.fromEntries(GUILD_ROLE_NAMES.map((role) => [role, { profile }]));
     expect(deriveRunnerProcessGrants({ runner: BB_RUNNER_ID, roles: everyRole })).toEqual({
-      guild: [...GIT_WORKSPACE_GRANT, { executable: "git", argsPrefix: ["ls-remote"] }],
+      guild: [
+        ...GIT_WORKSPACE_GRANT,
+        { executable: "git", argsPrefix: ["ls-remote"] },
+        ...RETURN_GRANTS,
+      ],
       std: [],
     });
     const stdProfile = { ...profile, runtime: ACP_RUNTIME_ID } as const;
@@ -209,6 +221,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         TRANSCRIPT_COLLECTOR_GRANT,
         ...GIT_WORKSPACE_GRANT,
         { executable: "git", argsPrefix: ["ls-remote"] },
+        ...RETURN_GRANTS,
       ],
     });
   });
@@ -408,7 +421,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       expect(box.bbCalls[0]?.args).toEqual(bbThreadListArgs);
       expect(envArgOf(box.bbCalls[1]?.args)).toBe(expectedDir);
       expect(box.bbCalls[1]?.stdin).toBe(
-        "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild",
+        "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.\n\nbuild",
       );
       expect(existsSync(expectedDir)).toBe(true);
       expect(gitOutput(expectedDir, "rev-parse", "--abbrev-ref", "HEAD")).toBe(
@@ -493,7 +506,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
       );
       expect(spawnCalls).toHaveLength(2);
       expect(spawnCalls[0]?.stdin).toBe(
-        "Work directly in this seat worktree; do not copy the repo elsewhere.\n\naudit head",
+        "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.\n\naudit head",
       );
       expect(spawnCalls[1]?.stdin).toBe("talk");
       expect(tellCalls).toHaveLength(1);
@@ -538,7 +551,8 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         expect(prepareSeatEnvironment(next, powers)).toEqual({
           dir,
           hasWorktree: true,
-          preface: "Work directly in this seat worktree; do not copy the repo elsewhere.",
+          preface:
+            "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.",
         });
         expect(lsRemotes()).toBe(before);
         expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000003");
@@ -598,7 +612,7 @@ describe("guild/runner/bb/1: core wake, poll, end, and worktrees", () => {
         expect(gitOutput(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000002");
         expect(gitOutput(dir, "rev-parse", "HEAD")).toBe(mainHead);
         expect(lastSpawnStdin(box)).toBe(
-          "Work directly in this seat worktree; do not copy the repo elsewhere.\n\nbuild",
+          "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.\n\nbuild",
         );
       } finally {
         box.cleanup();

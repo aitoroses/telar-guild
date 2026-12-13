@@ -187,7 +187,7 @@ function materializeWorkspaceCacheFiles(
 }
 
 export const WORKTREE_PREFACE =
-  "Work directly in this seat worktree; do not copy the repo elsewhere.";
+  "Work directly in this seat worktree on its seat branch; do not copy the repo elsewhere or check out another branch.";
 
 /** `git ls-remote`, which `prepareSeatEnvironment` runs to find a predecessor's pushed branch. */
 export const SEAT_BASE_GRANT: ProcessGrantDecl = Object.freeze({
@@ -225,18 +225,125 @@ export function existingSeatEnvironment(
   };
 }
 
+/** The git calls `returnSeatBranch` adds to the runner's grants: the ancestry check and the HEAD rename. */
+export const SEAT_RETURN_GRANTS: readonly ProcessGrantDecl[] = Object.freeze([
+  Object.freeze({
+    executable: "git",
+    argsPrefix: Object.freeze(["merge-base", "--is-ancestor"] as const),
+  }),
+  Object.freeze({
+    executable: "git",
+    argsPrefix: Object.freeze(["symbolic-ref", "HEAD"] as const),
+  }),
+]);
+
+/** A seat worktree the wake moved from the branch the agent switched to back to its seat branch. */
+interface ReturnedRepo {
+  readonly repo: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+const shortBranch = (ref: string): string => ref.replace(/^refs\/heads\//, "");
+
 /**
- * The repos that still need this seat's worktree. A repo whose worktree is on the seat branch or
- * detached is kept as is. Throws `WORKSPACE_FOREIGN_BRANCH` when one sits on another branch.
+ * Returns a seat worktree on another branch to its seat branch when that is safe: the seat branch
+ * exists, is checked out nowhere else and is an ancestor of the branch checked out. The seat branch
+ * is fast-forwarded with a compare-and-swap `update-ref` and HEAD is renamed with `symbolic-ref`,
+ * so the commit, the index and every working file stay as they were. Nothing is pushed, fetched or
+ * deleted. Any other case throws `WORKSPACE_FOREIGN_BRANCH` naming both branches and the repair,
+ * and changes nothing.
+ */
+function returnSeatBranch(
+  repo: string,
+  path: string,
+  branch: string,
+  seatBranch: string,
+  otherBlocks: readonly (readonly string[])[],
+  powers: WorldPowers,
+): ReturnedRepo {
+  const cwd = `${requireRoot(powers, "repos")}/${repo}.git`;
+  const run = (args: readonly string[], at = cwd): WorldProcessResult => {
+    try {
+      return powers.process({ executable: "git", args: [...args], cwd: at });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new RunnerError(
+        "RUNNER_ERROR",
+        `git ${args[0]} returning ${path} to ${seatBranch} failed: ${why}; the next wake retries`,
+      );
+    }
+  };
+  const failed = (args: readonly string[], out: WorldProcessResult): RunnerError =>
+    new RunnerError(
+      "RUNNER_ERROR",
+      `git ${args.join(" ")} returning ${path} to ${seatBranch} failed: ${out.stderr.trim() || `exit ${String(out.exitCode)}`}; the next wake retries`,
+    );
+  const refuse = (reason: string): RunnerError =>
+    new RunnerError(
+      "WORKSPACE_FOREIGN_BRANCH",
+      `seat worktree ${path} is on ${branch}, and ${seatBranch} ${reason}; nothing was changed. Repair in ${path}: commit or stash, git switch ${shortBranch(seatBranch)}, bring the seat's commits over from ${shortBranch(branch)} with git merge or git cherry-pick, then push ${shortBranch(seatBranch)}.`,
+    );
+  const sha = (ref: string): string | undefined => {
+    const args = ["rev-parse", "--verify", "--quiet", ref];
+    const out = run(args);
+    if (out.exitCode === 1) return undefined;
+    if (out.exitCode !== 0) throw failed(args, out);
+    return out.stdout.trim();
+  };
+
+  const seatSha = sha(seatBranch);
+  if (seatSha === undefined) throw refuse("is missing");
+  const elsewhere = otherBlocks.find((lines) => lines.includes(`branch ${seatBranch}`));
+  if (elsewhere !== undefined) {
+    const other = elsewhere.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    throw refuse(`is checked out in ${String(other)}`);
+  }
+  const branchSha = sha(branch);
+  if (branchSha === undefined) {
+    throw new RunnerError(
+      "RUNNER_ERROR",
+      `${branch} checked out in ${path} did not resolve; the next wake retries`,
+    );
+  }
+  const ancestry = ["merge-base", "--is-ancestor", seatSha, branchSha];
+  const ancestor = run(ancestry);
+  if (ancestor.exitCode === 1) throw refuse("is not an ancestor of it");
+  if (ancestor.exitCode !== 0) throw failed(ancestry, ancestor);
+  // update-ref runs before symbolic-ref: when symbolic-ref then fails, the next wake finds the seat
+  // branch at the checked-out commit, the ancestry check passes, and the return converges.
+  const fastForward = ["update-ref", seatBranch, branchSha, seatSha];
+  const moved = run(fastForward);
+  if (moved.exitCode !== 0) throw failed(fastForward, moved);
+  const rename = ["symbolic-ref", "HEAD", seatBranch];
+  const renamed = run(rename, path);
+  if (renamed.exitCode !== 0) throw failed(rename, renamed);
+  return { repo, from: shortBranch(branch), to: shortBranch(seatBranch) };
+}
+
+function returnedPreface(returned: readonly ReturnedRepo[]): string {
+  return returned
+    .map(
+      ({ repo, from, to }) =>
+        `The wake returned repo ${repo} from branch ${from} to this seat's branch ${to} at the same commit, with uncommitted changes kept; ${from} is left as it was. Commit only on ${to}; never check out or create another branch in this worktree.`,
+    )
+    .join(" ");
+}
+
+/**
+ * The repos that still need this seat's worktree, and the worktrees the wake returned to the seat
+ * branch. A repo whose worktree is on the seat branch or detached is kept as is; one on another
+ * branch goes through `returnSeatBranch`.
  */
 function reposWithoutSeatWorktree(
   seat: RunnerSeatRef,
   repos: readonly ProjectRepoRule[],
   powers: WorldPowers,
-): readonly ProjectRepoRule[] {
+): { readonly missing: readonly ProjectRepoRule[]; readonly returned: readonly ReturnedRepo[] } {
   const reposRoot = requireRoot(powers, "repos");
   const seatBranch = `refs/heads/seat/${seat.installation}/${seat.seat}`;
-  return repos.filter((repo) => {
+  const returned: ReturnedRepo[] = [];
+  const missing = repos.filter((repo) => {
     let porcelain: string | undefined;
     try {
       const out = powers.process({
@@ -249,25 +356,22 @@ function reposWithoutSeatWorktree(
       porcelain = undefined;
     }
     const suffix = `/${seat.seat}/${repo.id}`;
-    const entry = (porcelain ?? "")
-      .split("\n\n")
-      .map((block) => block.split("\n"))
-      .find(
-        (lines) =>
-          lines.some((l) => l.startsWith("worktree ") && l.endsWith(suffix)) &&
-          !lines.some((l) => l.startsWith("prunable")),
-      );
+    const blocks = (porcelain ?? "").split("\n\n").map((block) => block.split("\n"));
+    const entry = blocks.find(
+      (lines) =>
+        lines.some((l) => l.startsWith("worktree ") && l.endsWith(suffix)) &&
+        !lines.some((l) => l.startsWith("prunable")),
+    );
     if (entry === undefined) return true;
     const branch = entry.find((l) => l.startsWith("branch "))?.slice("branch ".length);
     if (branch !== undefined && branch !== seatBranch) {
-      const path = entry.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
-      throw new RunnerError(
-        "WORKSPACE_FOREIGN_BRANCH",
-        `seat worktree ${String(path)} is on ${branch}, not ${seatBranch}`,
-      );
+      const path = entry.find((l) => l.startsWith("worktree "))?.slice("worktree ".length) ?? "";
+      const others = blocks.filter((lines) => lines !== entry);
+      returned.push(returnSeatBranch(repo.id, path, branch, seatBranch, others, powers));
     }
     return false;
   });
+  return { missing, returned };
 }
 
 /** Removes the seat's worktrees, seat directory and seat branch when its project is in the adopted rules. */
@@ -357,8 +461,12 @@ export function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers)
     throw new RunnerError("RUNNER_ERROR", repoRules.failure);
   }
   materializeWorkspaceCacheFiles(repoRules.success, powers);
-  const missing = reposWithoutSeatWorktree(seat, repoRules.success, powers);
-  if (missing.length === 0) return existingSeatEnvironment(seat, powers);
+  const { missing, returned } = reposWithoutSeatWorktree(seat, repoRules.success, powers);
+  const withReturned = (environment: SeatEnvironment): SeatEnvironment =>
+    returned.length === 0
+      ? environment
+      : { ...environment, preface: `${environment.preface} ${returnedPreface(returned)}` };
+  if (missing.length === 0) return withReturned(existingSeatEnvironment(seat, powers));
   const predecessors = predecessorBranches(seat, powers);
   const continued: { readonly repo: string; readonly base: string }[] = [];
   const repos = missing.map((repo): GitRepo => {
@@ -371,7 +479,7 @@ export function prepareSeatEnvironment(seat: RunnerSeatRef, powers: WorldPowers)
     branch: `seat/${seat.installation}/${seat.seat}`,
     repos,
   });
-  const environment = existingSeatEnvironment(seat, powers);
+  const environment = withReturned(existingSeatEnvironment(seat, powers));
   return continued.length === 0
     ? environment
     : { ...environment, preface: `${environment.preface} ${continuedPreface(continued)}` };

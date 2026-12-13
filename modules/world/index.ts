@@ -68,13 +68,6 @@ export {
 } from "./actions/github-close-outcome-prs.ts";
 export { bbLogArgs, parseBbShow, type BbShowResult } from "./runners/bb-cli.ts";
 export {
-  buildHolder,
-  cursorHolderFields,
-  holderOverlayFrom,
-  readPollCursor,
-} from "./runners/bb-cursor.ts";
-export { collectBbWork } from "./runners/bb-usage.ts";
-export {
   parseBbCompletedTurns,
   type BbCompletedTurn,
   type BbCompletedTurnsResult,
@@ -95,17 +88,6 @@ export {
   type UsagePricingOptions,
   type UsageTokens,
 } from "./pricing/index.ts";
-export {
-  TRANSCRIPT_COLLECTOR_GRANT,
-  TRANSCRIPT_COLLECTOR_PY,
-  classifyBbProviderFamily,
-  collectSeatTranscriptUsage,
-  isValidProviderThreadId,
-  resolveTranscriptHome,
-  type SeatTranscriptCollectInput,
-  type TranscriptHomes,
-  type TranscriptProviderFamily,
-} from "./runners/bb-transcript-collect.ts";
 export {
   attributeTranscriptUsage,
   parseAntigravityTranscript,

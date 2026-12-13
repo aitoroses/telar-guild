@@ -5,7 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { API } from "typescript/unstable/sync";
 
-export type DocsCheckName = "examples" | "coverage" | "cross-links" | "links" | "redirects";
+export type DocsCheckName =
+  | "examples"
+  | "coverage"
+  | "cross-links"
+  | "links"
+  | "redirects"
+  | "release-format";
 export interface DocsFinding {
   readonly check: DocsCheckName;
   readonly file: string;
@@ -44,6 +50,12 @@ const EXPORTS_DOC = "docs/reference/exports.md";
 const URLS_FILE = "docs/urls.json";
 const REDIRECTS_FILE = "docs/redirects.json";
 const KINDS = ["pages", "anchors"] as const;
+const RELEASE_CONFIG = "release-please-config.json";
+const RELEASE_PROBES = ["0.0.0", "999.999.999"] as const;
+const RELEASE_VERSION_RE = /(\d+)\.(\d+)\.(\d+)(-[\w.]+)?(\+[-\w.]+)?/g;
+const RELEASE_MARKER_RE = /x-release-please-([\w-]+)/g;
+const RELEASE_MARKERS = new Set(["start-version", "end", "version"]);
+const JSONPATH_RE = /^\$(?:\.[A-Za-z_$][\w$-]*)+$/;
 const TS_LANGS = new Set(["ts", "typescript"]);
 const NON_CODE = new Set(
   "sh bash text json sql yaml toml console output pseudo mermaid".split(" "),
@@ -327,6 +339,118 @@ export function extractExportNames(dtsPath: string): readonly string[] {
     }
   });
 }
+interface ReleaseExtras {
+  readonly generic: readonly string[];
+  readonly json: readonly { readonly path: string; readonly jsonpath: string }[];
+  readonly unsupported: readonly string[];
+}
+function releaseExtras(rootDir: string): ReleaseExtras | undefined {
+  const rp = readJson(path.join(rootDir, RELEASE_CONFIG));
+  const pkgs = isRec(rp) ? rp["packages"] : undefined;
+  const extras = isRec(pkgs) && isRec(pkgs["."]) ? pkgs["."]["extra-files"] : undefined;
+  if (!Array.isArray(extras)) return undefined;
+  const generic: string[] = [];
+  const json: { path: string; jsonpath: string }[] = [];
+  const unsupported: string[] = [];
+  for (const e of extras) {
+    if (typeof e === "string") generic.push(e);
+    else if (!isRec(e) || typeof e["path"] !== "string") unsupported.push(JSON.stringify(e));
+    else if (e["type"] === "generic") generic.push(e["path"]);
+    else if (e["type"] === "json" && typeof e["jsonpath"] === "string")
+      json.push({ path: e["path"], jsonpath: e["jsonpath"] });
+    else unsupported.push(e["path"]);
+  }
+  return { generic, json, unsupported };
+}
+export function rewriteRelease(content: string, version: string): string {
+  let inBlock = false;
+  return content
+    .split(/\r?\n/)
+    .map((l) => {
+      if (l.includes("x-release-please-version")) return l.replace(RELEASE_VERSION_RE, version);
+      if (l.includes("x-release-please-start-version")) inBlock = true;
+      else if (inBlock && l.includes("x-release-please-end")) inBlock = false;
+      else if (inBlock) return l.replace(RELEASE_VERSION_RE, version);
+      return l;
+    })
+    .join("\n");
+}
+function rewriteJson(content: string, jsonpath: string, version: string): string {
+  const keys = jsonpath.split(".").slice(1);
+  const root: unknown = JSON.parse(content);
+  let obj = root;
+  for (const k of keys.slice(0, -1)) obj = isRec(obj) ? obj[k] : undefined;
+  const last = keys.at(-1);
+  if (!isRec(obj) || last === undefined) throw new Error(`No ${jsonpath}.`);
+  (obj as Record<string, unknown>)[last] = version;
+  const indent = content.match(/^[{[]\r?\n([ \t]+)/)?.[1] ?? "";
+  return JSON.stringify(root, null, indent) + (content.endsWith("\n") ? "\n" : "");
+}
+export function checkReleaseFormat(rootDir: string): readonly DocsFinding[] {
+  const [out, fail] = mkOut("release-format");
+  const extras = releaseExtras(rootDir);
+  if (extras === undefined) return out;
+  for (const u of extras.unsupported) fail(RELEASE_CONFIG, `Unsupported extra-file type: ${u}.`);
+  const files: [string, (c: string, v: string) => string][] = [];
+  for (const rel of extras.generic) {
+    if (!fs.existsSync(path.join(rootDir, rel))) continue;
+    files.push([rel, rewriteRelease]);
+    for (const [i, l] of fs.readFileSync(path.join(rootDir, rel), "utf8").split("\n").entries())
+      for (const m of l.matchAll(RELEASE_MARKER_RE))
+        if (!RELEASE_MARKERS.has(m[1] ?? ""))
+          fail(rel, `Unsupported release-please marker "${m[0]}".`, i + 1);
+  }
+  for (const { path: rel, jsonpath } of extras.json) {
+    if (!fs.existsSync(path.join(rootDir, rel))) continue;
+    if (JSONPATH_RE.test(jsonpath)) files.push([rel, (c, v) => rewriteJson(c, jsonpath, v)]);
+    else fail(RELEASE_CONFIG, `Unsupported jsonpath "${jsonpath}" for ${rel}.`);
+  }
+  if (files.length === 0) return out;
+  withTmp("guild-docs-release-", (dir) => {
+    const write = (rel: string, body: string): void => {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), body);
+    };
+    const rc = path.join(rootDir, ".oxfmtrc.json");
+    if (fs.existsSync(rc)) fs.copyFileSync(rc, path.join(dir, ".oxfmtrc.json"));
+    const rewritten = new Map<string, (c: string, v: string) => string>();
+    for (const [rel, rewrite] of files) {
+      const src = fs.readFileSync(path.join(rootDir, rel), "utf8");
+      try {
+        for (const [i, v] of RELEASE_PROBES.entries())
+          write(`p${String(i)}/${rel}`, rewrite(src, v));
+        write(`base/${rel}`, src);
+        rewritten.set(rel, rewrite);
+      } catch (err: unknown) {
+        fail(rel, `Release rewrite failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    const bin = tool(rootDir, "node_modules/.bin/oxfmt");
+    try {
+      execFileSync(bin, ["--write", "."], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+    } catch (err: unknown) {
+      const s = (k: string): string => (isRec(err) && typeof err[k] === "string" ? err[k] : "");
+      fail(RELEASE_CONFIG, `oxfmt failed: ${`${s("stdout")}\n${s("stderr")}`.trim()}`);
+      return;
+    }
+    for (const [rel, rewrite] of rewritten) {
+      const base = fs.readFileSync(path.join(dir, "base", rel), "utf8");
+      for (const [i, v] of RELEASE_PROBES.entries()) {
+        const want = rewrite(base, v).split("\n");
+        const got = fs.readFileSync(path.join(dir, `p${String(i)}`, rel), "utf8").split("\n");
+        const at = got.findIndex((l, j) => l !== want[j]);
+        const line = at === -1 && got.length !== want.length ? got.length : at;
+        if (line !== -1)
+          fail(
+            rel,
+            `Release rewrite to v${v} reformats this line; keep version-bearing lines formatted the same at every version length.`,
+            line + 1,
+          );
+      }
+    }
+  });
+  return out;
+}
 export function checkExamples(
   rootDir: string,
   options?: { readonly tsrsBin?: string },
@@ -335,17 +459,9 @@ export function checkExamples(
   const mf = readJson(path.join(rootDir, ".release-please-manifest.json"));
   const ver = isRec(mf) && typeof mf["."] === "string" && mf["."].length > 0 ? mf["."] : undefined;
   if (ver === undefined) fail(".release-please-manifest.json", 'Missing version at ".".');
-  const rp = readJson(path.join(rootDir, "release-please-config.json"));
-  const pkgs = isRec(rp) ? rp["packages"] : undefined;
-  const extras = isRec(pkgs) && isRec(pkgs["."]) ? pkgs["."]["extra-files"] : undefined;
-  const tracked = new Set<string>();
-  if (Array.isArray(extras)) {
-    for (const e of extras) {
-      if (typeof e === "string") tracked.add(e);
-      else if (isRec(e) && e["type"] === "generic" && typeof e["path"] === "string")
-        tracked.add(e["path"]);
-    }
-  } else fail("release-please-config.json", "Missing extra-files.");
+  const extras = releaseExtras(rootDir);
+  if (extras === undefined) fail(RELEASE_CONFIG, "Missing extra-files.");
+  const tracked = new Set(extras?.generic);
   const roots = ["README.md", "docs/README.md"].filter((f) => fs.existsSync(path.join(rootDir, f)));
   const dirs = ["docs/learn", "docs/how-to", "docs/reference"];
   const blocks: [string, string, number, string][] = [];
@@ -601,6 +717,7 @@ export function checkDocs(options?: CheckDocsOptions): readonly DocsFinding[] {
     ...checkCrossLinks(d),
     ...checkLinks(d),
     ...checkRedirects(d, options?.docsBase),
+    ...checkReleaseFormat(d),
   ];
 }
 const mainArg = process.argv[1];

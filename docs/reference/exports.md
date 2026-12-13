@@ -153,11 +153,8 @@ Learn: [Openings](../learn/configuration-and-seating.md#openings).
 ## Seating
 
 ```ts
-import type {
-  GuildRunnerChoice,
-  RoleSeating,
-  Seating,
-} from "github:aitoroses/telar-guild@v0.58.0";
+import type { GuildRunnerChoice, RoleSeating } from "github:aitoroses/telar-guild@v0.58.0";
+import type { Seating } from "github:aitoroses/telar-guild@v0.58.0";
 
 export const checkSeating = (
   seating: Seating,

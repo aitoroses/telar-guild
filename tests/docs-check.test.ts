@@ -45,6 +45,8 @@ function withFixture(overrides: Files, run: (dir: string) => void): void {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+const withExtra = (extra: string): string =>
+  `{"packages":{".":{"extra-files":[{"type":"generic","path":"docs/learn/intro.md"},${extra}]}}}\n`;
 function gitCommitAll(dir: string, message: string): void {
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...a: readonly string[]): void => {
@@ -84,6 +86,73 @@ describe("lint/check-docs", () => {
           'README.md:Unclosed code fence|README.md:error TS2322|Unlabeled code fence|Unchecked fence language "python"|Pin @v0.14.0 != manifest @v0.15.0|Release pin outside x-release-please markers|release-please-config.json extra-files|TS2307|TS2322',
         ),
     );
+  });
+
+  it("refuses release rewrites that reformat an extra-file at another version length", () => {
+    const longImport = `import { guild as guildReleasedUnderLongAlias, helper } from "github:aitoroses/telar-guild@v0.15.0";`;
+    expect(longImport).toHaveLength(100);
+    const exportsDoc = `# Exports\n\n<!-- x-release-please-start-version -->\n\n## guild\n\n\`\`\`ts\n${longImport}\nexport const g = guildReleasedUnderLongAlias;\nexport const h = helper;\n\`\`\`\n\n<!-- x-release-please-end -->\n`;
+    withFixture({ "docs/reference/exports.md": exportsDoc }, (dir) =>
+      expect(docs.checkReleaseFormat(dir)).toEqual([
+        {
+          check: "release-format",
+          file: "docs/reference/exports.md",
+          line: 8,
+          message:
+            "Release rewrite to v999.999.999 reformats this line; keep version-bearing lines formatted the same at every version length.",
+        },
+      ]),
+    );
+    withFixture({}, (dir) => expect(docs.checkReleaseFormat(dir)).toEqual([]));
+    withFixture(
+      {
+        "release-please-config.json": withExtra(
+          '{"type":"json","path":"package.json","jsonpath":"$.version"}',
+        ),
+        "package.json": '{"name":"fixture","version":"0.15.0","private":true}\n',
+      },
+      (dir) => expect(docs.checkReleaseFormat(dir)).toEqual([]),
+    );
+    withFixture(
+      {
+        "release-please-config.json": withExtra(
+          '{"type":"yaml","path":"chart.yaml","jsonpath":"$.version"}',
+        ),
+        "chart.yaml": "version: 0.15.0\n",
+      },
+      (dir) =>
+        expectMsgs(
+          docs.checkReleaseFormat(dir),
+          "release-please-config.json:Unsupported extra-file type: chart.yaml",
+        ),
+    );
+    withFixture(
+      { "docs/learn/intro.md": "# Intro\n\nv0.15.0 <!-- x-release-please-major -->\n" },
+      (dir) =>
+        expectMsgs(
+          docs.checkReleaseFormat(dir),
+          'docs/learn/intro.md:Unsupported release-please marker "x-release-please-major"',
+        ),
+    );
+  });
+
+  it("rewrites versions the way release-please's generic updater does", () => {
+    const src = [
+      "keep 1.2.3",
+      "<!-- x-release-please-start-version -->",
+      "pin @v0.15.0 and 1.0.0-rc.1+build.5",
+      "<!-- x-release-please-end -->",
+      "outside 0.15.0",
+      "inline 0.15.0-beta.2 # x-release-please-version",
+    ].join("\n");
+    expect(docs.rewriteRelease(src, "2.0.0").split("\n")).toEqual([
+      "keep 1.2.3",
+      "<!-- x-release-please-start-version -->",
+      "pin @v2.0.0 and 2.0.0",
+      "<!-- x-release-please-end -->",
+      "outside 0.15.0",
+      "inline 2.0.0 # x-release-please-version",
+    ]);
   });
 
   it("enforces 1-to-1 export coverage with docs/reference/exports.md", () => {

@@ -1,9 +1,4 @@
-import {
-  parseBbCompletedTurns,
-  parseBbShow,
-  type TranscriptUsageEntry,
-  type UsageTokens,
-} from "../index.ts";
+import { parseBbShow, type TranscriptUsageEntry, type UsageTokens } from "../index.ts";
 
 export const jsonl = (...items: readonly unknown[]): string =>
   items.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("\n");
@@ -80,45 +75,3 @@ export const showReply = (
   t: Record<string, unknown>,
   p?: string | null,
 ): ReturnType<typeof parseBbShow> => parseBbShow(mkShowReply(t, p), "fb");
-
-export type BbLogEventFixture = {
-  readonly seq: number;
-  readonly type: string;
-  readonly scope?: { readonly turnId: string };
-  readonly createdAt?: string;
-  readonly data?: Record<string, unknown>;
-};
-
-export const logEv = (
-  seq: number,
-  type: string,
-  data?: Record<string, unknown>,
-  turnId?: string,
-  hms?: string,
-): BbLogEventFixture => ({
-  seq,
-  type,
-  ...(turnId !== undefined ? { scope: { turnId } } : {}),
-  ...(hms !== undefined ? { createdAt: ts(hms) } : {}),
-  ...(data !== undefined ? { data } : {}),
-});
-
-export const rd = (
-  i: number,
-  o: number,
-  cr?: number,
-  cw?: number,
-  usd?: number,
-): Readonly<Record<string, number>> => ({
-  "tokens.input": i,
-  "tokens.output": o,
-  ...(cr !== undefined ? { "tokens.cacheRead": cr } : {}),
-  ...(cw !== undefined ? { "tokens.cacheWrite": cw } : {}),
-  ...(usd !== undefined ? { usd } : {}),
-});
-
-export const pLog = (
-  events: unknown,
-  afterSeq?: number,
-): ReturnType<typeof parseBbCompletedTurns> =>
-  parseBbCompletedTurns(JSON.stringify(events), undefined, afterSeq);

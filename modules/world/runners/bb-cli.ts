@@ -13,7 +13,7 @@ export const isRec = (v: unknown): v is Rec =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export const optStr = (o: Rec, k: string): string | undefined =>
   typeof o[k] === "string" && o[k].length > 0 ? o[k] : undefined;
-export const optNum = (o: Rec, k: string): number | undefined => {
+const optNum = (o: Rec, k: string): number | undefined => {
   const v = o[k];
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 };

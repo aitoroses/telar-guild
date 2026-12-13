@@ -9,8 +9,7 @@
     "modules/protocols/lib/outcome-contracts.ts::outcomeFields": 113,
     "modules/protocols/lib/outcome-contracts.ts::projectOutcomeConfig": 115,
     "modules/protocols/lib/outcome-protocol.ts::outcomeProtocol": 514,
-    "modules/world/observers.ts::guildObservers": 211,
-    "modules/world/runners/bb-log.ts::parseBbCompletedTurns": 208
+    "modules/world/observers.ts::guildObservers": 211
   },
   "deadExports": [
     "modules/config/lib/schema.ts::MeasureBetter",
@@ -98,14 +97,7 @@
     "modules/scenarios/lib/world-observers-fixtures.ts::mergedIntoMain",
     "modules/world/grants.ts::RunnerProcessGrantSet",
     "modules/world/index.ts::AttributedTranscriptUsage",
-    "modules/world/index.ts::BbCompletedTurn",
-    "modules/world/index.ts::BbCompletedTurnsResult",
-    "modules/world/index.ts::BbNativeTurnUsage",
-    "modules/world/index.ts::BbProviderThreadIdRank",
     "modules/world/index.ts::BbShowResult",
-    "modules/world/index.ts::BbTrailingNativeUsage",
-    "modules/world/index.ts::BbTrailingNativeUsd",
-    "modules/world/index.ts::BbTranscriptHomes",
     "modules/world/index.ts::GithubCloseOutcomePrsInputFields",
     "modules/world/index.ts::GithubPrProdSizeParams",
     "modules/world/index.ts::GithubReleaseContainsParams",
@@ -138,7 +130,6 @@
     "modules/world/observers/github-http.ts::GithubGateBlockedError",
     "modules/world/observers/github-http.ts::ResolvedGithubPullTarget",
     "modules/world/observers/github-http.ts::SLUG_RE",
-    "modules/world/observers/github-http.ts::githubGateBlockedResult",
-    "modules/world/runners/bb-log.ts::BbUsdBaseline"
+    "modules/world/observers/github-http.ts::githubGateBlockedResult"
   ]
 }

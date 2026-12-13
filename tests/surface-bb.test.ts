@@ -196,12 +196,18 @@ describe("guild/surface/bb/1 inbox", () => {
 
   it("prints the instance inbox through telar status --surface", async () => {
     const binPath = inject("telarBin");
-    const w = openingWorld(scratch, "inbox", [KICKOFF], inject("checkedRoot"));
+    const outcome = {
+      project: "storefront",
+      title: "Ship checkout",
+      doneWhen: "Checkout passes its tests",
+      subtraction: "Remove the old checkout path.",
+    };
+    const w = openingWorld(scratch, "inbox", [KICKOFF, outcome], inject("checkedRoot"));
     writeFileSync(
       path.join(w.config, "telar.config.ts"),
       teamConfigSource({
         ...ACME_CONFIG,
-        initialCases: [KICKOFF],
+        initialCases: [KICKOFF, outcome],
         surfaces: { [BB]: {} },
         seating: { roles: MANUAL_ROLES },
       }),
@@ -212,9 +218,11 @@ describe("guild/surface/bb/1 inbox", () => {
     expect(shown.status, shown.stdout + shown.stderr).toBe(0);
     expect(shown.stdout).toMatch(
       new RegExp(
-        `^acme inbox · ${BB}\\n  yourTurn  chief-of-staff  c-000001  open  Area web  Area web is open\\.`,
+        `^acme inbox · ${BB}\\n  yourTurn  architect  c-000003  designing  Ship checkout  Ship checkout\\n`,
       ),
     );
+    // The area case owes only the chief of staff's read of area-opened, so it is not in the inbox.
+    expect(shown.stdout).not.toContain("c-000001");
     const unknown = await runTelar(
       binPath,
       ["status", "--surface", "acme/surface/nope/1"],

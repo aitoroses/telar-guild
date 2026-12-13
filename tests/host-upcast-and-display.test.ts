@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { parseStatusView } from "./lib/trail-seats.ts";
@@ -8,6 +8,7 @@ import {
   INSTALL_DIR,
   checkpoint,
   createHostScratch,
+  isJsonRecord,
   openingWorld,
   runTelar,
   seatOf,
@@ -219,35 +220,43 @@ if (cfg.spec !== undefined) {
       ],
       inject("checkedRoot"),
     );
-    // Pass 1 spawns chief-of-staff and records the first wake failure on architect's unreachable remote;
-    // Pass 2 repeats the same wake failure after its runner backoff expires, transitioning architect to
-    // stuck and notifying chief-of-staff (telar#490, telar#540).
-    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass1.status, `${pass1.stdout}\n${pass1.stderr}`).toBe(0);
-    const runnerErrorsPath = path.join(world.home, ".local/state/telar/acme/runner-errors.json");
-    if (existsSync(runnerErrorsPath)) {
-      const parsed: unknown = JSON.parse(readFileSync(runnerErrorsPath, "utf8"));
-      if (typeof parsed === "object" && parsed !== null) {
-        const updated: Record<string, unknown> = {};
-        for (const [key, entry] of Object.entries(parsed)) {
-          updated[key] =
-            typeof entry === "object" && entry !== null ? { ...entry, nextRetryAtMs: 0 } : entry;
-        }
-        writeFileSync(runnerErrorsPath, JSON.stringify(updated, null, 2), "utf8");
-      }
-    }
-    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass2.status, `${pass2.stdout}\n${pass2.stderr}`).toBe(0);
-    const status1 = parseStatusView(
-      await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
+    // The architect's turn ends idle while it owes outcome-design. telar 6.39 (telar#660) records one
+    // pending host retry instead of notifying at once; once the retry also ends idle, the stuck notice
+    // reaches chief-of-staff.
+    const host = async (): Promise<void> => {
+      const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(pass.status, `${pass.stdout}\n${pass.stderr}`).toBe(0);
+    };
+    const cosUnread = async (): Promise<string> => {
+      const status = parseStatusView(
+        await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
+      );
+      const shown = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${seatOf(status, "chief-of-staff")}`,
+      });
+      expect(shown.status, shown.stderr).toBe(0);
+      return shown.stdout;
+    };
+    await host();
+    await host();
+    expect(await cosUnread()).not.toContain("stuck-notice");
+
+    const architect = seatOf(
+      parseStatusView(
+        await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
+      ),
+      "architect",
     );
-    const cosSeat = seatOf(status1, "chief-of-staff");
-    const cosShow = await runTelar(binPath, ["show", "--json"], world.config, world.home, {
-      ...world.env,
-      TELAR_SEAT: `acme/${cosSeat}`,
-    });
-    expect(cosShow.status, cosShow.stderr).toBe(0);
-    expect(cosShow.stdout).toContain("stuck-notice");
+    const turnPath = path.join(world.home, ".local/state/telar/acme/turns", `${architect}.json`);
+    const turn: unknown = JSON.parse(readFileSync(turnPath, "utf8"));
+    if (!isJsonRecord(turn)) throw new Error(`unexpected turn record: ${JSON.stringify(turn)}`);
+    expect(turn["idleRetry"]).toMatchObject({ kind: "pending" });
+    writeFileSync(turnPath, JSON.stringify({ ...turn, idleRetry: { kind: "pending", atMs: 0 } }));
+
+    await host();
+    await host();
+    expect(await cosUnread()).toContain("stuck-notice");
   });
 
   const displayBriefWorld = checkpoint(async () => {

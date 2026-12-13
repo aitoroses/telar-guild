@@ -249,7 +249,7 @@ export default machine.config({
     const turn = turns[0];
     expect(isJsonRecord(turn) && turn["cwd"]).toBe(worktree);
     expect(isJsonRecord(turn) && String(turn["text"])).toMatch(
-      /^Work directly in this seat worktree; do not copy the repo elsewhere\.\n\n/,
+      /^Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch\.\n\n/,
     );
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
   });

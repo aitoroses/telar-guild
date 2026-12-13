@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.60.0](https://github.com/aitoroses/telar-guild/compare/v0.59.2...v0.60.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **world:** guild/runner/bb/1 no longer applies rules.routing: no account selection, hot-switch, model or effort update or idle compaction; seats spawn from BbOptions.
+
+### Features
+
+* **world:** remove routed wake from the bb runner ([#299](https://github.com/aitoroses/telar-guild/issues/299)) ([1248bdd](https://github.com/aitoroses/telar-guild/commit/1248bdd1ddfecee3ad91141fc9656c3b64e01ed2))
+
 ## [0.59.2](https://github.com/aitoroses/telar-guild/compare/v0.59.1...v0.59.2) (2026-12-13)
 
 

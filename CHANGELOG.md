@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.61.0](https://github.com/aitoroses/telar-guild/compare/v0.60.0...v0.61.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **world:** guild/runner/bb/1 no longer fails over between accounts and refuses failoverCooldownMs.
+
+### Features
+
+* **world:** remove failover and thread rotation from the bb runner ([#301](https://github.com/aitoroses/telar-guild/issues/301)) ([b10dd6f](https://github.com/aitoroses/telar-guild/commit/b10dd6f10d13a15156d10c5025807efbc20c8ec4))
+
 ## [0.60.0](https://github.com/aitoroses/telar-guild/compare/v0.59.2...v0.60.0) (2026-12-13)
 
 

@@ -150,7 +150,7 @@ The findings of the lead's `Reprove`, recorded on the outcome as `proofFindings`
 _Avoid_: proof review, proof bug.
 
 **Pending findings**:
-The `priorFindings`, `proofFindings` and `findings` still on a case a seat owes on and on its open child cases. The first prompt of every new or compacted thread lists them, so a seat acts on them without the context that held them (the User's order c-000630, 2026-12-08, [ADR 0104](docs/adr/0104-a-seat-keeps-one-thread.md)).
+The `priorFindings`, `proofFindings` and `findings` still on a case a seat owes on and on its open child cases. The first prompt of every fresh or adopted thread lists them, so a seat acts on them without the context that held them (the User's order c-000630, 2026-12-08, [ADR 0104](docs/adr/0104-a-seat-keeps-one-thread.md), amended by [ADR 0128](docs/adr/0128-the-bb-runner-is-retired-in-steps.md)).
 _Avoid_: open comments, review backlog.
 
 **Reprove**:

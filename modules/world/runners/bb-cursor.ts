@@ -179,10 +179,6 @@ function parseProviderThreadIdRank(raw: string | undefined): BbProviderThreadIdR
   return raw === "provider" || raw === "session" || raw === "generic" ? raw : undefined;
 }
 
-export function readRotations(holder: Readonly<Record<string, string>> | undefined): number {
-  return parseNonNegInt(holder?.["rotations"]) ?? 0;
-}
-
 export function readPollCursor(
   ref: string,
   holder: Readonly<Record<string, string>> | undefined,

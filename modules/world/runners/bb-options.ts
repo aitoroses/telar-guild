@@ -84,7 +84,7 @@ export const BbOptionsSchema: Schema.Top & Schema.Decoder<BbOptions> = Schema.St
     PositiveInt.pipe(
       Schema.annotate({
         description:
-          "Optional positive integer milliseconds to keep a failed account in cooldown after a provider-level error before retrying it during routing failover.",
+          "Optional positive integer milliseconds a poll records a failed account in `holder.failedAccounts` after a provider-level error.",
         default: DEFAULT_FAILOVER_COOLDOWN_MS,
       }),
     ),

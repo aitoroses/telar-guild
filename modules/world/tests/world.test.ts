@@ -20,8 +20,6 @@ import {
   guildObservers,
   guildRosterGrants,
   guildWorld,
-  readBbSeatRoute,
-  routedHolderFields,
   type AdoptedRoutingRules,
   type GuildRunnerId,
   type GuildRunners,
@@ -368,7 +366,7 @@ describe("federation opt-in", () => {
 });
 
 describe("routing policy boundary", () => {
-  it("decides follow-up wakes from typed CurrentSeatRoute and decodes/encodes bb holder fields at the bb boundary", () => {
+  it("decides follow-up wakes from a typed CurrentSeatRoute", () => {
     const rule = {
       match: { role: "builder" },
       prefer: { account: "primary", model: "claude-opus-5-5", effort: "high" as const },
@@ -389,36 +387,19 @@ describe("routing policy boundary", () => {
       binding: { kind: "case" as const, case_id: "c-000001" },
     };
 
-    const holder = routedHolderFields(
-      { account: "primary", provider: "anthropic", model: "claude-sonnet-5-5" },
-      "primary",
-      { backup: "2026-12-11T20:00:00Z" },
-      true,
-    );
-    expect(holder).toEqual({
-      account: "primary",
-      routedAccount: "primary",
-      routedPrefer: "primary",
-      routedModel: "claude-sonnet-5-5",
-      routedEffort: "(none)",
-      effort: "(none)",
-      failedAccounts: '{"backup":"2026-12-11T20:00:00Z"}',
-    });
-
-    const decoded = readBbSeatRoute({ ...holder, provider: "anthropic" });
-    expect(decoded).toEqual({
+    const current = {
       account: "primary",
       provider: "anthropic",
       prefer: "primary",
       model: "claude-sonnet-5-5",
-    });
+    };
 
     const stay = decideRoutedFollowUp({
       seat,
       rule,
       rules,
       context: { role: "builder", project: "app", area: "core" },
-      current: decoded,
+      current,
       failedAccounts: {},
       previousFailedAccounts: { backup: "2026-12-11T20:00:00Z" },
     });
@@ -442,7 +423,7 @@ describe("routing policy boundary", () => {
       rule,
       rules,
       context: { role: "builder", project: "app", area: "core" },
-      current: decoded,
+      current,
       failedAccounts: { primary: "2026-12-11T21:00:00Z" },
     });
     expect(migrate).toEqual({

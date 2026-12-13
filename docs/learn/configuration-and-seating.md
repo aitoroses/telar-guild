@@ -53,11 +53,9 @@ Running too many builds at once saturates machine resources and multiplies merge
 
 Teams with multiple model accounts need hard area boundaries and automatic failover when an account hits a rate limit.
 
-- An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas`, `enabled` flag, and `cacheTtlMs`.
-- A seat keeps one thread. An account's `cacheTtlMs` is how long its provider keeps a prompt cache. When a routed seat's last turn ended at least that long ago and the provider supports compaction, the runner compacts the seat's thread before the wake, because resuming the full context would pay for all of it again. If a provider reports that it does not support compaction or refuses compaction, the runner falls back to a plain wake on the same thread and skips compaction for that seat until it moves to another provider. An account without `cacheTtlMs` never compacts a seat for being idle. A model or effort change updates the thread in place. Only an account change moves the seat to a new thread with the same title, and `telar status` counts those moves. The runner never stops a seat's thread for being idle, so work the seat started in the background keeps running.
-- The first prompt after a compaction or a move names every finding still pending on the seat's debts, so the seat acts on them without the context that held them.
-- A wake marked `continuing` keeps its context even past `cacheTtlMs`. telar marks a wake `continuing` when the seat ended its last turn still owing, so a seat that owes work keeps its thread and any background work it started.
+- An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas` and `enabled` flag.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). An optional `maxEstimatedLines` bound in `match` routes a seat by the size of its case's design, so small builds can run on a cheaper model; see [`routing[].match.maxEstimatedLines`](../reference/config.md#routing). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
+- A role seated on `guild/runtime/acp/1` profiles in [`machine.roles`](../reference/config.md#top-level-settings) runs on the profiles its matching rule orders, and admission refuses a rule whose accounts give such a role no compatible model. When the ACP runtime reports a turn `limited`, the seat moves to the role's next profile. `guild/runner/bb/1` does not read `routing[]`: it spawns every seat from its [`BbOptions`](../reference/exports.md#bboptions) ([ADR 0128](../adr/0128-the-bb-runner-is-retired-in-steps.md)).
 
 ## Federation
 
@@ -85,7 +83,6 @@ export default guild.config({
       provider: "anthropic",
       cap: 0.8,
       allowedAreas: ["acme"],
-      cacheTtlMs: 3_600_000,
     },
     { id: "backup", provider: "anthropic", cap: 0.8, allowedAreas: ["acme"] },
   ],

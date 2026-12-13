@@ -190,30 +190,6 @@ export const ACME_CONFIG = {
   ],
 } as const;
 
-// One account that keeps its prompt cache for a minute, preferred by `role`. The fake bb logs
-// its turns days before the host's clock, so the role's next wake after a turn compacts its thread.
-export const idleCompactionRouting = (
-  role: string,
-): {
-  readonly accounts: readonly [
-    {
-      readonly id: "claude-1";
-      readonly provider: "acp-claude";
-      readonly cap: 0.9;
-      readonly cacheTtlMs: 60_000;
-    },
-  ];
-  readonly routing: readonly [
-    {
-      readonly match: { readonly role: string };
-      readonly prefer: { readonly account: "claude-1" };
-    },
-  ];
-} => ({
-  accounts: [{ id: "claude-1", provider: "acp-claude", cap: 0.9, cacheTtlMs: 60_000 }] as const,
-  routing: [{ match: { role }, prefer: { account: "claude-1" } }] as const,
-});
-
 export function teamConfigSource(config: object): string {
   return `import { guild } from "../installation/installation.mjs";
 

@@ -94,25 +94,6 @@ export function timedResult(
   return { exitCode, stdout, stderr, startedAt: at, endedAt: at };
 }
 
-// A routed chief-of-staff on its second rotation whose last turn ended at `endedAt`.
-export const routedCosHolder = (endedAt: string): Record<string, string> => ({
-  runner: "bb",
-  thread: "thread-1",
-  account: "claude-1",
-  routedAccount: "claude-1",
-  routedPrefer: "claude-1",
-  provider: "acp-claude-1",
-  model: "(none)",
-  routedModel: "(none)",
-  effort: "(none)",
-  routedEffort: "(none)",
-  pollThread: "thread-1",
-  rotations: "2",
-  pollRecentTurns: JSON.stringify([
-    { id: "t-1", startedAt: "2026-11-30T07:00:00.000Z", endedAt, hasFixedUsd: false },
-  ]),
-});
-
 export function makeCase(
   id: string,
   protocol: string,

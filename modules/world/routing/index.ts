@@ -11,8 +11,6 @@ import { seatProject } from "../workspace/index.ts";
 
 type Rec = Readonly<Record<string, unknown>>;
 
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
-
 const optStr = (o: Rec, k: string): string | undefined => {
   const v = o[k];
   return typeof v === "string" && v.length > 0 ? v : undefined;
@@ -84,130 +82,8 @@ export interface RoutedWakeMigrate {
 
 export type RoutedWakeDecision = RoutedWakeStay | RoutedWakeMigrate;
 
-const EFFORT_BY_NAME: Readonly<Record<string, Effort>> = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  xhigh: "xhigh",
-  max: "max",
-};
-
-function optEffort(rec: Rec, key: string): Effort | undefined {
-  const val = optStr(rec, key);
-  return val !== undefined ? EFFORT_BY_NAME[val] : undefined;
-}
-
-function parseStringRecord(val: unknown): Readonly<Record<string, string>> | undefined {
-  if (!isRec(val)) return undefined;
-  const out: Record<string, string> = {};
-  let count = 0;
-  for (const [k, v] of Object.entries(val)) {
-    if (typeof v === "string" && v.length > 0) {
-      out[k] = v;
-      count += 1;
-    }
-  }
-  return count > 0 ? out : undefined;
-}
-
-function parseRouteTarget(raw: unknown): AdoptedRouteTarget | undefined {
-  if (!isRec(raw)) return undefined;
-  const account = optStr(raw, "account");
-  if (account === undefined) return undefined;
-  const [model, effort] = [optStr(raw, "model"), optEffort(raw, "effort")];
-  return {
-    account,
-    ...(model !== undefined ? { model } : {}),
-    ...(effort !== undefined ? { effort } : {}),
-  };
-}
-
-const filterNonEmptyStrings = (val: unknown): readonly string[] | undefined =>
-  Array.isArray(val)
-    ? val.filter((a): a is string => typeof a === "string" && a.length > 0)
-    : undefined;
-
-/** Reads `areas`, `projects[*].area`, `accounts[]`, and `routing[]` from unfiltered `powers.read.rules()`. */
-export function readAdoptedRoutingRules(read: WorldPowers["read"]): AdoptedRoutingRules {
-  const raw = read.rules();
-  const projectAreas: Record<string, string> = {};
-  const accounts = new Map<string, AdoptedAccount>();
-  const routing: AdoptedRoutingRule[] = [];
-  if (!isRec(raw)) return { projectAreas, accounts, routing };
-
-  const rawAreas = filterNonEmptyStrings(raw["areas"]);
-  const areas = rawAreas !== undefined && rawAreas.length > 0 ? rawAreas : undefined;
-  if (isRec(raw["projects"])) {
-    for (const [projectId, entry] of Object.entries(raw["projects"])) {
-      const area = isRec(entry) ? optStr(entry, "area") : undefined;
-      if (area !== undefined) projectAreas[projectId] = area;
-    }
-  }
-  if (Array.isArray(raw["accounts"])) {
-    for (const item of raw["accounts"]) {
-      if (!isRec(item)) continue;
-      const [id, provider] = [optStr(item, "id"), optStr(item, "provider")];
-      if (id === undefined || provider === undefined) continue;
-      const [defaultModel, defaultEffort, providerOptions, allowedAreas] = [
-        optStr(item, "defaultModel"),
-        optEffort(item, "defaultEffort"),
-        parseStringRecord(item["providerOptions"]),
-        filterNonEmptyStrings(item["allowedAreas"]),
-      ];
-      const cacheTtlMs = item["cacheTtlMs"];
-      accounts.set(id, {
-        id,
-        provider,
-        enabled: item["enabled"] !== false,
-        ...(defaultModel !== undefined ? { defaultModel } : {}),
-        ...(defaultEffort !== undefined ? { defaultEffort } : {}),
-        ...(providerOptions !== undefined ? { providerOptions } : {}),
-        ...(allowedAreas !== undefined ? { allowedAreas } : {}),
-        ...(Number.isSafeInteger(cacheTtlMs) && Number(cacheTtlMs) > 0
-          ? { cacheTtlMs: Number(cacheTtlMs) }
-          : {}),
-      });
-    }
-  }
-  if (Array.isArray(raw["routing"])) {
-    for (const item of raw["routing"]) {
-      if (!isRec(item)) continue;
-      const [rawMatch, prefer] = [item["match"], parseRouteTarget(item["prefer"])];
-      if (!isRec(rawMatch) || prefer === undefined) continue;
-      const [area, project, topicKind, role] = [
-        optStr(rawMatch, "area"),
-        optStr(rawMatch, "project"),
-        optStr(rawMatch, "topicKind"),
-        optStr(rawMatch, "role"),
-      ];
-      const maxEstimatedLines = nonNegativeInt(rawMatch["maxEstimatedLines"]);
-      const fallback = Array.isArray(item["fallback"])
-        ? item["fallback"]
-            .map(parseRouteTarget)
-            .filter((t): t is AdoptedRouteTarget => t !== undefined)
-        : undefined;
-      routing.push({
-        match: {
-          ...(area !== undefined ? { area } : {}),
-          ...(project !== undefined ? { project } : {}),
-          ...(topicKind !== undefined ? { topicKind } : {}),
-          ...(role !== undefined ? { role } : {}),
-          ...(maxEstimatedLines !== undefined ? { maxEstimatedLines } : {}),
-        },
-        prefer,
-        ...(fallback !== undefined && fallback.length > 0 ? { fallback } : {}),
-      });
-    }
-  }
-  return { ...(areas !== undefined ? { areas } : {}), projectAreas, accounts, routing };
-}
-
-function nonNegativeInt(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-}
-
 /** Resolves `(area, project, topicKind, role, estimatedLines)` for a seat from its binding and adopted rules (§3.1). */
-export function resolveSeatRouteContext(
+function resolveSeatRouteContext(
   seat: RunnerSeatRef,
   rules: AdoptedRoutingRules,
   powers: Pick<WorldPowers, "read">,

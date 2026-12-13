@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.3](https://github.com/aitoroses/telar-guild/compare/v0.62.2...v0.62.3) (2026-12-13)
+
+
+### Refactoring
+
+* **world:** delete the bb log parser ([#314](https://github.com/aitoroses/telar-guild/issues/314)) ([8a4949e](https://github.com/aitoroses/telar-guild/commit/8a4949e03a3737aeb5d12123dfa48334274a23a5))
+
 ## [0.62.2](https://github.com/aitoroses/telar-guild/compare/v0.62.1...v0.62.2) (2026-12-13)
 
 

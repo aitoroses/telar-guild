@@ -19,7 +19,7 @@ import {
   writeJsonl,
 } from "./bb-usage-fixtures.ts";
 
-describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and late turn/usage", () => {
+describe("bb usage polling end-to-end: native-first, real transcript fallback, and late turn/usage", () => {
   it("short-circuits on complete native usage, merges partial native cleanly, and reconciles late turn/usage per measure", () => {
     withTempBox((box) => {
       const [cHome, ws] = [join(box, "claude"), join(box, "ws")];
@@ -109,7 +109,7 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
     });
   });
 
-  it("works end-to-end through bbRunner.poll for acp-claude-primary, acp-gpt6, acp-antigravity, overlapping ids, and symlink escapes", () => {
+  it("works end-to-end through usage polling for acp-claude-primary, acp-gpt6, acp-antigravity, overlapping ids, and symlink escapes", () => {
     withTempBox((box) => {
       const [cHome, xHome, aHome, outside] = [
         join(box, "c"),
@@ -188,7 +188,7 @@ describe("bbRunner.poll end-to-end: native-first, real transcript fallback, and 
         rd(10_000, 2_000, 100_000, undefined, 0.075),
       ]);
 
-      // Symlink escape rejection through bbRunner.poll across all three providers
+      // Symlink escape rejection through usage polling across all three providers
       const sec = join(outside, "secret.jsonl");
       writeJsonl(sec, cOpus("10:00:05", "ms", 999, 99));
       linkFile(sec, join(cProj, "esc.jsonl"));
@@ -444,7 +444,7 @@ const unscopedCost = (seq: number, hms: string, amount: number) =>
     hms,
   );
 
-describe("bbRunner.poll charges a stream usd delta only from a baseline that closed its turn (c-000577)", () => {
+describe("bb usage polling charges a stream usd delta only from a baseline that closed its turn (c-000577)", () => {
   it("a predecessor whose turn/usage fixed a usd above its stream snapshot gives the next turn no stream usd", () => {
     const h = makePollHarness("thread-fixed-pred", "acp-claude-primary");
     const first = h.poll(100, [

@@ -2,11 +2,9 @@ import { fakeFiles, fakeRead, mergeSeating, type WorldPowers } from "telar/spec"
 import { CLAUDE_CODE_RUNNER_ID } from "telar/std";
 import { describe, expect, it } from "vitest";
 import {
-  BB_RUNNER_ID,
   DEFAULT_GUILD_SEATING,
   GUILD_ACP_RUNTIME_ID,
   admitRunnerSurfaces,
-  bbRunner,
   deriveRunnerProcessGrants,
   guildAcpRuntime,
   type GuildSeating,
@@ -21,13 +19,12 @@ const profile = {
 const merged = (settings: GuildSeating) => mergeSeating(DEFAULT_GUILD_SEATING, settings) ?? {};
 
 describe.each(["retro", "gardener"])("%s isolation", (role) => {
-  it("stays manual under a team runner and rejects every launch override", () => {
-    const ordinary = merged({ runner: BB_RUNNER_ID });
+  it("stays manual under a team's ACP seating and rejects every launch override", () => {
+    const ordinary = merged({ roles: { builder: { profile } } });
     expect(ordinary.roles?.[role]).toEqual({ manual: true });
     expect(admitRunnerSurfaces(ordinary)).toEqual([]);
     const forbidden: readonly GuildSeating[] = [
       { roles: { [role]: { manual: false } } },
-      { roles: { [role]: { runner: BB_RUNNER_ID } } },
       { roles: { [role]: { runner: CLAUDE_CODE_RUNNER_ID } } },
       { roles: { [role]: { profile } } },
       { roles: { [role]: { machine: "shared", profiles: [profile] } } },
@@ -41,7 +38,7 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
     }
   });
 
-  it("refuses direct launch before reading files, opening worktrees or contacting a runner", () => {
+  it("refuses direct launch before reading files, opening worktrees or starting a process", () => {
     const seat = {
       installation: "team",
       role,
@@ -64,9 +61,6 @@ describe.each(["retro", "gardener"])("%s isolation", (role) => {
         { seat, profile, prompt: "inspect", workspace: "scratch", session: "" },
         powers,
       ),
-    ).toThrow(/isolation/);
-    expect(() =>
-      bbRunner.wake({ seat, debts: [], continuing: false, prompt: "inspect", options: {} }, powers),
-    ).toThrow(/isolation/);
+    ).toThrow(expect.objectContaining({ code: "ISOLATION_REQUIRED" }));
   });
 });

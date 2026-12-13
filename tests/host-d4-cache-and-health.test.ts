@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
+  acpSeating,
   checkpoint,
   createHostScratch,
+  git,
   isJsonRecord,
   openingWorld,
   runTelar,
@@ -19,73 +21,46 @@ const scratch = createHostScratch("host-d4-cache-and-health-");
 describe("guild host: D4 workspaceCacheFiles and health.no-regression roots", () => {
   const d4CacheMaterialized = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "d4-cache-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    git(originDir, "init", "-q", "-b", "main");
-    writeFileSync(path.join(originDir, "README.md"), "# D4 cache repo\n", "utf8");
-    git(originDir, "add", "README.md");
-    git(originDir, "commit", "-q", "-m", "initial");
-
     const world = openingWorld(scratch, "d4-workspace-cache", [], inject("checkedRoot"));
+    writeFileSync(path.join(world.origin, "README.md"), "# D4 cache repo\n", "utf8");
+    git(world.origin, "add", "README.md");
+    git(world.origin, "commit", "-q", "-m", "readme");
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
-      `import { guild } from "../installation/installation.mjs";
-
-export default guild.config({
-  name: "acme",
-  areas: [{ id: "web" }],
-  projects: [
-    {
-      id: "storefront",
-      area: "web",
-      kinds: ["service"],
-      repos: [
-        {
-          id: "storefront",
-          remote: ${JSON.stringify(originDir)},
-          defaultBranch: "main",
-          idealPath: "README.md",
-          ci: { _tag: "NotApplicable", reason: "local test repo" },
-          workspaceCacheFiles: [
-            {
-              path: ".tool-cache.toml",
-              content: '[cache]\\ndir = "{{cache}}/tool"\\n',
-            },
-          ],
-        },
-      ],
-      doneWhen: "Workspace cache files are materialized outside the git worktree",
-      productionReady: false,
-    },
-  ],
-  initialCases: [
-    {
-      project: "storefront",
-      title: "Verify declarative workspace cache",
-      doneWhen: "Cache files live in roots/workspaces and worktree stays clean",
-      subtraction: "Remove manual host cache setup.",
-    },
-  ],
-  seating: {
-    runner: "guild/runner/bb/1",
-    roles: {
-      area: { manual: true },
-      user: { manual: true },
-    },
-  },
-});
-`,
+      teamConfigSource({
+        name: "acme",
+        areas: [{ id: "web" }],
+        projects: [
+          {
+            id: "storefront",
+            area: "web",
+            kinds: ["service"],
+            repos: [
+              {
+                id: "storefront",
+                remote: world.origin,
+                defaultBranch: "main",
+                idealPath: "README.md",
+                ci: { _tag: "NotApplicable", reason: "local test repo" },
+                workspaceCacheFiles: [
+                  { path: ".tool-cache.toml", content: '[cache]\ndir = "{{cache}}/tool"\n' },
+                ],
+              },
+            ],
+            doneWhen: "Workspace cache files are materialized outside the git worktree",
+            productionReady: false,
+          },
+        ],
+        initialCases: [
+          {
+            project: "storefront",
+            title: "Verify declarative workspace cache",
+            doneWhen: "Cache files live in roots/workspaces and worktree stays clean",
+            subtraction: "Remove manual host cache setup.",
+          },
+        ],
+        seating: acpSeating(world.acp, { area: { manual: true }, user: { manual: true } }),
+      }),
       "utf8",
     );
 
@@ -135,17 +110,11 @@ export default guild.config({
     await d4CacheMaterialized();
   });
 
-  it("D4: keeps the workspaceCacheFiles file when its seat's thread is lost", async () => {
+  it("D4: keeps the workspaceCacheFiles file while its seat owes", async () => {
     const binPath = inject("telarBin");
     const { world, archWorktree, cacheConfigPath } = await d4CacheMaterialized();
-    // Lose the seat's thread: the worktree and its workspace cache file both survive
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      readFileSync(path.join(world.binDir, "bb"), "utf8").replace(
-        '"archivedAt":null',
-        '"archivedAt":1796042075000',
-      ),
-    );
+    // The seat's turn ended while it still owes: the worktree and its workspace cache file both
+    // survive for its next turn
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     expect(existsSync(archWorktree)).toBe(true);
@@ -154,26 +123,12 @@ export default guild.config({
 
   const d4 = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "d4-measure-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    git(originDir, "init", "-q", "-b", "main");
-    writeFileSync(path.join(originDir, "README.md"), "# D4 measure repo\n", "utf8");
-    git(originDir, "add", "README.md");
-    git(originDir, "commit", "-q", "-m", "initial");
-    const headSha = git(originDir, "rev-parse", "HEAD");
-
     const world = openingWorld(scratch, "d4-measure-roots", [], inject("checkedRoot"));
+    writeFileSync(path.join(world.origin, "README.md"), "# D4 measure repo\n", "utf8");
+    git(world.origin, "add", "README.md");
+    git(world.origin, "commit", "-q", "-m", "readme");
+    const headSha = git(world.origin, "rev-parse", "HEAD");
+
     const stdinCapture = path.join(world.root, "measure-stdin.json");
     const measureScript = path.join(world.binDir, "measure-health.sh");
     writeFileSync(
@@ -200,7 +155,7 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
             repos: [
               {
                 id: "storefront",
-                remote: originDir,
+                remote: world.origin,
                 defaultBranch: "main",
                 idealPath: "README.md",
                 ci: { _tag: "NotApplicable", reason: "local test repo" },
@@ -219,17 +174,15 @@ printf '{"ok":true,"evidence":{"readings":{"lint-warnings":0}}}\\n'
             subtraction: "Remove ad-hoc checkout inside measure scripts.",
           },
         ],
-        seating: {
-          roles: {
-            area: { manual: true },
-            "chief-of-staff": { manual: true },
-            user: { manual: true },
-            lead: { manual: true },
-            architect: { manual: true },
-            builder: { manual: true },
-            reviewer: { manual: true },
-          },
-        },
+        seating: acpSeating(world.acp, {
+          area: { manual: true },
+          "chief-of-staff": { manual: true },
+          user: { manual: true },
+          lead: { manual: true },
+          architect: { manual: true },
+          builder: { manual: true },
+          reviewer: { manual: true },
+        }),
       }),
       "utf8",
     );

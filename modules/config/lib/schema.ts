@@ -735,6 +735,7 @@ export const CONFIG_VALIDATION_ERROR_CODES = [
   "MixedProductionCheckObservers",
   "ConflictingWorkspaceCacheFile",
   "ConflictingRepoMeasureCommand",
+  "RetiredRunner",
 ] as const;
 export const ConfigValidationErrorCodeSchema: Schema.Literals<
   typeof CONFIG_VALIDATION_ERROR_CODES

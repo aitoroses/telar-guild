@@ -163,7 +163,7 @@ export const checkSeating = (
 } => seating;
 ```
 
-Top-level `seating` configuration on [`GuildHostConfigInput`](#guildhostconfiginput). Sets the default [`GuildRunnerChoice`](#guildrunnerchoice) for all roles and per-role overrides keyed by guild role name in `roles` ([`RoleSeating`](#roleseating)). Invalid runners or options fail admission with `INVALID_SEATING`; a missing runner binary fails `telar host` with `RUNNER_NOT_FOUND`.
+Top-level `seating` configuration on [`GuildHostConfigInput`](#guildhostconfiginput). Seats each role keyed by guild role name in `roles` ([`RoleSeating`](#roleseating)), and may set a default [`GuildRunnerChoice`](#guildrunnerchoice) for roles seated on no profile. Guild's default seating seats no automated role, so a role the team leaves out stays unseated. Invalid runners or options fail admission with `INVALID_SEATING`, and `"guild/runner/bb/1"`, at `seating.runner` or `seating.roles.<role>.runner`, fails it with `RETIRED_RUNNER`.
 
 Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 
@@ -181,7 +181,7 @@ export const checkRoleSeating = (
 ): ({ readonly manual?: boolean } & GuildRunnerChoice) | RuntimeSeating => roleSeating;
 ```
 
-Per-role entry under [`Seating`](#seating)`.roles`. Set `manual: true` for human-driven seats (such as `user`), supply a [`GuildRunnerChoice`](#guildrunnerchoice) to override the default runner or options for that role, or seat the role on runtime profiles with a [`RuntimeSeating`](#runtimeseating).
+Per-role entry under [`Seating`](#seating)`.roles`. Set `manual: true` for human-driven seats (such as `user`), seat the role on runtime profiles with a [`RuntimeSeating`](#runtimeseating), or supply a [`GuildRunnerChoice`](#guildrunnerchoice) to override the default runner or options for that role.
 
 Learn: [Roles](../learn/work-and-roles.md#roles), [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 
@@ -208,44 +208,22 @@ Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-r
 
 ## GuildRunnerChoice
 
+<a id="bboptions"></a>
+
 ```ts
-import type { BbOptions, GuildRunnerChoice } from "github:aitoroses/telar-guild@v0.61.0";
+import type { GuildRunnerChoice } from "github:aitoroses/telar-guild@v0.61.0";
 import type { ClaudeCodeRunnerId, ClaudeCodeRunnerOptions } from "telar/std";
 
 export const checkGuildRunnerChoice = (
   choice: GuildRunnerChoice,
 ):
-  | { readonly runner: "guild/runner/bb/1"; readonly options?: BbOptions }
   | { readonly runner: ClaudeCodeRunnerId; readonly options?: ClaudeCodeRunnerOptions }
-  | { readonly runner?: undefined; readonly options?: BbOptions | ClaudeCodeRunnerOptions } =>
-  choice;
+  | { readonly runner?: undefined; readonly options?: ClaudeCodeRunnerOptions } => choice;
 ```
 
-Discriminated union selecting either guild's `bb` runner (`"guild/runner/bb/1"` with [`BbOptions`](#bboptions)) or `telar/std`'s Claude Code runner (`ClaudeCodeRunnerId` with `ClaudeCodeRunnerOptions`). Omitting `runner` inherits the default `"guild/runner/bb/1"`.
+Runner choice for a role seated on no profile: `telar/std`'s headless Claude Code runner (`ClaudeCodeRunnerId` with `ClaudeCodeRunnerOptions`). Omitting `runner` inherits `seating.runner`, and a role with neither stays unseated. Guild registers no runner of its own: its bb runner was removed and is refused with `RETIRED_RUNNER`.
 
 Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
-
-## BbOptions
-
-```ts
-import type { BbOptions } from "github:aitoroses/telar-guild@v0.61.0";
-
-export const checkBbOptions = (
-  options: BbOptions,
-): {
-  readonly bin?: string;
-  readonly project?: string;
-  readonly parentThread?: string;
-  readonly provider?: string;
-  readonly model?: string;
-  readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
-  readonly providerOptions?: Readonly<Record<string, string>>;
-} => options;
-```
-
-Options object for `"guild/runner/bb/1"` inside [`GuildRunnerChoice`](#guildrunnerchoice). Controls the `bb` binary path, thread hierarchy, and provider/model/effort defaults. Invalid option types or reserved `providerOptions` keys fail admission with `INVALID_SEATING`. See [Guild seat runners](runners.md) for defaults and command behavior.
-
-Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners), [Account pools and routing rules](../learn/configuration-and-seating.md#account-pools-and-routing-rules).
 
 ## WorkspaceCacheFile
 

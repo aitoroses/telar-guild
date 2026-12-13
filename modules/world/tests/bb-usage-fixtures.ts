@@ -11,12 +11,16 @@ import {
   type WorldProcessResult,
 } from "telar/spec";
 import {
-  bbRunner,
   collectSeatTranscriptUsage,
   parseBbCompletedTurns,
   parseBbShow,
   type TranscriptUsageEntry,
   type UsageTokens,
+  buildHolder,
+  collectBbWork,
+  cursorHolderFields,
+  holderOverlayFrom,
+  readPollCursor,
 } from "../index.ts";
 
 export const jsonl = (...items: readonly unknown[]): string =>
@@ -216,6 +220,10 @@ export interface PollHarness {
   readonly poll: (updatedAt: number, events: readonly { readonly seq: number }[]) => RunnerReport;
 }
 
+/**
+ * Polls one idle bb thread's log for usage, carrying the poll cursor between polls in the seat's
+ * holder fields.
+ */
 export function makePollHarness(
   threadId: string,
   providerId: string,
@@ -231,17 +239,8 @@ export function makePollHarness(
   return {
     pyCount: () => pyCalls,
     poll: (updatedAt: number, events: readonly { readonly seq: number }[]): RunnerReport => {
-      const seat = {
-        id: `s-${threadId}`,
-        role: "builder",
-        binding: { kind: "all" as const },
-        labels: {},
-        phase: "active" as const,
-        holder,
-        eligibleFor: [],
-      };
       const powers: WorldPowers = {
-        read: fakeRead({ seats: [seat] }),
+        read: fakeRead(),
         roots: {},
         files: fakeFiles(),
         network: () => {
@@ -250,14 +249,6 @@ export function makePollHarness(
         process(req): WorldProcessResult {
           if (req.executable === "python3") return ((pyCalls += 1), runRealProcess(req));
           const [group, sub] = req.args ?? [];
-          if (group === "thread" && sub === "show") {
-            return procRes({
-              stdout: mkShowReply(
-                { id: threadId, status: "idle", providerId, updatedAt },
-                workspacePath,
-              ),
-            });
-          }
           if (group === "thread" && sub === "log") {
             const idx = req.args?.indexOf("--after-seq") ?? -1;
             const after = idx >= 0 ? Number(req.args?.[idx + 1]) : undefined;
@@ -267,7 +258,29 @@ export function makePollHarness(
           return procRes({ stdout: "{}" });
         },
       };
-      const rep = bbRunner.poll({ ref: threadId, options: {} }, powers);
+      const shown = parseBbShow(
+        mkShowReply({ id: threadId, status: "idle", providerId, updatedAt }, workspacePath),
+        threadId,
+      );
+      const collected = collectBbWork(
+        shown,
+        {},
+        powers,
+        readPollCursor(threadId, holder),
+        holderOverlayFrom(holder),
+      );
+      const cursorFields =
+        collected.cursor !== undefined
+          ? cursorHolderFields(shown.id, collected.cursor, false)
+          : undefined;
+      const rep: RunnerReport = {
+        ref: shown.id,
+        state: shown.state,
+        holder: buildHolder(shown.id, {}, shown.providerId, collected.overlay, cursorFields),
+        ...(collected.work !== undefined && collected.work.length > 0
+          ? { work: collected.work }
+          : {}),
+      };
       for (const [k, v] of Object.entries(rep.holder ?? {}))
         if (v !== undefined) holder = { ...holder, [k]: v };
       return rep;

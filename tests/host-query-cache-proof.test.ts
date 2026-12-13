@@ -84,14 +84,12 @@ describe("guild host: shipped vital-signs view caches in telar query cache", () 
       ],
       inject("checkedRoot"),
       {
-        roles: {
-          area: { manual: true },
-          "chief-of-staff": { manual: true },
-          lead: { manual: true },
-          architect: { manual: true },
-          builder: { manual: true },
-          reviewer: { manual: true },
-        },
+        area: { manual: true },
+        "chief-of-staff": { manual: true },
+        lead: { manual: true },
+        architect: { manual: true },
+        builder: { manual: true },
+        reviewer: { manual: true },
       },
     );
     rootDir = world.root;

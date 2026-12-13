@@ -1,23 +1,24 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { acpEvents, acpPrompts, readLog } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
-  ACME_CONFIG,
   HOST_SIZE_REFERENCE,
+  acmeConfig,
+  acpSeating,
   checkpoint,
   createHostScratch,
+  git,
   openingWorld,
   runTelar,
   seatOf,
   teamConfigSource,
-  tellCalls,
 } from "./lib/host-harness.ts";
 
 const scratch = createHostScratch("host-seating-and-proving-");
 
-describe("guild host: default seating, proving, and worktrees", () => {
+describe("guild host: ACP seating, proving, and worktrees", () => {
   const defaultSeatingDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
     const outcome = {
@@ -49,8 +50,9 @@ describe("guild host: default seating, proving, and worktrees", () => {
     const archSeat = seatOf(view1, "architect");
     expect(view1.seats.find((s) => s.role === "user")).toBeUndefined();
 
-    const logAfter1 = readFileSync(world.logFile, "utf8");
-    expect(logAfter1).toContain(`SPAWN env=acme/${cosSeat}`);
+    expect(acpEvents(readLog(world.acp.log))).toContainEqual(
+      expect.objectContaining({ event: "session/new", seat: `acme/${cosSeat}` }),
+    );
 
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
@@ -78,11 +80,11 @@ describe("guild host: default seating, proving, and worktrees", () => {
     expect(designed.status, designed.stderr).toBe(0);
     return { world, cosSeat };
   });
-  it("spawns the chief of staff but not the user and records the architect's design under guild's default seating", async () => {
+  it("starts the chief of staff's session but not the user's and records the architect's design", async () => {
     await defaultSeatingDesigned();
   });
 
-  it("binds and wakes chief-of-staff on an escalation under guild's default seating", async () => {
+  it("binds and wakes chief-of-staff on an escalation", async () => {
     const binPath = inject("telarBin");
     const { world, cosSeat } = await defaultSeatingDesigned();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -119,8 +121,7 @@ describe("guild host: default seating, proving, and worktrees", () => {
     );
     expect(escalated.status, escalated.stderr).toBe(0);
 
-    const logBefore3 = readFileSync(world.logFile, "utf8");
-    writeFileSync(world.stateFile, "idle", "utf8");
+    const logBefore3 = readLog(world.acp.log);
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     const status3 = await runTelar(
@@ -137,11 +138,8 @@ describe("guild host: default seating, proving, and worktrees", () => {
       { seat: cosSeat, role: "chief-of-staff" },
     ]);
 
-    const logAfter3 = readFileSync(world.logFile, "utf8");
-    const pass3Log = logAfter3.slice(logBefore3.length);
-    const cosTells = tellCalls(pass3Log).filter(
-      (c) => c.header === `TELL env=acme/${cosSeat} id=thread-1`,
-    );
+    const pass3Log = readLog(world.acp.log).slice(logBefore3.length);
+    const cosTells = acpPrompts(pass3Log).filter((c) => c.seat === `acme/${cosSeat}`);
     expect(cosTells, pass3Log).toHaveLength(1);
     expect(cosTells[0]?.prompt).toContain(
       "- chief-of-staff owes `talking-answer` on case c-000003",
@@ -191,36 +189,15 @@ describe("guild host: default seating, proving, and worktrees", () => {
       doneWhen: "Checkout tests pass",
       subtraction: "Remove legacy cart helper.",
     };
-    const originDir = path.join(scratch, "proving-lead-quiet-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: originDir, env: gitEnv });
-    execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "initial"], {
-      cwd: originDir,
-      env: gitEnv,
-    });
     const world = openingWorld(scratch, "proving-lead-quiet", [outcome], inject("checkedRoot"));
-    const project = ACME_CONFIG.projects[0];
+    const acme = acmeConfig(world.origin);
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       teamConfigSource({
-        ...ACME_CONFIG,
-        projects: [
-          {
-            ...project,
-            repos: [{ ...project.repos[0], remote: originDir }],
-            overrides: { readers: "full" },
-          },
-        ],
+        ...acme,
+        projects: [{ ...acme.projects[0], overrides: { readers: "full" } }],
         initialCases: [outcome],
+        seating: acpSeating(world.acp),
       }),
     );
 
@@ -303,80 +280,28 @@ describe("guild host: default seating, proving, and worktrees", () => {
     await provingAfterGo();
   });
 
-  it("sends the lead no TELL while an outcome is in proving", async () => {
+  it("sends the lead no prompt while an outcome is in proving", async () => {
     const binPath = inject("telarBin");
     const { world, leadSeat } = await provingAfterGo();
-    writeFileSync(world.stateFile, "idle", "utf8");
-    const logBefore = readFileSync(world.logFile, "utf8");
+    const logBefore = readLog(world.acp.log);
     for (const _ of [1, 2]) {
       const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
       expect(pass.status, pass.stderr).toBe(0);
     }
-    const passLog = readFileSync(world.logFile, "utf8").slice(logBefore.length);
-    const leadTells = tellCalls(passLog).filter((c) =>
-      c.header.startsWith(`TELL env=acme/${leadSeat} `),
-    );
+    const passLog = readLog(world.acp.log).slice(logBefore.length);
+    const leadTells = acpPrompts(passLog).filter((c) => c.seat === `acme/${leadSeat}`);
     expect(leadTells, passLog).toEqual([]);
   });
 
-  it("prepares per-seat git worktrees and roots/home via real telar host and keeps the worktree when its thread is lost", async () => {
+  it("prepares per-seat git worktrees and roots/home via real telar host and keeps the worktree while its seat owes", async () => {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "worktree-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    git(originDir, "init", "-q", "-b", "main");
-    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
-    const world = openingWorld(scratch, "host-seat-worktrees", [], inject("checkedRoot"));
     const outcome = {
       project: "storefront",
       title: "Ship worktree proof",
       doneWhen: "Seat runs in its own worktree",
       subtraction: "Remove shared clone usage.",
     };
-    writeFileSync(
-      path.join(world.config, "telar.config.ts"),
-      teamConfigSource({
-        name: "acme",
-        areas: [{ id: "web" }],
-        projects: [
-          {
-            id: "storefront",
-            area: "web",
-            kinds: ["service"],
-            repos: [
-              {
-                id: "storefront",
-                remote: originDir,
-                defaultBranch: "main",
-                idealPath: "storefront",
-                ci: { _tag: "NotApplicable", reason: "local test repo" },
-              },
-            ],
-            doneWhen: "the checkout flow passes its tests",
-            productionReady: false,
-          },
-        ],
-        initialCases: [outcome],
-        seating: {
-          runner: "guild/runner/bb/1",
-          roles: {
-            area: { manual: true },
-            user: { manual: true },
-          },
-        },
-      }),
-    );
+    const world = openingWorld(scratch, "host-seat-worktrees", [outcome], inject("checkedRoot"));
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
@@ -396,26 +321,19 @@ describe("guild host: default seating, proving, and worktrees", () => {
     const archWorktree = path.join(stateRoots, "workspaces", archSeat, "storefront");
     const homeRoot = path.join(stateRoots, "home");
 
-    const spawnLog = readFileSync(world.logFile, "utf8");
-    expect(spawnLog).toContain(`SPAWN env=acme/${archSeat}`);
-    expect(spawnLog).toContain(`--environment ${archWorktree}`);
-    expect(spawnLog).toContain(`SPAWN env=acme/${cosSeat}`);
-    expect(spawnLog).toContain(`--environment ${homeRoot}`);
-    expect(existsSync(archWorktree)).toBe(true);
+    const sessions = acpEvents(readLog(world.acp.log)).filter((e) => e.event === "session/new");
+    expect(sessions).toContainEqual(
+      expect.objectContaining({ seat: `acme/${archSeat}`, cwd: archWorktree }),
+    );
+    expect(sessions).toContainEqual(
+      expect.objectContaining({ seat: `acme/${cosSeat}`, cwd: homeRoot }),
+    );
     expect(git(archWorktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
 
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      readFileSync(path.join(world.binDir, "bb"), "utf8").replace(
-        '"archivedAt":null',
-        '"archivedAt":1796042075000',
-      ),
-    );
-    // A thread lost under the architect, who still owes the design, is not an end: the worktree
-    // survives for the next thread.
+    // The architect's turn ended while it still owes the design: that is not an end, and the
+    // worktree survives for its next turn.
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
-    expect(pass2.stderr).toContain(`seat ${archSeat}: its thread ended under it; waking a new one`);
     expect(existsSync(archWorktree)).toBe(true);
     expect(existsSync(homeRoot)).toBe(true);
   });

@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -17,6 +16,7 @@ import {
   REBUILD_INSTALLATION_CMD,
   renderInstallationModule,
 } from "../../scripts/build-installation.ts";
+import { writeFakeAcp, type FakeAcp } from "./fake-acp.ts";
 import { seatOfRole, type HostStatusView } from "./trail-seats.ts";
 
 export const REPO_ROOT: string = path.resolve(import.meta.dirname, "../..");
@@ -227,25 +227,80 @@ export function seatOf(view: HostStatusView, role: string): string {
   return seatOfRole(view.seats, role);
 }
 
-export interface TellCall {
-  readonly header: string;
-  readonly prompt: string;
+export const GIT_TEST_ENV: Readonly<Record<string, string>> = {
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Guild Test",
+  GIT_AUTHOR_EMAIL: "guild@example.com",
+  GIT_COMMITTER_NAME: "Guild Test",
+  GIT_COMMITTER_EMAIL: "guild@example.com",
+};
+
+export function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    env: { ...process.env, ...GIT_TEST_ENV },
+    encoding: "utf8",
+  }).trim();
 }
 
-export function tellCalls(logSlice: string): readonly TellCall[] {
-  const calls: { readonly header: string; readonly lines: string[] }[] = [];
-  let current: { readonly header: string; readonly lines: string[] } | undefined;
-  for (const line of logSlice.split("\n")) {
-    if (line.startsWith("TELL ")) {
-      current = { header: line, lines: [] };
-      calls.push(current);
-    } else if (current !== undefined && line.startsWith("  ")) {
-      current.lines.push(line.slice(2));
-    } else {
-      current = undefined;
-    }
-  }
-  return calls.map(({ header, lines }) => ({ header, prompt: lines.join("\n") }));
+/** A local repository on `main` with one empty commit, for a project seat's worktree. */
+export function initOrigin(dir: string): string {
+  if (existsSync(path.join(dir, ".git"))) return dir;
+  mkdirSync(dir, { recursive: true });
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "initial");
+  return dir;
+}
+
+/** Every role a guild configuration's work needs, seated manual, so `telar check` admits it. */
+export const MANUAL_ROLES: Readonly<Record<string, { readonly manual: true }>> = Object.fromEntries(
+  ["user", "chief-of-staff", "lead", "architect", "builder", "verifier", "reviewer"].map((role) => [
+    role,
+    { manual: true } as const,
+  ]),
+);
+
+const AUTOMATED_ROLES = [
+  "area",
+  "area-architect",
+  "topic",
+  "lead",
+  "builder",
+  "verifier",
+  "reviewer",
+  "architect",
+] as const;
+
+/** Every automated role on the fake ACP agent's profile, chief-of-staff live; `roles` overrides a role. */
+export function acpSeating(
+  acp: FakeAcp,
+  roles: Readonly<Record<string, object>> = {},
+): { readonly roles: Readonly<Record<string, object>> } {
+  const turn = { mode: "turn", profile: acp.profile() };
+  return {
+    roles: {
+      "chief-of-staff": { mode: "live", profile: acp.profile() },
+      ...Object.fromEntries(AUTOMATED_ROLES.map((role) => [role, turn])),
+      ...roles,
+    },
+  };
+}
+
+type AcmeProject = (typeof ACME_CONFIG.projects)[0];
+type AcmeRepo = Omit<AcmeProject["repos"][0], "remote"> & { readonly remote: string };
+
+/** ACME_CONFIG with its storefront repo on a local `origin`. */
+export function acmeConfig(origin: string): Omit<typeof ACME_CONFIG, "projects"> & {
+  readonly projects: readonly [
+    Omit<AcmeProject, "repos"> & { readonly repos: readonly [AcmeRepo] },
+  ];
+} {
+  const [project] = ACME_CONFIG.projects;
+  return {
+    ...ACME_CONFIG,
+    projects: [{ ...project, repos: [{ ...project.repos[0], remote: origin }] }],
+  };
 }
 
 export interface OpeningWorld {
@@ -253,32 +308,27 @@ export interface OpeningWorld {
   readonly config: string;
   readonly home: string;
   readonly binDir: string;
-  readonly logFile: string;
-  readonly stateFile: string;
-  readonly listFile: string;
+  readonly origin: string;
+  readonly acp: FakeAcp;
   readonly env: { readonly PATH: string };
   readonly writeConfig: (cases: readonly object[]) => void;
 }
 
-// An outside team config next to a copy of the bundle, seated by a bb that only answers spawn.
-// `from` is a world already checked: telar.lock pins only the imports, so a copy stays checked
-// whatever openings its config lists.
+// An outside team config next to a copy of the bundle, every automated role seated on a fake ACP
+// agent that logs its sessions and prompts. `seating` overrides roles of that seating. `from` is a
+// world already checked: telar.lock pins only the imports, so a copy stays checked whatever
+// openings its config lists.
 export function openingWorld(
   scratch: string,
   tag: string,
   openings: readonly object[],
   from?: string,
-  seating?: object,
+  seating?: Readonly<Record<string, object>>,
 ): OpeningWorld {
   const root = path.join(scratch, tag);
   const config = path.join(root, "acme");
   const home = path.join(root, "home");
   const binDir = path.join(root, "bin");
-  const logFile = path.join(root, "bb.log");
-  const stateFile = path.join(root, "bb-state.txt");
-  // What `bb thread list` prints: one other unarchived thread while absent, exit 1 on "fail",
-  // else the file's contents.
-  const listFile = path.join(root, "bb-list.txt");
   if (from === undefined) {
     mkdirSync(config, { recursive: true });
     mkdirSync(home, { recursive: true });
@@ -287,74 +337,21 @@ export function openingWorld(
     cpSync(from, root, { recursive: true });
   }
   mkdirSync(binDir, { recursive: true });
-  writeFileSync(stateFile, "active", "utf8");
-  const fakeBb = path.join(binDir, "bb");
-  writeFileSync(
-    fakeBb,
-    `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(logFile)}
-STATE=${JSON.stringify(stateFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    printf 'SPAWN env=%s args=%s\\n' "\${TELAR_SEAT:-}" "$*" >> "$LOG"
-    printf '{"id":"thread-1"}\\n'
-    ;;
-  "thread tell")
-    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
-    while IFS= read -r line || [ -n "$line" ]; do
-      printf '  %s\\n' "$line" >> "$LOG"
-    done
-    printf '{"ok":true}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme s-000001","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
-    ;;
-  "thread archive")
-    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  "thread stop")
-    printf 'STOP id=%s\\n' "$3" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  "thread list")
-    if [ -f ${JSON.stringify(listFile)} ]; then
-      out="$(cat ${JSON.stringify(listFile)})"
-      [ "$out" = fail ] && exit 1
-      printf '%s\\n' "$out"
-    else
-      printf '[{"id":"thread-other"}]\\n'
-    fi
-    ;;
-  "project delete")
-    printf 'PROJECT_DELETE args=%s\\n' "$*" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  *) exit 0 ;;
-esac
-`,
-  );
-  chmodSync(fakeBb, 0o755);
+  const origin = initOrigin(path.join(root, "origin"));
+  const acp = writeFakeAcp(binDir, path.join(root, "acp.jsonl"));
   const env = { PATH: `${binDir}:/usr/bin:/bin` };
   const writeConfig = (cases: readonly object[]): void => {
     writeFileSync(
       path.join(config, "telar.config.ts"),
       teamConfigSource({
-        ...ACME_CONFIG,
+        ...acmeConfig(origin),
         initialCases: cases,
-        ...(seating !== undefined ? { seating } : {}),
+        seating: acpSeating(acp, seating),
       }),
     );
   };
   writeConfig(openings);
-  return { root, config, home, binDir, logFile, stateFile, listFile, env, writeConfig };
+  return { root, config, home, binDir, origin, acp, env, writeConfig };
 }
 
 export async function buildCheckedRoot(binPath: string, scratch: string): Promise<string> {

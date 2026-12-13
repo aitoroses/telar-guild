@@ -19,8 +19,8 @@ const bbSurfaceCfg: StandardSchema<TerminalSurfaceCfg> = {
 
 /**
  * telar's terminal surface run in a bb environment terminal: the inbox is the terminal's, and
- * `telar attach` runs the runtime's resume command unchanged on the inherited tty. bb still
- * wakes roles through guild/runner/bb/1; choosing this surface changes no wake.
+ * `telar attach` runs the runtime's resume command unchanged on the inherited tty. Roles run on
+ * guild/runtime/acp/1; choosing this surface changes no wake.
  */
 export const guildBbSurface: SurfacePlugin<typeof GUILD_BB_SURFACE_ID, TerminalSurfaceCfg> =
   defineSurface({

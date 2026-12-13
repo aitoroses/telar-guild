@@ -26,7 +26,7 @@ Read these pages in order. Each page builds only on concepts taught before it.
 - [Exports](reference/exports.md): every public TypeScript export from `installation/installation.d.mts`.
 - [Team configuration](reference/config.md): every `telar.config.ts` field, refusal, trail fact, and vital sign.
 - [Vital-sign measures](reference/measures.md): the vital-signs row shape and measure catalog.
-- [Guild seat runners](reference/runners.md): `guild/runner/bb/1` options, commands, and derived grants.
+- [Guild seat runtime and surface](reference/runners.md): the `guild/runtime/acp/1` runtime, the `guild/surface/bb/1` surface, and derived grants.
 
 ## Glossary and ADRs
 

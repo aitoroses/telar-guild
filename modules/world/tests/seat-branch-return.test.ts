@@ -2,19 +2,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RunnerError, type WorldPowers } from "telar/spec";
-import { GUILD_ACP_RUNTIME_ID, bbRunner, guildAcpRuntime } from "../index.ts";
 import {
   activeSeat,
-  builder,
   createWorld,
   git,
   ok,
   outcome,
   removeWorlds,
   rulesFor,
+  startTurn,
   worktreeAdds,
-  type World,
-} from "./bb-seat-world.ts";
+} from "./seat-world.ts";
 
 afterEach(removeWorlds);
 
@@ -32,18 +30,8 @@ const seated = (options: { readonly bare?: boolean } = {}) => {
   }
   const read = { cases: [outcome], rules: rulesFor(remote), seats: [activeSeat("s-000007")] };
   const wake = (powers: WorldPowers = w.powers(read)): unknown => {
-    w.threads.length = 0;
     try {
-      return bbRunner.wake(
-        {
-          debts: [],
-          continuing: false,
-          seat: builder,
-          prompt: "build",
-          options: { project: "p1" },
-        },
-        powers,
-      );
+      return startTurn(powers);
     } catch (err) {
       return err;
     }
@@ -55,20 +43,20 @@ const seated = (options: { readonly bare?: boolean } = {}) => {
 };
 const refusal = (out: unknown): RunnerError | undefined =>
   out instanceof RunnerError && out.code === "WORKSPACE_FOREIGN_BRANCH" ? out : undefined;
-const lastPrompt = (w: World): string =>
-  w.bbCalls.filter((c) => c.args?.[0] === "thread" && c.args[1] === "spawn").at(-1)?.stdin ?? "";
+const promptPrefix = (out: unknown): unknown =>
+  typeof out === "object" && out !== null ? Reflect.get(out, "promptPrefix") : undefined;
 const refs = (dir: string, ...names: string[]): string[] =>
   names.map((name) => git(dir, "rev-parse", name));
 
-describe("T5 a wake keeps the seat's own worktree and returns it to its branch", () => {
+describe("T5 a turn's start keeps the seat's own worktree and returns it to its branch", () => {
   it("reuses the worktree on its seat branch or detached, with no return", () => {
     const { w, wake, dir } = seated();
     const head = git(dir, "rev-parse", "HEAD");
     const calls = w.gitCalls.length;
-    wake();
+    expect(wake()).toMatchObject({ cwd: dir });
     expect(git(dir, "rev-parse", "HEAD")).toBe(head);
     git(dir, "checkout", "-q", "--detach", head);
-    wake();
+    expect(wake()).toMatchObject({ cwd: dir });
     expect(git(dir, "rev-parse", "HEAD")).toBe(head);
     expect(worktreeAdds(w)).toBe(1);
     expect(w.gitCalls.filter((c) => c.args?.[0] === "fetch")).toHaveLength(1);
@@ -123,7 +111,8 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     const [other] = refs(dir, "refs/heads/feat/other");
     const calls = w.gitCalls.length;
 
-    expect(refusal(wake())).toBeUndefined();
+    const started = wake();
+    expect(refusal(started)).toBeUndefined();
 
     expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
     expect(refs(dir, SEAT, "refs/heads/feat/other")).toEqual([other, other]);
@@ -133,26 +122,8 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     expect(verbs).not.toContain("fetch");
     expect(verbs).not.toContain("push");
     expect(worktreeAdds(w)).toBe(1);
-    expect(lastPrompt(w)).toContain(
+    expect(promptPrefix(started)).toContain(
       "The wake returned repo app from branch feat/other to this seat's branch seat/acme/s-000007 at the same commit, with uncommitted changes kept; feat/other is left as it was.",
-    );
-  });
-
-  it("gives the ACP runtime's turn the same return and its sentence as prompt prefix", () => {
-    const { w, read, dir } = seated();
-    git(dir, "checkout", "-q", "-b", "feat/other");
-    const profile = {
-      runtime: GUILD_ACP_RUNTIME_ID,
-      account: "a",
-      cfg: { executable: "example" },
-    } as const;
-    const input = { seat: builder, profile, prompt: "build", workspace: "", session: "" };
-
-    const spec = guildAcpRuntime.start(input, w.powers(read));
-
-    expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
-    expect(spec.promptPrefix).toContain(
-      "The wake returned repo app from branch feat/other to this seat's branch seat/acme/s-000007",
     );
   });
 
@@ -272,5 +243,30 @@ describe("T5 a wake keeps the seat's own worktree and returns it to its branch",
     git(holder, "switch", "-q", "--detach");
     expect(refusal(wake())).toBeUndefined();
     expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
+  });
+
+  it("T8 prepares only the repo that lacks the seat's worktree and keeps the detached one", () => {
+    const { w, read, dir } = seated();
+    const head = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-q", "--detach", head);
+    const twoRepos = {
+      projects: {
+        shop: {
+          repos: [
+            { id: "app", remote: w.remote, defaultBranch: "main" },
+            { id: "api", remote: w.remote, defaultBranch: "main" },
+          ],
+        },
+      },
+    };
+
+    const spec = startTurn(w.powers({ ...read, rules: twoRepos }));
+
+    expect(spec.cwd).toBe(join(w.roots.workspaces, "s-000007"));
+    expect(git(dir, "rev-parse", "HEAD")).toBe(head);
+    expect(
+      git(join(w.roots.workspaces, "s-000007", "api"), "rev-parse", "--abbrev-ref", "HEAD"),
+    ).toBe("seat/acme/s-000007");
+    expect(worktreeAdds(w)).toBe(2);
   });
 });

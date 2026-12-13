@@ -1,9 +1,12 @@
-import { chmodSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { acpSessionSeats, readLog, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView, readTrailSeats } from "./lib/trail-seats.ts";
 import {
   INSTALL_DIR,
+  MANUAL_ROLES,
+  acpSeating,
   checkpoint,
   createHostScratch,
   isJsonRecord,
@@ -23,180 +26,32 @@ describe("guild host: multi-instance --all and federated delegation", () => {
     const alphaDir = path.join(root, "alpha");
     const betaDir = path.join(root, "beta");
     const binDir = path.join(root, "bin");
-    const stateFile = path.join(root, "bb-state.txt");
     mkdirSync(home, { recursive: true });
     mkdirSync(alphaDir, { recursive: true });
     mkdirSync(betaDir, { recursive: true });
     mkdirSync(binDir, { recursive: true });
     cpSync(INSTALL_DIR, path.join(root, "installation"), { recursive: true });
 
-    const now = new Date();
-    const utcDayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-    const yesterdayStart = utcDayStartMs - 3_605_000;
-    const yesterdayEnd = utcDayStartMs - 3_600_000;
-    const todayStart = utcDayStartMs + 55_000;
-    const todayEnd = utcDayStartMs + 60_000;
-
-    const alphaLogFile = path.join(root, "alpha-log.json");
-    const betaLogFile = path.join(root, "beta-log.json");
-    writeFileSync(
-      alphaLogFile,
-      JSON.stringify([
-        {
-          id: "a1",
-          seq: 1,
-          type: "turn/started",
-          threadId: "thread-alpha",
-          createdAt: yesterdayStart,
-          scope: { kind: "turn", turnId: "turn-yest" },
-        },
-        {
-          id: "a2",
-          seq: 2,
-          type: "thread/contextWindowUsage/updated",
-          threadId: "thread-alpha",
-          createdAt: yesterdayEnd - 100,
-          scope: { kind: "turn", turnId: "turn-yest" },
-          data: {
-            contextWindowUsage: {
-              usedTokens: 10000,
-              cost: { amount: 1.5, currency: "USD" },
-            },
-          },
-        },
-        {
-          id: "a3",
-          seq: 3,
-          type: "turn/completed",
-          threadId: "thread-alpha",
-          createdAt: yesterdayEnd,
-          scope: { kind: "turn", turnId: "turn-yest" },
-          // Its turn/usage matches its snapshot, so turn-today's delta is its own.
-          data: { status: "completed", usage: { costUsd: 1.5 } },
-        },
-        {
-          id: "a4",
-          seq: 4,
-          type: "turn/started",
-          threadId: "thread-alpha",
-          createdAt: todayStart,
-          scope: { kind: "turn", turnId: "turn-today" },
-        },
-        {
-          id: "a5",
-          seq: 5,
-          type: "thread/contextWindowUsage/updated",
-          threadId: "thread-alpha",
-          createdAt: todayEnd - 100,
-          scope: { kind: "turn", turnId: "turn-today" },
-          data: {
-            contextWindowUsage: {
-              usedTokens: 15000,
-              cost: { amount: 2.25, currency: "USD" },
-            },
-          },
-        },
-        {
-          id: "a6",
-          seq: 6,
-          type: "turn/completed",
-          threadId: "thread-alpha",
-          createdAt: todayEnd,
-          scope: { kind: "turn", turnId: "turn-today" },
-        },
-      ]),
-      "utf8",
-    );
-    writeFileSync(
-      betaLogFile,
-      JSON.stringify([
-        {
-          id: "b1",
-          seq: 1,
-          type: "turn/started",
-          threadId: "thread-beta",
-          createdAt: todayStart,
-          scope: { kind: "turn", turnId: "turn-b-today" },
-        },
-        {
-          id: "b2",
-          seq: 2,
-          type: "thread/contextWindowUsage/updated",
-          threadId: "thread-beta",
-          createdAt: todayEnd - 100,
-          scope: { kind: "turn", turnId: "turn-b-today" },
-          data: {
-            contextWindowUsage: {
-              usedTokens: 4000,
-              cost: { amount: 0.4, currency: "USD" },
-            },
-          },
-        },
-        {
-          id: "b3",
-          seq: 3,
-          type: "turn/completed",
-          threadId: "thread-beta",
-          createdAt: todayEnd,
-          scope: { kind: "turn", turnId: "turn-b-today" },
-        },
-      ]),
-      "utf8",
-    );
-    writeFileSync(stateFile, "active", "utf8");
-
-    const fakeBb = path.join(binDir, "bb");
-    writeFileSync(
-      fakeBb,
-      `#!/bin/sh
-set -eu
-STATE=${JSON.stringify(stateFile)}
-ALPHA_LOG=${JSON.stringify(alphaLogFile)}
-BETA_LOG=${JSON.stringify(betaLogFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf '{"id":"proj_multi_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    case "\${TELAR_SEAT:-}" in
-      alpha/*) printf '{"id":"thread-alpha"}\\n' ;;
-      beta/*) printf '{"id":"thread-beta"}\\n' ;;
-      *) printf '{"id":"thread-other"}\\n' ;;
-    esac
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_multi_1","environmentId":"env_1","providerId":"acp-antigravity","title":"seat","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":%s,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" ${String(yesterdayStart)} ${String(todayEnd)} "$st"
-    ;;
-  "thread log")
-    if [ "\${3:-}" = "thread-alpha" ]; then
-      cat "$ALPHA_LOG"
-    else
-      cat "$BETA_LOG"
-    fi
-    printf '\\n'
-    ;;
-  "thread tell"|"thread archive"|"thread stop")
-    printf '{"ok":true}\\n'
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(fakeBb, 0o755);
+    const acp = writeFakeAcp(binDir, path.join(root, "acp.jsonl"));
     const env = { PATH: `${binDir}:/usr/bin:/bin` };
 
-    const seating = {
-      runner: "guild/runner/bb/1",
-      roles: {
-        user: { manual: true },
-        architect: { manual: true },
-        lead: { manual: true },
-        builder: { manual: true },
-        reviewer: { manual: true },
-      },
-    } as const;
+    const manualRoles = {
+      user: { manual: true },
+      architect: { manual: true },
+      lead: { manual: true },
+      builder: { manual: true },
+      reviewer: { manual: true },
+    };
+    const seating = acpSeating(acp, manualRoles);
+    // beta's agent charges twice alpha's input price, so each installation's spend is its own.
+    const betaAcp = writeFakeAcp(
+      binDir,
+      path.join(root, "acp.jsonl"),
+      undefined,
+      "fake-acp-beta",
+      6,
+    );
+    const betaSeating = acpSeating(betaAcp, manualRoles);
 
     writeFileSync(
       path.join(alphaDir, "telar.config.ts"),
@@ -265,7 +120,7 @@ esac
             subtraction: "Remove stale guide",
           },
         ],
-        seating,
+        seating: betaSeating,
       }),
     );
 
@@ -281,32 +136,33 @@ esac
       const res = await runTelar(binPath, ["resume", instance], root, home, env);
       expect(res.status, res.stderr).toBe(0);
     }
-    return { root, home, env, stateFile, alphaDir, betaDir };
+    return { root, home, env, acp, alphaDir, betaDir };
   });
-  it("updates and checks two installations sharing one home with a fake bb recording yesterday's and today's USD", async () => {
+  it("updates and checks two installations sharing one home on one fake ACP agent", async () => {
     await multiInstanceChecked();
   });
 
   const multiInstanceHosted = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const { root, home, env } = await multiInstanceChecked();
-    // Pass 1: spawn chief-of-staff on both registered installations via telar host --all --once
+    const { root, home, env, acp } = await multiInstanceChecked();
+    // Pass 1: start chief-of-staff on both registered installations via telar host --all --once
     const hostAll1 = await runTelar(binPath, ["host", "--all", "--once"], root, home, env);
     expect(hostAll1.status, hostAll1.stderr).toBe(0);
+    const sessionSeats = acpSessionSeats(readLog(acp.log));
+    for (const inst of ["alpha", "beta"]) {
+      const state = readTrailSeats(home, inst, env);
+      const cos = state.seats.find((s) => s.role === "chief-of-staff");
+      expect(sessionSeats).toContain(`${inst}/${cos?.seat ?? ""}`);
+    }
     return await multiInstanceChecked();
   });
-  it("spawns the chief of staff on both installations in one telar host --all pass", async () => {
+  it("starts the chief of staff on both installations in one telar host --all pass", async () => {
     await multiInstanceHosted();
   });
 
   const multiInstance = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const { root, home, env, stateFile } = await multiInstanceHosted();
-
-    // Pass 2: both threads go idle and record genuine work-recorded facts (yesterday + today UTC)
-    writeFileSync(stateFile, "idle", "utf8");
-    const hostAll2 = await runTelar(binPath, ["host", "--all", "--once"], root, home, env);
-    expect(hostAll2.status, hostAll2.stderr).toBe(0);
+    const { root, home, env } = await multiInstanceHosted();
 
     // telar status --all returns both installations natively as telar.status/2 JSON
     const statusAll = await runTelar(binPath, ["status", "--all", "--json"], root, home, env);
@@ -320,14 +176,6 @@ esac
         { name: "beta", host: "stopped" },
       ],
     });
-    const cosThreadOf = (inst: string): string | undefined => {
-      const state = readTrailSeats(home, inst, env);
-      const cos = state.seats.find((s) => s.role === "chief-of-staff");
-      return cos === undefined ? undefined : state.holders.get(cos.seat)?.["thread"];
-    };
-    expect(cosThreadOf("alpha")).toBe("thread-alpha");
-    expect(cosThreadOf("beta")).toBe("thread-beta");
-
     // telar query --all vital-signs returns usd rows across both installations
     const queryAll = await runTelar(
       binPath,
@@ -344,23 +192,18 @@ esac
     });
     const rows: unknown = isJsonRecord(queryParsed) ? queryParsed["rows"] : undefined;
     expect(Array.isArray(rows)).toBe(true);
-    if (Array.isArray(rows)) {
-      expect(rows).toContainEqual(
-        expect.objectContaining({
-          instance: "alpha",
-          family: "costs",
-          measure: "usd",
-          value: 0.75,
-        }),
-      );
-      expect(rows).toContainEqual(
-        expect.objectContaining({
-          instance: "beta",
-          family: "costs",
-          measure: "usd",
-          value: 0.4,
-        }),
-      );
+    const usdOf = (inst: string): readonly unknown[] =>
+      (Array.isArray(rows) ? rows : [])
+        .filter(isJsonRecord)
+        .filter((r) => r["instance"] === inst && r["family"] === "costs" && r["measure"] === "usd")
+        .map((r) => r["value"]);
+    for (const [inst, expected] of [
+      ["alpha", 0.006],
+      ["beta", 0.009],
+    ] as const) {
+      const usd = usdOf(inst);
+      expect(usd).toHaveLength(1);
+      expect(usd[0]).toBeCloseTo(expected, 9);
     }
     return { root, home, env };
   });
@@ -488,7 +331,7 @@ esac
           ...(federation ? { federation: true } : {}),
           areas: [{ id: name }],
           initialCases: [{ area: name, title: `${name} topic`, question: "Track" }],
-          seating: { roles: { user: { manual: true }, "chief-of-staff": { manual: true } } },
+          seating: { roles: MANUAL_ROLES },
         }),
       );
       for (const cmd of [["update"], ["check"], ["host", "--once"]] as const) {

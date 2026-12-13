@@ -1,6 +1,11 @@
 {
   "pages": {},
   "anchors": {
-    "docs/reference/exports.md#cargotargetcache": "docs/learn/configuration-and-seating.md#workspaces-and-caches"
+    "docs/reference/exports.md#bboptions": "docs/reference/exports.md#guildrunnerchoice",
+    "docs/reference/exports.md#cargotargetcache": "docs/learn/configuration-and-seating.md#workspaces-and-caches",
+    "docs/reference/runners.md#commands": "docs/reference/runners.md#guildruntimeacp1",
+    "docs/reference/runners.md#guild-seat-runners": "docs/reference/runners.md#guild-seat-runtime-and-surface",
+    "docs/reference/runners.md#guildrunnerbb1": "docs/reference/runners.md#guildruntimeacp1",
+    "docs/reference/runners.md#options": "docs/reference/runners.md#guildruntimeacp1"
   }
 }

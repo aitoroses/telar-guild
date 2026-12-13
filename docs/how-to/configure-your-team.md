@@ -29,7 +29,7 @@ For a published release, run `telar init github:aitoroses/telar-guild@<tag>` ins
 
 Replace `telar.config.ts` with your team name, one [project](../learn/why-guild.md#areas-projects-and-repos), and your [seating](../learn/configuration-and-seating.md#seating-and-runners) by passing a [`GuildHostConfigInput`](../reference/exports.md#guildhostconfiginput) to [`guild.config`](../reference/exports.md#guild). Keep the import path that `telar init` wrote. Single-area teams omit `areas`, `project.area`, and [openings](../learn/configuration-and-seating.md#openings) (`initialCases`).
 
-This example sets `manual: true` on `user` and `chief-of-staff` so `telar host --once` runs without an external runner installed. To run seats automatically with `bb` or Claude Code, configure [`Seating`](../reference/exports.md#seating) for your runner instead (see [Team configuration](../reference/config.md) and [Guild seat runners](../reference/runners.md)).
+This example sets `manual: true` on every role the work needs, so `telar host --once` runs without an agent installed. To run seats automatically, seat each role on `guild/runtime/acp/1` profiles in [`Seating`](../reference/exports.md#seating) instead (see [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners) and [Guild seat runtime and surface](../reference/runners.md)).
 
 <!-- x-release-please-start-version -->
 
@@ -58,6 +58,11 @@ export default installation.config({
     roles: {
       user: { manual: true },
       "chief-of-staff": { manual: true },
+      lead: { manual: true },
+      architect: { manual: true },
+      builder: { manual: true },
+      verifier: { manual: true },
+      reviewer: { manual: true },
     },
   },
 });
@@ -83,7 +88,7 @@ Once the review interval passes, stop the host and confirm the turn has exited a
 
 ### Watch and attach from a bb terminal
 
-The surface [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) lets you watch the inbox and open a role's current session in a bb environment terminal. It changes no wake: roles on `guild/runner/bb/1` keep their bb threads. Attach needs a role seated on `guild/runtime/acp/1` with a resumable profile: a `resumeCmd` whose `{session}` telar replaces with the session ID, a `transcriptDir` where the adapter writes `<session>.jsonl`, and `pricing` for the model.
+The surface [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) lets you watch the inbox and open a role's current session in a bb environment terminal. It changes no wake. Attach needs a role seated on `guild/runtime/acp/1` with a resumable profile: a `resumeCmd` whose `{session}` telar replaces with the session ID, a `transcriptDir` where the adapter writes `<session>.jsonl`, and `pricing` for the model.
 
 <!-- x-release-please-start-version -->
 
@@ -96,6 +101,11 @@ export default installation.config({
   seating: {
     roles: {
       user: { manual: true },
+      "chief-of-staff": { manual: true },
+      lead: { manual: true },
+      builder: { manual: true },
+      verifier: { manual: true },
+      reviewer: { manual: true },
       architect: {
         mode: "turn",
         surface: "guild/surface/bb/1",
@@ -164,6 +174,13 @@ error: projects[0].area: Project "storefront" references undeclared area "mobile
   try: Fix the configuration or the installation and run telar check.
 ```
 
+`telar check` refuses a configuration that leaves a role the work needs without a seat. Guild seats no role by default, so remove `lead` from this example's seating and `telar check` exits 1 with:
+
+```text
+error: seating.roles.lead.runner: no runner configured (UNKNOWN_RUNNER)
+  try: seat it with a runner, or set manual: true. Declared runners: "telar.std/runner/claude-code/1" (or declare `runners: [claudeCodeRunner]` from `telar/std` with `capabilities: ["process"]` and a `process` grant in `roster.grants`).
+```
+
 ## 4. Run the first host pass
 
 Run one host pass to create the installation home (`~/.local/share/telar/acme/trail.sqlite` and `~/.config/telar/acme/host.json`) and open the team's [area](../learn/why-guild.md#areas-projects-and-repos) case:
@@ -173,12 +190,6 @@ telar host --once
 ```
 
 A host pass prints nothing on success. Read what it did with `telar status` (step 5).
-
-If you omit `manual: true` and `bb` is not on your `PATH`, `telar host --once` cannot start the role's seat. The pass still exits 0, prints `RUNNER_NOT_FOUND` for that seat on stderr, and the next pass tries again:
-
-```text
-seat s-000001 (tried again on the next pass): {"code":"RUNNER_NOT_FOUND","fix":"Install bb on PATH or configure a different seating.runner (or manual: true on each role).","message":"runner executable \"bb\" was not found"}
-```
 
 Running `telar host --once` again does not duplicate cases. The area case and any [openings](../learn/configuration-and-seating.md#openings) (`initialCases`) each open once, keyed by their content.
 
@@ -406,7 +417,7 @@ When you made this team only to try guild, or to check a change, end it with `te
 telar retire acme
 ```
 
-`telar retire` ends every seat, unregisters the instance and keeps its trail. When the team sets no `project` in the `bb` runner options, ending the last seat also deletes the `bb` project the runner created, with its archived threads, so a retired trial leaves no `bb` project or thread behind. A project the team set itself is never deleted.
+`telar retire` ends every seat, unregisters the instance and keeps its trail.
 
 ## Next steps
 

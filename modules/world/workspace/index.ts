@@ -35,34 +35,7 @@ const GuildRulesSchema = Schema.Struct({
   ),
 });
 
-export interface GuildRules {
-  readonly areas?: readonly string[];
-  readonly projects?: Readonly<
-    Record<
-      string,
-      {
-        readonly area?: string;
-        readonly repos: readonly {
-          readonly id: string;
-          readonly remote: string;
-          readonly defaultBranch: string;
-          readonly docsPath?: string;
-          readonly workspaceCacheFiles?: readonly {
-            readonly path: string;
-            readonly content: string;
-          }[];
-        }[];
-      }
-    >
-  >;
-}
-
 const decodeGuildRules = Schema.decodeUnknownResult(GuildRulesSchema);
-
-export function readGuildRules(read: WorldPowers["read"]): GuildRules {
-  const decoded = decodeGuildRules(read.rules());
-  return Result.isSuccess(decoded) ? decoded.success : {};
-}
 
 export function requireRoot(
   powers: Pick<WorldPowers, "roots">,

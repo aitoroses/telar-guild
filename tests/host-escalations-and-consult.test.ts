@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { acpPrompts, readLog } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
@@ -12,74 +12,26 @@ import {
   runTelar,
   seatOf,
   stuckCases,
-  teamConfigSource,
-  tellCalls,
 } from "./lib/host-harness.ts";
 
 const scratch = createHostScratch("host-escalations-and-consult-");
 
 const designedForEscalation = async (tag: string) => {
   const binPath = inject("telarBin");
-  const originDir = path.join(scratch, `${tag}-origin`);
-  mkdirSync(originDir, { recursive: true });
-  const gitEnv = {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Guild Test",
-    GIT_AUTHOR_EMAIL: "guild@example.com",
-    GIT_COMMITTER_NAME: "Guild Test",
-    GIT_COMMITTER_EMAIL: "guild@example.com",
-  };
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-  git(originDir, "init", "-q", "-b", "main");
-  git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
   const outcome = {
     project: "storefront",
     title: "Escalation pause and wake",
     doneWhen: "Escalation pauses lead debts without stuck cases",
     subtraction: "Remove duplicate escalation path.",
   };
-  const world = openingWorld(scratch, tag, [], inject("checkedRoot"));
-  writeFileSync(
-    path.join(world.config, "telar.config.ts"),
-    teamConfigSource({
-      name: "acme",
-      areas: [{ id: "web" }],
-      projects: [
-        {
-          id: "storefront",
-          area: "web",
-          kinds: ["service"],
-          repos: [
-            {
-              id: "storefront",
-              remote: originDir,
-              defaultBranch: "main",
-              idealPath: "storefront",
-              ci: { _tag: "NotApplicable", reason: "local test repo" },
-            },
-          ],
-          doneWhen: "storefront tests pass",
-          productionReady: false,
-        },
-      ],
-      initialCases: [outcome],
-      seating: {
-        runner: "guild/runner/bb/1",
-        roles: {
-          area: { manual: true },
-          "chief-of-staff": { manual: true },
-          architect: { manual: true },
-          builder: { manual: true },
-          reviewer: { manual: true },
-          user: { manual: true },
-        },
-      },
-    }),
-  );
+  const world = openingWorld(scratch, tag, [outcome], inject("checkedRoot"), {
+    area: { manual: true },
+    "chief-of-staff": { manual: true },
+    architect: { manual: true },
+    builder: { manual: true },
+    reviewer: { manual: true },
+    user: { manual: true },
+  });
 
   const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
     const p = path.join(world.root, `${name}.json`);
@@ -164,13 +116,12 @@ describe("guild host: escalations and consults waiting on escalations", () => {
   it("clears lead debts and avoids stuck cases while an escalation is open, then wakes lead cleanly on CloseRequest", async () => {
     const binPath = inject("telarBin");
     const { world, cosSeat, leadSeat, answerJson } = await escNoStuck();
-    writeFileSync(world.stateFile, "idle", "utf8");
-    const logBeforePass3 = readFileSync(world.logFile, "utf8");
+    const logBeforePass3 = readLog(world.acp.log);
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-    const pass3Log = readFileSync(world.logFile, "utf8").slice(logBeforePass3.length);
-    expect(tellCalls(pass3Log)).toEqual([]);
+    const pass3Log = readLog(world.acp.log).slice(logBeforePass3.length);
+    expect(acpPrompts(pass3Log)).toEqual([]);
 
     const closedEsc = await answerJson("c-000003", cosSeat, "close-esc", {
       _tag: "CloseRequest",
@@ -187,12 +138,12 @@ describe("guild host: escalations and consults waiting on escalations", () => {
       debts: [{ case: "c-000002", shape: "outcome-lead-answer", waiting: true }],
     });
 
-    const logBeforePass4 = readFileSync(world.logFile, "utf8");
+    const logBeforePass4 = readLog(world.acp.log);
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
     expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-    const pass4Log = readFileSync(world.logFile, "utf8").slice(logBeforePass4.length);
-    const leadTells = tellCalls(pass4Log).filter((c) => c.header.includes(`env=acme/${leadSeat} `));
+    const pass4Log = readLog(world.acp.log).slice(logBeforePass4.length);
+    const leadTells = acpPrompts(pass4Log).filter((c) => c.seat === `acme/${leadSeat}`);
     expect(leadTells, pass4Log).toHaveLength(1);
     expect(leadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000002");
   });
@@ -263,14 +214,11 @@ describe("guild host: escalations and consults waiting on escalations", () => {
     );
     expect(waited.status, `${waited.stdout}\n${waited.stderr}`).toBe(0);
 
-    writeFileSync(world.stateFile, "idle", "utf8");
-    const logBefore = readFileSync(world.logFile, "utf8");
+    const logBefore = readLog(world.acp.log);
     await host();
     expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-    const passLog = readFileSync(world.logFile, "utf8").slice(logBefore.length);
-    expect(tellCalls(passLog).filter((c) => c.header.includes(`env=acme/${leadSeat} `))).toEqual(
-      [],
-    );
+    const passLog = readLog(world.acp.log).slice(logBefore.length);
+    expect(acpPrompts(passLog).filter((c) => c.seat === `acme/${leadSeat}`)).toEqual([]);
     return { world, cosSeat, leadSeat, answerJson, host };
   });
   it("tells the lead nothing and marks no case stuck while its consult waits on an open escalation", async () => {
@@ -285,11 +233,11 @@ describe("guild host: escalations and consults waiting on escalations", () => {
       reason: "Keep the helper.",
     });
     expect(closed.status, closed.stderr).toBe(0);
-    const logBefore = readFileSync(world.logFile, "utf8");
+    const logBefore = readLog(world.acp.log);
     await host();
     expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-    const passLog = readFileSync(world.logFile, "utf8").slice(logBefore.length);
-    const leadTells = tellCalls(passLog).filter((c) => c.header.includes(`env=acme/${leadSeat} `));
+    const passLog = readLog(world.acp.log).slice(logBefore.length);
+    const leadTells = acpPrompts(passLog).filter((c) => c.seat === `acme/${leadSeat}`);
     expect(leadTells, passLog).toHaveLength(1);
     expect(leadTells[0]?.prompt).toContain("- lead owes `consult-answer` on case c-000003");
   });

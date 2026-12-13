@@ -294,7 +294,11 @@ if in_phase init; then
     tail -n +2 "$guide_config"
   } > "$work/acme-team/telar.config.ts"
 
-  run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt"
+  if ! run_telar "$work/acme-team" "$work/guide-home" check > "$work/actual-check.txt" 2> "$work/actual-check-err.txt"; then
+    printf 'verify-guide: %s step 3 fails telar check:\n' "$guide" >&2
+    cat "$work/actual-check.txt" "$work/actual-check-err.txt" >&2
+    exit 1
+  fi
   run_telar "$work/acme-team" "$work/guide-home" update > "$work/actual-update.txt"
   assert_equal "step 3 telar check output" "$expected_check" "$work/actual-check.txt"
   if ! wait "$examples_job"; then
@@ -453,6 +457,11 @@ export default installation.config({
       area: { manual: true },
       user: { manual: true },
       "chief-of-staff": { manual: true },
+      lead: { manual: true },
+      architect: { manual: true },
+      builder: { manual: true },
+      verifier: { manual: true },
+      reviewer: { manual: true },
     },
   },
 });

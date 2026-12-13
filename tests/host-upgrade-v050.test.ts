@@ -31,6 +31,7 @@ import {
   ACME_CONFIG,
   INSTALL_DIR,
   KICKOFF,
+  MANUAL_ROLES,
   checkpoint,
   createHostScratch,
   refusalOf,
@@ -91,38 +92,41 @@ describe("guild host: pre-v0.5.0 and v0.4.0 upgrade paths", () => {
       }),
     );
 
-    const oldBundlePath = path.join(root, "old-installation.mjs");
+    // The old installation registers guild/runner/bb/1, so its reviewer seat runs on the bb runner.
     writeFileSync(
-      oldBundlePath,
-      `export const spec = ${JSON.stringify(oldSpec)};
-export const declare = {
-  type: "declare",
-  v: 1,
+      path.join(root, "old-installation.ts"),
+      `import { defineInstallation, defineRunner, type TelarSpecV1 } from "telar/spec";
+
+export const spec = ${JSON.stringify(oldSpec)} as TelarSpecV1;
+const bbRunner = defineRunner({
+  id: "guild/runner/bb/1",
+  options: { "~standard": { version: 1, vendor: "legacy", validate: (value) => ({ value }) } },
+  wake: ({ ref }) => ({ ref: ref ?? "thread-1", state: "idle" }),
+  poll: ({ ref }) => ({ ref, state: "idle" }),
+  end: () => {},
+});
+const installation = defineInstallation({
   name: "guild",
+  spec: () => spec,
   capabilities: [],
-  opens: [],
-  fills: ["hook:guild.send"],
-  wraps: [],
-};
-export function call(frame) {
-  if (frame.point === "install:spec") return { type: "answer", id: frame.id, value: spec };
-  if (frame.point === "install:views") return { type: "answer", id: frame.id, value: { views: [], problems: [], sqls: {} } };
-  if (frame.point === "hook:guild.send") return { type: "answer", id: frame.id, value: { allow: true } };
-  return { type: "answer", id: frame.id, value: [] };
-}
-export const guild = { name: "guild", declare, call };
+  runners: [bbRunner],
+  fills: { "hook:guild.send": () => ({ allow: true }) },
+});
+export const declare = installation.declare;
+export const call = installation.call;
+export { installation as "guild" };
 `,
       "utf8",
     );
 
-    const oldConfigSource = `import { spec } from "../old-installation.mjs";
+    const oldConfigSource = `import { spec } from "../old-installation.ts";
 
 export default {
   name: "acme",
   spec,
   seating: {
+    runner: "guild/runner/bb/1",
     roles: {
-      reviewer: { manual: true },
       architect: { manual: true },
     },
   },
@@ -156,13 +160,7 @@ export default {
     const newConfigSource = teamConfigSource({
       ...ACME_CONFIG,
       initialCases: [KICKOFF],
-      seating: {
-        roles: {
-          area: { manual: true },
-          user: { manual: true },
-          "chief-of-staff": { manual: true },
-        },
-      },
+      seating: { roles: { ...MANUAL_ROLES, area: { manual: true } } },
     });
 
     const configPath = path.join(configDir, "telar.config.ts");
@@ -178,7 +176,10 @@ export default {
     expect(oldPass1.status, oldPass1.stderr).toBe(0);
     const status1 = await runTelar(binPath, ["status", "--json"], configDir, home);
     expect(status1.status, status1.stderr).toBe(0);
-    const cheapSeat = seatOf(parseStatusView(status1), "reviewer");
+    const view1 = parseStatusView(status1);
+    const cheapSeat = seatOf(view1, "reviewer");
+    // The bb runner's wake holds the seat on its thread.
+    expect(view1.holders.get(cheapSeat)).toEqual({ ref: "thread-1" });
 
     const cheapAnswerPath = path.join(root, "cheap-answer.json");
     writeFileSync(
@@ -506,13 +507,7 @@ export default {
     const newConfigSource = teamConfigSource({
       ...ACME_CONFIG,
       initialCases: [KICKOFF],
-      seating: {
-        roles: {
-          area: { manual: true },
-          user: { manual: true },
-          "chief-of-staff": { manual: true },
-        },
-      },
+      seating: { roles: { ...MANUAL_ROLES, area: { manual: true } } },
     });
 
     const configPath = path.join(configDir, "telar.config.ts");

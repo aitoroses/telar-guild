@@ -13,29 +13,25 @@ import {
 } from "telar/spec";
 import { CLAUDE_CODE_RUNNER_ID, GIT_WORKSPACE_GRANT, claudeCodeRunner } from "telar/std";
 import {
+  RETIRED_RUNNER_FIX,
+  RETIRED_RUNNER_REASON,
   classifyRepoRemote,
   parseHttpEndpointUrl,
+  retiredRunnerPaths,
   type AdmittedGuildConfig,
 } from "../config/index.ts";
 import { GUILD_ROLE_NAMES, type GuildRole } from "../primitives/index.ts";
 import { investigationSeats, isInvestigator, isolationRequired } from "./investigation.ts";
-import { BB_DEFAULT_BIN } from "./runners/bb-cli.ts";
-import { TELAR_SHOW_GRANT } from "./runners/bb-show.ts";
-import { TRANSCRIPT_COLLECTOR_GRANT } from "./runners/bb-transcript-collect.ts";
-import { BB_RUNNER_ID, bbRunner } from "./runners/bb.ts";
 import { GUILD_ACP_RUNTIME_ID } from "./runtime/acp.ts";
 import { SEAT_BASE_GRANT, SEAT_RETURN_GRANTS } from "./workspace/index.ts";
 
-export { TELAR_SHOW_GRANT };
-
-export type GuildRunners = readonly [typeof bbRunner, typeof claudeCodeRunner];
-export const GUILD_RUNNERS: GuildRunners = Object.freeze([bbRunner, claudeCodeRunner] as const);
+export type GuildRunners = readonly [typeof claudeCodeRunner];
+export const GUILD_RUNNERS: GuildRunners = Object.freeze([claudeCodeRunner] as const);
 
 export type RunnerSurface = "interactive" | "headless";
 export type GuildRunnerId = GuildRunners[number]["id"];
 
 export const GUILD_RUNNER_SURFACES: Readonly<Record<GuildRunnerId, RunnerSurface>> = Object.freeze({
-  [BB_RUNNER_ID]: "interactive",
   [CLAUDE_CODE_RUNNER_ID]: "headless",
 });
 
@@ -57,7 +53,11 @@ function roleProfiles(entry: RoleSeatingBase): readonly Profile[] | undefined {
 }
 
 export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionProblem[] {
-  const problems: AdmissionProblem[] = [];
+  const problems: AdmissionProblem[] = retiredRunnerPaths(seating).map((path) => ({
+    path: path.join("."),
+    message: RETIRED_RUNNER_REASON,
+    fix: RETIRED_RUNNER_FIX,
+  }));
   for (const role of Object.keys(investigationSeats)) {
     const entry = seating.roles?.[role];
     if (
@@ -83,7 +83,7 @@ export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionPr
       problems.push({
         path: entry?.runner !== undefined ? `seating.roles.${role}.runner` : "seating.runner",
         message: `HEADLESS_INTERACTIVE_ROLE: role "${role}" interacts with people and cannot use headless runner "${runner}"`,
-        fix: `Set seating.roles["${role}"].runner to an interactive runner (${BB_RUNNER_ID}) or set seating.roles["${role}"].manual = true.`,
+        fix: `Seat seating.roles["${role}"] on ${GUILD_ACP_RUNTIME_ID} profiles (chief-of-staff in live mode) or set seating.roles["${role}"].manual = true.`,
       });
     }
   }
@@ -93,7 +93,6 @@ export function admitRunnerSurfaces(seating: GuildSeating): readonly AdmissionPr
 export type GuildSeating = Seating<GuildRunners>;
 
 export const DEFAULT_GUILD_SEATING: GuildSeating = {
-  runner: BB_RUNNER_ID,
   onStuckRole: "chief-of-staff",
   roles: {
     user: { manual: true },
@@ -366,14 +365,6 @@ function endpointNetworkGrant(rawUrl: string): NetworkGrantDecl | undefined {
   });
 }
 
-function bbExecutable(options: unknown): string {
-  if (typeof options === "object" && options !== null && !Array.isArray(options)) {
-    const bin: unknown = Reflect.get(options, "bin");
-    if (typeof bin === "string" && bin.trim().length > 0) return bin;
-  }
-  return BB_DEFAULT_BIN;
-}
-
 const GUILD_RUNNER_ROOTS: readonly RootGrantDecl[] = Object.freeze([
   Object.freeze({ root: "home" }),
   Object.freeze({ root: "repos" }),
@@ -390,49 +381,22 @@ const GUILD_RUNNER_FILES: readonly FilesGrantDecl[] = Object.freeze([
 export function deriveRunnerProcessGrants(
   seating: GuildSeating = DEFAULT_GUILD_SEATING,
 ): RunnerProcessGrantSet {
-  const defaultRunner = seating.runner;
-  const defaultBin = bbExecutable(seating.options);
-  const bbBins = new Set<string>();
-  let usesClaude = false;
-  let usesGuildRuntime = false;
-  const record = (runner: string | undefined, options: unknown): void => {
-    if (runner === BB_RUNNER_ID) {
-      bbBins.add(options !== undefined ? bbExecutable(options) : defaultBin);
-    } else if (runner === CLAUDE_CODE_RUNNER_ID) {
-      usesClaude = true;
-    }
-  };
   const roles = seating.roles ?? {};
+  const runners = new Set<string | undefined>();
   if (GUILD_ROLE_NAMES.some((name) => !isInvestigator(name) && roles[name] === undefined)) {
-    record(defaultRunner, seating.options);
+    runners.add(seating.runner);
   }
+  let usesGuildRuntime = false;
   for (const [name, role] of Object.entries(roles)) {
     if (isInvestigator(name) || role.manual === true) continue;
     const profiles = roleProfiles(role);
-    if (profiles === undefined) record(role.runner ?? defaultRunner, role.options);
+    if (profiles === undefined) runners.add(role.runner ?? seating.runner);
     else if (profiles.some((p) => p.runtime === GUILD_ACP_RUNTIME_ID)) usesGuildRuntime = true;
   }
-  const bbProcess = [...bbBins]
-    .toSorted()
-    .flatMap((executable) => [
-      Object.freeze({ executable, argsPrefix: Object.freeze(["thread"] as const) }),
-      Object.freeze({ executable, argsPrefix: Object.freeze(["project", "create"] as const) }),
-      Object.freeze({ executable, argsPrefix: Object.freeze(["project", "delete"] as const) }),
-    ]);
-  const guild =
-    bbProcess.length > 0
-      ? Object.freeze([
-          ...bbProcess,
-          TELAR_SHOW_GRANT,
-          TRANSCRIPT_COLLECTOR_GRANT,
-          ...GIT_WORKSPACE_GRANT,
-          SEAT_BASE_GRANT,
-          ...SEAT_RETURN_GRANTS,
-        ])
-      : usesGuildRuntime
-        ? Object.freeze([...GIT_WORKSPACE_GRANT, SEAT_BASE_GRANT, ...SEAT_RETURN_GRANTS])
-        : Object.freeze([]);
-  const std = usesClaude
+  const guild = usesGuildRuntime
+    ? Object.freeze([...GIT_WORKSPACE_GRANT, SEAT_BASE_GRANT, ...SEAT_RETURN_GRANTS])
+    : Object.freeze([]);
+  const std = runners.has(CLAUDE_CODE_RUNNER_ID)
     ? [Object.freeze({ executable: "claude", argsPrefix: Object.freeze([] as const) })]
     : [];
   return Object.freeze({ guild, std: Object.freeze(std) });

@@ -34,7 +34,7 @@ This example sets `manual: true` on `user` and `chief-of-staff` so `telar host -
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.58.2";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.58.3";
 
 export default installation.config({
   name: "acme",
@@ -88,7 +88,7 @@ The surface [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) lets
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.58.2";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.58.3";
 
 export default installation.config({
   name: "acme",

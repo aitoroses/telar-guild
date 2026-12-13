@@ -138,15 +138,6 @@ export const bbLogArgs = (id: string, afterSeq?: number): readonly string[] =>
     : ["thread", "log", id, "--json", "--all"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
 export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
-export const bbThreadReparentArgs = (id: string, parentThread: string): readonly string[] => [
-  "thread",
-  "update",
-  id,
-  "--parent-thread",
-  parentThread,
-  "--json",
-];
-export const bbThreadOutputArgs = (id: string): readonly string[] => ["thread", "output", id];
 
 function parseJsonRoot(stdout: string, cmd: string): Rec {
   let parsed: unknown;
@@ -227,52 +218,4 @@ export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(workspacePath !== undefined ? { workspacePath } : {}),
   };
-}
-
-export interface BbShowFailure {
-  readonly isError: boolean;
-  readonly errorText?: string | undefined;
-}
-
-function readErrorText(value: unknown): string | undefined {
-  if (typeof value === "string" && value.trim().length > 0) return value.trim();
-  if (!isRec(value)) return undefined;
-  const parts: string[] = [];
-  for (const key of ["code", "message", "error", "detail", "reason", "hint"]) {
-    const v = optStr(value, key);
-    if (v !== undefined && v.trim().length > 0) parts.push(v.trim());
-  }
-  return parts.length > 0 ? parts.join(": ") : undefined;
-}
-
-/** Extracts error status and diagnostic text from raw `bb thread show --json` output without altering `parseBbShow`. */
-export function parseBbShowFailure(stdout: string): BbShowFailure {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout);
-  } catch {
-    return { isError: false };
-  }
-  if (!isRec(parsed)) return { isError: false };
-  const t = isRec(parsed["thread"]) ? parsed["thread"] : parsed;
-  const ended =
-    (t["archivedAt"] !== undefined && t["archivedAt"] !== null) ||
-    (t["deletedAt"] !== undefined && t["deletedAt"] !== null);
-  if (ended) return { isError: false };
-  const isError = optStr(t, "status") === "error";
-  const runtime = isRec(t["runtime"]) ? t["runtime"] : undefined;
-  const candidates = [
-    t["error"],
-    t["lastError"],
-    t["errorMessage"],
-    runtime?.["error"],
-    runtime?.["errorMessage"],
-    runtime?.["message"],
-    parsed["error"],
-  ];
-  const texts = candidates
-    .map(readErrorText)
-    .filter((v): v is string => v !== undefined && v.length > 0);
-  const errorText = texts.length > 0 ? texts.join(" | ") : undefined;
-  return { isError, ...(errorText !== undefined ? { errorText } : {}) };
 }

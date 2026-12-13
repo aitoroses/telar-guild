@@ -2,7 +2,6 @@ import * as Schema from "effect/Schema";
 import {
   RunnerError,
   defineRunner,
-  parseIsoUtc,
   type Runner,
   type RunnerDebt,
   type RunnerReport,
@@ -20,11 +19,9 @@ import {
   bbTellArgs,
   bbThreadTitle,
   parseBbShow,
-  parseBbShowFailure,
   parseBbSpawn,
 } from "./bb-cli.ts";
 import {
-  CURSOR_CLEARED,
   buildHolder,
   cursorHolderFields,
   holderOverlayFrom,
@@ -32,7 +29,6 @@ import {
   readPollCursor,
   readSeat,
 } from "./bb-cursor.ts";
-import { pollFailureFields, pollFailureKey } from "./bb-failover.ts";
 import { pendingFindingsBlock } from "../findings/index.ts";
 import { isInvestigator, isolationRequired } from "../investigation.ts";
 import {
@@ -45,44 +41,18 @@ import {
   BB_RUNNER_ID,
   BbEffortSchema,
   BbOptionsSchema,
-  DEFAULT_FAILOVER_COOLDOWN_MS,
   bbBin,
-  failoverCooldownMs,
   type BbEffort,
   type BbOptions,
 } from "./bb-options.ts";
-import {
-  buildRotatedPrompt,
-  ensureBbProject,
-  rotateBbThread,
-  shouldIncludeHandoffOutput,
-  type BbCompactionTrigger,
-  type BbSpawnOverrides,
-  type RotateBbThreadInput,
-} from "./bb-rotate.ts";
+import { ensureBbProject } from "./bb-rotate.ts";
 import { resolveParentThread } from "./bb-routing.ts";
 import { parseBbThreadList, settleSeatThreads } from "./bb-seat-threads.ts";
 import { attachSeatShow, readSeatShowText } from "./bb-show.ts";
 import { collectBbWork } from "./bb-usage.ts";
 
-export {
-  BB_RUNNER_ID,
-  BbEffortSchema,
-  BbOptionsSchema,
-  DEFAULT_FAILOVER_COOLDOWN_MS,
-  type BbEffort,
-  type BbOptions,
-};
-export {
-  buildRotatedPrompt,
-  existingSeatEnvironment,
-  resolveParentThread,
-  rotateBbThread,
-  shouldIncludeHandoffOutput,
-  type BbCompactionTrigger,
-  type BbSpawnOverrides,
-  type RotateBbThreadInput,
-};
+export { BB_RUNNER_ID, BbEffortSchema, BbOptionsSchema, type BbEffort, type BbOptions };
+export { existingSeatEnvironment, resolveParentThread };
 
 function runBbRaw(
   options: BbOptions,
@@ -205,28 +175,20 @@ function pollThread(
     throw new RunnerError("RUNNER_ERROR", `bb thread show failed: ${showOut.stderr.trim()}`);
   }
   const shown = parseBbShow(showOut.stdout, ref);
-  const showFailure = parseBbShowFailure(showOut.stdout);
   const existingOverlay = holderOverlayFrom(existingHolder);
-  const prevFailedEvidence = nonEmptyStr(existingHolder?.["pollFailedEvidence"]);
   const resetFromOldThread =
     existingHolder !== undefined &&
     nonEmptyStr(existingHolder["pollThread"]) !== undefined &&
     existingHolder["pollThread"] !== shown.id;
   if (shown.state === "working") {
-    const clearFields =
-      prevFailedEvidence !== undefined ? { pollFailedEvidence: CURSOR_CLEARED } : undefined;
     return {
       ref: shown.id,
       state: shown.state,
-      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay, clearFields),
+      holder: buildHolder(shown.id, options, shown.providerId, existingOverlay),
     };
   }
-  const showNowMs = parseIsoUtc(showOut.endedAt) ?? parseIsoUtc(showOut.startedAt);
   const cursor = readPollCursor(ref, existingHolder);
-  const preKey = pollFailureKey(shown.id, shown.updatedAt, cursor.lastSeq);
-  const sameUpdatedAt =
-    shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt;
-  if (sameUpdatedAt && (!showFailure.isError || prevFailedEvidence === preKey)) {
+  if (shown.updatedAt !== undefined && String(shown.updatedAt) === cursor.updatedAt) {
     return { ref: shown.id, state: shown.state };
   }
   const collected = collectBbWork(shown, options, powers, cursor, existingOverlay);
@@ -246,28 +208,10 @@ function pollThread(
         : {}),
     };
   }
-  const failureFields = pollFailureFields({
-    showFailure,
-    existingHolder,
-    prevFailedEvidence,
-    failureKey: pollFailureKey(
-      shown.id,
-      shown.updatedAt,
-      collected.cursor?.lastSeq ?? cursor.lastSeq,
-    ),
-    pollNowMs: showNowMs ?? shown.updatedAt,
-    cooldownMs: failoverCooldownMs(options),
-    rawLog: collected.rawLog,
-  });
-  const extraFields =
-    cursorFields !== undefined || failureFields !== undefined
-      ? { ...cursorFields, ...failureFields }
-      : undefined;
-  const providerFailed = failureFields?.["failedAccounts"] !== undefined;
   return {
     ref: shown.id,
-    state: providerFailed ? "ended" : shown.state,
-    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, extraFields),
+    state: shown.state,
+    holder: buildHolder(shown.id, options, shown.providerId, collected.overlay, cursorFields),
     ...(collected.work !== undefined && collected.work.length > 0 ? { work: collected.work } : {}),
   };
 }

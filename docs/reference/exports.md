@@ -240,11 +240,10 @@ export const checkBbOptions = (
   readonly model?: string;
   readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
   readonly providerOptions?: Readonly<Record<string, string>>;
-  readonly failoverCooldownMs?: number;
 } => options;
 ```
 
-Options object for `"guild/runner/bb/1"` inside [`GuildRunnerChoice`](#guildrunnerchoice). Controls the `bb` binary path, thread hierarchy, provider/model/effort defaults, and failover cooldown. Invalid option types or reserved `providerOptions` keys fail admission with `INVALID_SEATING`. See [Guild seat runners](runners.md) for defaults and command behavior.
+Options object for `"guild/runner/bb/1"` inside [`GuildRunnerChoice`](#guildrunnerchoice). Controls the `bb` binary path, thread hierarchy, and provider/model/effort defaults. Invalid option types or reserved `providerOptions` keys fail admission with `INVALID_SEATING`. See [Guild seat runners](runners.md) for defaults and command behavior.
 
 Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners), [Account pools and routing rules](../learn/configuration-and-seating.md#account-pools-and-routing-rules).
 

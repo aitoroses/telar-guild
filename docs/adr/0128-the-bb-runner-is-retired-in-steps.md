@@ -15,6 +15,7 @@ A role seated on `guild/runtime/acp/1` profiles under `machine.roles` ([ADR 0119
 - A team that seats a role on `guild/runner/bb/1` and relies on `routing[]` to pick its account or model gets the `BbOptions` model and effort instead. To route that role, seat it on `guild/runtime/acp/1` profiles. `accounts[]` and `routing[]` are admitted as before.
 - `accounts[].cacheTtlMs` is still admitted, but no runner reads it. A later step removes the field.
 - The idle-compaction rule of [ADR 0088](0088-a-seat-rotates-only-when-idle-past-its-cache-lifetime.md) and [ADR 0104](0104-a-seat-keeps-one-thread.md) no longer applies, and neither do the in-place update and account move of ADR 0104. A seat keeps one thread, and the first prompt of a fresh thread still names every pending finding. The `ProviderCaps` type of [ADR 0109](0109-guild-on-the-ideal-experience-escalation-target-build-slot-and-generic-wait.md) is deleted with routed wake.
+- From step 2, `BbOptions` refuses `failoverCooldownMs`, so a team configuration that still sets it fails admission until the key is removed. A bb seat neither fails over between accounts nor rotates its thread, and the thread-rotation code that routed wake left without a caller goes in step 2 too. ACP profile failover is unchanged.
 
 ## Status
 

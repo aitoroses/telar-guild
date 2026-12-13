@@ -199,7 +199,8 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   const releasedNeed = repoCheckNeed(repo, releasePublished({ repo, head, attempt: releaseAttempt }), releaseNotApplicableRepos);
   // A result with no production lines, as GitHub's real diff confirms, ships nothing to wait a release for.
   const noCodeSize = resultProdSize({ repo, head, maxLines: literal(0), attempt: sizeAttempt });
-  const noCodeNeed = repoCheckNeed(repo, noCodeSize, mergeNotApplicableRepos);
+  const noCode = compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) });
+  const githubRepo = mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo }));
   const releaseFailedNeeds = [
     checkFailed(releasePublished({ repo, head, attempt: releaseAttempt })),
     ...releaseNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
@@ -383,12 +384,12 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       step("fits", { from: "result-sizing", to: "result-sized",
         needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
           compareString({ left: changeKind, op: "ne", right: "move" }),
-          ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+          ...githubRepo,
           resultProdSize({ repo, head, maxLines: approvedDesignSize, attempt: sizeAttempt })] }),
       step("too-big", { from: "result-sizing", to: "size-refused",
         needs: [compareString({ left: data.resultKind, op: "eq", right: "built" }),
           compareString({ left: changeKind, op: "ne", right: "move" }),
-          ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+          ...githubRepo,
           checkFailed(resultProdSize({ repo, head, maxLines: approvedDesignSize, attempt: sizeAttempt }))] }),
       ...localSizeSteps,
       step("stop-result-sizing", { from: "result-sizing", to: "escalated", optional: true,
@@ -531,14 +532,11 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(escalatedFrom, literal("merge-requested")), escalateReopens],
         guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       escalateFrom("merge-requested"),
-      step("main-green", { from: "main-checking", to: "release-waiting",
-        needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "gt", right: literal(0) })] }),
-      step("main-green-no-code", { from: "main-checking", to: "released",
-        needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) }), noCodeNeed] }),
-      step("main-green-code-observed", { from: "main-checking", to: "release-waiting",
-        needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) }),
-          ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
-          checkFailed(noCodeSize)] }),
+      step("main-green", { from: "main-checking", to: "release-waiting", needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "gt", right: literal(0) })] }),
+      step("main-green-no-code", { from: "main-checking", to: "released", needs: [mainCi.green, noCode, ...githubRepo, noCodeSize] }),
+      ...(nonGithubRepoNeed === undefined ? []
+        : [step("main-green-no-code-na", { from: "main-checking", to: "released", needs: [mainCi.green, noCode, nonGithubRepoNeed] })]),
+      step("main-green-code-observed", { from: "main-checking", to: "release-waiting", needs: [mainCi.green, noCode, ...githubRepo, checkFailed(noCodeSize)] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
       escalateFrom("main-checking", { optional: true }),
       step("released", { from: "release-waiting", to: "released", needs: [releasedNeed] }),

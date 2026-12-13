@@ -6,6 +6,7 @@ import {
   testConfig,
   testConfigInput,
   type AdmittedGuildConfig,
+  type RepoCiConfig,
 } from "../../config/index.ts";
 import {
   READY_BREAK,
@@ -174,6 +175,45 @@ function nonGithubConfig(): AdmittedGuildConfig {
         doneWhen: "non-GitHub repo ships on lead merge",
         productionReady: false,
       },
+    ],
+  });
+}
+
+/** A GitHub repo and a non-GitHub repo in one installation, neither with a health measure. */
+function mixedConfig(): AdmittedGuildConfig {
+  const base = testConfigInput();
+  const baseRepo = base.projects[0]?.repos[0];
+  if (baseRepo === undefined) throw new Error("base config missing repo");
+  const project = (id: string, repo: string, remote: string, repoCi: RepoCiConfig) => ({
+    id: projectId(id),
+    area: areaId("core"),
+    kinds: [kindId("service")],
+    repos: [
+      {
+        ...baseRepo,
+        id: repoId(repo),
+        remote,
+        ci: repoCi,
+        productionCheck: { _tag: "NotProductionReady", reason: "mixed repo scenario" } as const,
+      },
+    ] as const,
+    doneWhen: "ships without a health measure",
+    productionReady: false,
+  });
+  return testConfig({
+    accounts: base.accounts.map((a) =>
+      a.allowedAreas ? { ...a, allowedAreas: [areaId("core")] } : a,
+    ),
+    areas: [{ id: areaId("core") }],
+    projects: [
+      project("gh-proj", "gh-svc", "git@github.com:acme/gh-svc.git", {
+        _tag: "Checks",
+        requiredChecks: ["build"],
+      }),
+      project("local-proj", "local-svc", "/local/path/local-svc", {
+        _tag: "NotApplicable",
+        reason: "non-GitHub repo",
+      }),
     ],
   });
 }
@@ -775,6 +815,74 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     })
     .build();
 
+  // A GitHub repo observes the zero claim; a non-GitHub repo has no pull request to observe.
+  const mixedGithubNoCode = driveToMerging({
+    id: "guild/story-17-mixed-repos-github-no-code-observes-its-size",
+    title:
+      "Story 17: beside a non-GitHub repo, a GitHub repo's zero-line result reaches released only once result.prod-size confirms 0 lines",
+    stories: ["story-17", "story-18"],
+    config: mixedConfig(),
+    project: "gh-proj",
+    repo: "gh-svc",
+    head: "head-gh",
+    resultLines: 0,
+  })
+    .worldEvent(ci("gh-svc", "head-gh", "head", true))
+    .answer(
+      { case: "$o1", seat: "$lead", payload: MERGE },
+      { expect: { states: { $o1: "merge-requested" } } },
+    )
+    .worldEvent(merged("gh-svc", "head-gh"), { expect: { states: { $o1: "main-checking" } } })
+    .worldEvent(ci("gh-svc", "head-gh", "merge-commit", true), {
+      expect: {
+        states: { $o1: "main-checking" },
+        world: { awaitedChecks: [awaitNoCodeSize("gh-svc", "head-gh")] },
+      },
+    })
+    .worldEvent(noCodeSize("gh-svc", "head-gh", true), {
+      expect: {
+        states: { $o1: "closed" },
+        trail: {
+          scope: "all",
+          contains: [
+            step("main-checking", "released"),
+            { kind: "check-observed", ...awaitNoCodeSize("gh-svc", "head-gh") },
+          ],
+          absent: [step("main-checking", "release-waiting")],
+        },
+      },
+    })
+    .build();
+
+  const mixedLocalNoCode = driveToMerging({
+    id: "guild/story-17-mixed-repos-non-github-no-code-skips-the-size-observation",
+    title:
+      "Story 17: beside a GitHub repo, a non-GitHub repo's zero-line result goes from main-checking to released and closes with no size observation",
+    stories: ["story-17", "story-18"],
+    config: mixedConfig(),
+    project: "local-proj",
+    repo: "local-svc",
+    head: "head-local",
+    resultLines: 0,
+  })
+    .answer(
+      { case: "$o1", seat: "$lead", payload: MERGE },
+      {
+        expect: {
+          states: { $o1: "closed" },
+          trail: {
+            scope: "all",
+            contains: [step("main-checking", "released"), step("released", "closed")],
+            absent: [
+              step("main-checking", "release-waiting"),
+              { kind: "check-observed", check: "result.prod-size" },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+
   return [
     {
       fileName: "720-story-17-release-waiting-green-main-is-not-released.scenario.json",
@@ -851,6 +959,15 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     {
       fileName: "754-story-17-contradicted-no-code-claim-waits-for-its-release.scenario.json",
       scenario: contradictedZeroWaits,
+    },
+    {
+      fileName: "755-story-17-mixed-repos-github-no-code-observes-its-size.scenario.json",
+      scenario: mixedGithubNoCode,
+    },
+    {
+      fileName:
+        "756-story-17-mixed-repos-non-github-no-code-skips-the-size-observation.scenario.json",
+      scenario: mixedLocalNoCode,
     },
   ];
 }

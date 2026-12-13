@@ -6,3 +6,7 @@
 # - pnpm-lock.yaml pins its integrity.
 minimumReleaseAgeExclude:
   - "@aitoroses/telar"
+# release-please (a test-only devDependency) reaches glob@7 only through code-suggester, which declares it
+# and never imports it. glob@7's deprecation notice in pnpm-lock.yaml names a person's address.
+overrides:
+  "code-suggester>glob": "-"

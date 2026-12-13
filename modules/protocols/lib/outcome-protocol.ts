@@ -1,14 +1,15 @@
 // oxfmt-ignore
 import {
-  answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
+  answer, anyOf, append, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
   childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
-  slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type Need, type VariantsOf,
+  slot, step, type AnyProtocol, type ArgInput, type RecordInput, type FieldRef, type Guide, type Need, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
   designAnswer, escalationResolutionAnswer, leadAnswer, outcomeChecks, outcomeFields,
   outcomeResultAnswer, proofAnswer, type OutcomeConfigProjection,
 } from "./outcome-contracts.ts";
+import type { PartReplacement } from "../../messages/index.ts";
 // oxfmt-ignore
 import {
   acceptRegression, architect, builder, chiefOfStaff, decideAsUser, go, lead, merge, reviewer,
@@ -31,12 +32,17 @@ interface OutcomeProtocolOptions {
   readonly promotedChecks?: Readonly<Record<string, GatePromotion>>;
 }
 
-// AlreadyMet built nothing, so it replaces a previous round's check with one that says so.
+// AlreadyMet built nothing, so it swaps a previous round's check for one that says so.
 export const NO_REAL_START_CHECK = {
   command: "none",
   result:
     "Not applicable: the order was already met, so nothing was built to run from the real start.",
 } as const;
+// ReplacePart's withdrawn part and the outcome that delivered it, the pair parts-done reads.
+const replacement: RecordInput<PartReplacement> = {
+  part: fromAnswer("part"),
+  by: fromAnswer("by"),
+};
 const leadAnswers = (variant: VariantsOf<typeof leadAnswer>) => answer(lead, leadAnswer, [variant]);
 const escalationAnswered = (variant: VariantsOf<typeof escalationResolutionAnswer>) =>
   answer(chiefOfStaff, escalationResolutionAnswer, [variant]);
@@ -612,13 +618,13 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
 
       splitPart("split-first-part", "splitting", guide`Emit all flat sibling SplitParts from the architect's plan in one pass with after edges for sequential dependencies; never emit one small slice plus one oversized remainder because split parts cannot split again.`),
       splitPart("split-part", "parts-open"),
-      decide("parts-open"),
-      decide("waiting-parts"),
+      decide("parts-open"), decide("waiting-parts"),
       step("split-done", { from: "parts-open", to: "waiting-parts", needs: [leadAnswers("SplitDone"), noOpenEscalation] }),
       escalateFrom("splitting"),
       escalateFrom("parts-open"),
+      step("replace-part", { from: "waiting-parts", to: "waiting-parts", needs: [leadAnswers("ReplacePart"), noOpenEscalation], bound: leadDecides, then: [append(data.partReplacements, replacement), decided] }),
       step("parts-done", { from: "waiting-parts", to: "closed",
-        needs: [leadAnswers("Close"), childrenEndedIn(outcome, "closed", { allowEmpty: false }), allChildrenEnded],
+        needs: [leadAnswers("Close"), childrenEndedIn(outcome, "closed", { allowEmpty: false, replacements: data.partReplacements }), allChildrenEnded],
         then: [set(data.prune, fromAnswer("prune"))] }),
       step("parts-abandoned", { from: "waiting-parts", to: "abandoned",
         needs: [leadAnswers("AbandonParts"), allChildrenEnded], then: [set(data.abandonedReason, fromAnswer("reason"))] }),

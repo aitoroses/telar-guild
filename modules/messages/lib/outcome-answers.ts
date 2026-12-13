@@ -150,6 +150,12 @@ export type OutcomeDesign = {
   readonly decisions: readonly Decision[];
 };
 
+// A withdrawn split part and the closed outcome that delivered it (ADR 0131).
+export type PartReplacement = {
+  readonly part: CaseRef;
+  readonly by: CaseRef;
+};
+
 export interface RealStartCheck {
   readonly command: string;
   readonly result: string;
@@ -219,6 +225,12 @@ export type LeadAnswer =
       readonly decisions: Decisions;
     }
   | { readonly _tag: "SplitDone" }
+  | {
+      readonly _tag: "ReplacePart";
+      readonly part: CaseRef;
+      readonly by: CaseRef;
+      readonly decisions: readonly [Decision, ...Decision[]];
+    }
   | { readonly _tag: "AbandonParts"; readonly reason: string }
   | LeadEscalation;
 

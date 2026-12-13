@@ -21,6 +21,7 @@ import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 import { PART_ONE_REVIEW, startDesignSplit } from "./outcome-split-helpers.ts";
 import { buildOutcomeSplitRecheckScenarios } from "./outcome-split-recheck-pack.ts";
+import { buildOutcomeSplitReplaceScenarios } from "./outcome-split-replace-pack.ts";
 
 export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const cfg = outcomeConfig([
@@ -660,5 +661,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       fileName: "85-story-21-selective-recheck-on-reopen.scenario.json",
       scenario: recheck.selectiveRecheckOnReopen,
     },
+    ...buildOutcomeSplitReplaceScenarios(cfg),
   ];
 }

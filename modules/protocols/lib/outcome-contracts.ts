@@ -52,6 +52,7 @@ import type {
   SizeReference,
   Decision,
   DecisionRecord,
+  PartReplacement,
   RealStartCheck,
 } from "../../messages/index.ts";
 import { consultFields, consultVariants } from "./consult.ts";
@@ -397,6 +398,16 @@ const leadVariants = {
     decisions: decisionsField,
   },
   SplitDone: {},
+  ReplacePart: t.struct(
+    {
+      part: caseRef,
+      by: caseRef,
+      decisions: someDecisions,
+    },
+    {
+      guide: guide`While waiting on parts, record that a withdrawn split part (part) was delivered by another outcome (by). Name the outcome that delivered it, never a chain: parts-done counts the part only once by has closed. Name both cases in the decision's evidence.`,
+    },
+  ),
   AbandonParts: {
     reason: engineeringText(
       ENGINEERING_TEXT_MAX,
@@ -573,6 +584,7 @@ interface OutcomeFields extends FieldTable {
   readonly regressionReason: FieldRef<"regressionReason", string | undefined>;
   readonly abandonedReason: FieldRef<"abandonedReason", string | undefined>;
   readonly decisions: FieldRef<"decisions", readonly DecisionRecord[]>;
+  readonly partReplacements: FieldRef<"partReplacements", readonly PartReplacement[]>;
   readonly consultAsk: FieldRef<"consultAsk", string>;
   readonly consultFrom: FieldRef<"consultFrom", "building" | "proving" | undefined>;
   readonly consultResolution: FieldRef<"consultResolution", string | undefined>;
@@ -585,10 +597,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     doneWhen: text,
     subtraction: engineeringText(),
     specRef: engine(t.string(), { default: "", allowFromParentEffect: true }),
-    after: engine(t.array(caseRef), {
-      default: [],
-      allowFromParentEffect: true,
-    }),
+    after: engine(t.array(caseRef), { default: [], allowFromParentEffect: true }),
     area: engine.byField(text, {
       field: "project",
       values: projection.areaByProject,
@@ -687,6 +696,7 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     regressionReason: engine(t.optional(engineeringText())),
     abandonedReason: engine(t.optional(engineeringText())),
     decisions: engine(t.array(decisionRecord), { default: [], allowFromParentEffect: false }),
+    partReplacements: engine(t.array(t.struct({ part: caseRef, by: caseRef })), { default: [] }),
     ...consultFields,
     consultFrom: engine(t.optional(t.enum(["building", "proving"]))),
   });

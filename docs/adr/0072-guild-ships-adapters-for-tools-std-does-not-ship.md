@@ -21,3 +21,5 @@
 ## Status
 
 Accepted
+
+Successor: [ADR 0129](0129-the-bb-runner-is-unregistered-and-bb-stays-a-surface.md)

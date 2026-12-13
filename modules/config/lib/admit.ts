@@ -9,6 +9,7 @@ import {
   type GuildProjectProtocol,
 } from "../../primitives/index.ts";
 import { composeProjectDraft } from "./kinds.ts";
+import { refuseRetiredRunners } from "./retired-runner.ts";
 import {
   AccountConfigSchema,
   AreaConfigSchema,
@@ -359,6 +360,17 @@ function decodeArrayItems<T>(
   return decoded;
 }
 
+/** Decodes the team's seating, refusing a retired runner by name instead of as an unknown field. */
+function decodeSeating(
+  seating: unknown,
+  errors: ConfigValidationError[],
+): SeatingConfig | undefined {
+  const seatingErrors: ConfigValidationError[] = [];
+  const decoded = decodeSection(decSeating, seating, ["seating"], seatingErrors);
+  errors.push(...refuseRetiredRunners(seating, seatingErrors));
+  return decoded;
+}
+
 export function admitGuildConfig(
   raw: unknown,
 ): Result.Result<AdmittedGuildConfig, readonly ConfigValidationError[]> {
@@ -408,7 +420,7 @@ export function admitGuildConfig(
       fix: "Add seating mapping each role to { provider, model, effort }",
     });
   } else {
-    seating = decodeSection(decSeating, raw["seating"], ["seating"], errors);
+    seating = decodeSeating(raw["seating"], errors);
   }
 
   const accounts = decodeArrayItems<AccountConfig>(raw, "accounts", decAccount, errors);

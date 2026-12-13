@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { acpEvents, acpSessionSeats, readLog } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
@@ -10,7 +10,6 @@ import {
   openingWorld,
   runTelar,
   seatOf,
-  teamConfigSource,
 } from "./lib/host-harness.ts";
 
 const scratch = createHostScratch("host-design-size-");
@@ -18,199 +17,19 @@ const scratch = createHostScratch("host-design-size-");
 describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () => {
   const b2aReviewerSeated = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    const originDir = path.join(scratch, "b2a-single-turn-origin");
-    mkdirSync(originDir, { recursive: true });
-    git(originDir, "init", "-q", "-b", "main");
-    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
     const outcome = {
       project: "storefront",
       title: "Large single-turn design-size review",
       doneWhen: "Design sized",
       subtraction: "Remove legacy adapter.",
     };
-    const world = openingWorld(
-      scratch,
-      "b2a-single-turn-working-at-close",
-      [],
-      inject("checkedRoot"),
-    );
-    const claudeHome = path.join(world.root, "claude-home");
-    const claudeProj = path.join(claudeHome, "projects", "-srv-b2a");
-    mkdirSync(claudeProj, { recursive: true });
-    writeFileSync(
-      path.join(claudeProj, "b2a-sess.jsonl"),
-      JSON.stringify({
-        type: "assistant",
-        timestamp: new Date(1796155195000).toISOString(),
-        message: {
-          id: "m-b2a",
-          model: "claude-opus-5-5",
-          usage: { input_tokens: 42_000, output_tokens: 5_100, cache_read_input_tokens: 190_000 },
-        },
-      }),
-    );
-
-    const updatedAtFile = path.join(world.root, "bb-updated-at.txt");
-    const archivedAtFile = path.join(world.root, "bb-archived-at.txt");
-    const logJsonPath = path.join(world.root, "bb-thread-log.json");
-    writeFileSync(updatedAtFile, "1796155190000", "utf8");
-    writeFileSync(archivedAtFile, "null", "utf8");
-    const b2aHdr = [
-      {
-        id: "evt_0",
-        seq: 1,
-        type: "thread/identity",
-        threadId: "thread-1",
-        data: { providerThreadId: "b2a-sess" },
-      },
-      {
-        id: "evt_0b",
-        seq: 2,
-        type: "provider.env-resolved",
-        threadId: "thread-1",
-        data: { env: { CLAUDE_CONFIG_DIR: claudeHome } },
-      },
-    ];
-    writeFileSync(
-      logJsonPath,
-      JSON.stringify([
-        ...b2aHdr,
-        {
-          id: "evt_1",
-          seq: 10,
-          type: "turn/started",
-          threadId: "thread-1",
-          createdAt: 1796155183000,
-          scope: { kind: "turn", turnId: "turn-1" },
-          data: {},
-        },
-      ]),
-      "utf8",
-    );
-
-    const stoppedLogJson = JSON.stringify([
-      ...b2aHdr,
-      {
-        id: "evt_1",
-        seq: 10,
-        type: "turn/started",
-        threadId: "thread-1",
-        createdAt: 1796155183000,
-        scope: { kind: "turn", turnId: "turn-1" },
-        data: {},
-      },
-      {
-        id: "evt_2",
-        seq: 20,
-        type: "turn/completed",
-        threadId: "thread-1",
-        createdAt: 1796155208000,
-        scope: { kind: "turn", turnId: "turn-1" },
-        data: { status: "interrupted" },
-      },
-    ]);
-    const stoppedLogSrc = path.join(world.root, "bb-thread-log-stopped.json");
-    writeFileSync(stoppedLogSrc, stoppedLogJson, "utf8");
-
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(world.logFile)}
-STATE=${JSON.stringify(world.stateFile)}
-UPDATED_AT=${JSON.stringify(updatedAtFile)}
-ARCHIVED_AT=${JSON.stringify(archivedAtFile)}
-LOG_JSON=${JSON.stringify(logJsonPath)}
-STOPPED_JSON=${JSON.stringify(stoppedLogSrc)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    printf 'SPAWN env=%s\\n' "\${TELAR_SEAT:-}" >> "$LOG"
-    printf '{"id":"thread-1"}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    upd="$(cat "$UPDATED_AT")"
-    arch="$(cat "$ARCHIVED_AT")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-claude-primary","title":"acme","status":"%s","parentThreadId":null,"archivedAt":%s,"deletedAt":null,"createdAt":1796155180000,"updatedAt":%s,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$arch" "$upd" "$st"
-    ;;
-  "thread log")
-    cat "$LOG_JSON"
-    printf '\\n'
-    ;;
-  "thread stop")
-    printf 'STOP id=%s\\n' "$3" >> "$LOG"
-    printf 'idle' > "$STATE"
-    printf '1796155209000' > "$UPDATED_AT"
-    cp "$STOPPED_JSON" "$LOG_JSON"
-    printf '{"ok":true}\\n'
-    ;;
-  "thread archive")
-    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
-    printf '1796155210000' > "$ARCHIVED_AT"
-    printf '1796155210000' > "$UPDATED_AT"
-    printf '{"ok":true}\\n'
-    ;;
-  "thread list")
-    printf '[{"id":"thread-other"}]\\n'
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(path.join(world.binDir, "bb"), 0o755);
-
-    writeFileSync(
-      path.join(world.config, "telar.config.ts"),
-      teamConfigSource({
-        name: "acme",
-        areas: [{ id: "web" }],
-        projects: [
-          {
-            id: "storefront",
-            area: "web",
-            kinds: ["service"],
-            repos: [
-              {
-                id: "storefront",
-                remote: originDir,
-                defaultBranch: "main",
-                idealPath: "storefront",
-                ci: { _tag: "NotApplicable", reason: "local test repo" },
-              },
-            ],
-            doneWhen: "storefront tests pass",
-            productionReady: false,
-          },
-        ],
-        initialCases: [outcome],
-        seating: {
-          runner: "guild/runner/bb/1",
-          roles: {
-            area: { manual: true },
-            "chief-of-staff": { manual: true },
-            user: { manual: true },
-            architect: { manual: true },
-            lead: { manual: true },
-          },
-        },
-      }),
-    );
+    const world = openingWorld(scratch, "b2a-single-turn", [outcome], inject("checkedRoot"), {
+      area: { manual: true },
+      "chief-of-staff": { manual: true },
+      user: { manual: true },
+      architect: { manual: true },
+      lead: { manual: true },
+    });
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
@@ -269,7 +88,7 @@ esac
     await b2aReviewerSeated();
   });
 
-  it("stops before archiving and captures 1-turn case-bound seat USD when working at close (B2a)", async () => {
+  it("ends the reviewer seat on its judgment and captures its 1-turn case-bound USD (B2a)", async () => {
     const binPath = inject("telarBin");
     const { world, revSeat } = await b2aReviewerSeated();
     const judgePath = path.join(world.root, "judge-one.json");
@@ -311,12 +130,6 @@ esac
     expect(status3.status, status3.stderr).toBe(0);
     expect(parseStatusView(status3).seats.find((s) => s.seat === revSeat)).toBeUndefined();
 
-    const logLines = readFileSync(world.logFile, "utf8").trim().split("\n");
-    const stopIdx = logLines.indexOf("STOP id=thread-1");
-    const archiveIdx = logLines.indexOf("ARCHIVE id=thread-1");
-    expect(stopIdx).toBeGreaterThan(-1);
-    expect(archiveIdx).toBeGreaterThan(stopIdx);
-
     const queried = await runTelar(
       binPath,
       ["query", "--json", "vital-signs", "--match", "costs"],
@@ -334,121 +147,34 @@ esac
           Array.isArray(parsed.rows)
         ? parsed.rows
         : [];
+    const turn = { key: "c-000003", keyKind: "case", seat: revSeat, model: "model-a" };
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          measure: "usd",
-          value: 0.308,
-          model: "claude-opus-5-5",
-        }),
-        expect.objectContaining({ measure: "tokens-input", value: 42000 }),
-        expect.objectContaining({ measure: "tokens-output", value: 5100 }),
-        expect.objectContaining({ measure: "tokens-cache-read", value: 190000 }),
+        expect.objectContaining({ ...turn, measure: "usd", value: 0.006 }),
+        expect.objectContaining({ ...turn, measure: "tokens-input", value: 1000 }),
+        expect.objectContaining({ ...turn, measure: "tokens-output", value: 200 }),
       ]),
     );
   });
 
   const designSizeDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    const originDir = path.join(scratch, "b4-design-size-origin");
-    mkdirSync(originDir, { recursive: true });
-    git(originDir, "init", "-q", "-b", "main");
-    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
-    const world = openingWorld(scratch, "b4-design-size-worktree", [], inject("checkedRoot"));
-    const seqFile = path.join(world.root, "thread-seq.txt");
-    writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(world.logFile)}
-STATE=${JSON.stringify(world.stateFile)}
-SEQ=${JSON.stringify(seqFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    n=$(($(cat "$SEQ") + 1))
-    printf '%s' "$n" > "$SEQ"
-    tid="thread-$n"
-    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
-    printf '{"id":"%s"}\\n' "$tid"
-    ;;
-  "thread tell")
-    cat >/dev/null
-    printf '{"ok":true}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-test","title":"acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
-    ;;
-  "thread stop")
-    printf 'STOP id=%s\\n' "$3" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  "thread archive")
-    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(path.join(world.binDir, "bb"), 0o755);
-
     const outcome = {
       project: "storefront",
       title: "Design size worktree check",
       doneWhen: "Design sized in repo checkout",
       subtraction: "Remove legacy module.",
     };
-    writeFileSync(
-      path.join(world.config, "telar.config.ts"),
-      teamConfigSource({
-        name: "acme",
-        areas: [{ id: "web" }],
-        projects: [
-          {
-            id: "storefront",
-            area: "web",
-            kinds: ["service"],
-            repos: [
-              {
-                id: "storefront",
-                remote: originDir,
-                defaultBranch: "main",
-                idealPath: "storefront",
-                ci: { _tag: "NotApplicable", reason: "local test repo" },
-              },
-            ],
-            doneWhen: "storefront tests pass",
-            productionReady: false,
-          },
-        ],
-        initialCases: [outcome],
-        seating: {
-          runner: "guild/runner/bb/1",
-          roles: {
-            area: { manual: true },
-            builder: { manual: true },
-            user: { manual: true },
-          },
-        },
-      }),
+    const world = openingWorld(
+      scratch,
+      "b4-design-size-worktree",
+      [outcome],
+      inject("checkedRoot"),
+      {
+        area: { manual: true },
+        builder: { manual: true },
+        user: { manual: true },
+      },
     );
 
     const answerJson = async (caseId: string, seat: string, name: string, payload: object) => {
@@ -505,13 +231,7 @@ esac
     );
     expect(status2.status, status2.stderr).toBe(0);
     const leadSeat = seatOf(parseStatusView(status2), "lead");
-    const logAfterLead = readFileSync(world.logFile, "utf8");
-    const leadSpawn = logAfterLead
-      .split("\n")
-      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${leadSeat} `));
-    expect(leadSpawn, logAfterLead).toBeDefined();
-    const leadThread = /id=(thread-\d+)/.exec(leadSpawn ?? "")?.[1];
-    expect(leadThread).toBeDefined();
+    expect(acpSessionSeats(readLog(world.acp.log))).toContain(`acme/${leadSeat}`);
 
     await answerJson("c-000002", leadSeat, "reopen-design", {
       _tag: "ReopenDesign",
@@ -539,15 +259,15 @@ esac
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],
     });
-    return { world, answerJson, leadThread };
+    return { world, answerJson };
   });
-  it("spawns the lead thread after the small design and records a reopened large redesign (B4)", async () => {
+  it("starts the lead's session after the small design and records a reopened large redesign (B4)", async () => {
     await designSizeLead();
   });
 
-  it("spawns design-size reviewer in a project worktree under lead thread and removes worktree on seat end (B4)", async () => {
+  it("starts the design-size reviewer's session in a project worktree and removes the worktree on seat end (B4)", async () => {
     const binPath = inject("telarBin");
-    const { world, answerJson, leadThread } = await designSizeLead();
+    const { world, answerJson } = await designSizeLead();
     const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass3.status, pass3.stderr).toBe(0);
     const status3 = await runTelar(
@@ -562,14 +282,10 @@ esac
 
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
     const revWorktree = path.join(stateRoots, "workspaces", revSeat, "storefront");
-    const logAfterRev = readFileSync(world.logFile, "utf8");
-    const revSpawn = logAfterRev
-      .split("\n")
-      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${revSeat} `));
-    expect(revSpawn, logAfterRev).toBeDefined();
-    expect(revSpawn).toContain(`--environment ${revWorktree}`);
-    expect(revSpawn).not.toContain(`--environment ${path.join(stateRoots, "home")}`);
-    expect(revSpawn).toContain(`--parent-thread ${leadThread}`);
+    const revSessions = acpEvents(readLog(world.acp.log)).filter(
+      (e) => e.event === "session/new" && e.seat === `acme/${revSeat}`,
+    );
+    expect(revSessions.map((e) => e.cwd)).toEqual([revWorktree]);
     expect(existsSync(revWorktree)).toBe(true);
 
     await answerJson("c-000003", revSeat, "judge-one", {

@@ -6,7 +6,6 @@ import {
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
-  TELAR_SHOW_GRANT,
   admitRunnerSurfaces,
   attachRunnerGrants,
   checkGithubObserverAuth,
@@ -19,14 +18,6 @@ import {
   type RunnerSurface,
 } from "./grants.ts";
 import { guildObservers, type GuildObservers } from "./observers.ts";
-import {
-  BB_RUNNER_ID,
-  BbOptionsSchema,
-  bbRunner,
-  resolveParentThread,
-  type BbEffort,
-  type BbOptions,
-} from "./runners/bb.ts";
 
 export {
   DEFAULT_GUILD_SEATING,
@@ -34,7 +25,6 @@ export {
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
   INTERACTIVE_GUILD_ROLES,
-  TELAR_SHOW_GRANT,
   admitRunnerSurfaces,
   attachRunnerGrants,
   checkGithubObserverAuth,
@@ -46,7 +36,6 @@ export {
   type GuildSeating,
   type RunnerSurface,
 };
-export { TELAR_SHOW_TIMEOUT_MS, attachSeatShow, readSeatShowText } from "./runners/bb-show.ts";
 export { guildObservers, type GuildObservers };
 export {
   MAX_PROD_LINES,
@@ -77,26 +66,21 @@ export {
   type GithubCloseOutcomePrsInputFields,
   type OutcomeWithdrawTargetRow,
 } from "./actions/github-close-outcome-prs.ts";
-export {
-  bbArchiveArgs,
-  bbLogArgs,
-  bbProjectCreateArgs,
-  bbShowArgs,
-  bbSpawnArgs,
-  bbStopArgs,
-  bbTellArgs,
-  bbThreadTitle,
-  parseBbProjectCreate,
-  parseBbShow,
-  parseBbSpawn,
-  type BbShowResult,
-} from "./runners/bb-cli.ts";
+export { bbLogArgs, bbThreadTitle, parseBbShow, type BbShowResult } from "./runners/bb-cli.ts";
 export {
   SEAT_THREAD_GRACE_MS,
   bbThreadListArgs,
   parseBbThreadList,
+  settleSeatThreads,
   type BbListedThread,
 } from "./runners/bb-seat-threads.ts";
+export {
+  buildHolder,
+  cursorHolderFields,
+  holderOverlayFrom,
+  readPollCursor,
+} from "./runners/bb-cursor.ts";
+export { collectBbWork } from "./runners/bb-usage.ts";
 export {
   parseBbCompletedTurns,
   type BbCompletedTurn,
@@ -139,14 +123,6 @@ export {
   type TurnWindowInput,
 } from "./runners/bb-transcripts.ts";
 export {
-  BB_RUNNER_ID,
-  BbOptionsSchema,
-  bbRunner,
-  resolveParentThread,
-  type BbEffort,
-  type BbOptions,
-};
-export {
   PENDING_FINDING_FIELDS,
   PendingFindingRowSchema,
   pendingFindings,
@@ -156,7 +132,6 @@ export {
 export {
   WORKTREE_PREFACE,
   existingSeatEnvironment,
-  prepareSeatEnvironment,
   removeSeatEnvironment,
   projectGitRepos,
   requireRoot,

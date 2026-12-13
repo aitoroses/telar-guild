@@ -2,17 +2,6 @@ import { RunnerError, type Read, type RunnerSeatRef, type RunnerState } from "te
 
 export const BB_DEFAULT_BIN = "bb";
 
-export interface BbSpawnSpec {
-  readonly title: string;
-  readonly project?: string | undefined;
-  readonly environment: string;
-  readonly parentThread?: string | undefined;
-  readonly provider?: string | undefined;
-  readonly model?: string | undefined;
-  readonly effort?: string | undefined;
-  readonly providerOptions?: Readonly<Record<string, string>> | undefined;
-}
-
 export interface BbShowResult {
   readonly id: string;
   readonly state: RunnerState;
@@ -69,75 +58,11 @@ export function bbThreadTitle(seat: RunnerSeatRef, read: Read): string {
   return `${installation} · ${role}`;
 }
 
-export function bbSpawnArgs(spec: BbSpawnSpec): readonly string[] {
-  const args = [
-    "thread",
-    "spawn",
-    "--json",
-    "--title",
-    spec.title,
-    "--parent-notifications",
-    "off",
-  ];
-  const flags = [
-    ["--project", spec.project],
-    ["--environment", spec.environment],
-    ["--parent-thread", spec.parentThread],
-    ["--provider", spec.provider],
-    ["--model", spec.model],
-    ["--reasoning-level", spec.effort],
-  ] as const;
-  for (const [flag, val] of flags) if (val !== undefined) args.push(flag, val);
-  if (spec.providerOptions !== undefined) {
-    for (const key of Object.keys(spec.providerOptions).toSorted()) {
-      const val = spec.providerOptions[key];
-      if (val !== undefined) args.push("--option", `${key}=${val}`);
-    }
-  }
-  return [...args, "--prompt-file", "-"];
-}
-
-export const bbProjectCreateArgs = (name: string, root: string): readonly string[] => [
-  "project",
-  "create",
-  "--name",
-  name,
-  "--root",
-  root,
-  "--json",
-];
-
-export const bbTellArgs = (id: string): readonly string[] => [
-  "thread",
-  "tell",
-  id,
-  "--mode",
-  "queue",
-  "--message-file",
-  "-",
-];
-export const bbProjectDeleteArgs = (id: string): readonly string[] => [
-  "project",
-  "delete",
-  id,
-  "--yes",
-  "--json",
-];
-export const bbProjectThreadListArgs = (project: string): readonly string[] => [
-  "thread",
-  "list",
-  "--project",
-  project,
-  "--include-hidden",
-  "--json",
-];
-export const bbShowArgs = (id: string): readonly string[] => ["thread", "show", id, "--json"];
 export const bbLogArgs = (id: string, afterSeq?: number): readonly string[] =>
   afterSeq !== undefined
     ? ["thread", "log", id, "--json", "--after-seq", String(afterSeq), "--all"]
     : ["thread", "log", id, "--json", "--all"];
 export const bbArchiveArgs = (id: string): readonly string[] => ["thread", "archive", id, "--json"];
-export const bbStopArgs = (id: string): readonly string[] => ["thread", "stop", id, "--json"];
 
 function parseJsonRoot(stdout: string, cmd: string): Rec {
   let parsed: unknown;
@@ -150,27 +75,6 @@ function parseJsonRoot(stdout: string, cmd: string): Rec {
     throw new RunnerError("RUNNER_ERROR", `${cmd} did not return a JSON object`);
   }
   return parsed;
-}
-
-function parseJsonObj(stdout: string, cmd: string, wrapKey: string): Rec {
-  const parsed = parseJsonRoot(stdout, cmd);
-  return isRec(parsed[wrapKey]) ? parsed[wrapKey] : parsed;
-}
-
-export function parseBbProjectCreate(stdout: string): { readonly id: string } {
-  const id = optStr(parseJsonObj(stdout, "bb project create", "project"), "id");
-  if (id === undefined) {
-    throw new RunnerError("RUNNER_ERROR", "bb project create reply missing project id");
-  }
-  return { id };
-}
-
-export function parseBbSpawn(stdout: string): { readonly id: string } {
-  const id = optStr(parseJsonObj(stdout, "bb thread spawn", "thread"), "id");
-  if (id === undefined) {
-    throw new RunnerError("RUNNER_ERROR", "bb thread spawn reply missing thread id");
-  }
-  return { id };
 }
 
 export function parseBbShow(stdout: string, fallbackId: string): BbShowResult {

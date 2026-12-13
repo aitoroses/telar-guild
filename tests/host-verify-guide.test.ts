@@ -133,9 +133,11 @@ describe("guild host: verify-guide script and drift detection", () => {
       unseatedCosGuide,
       guideSource.replace('      "chief-of-staff": { manual: true },\n', ""),
     );
-    const hostDrift = await runGuideVerify(binPath, ["--guide", unseatedCosGuide]);
-    expect(hostDrift.status).not.toBe(0);
-    expect(hostDrift.stderr).toContain("RUNNER_NOT_FOUND");
+    const unseatedDrift = await runGuideVerify(binPath, ["--guide", unseatedCosGuide]);
+    expect(unseatedDrift.status).not.toBe(0);
+    expect(unseatedDrift.stderr).toContain(
+      "seating.roles.chief-of-staff.runner: no runner configured (UNKNOWN_RUNNER)",
+    );
   });
 
   it("fails verify-guide.sh when a later release-please example fails telar check", async () => {

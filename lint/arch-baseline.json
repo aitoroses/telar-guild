@@ -1,7 +1,7 @@
 {
   "maxFunctionLines": 100,
   "functionCeilings": {
-    "modules/config/lib/admit.ts::<anon>@598": 158,
+    "modules/config/lib/admit.ts::<anon>@610": 158,
     "modules/config/lib/admit.ts::admitGuildConfig": 571,
     "modules/config/lib/kinds.ts::composeProjectDraft": 112,
     "modules/protocols/lib/conversation.ts::buildDialogProtocol": 333,
@@ -101,10 +101,8 @@
     "modules/world/index.ts::AttributedTranscriptUsage",
     "modules/world/index.ts::BbCompletedTurn",
     "modules/world/index.ts::BbCompletedTurnsResult",
-    "modules/world/index.ts::BbEffort",
     "modules/world/index.ts::BbListedThread",
     "modules/world/index.ts::BbNativeTurnUsage",
-    "modules/world/index.ts::BbOptions",
     "modules/world/index.ts::BbProviderThreadIdRank",
     "modules/world/index.ts::BbShowResult",
     "modules/world/index.ts::BbTrailingNativeUsage",
@@ -148,11 +146,6 @@
     "modules/world/observers/github-http.ts::ResolvedGithubPullTarget",
     "modules/world/observers/github-http.ts::SLUG_RE",
     "modules/world/observers/github-http.ts::githubGateBlockedResult",
-    "modules/world/runners/bb-cli.ts::BbSpawnSpec",
-    "modules/world/runners/bb-interactions.ts::CONVERSATION_REDIRECT_TEXT",
-    "modules/world/runners/bb-interactions.ts::REDIRECT_TEXT",
-    "modules/world/runners/bb-log.ts::BbUsdBaseline",
-    "modules/world/runners/bb.ts::BbEffortSchema",
-    "modules/world/runners/bb.ts::existingSeatEnvironment"
+    "modules/world/runners/bb-log.ts::BbUsdBaseline"
   ]
 }

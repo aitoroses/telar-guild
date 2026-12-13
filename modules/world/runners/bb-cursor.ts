@@ -1,4 +1,4 @@
-import type { RunnerHolder, ShowSeat, WorldPowers } from "telar/spec";
+import type { RunnerHolder } from "telar/spec";
 import { isRec } from "./bb-cli.ts";
 import type { BbProviderThreadIdRank, BbTranscriptHomes } from "./bb-log.ts";
 import type { BbOptions } from "./bb-options.ts";
@@ -52,9 +52,9 @@ const USAGE_READING_KEYS: ReadonlySet<string> = new Set([
 const TRANSCRIPT_FAMILIES = ["claude", "codex", "antigravity"] as const;
 
 /** Non-empty sentinel used when clearing string cursor fields on thread change (`telar` skips empty holder values on merge). */
-export const CURSOR_CLEARED = "(none)";
+const CURSOR_CLEARED = "(none)";
 
-export const nonEmptyStr = (v: unknown): string | undefined =>
+const nonEmptyStr = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim().length > 0 && v !== CURSOR_CLEARED ? v : undefined;
 
 function parseNonNegInt(raw: string | undefined): number | undefined {
@@ -67,11 +67,6 @@ function parseNonNegNum(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.length === 0) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
-}
-
-/** The active seat whose runner holds thread `ref`. */
-export function readSeat(ref: string, powers: Pick<WorldPowers, "read">): ShowSeat | undefined {
-  return powers.read.seats().find((s) => s.phase === "active" && s.holder?.["thread"] === ref);
 }
 
 export function holderOverlayFrom(

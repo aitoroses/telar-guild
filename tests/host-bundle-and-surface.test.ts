@@ -1,12 +1,4 @@
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as Result from "effect/Result";
 import { describe, expect, inject, it } from "vitest";
@@ -14,27 +6,27 @@ import { call, declare, guild } from "../installation/installation.mjs";
 import { admitGuildConfig } from "../modules/config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON, guildInstallation } from "../modules/protocols/index.ts";
 import { REBUILD_INSTALLATION_CMD } from "../scripts/build-installation.ts";
+import { acpPrompts, readLog, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   ACME_CONFIG,
   INSTALL_DIR,
   KICKOFF,
+  acmeConfig,
+  acpSeating,
   assertInstallationFresh,
-  checkpoint,
   createHostScratch,
   isJsonRecord,
   openingWorld,
   refusalOf,
   runTelar,
   seatOf,
-  stuckCases,
   teamConfigSource,
-  tellCalls,
 } from "./lib/host-harness.ts";
 
-const scratch = createHostScratch("host-bundle-and-bb-");
+const scratch = createHostScratch("host-bundle-and-surface-");
 
-describe("guild host: bundle freshness, hooks, openings, and bb lifecycle", () => {
+describe("guild host: bundle freshness, hooks, openings, and the retired bb runner", () => {
   it("admits serialized improvement settings and points to invalid rotation modes", () => {
     const input = {
       name: "sample",
@@ -339,7 +331,29 @@ describe("guild host: bundle freshness, hooks, openings, and bb lifecycle", () =
       value: ["chief-of-staff", "area", "area-architect", "topic"].map((role) => ({
         path: "seating.runner",
         message: `HEADLESS_INTERACTIVE_ROLE: role "${role}" interacts with people and cannot use headless runner "telar.std/runner/claude-code/1"`,
-        fix: `Set seating.roles["${role}"].runner to an interactive runner (guild/runner/bb/1) or set seating.roles["${role}"].manual = true.`,
+        fix: `Seat seating.roles["${role}"] on guild/runtime/acp/1 profiles (chief-of-staff in live mode) or set seating.roles["${role}"].manual = true.`,
+      })),
+    });
+
+    const retired = "guild/runner/bb/1";
+    const retiredAdmit = call({
+      type: "call",
+      id: "ia8",
+      point: "install:admit",
+      args: {
+        config: {
+          name: "guild",
+          seating: { runner: retired, roles: { lead: { runner: retired } } },
+        },
+      },
+    });
+    expect(retiredAdmit).toEqual({
+      type: "answer",
+      id: "ia8",
+      value: ["seating.runner", "seating.roles.lead.runner"].map((at) => ({
+        path: at,
+        message: `RETIRED_RUNNER: runner "${retired}" was removed`,
+        fix: 'Seat the role on guild/runtime/acp/1 profiles, or set manual: true. bb stays available as surfaces["guild/surface/bb/1"].',
       })),
     });
 
@@ -394,15 +408,23 @@ describe("guild host: bundle freshness, hooks, openings, and bb lifecycle", () =
 export default guild.config({
   name: "team-s4",
   seating: {
-    runner: "guild/runner/bb/1",
     roles: {
       builder: {
-        runner: "guild/runner/bb/1",
-        options: { provider: "acp-claude-a", model: "opus" },
+        mode: "turn",
+        profile: {
+          runtime: "guild/runtime/acp/1",
+          account: "acct-a",
+          cfg: { executable: "claude-agent-acp", model: "opus" },
+        },
       },
-      lead: { runner: "guild/runner/bb/1", options: { provider: "acp-claude-b" } },
+      lead: {
+        mode: "turn",
+        profile: { runtime: "guild/runtime/acp/1", account: "acct-b", cfg: { executable: "claude-agent-acp" } },
+      },
       reviewer: { runner: "telar.std/runner/claude-code/1", options: { model: "haiku" } },
       "chief-of-staff": { manual: true },
+      architect: { manual: true },
+      verifier: { manual: true },
     },
   },
 });
@@ -462,6 +484,73 @@ export default guild.config(config);
     expect(teamCheck.status, teamCheck.stderr).toBe(0);
     expect(teamCheck.stdout).toContain("CHECKED team-s4 (2 scenarios, replay ok,");
     expect(existsSync(path.join(teamConfig, "telar.lock"))).toBe(true);
+  });
+
+  it("refuses guild/runner/bb/1 with RETIRED_RUNNER at the default and the role level", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld(scratch, "retired-runner", [KICKOFF], inject("checkedRoot"));
+    // Built in a variable and cast, so the type check passes and admission is what refuses it.
+    const check = async (seating: object) => {
+      writeFileSync(
+        path.join(world.config, "telar.config.ts"),
+        `import { guild } from "../installation/installation.mjs";
+
+const config = ${JSON.stringify({ ...ACME_CONFIG, seating }, null, 2)};
+
+export default guild.config(config as never);
+`,
+      );
+      return runTelar(binPath, ["check"], world.config, world.home, world.env);
+    };
+    for (const [seating, at] of [
+      [{ runner: "guild/runner/bb/1" }, "seating.runner"],
+      [{ roles: { lead: { runner: "guild/runner/bb/1" } } }, "seating.roles.lead.runner"],
+    ] as const) {
+      const checked = await check(seating);
+      expect(checked.status, checked.stdout).not.toBe(0);
+      expect(checked.stdout).toContain(
+        `${at}: RETIRED_RUNNER: runner "guild/runner/bb/1" was removed`,
+      );
+    }
+  });
+
+  it("names no bb executable in any process grant of the checked spec", () => {
+    const origin = path.join(scratch, "no-bb-origin");
+    const seated = guild.config({
+      ...acmeConfig(origin),
+      seating: acpSeating(writeFakeAcp(scratch, path.join(scratch, "no-bb.jsonl"))),
+    });
+    for (const spec of [guild.config(ACME_CONFIG).spec, seated.spec]) {
+      const grants = spec?.roster.grants ?? {};
+      const executables = ["guild", "telar.std"].flatMap((grantee) =>
+        (grants[grantee]?.process ?? []).map((grant) => grant.executable),
+      );
+      expect(executables).not.toContain("bb");
+      expect(JSON.stringify(grants)).not.toMatch(/"bb"|telar show|python3/);
+    }
+    expect(seated.spec?.roster.grants?.["guild"]?.process).toEqual(
+      expect.arrayContaining([expect.objectContaining({ executable: "git" })]),
+    );
+  });
+
+  it("runs an ACP turn and records it with only the fake agent on PATH", async () => {
+    const binPath = inject("telarBin");
+    const world = openingWorld(scratch, "acp-only-path", [KICKOFF], inject("checkedRoot"));
+    const env = { PATH: world.binDir };
+    const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, env);
+    expect(pass.status, pass.stdout + pass.stderr).toBe(0);
+    const status = await runTelar(binPath, ["status", "--json"], world.config, world.home, env);
+    const cosSeat = seatOf(parseStatusView(status), "chief-of-staff");
+    expect(acpPrompts(readLog(world.acp.log)).map((p) => p.seat)).toEqual([`acme/${cosSeat}`]);
+    const shown = await runTelar(
+      binPath,
+      ["case", "c-000001", "--json"],
+      world.config,
+      world.home,
+      env,
+    );
+    expect(shown.status, shown.stderr).toBe(0);
+    expect(JSON.parse(shown.stdout)).toMatchObject({ cost: { known: true } });
   });
 
   it("takes a checked outside config to a seat view and an answer", async () => {
@@ -561,195 +650,6 @@ export default guild.config(config);
     expect(await userCases()).toEqual(["c-000001", "c-000002", "c-000003"]);
   });
 
-  const bbLifecycleSpawned = checkpoint(async () => {
-    const binPath = inject("telarBin");
-    const seating = {
-      runner: "guild/runner/bb/1",
-      roles: {
-        area: { runner: "guild/runner/bb/1" },
-        "chief-of-staff": { runner: "guild/runner/bb/1" },
-        user: { manual: true },
-      },
-    };
-    const world = openingWorld(
-      scratch,
-      "bb-runner-lifecycle",
-      [KICKOFF],
-      inject("checkedRoot"),
-      seating,
-    );
-    writeFileSync(
-      path.join(world.config, "telar.config.ts"),
-      teamConfigSource({
-        ...ACME_CONFIG,
-        areas: [{ id: "web" }, { id: "infra" }],
-        initialCases: [KICKOFF],
-        seating,
-      }),
-    );
-
-    const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass1.status, pass1.stderr).toBe(0);
-    const logAfter1 = readFileSync(world.logFile, "utf8");
-    expect(logAfter1).toContain("PROJECT_CREATE args=project create --name acme --root ");
-    expect(logAfter1).toContain("SPAWN env=acme/s-000001");
-    expect(logAfter1).toContain("SPAWN env=acme/s-000002");
-    expect(logAfter1).toContain("SPAWN env=acme/s-000003");
-    expect(logAfter1).toContain("--project proj_fake_1");
-    return world;
-  });
-  it("drives guild/runner/bb/1 via fake bb on PATH: the first pass creates the project and spawns three seats", async () => {
-    await bbLifecycleSpawned();
-  });
-
-  const bbLifecycleIdle = checkpoint(async () => {
-    const binPath = inject("telarBin");
-    const world = await bbLifecycleSpawned();
-    // Each spawned seat reads the area-opened message it was spawned for, as its first turn does.
-    const status1 = await runTelar(
-      binPath,
-      ["status", "--json"],
-      world.config,
-      world.home,
-      world.env,
-    );
-    expect(status1.status, status1.stderr).toBe(0);
-    const unreadSeats = parseStatusView(status1).unreadSeats;
-    expect(unreadSeats).toHaveLength(3);
-    for (const entry of unreadSeats) {
-      for (const m of entry.messages) {
-        const read = await runTelar(binPath, ["read", m.message], world.config, world.home, {
-          ...world.env,
-          TELAR_SEAT: `acme/${entry.seat}`,
-        });
-        expect(read.status, read.stderr).toBe(0);
-      }
-    }
-    writeFileSync(world.stateFile, "idle", "utf8");
-    const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass2.status, pass2.stderr).toBe(0);
-    const pass2b = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass2b.status, pass2b.stderr).toBe(0);
-    const logAfter2 = readFileSync(world.logFile, "utf8");
-    expect(logAfter2.split("\n").filter((l) => l.startsWith("SPAWN"))).toHaveLength(3);
-    expect(tellCalls(logAfter2)).toEqual([]);
-    const statusIdle = await runTelar(
-      binPath,
-      ["status", "--json"],
-      world.config,
-      world.home,
-      world.env,
-    );
-    expect(statusIdle.status, statusIdle.stderr).toBe(0);
-    const idleView = parseStatusView(statusIdle);
-    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-    const cosSeat = seatOf(idleView, "chief-of-staff");
-    expect(idleView.seats.find((s) => s.role === "user")).toBeUndefined();
-    return { world, cosSeat };
-  });
-  it("drives guild/runner/bb/1 via fake bb on PATH: standing states do not re-wake", async () => {
-    await bbLifecycleIdle();
-  });
-
-  it("drives guild/runner/bb/1 via fake bb on PATH: end archives and stops", async () => {
-    const binPath = inject("telarBin");
-    const { world, cosSeat } = await bbLifecycleIdle();
-    const closePath = path.join(world.root, "close-area.json");
-    writeFileSync(closePath, '{"_tag":"CloseArea","reason":"Finished."}\n');
-    const closed = await runTelar(
-      binPath,
-      ["answer", "c-000001", closePath],
-      world.config,
-      world.home,
-      { ...world.env, TELAR_SEAT: `acme/${cosSeat}` },
-    );
-    expect(closed.status, closed.stderr).toBe(0);
-
-    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass3.status, pass3.stderr).toBe(0);
-    const logAfter3 = readFileSync(world.logFile, "utf8");
-    expect(logAfter3).toContain("ARCHIVE id=thread-1");
-    expect(logAfter3).toContain("STOP id=thread-1");
-  });
-
-  it("telar retire stays refused until the runner's bb project cleanup can run", async () => {
-    const binPath = inject("telarBin");
-    const { world } = await bbLifecycleIdle();
-    const retire = () => runTelar(binPath, ["retire", "acme"], world.config, world.home, world.env);
-
-    for (const listing of ["fail", "not json"]) {
-      writeFileSync(world.listFile, listing, "utf8");
-      const refused = await retire();
-      expect(refused.status, refused.stdout).not.toBe(0);
-      expect(refused.stdout + refused.stderr).toContain("project cleanup did not run");
-      expect(readFileSync(world.logFile, "utf8")).not.toContain("PROJECT_DELETE");
-    }
-
-    writeFileSync(world.listFile, "[]", "utf8");
-    const retired = await retire();
-    expect(retired.status, retired.stdout + retired.stderr).toBe(0);
-    expect(retired.stdout).toContain("RETIRED acme");
-    expect(readFileSync(world.logFile, "utf8")).toContain(
-      "PROJECT_DELETE args=project delete proj_fake_1",
-    );
-  });
-
-  it("aborts a hung telar show inside the 2 s budget and wakes the seat with the base prompt", async () => {
-    const binPath = inject("telarBin");
-    const world = openingWorld(scratch, "slow-telar-show", [KICKOFF], inject("checkedRoot"));
-    const promptFile = path.join(world.root, "spawn-prompt.txt");
-    const showLogFile = path.join(world.root, "telar-show.log");
-    const hangFifo = path.join(world.root, "hang.fifo");
-    const fakeBbPath = path.join(world.binDir, "bb");
-    writeFileSync(
-      fakeBbPath,
-      readFileSync(fakeBbPath, "utf8").replace(
-        "cat >/dev/null",
-        `cat > ${JSON.stringify(promptFile)}`,
-      ),
-    );
-    const slowTelarPath = path.join(world.binDir, "telar");
-    writeFileSync(
-      slowTelarPath,
-      `#!/bin/sh
-set -eu
-printf 'SHOW env=%s args=%s\\n' "\${TELAR_SEAT:-}" "$*" >> ${JSON.stringify(showLogFile)}
-[ -p ${JSON.stringify(hangFifo)} ] || mkfifo ${JSON.stringify(hangFifo)}
-exec < ${JSON.stringify(hangFifo)}
-printf 'SLOW_TELAR_SHOW_MARKER\\n'
-`,
-    );
-    chmodSync(slowTelarPath, 0o755);
-
-    const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-
-    expect(pass.status, `${pass.stdout}\n${pass.stderr}`).toBe(0);
-    const showLog = readFileSync(showLogFile, "utf8");
-    expect(showLog).toContain("args=show --color never --no-pager");
-    expect(showLog).toContain("env=acme/s-");
-
-    const bbLog = readFileSync(world.logFile, "utf8");
-    expect(bbLog).toContain("SPAWN env=acme/");
-    const spawnPrompt = readFileSync(promptFile, "utf8");
-    expect(spawnPrompt).toContain("you have work.");
-    expect(spawnPrompt).not.toContain("SLOW_TELAR_SHOW_MARKER");
-    expect(spawnPrompt).not.toContain("you          chief-of-staff");
-    expect(await stuckCases(binPath, world.config, world.home, world.env)).toEqual([]);
-
-    const status = await runTelar(
-      binPath,
-      ["status", "--json"],
-      world.config,
-      world.home,
-      world.env,
-    );
-    expect(status.status, status.stderr).toBe(0);
-    const view: unknown = JSON.parse(status.stdout);
-    expect(view).toMatchObject({ format: "telar.status/2", stuck: [] });
-    const cosSeat = seatOf(parseStatusView(status), "chief-of-staff");
-    expect(bbLog).toContain(`SPAWN env=acme/${cosSeat}`);
-  });
-
   it("starts a fresh host on an area whose id is 201 characters and tells its chief of staff", async () => {
     const binPath = inject("telarBin");
     const longArea = "a".repeat(201);
@@ -757,10 +657,11 @@ printf 'SLOW_TELAR_SHOW_MARKER\\n'
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       teamConfigSource({
-        ...ACME_CONFIG,
+        ...acmeConfig(world.origin),
         areas: [{ id: longArea }],
-        projects: [{ ...ACME_CONFIG.projects[0], area: longArea }],
+        projects: [{ ...acmeConfig(world.origin).projects[0], area: longArea }],
         initialCases: [],
+        seating: acpSeating(world.acp),
       }),
     );
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);

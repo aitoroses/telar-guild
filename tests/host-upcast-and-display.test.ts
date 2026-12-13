@@ -40,9 +40,13 @@ describe("guild host: ADR 0105 upcast, stuck-case escalation, and protocol displ
           "chief-of-staff": { manual: true },
           lead: { manual: true },
           architect: { manual: true },
+          builder: { manual: true },
+          reviewer: { manual: true },
+          verifier: { manual: true },
         },
       },
     };
+
     const writeCfg = (transform: string) => {
       writeFileSync(
         path.join(configDir, "telar.config.ts"),

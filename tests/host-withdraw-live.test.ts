@@ -139,6 +139,7 @@ export default guild.config({
       user: { manual: true },
       lead: { manual: true },
       architect: { manual: true },
+      verifier: { manual: true },
       builder: { manual: true },
       reviewer: { manual: true },
     },

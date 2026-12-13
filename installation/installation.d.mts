@@ -11,20 +11,9 @@ import type {
   TelarSpecV1,
 } from "telar/spec";
 
-export interface BbOptions {
-  readonly bin?: string;
-  readonly project?: string;
-  readonly parentThread?: string;
-  readonly provider?: string;
-  readonly model?: string;
-  readonly effort?: "low" | "medium" | "high" | "xhigh" | "max";
-  readonly providerOptions?: Readonly<Record<string, string>>;
-}
-
 export type GuildRunnerChoice =
-  | { readonly runner: "guild/runner/bb/1"; readonly options?: BbOptions }
   | { readonly runner: ClaudeCodeRunnerId; readonly options?: ClaudeCodeRunnerOptions }
-  | { readonly runner?: undefined; readonly options?: BbOptions | ClaudeCodeRunnerOptions };
+  | { readonly runner?: undefined; readonly options?: ClaudeCodeRunnerOptions };
 
 export type RuntimeSeating = {
   readonly manual?: boolean;

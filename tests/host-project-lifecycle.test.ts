@@ -1,19 +1,20 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { acpEvents, acpPrompts, readLog } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
+  acpSeating,
   checkpoint,
   createHostScratch,
+  initOrigin,
   isJsonRecord,
   openingWorld,
   refusalOf,
   runTelar,
   seatOf,
   teamConfigSource,
-  tellCalls,
 } from "./lib/host-harness.ts";
 
 const scratch = createHostScratch("host-project-lifecycle-");
@@ -21,34 +22,15 @@ const scratch = createHostScratch("host-project-lifecycle-");
 describe("guild host: dropped projects and persistent project seats", () => {
   const droppedProjectDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "dropped-project-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    git(originDir, "init", "-q", "-b", "main");
-    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
     const world = openingWorld(scratch, "host-seat-end-dropped-project", [], inject("checkedRoot"));
-    const seating = {
-      runner: "guild/runner/bb/1",
-      roles: {
-        area: { manual: true },
-        "chief-of-staff": { manual: true },
-        architect: { manual: true },
-        lead: { manual: true },
-        builder: { manual: true },
-        user: { manual: true },
-      },
-    };
+    const seating = acpSeating(world.acp, {
+      area: { manual: true },
+      "chief-of-staff": { manual: true },
+      architect: { manual: true },
+      lead: { manual: true },
+      builder: { manual: true },
+      user: { manual: true },
+    });
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       teamConfigSource({
@@ -62,7 +44,7 @@ describe("guild host: dropped projects and persistent project seats", () => {
             repos: [
               {
                 id: "storefront",
-                remote: originDir,
+                remote: world.origin,
                 defaultBranch: "main",
                 idealPath: "storefront",
                 ci: { _tag: "NotApplicable", reason: "local test repo" },
@@ -234,6 +216,7 @@ describe("guild host: dropped projects and persistent project seats", () => {
   it("closes a project seat on end after adopting rules that drop its project", async () => {
     const binPath = inject("telarBin");
     const { world, reviewerSeat, reviewerWorktree } = await droppedProjectAdopted();
+    const logBefore5 = readLog(world.acp.log);
     const pass5 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass5.status, pass5.stderr).toBe(0);
     const pass6 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -262,83 +245,15 @@ describe("guild host: dropped projects and persistent project seats", () => {
     expect(viewFinal.endedSeats).toEqual([]);
     expect(viewFinal.seats.some((s) => s.seat === reviewerSeat)).toBe(false);
     expect(viewFinal.closedSeats).toContainEqual({ seat: reviewerSeat, role: "reviewer" });
-    const archives = readFileSync(world.logFile, "utf8")
-      .split("\n")
-      .filter((line) => line.startsWith("ARCHIVE "));
-    expect(archives).toEqual(["ARCHIVE id=thread-1"]);
+    const closedLog = readLog(world.acp.log).slice(logBefore5.length);
+    expect(acpEvents(closedLog).filter((e) => e.seat === `acme/${reviewerSeat}`)).toEqual([]);
     expect(existsSync(reviewerWorktree)).toBe(true);
   });
 
   const persistentStart = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    const makeOrigin = (name: string): string => {
-      const dir = path.join(scratch, `persistent-arch-origin-${name}`);
-      mkdirSync(dir, { recursive: true });
-      git(dir, "init", "-q", "-b", "main");
-      git(dir, "commit", "-q", "--allow-empty", "-m", "initial");
-      return dir;
-    };
-    const storefrontOrigin = makeOrigin("storefront");
-    const billingOrigin = makeOrigin("billing");
-
     const world = openingWorld(scratch, "persistent-project-architect", [], inject("checkedRoot"));
-    const seqFile = path.join(world.root, "thread-seq.txt");
-    writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(world.logFile)}
-STATE=${JSON.stringify(world.stateFile)}
-SEQ=${JSON.stringify(seqFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    n=$(($(cat "$SEQ") + 1))
-    printf '%s' "$n" > "$SEQ"
-    tid="thread-$n"
-    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
-    printf '{"id":"%s"}\\n' "$tid"
-    ;;
-  "thread tell")
-    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
-    while IFS= read -r line || [ -n "$line" ]; do
-      printf '  %s\\n' "$line" >> "$LOG"
-    done
-    printf '{"ok":true}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
-    ;;
-  "thread archive")
-    printf 'ARCHIVE id=%s\\n' "$3" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  "thread stop")
-    printf 'STOP id=%s\\n' "$3" >> "$LOG"
-    printf '{"ok":true}\\n'
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(path.join(world.binDir, "bb"), 0o755);
+    const billingOrigin = initOrigin(path.join(world.root, "billing-origin"));
 
     const writeTwoProjectConfig = (cases: readonly object[]): void => {
       writeFileSync(
@@ -354,7 +269,7 @@ esac
               repos: [
                 {
                   id: "storefront",
-                  remote: storefrontOrigin,
+                  remote: world.origin,
                   defaultBranch: "main",
                   idealPath: "storefront",
                   ci: { _tag: "NotApplicable", reason: "local test repo" },
@@ -381,15 +296,12 @@ esac
             },
           ],
           initialCases: cases,
-          seating: {
-            runner: "guild/runner/bb/1",
-            roles: {
-              area: { manual: true },
-              builder: { manual: true },
-              reviewer: { manual: true },
-              user: { manual: true },
-            },
-          },
+          seating: acpSeating(world.acp, {
+            area: { manual: true },
+            builder: { manual: true },
+            reviewer: { manual: true },
+            user: { manual: true },
+          }),
         }),
       );
     };
@@ -438,22 +350,12 @@ esac
     const cosSeat = seatOf(view1, "chief-of-staff");
     const storefrontArch = seatOf(view1, "architect");
 
-    const logAfter1 = readFileSync(world.logFile, "utf8");
-    const spawnLines1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
-    const cosSpawn = spawnLines1.find((l) => l.includes(`env=acme/${cosSeat} `));
-    const sfArchSpawn = spawnLines1.find((l) => l.includes(`env=acme/${storefrontArch} `));
-    expect(cosSpawn, logAfter1).toBeDefined();
-    expect(sfArchSpawn, logAfter1).toBeDefined();
-    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
-    const sfArchThread = /id=(thread-\d+)/.exec(sfArchSpawn ?? "")?.[1];
-    expect(cosThread).toBeDefined();
-    expect(sfArchThread).toBeDefined();
-
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
     const sfWorktree = path.join(stateRoots, "workspaces", storefrontArch, "storefront");
-    expect(sfArchSpawn).toContain("--title architect · storefront --parent-notifications");
-    expect(sfArchSpawn).toContain(`--environment ${sfWorktree}`);
-    expect(sfArchSpawn).toContain(`--parent-thread ${cosThread}`);
+    const sessions1 = acpEvents(readLog(world.acp.log)).filter((e) => e.event === "session/new");
+    expect(sessions1).toContainEqual(expect.objectContaining({ seat: `acme/${cosSeat}` }));
+    const sfArchSession = sessions1.find((e) => e.seat === `acme/${storefrontArch}`);
+    expect(sfArchSession).toMatchObject({ cwd: sfWorktree });
     expect(existsSync(sfWorktree)).toBe(true);
     return {
       world,
@@ -463,9 +365,8 @@ esac
       outcome2,
       outcome3,
       stateRoots,
-      cosThread,
       storefrontArch,
-      sfArchThread,
+      sfArchSession: sfArchSession?.session,
       sfWorktree,
     };
   });
@@ -509,14 +410,11 @@ esac
     );
     expect(statusLead.status, statusLead.stderr).toBe(0);
     const storefrontLead = seatOf(parseStatusView(statusLead), "lead");
-    const logAfterLead = readFileSync(world.logFile, "utf8");
-    const sfLeadSpawn = logAfterLead
-      .split("\n")
-      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${storefrontLead} `));
-    expect(sfLeadSpawn, logAfterLead).toBeDefined();
-    const sfLeadThread = /id=(thread-\d+)/.exec(sfLeadSpawn ?? "")?.[1];
-    expect(sfLeadThread).toBeDefined();
     const sfLeadWorktree = path.join(stateRoots, "workspaces", storefrontLead, "storefront");
+    const sfLeadSession = acpEvents(readLog(world.acp.log)).find(
+      (e) => e.event === "session/new" && e.seat === `acme/${storefrontLead}`,
+    );
+    expect(sfLeadSession).toMatchObject({ cwd: sfLeadWorktree });
     expect(existsSync(sfLeadWorktree)).toBe(true);
 
     await answerJson("c-000002", storefrontLead, "go-o1", { _tag: "Go", decisions: [] });
@@ -548,7 +446,13 @@ esac
       realStartCheck: { command: "just check", result: "passed" },
       removedLines: 2,
     });
-    return { designPayload, designPath, storefrontLead, sfLeadThread, sfLeadWorktree };
+    return {
+      designPayload,
+      designPath,
+      storefrontLead,
+      sfLeadSession: sfLeadSession?.session,
+      sfLeadWorktree,
+    };
   });
   it("spawns the storefront lead in its own worktree and walks the first outcome to Built", async () => {
     await persistentBuilt();
@@ -557,7 +461,7 @@ esac
   const persistentMerged = checkpoint(async () => {
     const binPath = inject("telarBin");
     const { world, answerJson, storefrontArch, sfWorktree } = await persistentStart();
-    const { designPayload, designPath, storefrontLead, sfLeadThread, sfLeadWorktree } =
+    const { designPayload, designPath, storefrontLead, sfLeadSession, sfLeadWorktree } =
       await persistentBuilt();
     const passReviewer = await runTelar(
       binPath,
@@ -586,7 +490,6 @@ esac
     await answerJson("c-000002", storefrontLead, "accept-o1", { _tag: "Accept", decisions: [] });
     await answerJson("c-000002", storefrontLead, "merge-o1", { _tag: "Merge", decisions: [] });
 
-    writeFileSync(world.stateFile, "idle", "utf8");
     const passGap = await runTelar(
       binPath,
       ["host", "--once"],
@@ -614,11 +517,8 @@ esac
     expect(viewGap.seats.some((s) => s.seat === storefrontLead && s.role === "lead")).toBe(true);
     expect(existsSync(sfWorktree)).toBe(true);
     expect(existsSync(sfLeadWorktree)).toBe(true);
-    const logAfterGap = readFileSync(world.logFile, "utf8");
-    expect(
-      logAfterGap.split("\n").filter((l) => l.startsWith("ARCHIVE ") || l.startsWith("STOP ")),
-    ).toEqual([]);
-    return { designPayload, designPath, storefrontLead, sfLeadThread, logAfterGap };
+    const logAfterGap = readLog(world.acp.log);
+    return { designPayload, designPath, storefrontLead, sfLeadSession, logAfterGap };
   });
   it("keeps the storefront architect and lead seats and worktrees after the first outcome merges", async () => {
     await persistentMerged();
@@ -634,11 +534,10 @@ esac
       outcome2,
       outcome3,
       stateRoots,
-      cosThread,
       storefrontArch,
-      sfArchThread,
+      sfArchSession,
     } = await persistentStart();
-    const { designPayload, storefrontLead, sfLeadThread, logAfterGap } = await persistentMerged();
+    const { designPayload, storefrontLead, sfLeadSession, logAfterGap } = await persistentMerged();
     writeTwoProjectConfig([outcome1, outcome2, outcome3]);
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
@@ -656,21 +555,17 @@ esac
     const billingArch = archSeats.find((s) => s.seat !== storefrontArch)?.seat;
     expect(billingArch).toBeDefined();
 
-    const logAfter2 = readFileSync(world.logFile, "utf8");
+    const logAfter2 = readLog(world.acp.log);
     const pass2Log = logAfter2.slice(logAfterGap.length);
-    const spawnLines2 = pass2Log.split("\n").filter((l) => l.startsWith("SPAWN "));
-    expect(spawnLines2).toHaveLength(1);
+    const sessions2 = acpEvents(pass2Log).filter((e) => e.event === "session/new");
     const billingWorktree = path.join(stateRoots, "workspaces", billingArch ?? "", "billing");
-    expect(spawnLines2[0]).toContain(`env=acme/${billingArch} `);
-    expect(spawnLines2[0]).toContain("--title architect · billing --parent-notifications");
-    expect(spawnLines2[0]).toContain(`--environment ${billingWorktree}`);
-    expect(spawnLines2[0]).toContain(`--parent-thread ${cosThread}`);
+    expect(sessions2, pass2Log).toEqual([
+      expect.objectContaining({ seat: `acme/${billingArch}`, cwd: billingWorktree }),
+    ]);
     expect(existsSync(billingWorktree)).toBe(true);
 
-    const sfArchTells = tellCalls(pass2Log).filter(
-      (c) => c.header === `TELL env=acme/${storefrontArch} id=${sfArchThread}`,
-    );
-    expect(sfArchTells, pass2Log).toHaveLength(1);
+    const sfArchTells = acpPrompts(pass2Log).filter((c) => c.seat === `acme/${storefrontArch}`);
+    expect(sfArchTells, pass2Log).toEqual([expect.objectContaining({ session: sfArchSession })]);
     expect(sfArchTells[0]?.prompt).toContain("- architect owes `outcome-design` on case c-000004");
 
     await answerJson("c-000004", storefrontArch, "design-o2", designPayload);
@@ -694,13 +589,10 @@ esac
     expect(parseStatusView(statusLead2).seats.filter((s) => s.role === "lead")).toEqual([
       { seat: storefrontLead, role: "lead" },
     ]);
-    const logAfterLead2 = readFileSync(world.logFile, "utf8");
-    const lead2Slice = logAfterLead2.slice(logAfter2.length);
-    expect(lead2Slice.split("\n").filter((l) => l.startsWith("SPAWN "))).toEqual([]);
-    const sfLeadTells = tellCalls(lead2Slice).filter(
-      (c) => c.header === `TELL env=acme/${storefrontLead} id=${sfLeadThread}`,
-    );
-    expect(sfLeadTells, lead2Slice).toHaveLength(1);
+    const lead2Slice = readLog(world.acp.log).slice(logAfter2.length);
+    expect(acpEvents(lead2Slice).filter((e) => e.event === "session/new")).toEqual([]);
+    const sfLeadTells = acpPrompts(lead2Slice).filter((c) => c.seat === `acme/${storefrontLead}`);
+    expect(sfLeadTells, lead2Slice).toEqual([expect.objectContaining({ session: sfLeadSession })]);
     expect(sfLeadTells[0]?.prompt).toContain("- lead owes `outcome-lead-answer` on case c-000004");
     await answerJson("c-000004", storefrontLead, "go-o2", { _tag: "Go", decisions: [] });
     return billingArch;

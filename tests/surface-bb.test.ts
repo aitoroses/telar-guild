@@ -1,7 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { call, guild } from "../installation/installation.mjs";
+import { acpSessionSeats, readLog } from "./lib/fake-acp.ts";
 import { attachWorld, jsonLines, trailPayloads, type AttachWorld } from "./lib/acp-attach-world.ts";
 import {
   checkpoint,
@@ -12,6 +13,7 @@ import {
   teamConfigSource,
   ACME_CONFIG,
   KICKOFF,
+  MANUAL_ROLES,
   type OpeningWorld,
 } from "./lib/host-harness.ts";
 
@@ -39,7 +41,7 @@ function configure(world: OpeningWorld, extra: object, architect: object = ARCHI
     teamConfigSource({
       ...ACME_CONFIG,
       initialCases: [KICKOFF],
-      seating: { roles: { user: { manual: true }, architect } },
+      seating: { roles: { ...MANUAL_ROLES, architect } },
       ...extra,
     }),
   );
@@ -142,7 +144,7 @@ describe("guild/surface/bb/1 admission on the built installation", () => {
   });
 });
 
-describe("guild/surface/bb/1 inbox and the bb runner", () => {
+describe("guild/surface/bb/1 inbox", () => {
   const STATUS = {
     yourTurn: [{ case: "c-000002", state: "designing", title: "Ship it", roles: ["architect"] }],
     stuck: [
@@ -185,11 +187,11 @@ describe("guild/surface/bb/1 inbox and the bb runner", () => {
     });
   });
 
-  it("still wakes a role through the bb runner on a config written before surfaces", async () => {
-    const w = openingWorld(scratch, "legacy-bb", [KICKOFF], inject("checkedRoot"));
+  it("wakes a role on guild/runtime/acp/1 on a config that names no surface", async () => {
+    const w = openingWorld(scratch, "no-surface", [KICKOFF], inject("checkedRoot"));
     const pass = await runTelar(inject("telarBin"), ["host", "--once"], w.config, w.home, w.env);
     expect(pass.status, pass.stdout + pass.stderr).toBe(0);
-    expect(readFileSync(w.logFile, "utf8")).toMatch(/^SPAWN env=acme\/s-\d+ /m);
+    expect(acpSessionSeats(readLog(w.acp.log))).toEqual([expect.stringMatching(/^acme\/s-\d+$/)]);
   });
 
   it("prints the instance inbox through telar status --surface", async () => {
@@ -201,7 +203,7 @@ describe("guild/surface/bb/1 inbox and the bb runner", () => {
         ...ACME_CONFIG,
         initialCases: [KICKOFF],
         surfaces: { [BB]: {} },
-        seating: { roles: { user: { manual: true }, "chief-of-staff": { manual: true } } },
+        seating: { roles: MANUAL_ROLES },
       }),
     );
     const pass = await runTelar(binPath, ["host", "--once"], w.config, w.home, w.env);

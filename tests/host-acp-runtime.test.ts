@@ -1,48 +1,20 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
+import { acpEvents, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
   checkpoint,
   createHostScratch,
+  git,
+  initOrigin,
   isJsonRecord,
   openingWorld,
   runTelar,
   seatOf,
   teamConfigSource,
 } from "./lib/host-harness.ts";
-
-// An ACP agent that answers the architect's design through `telar answer` and logs each prompt.
-// On `cfg.limitedAccount` it answers the prompt with a JSON-RPC 429, which acpRuntime classifies `limited`.
-const FAKE_ACP = `
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { createInterface } from "node:readline";
-const cfg = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\\n");
-for await (const line of createInterface({ input: process.stdin })) {
-  if (line.trim() === "") continue;
-  const msg = JSON.parse(line);
-  if (msg.method === "initialize") {
-    send({ id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
-  } else if (msg.method === "session/new" || msg.method === "session/load") {
-    send({ id: msg.id, result: { sessionId: "sess-arch-1", models: { currentModelId: "model-a" } } });
-  } else if (msg.method === "session/prompt") {
-    const text = msg.params.prompt.map((block) => block.text ?? "").join("");
-    appendFileSync(cfg.log, JSON.stringify({ cwd: process.cwd(), text, account: process.env.TELAR_ACCOUNT }) + "\\n");
-    if (cfg.limitedAccount !== undefined && process.env.TELAR_ACCOUNT === cfg.limitedAccount) {
-      send({ id: msg.id, error: { code: 429, message: "usage limit" } });
-      continue;
-    }
-    writeFileSync(cfg.answerFile, JSON.stringify(cfg.answer));
-    execFileSync(process.env.TELAR_BIN, ["answer", cfg.answerCase, cfg.answerFile]);
-    const usage = { inputTokens: 1000, outputTokens: 200 };
-    send({ id: msg.id, result: { stopReason: "end_turn", usage } });
-  }
-}
-`;
 
 const DESIGN = {
   _tag: "Design",
@@ -68,52 +40,25 @@ describe("guild host: a role seated on guild/runtime/acp/1", () => {
   async function seatArchitect(machineMode?: "shared" | "failover") {
     const binPath = inject("telarBin");
     const shared = machineMode !== undefined;
-    const originDir = path.join(scratch, machineMode ? `${machineMode}-origin` : "acp-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    git(originDir, "init", "-q", "-b", "main");
-    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
+    const originDir = initOrigin(path.join(scratch, `${machineMode ?? "acp"}-origin`));
     const world = openingWorld(
       scratch,
-      machineMode ? `${machineMode}-architect` : "acp-architect",
+      `${machineMode ?? "acp"}-architect`,
       [],
       inject("checkedRoot"),
     );
-    const fakeAcp = path.join(world.binDir, "fake-acp");
-    writeFileSync(fakeAcp, `#!${process.execPath}\n${FAKE_ACP}`);
-    chmodSync(fakeAcp, 0o755);
-    const acpLog = path.join(world.root, "acp.jsonl");
-    const acpCfg = path.join(world.root, "fake-acp.json");
-    writeFileSync(
-      acpCfg,
-      JSON.stringify({
-        log: acpLog,
-        answerFile: path.join(world.root, "design.json"),
+    const acpLog = path.join(world.root, "architect-acp.jsonl");
+    const acp = writeFakeAcp(
+      world.binDir,
+      acpLog,
+      {
         answerCase: "c-000002",
         answer: DESIGN,
         ...(machineMode === "failover" ? { limitedAccount: "acct-full" } : {}),
-      }),
-    );
-    const profile = {
-      runtime: "guild/runtime/acp/1",
-      account: "acct-arch",
-      cfg: {
-        executable: fakeAcp,
-        args: [acpCfg],
-        pricing: { "model-a": { input: 3, output: 15 } },
       },
-    };
+      "architect-acp",
+    );
+    const profile = acp.profile("acct-arch");
     const machine = path.join(world.root, "machine");
     if (shared) {
       const fullFraction = machineMode === "shared" ? 1 : 0.1;
@@ -188,13 +133,15 @@ export default machine.config({
             },
           ],
           seating: {
-            runner: "guild/runner/bb/1",
             roles: {
               area: MANUAL,
               "chief-of-staff": MANUAL,
               lead: MANUAL,
               builder: MANUAL,
               user: MANUAL,
+              // Never owes here; on ACP, it keeps guild's workspace grants once the architect moves.
+              verifier: { mode: "turn", profile },
+              reviewer: MANUAL,
               architect,
             },
           },
@@ -219,7 +166,7 @@ export default machine.config({
       archSeat,
       "storefront",
     );
-    return { world, archSeat, worktree, acpLog, git, writeConfig, machine };
+    return { world, archSeat, worktree, acpLog, writeConfig, machine };
   }
   const seated = checkpoint(() => seatArchitect());
 
@@ -247,20 +194,16 @@ export default machine.config({
     expect(JSON.parse(String(isJsonRecord(details) && details["latest"]))).toEqual({
       kind: "return",
     });
-    const turn: unknown = JSON.parse(readFileSync(acpLog, "utf8"));
-    expect(turn).toMatchObject({ account: "acct-arch" });
+    const prompts = acpEvents(readFileSync(acpLog, "utf8")).filter((e) => e.event === "prompt");
+    expect(prompts).toEqual([expect.objectContaining({ account: "acct-arch" })]);
   });
 
   it("moves a limited (429) architect turn to the second profile in the same pass", async () => {
     const binPath = inject("telarBin");
     const { world, machine, acpLog } = await seatArchitect("failover");
-    const accounts = readFileSync(acpLog, "utf8")
-      .trim()
-      .split("\n")
-      .map((line): unknown => {
-        const turn: unknown = JSON.parse(line);
-        return isJsonRecord(turn) && turn["account"];
-      });
+    const accounts = acpEvents(readFileSync(acpLog, "utf8"))
+      .filter((e) => e.event === "prompt")
+      .map((e) => e.account);
     expect(accounts).toEqual(["acct-full", "acct-arch"]);
     const leases = await runTelar(
       binPath,
@@ -298,15 +241,12 @@ export default machine.config({
   });
 
   it("runs the architect's turn in its seat worktree with the worktree preface", async () => {
-    const { archSeat, worktree, acpLog, git } = await seated();
-    const turns = readFileSync(acpLog, "utf8")
-      .trim()
-      .split("\n")
-      .map((line): unknown => JSON.parse(line));
+    const { archSeat, worktree, acpLog } = await seated();
+    const turns = acpEvents(readFileSync(acpLog, "utf8")).filter((e) => e.event === "prompt");
     expect(turns).toHaveLength(1);
     const turn = turns[0];
-    expect(isJsonRecord(turn) && turn["cwd"]).toBe(worktree);
-    expect(isJsonRecord(turn) && String(turn["text"])).toMatch(
+    expect(turn?.cwd).toBe(worktree);
+    expect(turn?.text).toMatch(
       /^Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch\.\n\n/,
     );
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
@@ -329,10 +269,10 @@ export default machine.config({
     expect(cost).toBeCloseTo(0.006, 9);
   });
 
-  it("removes the seat's worktree when the role moves back to the bb runner", async () => {
+  it("removes the seat's worktree when the role moves to another runner", async () => {
     const binPath = inject("telarBin");
     const { world, archSeat, worktree, writeConfig } = await seated();
-    writeConfig({ runner: "guild/runner/bb/1" });
+    writeConfig({ runner: "telar.std/runner/claude-code/1" });
     const checked = await runTelar(binPath, ["check"], world.config, world.home, world.env);
     expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
     const pass = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);

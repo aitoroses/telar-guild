@@ -10,7 +10,6 @@ import {
   testConfigInput,
 } from "../../config/index.ts";
 import {
-  BB_RUNNER_ID,
   DEFAULT_GUILD_SEATING,
   GUILD_RUNNERS,
   GUILD_RUNNER_SURFACES,
@@ -202,7 +201,10 @@ describe("guildWorld", () => {
       "app-matrix": { owner: "acme", name: "app-matrix", base: "trunk" },
     });
 
-    const grantsWithMeasure = guildRosterGrants(withMeasure.success);
+    const acpProfile = { runtime: GUILD_ACP_RUNTIME_ID, account: "primary", cfg: {} } as const;
+    const grantsWithMeasure = guildRosterGrants(withMeasure.success, undefined, {
+      roles: { builder: { profile: acpProfile } },
+    });
     expect(grantsWithMeasure["telar.std"]?.roots).toEqual([{ root: "repos" }]);
     expect(grantsWithMeasure["guild"]?.roots).toEqual([
       { root: "home" },
@@ -217,7 +219,6 @@ describe("guildWorld", () => {
 
     // Preserves telar.std repos root even when claude-code runner is also seated
     const grantsWithClaude = guildRosterGrants(withMeasure.success, undefined, {
-      runner: BB_RUNNER_ID,
       roles: { builder: { runner: CLAUDE_CODE_RUNNER_ID } },
     });
     expect(grantsWithClaude["telar.std"]?.roots).toEqual([{ root: "repos" }]);
@@ -252,26 +253,25 @@ describe("guildWorld", () => {
 
 describe("admitRunnerSurfaces", () => {
   it("classifies guild runners and refuses headless runners on interactive roles", () => {
-    expect(GUILD_RUNNER_SURFACES).toEqual({
-      [BB_RUNNER_ID]: "interactive",
-      [CLAUDE_CODE_RUNNER_ID]: "headless",
-    });
+    expect(GUILD_RUNNER_SURFACES).toEqual({ [CLAUDE_CODE_RUNNER_ID]: "headless" });
     expect(INTERACTIVE_GUILD_ROLES).toEqual(["chief-of-staff", "area", "area-architect", "topic"]);
 
     expect(admitRunnerSurfaces(DEFAULT_GUILD_SEATING)).toEqual([]);
-    expect(DEFAULT_GUILD_SEATING.onStuckRole).toBe("chief-of-staff");
+    expect(DEFAULT_GUILD_SEATING).toEqual({
+      onStuckRole: "chief-of-staff",
+      roles: { user: { manual: true }, retro: { manual: true }, gardener: { manual: true } },
+    });
 
     const headlessDefault = admitRunnerSurfaces({ runner: CLAUDE_CODE_RUNNER_ID });
     expect(headlessDefault).toEqual(
       INTERACTIVE_GUILD_ROLES.map((role) => ({
         path: "seating.runner",
         message: `HEADLESS_INTERACTIVE_ROLE: role "${role}" interacts with people and cannot use headless runner "${CLAUDE_CODE_RUNNER_ID}"`,
-        fix: `Set seating.roles["${role}"].runner to an interactive runner (${BB_RUNNER_ID}) or set seating.roles["${role}"].manual = true.`,
+        fix: `Seat seating.roles["${role}"] on ${GUILD_ACP_RUNTIME_ID} profiles (chief-of-staff in live mode) or set seating.roles["${role}"].manual = true.`,
       })),
     );
 
     const explicitOverride = admitRunnerSurfaces({
-      runner: BB_RUNNER_ID,
       roles: {
         "chief-of-staff": { runner: CLAUDE_CODE_RUNNER_ID },
       },
@@ -280,16 +280,16 @@ describe("admitRunnerSurfaces", () => {
       {
         path: "seating.roles.chief-of-staff.runner",
         message: `HEADLESS_INTERACTIVE_ROLE: role "chief-of-staff" interacts with people and cannot use headless runner "${CLAUDE_CODE_RUNNER_ID}"`,
-        fix: `Set seating.roles["chief-of-staff"].runner to an interactive runner (${BB_RUNNER_ID}) or set seating.roles["chief-of-staff"].manual = true.`,
+        fix: `Seat seating.roles["chief-of-staff"] on ${GUILD_ACP_RUNTIME_ID} profiles (chief-of-staff in live mode) or set seating.roles["chief-of-staff"].manual = true.`,
       },
     ]);
 
     const hybrid = admitRunnerSurfaces({
       runner: CLAUDE_CODE_RUNNER_ID,
       roles: {
-        "chief-of-staff": { runner: BB_RUNNER_ID },
+        "chief-of-staff": { manual: true },
         area: { manual: true },
-        "area-architect": { runner: BB_RUNNER_ID },
+        "area-architect": { manual: true },
         topic: { manual: true },
         builder: { runner: CLAUDE_CODE_RUNNER_ID },
       },

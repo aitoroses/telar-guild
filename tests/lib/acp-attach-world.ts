@@ -117,7 +117,16 @@ export interface AttachWorld {
 }
 
 const MANUAL = { manual: true } as const;
-const ROLES = ["area", "chief-of-staff", "lead", "builder", "user", "architect"] as const;
+const ROLES = [
+  "area",
+  "chief-of-staff",
+  "lead",
+  "builder",
+  "user",
+  "architect",
+  "verifier",
+  "reviewer",
+] as const;
 export const TURN_USAGE = { inputTokens: 1000, outputTokens: 200 } as const;
 
 function gitOrigin(dir: string): void {
@@ -182,7 +191,6 @@ function teamConfig(
         }),
     ...(o.surfaces !== undefined ? { surfaces: o.surfaces } : {}),
     seating: {
-      runner: "guild/runner/bb/1",
       roles: {
         ...Object.fromEntries(ROLES.filter((r) => r !== role).map((r) => [r, MANUAL])),
         [role]: {

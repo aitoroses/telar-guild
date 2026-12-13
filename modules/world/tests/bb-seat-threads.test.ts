@@ -1,28 +1,135 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { FakeReadSeat, WorldProcessRequest } from "telar/spec";
+import { type FakeReadSeat, type RunnerSeatRef, type WorldProcessRequest } from "telar/spec";
 import { gitWorkspace } from "telar/std";
-import { bbRunner } from "../index.ts";
+import { bbThreadTitle, existingSeatEnvironment, settleSeatThreads } from "../index.ts";
 import {
   activeSeat,
   builder,
-  BUILDER_TITLE,
   createWorld,
-  git,
   MIN,
   NOW_MS,
-  OLD,
+  ok,
   outcome,
   removeWorlds,
   rulesFor,
-  worktreeAdds,
-} from "./bb-seat-world.ts";
+  type World,
+} from "./seat-world.ts";
 
 afterEach(removeWorlds);
 
-const ops = (calls: readonly WorldProcessRequest[]): string[] =>
-  calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`);
+const BUILDER_TITLE = "builder · shop · c-000010: Add checkout retry";
+const OLD: number = NOW_MS - 20 * MIN;
+
+interface FakeThread {
+  readonly id: string;
+  readonly title: string;
+  readonly status: "active" | "idle";
+  readonly createdAt: number;
+  readonly environmentPath?: string;
+  readonly parentThreadId?: string | number;
+  readonly lifecycleOwnerThreadId?: string;
+}
+
+type Read = Parameters<World["powers"]>[0];
+
+/** The seat world with a fake bb host: its threads, every bb call, and the calls that fail. */
+interface BbWorld extends World {
+  readonly threads: FakeThread[];
+  readonly bbCalls: WorldProcessRequest[];
+  showStatus: "active" | "idle";
+  /** A bb call this returns true for exits 1. */
+  failBb: (args: readonly string[]) => boolean;
+}
+
+function createBbWorld(): BbWorld {
+  const base = createWorld();
+  const w: BbWorld = {
+    ...base,
+    threads: [],
+    bbCalls: [],
+    showStatus: "idle",
+    failBb: () => false,
+    powers: (read) => {
+      const powers = base.powers(read);
+      return {
+        ...powers,
+        process: (req) => (req.executable === "bb" ? bb(req) : powers.process(req)),
+      };
+    },
+  };
+  const bb = (req: WorldProcessRequest) => {
+    w.bbCalls.push(req);
+    const args = req.args ?? [];
+    if (w.failBb(args)) return { ...ok(""), exitCode: 1, stderr: "bb failed" };
+    const [group, sub, id] = args;
+    if (group === "thread" && sub === "spawn") {
+      const flag = (f: string): string | undefined => args[args.indexOf(f) + 1];
+      const environmentPath = flag("--environment");
+      let n = w.threads.length + 1;
+      while (w.threads.some((t) => t.id === `thread-${n}`)) n += 1;
+      const thread: FakeThread = {
+        id: `thread-${n}`,
+        title: flag("--title") ?? "",
+        status: "active",
+        createdAt: NOW_MS - MIN,
+        ...(environmentPath !== undefined ? { environmentPath } : {}),
+      };
+      w.threads.push(thread);
+      return ok(JSON.stringify({ id: thread.id }));
+    }
+    if (group === "thread" && sub === "list") {
+      return ok(
+        JSON.stringify(
+          w.threads.map((t) => ({ projectId: "p1", ...t, archivedAt: null, deletedAt: null })),
+        ),
+      );
+    }
+    if (group === "thread" && sub === "show") {
+      return ok(JSON.stringify({ thread: { id, status: w.showStatus, archivedAt: null } }));
+    }
+    // bb's own effects: a re-parent moves the thread, an archive takes its descendants with it.
+    if (group === "thread" && sub === "update" && args.includes("--parent-thread")) {
+      const parentThreadId = args[args.indexOf("--parent-thread") + 1];
+      const at = w.threads.findIndex((t) => t.id === id);
+      const found = w.threads[at];
+      if (found !== undefined && parentThreadId !== undefined) {
+        w.threads[at] = { ...found, parentThreadId };
+      }
+    }
+    if (group === "thread" && sub === "archive") {
+      const gone = new Set([id]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const t of w.threads) {
+          const owner = [t.parentThreadId, t.lifecycleOwnerThreadId];
+          if (!gone.has(t.id) && owner.some((o) => typeof o === "string" && gone.has(o))) {
+            gone.add(t.id);
+            grew = true;
+          }
+        }
+      }
+      w.threads.splice(0, w.threads.length, ...w.threads.filter((t) => !gone.has(t.id)));
+    }
+    return ok("{}");
+  };
+  return w;
+}
+
+/** The thread this seat adopts from its listing, archiving its own idle childless duplicates. */
+const settle = (w: BbWorld, read: Read, seat: RunnerSeatRef = builder): string | undefined => {
+  const powers = w.powers(read);
+  return settleSeatThreads({
+    seat,
+    title: bbThreadTitle(seat, powers.read),
+    project: "p1",
+    environment: existingSeatEnvironment(seat, powers),
+    options: {},
+    powers,
+  });
+};
+
 const leftoverThread = (id: string, parentThreadId?: string, lifecycleOwnerThreadId?: string) => ({
   id,
   title: `reviewer · shop · ${id}`,
@@ -32,6 +139,14 @@ const leftoverThread = (id: string, parentThreadId?: string, lifecycleOwnerThrea
   ...(lifecycleOwnerThreadId !== undefined ? { lifecycleOwnerThreadId } : {}),
 });
 
+const verb = (w: BbWorld, v: string): unknown[] =>
+  w.bbCalls.filter((c) => c.args?.[0] === "thread" && c.args[1] === v).map((c) => c.args?.[2]);
+const chief = {
+  installation: "acme",
+  seat: "s-000009",
+  role: "chief-of-staff",
+  binding: { kind: "all" } as const,
+};
 const chiefSeat = (
   id: string,
   phase: "active" | "closed",
@@ -44,52 +159,28 @@ const chiefSeat = (
 });
 
 describe("guild/runner/bb one thread per seat", () => {
-  it("T1 adopts the thread of a timed-out spawn instead of spawning a second one", () => {
-    const w = createWorld();
-    const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
-    w.spawnThrows = true;
-    expect(() =>
-      bbRunner.wake(
-        {
-          debts: [],
-          continuing: false,
-          seat: builder,
-          prompt: "build",
-          options: { project: "p1" },
-        },
-        w.powers(read),
-      ),
-    ).toThrow("timed out");
-    w.spawnThrows = false;
-
-    const woke = bbRunner.wake(
-      {
-        debts: [],
-        continuing: false,
-        seat: builder,
-        prompt: "build again",
-        options: { project: "p1" },
-      },
-      w.powers(read),
-    );
-
-    expect(woke).toEqual({
-      ref: "thread-1",
-      state: "working",
-      holder: { runner: "bb", thread: "thread-1" },
+  it("T1 adopts the seat's own thread from a spawn within the grace window instead of spawning another", () => {
+    const w = createBbWorld();
+    w.threads.push({
+      id: "thread-1",
+      title: BUILDER_TITLE,
+      status: "active",
+      createdAt: NOW_MS - MIN,
+      environmentPath: join(w.roots.workspaces, "s-000007", "app"),
     });
-    expect(w.threads.map((t) => t.title)).toEqual([BUILDER_TITLE]);
-    expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
-    const tells = w.bbCalls.filter((c) => c.args?.[1] === "tell");
-    expect(tells.map((c) => c.args?.[2])).toEqual(["thread-1"]);
-    expect(tells[0]?.stdin).toBe(
-      "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.\n\nbuild again",
-    );
-    expect(worktreeAdds(w)).toBe(1);
+
+    const adopted = settle(w, {
+      cases: [outcome],
+      rules: rulesFor(w.remote),
+      seats: [activeSeat("s-000007")],
+    });
+
+    expect(adopted).toBe("thread-1");
+    expect(verb(w, "archive")).toEqual([]);
   });
 
-  it("T2 a spawn never archives another seat's thread it cannot see, and archives only its own idle childless duplicates", () => {
-    const w = createWorld();
+  it("T2 never archives another seat's thread it cannot see, and archives only its own idle childless duplicates", () => {
+    const w = createBbWorld();
     const rules = rulesFor(w.remote);
     const otherDir =
       gitWorkspace(w.powers({ rules }), w.roots).prepare({
@@ -120,21 +211,16 @@ describe("guild/runner/bb one thread per seat", () => {
       { ...ownDuplicate("thr_duprunning"), status: "active" },
     );
 
-    // The spawning seat's view lists only itself: s-000003, which holds thr_other, is invisible.
-    bbRunner.wake(
-      { debts: [], continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
-      w.powers({ cases: [outcome], rules, seats: [activeSeat("s-000007")] }),
-    );
+    // The settling seat's view lists only itself: s-000003, which holds thr_other, is invisible.
+    const adopted = settle(w, { cases: [outcome], rules, seats: [activeSeat("s-000007")] });
 
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive").map((c) => c.args?.[2])).toEqual([
-      "thr_dup",
-    ]);
+    expect(adopted).toBeUndefined();
+    expect(verb(w, "archive")).toEqual(["thr_dup"]);
     expect(existsSync(otherDir)).toBe(true);
-    expect(ops(w.bbCalls).filter((o) => o === "thread spawn")).toHaveLength(1);
   });
 
   it("T10 a malformed thread relation in the listing archives nothing", () => {
-    const w = createWorld();
+    const w = createBbWorld();
     w.threads.push(
       {
         id: "thr_dup",
@@ -146,156 +232,81 @@ describe("guild/runner/bb one thread per seat", () => {
       { ...leftoverThread("thr_kid"), parentThreadId: 7 },
     );
 
-    bbRunner.wake(
-      { debts: [], continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
-      w.powers({ cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] }),
-    );
+    settle(w, { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] });
 
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive")).toEqual([]);
+    expect(verb(w, "archive")).toEqual([]);
   });
 
   it("T7 never adopts a thread of another seat with the same title", () => {
-    const w = createWorld();
-    const predecessorDir = join(w.roots.workspaces, "s-000006", "app");
+    const w = createBbWorld();
     w.threads.push({
       id: "thr_predecessor",
       title: BUILDER_TITLE,
       status: "idle",
       createdAt: NOW_MS - MIN,
-      environmentPath: predecessorDir,
+      environmentPath: join(w.roots.workspaces, "s-000006", "app"),
     });
     const closedBuilder: FakeReadSeat = {
       ...activeSeat("s-000006", { thread: "thr_predecessor" }),
       phase: "closed",
     };
 
-    const woke = bbRunner.wake(
-      { debts: [], continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
-      w.powers({
+    expect(
+      settle(w, {
         cases: [outcome],
         rules: rulesFor(w.remote),
         seats: [closedBuilder, activeSeat("s-000007")],
       }),
-    );
+    ).toBeUndefined();
 
-    expect(woke.ref).toBe("thread-2");
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "tell")).toEqual([]);
-
-    const chief = {
-      installation: "acme",
-      seat: "s-000009",
-      role: "chief-of-staff",
-      binding: { kind: "all" } as const,
-    };
-    const wakeChief = (seats: readonly FakeReadSeat[]): string => {
-      w.threads.length = 0;
-      w.bbCalls.length = 0;
-      w.threads.push({
-        id: "thr_orphan",
-        title: "acme · chief-of-staff",
-        status: "idle",
-        createdAt: NOW_MS - MIN,
-        environmentPath: w.roots.home,
-      });
-      return bbRunner.wake(
-        { debts: [], continuing: false, seat: chief, prompt: "status", options: { project: "p1" } },
-        w.powers({ seats }),
-      ).ref;
-    };
-
-    expect(wakeChief([chiefSeat("s-000009", "active")])).toBe("thr_orphan");
-    expect(wakeChief([chiefSeat("s-000001", "closed"), chiefSeat("s-000009", "active")])).toBe(
-      "thread-2",
-    );
+    w.threads.splice(0, w.threads.length, {
+      id: "thr_orphan",
+      title: "acme · chief-of-staff",
+      status: "idle",
+      createdAt: NOW_MS - MIN,
+      environmentPath: w.roots.home,
+    });
+    expect(settle(w, { seats: [chiefSeat("s-000009", "active")] }, chief)).toBe("thr_orphan");
+    expect(
+      settle(
+        w,
+        { seats: [chiefSeat("s-000001", "closed"), chiefSeat("s-000009", "active")] },
+        chief,
+      ),
+    ).toBeUndefined();
+    expect(verb(w, "archive")).toEqual([]);
   });
 
-  it("T9 a shared-home seat with a closed predecessor spawns again, and another seat's spawn never archives its orphan", () => {
-    const w = createWorld();
-    const chief = {
-      installation: "acme",
-      seat: "s-000009",
-      role: "chief-of-staff",
-      binding: { kind: "all" } as const,
-    };
+  it("T9 a shared-home seat with a closed predecessor adopts nothing, and no seat archives the orphan", () => {
+    const w = createBbWorld();
     const predecessor = chiefSeat("s-000001", "closed");
-    const wakeChief = (): string =>
-      bbRunner.wake(
-        { debts: [], continuing: false, seat: chief, prompt: "status", options: { project: "p1" } },
-        w.powers({ seats: [predecessor, chiefSeat("s-000009", "active")] }),
-      ).ref;
-    w.spawnThrows = true;
-    expect(wakeChief).toThrow("timed out");
-    w.spawnThrows = false;
+    const chiefThread = (id: string, createdAt: number) => ({
+      id,
+      title: "acme · chief-of-staff",
+      status: "idle" as const,
+      createdAt,
+      environmentPath: w.roots.home,
+    });
+    w.threads.push(chiefThread("thread-1", NOW_MS - MIN));
 
-    expect(wakeChief()).toBe("thread-2");
-    expect(w.threads.map((t) => [t.id, t.environmentPath])).toEqual([
-      ["thread-1", w.roots.home],
-      ["thread-2", w.roots.home],
-    ]);
+    expect(
+      settle(w, { seats: [predecessor, chiefSeat("s-000009", "active")] }, chief),
+    ).toBeUndefined();
 
     w.threads.splice(
       0,
       w.threads.length,
-      ...w.threads.map((t) => ({ ...t, status: "idle" as const, createdAt: OLD })),
+      chiefThread("thread-1", OLD),
+      chiefThread("thread-2", OLD),
     );
-    w.bbCalls.length = 0;
-    bbRunner.wake(
-      { debts: [], continuing: false, seat: builder, prompt: "build", options: { project: "p1" } },
-      w.powers({
-        cases: [outcome],
-        rules: rulesFor(w.remote),
-        seats: [
-          predecessor,
-          chiefSeat("s-000009", "active", { thread: "thread-2" }),
-          activeSeat("s-000007"),
-        ],
-      }),
-    );
+    const seats = [
+      predecessor,
+      chiefSeat("s-000009", "active", { thread: "thread-2" }),
+      activeSeat("s-000007"),
+    ];
+    settle(w, { seats }, chief);
+    settle(w, { cases: [outcome], rules: rulesFor(w.remote), seats });
 
-    expect(w.bbCalls.filter((c) => c.args?.[1] === "archive")).toEqual([]);
-  });
-
-  it("T8 prepares only the repo that lacks the seat's worktree and keeps the detached one", () => {
-    const w = createWorld();
-    const oneRepo = rulesFor(w.remote);
-    const twoRepos = {
-      projects: {
-        shop: {
-          repos: [
-            { id: "app", remote: w.remote, defaultBranch: "main" },
-            { id: "api", remote: w.remote, defaultBranch: "main" },
-          ],
-        },
-      },
-    };
-    const wake = (rules: unknown): string => {
-      w.threads.length = 0;
-      return bbRunner.wake(
-        {
-          debts: [],
-          continuing: false,
-          seat: builder,
-          prompt: "build",
-          options: { project: "p1" },
-        },
-        w.powers({ cases: [outcome], rules, seats: [activeSeat("s-000007")] }),
-      ).ref;
-    };
-    const appDir = join(w.roots.workspaces, "s-000007", "app");
-
-    wake(oneRepo);
-    git(appDir, "commit", "-q", "--allow-empty", "-m", "seat work");
-    const head = git(appDir, "rev-parse", "HEAD");
-    git(appDir, "checkout", "-q", "--detach", head);
-
-    wake(twoRepos);
-
-    expect(git(appDir, "rev-parse", "HEAD")).toBe(head);
-    expect(
-      git(join(w.roots.workspaces, "s-000007", "api"), "rev-parse", "--abbrev-ref", "HEAD"),
-    ).toBe("seat/acme/s-000007");
-    expect(worktreeAdds(w)).toBe(2);
-    const spawns = w.bbCalls.filter((c) => c.args?.[1] === "spawn");
-    expect(spawns.at(-1)?.args).toContain(join(w.roots.workspaces, "s-000007"));
+    expect(verb(w, "archive")).toEqual([]);
   });
 });

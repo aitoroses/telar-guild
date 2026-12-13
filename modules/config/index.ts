@@ -114,6 +114,7 @@ export * from "./lib/admit.ts";
 export * from "./lib/config-check.ts";
 export * from "./lib/fixtures.ts";
 export * from "./lib/resolve.ts";
+export * from "./lib/retired-runner.ts";
 export * from "./lib/routing.ts";
 export * from "./lib/measure.ts";
 export * from "./lib/seen-path.ts";

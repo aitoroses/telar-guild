@@ -1,13 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { call } from "../installation/installation.mjs";
+import { acpEvents, acpSessionSeats, readLog } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
+  acpSeating,
   checkpoint,
   createHostScratch,
+  initOrigin,
   isJsonRecord,
   openingWorld,
   runTelar,
@@ -17,97 +19,16 @@ import {
 
 const scratch = createHostScratch("host-areas-and-topologies-");
 
+const stateRootsOf = (home: string): string =>
+  path.join(home, ".local", "state", "telar", "acme", "roots");
+
 describe("guild host: zero-initial, multi-area, and single-area topologies", () => {
   const zeroInitial = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "zero-init-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8" }).trim();
-    git(originDir, "init", "-q", "-b", "main");
-    git(originDir, "commit", "-q", "--allow-empty", "-m", "initial");
-
-    const world = openingWorld(scratch, "zero-initial-cases", [], inject("checkedRoot"));
-    const seqFile = path.join(world.root, "thread-seq.txt");
-    writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(world.logFile)}
-STATE=${JSON.stringify(world.stateFile)}
-SEQ=${JSON.stringify(seqFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    n=$(($(cat "$SEQ") + 1))
-    printf '%s' "$n" > "$SEQ"
-    tid="thread-$n"
-    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
-    printf '{"id":"%s"}\\n' "$tid"
-    ;;
-  "thread tell")
-    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
-    while IFS= read -r line || [ -n "$line" ]; do
-      printf '  %s\\n' "$line" >> "$LOG"
-    done
-    printf '{"ok":true}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(path.join(world.binDir, "bb"), 0o755);
-
-    writeFileSync(
-      path.join(world.config, "telar.config.ts"),
-      teamConfigSource({
-        name: "acme",
-        areas: [{ id: "web" }],
-        projects: [
-          {
-            id: "storefront",
-            area: "web",
-            kinds: ["service"],
-            repos: [
-              {
-                id: "storefront",
-                remote: originDir,
-                defaultBranch: "main",
-                idealPath: "storefront",
-                ci: { _tag: "NotApplicable", reason: "local test repo" },
-              },
-            ],
-            doneWhen: "the checkout flow passes its tests",
-            productionReady: false,
-          },
-        ],
-        seating: {
-          runner: "guild/runner/bb/1",
-          roles: {
-            area: { manual: true },
-            user: { manual: true },
-          },
-        },
-      }),
-    );
+    const world = openingWorld(scratch, "zero-initial-cases", [], inject("checkedRoot"), {
+      area: { manual: true },
+      user: { manual: true },
+    });
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass1.status, pass1.stderr).toBe(0);
@@ -140,14 +61,14 @@ esac
       cases: [{ case: "c-000001", protocol: "area" }],
     });
 
-    const logAfter1 = readFileSync(world.logFile, "utf8");
-    const spawnLines1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
-    const cosSpawn = spawnLines1.find((l) => l.includes(`env=acme/${cosSeat} `));
-    expect(cosSpawn, logAfter1).toBeDefined();
-    expect(cosSpawn).not.toContain("--section");
-    expect(cosSpawn).not.toContain("--parent-thread");
-    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
-    expect(cosThread).toBeDefined();
+    const logAfter1 = readLog(world.acp.log);
+    expect(acpEvents(logAfter1)).toContainEqual(
+      expect.objectContaining({
+        event: "session/new",
+        seat: `acme/${cosSeat}`,
+        cwd: path.join(stateRootsOf(world.home), "home"),
+      }),
+    );
 
     const openTopicPath = path.join(world.root, "open-topic.json");
     writeFileSync(
@@ -191,15 +112,15 @@ esac
     );
     expect(ordered.status, ordered.stderr).toBe(0);
     expect(ordered.stdout).toContain("ANSWER_RECORDED c-000002");
-    return { world, cosThread, logAfter1 };
+    return { world, logAfter1 };
   });
-  it("spawns the chief of staff with no section and records OpenTopic then Order on a team with zero initialCases", async () => {
+  it("starts the chief of staff's session and records OpenTopic then Order on a team with zero initialCases", async () => {
     await zeroInitial();
   });
 
   const zeroInitialOutcome = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const { world, cosThread, logAfter1 } = await zeroInitial();
+    const { world, logAfter1 } = await zeroInitial();
     const pass2 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass2.status, pass2.stderr).toBe(0);
     const status2 = await runTelar(
@@ -235,22 +156,23 @@ esac
       );
     }
 
-    const logAfter2 = readFileSync(world.logFile, "utf8");
-    const pass2Log = logAfter2.slice(logAfter1.length);
-    const spawnLines2 = pass2Log.split("\n").filter((l) => l.startsWith("SPAWN "));
-    const archSpawn = spawnLines2.find((l) => l.includes(`env=acme/${archSeat} `));
-    expect(archSpawn, pass2Log).toBeDefined();
-    expect(archSpawn).toContain(`--parent-thread ${cosThread}`);
-    expect(archSpawn).not.toContain("--section");
-    return { world, cosThread, archSeat, logAfter2 };
+    const logAfter2 = readLog(world.acp.log);
+    expect(acpEvents(logAfter2.slice(logAfter1.length))).toContainEqual(
+      expect.objectContaining({
+        event: "session/new",
+        seat: `acme/${archSeat}`,
+        cwd: path.join(stateRootsOf(world.home), "workspaces", archSeat, "storefront"),
+      }),
+    );
+    return { world, archSeat, logAfter2 };
   });
-  it("opens the ordered outcome in designing under an architect nested without --section under the chief of staff", async () => {
+  it("opens the ordered outcome in designing and starts its architect's session in the project worktree", async () => {
     await zeroInitialOutcome();
   });
 
-  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and spawns no bb section", async () => {
+  it("supports zero-initialCases daily workflow (OpenTopic -> Order -> outcome) and starts the lead's session", async () => {
     const binPath = inject("telarBin");
-    const { world, cosThread, archSeat, logAfter2 } = await zeroInitialOutcome();
+    const { world, archSeat, logAfter2 } = await zeroInitialOutcome();
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
       designPath,
@@ -290,13 +212,8 @@ esac
     const leadSeat = seatOf(view3, "lead");
     expect(view3.unseatedDebts).toEqual([]);
 
-    const logAfter3 = readFileSync(world.logFile, "utf8");
-    const pass3Log = logAfter3.slice(logAfter2.length);
-    const spawnLines3 = pass3Log.split("\n").filter((l) => l.startsWith("SPAWN "));
-    const leadSpawn = spawnLines3.find((l) => l.includes(`env=acme/${leadSeat} `));
-    expect(leadSpawn, pass3Log).toBeDefined();
-    expect(leadSpawn).toContain(`--parent-thread ${cosThread}`);
-    expect(leadSpawn).not.toContain("--section");
+    const pass3Log = readLog(world.acp.log).slice(logAfter2.length);
+    expect(acpSessionSeats(pass3Log), pass3Log).toContain(`acme/${leadSeat}`);
 
     const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
     expect(replayed.status, replayed.stderr).toBe(0);
@@ -305,68 +222,10 @@ esac
 
   const multiAreaFirstPass = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    const makeOrigin = (name: string): string => {
-      const dir = path.join(scratch, `multi-area-origin-${name}`);
-      mkdirSync(dir, { recursive: true });
-      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: gitEnv });
-      execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "initial"], {
-        cwd: dir,
-        env: gitEnv,
-      });
-      return dir;
-    };
-    const sfOrigin = makeOrigin("storefront");
-    const opsOrigin = makeOrigin("ops");
+    const sfOrigin = initOrigin(path.join(scratch, "multi-area-origin-storefront"));
+    const opsOrigin = initOrigin(path.join(scratch, "multi-area-origin-ops"));
 
     const world = openingWorld(scratch, "multi-area-sections", [], inject("checkedRoot"));
-    const seqFile = path.join(world.root, "thread-seq.txt");
-    writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(world.logFile)}
-STATE=${JSON.stringify(world.stateFile)}
-SEQ=${JSON.stringify(seqFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    n=$(($(cat "$SEQ") + 1))
-    printf '%s' "$n" > "$SEQ"
-    tid="thread-$n"
-    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
-    printf '{"id":"%s"}\\n' "$tid"
-    ;;
-  "thread tell")
-    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
-    while IFS= read -r line || [ -n "$line" ]; do
-      printf '  %s\\n' "$line" >> "$LOG"
-    done
-    printf '{"ok":true}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(path.join(world.binDir, "bb"), 0o755);
-
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       teamConfigSource({
@@ -414,12 +273,7 @@ esac
             subtraction: "Remove ad-hoc smoke script.",
           },
         ],
-        seating: {
-          runner: "guild/runner/bb/1",
-          roles: {
-            user: { manual: true },
-          },
-        },
+        seating: acpSeating(world.acp, { user: { manual: true } }),
       }),
     );
 
@@ -438,42 +292,52 @@ esac
     const cosSeat = seatOf(view1, "chief-of-staff");
     const archSfSeat = seatOf(view1, "architect");
 
-    const logAfter1 = readFileSync(world.logFile, "utf8");
-    const spawns1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
-    const cosSpawn = spawns1.find((l) => l.includes(`env=acme/${cosSeat} `));
-    expect(cosSpawn, logAfter1).toBeDefined();
-    expect(cosSpawn).not.toContain("--section");
-    expect(cosSpawn).not.toContain("--parent-thread");
-    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
-    expect(cosThread).toBeDefined();
+    const stateRoots = stateRootsOf(world.home);
+    const homeRoot = path.join(stateRoots, "home");
+    const areaSeatOf = new Map<string, string>();
+    for (const { seat } of view1.seats.filter((s) => s.role === "area")) {
+      const shown = await runTelar(
+        binPath,
+        ["show", "--json", "--full"],
+        world.config,
+        world.home,
+        {
+          ...world.env,
+          TELAR_SEAT: `acme/${seat}`,
+        },
+      );
+      expect(shown.status, shown.stderr).toBe(0);
+      const doc: unknown = JSON.parse(shown.stdout);
+      const cases: unknown = isJsonRecord(doc) ? doc["cases"] : undefined;
+      const first: unknown = Array.isArray(cases) ? cases[0] : undefined;
+      if (isJsonRecord(first) && typeof first["title"] === "string") {
+        areaSeatOf.set(first["title"], seat);
+      }
+    }
+    expect([...areaSeatOf.keys()].toSorted()).toEqual(["Area infra", "Area web"]);
 
-    const areaWebSpawn = spawns1.find((l) => l.includes("--title area · web "));
-    expect(areaWebSpawn, logAfter1).toBeDefined();
-    expect(areaWebSpawn).not.toContain("--section");
-    expect(areaWebSpawn).not.toContain("--parent-thread");
-
-    const areaInfraSpawn = spawns1.find((l) => l.includes("--title area · infra "));
-    expect(areaInfraSpawn, logAfter1).toBeDefined();
-    expect(areaInfraSpawn).not.toContain("--section");
-    expect(areaInfraSpawn).not.toContain("--parent-thread");
-    const areaInfraThread = /id=(thread-\d+)/.exec(areaInfraSpawn ?? "")?.[1];
-    expect(areaInfraThread).toBeDefined();
-
-    const archSfSpawn = spawns1.find((l) => l.includes(`env=acme/${archSfSeat} `));
-    expect(archSfSpawn, logAfter1).toBeDefined();
-    expect(archSfSpawn).toContain("--title architect · storefront ");
-    expect(archSfSpawn).not.toContain("--section");
-    expect(archSfSpawn).not.toContain("--parent-thread");
-    return { world, cosSeat, archSfSeat, cosThread, areaInfraThread, logAfter1 };
+    const logAfter1 = readLog(world.acp.log);
+    const sessions1 = acpEvents(logAfter1).filter((e) => e.event === "session/new");
+    for (const seat of [cosSeat, areaSeatOf.get("Area web"), areaSeatOf.get("Area infra")]) {
+      expect(sessions1, logAfter1).toContainEqual(
+        expect.objectContaining({ seat: `acme/${seat}`, cwd: homeRoot }),
+      );
+    }
+    expect(sessions1, logAfter1).toContainEqual(
+      expect.objectContaining({
+        seat: `acme/${archSfSeat}`,
+        cwd: path.join(stateRoots, "workspaces", archSfSeat, "storefront"),
+      }),
+    );
+    return { world, cosSeat, archSfSeat, logAfter1 };
   });
-  it("spawns the multi-area chief of staff, area seats and standalone project architect top-level with no section", async () => {
+  it("starts the multi-area chief of staff's, each area seat's and the standalone project architect's sessions", async () => {
     await multiAreaFirstPass();
   });
 
-  it("spawns the multi-area standalone lead top-level and nests the area-descended architect under its area seat, with no section", async () => {
+  it("starts the multi-area standalone lead's session and the area-descended architect's session in its project worktree", async () => {
     const binPath = inject("telarBin");
-    const { world, cosSeat, archSfSeat, cosThread, areaInfraThread, logAfter1 } =
-      await multiAreaFirstPass();
+    const { world, cosSeat, archSfSeat, logAfter1 } = await multiAreaFirstPass();
     const designPath = path.join(world.root, "design-sf.json");
     writeFileSync(
       designPath,
@@ -554,21 +418,26 @@ esac
     expect(view2.unseatedDebts).toEqual([]);
     const leadSfSeat = seatOf(view2, "lead");
 
-    const logAfter2 = readFileSync(world.logFile, "utf8");
-    const pass2Log = logAfter2.slice(logAfter1.length);
-    const spawns2 = pass2Log.split("\n").filter((l) => l.startsWith("SPAWN "));
+    const archOpsSeat = view2.seats.find(
+      (s) => s.role === "architect" && s.seat !== archSfSeat,
+    )?.seat;
+    expect(archOpsSeat, JSON.stringify(view2.seats)).toBeDefined();
 
-    const leadSfSpawn = spawns2.find((l) => l.includes(`env=acme/${leadSfSeat} `));
-    expect(leadSfSpawn, pass2Log).toBeDefined();
-    expect(leadSfSpawn).toContain("--title lead · storefront ");
-    expect(leadSfSpawn).not.toContain("--section");
-    expect(leadSfSpawn).not.toContain("--parent-thread");
-
-    const archOpsSpawn = spawns2.find((l) => l.includes("--title architect · ops "));
-    expect(archOpsSpawn, pass2Log).toBeDefined();
-    expect(archOpsSpawn).not.toContain(`--parent-thread ${cosThread}`);
-    expect(archOpsSpawn).toContain(`--parent-thread ${areaInfraThread}`);
-    expect(archOpsSpawn).not.toContain("--section");
+    const stateRoots = stateRootsOf(world.home);
+    const pass2Log = readLog(world.acp.log).slice(logAfter1.length);
+    const sessions2 = acpEvents(pass2Log).filter((e) => e.event === "session/new");
+    expect(sessions2, pass2Log).toContainEqual(
+      expect.objectContaining({
+        seat: `acme/${leadSfSeat}`,
+        cwd: path.join(stateRoots, "workspaces", leadSfSeat, "storefront"),
+      }),
+    );
+    expect(sessions2, pass2Log).toContainEqual(
+      expect.objectContaining({
+        seat: `acme/${archOpsSeat}`,
+        cwd: path.join(stateRoots, "workspaces", archOpsSeat ?? "", "ops"),
+      }),
+    );
 
     const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
     expect(replayed.status, replayed.stderr).toBe(0);
@@ -577,63 +446,7 @@ esac
 
   const singleArea = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const originDir = path.join(scratch, "single-area-clarity-origin");
-    mkdirSync(originDir, { recursive: true });
-    const gitEnv = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Guild Test",
-      GIT_AUTHOR_EMAIL: "guild@example.com",
-      GIT_COMMITTER_NAME: "Guild Test",
-      GIT_COMMITTER_EMAIL: "guild@example.com",
-    };
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: originDir, env: gitEnv });
-    execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "initial"], {
-      cwd: originDir,
-      env: gitEnv,
-    });
-
     const world = openingWorld(scratch, "single-area-clarity", [], inject("checkedRoot"));
-    const seqFile = path.join(world.root, "thread-seq.txt");
-    writeFileSync(seqFile, "0", "utf8");
-    writeFileSync(
-      path.join(world.binDir, "bb"),
-      `#!/bin/sh
-set -eu
-LOG=${JSON.stringify(world.logFile)}
-STATE=${JSON.stringify(world.stateFile)}
-SEQ=${JSON.stringify(seqFile)}
-case "\${1:-} \${2:-}" in
-  "project create")
-    printf 'PROJECT_CREATE args=%s\\n' "$*" >> "$LOG"
-    printf '{"id":"proj_fake_1"}\\n'
-    ;;
-  "thread spawn")
-    cat >/dev/null
-    n=$(($(cat "$SEQ") + 1))
-    printf '%s' "$n" > "$SEQ"
-    tid="thread-$n"
-    printf 'SPAWN id=%s env=%s args=%s\\n' "$tid" "\${TELAR_SEAT:-}" "$*" >> "$LOG"
-    printf '{"id":"%s"}\\n' "$tid"
-    ;;
-  "thread tell")
-    printf 'TELL env=%s id=%s\\n' "\${TELAR_SEAT:-}" "$3" >> "$LOG"
-    while IFS= read -r line || [ -n "$line" ]; do
-      printf '  %s\\n' "$line" >> "$LOG"
-    done
-    printf '{"ok":true}\\n'
-    ;;
-  "thread show")
-    st="$(cat "$STATE")"
-    printf '{"thread":{"id":"%s","projectId":"proj_fake_1","environmentId":"env_fake_1","providerId":"acp-antigravity","title":"telar acme","status":"%s","parentThreadId":null,"archivedAt":null,"deletedAt":null,"createdAt":1796035096770,"updatedAt":1796042070939,"runtime":{"displayStatus":"%s"}}}\\n' "$3" "$st" "$st"
-    ;;
-  *) exit 0 ;;
-esac
-`,
-    );
-    chmodSync(path.join(world.binDir, "bb"), 0o755);
-
     writeFileSync(
       path.join(world.config, "telar.config.ts"),
       teamConfigSource({
@@ -645,7 +458,7 @@ esac
             repos: [
               {
                 id: "storefront",
-                remote: originDir,
+                remote: world.origin,
                 defaultBranch: "main",
                 idealPath: "docs/ideal.md",
                 ci: { _tag: "NotApplicable", reason: "local test repo" },
@@ -655,6 +468,7 @@ esac
             productionReady: false,
           },
         ],
+        seating: acpSeating(world.acp),
       }),
     );
 
@@ -676,16 +490,9 @@ esac
     expect(view1.seats.map((s) => s.role)).toEqual(["chief-of-staff"]);
     const cosSeat = seatOf(view1, "chief-of-staff");
 
-    const logAfter1 = readFileSync(world.logFile, "utf8");
-    const spawns1 = logAfter1.split("\n").filter((l) => l.startsWith("SPAWN "));
-    expect(spawns1).toHaveLength(1);
-    const cosSpawn = spawns1[0];
-    expect(cosSpawn, logAfter1).toContain(`env=acme/${cosSeat} `);
-    expect(cosSpawn).not.toContain("--section");
-    expect(cosSpawn).not.toContain("--parent-thread");
-    const cosThread = /id=(thread-\d+)/.exec(cosSpawn ?? "")?.[1];
-    expect(cosThread).toBeDefined();
-    return { world, cosSeat, cosThread, logAfter1 };
+    const logAfter1 = readLog(world.acp.log);
+    expect(acpSessionSeats(logAfter1), logAfter1).toEqual([`acme/${cosSeat}`]);
+    return { world, cosSeat, logAfter1 };
   });
   it("seats only chief-of-staff and user on a single-area team without areas, project.area, or initialCases", async () => {
     await singleArea();
@@ -693,7 +500,7 @@ esac
 
   const singleAreaArch = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const { world, cosSeat, cosThread, logAfter1 } = await singleArea();
+    const { world, cosSeat, logAfter1 } = await singleArea();
     const openTopicPath = path.join(world.root, "open-topic.json");
     writeFileSync(
       openTopicPath,
@@ -770,23 +577,23 @@ esac
       );
     }
 
-    const logAfter2 = readFileSync(world.logFile, "utf8");
-    const archSpawn = logAfter2
-      .slice(logAfter1.length)
-      .split("\n")
-      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${archSeat} `));
-    expect(archSpawn, logAfter2).toBeDefined();
-    expect(archSpawn).toContain(`--parent-thread ${cosThread}`);
-    expect(archSpawn).not.toContain("--section");
+    const logAfter2 = readLog(world.acp.log);
+    expect(acpEvents(logAfter2.slice(logAfter1.length))).toContainEqual(
+      expect.objectContaining({
+        event: "session/new",
+        seat: `acme/${archSeat}`,
+        cwd: path.join(stateRootsOf(world.home), "workspaces", archSeat, "storefront"),
+      }),
+    );
     return { archSeat, logAfter2 };
   });
-  it("nests the single-area architect under chief-of-staff without a section", async () => {
+  it("starts the single-area architect's session in the project worktree", async () => {
     await singleAreaArch();
   });
 
-  it("nests the single-area lead under chief-of-staff without a section", async () => {
+  it("starts the single-area lead's session", async () => {
     const binPath = inject("telarBin");
-    const { world, cosThread } = await singleArea();
+    const { world } = await singleArea();
     const { archSeat, logAfter2 } = await singleAreaArch();
     const designPath = path.join(world.root, "design.json");
     writeFileSync(
@@ -827,14 +634,8 @@ esac
     const leadSeat = seatOf(view3, "lead");
     expect(view3.unseatedDebts).toEqual([]);
 
-    const logAfter3 = readFileSync(world.logFile, "utf8");
-    const leadSpawn = logAfter3
-      .slice(logAfter2.length)
-      .split("\n")
-      .find((l) => l.startsWith("SPAWN ") && l.includes(`env=acme/${leadSeat} `));
-    expect(leadSpawn, logAfter3).toBeDefined();
-    expect(leadSpawn).toContain(`--parent-thread ${cosThread}`);
-    expect(leadSpawn).not.toContain("--section");
+    const pass3Log = readLog(world.acp.log).slice(logAfter2.length);
+    expect(acpSessionSeats(pass3Log), pass3Log).toContain(`acme/${leadSeat}`);
 
     const replayed = await runTelar(binPath, ["replay"], world.config, world.home, world.env);
     expect(replayed.status, replayed.stderr).toBe(0);

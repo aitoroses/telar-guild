@@ -27,12 +27,15 @@ An **opening** is an entry in `initialCases`: either a [conversation](work-and-r
 
 Binding a role's model or runner directly inside protocol rules would force protocol changes whenever a team switches tools or models.
 
-**Seating** (`seating` of type [`Seating`](../reference/exports.md#seating)) configures which runner and options sit in each [role](work-and-roles.md#roles), kept apart from protocol rules. Each role entry ([`RoleSeating`](../reference/exports.md#roleseating)) sets `manual: true` for human-driven seats or selects a [`GuildRunnerChoice`](../reference/exports.md#guildrunnerchoice):
+**Seating** (`seating` of type [`Seating`](../reference/exports.md#seating)) configures what sits in each [role](work-and-roles.md#roles), kept apart from protocol rules. Each role entry ([`RoleSeating`](../reference/exports.md#roleseating)) sets one of:
 
-- `guild/runner/bb/1` (default), configured with [`BbOptions`](../reference/exports.md#bboptions) to drive `bb` threads.
-- `telar.std/runner/claude-code/1` for direct Claude Code seats.
+- `manual: true` for a human-driven seat.
+- A `profile`, or an ordered failover list of `profiles`, on the [`guild/runtime/acp/1`](../reference/runners.md#guildruntimeacp1) runtime, with `mode: "turn"`, or `mode: "live"` for a role that talks with people, such as `chief-of-staff`.
+- The [`GuildRunnerChoice`](../reference/exports.md#guildrunnerchoice) `telar.std/runner/claude-code/1`, a headless Claude Code seat for a role that does not talk with people.
 
-The `retro` and `gardener` seats require manual operation. Guild refuses runner overrides because the runner cannot isolate an experiment from host credentials and the original checkout.
+Guild's default seating seats no automated role, and no other role takes an unseated role's work: `telar check` refuses a configuration that leaves a role the work needs without a seat, with `UNKNOWN_RUNNER`. The bb runner `guild/runner/bb/1` was removed ([ADR 0129](../adr/0129-the-bb-runner-is-unregistered-and-bb-stays-a-surface.md)), and admission refuses a seating that names it with `RETIRED_RUNNER`. bb stays available as the [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) inbox and attach surface.
+
+The `retro` and `gardener` seats require manual operation. Guild refuses a runner or runtime for them because neither can isolate an experiment from host credentials and the original checkout.
 
 <details>
 <summary>Seating versus the priority role</summary>
@@ -41,7 +44,7 @@ Seating declares which model and effort belong in a role. It is not an account l
 
 </details>
 
-See [Guild seat runners](../reference/runners.md) for every [`BbOptions`](../reference/exports.md#bboptions) field and derived grant.
+See [Guild seat runtime and surface](../reference/runners.md) for what the runtime does on each turn and the grants guild derives from seating.
 
 Default guild seating also declares `onStuckRole: "chief-of-staff"`, so when a case exceeds telar's stuck-nudge threshold the host notifies the chief of staff instead of leaving the stalled case silent.
 
@@ -55,7 +58,7 @@ Teams with multiple model accounts need hard area boundaries, and a role on ACP 
 
 - An **account pool** (`accounts[]`) declares each account's `id`, `provider`, utilization `cap`, optional `defaultModel`, `defaultEffort`, `providerOptions`, `allowedAreas` and `enabled` flag.
 - A **routing rule** (`routing[]`) pairs a `match` scope (`area`, `project`, `topicKind`, `role`) with a `prefer` target and an ordered `fallback` chain. Rules resolve deterministically by specificity (`project` > `area` > `topicKind` > `role`). An optional `maxEstimatedLines` bound in `match` routes a seat by the size of its case's design, so small builds can run on a cheaper model; see [`routing[].match.maxEstimatedLines`](../reference/config.md#routing). Admission refuses routes that point an area or project at an account outside its `allowedAreas`.
-- A role seated on `guild/runtime/acp/1` profiles in [`machine.roles`](../reference/config.md#top-level-settings) runs on the profiles its matching rule orders, and admission refuses a rule whose accounts give such a role no compatible model. When the ACP runtime reports a turn `limited`, the seat moves to the role's next profile. `guild/runner/bb/1` does not read `routing[]` and does not fail over between accounts: it spawns every seat from its [`BbOptions`](../reference/exports.md#bboptions) ([ADR 0128](../adr/0128-the-bb-runner-is-retired-in-steps.md)).
+- A role seated on `guild/runtime/acp/1` profiles in [`machine.roles`](../reference/config.md#top-level-settings) runs on the profiles its matching rule orders, and admission refuses a rule whose accounts give such a role no compatible model. When the ACP runtime reports a turn `limited`, the seat moves to the role's next profile.
 
 ## Federation
 
@@ -116,9 +119,21 @@ export default guild.config({
     },
   ],
   seating: {
-    runner: "guild/runner/bb/1",
     roles: {
       user: { manual: true },
+      "chief-of-staff": { manual: true },
+      lead: { manual: true },
+      architect: { manual: true },
+      verifier: { manual: true },
+      reviewer: { manual: true },
+      builder: {
+        mode: "turn",
+        profile: {
+          runtime: "guild/runtime/acp/1",
+          account: "primary",
+          cfg: { executable: "claude-agent-acp", model: "opus" },
+        },
+      },
     },
   },
 });

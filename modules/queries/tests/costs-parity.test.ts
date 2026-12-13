@@ -13,6 +13,13 @@ import {
   vitalSigns,
 } from "../index.ts";
 
+// Node 26 exposes SQLite statement counters ahead of @types/node.
+declare module "node:sqlite" {
+  interface StatementSync {
+    stat(counter: "vmStep" | "fullscanStep"): number;
+  }
+}
+
 // Legacy julianday()-based oracle SQL matching the pre-F6c implementation in costs.ts.
 const legacyIsoMs = (path: string): string =>
   `CAST(ROUND((julianday(json_extract(w.payload, '${path}')) - 2440587.5) * 86400000) AS INTEGER)`;
@@ -370,9 +377,14 @@ describe("costs SQL parity with legacy julianday oracle", () => {
         expect(actualIdleSeats.has(seat), `expected ${seat} to be active or excluded`).toBe(false);
       }
 
-      const newVitalSigns = db.prepare(vitalSigns.sql).all();
+      const report = db.prepare(vitalSigns.sql);
+      const newVitalSigns = report.all();
       const oldVitalSigns = db.prepare(LEGACY_VITAL_SIGNS_SQL).all();
       expect(newVitalSigns).toEqual(oldVitalSigns);
+
+      // This fixture takes 254,896 VM steps and 7,283 scan steps. Repeated joins took 476,782 and 37,077.
+      expect(report.stat("vmStep")).toBeLessThan(320_000);
+      expect(report.stat("fullscanStep")).toBeLessThan(10_000);
     } finally {
       db.close();
     }

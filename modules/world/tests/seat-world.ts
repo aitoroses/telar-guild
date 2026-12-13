@@ -6,6 +6,7 @@ import {
   fakeFiles,
   fakeRead,
   type FakeReadSeat,
+  type RunnerDebt,
   type RunnerSeatRef,
   type RuntimeStartSpec,
   type ShowCase,
@@ -50,11 +51,7 @@ export interface World {
   readonly roots: Readonly<Record<"config" | "home" | "repos" | "workspaces", string>>;
   readonly remote: string;
   readonly gitCalls: WorldProcessRequest[];
-  readonly powers: (read: {
-    readonly cases?: readonly ShowCase[];
-    readonly seats?: readonly FakeReadSeat[];
-    readonly rules?: unknown;
-  }) => WorldPowers;
+  readonly powers: (read: Parameters<typeof fakeRead>[0]) => WorldPowers;
 }
 
 const cleanups: (() => void)[] = [];
@@ -155,9 +152,16 @@ const profile = {
   cfg: { executable: "example" },
 } as const;
 
-/** What the guild ACP runtime starts a turn of `seat` with. */
-export const startTurn = (powers: WorldPowers, seat: RunnerSeatRef = builder): RuntimeStartSpec =>
-  guildAcpRuntime.start({ seat, profile, prompt: "build", workspace: "", session: "" }, powers);
+/** What the guild ACP runtime starts a turn of `seat` with; a stored session and no debts by default. */
+export const startTurn = (
+  powers: WorldPowers,
+  seat: RunnerSeatRef = builder,
+  start: { readonly session?: string; readonly debts?: readonly RunnerDebt[] } = {},
+): RuntimeStartSpec =>
+  guildAcpRuntime.start(
+    { seat, profile, prompt: "build", workspace: "", session: "", debts: [], ...start },
+    powers,
+  );
 
 export const worktreeAdds = (w: World): number =>
   w.gitCalls.filter((c) => c.args?.[0] === "worktree" && c.args[1] === "add").length;

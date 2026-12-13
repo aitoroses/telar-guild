@@ -5,6 +5,8 @@ import { acpEvents, writeFakeAcp } from "./lib/fake-acp.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 import {
   HOST_SIZE_REFERENCE,
+  acmeConfig,
+  acpSeating,
   checkpoint,
   createHostScratch,
   git,
@@ -30,6 +32,9 @@ const DESIGN = {
 };
 
 const MANUAL = { manual: true } as const;
+
+const promptsIn = (log: string) =>
+  acpEvents(readFileSync(log, "utf8")).filter((e) => e.event === "prompt");
 
 describe("guild host: a role seated on guild/runtime/acp/1", () => {
   const scratch = createHostScratch("host-acp-runtime-");
@@ -250,6 +255,205 @@ export default machine.config({
       /^Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch\.\n\n/,
     );
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`seat/acme/${archSeat}`);
+  });
+
+  /**
+   * A world whose `role` runs on its own fake ACP agent, which pays `roleAnswer` on c-000002 at
+   * its first prompt; every other role runs on the shared fake, and the test answers for them.
+   * `nextProfile` moves the role to another account's profile, where telar keeps a separate session.
+   */
+  function roleWorld(
+    tag: string,
+    readers: "reviewer" | "full",
+    role: "builder" | "verifier",
+    roleAnswer: object,
+  ) {
+    const binPath = inject("telarBin");
+    const opening = {
+      project: "storefront",
+      title: "Ship typed dispatch",
+      doneWhen: "Dispatch takes a typed request",
+      subtraction: "Remove the switch block.",
+    };
+    const world = openingWorld(scratch, tag, [opening], inject("checkedRoot"));
+    const acme = acmeConfig(world.origin);
+    const roleAcp = writeFakeAcp(
+      world.binDir,
+      path.join(world.root, `${role}-acp.jsonl`),
+      { answerCase: "c-000002", answer: roleAnswer },
+      `${role}-acp`,
+    );
+    const seatRole = (account: string): void =>
+      writeFileSync(
+        path.join(world.config, "telar.config.ts"),
+        teamConfigSource({
+          ...acme,
+          projects: [{ ...acme.projects[0], overrides: { readers } }],
+          initialCases: [opening],
+          seating: acpSeating(world.acp, {
+            [role]: { mode: "turn", profile: roleAcp.profile(account) },
+          }),
+        }),
+      );
+    const pass = async (): Promise<void> => {
+      const run = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
+      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+    };
+    const seatFor = async (owner: string): Promise<string> =>
+      seatOf(
+        parseStatusView(
+          await runTelar(binPath, ["status", "--json"], world.config, world.home, world.env),
+        ),
+        owner,
+      );
+    const answer = async (
+      owner: string,
+      caseId: string,
+      name: string,
+      payload: object,
+    ): Promise<void> => {
+      const file = path.join(world.root, `${name}.json`);
+      writeFileSync(file, JSON.stringify(payload));
+      const run = await runTelar(binPath, ["answer", caseId, file], world.config, world.home, {
+        ...world.env,
+        TELAR_SEAT: `acme/${await seatFor(owner)}`,
+      });
+      expect(run.status, `${name}: ${run.stdout}\n${run.stderr}`).toBe(0);
+    };
+    /** Moves the role to the next profile, so its next turn opens a new session. */
+    const nextProfile = async (): Promise<void> => {
+      seatRole("acct-b");
+      const checked = await runTelar(binPath, ["check"], world.config, world.home, world.env);
+      expect(checked.status, `${checked.stdout}\n${checked.stderr}`).toBe(0);
+    };
+    seatRole("acct-a");
+    return { roleAcp, pass, answer, nextProfile };
+  }
+  const PREFACE_LINE = "^Work directly in this seat worktree[^\n]*\n\n";
+
+  const check = {
+    title: "Transport retry is refused",
+    setup: "pnpm install --frozen-lockfile",
+    command: "pnpm exec vitest run dispatch-retry",
+    expected: "1 passed, 0 failed",
+  };
+  /** A new-shape outcome with full readers, designed; the verifier pays the proof at its first prompt. */
+  const designed = checkpoint(async () => {
+    const state = roleWorld("acp-pending-proof-findings", "full", "verifier", {
+      _tag: "Written",
+      scenarios: [{ kind: "case", id: "proof-scenario-1", title: "Typed dispatch proof" }],
+      checks: [check],
+    });
+    await state.pass();
+    await state.answer("architect", "c-000002", "design", { ...DESIGN, changeKind: "new-shape" });
+    return state;
+  });
+  it("shapes a new-shape outcome whose verifier proves on ACP", async () => {
+    await designed();
+  });
+
+  /** The verifier has proved the outcome and owes nothing while it builds. */
+  const proved = checkpoint(async () => {
+    const state = await designed();
+    await state.pass();
+    await state.answer("lead", "c-000002", "go", { _tag: "Go", decisions: [] });
+    await state.pass(); // the verifier's turn pays the proof
+    await state.pass(); // and ends
+    return state;
+  });
+
+  it("adds no findings block to a new session when none is pending", async () => {
+    const { roleAcp } = await proved();
+    const prompts = promptsIn(roleAcp.log);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.text).not.toContain("Pending findings");
+  });
+
+  it("lists the proof findings in a new session's first prompt after the lead's Reprove", async () => {
+    const { roleAcp, pass, answer, nextProfile } = await proved();
+    const detail = "The check proves retries, which the order leaves out of scope";
+    await nextProfile();
+    await answer("lead", "c-000002", "reprove", {
+      _tag: "Reprove",
+      findings: [{ proof: check.title, order: "Transport retries", detail }],
+      decisions: [],
+    });
+    await pass();
+
+    const prompts = promptsIn(roleAcp.log);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]?.text).toMatch(
+      new RegExp(
+        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 proofFindings: ${check.title} — ${detail}\n\n\\S`,
+      ),
+    );
+  });
+
+  /** A same-shape outcome with reviewer readers, designed; the builder pays its result at its first prompt. */
+  const builderDesigned = checkpoint(async () => {
+    const state = roleWorld("acp-pending-prior-findings", "reviewer", "builder", {
+      _tag: "Built",
+      decisions: [],
+      repo: "storefront",
+      head: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      prodChangedLines: 10,
+      totalChangedLines: 10,
+      removedLines: 2,
+      realStartCheck: { command: "just check", result: "passed" },
+    });
+    await state.pass();
+    await state.answer("architect", "c-000002", "design", DESIGN);
+    return state;
+  });
+  it("shapes a same-shape outcome whose builder builds on ACP", async () => {
+    await builderDesigned();
+  });
+
+  /** The builder has built the outcome at its first prompt, and the reviewer's reading is open. */
+  const built = checkpoint(async () => {
+    const state = await builderDesigned();
+    await state.pass();
+    await state.answer("lead", "c-000002", "go", { _tag: "Go", decisions: [] });
+    await state.pass(); // the builder's turn pays the result
+    await state.pass(); // and ends; the reviewer's reading opens
+    return state;
+  });
+  it("adds no findings block to the builder's first session", async () => {
+    const { roleAcp } = await built();
+    const prompts = promptsIn(roleAcp.log);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.text).not.toContain("Pending findings");
+  });
+
+  it("lists the prior findings in a new session's first prompt after the lead's Reopen", async () => {
+    const { roleAcp, pass, answer, nextProfile } = await built();
+    const finding = {
+      title: "Retry is unbounded",
+      detail: "Cap the checkout retry at three attempts",
+      evidence: [],
+    };
+    await answer("reviewer", "c-000003", "reading", {
+      _tag: "Reopen",
+      findings: [finding],
+      testFindings: [],
+      priorResolutions: [],
+    });
+    await nextProfile();
+    await answer("lead", "c-000002", "reopen", {
+      _tag: "Reopen",
+      decisions: [],
+      findings: [finding],
+      recheck: "reviewer",
+    });
+    await pass();
+
+    const prompts = promptsIn(roleAcp.log);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]?.text).toMatch(
+      new RegExp(
+        `${PREFACE_LINE}Pending findings on your debts:\n- c-000002 priorFindings: ${finding.title} — ${finding.detail}\n`,
+      ),
+    );
   });
 
   it("records the turn's cost on the case", async () => {

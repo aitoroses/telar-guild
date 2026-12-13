@@ -101,7 +101,6 @@ export {
   PENDING_FINDING_FIELDS,
   PendingFindingRowSchema,
   pendingFindings,
-  pendingFindingsBlock,
   type PendingFindingRow,
 } from "./findings/index.ts";
 export {

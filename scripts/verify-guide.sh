@@ -164,7 +164,7 @@ extract_rp_block() {
   local file="$1"
   awk '
     /x-release-please-start-version/ { inside = 1; found = 1; next }
-    /x-release-please-end/ { inside = 0; next }
+    /x-release-please-end/ { if (found) exit; next }
     inside { print }
     END { if (!found) exit 1 }
   ' "$file"

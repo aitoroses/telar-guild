@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { BB_RUNNER_ID, BbOptionsSchema } from "./runners/bb.ts";
 import { GUILD_ACP_RUNTIME_ID } from "./runtime/acp.ts";
+import { GUILD_BB_SURFACE_ID } from "./surface/bb.ts";
 
 const isRec = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -63,14 +64,19 @@ export function renderRunnersReference(): string {
     "",
     `## \`${GUILD_ACP_RUNTIME_ID}\``,
     "",
-    'Runtime plugin that runs a guild seat\'s turns on telar\'s standard ACP runtime ([`acpRuntime`](https://github.com/aitoroses/telar/blob/main/docs/reference/runners.md#acpruntime)) in the seat\'s guild environment. Seat a role on it with `seating.roles.<role>.profile` or the ordered failover list `seating.roles.<role>.profiles`, each `{ runtime: "guild/runtime/acp/1", account, cfg }`, with `mode: "turn"`. `cfg` is `AcpRuntimeCfg`: the adapter `executable`, optional `args`, `env`, `model`, per-model `pricing` and `transcriptDir`. A role seated on profiles does not inherit `seating.runner`.',
+    'Runtime plugin that runs a guild seat\'s turns on telar\'s standard ACP runtime ([`acpRuntime`](https://github.com/aitoroses/telar/blob/main/docs/reference/runners.md#acpruntime)) in the seat\'s guild environment. Seat a role on it with `seating.roles.<role>.profile` or the ordered failover list `seating.roles.<role>.profiles`, each `{ runtime: "guild/runtime/acp/1", account, cfg }`, with `mode: "turn"`. `cfg` is `AcpRuntimeCfg`: the adapter `executable`, optional `args`, `env`, `model`, per-model `pricing`, `transcriptDir` and `resumeCmd`. A role seated on profiles does not inherit `seating.runner`.',
     "",
     "- **Start:** prepares the seat's environment exactly as the bb runner's wake does (materializes `workspaceCacheFiles` and prepares a worktree on `seat/<installation>/<seat>` for a project seat, or uses `<roots/home>` for a seat without a project), runs the adapter there as its working directory, and prepends the seat worktree preface (with the predecessor sentence when the worktree started from a predecessor's branch) to the turn prompt for a project seat. Transport, session, outcome (`done`, `asked`, `limited`, `failed`) and pricing are `acpRuntime`'s.",
     "- **End:** when the host settles the seat (the seat closes, or its role moves to another runner or runtime), calls `gitWorkspace.remove` for the seat's project repos when the project is present in decoded adopted rules, as the bb runner's end does.",
+    "- **Resume:** for `telar attach`, finds the directory the seat's turns ran in from the held seat and its adopted rules, through `read` and `roots` only: the worktree for a project with one repo, `<roots/workspaces>/<seat>` for several repos, `<roots/home>` without a project. Returns `acpRuntime`'s `resumeCmd` with `{session}` replaced and that directory as its working directory. It prepares no worktree and starts no session. Without the held seat it refuses with `INVALID_INPUT`; without `cfg.resumeCmd` telar refuses with `ATTACH_UNSUPPORTED`. Transcript reads and the attach charge are `acpRuntime`'s `transcriptPath` and `since`.",
     "",
     "### Grants",
     "",
     'Guild always grants `roster.grants["guild"]` `read: true` and `network` `GET` + `PATCH` access to the configured GitHub API (default `https://api.github.com/repos/`, with `secrets: ["github:token"]` on `https://api.github.com` and omitted on loopback HTTP test servers) for `guild/observe/github-pr-prod-size/1`, `guild/observe/github-release-contains/1`, and `guild/action/github-close-outcome-prs/1`, even when every role is manual (`telar.std` stays `GET`-only). In addition, guild derives runner grants on `roster.grants["guild"]` automatically from effective seating whenever any non-manual role uses `guild/runner/bb/1`: `process` gets `{ executable: options.bin ?? "bb", argsPrefix: ["thread"] }`, `{ executable: options.bin ?? "bb", argsPrefix: ["project", "create"] }`, `{ executable: options.bin ?? "bb", argsPrefix: ["project", "delete"] }`, `{ executable: options.bin ?? "bb", argsPrefix: ["provider", "list"] }`, and `{ executable: options.bin ?? "bb", argsPrefix: ["provider", "models"] }` for each distinct `bb` executable, the exact read-only `TELAR_SHOW_GRANT` (`telar show --color never --no-pager`) and `TRANSCRIPT_COLLECTOR_GRANT` (`python3 -I -c <embedded collector>`), plus `GIT_WORKSPACE_GRANT`, `roots` gets `home`, `repos`, `workspaces`, and `cache`, `files` gets `read-write` on `workspaces` and `cache`, and `read` is `true`. A non-manual role seated on `guild/runtime/acp/1` profiles alone gets `GIT_WORKSPACE_GRANT` with the same `roots`, `files` and `read`; such a role never counts as using `seating.runner` (and `telar.std` gets `{ executable: "claude", argsPrefix: [] }` if any role selects `telar.std/runner/claude-code/1`, plus `roots: [{ root: "repos" }]` when any repo declares `measureCommand`).',
+    "",
+    `## \`${GUILD_BB_SURFACE_ID}\``,
+    "",
+    "Surface plugin for a bb environment terminal. Its only valid settings are `{}`, under `surfaces[\"guild/surface/bb/1\"]`. Its inbox is telar's terminal inbox (`yourTurn`, `stuck`, `held` and unanswered `ask` items). Its attach runs the runtime's resume command unchanged in the foreground on the inherited terminal, so telar holds the seat until the native program exits. Choose it for a runtime role with `seating.roles.<role>.surface`, or for one call with `telar attach --surface`. It wakes no role: `guild/runner/bb/1` still does, and stays guild's default runner.",
     "",
   ].join("\n");
 }

@@ -25,6 +25,10 @@ Previously, green CI on `main` moved an outcome directly to `released`, and on a
 
 Successor: [ADR 0113](0113-github-observers-use-host-token-and-surface-gate-errors.md)
 
+Successor: [ADR 0127](0127-an-outcome-that-ships-no-code-closes-without-a-release.md)
+
+An outcome whose result has no production lines, recorded and confirmed by `result.prod-size` at 0 lines, moves from `main-checking` straight to `released` without waiting for a release.
+
 ## Status
 
 Amended

@@ -13,6 +13,7 @@ import {
   driveToBuilding,
   driveToMerging,
   outcomeConfig,
+  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -22,7 +23,9 @@ import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 // observed check release.published passes. A repo with no GitHub remote, or a GitHub repo that
 // sets releases: false, never waits there, and an AlreadyMet result never reaches it. A merge
 // that no published release contains stays waiting. Draft and prerelease releases do not count.
-// Nothing in the fake GitHub or the config is read from the build.
+// Nothing in the fake GitHub or the config is read from the build. A result with no production
+// lines, confirmed by result.prod-size at 0 lines, goes from main-checking straight to released;
+// a zero claim the observed diff contradicts still waits (ADR 0127).
 
 type At = "head" | "merge-commit";
 const ci = (repo: string, head: string, at: At, ok: boolean, after = "") =>
@@ -36,6 +39,11 @@ const seen = (project: string, head: string) =>
 const awaitRelease = (repo: string, head: string, attempt = "") => ({
   check: "release.published",
   args: { repo, head, attempt },
+});
+const noCodeSize = (repo: string, head: string, ok: boolean) => prodSizeOk(repo, head, 0, ok);
+const awaitNoCodeSize = (repo: string, head: string) => ({
+  check: "result.prod-size",
+  args: { repo, head, maxLines: 0, attempt: "" },
 });
 const step = (from: string, to: string) => ({ kind: "step-taken", case: "$o1", from, to }) as const;
 const observedRelease = (repo: string, head: string, ok: boolean, attempt = "") =>
@@ -73,6 +81,7 @@ function toMainChecking(o: {
   readonly title: string;
   readonly project: string;
   readonly head: string;
+  readonly resultLines?: number;
 }) {
   const repo = `${o.project}-svc`;
   return driveToMerging({ ...o, stories: ["story-17", "story-18"], config: cfg })
@@ -686,6 +695,86 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     )
     .build();
 
+  // ------------------------------------------- a result with no production lines (ADR 0127)
+  const noCodeCloses = toMainChecking({
+    id: "guild/story-17-no-code-outcome-closes-without-a-release",
+    title:
+      "Story 17: an outcome whose result has no production lines moves from main-checking to released on green merge-commit CI once result.prod-size confirms 0 lines, and closes with no release",
+    project: "health-na",
+    head: "head-docs",
+    resultLines: 0,
+  })
+    .worldEvent(ci("health-na-svc", "head-docs", "merge-commit", true), {
+      expect: {
+        states: { $o1: "main-checking" },
+        world: { awaitedChecks: [awaitNoCodeSize("health-na-svc", "head-docs")] },
+      },
+    })
+    .worldEvent(noCodeSize("health-na-svc", "head-docs", true), {
+      expect: {
+        states: { $o1: "closed" },
+        world: { awaitedChecks: [] },
+        trail: {
+          scope: "all",
+          contains: [step("main-checking", "released"), step("released", "closed")],
+          absent: [
+            step("main-checking", "release-waiting"),
+            step("release-waiting", "released"),
+            { kind: "check-observed", check: "release.published" },
+          ],
+        },
+      },
+    })
+    .build();
+
+  const codeWaits = toMainChecking({
+    id: "guild/story-17-code-outcome-still-waits-for-its-release",
+    title:
+      "Story 17: an outcome whose result has production lines moves from main-checking to release-waiting on green merge-commit CI with no 0-line size observation, and reaches released only after release.published",
+    project: "health-na",
+    head: "head-code",
+  })
+    .worldEvent(ci("health-na-svc", "head-code", "merge-commit", true), {
+      expect: {
+        states: { $o1: "release-waiting" },
+        world: { awaitedChecks: [awaitRelease("health-na-svc", "head-code")] },
+        trail: {
+          scope: "all",
+          absent: [
+            step("main-checking", "released"),
+            { kind: "check-observed", ...awaitNoCodeSize("health-na-svc", "head-code") },
+          ],
+        },
+      },
+    })
+    .worldEvent(released("health-na-svc", "head-code"), {
+      expect: {
+        states: { $o1: "closed" },
+        trail: { scope: "step", contains: [step("release-waiting", "released")] },
+      },
+    })
+    .build();
+
+  const contradictedZeroWaits = toMainChecking({
+    id: "guild/story-17-contradicted-no-code-claim-waits-for-its-release",
+    title:
+      "Story 17: a result that records 0 production lines but fails result.prod-size at 0 lines moves from main-checking to release-waiting",
+    project: "health-na",
+    head: "head-claim",
+    resultLines: 0,
+  })
+    .worldEvent(ci("health-na-svc", "head-claim", "merge-commit", true), {
+      expect: { states: { $o1: "main-checking" } },
+    })
+    .worldEvent(noCodeSize("health-na-svc", "head-claim", false), {
+      expect: {
+        states: { $o1: "release-waiting" },
+        world: { awaitedChecks: [awaitRelease("health-na-svc", "head-claim")] },
+        trail: { scope: "step", absent: [step("main-checking", "released")] },
+      },
+    })
+    .build();
+
   return [
     {
       fileName: "720-story-17-release-waiting-green-main-is-not-released.scenario.json",
@@ -750,6 +839,18 @@ export function buildOutcomeReleasePublishedProofScenarios(): readonly NamedScen
     {
       fileName: "744-story-17-release-blocked-retry-bound-escalates.scenario.json",
       scenario: releaseRetryBoundEscalates,
+    },
+    {
+      fileName: "752-story-17-no-code-outcome-closes-without-a-release.scenario.json",
+      scenario: noCodeCloses,
+    },
+    {
+      fileName: "753-story-17-code-outcome-still-waits-for-its-release.scenario.json",
+      scenario: codeWaits,
+    },
+    {
+      fileName: "754-story-17-contradicted-no-code-claim-waits-for-its-release.scenario.json",
+      scenario: contradictedZeroWaits,
     },
   ];
 }

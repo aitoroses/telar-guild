@@ -2,7 +2,7 @@
 import {
   answer, anyOf, authorize, bound, boundReached, casesEnded, cause, checkFailed, contract, t,
   childrenEnded, childrenEndedIn, currentCase, fromAnswer, guide, literal, openChild, protocol, protocolRef, set,
-  slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type VariantsOf,
+  slot, step, type AnyProtocol, type ArgInput, type FieldRef, type Guide, type Need, type VariantsOf,
 } from "telar/spec";
 // oxfmt-ignore
 import {
@@ -73,6 +73,24 @@ const reason = t.string({
   description: "Why the reviewed build should stop or continue",
 });
 const reviewAnswer = contract("build-review", t.union({ Suspend: { reason }, Resume: { reason } }));
+
+// A check need that a repo the check does not apply to passes by its id.
+function repoCheckNeed(
+  repo: FieldRef<"repo", string | undefined>,
+  checkNeed: Need,
+  naRepos: readonly string[],
+): Need {
+  const [firstNaRepo, ...restNaRepos] = naRepos;
+  return firstNaRepo === undefined
+    ? checkNeed
+    : anyOf(
+        checkNeed,
+        outcomeCompare.string({ left: repo, op: "eq", right: firstNaRepo }),
+        ...restNaRepos.map((naRepo) =>
+          outcomeCompare.string({ left: repo, op: "eq", right: naRepo }),
+        ),
+      );
+}
 
 // oxfmt-ignore
 export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
@@ -167,19 +185,9 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
       } }), decided],
     });
 
-  const repoCheckNeed = (checkNeed: ReturnType<typeof ciGreen>, naRepos: readonly string[]) => {
-    const [firstNaRepo, ...restNaRepos] = naRepos;
-    return firstNaRepo === undefined
-      ? checkNeed
-      : anyOf(
-          checkNeed,
-          compareString({ left: repo, op: "eq", right: firstNaRepo }),
-          ...restNaRepos.map((naRepo) => compareString({ left: repo, op: "eq", right: naRepo })),
-        );
-  };
   // CI on the reviewed head gates the merge; CI on its merge commit gates release.
   const ciNeeds = (at: "head" | "merge-commit") => ({
-    green: repoCheckNeed(ciGreen({ repo, head, after: ciAfter, at }), ciNotApplicableRepos),
+    green: repoCheckNeed(repo, ciGreen({ repo, head, after: ciAfter, at }), ciNotApplicableRepos),
     failed: [
       checkFailed(ciGreen({ repo, head, after: ciAfter, at })),
       ...ciNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
@@ -187,13 +195,16 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
   });
   const headCi = ciNeeds("head");
   const mainCi = ciNeeds("merge-commit");
-  const mergedNeed = repoCheckNeed(githubMerged({ repo, head }), mergeNotApplicableRepos);
-  const releasedNeed = repoCheckNeed(releasePublished({ repo, head, attempt: releaseAttempt }), releaseNotApplicableRepos);
+  const mergedNeed = repoCheckNeed(repo, githubMerged({ repo, head }), mergeNotApplicableRepos);
+  const releasedNeed = repoCheckNeed(repo, releasePublished({ repo, head, attempt: releaseAttempt }), releaseNotApplicableRepos);
+  // A result with no production lines, as GitHub's real diff confirms, ships nothing to wait a release for.
+  const noCodeSize = resultProdSize({ repo, head, maxLines: literal(0), attempt: sizeAttempt });
+  const noCodeNeed = repoCheckNeed(repo, noCodeSize, mergeNotApplicableRepos);
   const releaseFailedNeeds = [
     checkFailed(releasePublished({ repo, head, attempt: releaseAttempt })),
     ...releaseNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
   ];
-  const closeHealthNeed = repoCheckNeed(noRegression({ repo, head }), healthNotApplicableRepos);
+  const closeHealthNeed = repoCheckNeed(repo, noRegression({ repo, head }), healthNotApplicableRepos);
   const [firstHealthNa, secondHealthNa, ...restHealthNa] = healthNotApplicableRepos.map((naRepo) =>
     compareString({ left: repo, op: "eq", right: naRepo }),
   );
@@ -520,7 +531,14 @@ export function outcomeProtocol(options: OutcomeProtocolOptions): AnyProtocol {
         then: [set(escalatedFrom, literal("merge-requested")), escalateReopens],
         guide: guide`When the merge reopen bound (shared by merging, ci-failed, merge-requested and main-failed) is reached while merge-requested, GitHub reports the pull request not merged, and no further reopen is possible, always use LoopEscalation (not LeadEscalation) so the chief of staff can resolve the outcome directly with GrantExtraReopen or EndEscalation.` }),
       escalateFrom("merge-requested"),
-      step("main-green", { from: "main-checking", to: "release-waiting", needs: [mainCi.green] }),
+      step("main-green", { from: "main-checking", to: "release-waiting",
+        needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "gt", right: literal(0) })] }),
+      step("main-green-no-code", { from: "main-checking", to: "released",
+        needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) }), noCodeNeed] }),
+      step("main-green-code-observed", { from: "main-checking", to: "release-waiting",
+        needs: [mainCi.green, compareNumber({ left: prodChangedLines, op: "eq", right: literal(0) }),
+          ...mergeNotApplicableRepos.map((naRepo) => compareString({ left: repo, op: "ne", right: naRepo })),
+          checkFailed(noCodeSize)] }),
       step("main-failed", { from: "main-checking", to: "main-failed", needs: mainCi.failed }),
       escalateFrom("main-checking", { optional: true }),
       step("released", { from: "release-waiting", to: "released", needs: [releasedNeed] }),

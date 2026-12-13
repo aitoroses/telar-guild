@@ -8,7 +8,7 @@
     "modules/protocols/lib/guild.ts::buildGuildInstallation": 163,
     "modules/protocols/lib/outcome-contracts.ts::outcomeFields": 113,
     "modules/protocols/lib/outcome-contracts.ts::projectOutcomeConfig": 115,
-    "modules/protocols/lib/outcome-protocol.ts::outcomeProtocol": 517,
+    "modules/protocols/lib/outcome-protocol.ts::outcomeProtocol": 516,
     "modules/world/observers.ts::guildObservers": 211,
     "modules/world/runners/bb-log.ts::parseBbCompletedTurns": 208,
     "modules/world/runners/bb-rotate.ts::rotateBbThread": 108,

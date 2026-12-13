@@ -5,7 +5,10 @@
 A builder that ran `git checkout -b <branch>` in its seat worktree left the worktree off its seat branch `seat/<installation>/<seat>`. Every later wake, a fresh `bb` spawn or an ACP turn start, refused the seat with `WORKSPACE_FOREIGN_BRANCH`, and the seat stayed unwakeable until someone repaired the worktree by hand with `git branch -f` and `git checkout`.
 
 - **The wake returns the worktree when that is safe.** `prepareSeatEnvironment`, which both runtimes call, finds the seat worktree on another branch. When the seat branch exists, is checked out in no other worktree and is an ancestor of the branch checked out, it fast-forwards the seat branch to that commit with a compare-and-swap `git update-ref <seat> <new> <old>`, then renames the worktree's HEAD with `git symbolic-ref HEAD <seat>`. HEAD keeps its commit, so the index, uncommitted edits and untracked files stay as they were.
-- **Every other case fails closed.** A missing seat branch, diverged history or a seat branch checked out elsewhere throws `WORKSPACE_FOREIGN_BRANCH` naming the worktree, both branches and the repair, and changes nothing. A git failure during the return is `RUNNER_ERROR`.
+- **Every other case fails closed with a repair that works for its reason.** It throws `WORKSPACE_FOREIGN_BRANCH` naming the worktree and both branches, and changes nothing. A git failure during the return is `RUNNER_ERROR`.
+  - A missing seat branch: recreate it with `git branch <seat> origin/<seat>` if it was pushed, else `git branch <seat> <other>`. The next wake returns the worktree.
+  - A seat branch checked out in another worktree: commit that worktree's work, then run `git switch --detach` there. The next wake returns the worktree.
+  - Diverged history: commit or stash, `git switch <seat>`, bring the commits over with `git merge` or `git cherry-pick`, then push the seat branch.
 - **The ref moves before HEAD.** If `symbolic-ref` fails after `update-ref`, the seat branch already sits on the checked-out commit, so the next wake's ancestry check passes and the return completes.
 - **The agent is told.** The returned wake's preface names both branches and says to commit only on the seat branch. The worktree preface and the guild skill's builder section say the same.
 

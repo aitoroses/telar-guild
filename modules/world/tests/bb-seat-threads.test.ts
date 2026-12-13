@@ -1,214 +1,26 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { RunnerError, type FakeReadSeat, type WorldProcessRequest } from "telar/spec";
+import { gitWorkspace } from "telar/std";
+import { bbRunner } from "../index.ts";
 import {
-  RunnerError,
-  fakeFiles,
-  fakeRead,
-  type FakeReadSeat,
-  type ShowCase,
-  type WorldPowers,
-  type WorldProcessRequest,
-  type WorldProcessResult,
-} from "telar/spec";
-import { GIT_WORKSPACE_GRANT, gitWorkspace } from "telar/std";
-import { GUILD_ACP_RUNTIME_ID, bbRunner, guildAcpRuntime } from "../index.ts";
+  activeSeat,
+  builder,
+  BUILDER_TITLE,
+  createWorld,
+  git,
+  MIN,
+  NOW_MS,
+  OLD,
+  outcome,
+  removeWorlds,
+  rulesFor,
+  worktreeAdds,
+  type World,
+} from "./bb-seat-world.ts";
 
-/** Executables gitWorkspace runs; the fake world runs them for real inside its roots. */
-const GIT_WORKSPACE_EXECUTABLES: ReadonlySet<string> = new Set(
-  GIT_WORKSPACE_GRANT.map((grant) => grant.executable),
-);
-
-const GIT_ENV = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "Guild Test",
-  GIT_AUTHOR_EMAIL: "guild@example.com",
-  GIT_COMMITTER_NAME: "Guild Test",
-  GIT_COMMITTER_EMAIL: "guild@example.com",
-};
-
-const NOW_MS = Date.parse("2026-12-05T12:00:00.000Z");
-const MIN = 60_000;
-const NOW = new Date(NOW_MS).toISOString();
-
-const ok = (stdout: string): WorldProcessResult => ({
-  exitCode: 0,
-  stdout,
-  stderr: "",
-  startedAt: NOW,
-  endedAt: NOW,
-});
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
-
-interface FakeThread {
-  readonly id: string;
-  readonly title: string;
-  readonly status: "active" | "idle";
-  readonly createdAt: number;
-  readonly environmentPath?: string;
-  readonly parentThreadId?: string | number;
-  readonly lifecycleOwnerThreadId?: string;
-}
-
-const OLD = NOW_MS - 20 * MIN;
-
-interface World {
-  readonly roots: Readonly<Record<"config" | "home" | "repos" | "workspaces", string>>;
-  readonly remote: string;
-  readonly threads: FakeThread[];
-  readonly bbCalls: WorldProcessRequest[];
-  readonly gitCalls: WorldProcessRequest[];
-  showStatus: "active" | "idle";
-  spawnThrows: boolean;
-  /** A bb call this returns true for exits 1. */
-  failBb: (args: readonly string[]) => boolean;
-  readonly powers: (read: {
-    readonly cases?: readonly ShowCase[];
-    readonly seats?: readonly FakeReadSeat[];
-    readonly rules?: unknown;
-  }) => WorldPowers;
-}
-
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const c of cleanups.splice(0)) c();
-});
-
-function createWorld(): World {
-  const raw = mkdtempSync(join(tmpdir(), "guild-seat-threads-"));
-  cleanups.push(() => rmSync(raw, { recursive: true, force: true }));
-  const root = realpathSync(raw);
-  const roots = {
-    config: join(root, "config"),
-    home: join(root, "home"),
-    repos: join(root, "repos"),
-    workspaces: join(root, "workspaces"),
-  };
-  for (const dir of Object.values(roots)) mkdirSync(dir);
-  const remote = join(root, "origin");
-  mkdirSync(remote);
-  git(remote, "init", "-q", "-b", "main");
-  git(remote, "commit", "-q", "--allow-empty", "-m", "initial");
-
-  const world: World = {
-    roots,
-    remote,
-    threads: [],
-    bbCalls: [],
-    gitCalls: [],
-    showStatus: "idle",
-    spawnThrows: false,
-    failBb: () => false,
-    powers: (read) => ({
-      roots,
-      read: fakeRead(read),
-      files: fakeFiles(),
-      network() {
-        throw new Error("no network");
-      },
-      process(req): WorldProcessResult {
-        if (GIT_WORKSPACE_EXECUTABLES.has(req.executable)) {
-          world.gitCalls.push(req);
-          const out = spawnSync(req.executable, [...(req.args ?? [])], {
-            cwd: req.cwd,
-            env: GIT_ENV,
-            input: req.stdin ?? "",
-            encoding: "utf8",
-          });
-          return {
-            exitCode: out.status ?? 1,
-            stdout: out.stdout ?? "",
-            stderr: out.stderr ?? "",
-            startedAt: NOW,
-            endedAt: NOW,
-          };
-        }
-        world.bbCalls.push(req);
-        const args = req.args ?? [];
-        if (world.failBb(args)) return { ...ok(""), exitCode: 1, stderr: "bb failed" };
-        const [group, sub, id] = args;
-        if (group === "thread" && sub === "spawn") {
-          const flag = (f: string): string | undefined => args[args.indexOf(f) + 1];
-          const environmentPath = flag("--environment");
-          let n = world.threads.length + 1;
-          while (world.threads.some((t) => t.id === `thread-${n}`)) n += 1;
-          const thread: FakeThread = {
-            id: `thread-${n}`,
-            title: flag("--title") ?? "",
-            status: "active",
-            createdAt: NOW_MS - MIN,
-            ...(environmentPath !== undefined ? { environmentPath } : {}),
-          };
-          world.threads.push(thread);
-          if (world.spawnThrows) throw new Error("runner:wake: process timed out after 10000ms");
-          return ok(JSON.stringify({ id: thread.id }));
-        }
-        if (group === "thread" && sub === "list") {
-          const parent = args.includes("--parent-thread")
-            ? args[args.indexOf("--parent-thread") + 1]
-            : undefined;
-          return ok(
-            JSON.stringify(
-              world.threads
-                .filter((t) => parent === undefined || t.parentThreadId === parent)
-                .map((t) => ({ projectId: "p1", ...t, archivedAt: null, deletedAt: null })),
-            ),
-          );
-        }
-        if (group === "thread" && sub === "show") {
-          return ok(JSON.stringify({ thread: { id, status: world.showStatus, archivedAt: null } }));
-        }
-        // bb's own effects: a re-parent moves the thread, an archive takes its descendants with it.
-        if (group === "thread" && sub === "update" && args.includes("--parent-thread")) {
-          const parentThreadId = args[args.indexOf("--parent-thread") + 1];
-          const at = world.threads.findIndex((t) => t.id === id);
-          const found = world.threads[at];
-          if (found !== undefined && parentThreadId !== undefined) {
-            world.threads[at] = { ...found, parentThreadId };
-          }
-        }
-        if (group === "thread" && sub === "archive") {
-          const gone = new Set([id]);
-          for (let grew = true; grew;) {
-            grew = false;
-            for (const t of world.threads) {
-              const owner = [t.parentThreadId, t.lifecycleOwnerThreadId];
-              if (!gone.has(t.id) && owner.some((o) => typeof o === "string" && gone.has(o))) {
-                gone.add(t.id);
-                grew = true;
-              }
-            }
-          }
-          world.threads.splice(
-            0,
-            world.threads.length,
-            ...world.threads.filter((t) => !gone.has(t.id)),
-          );
-        }
-        return ok("{}");
-      },
-    }),
-  };
-  return world;
-}
-
-const rulesFor = (remote: string) => ({
-  projects: { shop: { repos: [{ id: "app", remote, defaultBranch: "main" }] } },
-});
+afterEach(removeWorlds);
 
 // A routed seat whose last turn ended two cache lifetimes ago: its next wake compacts.
 const CACHE_TTL_MS = 60 * MIN;
@@ -247,39 +59,8 @@ const idleRoutedHolder = (thread: string): Readonly<Record<string, string>> => (
   ]),
 });
 
-const outcome: ShowCase = {
-  id: "c-000010",
-  protocol: "outcome",
-  parent: null,
-  scope: null,
-  state: "open",
-  phase: "open",
-  data: { project: "shop", title: "Add checkout retry" },
-};
-
-const builder = {
-  installation: "acme",
-  seat: "s-000007",
-  role: "builder",
-  binding: { kind: "case", case_id: "c-000010" } as const,
-};
-const BUILDER_TITLE = "builder · shop · c-000010: Add checkout retry";
-
-const activeSeat = (id: string, holder?: Readonly<Record<string, string>>): FakeReadSeat => ({
-  id,
-  role: "builder",
-  phase: "active",
-  binding: { kind: "case", case: "c-000010" },
-  eligibleFor: ["c-000010"],
-  labels: {},
-  ...(holder !== undefined ? { holder } : {}),
-});
-
 const ops = (calls: readonly WorldProcessRequest[]): string[] =>
   calls.map((c) => `${c.args?.[0]} ${c.args?.[1]}`);
-const worktreeAdds = (w: World): number =>
-  w.gitCalls.filter((c) => c.args?.[0] === "worktree" && c.args[1] === "add").length;
-
 const leftoverThread = (id: string, parentThreadId?: string, lifecycleOwnerThreadId?: string) => ({
   id,
   title: `reviewer · shop · ${id}`,
@@ -321,39 +102,16 @@ const withChildren = (): World => {
   return w;
 };
 
-const SEAT = "refs/heads/seat/acme/s-000007";
-/** A world whose seat worktree exists, with one seat commit on its branch. */
-const seated = () => {
-  const w = createWorld();
-  const read = { cases: [outcome], rules: rulesFor(w.remote), seats: [activeSeat("s-000007")] };
-  const wake = (powers: WorldPowers = w.powers(read)): unknown => {
-    w.threads.length = 0;
-    try {
-      return bbRunner.wake(
-        {
-          debts: [],
-          continuing: false,
-          seat: builder,
-          prompt: "build",
-          options: { project: "p1" },
-        },
-        powers,
-      );
-    } catch (err) {
-      return err;
-    }
-  };
-  const dir = join(w.roots.workspaces, "s-000007", "app");
-  wake();
-  git(dir, "commit", "-q", "--allow-empty", "-m", "seat work");
-  return { w, read, wake, dir };
-};
-const refusal = (out: unknown): RunnerError | undefined =>
-  out instanceof RunnerError && out.code === "WORKSPACE_FOREIGN_BRANCH" ? out : undefined;
-const lastPrompt = (w: World): string =>
-  w.bbCalls.filter((c) => c.args?.[0] === "thread" && c.args[1] === "spawn").at(-1)?.stdin ?? "";
-const refs = (dir: string, ...names: string[]): string[] =>
-  names.map((name) => git(dir, "rev-parse", name));
+const chiefSeat = (
+  id: string,
+  phase: "active" | "closed",
+  holder?: Readonly<Record<string, string>>,
+): FakeReadSeat => ({
+  ...activeSeat(id, holder),
+  role: "chief-of-staff",
+  binding: { kind: "all" },
+  phase,
+});
 
 describe("guild/runner/bb one thread per seat", () => {
   it("T1 adopts the thread of a timed-out spawn instead of spawning a second one", () => {
@@ -552,117 +310,6 @@ describe("guild/runner/bb one thread per seat", () => {
     expect(tells[0]?.args).not.toContain("--compact-first");
   });
 
-  describe("T5 a wake keeps the seat's own worktree and returns it to its branch", () => {
-    it("reuses the worktree on its seat branch or detached, with no return", () => {
-      const { w, wake, dir } = seated();
-      const head = git(dir, "rev-parse", "HEAD");
-      const calls = w.gitCalls.length;
-      wake();
-      expect(git(dir, "rev-parse", "HEAD")).toBe(head);
-      git(dir, "checkout", "-q", "--detach", head);
-      wake();
-      expect(git(dir, "rev-parse", "HEAD")).toBe(head);
-      expect(worktreeAdds(w)).toBe(1);
-      expect(w.gitCalls.filter((c) => c.args?.[0] === "fetch")).toHaveLength(1);
-      expect(
-        w.gitCalls.slice(calls).map((c) => c.args?.[0]),
-        "a kept worktree costs no git call beyond the listing",
-      ).toEqual(["worktree", "worktree"]);
-    });
-
-    it("returns a worktree on a new branch to the seat branch, keeping every change", () => {
-      const { w, wake, dir } = seated();
-      git(dir, "checkout", "-q", "-b", "feat/other");
-      writeFileSync(join(dir, "done.txt"), "committed\n");
-      git(dir, "add", "done.txt");
-      git(dir, "commit", "-q", "-m", "work on the wrong branch");
-      writeFileSync(join(dir, "done.txt"), "edited\n");
-      writeFileSync(join(dir, "new.txt"), "untracked\n");
-      const status = git(dir, "status", "--porcelain");
-      const [other] = refs(dir, "refs/heads/feat/other");
-      const calls = w.gitCalls.length;
-
-      expect(refusal(wake())).toBeUndefined();
-
-      expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
-      expect(refs(dir, SEAT, "refs/heads/feat/other")).toEqual([other, other]);
-      expect(git(dir, "status", "--porcelain")).toBe(status);
-      expect(readFileSync(join(dir, "done.txt"), "utf8")).toBe("edited\n");
-      const verbs = w.gitCalls.slice(calls).map((c) => c.args?.[0]);
-      expect(verbs).not.toContain("fetch");
-      expect(verbs).not.toContain("push");
-      expect(worktreeAdds(w)).toBe(1);
-      expect(lastPrompt(w)).toContain(
-        "The wake returned repo app from branch feat/other to this seat's branch seat/acme/s-000007 at the same commit, with uncommitted changes kept; feat/other is left as it was.",
-      );
-    });
-
-    it("gives the ACP runtime's turn the same return and its sentence as prompt prefix", () => {
-      const { w, read, dir } = seated();
-      git(dir, "checkout", "-q", "-b", "feat/other");
-      const profile = {
-        runtime: GUILD_ACP_RUNTIME_ID,
-        account: "a",
-        cfg: { executable: "example" },
-      } as const;
-      const input = { seat: builder, profile, prompt: "build", workspace: "", session: "" };
-
-      const spec = guildAcpRuntime.start(input, w.powers(read));
-
-      expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
-      expect(spec.promptPrefix).toContain(
-        "The wake returned repo app from branch feat/other to this seat's branch seat/acme/s-000007",
-      );
-    });
-
-    it("converges on the next wake when renaming HEAD fails after the seat branch moved", () => {
-      const { w, read, wake, dir } = seated();
-      git(dir, "checkout", "-q", "-b", "feat/other");
-      git(dir, "commit", "-q", "--allow-empty", "-m", "more");
-      const [other] = refs(dir, "HEAD");
-      const powers = w.powers(read);
-      const failing: WorldPowers = {
-        ...powers,
-        process: (req) =>
-          req.args?.[0] === "symbolic-ref"
-            ? { ...ok(""), exitCode: 1, stderr: "symbolic-ref failed" }
-            : powers.process(req),
-      };
-
-      const out = wake(failing);
-      expect(out instanceof RunnerError && out.code).toBe("RUNNER_ERROR");
-      expect(refs(dir, SEAT)).toEqual([other]);
-      expect(git(dir, "symbolic-ref", "HEAD")).toBe("refs/heads/feat/other");
-
-      expect(refusal(wake())).toBeUndefined();
-      expect(git(dir, "symbolic-ref", "HEAD")).toBe(SEAT);
-      expect(refs(dir, SEAT)).toEqual([other]);
-    });
-
-    it("fails closed on diverged history, naming both branches and the repair", () => {
-      const { wake, dir } = seated();
-      git(dir, "commit", "-q", "--allow-empty", "-m", "second seat commit");
-      git(dir, "checkout", "-q", "-b", "feat/side", "HEAD~1");
-      git(dir, "commit", "-q", "--allow-empty", "-m", "side work");
-      const before = refs(dir, "HEAD", SEAT, "refs/heads/feat/side");
-
-      const refused = refusal(wake());
-      expect(refused?.message).toContain("is on refs/heads/feat/side, and " + SEAT);
-      expect(refused?.message).toContain("is not an ancestor of it; nothing was changed");
-      expect(refused?.message).toContain("git switch seat/acme/s-000007");
-      expect(refs(dir, "HEAD", SEAT, "refs/heads/feat/side")).toEqual(before);
-      expect(git(dir, "symbolic-ref", "HEAD")).toBe("refs/heads/feat/side");
-    });
-
-    it("fails closed when the seat branch is missing", () => {
-      const { wake, dir } = seated();
-      git(dir, "checkout", "-q", "-b", "feat/other");
-      git(dir, "branch", "-q", "-D", "seat/acme/s-000007");
-
-      expect(refusal(wake())?.message).toContain(`${SEAT} is missing; nothing was changed`);
-      expect(git(dir, "symbolic-ref", "HEAD")).toBe("refs/heads/feat/other");
-    });
-  });
   describe("T6 an account move leaves the seat exactly one unarchived thread", () => {
     const lead = {
       installation: "acme",
@@ -863,12 +510,6 @@ describe("guild/runner/bb one thread per seat", () => {
       role: "chief-of-staff",
       binding: { kind: "all" } as const,
     };
-    const chiefSeat = (id: string, phase: "active" | "closed"): FakeReadSeat => ({
-      ...activeSeat(id),
-      role: "chief-of-staff",
-      binding: { kind: "all" },
-      phase,
-    });
     const wakeChief = (seats: readonly FakeReadSeat[]): string => {
       w.threads.length = 0;
       w.bbCalls.length = 0;
@@ -899,16 +540,6 @@ describe("guild/runner/bb one thread per seat", () => {
       role: "chief-of-staff",
       binding: { kind: "all" } as const,
     };
-    const chiefSeat = (
-      id: string,
-      phase: "active" | "closed",
-      holder?: Readonly<Record<string, string>>,
-    ): FakeReadSeat => ({
-      ...activeSeat(id, holder),
-      role: "chief-of-staff",
-      binding: { kind: "all" },
-      phase,
-    });
     const predecessor = chiefSeat("s-000001", "closed");
     const wakeChief = (): string =>
       bbRunner.wake(

@@ -279,10 +279,12 @@ function returnSeatBranch(
       "RUNNER_ERROR",
       `git ${args.join(" ")} returning ${path} to ${seatBranch} failed: ${out.stderr.trim() || `exit ${String(out.exitCode)}`}; the next wake retries`,
     );
-  const refuse = (reason: string): RunnerError =>
+  const seat = shortBranch(seatBranch);
+  const other = shortBranch(branch);
+  const refuse = (reason: string, repair: string): RunnerError =>
     new RunnerError(
       "WORKSPACE_FOREIGN_BRANCH",
-      `seat worktree ${path} is on ${branch}, and ${seatBranch} ${reason}; nothing was changed. Repair in ${path}: commit or stash, git switch ${shortBranch(seatBranch)}, bring the seat's commits over from ${shortBranch(branch)} with git merge or git cherry-pick, then push ${shortBranch(seatBranch)}.`,
+      `seat worktree ${path} is on ${branch}, and ${seatBranch} ${reason}; nothing was changed. Repair ${repair}`,
     );
   const sha = (ref: string): string | undefined => {
     const args = ["rev-parse", "--verify", "--quiet", ref];
@@ -293,11 +295,19 @@ function returnSeatBranch(
   };
 
   const seatSha = sha(seatBranch);
-  if (seatSha === undefined) throw refuse("is missing");
+  if (seatSha === undefined) {
+    throw refuse(
+      "is missing",
+      `in ${path}: git branch ${seat} origin/${seat} if ${seat} was pushed, else git branch ${seat} ${other}; the next wake returns the worktree.`,
+    );
+  }
   const elsewhere = otherBlocks.find((lines) => lines.includes(`branch ${seatBranch}`));
   if (elsewhere !== undefined) {
-    const other = elsewhere.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
-    throw refuse(`is checked out in ${String(other)}`);
+    const holder = elsewhere.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    throw refuse(
+      `is checked out in ${String(holder)}`,
+      `in ${String(holder)}: commit its work, then git switch --detach; the next wake returns the worktree.`,
+    );
   }
   const branchSha = sha(branch);
   if (branchSha === undefined) {
@@ -308,7 +318,12 @@ function returnSeatBranch(
   }
   const ancestry = ["merge-base", "--is-ancestor", seatSha, branchSha];
   const ancestor = run(ancestry);
-  if (ancestor.exitCode === 1) throw refuse("is not an ancestor of it");
+  if (ancestor.exitCode === 1) {
+    throw refuse(
+      "is not an ancestor of it",
+      `in ${path}: commit or stash, git switch ${seat}, bring the seat's commits over from ${other} with git merge or git cherry-pick, then push ${seat}.`,
+    );
+  }
   if (ancestor.exitCode !== 0) throw failed(ancestry, ancestor);
   // update-ref runs before symbolic-ref: when symbolic-ref then fails, the next wake finds the seat
   // branch at the checked-out commit, the ancestry check passes, and the return converges.

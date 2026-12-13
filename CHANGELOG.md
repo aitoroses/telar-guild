@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0](https://github.com/aitoroses/telar-guild/compare/v0.58.4...v0.59.0) (2026-12-13)
+
+
+### Features
+
+* **outcome:** an outcome that ships no code closes without a release ([#293](https://github.com/aitoroses/telar-guild/issues/293)) ([bd29771](https://github.com/aitoroses/telar-guild/commit/bd297719e1d9366d9f86a9fac2743abb23584d0a))
+
 ## [0.58.4](https://github.com/aitoroses/telar-guild/compare/v0.58.3...v0.58.4) (2026-12-13)
 
 

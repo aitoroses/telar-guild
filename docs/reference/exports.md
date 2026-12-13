@@ -163,7 +163,7 @@ export const checkSeating = (
 } => seating;
 ```
 
-Top-level `seating` configuration on [`GuildHostConfigInput`](#guildhostconfiginput). Seats each role keyed by guild role name in `roles` ([`RoleSeating`](#roleseating)), and may set a default [`GuildRunnerChoice`](#guildrunnerchoice) for roles seated on no profile. Guild's default seating seats no automated role, so a role the team leaves out stays unseated. Invalid runners or options fail admission with `INVALID_SEATING`, and `"guild/runner/bb/1"`, at `seating.runner` or `seating.roles.<role>.runner`, fails it with `RETIRED_RUNNER`.
+Top-level `seating` configuration on [`GuildHostConfigInput`](#guildhostconfiginput). Seats each role keyed by guild role name in `roles` ([`RoleSeating`](#roleseating)), and may set a default [`GuildRunnerChoice`](#guildrunnerchoice) for roles seated on no profile. Guild's default seating seats no automated role: `telar check` refuses a configuration that leaves a role the work needs without a seat (`UNKNOWN_RUNNER`), so a team seats every role it uses, and nothing reroutes a role to another ([Seating and runners](../learn/configuration-and-seating.md#seating-and-runners)). Invalid runners or options fail admission with `INVALID_SEATING`, and `"guild/runner/bb/1"`, at `seating.runner` or `seating.roles.<role>.runner`, fails it with `RETIRED_RUNNER`.
 
 Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 
@@ -221,7 +221,7 @@ export const checkGuildRunnerChoice = (
   | { readonly runner?: undefined; readonly options?: ClaudeCodeRunnerOptions } => choice;
 ```
 
-Runner choice for a role seated on no profile: `telar/std`'s headless Claude Code runner (`ClaudeCodeRunnerId` with `ClaudeCodeRunnerOptions`). Omitting `runner` inherits `seating.runner`, and a role with neither stays unseated. Guild registers no runner of its own: its bb runner was removed and is refused with `RETIRED_RUNNER`.
+Runner choice for a role seated on no profile: `telar/std`'s headless Claude Code runner (`ClaudeCodeRunnerId` with `ClaudeCodeRunnerOptions`). Omitting `runner` inherits `seating.runner`, and a role with neither has no seat, which `telar check` refuses with `UNKNOWN_RUNNER` when the work needs that role. Guild registers no runner of its own: its bb runner was removed and is refused with `RETIRED_RUNNER`.
 
 Learn: [Seating and runners](../learn/configuration-and-seating.md#seating-and-runners).
 

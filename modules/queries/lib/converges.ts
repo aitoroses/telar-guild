@@ -1,8 +1,7 @@
-import { TRAIL_DIMENSION_CTES, compactSql, seatAsOf } from "./catalog.ts";
+import { compactSql, seatAsOf, withDimensions } from "./catalog.ts";
 
-export const LINES_PRUNED_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-latest_result AS (
+const LINES_PRUNED = compactSql(`
+WITH latest_result AS (
   SELECT case_id, seq, at_ms, spec_version, seat_id, removed_lines, repo FROM (
     SELECT a.case_id, a.seq, a.at_ms, a.spec_version,
            json_extract(a.payload, '$.seat_id') AS seat_id,
@@ -25,9 +24,8 @@ ORDER BY at, "case"
 const reading = (readings: string, measure: string): string =>
   `json_extract(${readings}, '$."' || ${measure} || '"')`;
 
-export const MEASURES_REGRESSED_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-health AS (
+const MEASURES_REGRESSED = compactSql(`
+WITH health AS MATERIALIZED (
   SELECT h.seq, h.at_ms, h.spec_version, h.case_id,
          json_extract(h.payload, '$.args.repo') AS repo,
          json_extract(h.payload, '$.evidence.readings') AS readings,
@@ -36,16 +34,16 @@ health AS (
   WHERE h.kind = 'check-observed' AND json_extract(h.payload, '$.check') = 'health.no-regression'
     AND json_extract(h.payload, '$.evidence.readings') IS NOT NULL
 ),
-latest AS (
+latest AS MATERIALIZED (
   SELECT h.* FROM health h
   WHERE h.seq = (SELECT MAX(x.seq) FROM health x WHERE x.case_id = h.case_id AND x.repo = h.repo)
 ),
-shipped AS (
+shipped AS MATERIALIZED (
   SELECT h.* FROM health h
   WHERE h.ok = 1 AND h.seq = (SELECT MAX(x.seq) FROM health x
                               WHERE x.case_id = h.case_id AND x.repo = h.repo AND x.ok = 1)
 ),
-paired AS (
+paired AS MATERIALIZED (
   SELECT a.*, (SELECT b.readings FROM shipped b
                WHERE b.repo = a.repo AND b.case_id <> a.case_id AND b.seq < a.seq
                ORDER BY b.seq DESC LIMIT 1) AS before
@@ -70,4 +68,8 @@ WHERE p.before IS NOT NULL
 ORDER BY at, "case"
 `);
 
+export const CONVERGES_SELECTS: readonly string[] = [LINES_PRUNED, MEASURES_REGRESSED];
+
+export const LINES_PRUNED_SQL: string = withDimensions(LINES_PRUNED);
+export const MEASURES_REGRESSED_SQL: string = withDimensions(MEASURES_REGRESSED);
 export const CONVERGES_MEASURE_SQLS: readonly string[] = [LINES_PRUNED_SQL, MEASURES_REGRESSED_SQL];

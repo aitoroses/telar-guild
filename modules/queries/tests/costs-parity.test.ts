@@ -13,6 +13,13 @@ import {
   vitalSigns,
 } from "../index.ts";
 
+// Node 26 exposes SQLite statement counters ahead of @types/node.
+declare module "node:sqlite" {
+  interface StatementSync {
+    stat(counter: "vmStep" | "fullscanStep"): number;
+  }
+}
+
 // Legacy julianday()-based oracle SQL matching the pre-F6c implementation in costs.ts.
 const legacyIsoMs = (path: string): string =>
   `CAST(ROUND((julianday(json_extract(w.payload, '${path}')) - 2440587.5) * 86400000) AS INTEGER)`;
@@ -110,13 +117,14 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function legacyOracleMs(db: DatabaseSync, iso: string | null): number | null {
-  const row = db
-    .prepare("SELECT CAST(ROUND((julianday(?) - 2440587.5) * 86400000) AS INTEGER) AS ms")
-    .get(iso);
-  if (row === undefined) return null;
-  const value = row["ms"];
-  return typeof value === "number" ? value : null;
+function legacyOracle(db: DatabaseSync) {
+  const millis = db.prepare(
+    "SELECT CAST(ROUND((julianday(?) - 2440587.5) * 86400000) AS INTEGER) AS ms",
+  );
+  return (iso: string | null): number | null => {
+    const value = millis.get(iso)?.["ms"];
+    return typeof value === "number" ? value : null;
+  };
 }
 
 class TrailBuilder {
@@ -184,6 +192,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
     const db = createTrailDb();
     try {
       const trail = new TrailBuilder(db);
+      const legacyOracleMs = legacyOracle(db);
       trail.add(100, "case-opened", "c-000001", {
         protocol: "outcome",
         data: { project: "alpha", repo: "alpha-svc" },
@@ -204,8 +213,8 @@ describe("costs SQL parity with legacy julianday oracle", () => {
       //    and exact boundary hits (started_ms, ended_ms) vs off-by-1ms misses (started_ms - 1, ended_ms + 1).
       const startIso = "2026-06-15T10:20:30.000Z";
       const endIso = "2026-06-15T10:25:30.000Z";
-      const startMs = legacyOracleMs(db, startIso);
-      const endMs = legacyOracleMs(db, endIso);
+      const startMs = legacyOracleMs(startIso);
+      const endMs = legacyOracleMs(endIso);
       expect(startMs).not.toBeNull();
       expect(endMs).not.toBeNull();
       if (startMs === null || endMs === null) throw new Error("unreachable");
@@ -268,7 +277,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
         "2026-06-15 10:20:30",
       ];
       for (const iso of validTimestamps) {
-        const exactMs = legacyOracleMs(db, iso);
+        const exactMs = legacyOracleMs(iso);
         expect(exactMs, `legacy oracle should accept ${iso}`).not.toBeNull();
         if (exactMs === null) throw new Error(`unexpected null for ${iso}`);
 
@@ -337,7 +346,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
         "2026-01-01T00:00:00+14:60",
       ];
       for (const bad of rejectedInputs) {
-        expect(legacyOracleMs(db, bad), `legacy oracle should reject ${String(bad)}`).toBeNull();
+        expect(legacyOracleMs(bad), `legacy oracle should reject ${String(bad)}`).toBeNull();
         const s = nextSeat();
         trail.work(endMs + 4000, s, `w-bad-${s}`, bad, bad);
         // Place activity at the would-be UTC epoch ms (e.g. for +0530 or lowercase t) and at endMs
@@ -370,9 +379,14 @@ describe("costs SQL parity with legacy julianday oracle", () => {
         expect(actualIdleSeats.has(seat), `expected ${seat} to be active or excluded`).toBe(false);
       }
 
-      const newVitalSigns = db.prepare(vitalSigns.sql).all();
+      const report = db.prepare(vitalSigns.sql);
+      const newVitalSigns = report.all();
       const oldVitalSigns = db.prepare(LEGACY_VITAL_SIGNS_SQL).all();
       expect(newVitalSigns).toEqual(oldVitalSigns);
+
+      // This fixture takes 254,896 VM steps and 7,283 scan steps. Repeated joins took 476,782 and 37,077.
+      expect(report.stat("vmStep")).toBeLessThan(320_000);
+      expect(report.stat("fullscanStep")).toBeLessThan(10_000);
     } finally {
       db.close();
     }
@@ -382,6 +396,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
     const db = createTrailDb();
     try {
       const trail = new TrailBuilder(db);
+      const legacyOracleMs = legacyOracle(db);
       trail.add(100, "case-opened", "c-000001", {
         protocol: "outcome",
         data: { project: "alpha", repo: "alpha-svc" },
@@ -389,7 +404,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
 
       // Reviewer fixture 1: work runs 2026-01-01T00:00:00.000Z .. 2026-01-01T00:00:00.9999Z,
       // message-read at 1767225601000 (next second) is outside julianday's 999ms bound -> idle.
-      const endMs9999 = legacyOracleMs(db, "2026-01-01T00:00:00.9999Z");
+      const endMs9999 = legacyOracleMs("2026-01-01T00:00:00.9999Z");
       expect(endMs9999).toBe(1_767_225_600_999);
 
       trail.bindSeat("s-9999-miss", "builder", "c-000001", 200);
@@ -414,7 +429,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
 
       // Reviewer fixture 2: work runs 2026-01-01T00:00:00.000Z .. 2026-01-01T00:00:01.9024999999999999998Z,
       // message-read at 1767225601903 is inside julianday's rounded end bound -> active (0 idle wakes).
-      const endMs1902 = legacyOracleMs(db, "2026-01-01T00:00:01.9024999999999999998Z");
+      const endMs1902 = legacyOracleMs("2026-01-01T00:00:01.9024999999999999998Z");
       expect(endMs1902).toBe(1_767_225_601_903);
 
       trail.bindSeat("s-1902-hit", "builder", "c-000001", 202);
@@ -438,7 +453,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
       trail.activity(1_767_225_601_904, "message-read", "c-000001", "s-1902-miss");
 
       // Compact +0530 offset: legacy julianday returns NULL -> idle even when activity sits at the offset UTC ms.
-      expect(legacyOracleMs(db, "2026-01-01T05:30:00+0530")).toBeNull();
+      expect(legacyOracleMs("2026-01-01T05:30:00+0530")).toBeNull();
       trail.bindSeat("s-compact-tz", "builder", "c-000001", 204);
       trail.work(
         1_767_225_602_004,
@@ -558,6 +573,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
       const db = createTrailDb();
       try {
         const trail = new TrailBuilder(db);
+        const legacyOracleMs = legacyOracle(db);
         trail.add(100, "case-opened", "c-000001", {
           protocol: "outcome",
           data: { project: "alpha", repo: "alpha-svc" },
@@ -566,7 +582,7 @@ describe("costs SQL parity with legacy julianday oracle", () => {
         for (const [idx, iso] of slice.entries()) {
           const seatId = `s-${String(offset + idx).padStart(4, "0")}`;
           trail.bindSeat(seatId, "builder", "c-000001", 200 + idx);
-          const oracleMs = legacyOracleMs(db, iso);
+          const oracleMs = legacyOracleMs(iso);
           const recordAt = (oracleMs ?? 1_767_225_600_000) + 1_000 + idx;
           trail.work(recordAt, seatId, `w-${seatId}`, iso, iso);
           if (oracleMs !== null) {

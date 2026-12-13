@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { ViewError } from "telar/spec";
-import { GuildRoleSchema } from "../../primitives/index.ts";
+import { GUILD_ROLE_NAMES } from "../../primitives/index.ts";
 
 const MEASURE_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const NE = Schema.NonEmptyString;
@@ -153,6 +153,10 @@ export const SeatKeyKindSchema: Schema.Literals<readonly ["case", "field", "ance
   Schema.Literals(["case", "field", "ancestor", "all"]);
 export type SeatKeyKind = typeof SeatKeyKindSchema.Type;
 
+// A trail spans multiple rosters. ADR 0122 keeps the name of the role that acted.
+const MeasureRoleSchema: Schema.Literals<readonly [...typeof GUILD_ROLE_NAMES, "maintainer"]> =
+  Schema.Literals([...GUILD_ROLE_NAMES, "maintainer"]);
+
 export const MeasureRowSchema: Schema.Struct<{
   readonly family: typeof MeasureFamilySchema;
   readonly measure: typeof VitalSignMeasureNameSchema;
@@ -161,7 +165,7 @@ export const MeasureRowSchema: Schema.Struct<{
   readonly case: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly project: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly repo: Schema.NullOr<typeof Schema.NonEmptyString>;
-  readonly role: Schema.NullOr<typeof GuildRoleSchema>;
+  readonly role: Schema.NullOr<typeof MeasureRoleSchema>;
   readonly seat: Schema.NullOr<typeof Schema.NonEmptyString>;
   readonly keyKind: Schema.NullOr<typeof SeatKeyKindSchema>;
   readonly key: Schema.NullOr<typeof Schema.NonEmptyString>;
@@ -177,7 +181,7 @@ export const MeasureRowSchema: Schema.Struct<{
   case: Schema.NullOr(NE),
   project: Schema.NullOr(NE),
   repo: Schema.NullOr(NE),
-  role: Schema.NullOr(GuildRoleSchema),
+  role: Schema.NullOr(MeasureRoleSchema),
   seat: Schema.NullOr(NE),
   keyKind: Schema.NullOr(SeatKeyKindSchema),
   key: Schema.NullOr(NE),
@@ -491,8 +495,8 @@ export const VITAL_SIGN_CATALOG: readonly MeasureCatalogEntry[] = defineMeasureC
 
 export const compactSql = (sql: string): string => sql.replaceAll(/\s+/g, " ").trim();
 
-export const SEATS_CTE: string = compactSql(`
-  seats AS (
+const SEATS_CTE: string = compactSql(`
+  seats AS MATERIALIZED (
     SELECT json_extract(s.payload, '$.seat_id') AS seat_id,
            json_extract(s.payload, '$.role') AS role,
            CASE json_extract(s.payload, '$.binding.kind')
@@ -516,9 +520,12 @@ export const SEATS_CTE: string = compactSql(`
 export const seatAsOf = (alias: string, seat: string, seq: string): string =>
   `${alias}.seat_id = ${seat} AND ${alias}.from_seq <= ${seq} AND (${alias}.until_seq IS NULL OR ${seq} < ${alias}.until_seq)`;
 
+// Materialize extracted keys once so SQLite can index the joins for the whole report.
+// For a lookup by case and sequence, unary + on kind keeps SQLite from scanning
+// the entire kind index backwards for every case.
 export const TRAIL_DIMENSION_CTES: string = compactSql(`
   ${SEATS_CTE},
-  case_own AS (
+  case_own AS MATERIALIZED (
     SELECT o.case_id, o.at_ms AS opened_at, o.spec_version AS opened_spec,
            json_extract(o.payload, '$.protocol') AS protocol,
            json_extract(o.payload, '$.parent') AS parent_id,
@@ -526,7 +533,7 @@ export const TRAIL_DIMENSION_CTES: string = compactSql(`
            json_extract(o.payload, '$.data.seenBy') AS seen_by,
            COALESCE(
              (SELECT json_extract(r.payload, '$.value') FROM facts r
-              WHERE r.case_id = o.case_id AND r.kind = 'case-data-recorded'
+              WHERE r.case_id = o.case_id AND +r.kind = 'case-data-recorded'
                 AND json_extract(r.payload, '$.field') = 'repo'
               ORDER BY r.seq DESC LIMIT 1),
              json_extract(o.payload, '$.data.repo')
@@ -539,7 +546,7 @@ export const TRAIL_DIMENSION_CTES: string = compactSql(`
     SELECT cl.case_id, p.parent_id, cl.depth + 1, COALESCE(cl.project, p.project), COALESCE(cl.repo, p.repo)
     FROM case_lineage cl JOIN case_own p ON p.case_id = cl.ancestor_id WHERE cl.depth < 16
   ),
-  case_dims AS (
+  case_dims AS MATERIALIZED (
     SELECT case_id, project, repo FROM (
       SELECT case_id, project, repo, ROW_NUMBER() OVER (PARTITION BY case_id ORDER BY depth DESC) AS rn
       FROM case_lineage
@@ -549,10 +556,13 @@ export const TRAIL_DIMENSION_CTES: string = compactSql(`
     SELECT case_id, case_id, 0 FROM case_own WHERE protocol = 'outcome'
     UNION ALL
     SELECT c.case_id, co.outcome_id, co.depth + 1
-    FROM case_own c JOIN case_outcome co ON c.parent_id = co.case_id
+    FROM case_outcome co CROSS JOIN case_own c ON c.parent_id = co.case_id
     WHERE c.protocol != 'outcome' AND co.depth < 16
   )
 `);
+
+export const withDimensions = (select: string): string =>
+  `WITH RECURSIVE ${TRAIL_DIMENSION_CTES} SELECT * FROM (${select})`;
 
 const FAMILY_LABELS: Readonly<Record<MeasureFamily, string>> = {
   works: "Works",

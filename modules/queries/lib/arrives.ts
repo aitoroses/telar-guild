@@ -1,9 +1,8 @@
-import { ACK_MEASURES_SQL } from "./acks.ts";
-import { TRAIL_DIMENSION_CTES, compactSql, seatAsOf } from "./catalog.ts";
+import { ACK_MEASURES_SELECT } from "./acks.ts";
+import { compactSql, seatAsOf, withDimensions } from "./catalog.ts";
 
-export const ORDER_TO_SEEN_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-seen_steps AS (
+const ORDER_TO_SEEN = compactSql(`
+WITH seen_steps AS (
   SELECT case_id, at_ms, spec_version FROM (
     SELECT st.case_id, st.at_ms, st.spec_version,
            ROW_NUMBER() OVER (PARTITION BY st.case_id ORDER BY st.seq ASC) AS rn
@@ -21,9 +20,8 @@ WHERE co.protocol = 'outcome'
 ORDER BY at, "case"
 `);
 
-export const SEEN_SHARE_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-seen_outcomes AS (
+const SEEN_SHARE = compactSql(`
+WITH seen_outcomes AS (
   SELECT DISTINCT st.case_id FROM facts st
   WHERE st.kind = 'step-taken' AND json_extract(st.payload, '$.to') = 'seen'
 )
@@ -32,19 +30,18 @@ SELECT 'arrives' AS family, 'seen-share' AS measure, CASE WHEN so.case_id IS NOT
        NULL AS role, NULL AS seat, NULL AS keyKind, NULL AS "key", NULL AS model, NULL AS account, NULL AS runtime,
        c.spec_version AS specVersion
 FROM case_own co
-JOIN facts c ON c.case_id = co.case_id AND c.kind = 'case-closed' AND json_extract(c.payload, '$.state') = 'closed'
+JOIN facts c ON c.case_id = co.case_id AND +c.kind = 'case-closed' AND json_extract(c.payload, '$.state') = 'closed'
 LEFT JOIN seen_outcomes so ON so.case_id = co.case_id
 LEFT JOIN case_dims cd ON cd.case_id = co.case_id
 WHERE co.protocol = 'outcome' AND COALESCE(co.seen_by, 'none') != 'none'
 ORDER BY at, "case"
 `);
 
-export const WAIT_BY_ROLE_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES}
+const WAIT_BY_ROLE = compactSql(`
 SELECT 'arrives' AS family, 'wait-by-role' AS measure,
        a.at_ms - COALESCE(
          (SELECT st.at_ms FROM facts st
-          WHERE st.case_id = a.case_id AND st.kind = 'step-taken' AND st.seq < a.seq
+          WHERE st.case_id = a.case_id AND +st.kind = 'step-taken' AND st.seq < a.seq
           ORDER BY st.seq DESC LIMIT 1),
          co.opened_at
        ) AS value,
@@ -59,19 +56,17 @@ WHERE a.kind = 'answer-recorded' AND json_extract(a.payload, '$.shape') != 'ack'
 ORDER BY at, "case", role, seat
 `);
 
-export const ACK_VITAL_SIGNS_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES}
+const ACK_VITAL_SIGNS = compactSql(`
 SELECT 'arrives' AS family, am.measure, am.valueMs AS value, am.atMs AS at, am."case",
        COALESCE(am.project, cd.project) AS project, COALESCE(am.repo, cd.repo) AS repo,
        am.role, am.seat, am.keyKind, am."key", am.model, am.account, am.runtime, am.specVersion
-FROM (${ACK_MEASURES_SQL}) am
+FROM (${ACK_MEASURES_SELECT}) am
 LEFT JOIN case_dims cd ON cd.case_id = am."case"
 ORDER BY am.atMs, am."case", am.seat, am.measure
 `);
 
-export const USER_TOUCHES_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-touches AS (
+const USER_TOUCHES = compactSql(`
+WITH touches AS (
   SELECT co.outcome_id, f.seq, f.at_ms, f.spec_version
   FROM facts f JOIN case_outcome co ON co.case_id = f.case_id
   WHERE (f.kind = 'answer-recorded' AND json_extract(f.payload, '$.role') = 'user')
@@ -90,7 +85,7 @@ SELECT 'arrives' AS family, 'user-touches' AS measure, COALESCE(tc.n, 0) AS valu
        'user' AS role, NULL AS seat, NULL AS keyKind, NULL AS "key", NULL AS model, NULL AS account, NULL AS runtime,
        COALESCE(lt.spec_version, cl.spec_version, co.opened_spec) AS specVersion
 FROM case_own co
-LEFT JOIN facts cl ON cl.case_id = co.case_id AND cl.kind = 'case-closed'
+LEFT JOIN facts cl ON cl.case_id = co.case_id AND +cl.kind = 'case-closed'
 LEFT JOIN counts tc ON tc.outcome_id = co.case_id
 LEFT JOIN latest_touch lt ON lt.outcome_id = co.case_id
 LEFT JOIN case_dims cd ON cd.case_id = co.case_id
@@ -98,6 +93,19 @@ WHERE co.protocol = 'outcome'
 ORDER BY at, "case"
 `);
 
+export const ARRIVES_SELECTS: readonly string[] = [
+  ORDER_TO_SEEN,
+  SEEN_SHARE,
+  WAIT_BY_ROLE,
+  ACK_VITAL_SIGNS,
+  USER_TOUCHES,
+];
+
+export const ORDER_TO_SEEN_SQL: string = withDimensions(ORDER_TO_SEEN);
+export const SEEN_SHARE_SQL: string = withDimensions(SEEN_SHARE);
+export const WAIT_BY_ROLE_SQL: string = withDimensions(WAIT_BY_ROLE);
+export const ACK_VITAL_SIGNS_SQL: string = withDimensions(ACK_VITAL_SIGNS);
+export const USER_TOUCHES_SQL: string = withDimensions(USER_TOUCHES);
 export const ARRIVES_MEASURE_SQLS: readonly string[] = [
   ORDER_TO_SEEN_SQL,
   SEEN_SHARE_SQL,

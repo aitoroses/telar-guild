@@ -1,8 +1,7 @@
-import { TRAIL_DIMENSION_CTES, compactSql, seatAsOf } from "./catalog.ts";
+import { compactSql, seatAsOf, withDimensions } from "./catalog.ts";
 
-export const REVIEW_ROUNDS_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-rounds AS (
+const REVIEW_ROUNDS = compactSql(`
+WITH rounds AS (
   SELECT json_extract(r.payload, '$.parent') AS outcome_id,
          json_extract(r.payload, '$.data.round') AS round_id,
          MAX(r.at_ms) AS at_ms, MAX(r.seq) AS max_seq
@@ -124,7 +123,7 @@ const WORK_ROWS_CTE = `
   )`;
 
 const WORK_SPEND_CTES = `
-  work AS (
+  work AS MATERIALIZED (
     SELECT w.seq, w.at_ms, w.spec_version, json_extract(w.payload, '$.seat_id') AS seat_id,
            json_extract(w.payload, '$.work_id') AS work_id,
            COALESCE(
@@ -143,7 +142,7 @@ const IDLE_WAKES_CTES = `
            json_extract(w.payload, '$.ended_at') AS ended_at
     FROM facts w WHERE w.kind = 'work-recorded'
   ),
-  work AS (
+  work AS MATERIALIZED (
     SELECT wr.seq, wr.at_ms, wr.spec_version, wr.seat_id, wr.work_id,
            ${isoToEpochMsSql("wr.started_at")} AS started_ms,
            ${isoToEpochMsSql("wr.ended_at")} AS ended_ms
@@ -155,8 +154,8 @@ const WORK_DIMENSIONS = `wr.at_ms AS at, wr.case_id AS "case", cd.project, cd.re
   wr.seat_id AS seat, wr.key_kind AS keyKind, wr.seat_key AS "key", wr.model, wr.account,
   wr.runtime, wr.spec_version AS specVersion`;
 
-export const WORK_SPEND_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES}, ${WORK_SPEND_CTES},
+const WORK_SPEND = compactSql(`
+WITH ${WORK_SPEND_CTES},
 reading_measures(reading, measure) AS (
   VALUES ('usd', 'usd'), ('tokens.input', 'tokens-input'), ('tokens.output', 'tokens-output'),
          ('tokens.cacheRead', 'tokens-cache-read'), ('tokens.cacheWrite', 'tokens-cache-write')
@@ -169,24 +168,26 @@ WHERE json_extract(wr.readings, '$."' || rm.reading || '"') IS NOT NULL
 ORDER BY at, "case", seat, measure
 `);
 
-export const IDLE_WAKES_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES}, ${IDLE_WAKES_CTES}
+const IDLE_WAKES = compactSql(`
+WITH ${IDLE_WAKES_CTES},
+activity AS MATERIALIZED (
+  SELECT json_extract(payload, '$.seat_id') AS seat_id, at_ms
+  FROM facts WHERE kind IN ('answer-recorded', 'message-read', 'message-acked')
+)
 SELECT 'costs' AS family, 'idle-wakes' AS measure, 1 AS value, ${WORK_DIMENSIONS}
 FROM work_rows wr
 LEFT JOIN case_dims cd ON cd.case_id = wr.case_id
 WHERE COALESCE(wr.work_id, '') NOT LIKE '%:cost:%'
   AND NOT EXISTS (
-    SELECT 1 FROM facts a
-    WHERE a.kind IN ('answer-recorded', 'message-read', 'message-acked')
-      AND json_extract(a.payload, '$.seat_id') = wr.seat_id
+    SELECT 1 FROM activity a
+    WHERE a.seat_id = wr.seat_id
       AND a.at_ms BETWEEN wr.started_ms AND wr.ended_ms
   )
 ORDER BY at, "case", seat
 `);
 
-export const CI_DURATION_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-observed AS (
+const CI_DURATION = compactSql(`
+WITH observed AS (
   SELECT c.at_ms, c.spec_version, COALESCE(co.outcome_id, c.case_id) AS case_id,
          json_extract(c.payload, '$.args.repo') AS repo,
          json_extract(c.payload, '$.evidence.durationMs') AS duration_ms
@@ -203,6 +204,17 @@ LEFT JOIN case_dims cd ON cd.case_id = o.case_id
 ORDER BY at, "case"
 `);
 
+export const COSTS_SELECTS: readonly string[] = [
+  WORK_SPEND,
+  REVIEW_ROUNDS,
+  IDLE_WAKES,
+  CI_DURATION,
+];
+
+export const WORK_SPEND_SQL: string = withDimensions(WORK_SPEND);
+export const REVIEW_ROUNDS_SQL: string = withDimensions(REVIEW_ROUNDS);
+export const IDLE_WAKES_SQL: string = withDimensions(IDLE_WAKES);
+export const CI_DURATION_SQL: string = withDimensions(CI_DURATION);
 export const COSTS_MEASURE_SQLS: readonly string[] = [
   WORK_SPEND_SQL,
   REVIEW_ROUNDS_SQL,

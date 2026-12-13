@@ -1,14 +1,13 @@
-import { TRAIL_DIMENSION_CTES, compactSql, seatAsOf } from "./catalog.ts";
+import { compactSql, seatAsOf, withDimensions } from "./catalog.ts";
 
-export const FIRST_PASS_RATE_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-rounds AS (
+const FIRST_PASS_RATE = compactSql(`
+WITH rounds AS (
   SELECT json_extract(o.payload, '$.parent') AS outcome_id, json_extract(o.payload, '$.data.round') AS round_id,
          MIN(o.seq) AS first_seq, COUNT(*) AS total,
          SUM(CASE WHEN json_extract(c.payload, '$.state') = 'ready' THEN 1 ELSE 0 END) AS ready_n,
          SUM(CASE WHEN json_extract(c.payload, '$.state') = 'reopen' THEN 1 ELSE 0 END) AS reopen_n,
          MAX(c.at_ms) AS at_ms, MAX(c.seq) AS close_seq
-  FROM facts o LEFT JOIN facts c ON c.case_id = o.case_id AND c.kind = 'case-closed'
+  FROM facts o LEFT JOIN facts c ON c.case_id = o.case_id AND +c.kind = 'case-closed'
   WHERE o.kind = 'case-opened' AND json_extract(o.payload, '$.protocol') = 'reading'
     AND json_extract(o.payload, '$.data.head') IS NOT NULL
   GROUP BY outcome_id, round_id
@@ -29,12 +28,11 @@ WHERE fr.rn = 1 AND (fr.reopen_n > 0 OR fr.ready_n = fr.total)
 ORDER BY at, "case"
 `);
 
-export const REOPEN_RATE_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-exits AS (
+const REOPEN_RATE = compactSql(`
+WITH exits AS (
   SELECT st.at_ms, st.case_id, st.spec_version, json_extract(st.payload, '$.to') AS next_state,
          (SELECT a.seq FROM facts a
-          WHERE a.case_id = st.case_id AND a.kind = 'answer-recorded' AND a.seq <= st.seq
+          WHERE a.case_id = st.case_id AND +a.kind = 'answer-recorded' AND a.seq <= st.seq
             AND json_extract(a.payload, '$.shape') = 'outcome-lead-answer'
             AND json_extract(a.payload, '$.payload._tag') =
               CASE WHEN json_extract(st.payload, '$.to') IN ('building', 'reopening') THEN 'Reopen' ELSE 'Accept' END
@@ -54,9 +52,8 @@ LEFT JOIN seats s ON ${seatAsOf("s", "json_extract(a.payload, '$.seat_id')", "a.
 ORDER BY at, "case"
 `);
 
-export const ESTIMATE_RATIO_SQL: string = compactSql(`
-WITH RECURSIVE ${TRAIL_DIMENSION_CTES},
-first_built AS (
+const ESTIMATE_RATIO = compactSql(`
+WITH first_built AS (
   SELECT case_id, seq, at_ms, spec_version, seat_id, changed_lines, repo FROM (
     SELECT a.case_id, a.seq, a.at_ms, a.spec_version,
            json_extract(a.payload, '$.seat_id') AS seat_id,
@@ -70,9 +67,9 @@ first_built AS (
                    json_extract(a.payload, '$.payload.changedLines')) IS NOT NULL
   ) WHERE rn = 1
 ),
-paired AS (
+paired AS MATERIALIZED (
   SELECT fb.*, (SELECT d.seq FROM facts d
-    WHERE d.case_id = fb.case_id AND d.kind = 'answer-recorded'
+    WHERE d.case_id = fb.case_id AND +d.kind = 'answer-recorded'
       AND json_extract(d.payload, '$.shape') = 'outcome-design'
       AND json_extract(d.payload, '$.payload.estimatedLines') IS NOT NULL
       AND d.seq < fb.seq
@@ -91,6 +88,11 @@ LEFT JOIN seats s ON ${seatAsOf("s", "p.seat_id", "p.seq")}
 ORDER BY at, "case"
 `);
 
+export const WORKS_SELECTS: readonly string[] = [FIRST_PASS_RATE, REOPEN_RATE, ESTIMATE_RATIO];
+
+export const FIRST_PASS_RATE_SQL: string = withDimensions(FIRST_PASS_RATE);
+export const REOPEN_RATE_SQL: string = withDimensions(REOPEN_RATE);
+export const ESTIMATE_RATIO_SQL: string = withDimensions(ESTIMATE_RATIO);
 export const WORKS_MEASURE_SQLS: readonly string[] = [
   FIRST_PASS_RATE_SQL,
   REOPEN_RATE_SQL,

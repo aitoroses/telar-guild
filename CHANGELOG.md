@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.1](https://github.com/aitoroses/telar-guild/compare/v0.63.0...v0.63.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **release:** merge the release PR when its CI completes green ([#323](https://github.com/aitoroses/telar-guild/issues/323)) ([62d81cd](https://github.com/aitoroses/telar-guild/commit/62d81cd57c8bbd1dd13b8694face1b21b37923ec))
+
 ## [0.63.0](https://github.com/aitoroses/telar-guild/compare/v0.62.5...v0.63.0) (2026-12-13)
 
 

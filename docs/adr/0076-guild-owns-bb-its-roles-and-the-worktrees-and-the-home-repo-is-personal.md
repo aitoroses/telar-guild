@@ -4,7 +4,7 @@ The User, 2026-11-30 (W71, UX v3 items A to K, with the architect's notes N1 to 
 
 Amended in place 2026-12-07 (§7): `release-please-config.json` sets `"bump-minor-pre-major": true`, so a breaking commit on 0.x proposes a minor and a new major stays the User's call. guild's `release.yml` never merges a release PR by itself. It takes the hold on a release PR that changes the major ([telar ADR 0064](https://github.com/aitoroses/telar/blob/main/docs/adr/0064-one-reusable-release-workflow-merges-release-and-workflow-prs-with-github-token.md) §6) when it calls telar's shared `release-pr.yml`.
 
-Amended in place 2026-12-13 (§7, [ADR 0130](0130-refactor-commits-cut-a-release.md)): `release-please-config.json` lists `changelog-sections` with `refactor` visible under Refactoring, so a refactor commit cuts a patch release like a fix.
+Amended in place 2026-12-13 (§7, [ADR 0130](0130-refactor-commits-cut-a-release.md)): `release-please-config.json` lists `changelog-sections` with `refactor` visible under Refactoring, so a non-breaking refactor commit cuts a patch release like a fix. A breaking commit of any type still cuts a release and bumps the minor on 0.x.
 
 Amended in place 2026-12-13 (§3, [telar#544](https://github.com/aitoroses/telar/issues/544)): while roles move to ACP runtimes, bb does two separate jobs. The runner wakes roles and stays the default. The surface `guild/surface/bb/1` only shows the inbox and runs `telar attach` in a bb environment terminal.
 

@@ -54,6 +54,11 @@ function nextPatch(): string {
   return `${major}.${minor}.${(patch ?? 0) + 1}`;
 }
 
+function nextMinor(): string {
+  const [major, minor] = released().split(".").map(Number);
+  return `${major}.${(minor ?? 0) + 1}.0`;
+}
+
 describe("release-please-config.json", () => {
   it("proposes a patch release for a refactor commit, under Refactoring", async () => {
     const [pr, ...rest] = await proposed("refactor(world): delete the seat-thread module");
@@ -67,6 +72,14 @@ describe("release-please-config.json", () => {
     expect(pr?.version?.toString()).toBe(nextPatch());
     expect(pr?.body.toString()).toContain("### Bug Fixes");
   });
+
+  it.each(["docs!: explain releases", "refactor(world)!: rename the seat port"])(
+    "proposes a minor release on 0.x for the breaking commit %s",
+    async (message) => {
+      const [pr] = await proposed(message);
+      expect(pr?.version?.toString()).toBe(nextMinor());
+    },
+  );
 
   it.each(["docs: explain releases", "chore: tidy scripts"])(
     "proposes no release for %s alone",

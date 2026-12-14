@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.0](https://github.com/aitoroses/telar-guild/compare/v0.64.0...v0.65.0) (2026-12-14)
+
+
+### Features
+
+* add opt-in per-seat Cargo proof cache allocation ([#356](https://github.com/aitoroses/telar-guild/issues/356)) ([6a9c72f](https://github.com/aitoroses/telar-guild/commit/6a9c72fb1e0a14141aa22dd8e7ba8276da0514a7))
+
 ## [0.64.0](https://github.com/aitoroses/telar-guild/compare/v0.63.15...v0.64.0) (2026-12-14)
 
 

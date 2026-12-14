@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.64.0](https://github.com/aitoroses/telar-guild/compare/v0.63.15...v0.64.0) (2026-12-14)
+
+
+### Features
+
+* keep cohesive outcomes together and make PR size advisory ([#358](https://github.com/aitoroses/telar-guild/issues/358)) ([4cae572](https://github.com/aitoroses/telar-guild/commit/4cae57207ca744dd73a73b1afd30b45558d50879)), closes [#357](https://github.com/aitoroses/telar-guild/issues/357)
+
 ## [0.63.15](https://github.com/aitoroses/telar-guild/compare/v0.63.14...v0.63.15) (2026-12-14)
 
 

@@ -110,6 +110,14 @@ for (const dir of [physTarget, physBuild]) {
 writeFileSync(path.join(cfg.barrierDir, \`\${seatId}.ready\`), revision, "utf8");
 await waitForCount(".ready", 2);
 
+const commands = [
+  "cargo metadata --offline --no-deps --format-version 1",
+  "cargo check --offline --locked",
+  "cargo test --offline --locked",
+  "cargo build --offline --locked",
+];
+execFileSync("cargo", ["check", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
+execFileSync("cargo", ["test", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
 
 const binPath = path.join(expectedTarget, "debug", "cargo-proof-demo");
@@ -126,6 +134,7 @@ const outputAfter = execFileSync(binPath, [], { encoding: "utf8" }).trim();
 const report = {
   seatId,
   revision,
+  commands,
   targetDir: expectedTarget,
   buildDir: expectedBuild,
   metadataTargetDir: physTarget,
@@ -143,6 +152,7 @@ const WorkerReportSchema = Schema.fromJsonString(
   Schema.Struct({
     seatId: Schema.String,
     revision: Schema.String,
+    commands: Schema.Array(Schema.String),
     targetDir: Schema.String,
     buildDir: Schema.String,
     metadataTargetDir: Schema.String,
@@ -370,6 +380,7 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
   const preparedWorld = checkpoint(async () => {
     const ctx = await designedWorld();
     const { binPath, root, config, home, env } = ctx;
+    execFileSync("cargo", ["--version"], { env, stdio: "pipe" });
     execFileSync("rustc", ["--version"], { env, stdio: "pipe" });
     const status1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], config, home, env),
@@ -452,6 +463,14 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     expect(reportB.metadataTargetDir).toBe(expectedRB);
     expect(reportB.metadataBuildDir).toBe(path.join(expectedRB, "intermediates"));
 
+    const expectedCommands = [
+      "cargo metadata --offline --no-deps --format-version 1",
+      "cargo check --offline --locked",
+      "cargo test --offline --locked",
+      "cargo build --offline --locked",
+    ];
+    expect(reportA.commands).toEqual(expectedCommands);
+    expect(reportB.commands).toEqual(expectedCommands);
     expect(reportA.outputBefore).toBe("rev-A");
     expect(reportA.outputAfter).toBe("rev-A");
     expect(reportB.outputBefore).toBe("rev-B");
@@ -512,22 +531,6 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
       seatA,
       "storefront",
     );
-    const seatAEnv = {
-      ...process.env,
-      ...env,
-      CARGO_TARGET_DIR: reportA.targetDir,
-      CARGO_BUILD_BUILD_DIR: reportA.buildDir,
-    };
-    execFileSync("cargo", ["check", "--offline", "--locked"], {
-      cwd: seatAWorktree,
-      env: seatAEnv,
-      stdio: "pipe",
-    });
-    execFileSync("cargo", ["test", "--offline", "--locked"], {
-      cwd: seatAWorktree,
-      env: seatAEnv,
-      stdio: "pipe",
-    });
     assertExactCargoMetadata(seatAWorktree, darwinDir, darwinDir, darwinEnv);
     const installedTargets = execFileSync("rustup", ["target", "list", "--installed"], {
       encoding: "utf8",

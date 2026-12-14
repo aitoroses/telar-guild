@@ -74,6 +74,9 @@ export function checkGuildConfig(
       kinds: project.data.kinds,
       protocols: project.data.protocols,
       productionReady: project.data.productionReady,
+      ...(project.data.cargoProofCache !== undefined
+        ? { cargoProofCache: project.data.cargoProofCache }
+        : {}),
     };
     extensions["guild.resolved-repo"] = {
       repoId: repo.data.id,

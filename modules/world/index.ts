@@ -73,6 +73,15 @@ export {
   type PendingFindingRow,
 } from "./findings/index.ts";
 export {
+  CACHEDIR_TAG_SIGNATURE,
+  cargoAllocationReceipt,
+  cargoCacheDirTag,
+  deriveCargoProofCachePlan,
+  findIncompatibleCargoEnvKeys,
+  parseCanonicalSeatId,
+  provisionCargoProofCache,
+} from "./workspace/cargo-proof-cache.ts";
+export {
   WORKTREE_PREFACE,
   existingSeatEnvironment,
   removeSeatEnvironment,

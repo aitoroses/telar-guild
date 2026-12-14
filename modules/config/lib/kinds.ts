@@ -217,6 +217,51 @@ function missingErr(
   return { stage: "composition", path, code: "MissingResolvedField", reason, fix };
 }
 
+function resolveRepoDraft(
+  repo: ProjectDraft["repos"][number],
+  composed: ComposedKindDefaults,
+  rp: readonly ConfigPathSegment[],
+  errors: ConfigValidationError[],
+): RepoConfigData | undefined {
+  const docsPath = repo.docsPath ?? composed.docsPath;
+  const recipes = repo.recipes ?? composed.recipes;
+  const ci = repo.ci ?? composed.ci;
+  const productionCheck = repo.productionCheck ?? composed.productionCheck;
+  const measures = repo.measures ?? composed.measures;
+  const req = (field: string, val: unknown): void => {
+    if (val === undefined) {
+      errors.push(
+        missingErr(
+          [...rp, field],
+          `Repo "${repo.id}" has no resolved ${field}`,
+          `Add a project kind supplying ${field} or set repos[*].${field}`,
+        ),
+      );
+    }
+  };
+  req("recipes", recipes);
+  req("ci", ci);
+  req("productionCheck", productionCheck);
+  if (recipes === undefined || ci === undefined || productionCheck === undefined) return undefined;
+  return {
+    id: repo.id,
+    remote: repo.remote,
+    defaultBranch: repo.defaultBranch,
+    ...(repo.idealPath !== undefined ? { idealPath: repo.idealPath } : {}),
+    ...(docsPath !== undefined ? { docsPath } : {}),
+    ...(repo.releases !== undefined ? { releases: repo.releases } : {}),
+    recipes,
+    ci,
+    productionCheck,
+    measures: [...measures],
+    ...(repo.measureCommand !== undefined ? { measureCommand: [...repo.measureCommand] } : {}),
+    ...(repo.workspaceCacheFiles !== undefined
+      ? { workspaceCacheFiles: [...repo.workspaceCacheFiles] }
+      : {}),
+    ...(repo.overrides !== undefined ? { overrides: repo.overrides } : {}),
+  };
+}
+
 export function composeProjectDraft(
   draft: ProjectDraft,
   options?: ComposeProjectOptions,
@@ -271,45 +316,8 @@ export function composeProjectDraft(
   for (let r = 0; r < draft.repos.length; r += 1) {
     const repo = draft.repos[r];
     if (repo === undefined) continue;
-    const docsPath = repo.docsPath ?? composed.docsPath;
-    const recipes = repo.recipes ?? composed.recipes;
-    const ci = repo.ci ?? composed.ci;
-    const productionCheck = repo.productionCheck ?? composed.productionCheck;
-    const measures = repo.measures ?? composed.measures;
-    const rp: readonly ConfigPathSegment[] = [...prefix, "repos", r];
-    const req = (field: string, val: unknown): void => {
-      if (val === undefined) {
-        errors.push(
-          missingErr(
-            [...rp, field],
-            `Repo "${repo.id}" has no resolved ${field}`,
-            `Add a project kind supplying ${field} or set repos[*].${field}`,
-          ),
-        );
-      }
-    };
-    req("recipes", recipes);
-    req("ci", ci);
-    req("productionCheck", productionCheck);
-    if (recipes !== undefined && ci !== undefined && productionCheck !== undefined) {
-      resolvedRepos.push({
-        id: repo.id,
-        remote: repo.remote,
-        defaultBranch: repo.defaultBranch,
-        ...(repo.idealPath !== undefined ? { idealPath: repo.idealPath } : {}),
-        ...(docsPath !== undefined ? { docsPath } : {}),
-        ...(repo.releases !== undefined ? { releases: repo.releases } : {}),
-        recipes,
-        ci,
-        productionCheck,
-        measures: [...measures],
-        ...(repo.measureCommand !== undefined ? { measureCommand: [...repo.measureCommand] } : {}),
-        ...(repo.workspaceCacheFiles !== undefined
-          ? { workspaceCacheFiles: [...repo.workspaceCacheFiles] }
-          : {}),
-        ...(repo.overrides !== undefined ? { overrides: repo.overrides } : {}),
-      });
-    }
+    const resolved = resolveRepoDraft(repo, composed, [...prefix, "repos", r], errors);
+    if (resolved !== undefined) resolvedRepos.push(resolved);
   }
 
   const [firstRepo, ...restRepos] = resolvedRepos;
@@ -330,6 +338,7 @@ export function composeProjectDraft(
       doneWhen: draft.doneWhen,
       protocols: [firstProto, ...restProtos],
       productionReady: draft.productionReady,
+      ...(draft.cargoProofCache !== undefined ? { cargoProofCache: draft.cargoProofCache } : {}),
       ...(draft.overrides !== undefined ? { overrides: draft.overrides } : {}),
     }),
   );

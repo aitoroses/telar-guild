@@ -11,6 +11,11 @@ import { repositoryRule } from "../../primitives/index.ts";
 import { pendingFindingsBlock } from "../findings/index.ts";
 import { isInvestigator, isolationRequired } from "../investigation.ts";
 import {
+  cargoAllocationReceipt,
+  deriveCargoProofCachePlan,
+  provisionCargoProofCache,
+} from "../workspace/cargo-proof-cache.ts";
+import {
   existingSeatEnvironment,
   prepareSeatEnvironment,
   removeSeatEnvironment,
@@ -22,9 +27,9 @@ export const GUILD_ACP_RUNTIME_ID = "guild/runtime/acp/1";
  * telar/std's ACP runtime run in the guild seat's environment: a project seat's turn runs in its
  * git worktree on `seat/<installation>/<seat>` with the worktree preface, a new session's first
  * prompt then lists the seat's pending findings, every worker turn ends its prefix with the
- * repository rule, and the seat's end removes that worktree.
- * `telar attach` resumes the held session in that same directory, found from the seat without
- * preparing anything. Transport, outcome, transcripts and pricing stay acpRuntime's.
+ * repository rule (plus an assigned Cargo cache receipt when opted in), and the seat's end removes
+ * that worktree. `telar attach` resumes the held session in that same directory, found from the
+ * seat without preparing anything. Transport, outcome, transcripts and pricing stay acpRuntime's.
  */
 export const guildAcpRuntime: RuntimePlugin<typeof GUILD_ACP_RUNTIME_ID, AcpRuntimeCfg> =
   defineRuntime({
@@ -34,16 +39,31 @@ export const guildAcpRuntime: RuntimePlugin<typeof GUILD_ACP_RUNTIME_ID, AcpRunt
     start: (input, powers) => {
       if (isInvestigator(input.seat.role))
         throw new RuntimeError("ISOLATION_REQUIRED", isolationRequired);
+      const cargoPlan = deriveCargoProofCachePlan(input.seat, input.profile.cfg.env, powers);
+      if (cargoPlan !== undefined) provisionCargoProofCache(cargoPlan, input.seat, powers);
       const { dir, preface } = prepareSeatEnvironment(input.seat, powers);
       const promptPrefix = [
         preface,
         newSessionFindings(input.session, input.debts, powers.read),
         repositoryRule(input.seat.role),
+        cargoPlan !== undefined ? cargoAllocationReceipt(cargoPlan) : "",
       ]
         .filter((part) => part.length > 0)
         .join("\n\n");
       const spec = acpRuntime.start({ ...input, workspace: dir }, powers);
-      return { ...spec, ...(promptPrefix.length > 0 ? { promptPrefix } : {}) };
+      const env =
+        cargoPlan === undefined
+          ? spec.env
+          : {
+              ...spec.env,
+              CARGO_TARGET_DIR: cargoPlan.targetDir,
+              CARGO_BUILD_BUILD_DIR: cargoPlan.buildDir,
+            };
+      return {
+        ...spec,
+        ...(env !== undefined ? { env } : {}),
+        ...(promptPrefix.length > 0 ? { promptPrefix } : {}),
+      };
     },
     outcome: acpRuntime.outcome,
     end: ({ seat }, powers) => removeSeatEnvironment(seat, powers),
@@ -53,8 +73,18 @@ export const guildAcpRuntime: RuntimePlugin<typeof GUILD_ACP_RUNTIME_ID, AcpRunt
           "INVALID_INPUT",
           "runtime:resume-cmd needs the held seat; run telar attach with telar 6.35.0 or later",
         );
+      const cargoPlan = deriveCargoProofCachePlan(context.seat, profile.cfg.env, context.powers);
       const { dir } = existingSeatEnvironment(context.seat, context.powers);
-      return acpRuntime.resumeCmd?.(profile, session, dir);
+      const cmd = acpRuntime.resumeCmd?.(profile, session, dir);
+      if (cmd === undefined || cargoPlan === undefined) return cmd;
+      return {
+        ...cmd,
+        env: {
+          ...cmd.env,
+          CARGO_TARGET_DIR: cargoPlan.targetDir,
+          CARGO_BUILD_BUILD_DIR: cargoPlan.buildDir,
+        },
+      };
     },
     ...(acpRuntime.transcriptPath !== undefined
       ? { transcriptPath: acpRuntime.transcriptPath }

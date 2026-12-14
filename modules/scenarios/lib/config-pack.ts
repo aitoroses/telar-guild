@@ -504,6 +504,98 @@ function invalidMultiErrorScenario(): TelarScenarioV1 {
     .build();
 }
 
+function story48CargoProofCacheOptIn(): TelarScenarioV1 {
+  const admitted = admitFixture(
+    baseCfg(
+      [{ id: "core" }],
+      [
+        {
+          id: "rust-cli",
+          area: "core",
+          kinds: ["cli"],
+          doneWhen: "Checks pass",
+          productionReady: false,
+          cargoProofCache: true,
+          repos: [repoEntry("rust-cli")],
+        },
+        {
+          id: "ts-lib",
+          area: "core",
+          kinds: ["library"],
+          doneWhen: "Checks pass",
+          productionReady: false,
+          repos: [repoEntry("ts-lib")],
+        },
+      ],
+    ),
+  );
+  return storyScenario({
+    id: scenarioId("config/cargo-proof-cache-opt-in"),
+    title:
+      "Story 48: projects[].cargoProofCache opts a project in, leaves absent off, and rejects non-boolean values",
+    stories: [storyId("story-48")],
+    origin: { kind: "plugin-config", config: admitted, spec: checkGateReleaseSpec() },
+  })
+    .extension(
+      { kind: "guild.config-check", resolveFor: { projectId: "rust-cli", repoId: "rust-cli" } },
+      {
+        id: "resolve-opted-in-project",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-project": { id: "rust-cli", cargoProofCache: true },
+          },
+        },
+      },
+    )
+    .extension(
+      { kind: "guild.config-check", resolveFor: { projectId: "ts-lib", repoId: "ts-lib" } },
+      {
+        id: "resolve-default-off-project",
+        expect: {
+          extensions: {
+            "guild.config-errors": [],
+            "guild.resolved-project": { id: "ts-lib" },
+          },
+        },
+      },
+    )
+    .extension(
+      {
+        kind: "guild.config-check",
+        rawConfig: baseCfg(
+          [{ id: "core" }],
+          [
+            {
+              id: "bad-cache-flag",
+              area: "core",
+              kinds: ["cli"],
+              doneWhen: "Never admits",
+              productionReady: false,
+              cargoProofCache: "yes",
+              repos: [repoEntry("bad-cache-flag")],
+            },
+          ],
+        ),
+      },
+      {
+        id: "reject-non-boolean-cargo-proof-cache",
+        expect: {
+          extensions: {
+            "guild.config-errors": [
+              {
+                stage: "schema",
+                path: ["projects", 0, "cargoProofCache"],
+                code: "InvalidType",
+              },
+            ],
+          },
+        },
+      },
+    )
+    .build();
+}
+
 export function buildConfigScenarios(): readonly NamedScenarioFile[] {
   return [
     { fileName: "01-multi-repo-project.scenario.json", scenario: story48MultiRepo("own-recipes") },
@@ -516,6 +608,10 @@ export function buildConfigScenarios(): readonly NamedScenarioFile[] {
     { fileName: "03-measure-na-never-zero.scenario.json", scenario: story50MeasureNaNeverZero() },
     { fileName: "04-area-grouping.scenario.json", scenario: story51AreaGrouping() },
     { fileName: "05-invalid-multi-error.scenario.json", scenario: invalidMultiErrorScenario() },
+    {
+      fileName: "06-cargo-proof-cache-opt-in.scenario.json",
+      scenario: story48CargoProofCacheOptIn(),
+    },
   ];
 }
 

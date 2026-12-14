@@ -1,0 +1,67 @@
+{
+  "format": "guild.cargo-proof-cache-handoff/1",
+  "pinnedTelarVersion": "6.48.3",
+  "declaration": {
+    "grantee": "guild",
+    "root": "cache",
+    "pathTemplate": "<project>/cargo-target-{seat}",
+    "owner": "ended-seat",
+    "hostStatus": "inactive (DISPOSABLE_CACHES_INACTIVE on telar v6.48.3; left unset)"
+  },
+  "tag": {
+    "filename": "CACHEDIR.TAG",
+    "signature": "Signature: 8a477f597d28d172789f06886806bc55",
+    "ownershipComments": [
+      "# owner: guild/cargo-proof-cache",
+      "# project: <project>",
+      "# seat: <seat>",
+      "# slot: root | intermediates | darwin-check | isolated | isolated/intermediates | isolated/darwin-check"
+    ]
+  },
+  "sampleAllocation": {
+    "project": "telar",
+    "seat": "s-000804",
+    "path": "telar/cargo-target-s-000804",
+    "reservedChildren": [
+      "intermediates",
+      "darwin-check",
+      "isolated",
+      "isolated/intermediates",
+      "isolated/darwin-check"
+    ]
+  },
+  "accountingObservation": {
+    "measurementSurface": "telar status --json (instances[].disk.usedBytes = sum(stateDir) + sum(dataDir), no-follow symlink scan)",
+    "countedOnce": true,
+    "reconciliationNote": "Each seat subtree under roots/cache/<project>/cargo-target-<seat> holds all target, intermediates, darwin-check, and isolated descendants under one parent directory so disk scans count every byte once. Non-cache trail/worktree deltas are reconciled separately in tests/host-cargo-accounting.test.ts.",
+    "sampleBytes": {
+      "coldReservedTagBytesPerDir": 215,
+      "warmedZeroDepFixtureBytesRange": "1500000-4000000",
+      "warmedWorkspacePlanningExampleGiB": "8-9"
+    },
+    "guildReclamationEnabled": false,
+    "guildMakesEligibilityVerdict": false,
+    "lifecycle": [
+      "admission/registration/idle: zero cache directories created or written",
+      "first eligible proof-seat start (builder, verifier, reviewer, architect): parent R and 5 reserved child CACHEDIR.TAG files created under roots/cache/<project>/cargo-target-<seat>",
+      "repeated turns, retries, failover, and telar attach resumeCmd: exact same R and R/intermediates reused with zero data replacement",
+      "seat settlement (end): gitWorkspace.remove removes only roots/workspaces/<seat>; roots/cache/<project>/cargo-target-<seat> remains intact for F2 measurement and future opt-in reclamation"
+    ]
+  },
+  "openConfirmations": [
+    {
+      "caseId": "c-000730",
+      "role": "F2 cache ownership proof owner",
+      "status": "pending-owner-confirmation",
+      "visibilityNote": "Case c-000730 is outside this installation's seat view; routed through lead and chief of staff at Accept.",
+      "requiredConfirmation": "Confirm ended-seat template matching for <project>/cargo-target-{seat} (six- and seven-digit canonical seat ids), CACHEDIR.TAG acceptance, active-seat exclusion, and other-user protection."
+    },
+    {
+      "caseId": "c-000738",
+      "role": "F2 rollout verification owner",
+      "status": "pending-owner-confirmation",
+      "visibilityNote": "Case c-000738 is outside this installation's seat view; routed through lead and chief of staff at Accept.",
+      "requiredConfirmation": "Confirm disk budget headroom accounting, ended/exit proof under F2.5 activation, and rollout readiness before enabling disposableCaches."
+    }
+  ]
+}

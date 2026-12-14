@@ -26,16 +26,19 @@ export function isGuildRole(value: string): value is GuildRole {
   return GUILD_ROLE_SET.has(value);
 }
 
-const REPOSITORY_WORKERS: ReadonlySet<string> = new Set<GuildRole>([
-  "builder",
-  "verifier",
-  "reviewer",
-  "architect",
-]);
+export const REPOSITORY_WORKER_ROLES = ["builder", "verifier", "reviewer", "architect"] as const;
+
+type RepositoryWorkerRole = (typeof REPOSITORY_WORKER_ROLES)[number];
+
+const REPOSITORY_WORKERS: ReadonlySet<string> = new Set<GuildRole>(REPOSITORY_WORKER_ROLES);
+
+export function isRepositoryWorker(role: string): role is RepositoryWorkerRole {
+  return REPOSITORY_WORKERS.has(role);
+}
 
 export const REPOSITORY_RULE =
   "Read each repo's root AGENTS.md and applicable directory instructions at the revision you work on. Recheck when scope or revision changes. Without a root file, only investigate or carry out an authorized preparation change. Land it before product edits. Follow local checks within your role. Keep outputs in assigned measured storage, including in child processes and fixtures. Wait on busy resources. Record gaps and continue when verification is clear. For a missing guarantee or conflict, stop that step and report evidence through your role.";
 
 export function repositoryRule(role: string): string {
-  return REPOSITORY_WORKERS.has(role) ? REPOSITORY_RULE : "";
+  return isRepositoryWorker(role) ? REPOSITORY_RULE : "";
 }

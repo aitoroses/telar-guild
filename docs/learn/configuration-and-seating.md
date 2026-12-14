@@ -151,17 +151,44 @@ Registration can proceed without a root file. In that case, workers can investig
 
 ### Cargo build targets
 
-A Cargo build writes its compiler output to its target directory, and its intermediates to its build directory, which is the target directory unless `build.build-dir` or `CARGO_BUILD_BUILD_DIR` moves it. Output under a temporary directory or a scratch checkout escapes the installation's disk measurement, and nothing reclaims it.
+A Cargo build writes its compiler output to its target directory, and its intermediates to its build directory, which is the target directory unless `build.build-dir` or `CARGO_BUILD_BUILD_DIR` moves it. Output under a temporary directory or a scratch checkout escapes the installation's disk measurement, and sharing one target directory across concurrent seats causes binary collisions.
 
-Before upgrading from a version that put Cargo instructions in worker prompts, move the procedure into each affected repository's [working instructions](#repository-instructions) and standard checks. Check both directories before compiling, including in subprocesses and fixtures. Wait on a busy target and stop if a path is unverified. Report the command, effective paths and allocation needed. Check an isolated proof separately. Guild does not intercept Cargo.
+Guild owns opt-in per-seat placement under `roots/cache`, Telar owns tool-agnostic disk measurement and future reclamation, and each repository keeps its own Cargo commands and preflight checks in its [working instructions](#repository-instructions). Guild does not intercept Cargo or guess a project's language.
 
-To give seats targets inside the disk budget:
+#### Opt-in per-seat allocation (`projects[].cargoProofCache`)
 
-1. Reserve one directory per seated role under the installation's `roots/cache`, for example `<roots/cache>/engine/target-builder` and `<roots/cache>/engine/target-reviewer`. Reserve a separate directory for each proof that needs isolation or another target triple, for example `<roots/cache>/engine/target-proof`. Two roles never share a directory.
-2. In your private configuration, set `CARGO_TARGET_DIR` to the absolute path in each role's profile `cfg.env`. `{{cache}}` in `workspaceCacheFiles` expands per repo only, so a cache file cannot give each role its own target. Seats on one profile share its target and wait on Cargo's lock in turn. Leave `CARGO_BUILD_BUILD_DIR` and `build.build-dir` unset so intermediates stay in the target; to separate them, set `CARGO_BUILD_BUILD_DIR` in the same `cfg.env` to another directory under that role's reservation, for example `<roots/cache>/engine/build-builder`.
-3. Run `telar check` on the changed configuration. Confirm each directory is writable by the seat's user and has headroom. In a seat's worktree, run `cargo metadata --offline --no-deps --format-version 1` with the same environment and `--config` values as the real build command. It shows `target_directory` and `build_directory`, and both must sit under `roots/cache`. `cargo metadata` sees only its own invocation: it does not see a `--target-dir` passed to the build, or a wrapper or script that changes the environment, so a seat reads those from the real command first. Then compare `telar status --json` disk readings before and after one build.
-4. When a seat reports a missing or conflicting target or build directory, provision the directory or fix the profile or repo Cargo config, then let the seat retry.
+Set `cargoProofCache: true` on a project in `telar.config.ts` (see [`projects[].cargoProofCache`](../reference/config.md#projects)). When absent or `false`, behavior and adopted rules stay unchanged.
 
-Measurement is not disposal: a directory under `roots/cache` counts against the disk budget, and nothing in this setup deletes it. Reclaiming output that no seat uses is separate opt-in work.
+For an opted-in project `P`, [`guild/runtime/acp/1`](../reference/runners.md#guildruntimeacp1) derives and provisions one isolated subtree per eligible proof seat (`builder`, `verifier`, `reviewer`, `architect`) on every eligible start (new or resumed session, retry, failover, or predecessor continuation):
+
+- Target directory (`CARGO_TARGET_DIR`): `R = <roots/cache>/P/cargo-target-<seat>`, matching Telar's F2 `ended-seat` declaration template (`P/cargo-target-{seat}`) with canonical six- or seven-digit seat ids.
+- Intermediate build directory (`CARGO_BUILD_BUILD_DIR`): `R/intermediates`.
+- Reserved empty subdirectories under the same parent `R`: `R/darwin-check` (for local Apple lint, setting both variables to `R/darwin-check`), `R/isolated`, `R/isolated/intermediates`, and `R/isolated/darwin-check` (for separate checkouts).
+- Each reserved directory carries a standard `CACHEDIR.TAG` with Guild's project and seat ownership comment. Guild checks every prefix for writability and symlinks before writing and refuses pre-existing unowned, mismatched, or linked paths without adopting or retagging them.
+- Each selected turn appends a short allocation receipt naming the assigned absolute paths so a worker can detect a stripped or redirected environment independently of `env`. `telar attach` reuses the same derivation via `read` and `roots` only without allocating. Non-proof roles, manual seats, disabled or legacy projects, admission, idle passes, and seat `end` touch no cache path.
+
+#### Prerequisites and opt-in steps
+
+1. Upgrade the installation to a Guild release that includes `projects[].cargoProofCache` (`telar update`).
+2. Remove static `CARGO_TARGET_DIR`, `CARGO_BUILD_BUILD_DIR`, and `CARGO_BUILD_TARGET_DIR` entries from proof-role profile `cfg.env`; both admission and runtime start refuse them when `cargoProofCache: true`.
+3. Seat every automated proof role (`builder`, `verifier`, `reviewer`, `architect`) on [`guild/runtime/acp/1`](../reference/runners.md#guildruntimeacp1) profiles (including every fallback profile), or set `manual: true`.
+4. Ensure reserved paths under `<roots/cache>/P/cargo-target-<seat>` are clean (no symlinks and no pre-existing unowned directories).
+5. Keep repository preflight checks in `AGENTS.md` verifying both effective physical paths via `cargo metadata --offline --no-deps --format-version 1` equal the assigned pair before each build, including subprocesses, fixtures, `R/darwin-check`, and `R/isolated`.
+6. Set `cargoProofCache: true` on the project, run `telar check`, confirm adopted rules and `telar status --json` disk readings, and verify one real worker turn resolves `target_directory` and `build_directory` to its assigned `R` and `R/intermediates`.
+
+#### Disk budget before F2.5 reclamation
+
+Measurement is not disposal: each seat subtree under `roots/cache` is counted once against `diskBudgetBytes` in `telar status --json`, and nothing in this release deletes ended-seat output (`disposableCaches` stays unset because Telar v6.48.3 refuses nonempty declarations with `DISPOSABLE_CACHES_INACTIVE`). As a planning example, one warmed Rust workspace target can use 8–9 GiB per seat, plus cross-target builds (`R/darwin-check`) and retained ended-seat trees until F2.5 activates reclamation. Cap concurrent builds with [`slots.build`](../reference/config.md#top-level-settings), verify headroom before opting in, monitor cumulative growth in `telar status --json`, and defer opt-in if usage is unverified or near budget.
+
+#### Rollback and remaining limitations
+
+To roll back, drain active proof seats, set `cargoProofCache: false` (or remove the field), restore prior safe settings, run `telar check`, and let the host adopt the updated rules; existing bytes under `roots/cache` stay untouched.
+
+Remaining limitations:
+
+- Manual seats and non-proof roles are outside automatic provisioning.
+- Guild grants do not expand an adapter's own filesystem sandbox; if an adapter cannot preserve both environment variables or write to its assigned seat subtree, stop the affected build and report the exact blocker rather than widening cache permissions or falling back.
+- Repository scripts or skills that override `CARGO_TARGET_DIR` or `--target-dir` (such as `$PWD/target`) must be updated in their owning repository; Guild does not intercept Cargo.
+- Ended-seat reclamation remains inactive until Telar F2.5 is enabled and confirmed by the F2 ownership and rollout owners.
 
 Configuration and seating put a team into motion. Next, [Measures and health](measures-and-health.md) explains how guild measures every run from the trail and keeps repositories healthy.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.9](https://github.com/aitoroses/telar-guild/compare/v0.63.8...v0.63.9) (2026-12-14)
+
+
+### Bug Fixes
+
+* **roles:** keep worker Cargo output in the seat's measured target ([#340](https://github.com/aitoroses/telar-guild/issues/340)) ([e88b421](https://github.com/aitoroses/telar-guild/commit/e88b421c643d94193dabf6595d79dc99da0ad139))
+
 ## [0.63.8](https://github.com/aitoroses/telar-guild/compare/v0.63.7...v0.63.8) (2026-12-14)
 
 

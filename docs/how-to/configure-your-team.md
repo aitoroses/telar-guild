@@ -100,7 +100,7 @@ Telar waits for the current turn to finish and opens the native program in the s
 
 **Exit the native program to give the seat back.** Disconnecting from Rex can leave it running. After it exits, Telar releases the hold and the next turn can resume the same session. This works without bb.
 
-The seat needs a session from a previous turn on [`guild/runtime/acp/1`](../reference/runners.md#guildruntimeacp1) and a `resumeCmd` that takes `{session}`. The example below configures the architect for terminal access. The chief is manual in this example. Give it a resumable runtime profile too if you want to attach to it.
+The seat needs a session from a previous turn on [`guild/runtime/acp/1`](../reference/runners.md#guildruntimeacp1) and a `resumeCmd` that takes `{session}`. The example below configures the architect for terminal access. The optional `surfaces` line also enables the [bb terminal commands](#watch-and-attach-from-a-bb-terminal) below. Omit it if you only use Rex. The chief is manual in this example. Give it a resumable runtime profile too if you want to attach to it.
 
 <!-- x-release-please-start-version -->
 
@@ -109,6 +109,7 @@ import { "guild" as installation } from "github:aitoroses/telar-guild@v0.63.10";
 
 export default installation.config({
   name: "acme",
+  surfaces: { "guild/surface/bb/1": {} },
   seating: {
     roles: {
       user: { manual: true },
@@ -142,7 +143,7 @@ export default installation.config({
 
 The optional [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) runs inside a bb environment terminal. Its inbox lists seats that need attention and unanswered questions. It opens the native program in that terminal. Native chat threads and a composer in bb are still pending [telar#544](https://github.com/aitoroses/telar/issues/544).
 
-For this terminal integration, add `surfaces: { "guild/surface/bb/1": {} }` to the configuration above. Watch the inbox in one terminal and attach in another.
+With the optional `surfaces` line in place, watch the inbox in one terminal and attach in another. The architect still uses the default terminal unless you pass `--surface`.
 
 ```sh
 telar -i acme status --surface guild/surface/bb/1 --watch

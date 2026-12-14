@@ -10,13 +10,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { afterAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { CACHEDIR_TAG_SIGNATURE, cargoCacheDirTag } from "../modules/world/index.ts";
 import {
   cargoBinDir,
   initRustFixtureOrigin,
   resolveMeasuredFixtureBase,
   sumTreeBytes,
+  warmRustToolchain,
   writeEnvAcp,
 } from "./lib/cargo-proof-harness.ts";
 import {
@@ -35,6 +36,7 @@ import { parseStatusView } from "./lib/trail-seats.ts";
 
 const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
 const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-accounting-"));
+beforeAll(() => warmRustToolchain(fixtureScratch, cargoBinDir()));
 afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const StatusDiskSchema = Schema.fromJsonString(

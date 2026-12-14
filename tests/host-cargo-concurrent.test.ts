@@ -15,11 +15,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { afterAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import {
   cargoBinDir,
   initRustFixtureOrigin,
   resolveMeasuredFixtureBase,
+  warmRustToolchain,
   writeEnvAcp,
 } from "./lib/cargo-proof-harness.ts";
 import {
@@ -37,6 +38,7 @@ import { parseStatusView } from "./lib/trail-seats.ts";
 
 const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
 const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-concurrent-"));
+beforeAll(() => warmRustToolchain(fixtureScratch, cargoBinDir()));
 afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const DESIGN = {
@@ -64,8 +66,8 @@ const seatId = seatFull.split("/")[1] ?? seatFull;
 const targetDir = process.env.CARGO_TARGET_DIR ?? "";
 const buildDir = process.env.CARGO_BUILD_BUILD_DIR ?? "";
 
-const showText = execFileSync(process.env.TELAR_BIN, ["show"], { encoding: "utf8" });
-const isRevB = showText.includes("Concurrent Rust build B");
+const promptText = process.env.TELAR_PROMPT_TEXT ?? "";
+const isRevB = promptText.includes("c-000003");
 if (isRevB) {
   execFileSync("git", ["fetch", "-q", "origin", "rev-b"], { cwd: process.cwd(), stdio: "pipe" });
   execFileSync("git", ["merge", "--ff-only", "FETCH_HEAD"], { cwd: process.cwd(), stdio: "pipe" });

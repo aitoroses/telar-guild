@@ -9,6 +9,7 @@ import {
   testConfig,
   testConfigInput,
 } from "../../config/index.ts";
+import { CARGO_TARGET_RULE } from "../../primitives/index.ts";
 import { guildInstallation } from "../index.ts";
 
 import { resultKindIs, twoAreaInput } from "./guild-spec-fixtures.ts";
@@ -85,6 +86,25 @@ describe("guildInstallation guides, splits, CI recovery, and escalation", () => 
     );
     expect(skill).toContain("never a provider dialog");
     expect(skill).toContain("`priorFindings`");
+  });
+
+  it("ends each worker guide with the Cargo target rule and gives no other role or the skill a second copy", () => {
+    const spec = guildInstallation(testConfig());
+    for (const [name, role] of Object.entries(spec.roles)) {
+      const worker = ["builder", "verifier", "reviewer", "architect"].includes(name);
+      expect(role.guide?.endsWith(`\n\n${CARGO_TARGET_RULE}`) ?? false, name).toBe(worker);
+      expect(role.guide?.split(CARGO_TARGET_RULE).length ?? 1, name).toBe(worker ? 2 : 1);
+    }
+    const proofCheck = JSON.stringify(spec.schemas);
+    expect(proofCheck).toContain(
+      "a Cargo build keeps the running seat's target and build directories",
+    );
+    const skill = readFileSync(
+      path.resolve(import.meta.dirname, "../../../skills/guild/SKILL.md"),
+      "utf8",
+    );
+    expect(skill).toContain("## Cargo build targets");
+    expect(skill).toContain("never compiler output");
   });
 
   it("guides reviewers not to reopen verbatim move PRs solely for exceeding the default diff-size cap", () => {

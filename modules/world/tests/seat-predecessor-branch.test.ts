@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FakeReadSeat, ShowCase, WorldPowers } from "telar/spec";
+import { CARGO_TARGET_RULE } from "../../primitives/index.ts";
 import {
   createWorld,
   git,
@@ -17,6 +18,7 @@ afterEach(removeWorlds);
 
 const PREFACE =
   "Work directly in this seat worktree on its seat branch, or its <seat branch>-<part> branches for a stacked split; do not copy the repo elsewhere or check out any other branch.";
+const BUILDER_PREFIX = `${PREFACE}\n\n${CARGO_TARGET_RULE}`;
 
 const cases: readonly ShowCase[] = [outcome, { ...outcome, id: "c-000011" }];
 const caseSeat = (seat: string, caseId = "c-000010", role = "builder") => ({
@@ -69,10 +71,12 @@ describe("a replacement seat continues its predecessor's pushed branch", () => {
     expect(spec.promptPrefix).toContain(
       "close any open pull request from the predecessor branch with a comment linking the new one",
     );
+    expect(spec.promptPrefix?.startsWith(PREFACE)).toBe(true);
+    expect(spec.promptPrefix?.endsWith(`.\n\n${CARGO_TARGET_RULE}`)).toBe(true);
 
     const lsRemotes = () => w.gitCalls.filter((c) => c.args?.[0] === "ls-remote").length;
     const before = lsRemotes();
-    expect(startTurn(powers, next)).toMatchObject({ cwd: dir, promptPrefix: PREFACE });
+    expect(startTurn(powers, next)).toMatchObject({ cwd: dir, promptPrefix: BUILDER_PREFIX });
     expect(lsRemotes()).toBe(before);
     expect(git(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000003");
   });
@@ -115,7 +119,7 @@ describe("a replacement seat continues its predecessor's pushed branch", () => {
     const dir = join(w.roots.workspaces, "s-000002", "app");
     expect(git(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("seat/acme/s-000002");
     expect(git(dir, "rev-parse", "HEAD")).toBe(mainHead);
-    expect(spec.promptPrefix).toBe(PREFACE);
+    expect(spec.promptPrefix).toBe(BUILDER_PREFIX);
   });
 
   it.each([

@@ -2,6 +2,12 @@
 
 guild is an installation of telar: roles, protocols, message kinds, judgments, reactions, queries, panels and project kinds, agnostic of any team. It is a specification. telar loads it and runs it, and telar holds every command ([telar ADR 0042](https://github.com/aitoroses/telar/blob/main/docs/adr/0042-a-team-writes-telar-config-ts-and-telar-locks-and-homes-the-installation.md), [ADR 0064](docs/adr/0064-guild-declares-a-specification-for-telar.md)). A team writes only its `telar.config.ts`, in its own private repo ([ADR 0062](docs/adr/0062-the-team-configuration-has-a-private-home.md)). Write behaviour as protocols, schemas and fills that telar runs. `just thin` ratchets guild's own runtime code down.
 
+## Start here
+
+Use the tools in [mise.toml](mise.toml). Run `pnpm install --frozen-lockfile`, then `just test --plan` to see which suites a change selects. [Source layout](README.md#source-layout) maps the installation and its checks. The first run needs `gh` access to the [pinned Telar release](telar-pin.json). For a stale generated reference, run the generator named in the error. Report the failing command and evidence if a prerequisite is missing.
+
+**Could a team with an unfamiliar toolchain use this instruction unchanged?** Keep role duties and delivery guarantees in Guild. Put project procedures in the repository that owns them. Prefer a check that contributors can run. When it covers a rule, remove the redundant prompt text. Keep a short pointer where judgment is still needed. Apply [ADR 0132](docs/adr/0132-repositories-own-their-working-instructions.md) to Guild itself.
+
 ## The truth
 
 Decisions decide, and everything else derives from them. Before you design, write a ticket, or call a question open, search these, newest first:

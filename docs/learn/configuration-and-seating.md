@@ -141,11 +141,19 @@ export default guild.config({
 
 <!-- x-release-please-end -->
 
+### Repository instructions
+
+Each repository's root `AGENTS.md` is the starting point for contributors. Point to setup, the verification command, required evidence, local decisions and troubleshooting. Use directory instructions to narrow the scope in a monorepo. Keep private paths in the installation. A contributor should be able to follow the same procedure outside Guild.
+
+Builders, verifiers, reviewers and architects read the instructions at the revision they work on. The [ACP runtime](../reference/runners.md#guildruntimeacp1) reminds them on fresh and resumed turns. Manual workers follow the same role guide. The role and the brief still determine authority and required evidence.
+
+Registration can proceed without a root file. In that case, workers can investigate and the team can order a preparation change based on the repository's scripts, CI and documentation. Land it before product edits. If a local check is clear despite a documentation gap, record the gap and continue. If an essential instruction is missing or conflicts with the brief, stop the affected step and report the evidence. Workers apply this rule even when their tools do not load instructions automatically.
+
 ### Cargo build targets
 
 A Cargo build writes its compiler output to its target directory, and its intermediates to its build directory, which is the target directory unless `build.build-dir` or `CARGO_BUILD_BUILD_DIR` moves it. Output under a temporary directory or a scratch checkout escapes the installation's disk measurement, and nothing reclaims it.
 
-Builders, verifiers, reviewers and architects get one rule on every turn, fresh or resumed, in their role guide and their [ACP turn prompt](../reference/runners.md#guildruntimeacp1): when the repo builds with Cargo, keep compiler output in the seat's effective target and build directories, both under the installation's cache, across subprocesses, temporary checkouts and fixtures. A seat never redirects output to a temporary directory, scratch, or a fallback when its target is busy. When no suitable location exists or either directory points elsewhere, the seat stops before compiling and reports the command, the effective paths and what to provision. The rule is guidance a seat follows. guild does not intercept Cargo.
+Before upgrading from a version that put Cargo instructions in worker prompts, move the procedure into each affected repository's [working instructions](#repository-instructions) and standard checks. Check both directories before compiling, including in subprocesses and fixtures. Wait on a busy target and stop if a path is unverified. Report the command, effective paths and allocation needed. Check an isolated proof separately. Guild does not intercept Cargo.
 
 To give seats targets inside the disk budget:
 

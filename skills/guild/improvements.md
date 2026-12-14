@@ -21,6 +21,8 @@ Run `telar query retro-window PROJECT all --limit 0 --json` and `telar query vit
 
 Look for reopens, weak designs, repeated detours and review findings accepted without scrutiny. Check navigation, access to information, tool use, unwired checks, unnecessary instructions and reviewer judgment calls. Identify recurring defects that warrant a focused Garden experiment. Compare elapsed time, cost, token and cache readings against routing, readers and reopen policy. Local read-only helpers can investigate independent questions. Synthesize one batch.
 
+When two workers miss the same repository check, compare their instructions at the relevant revisions with the actual scripts and CI. Cite the missed steps and extra review rounds. Reuse the same problem key across roles. A one-off documentation gap with no evidence of harm can stay a note.
+
 ### Gardener
 
 Read `telar query garden-context PROJECT REPO --limit 0 --json`. Inspect the repo's own tests, terminology and decisions. Choose one question. Use these companions when available within the same isolation limits. Otherwise run the described experiment with local tools.
@@ -31,6 +33,8 @@ Read `telar query garden-context PROJECT REPO --limit 0 --json`. Inspect the rep
 - **verify** — Exercise one real user path, show the failure it detects and prove cleanup. Try `pstack:create-verification-skill`, `pstack:maintain-verification-skill` and `pstack:principle-test-behavior-not-implementation`.
 - **no-prose** — Count instruction bytes. Prove a replacement check catches a violation. For remaining rules set a deletion criterion in advance and compare three blinded runs with and without the text. Try `pstack:no-prose` and the `pstack:poteto-mode` eval playbook.
 - **challenge** — Keep the User's constraints fixed. Measure a baseline and repeat the same workload after the experiment. Report cost and tradeoffs. Try `pstack:sharpen`, `pstack:benchmark-checklist`, `pstack:principle-explain-the-number` and the `pstack:poteto-mode` hillclimb and perf-issue playbooks.
+
+For a repository instruction gap, try removing the cause first. Then try a check in the standard verification command, a local skill for a longer procedure or a short pointer in the applicable `AGENTS.md`. Remove obsolete text. In a clean copy, repeat the task with only repository instructions. Record whether the old failure is caught, a good change still passes and a contributor can discover the check without Guild. Keep project procedures out of shared role guides.
 
 ### Submit findings
 

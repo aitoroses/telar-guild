@@ -1,11 +1,20 @@
 import * as Schema from "effect/Schema";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
-import { describe, expect, inject, it } from "vitest";
-import { CACHEDIR_TAG_SIGNATURE } from "../modules/world/index.ts";
+import { afterAll, describe, expect, inject, it } from "vitest";
+import { CACHEDIR_TAG_SIGNATURE, cargoCacheDirTag } from "../modules/world/index.ts";
 import {
   cargoBinDir,
   initRustFixtureOrigin,
+  resolveMeasuredFixtureBase,
   sumTreeBytes,
   writeEnvAcp,
 } from "./lib/cargo-proof-harness.ts";
@@ -16,8 +25,6 @@ import {
   acmeConfig,
   acpSeating,
   checkpoint,
-  createHostScratch,
-  openingWorld,
   refusalOf,
   runTelar,
   seatOf,
@@ -25,7 +32,9 @@ import {
 } from "./lib/host-harness.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 
-const scratch = createHostScratch("host-cargo-accounting-");
+const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
+const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-accounting-"));
+afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const StatusDiskSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -36,6 +45,8 @@ const StatusDiskSchema = Schema.fromJsonString(
             totalBytes: Schema.Number,
             stateBytes: Schema.Number,
             shareBytes: Schema.Number,
+            budgetBytes: Schema.Number,
+            overBudget: Schema.Boolean,
           }),
         ),
       }),
@@ -44,10 +55,22 @@ const StatusDiskSchema = Schema.fromJsonString(
 );
 const decodeStatusDisk = Schema.decodeUnknownSync(StatusDiskSchema);
 
+const WorkerReportSchema = Schema.fromJsonString(
+  Schema.Struct({
+    targetDir: Schema.String,
+    buildDir: Schema.String,
+    binPath: Schema.String,
+    output: Schema.String,
+  }),
+);
+const decodeWorkerReport = Schema.decodeUnknownSync(WorkerReportSchema);
+
 function diskReading(statusStdout: string): {
   readonly totalBytes: number;
   readonly stateBytes: number;
   readonly shareBytes: number;
+  readonly budgetBytes: number;
+  readonly overBudget: boolean;
 } {
   const disk = decodeStatusDisk(statusStdout).instances[0]?.disk;
   if (disk === undefined) {
@@ -56,19 +79,67 @@ function diskReading(statusStdout: string): {
   return disk;
 }
 
+function copyCheckedWorld(name: string, checkedRoot: string) {
+  const root = path.join(fixtureScratch, name);
+  cpSync(checkedRoot, root, { recursive: true });
+  return {
+    root,
+    config: path.join(root, "acme"),
+    home: path.join(root, "home"),
+    binDir: path.join(root, "bin"),
+  };
+}
+
 describe("cargo accounting hand-off and inactive reclamation", () => {
   const designedAccounting = checkpoint(async () => {
     const binPath = inject("telarBin");
-    const world = openingWorld(scratch, "accounting-measured", [], inject("checkedRoot"));
+    const world = copyCheckedWorld("accounting-measured", inject("checkedRoot"));
     const rustRepo = initRustFixtureOrigin(path.join(world.root, "rust-origin"));
     const cargoDir = cargoBinDir();
-    const env = { PATH: `${world.binDir}:${cargoDir}:/usr/bin:/bin` };
+    const env = {
+      PATH: `${world.binDir}:${cargoDir}:/usr/bin:/bin`,
+      TMPDIR: fixtureScratch,
+    };
 
+    const reportPath = path.join(world.root, "worker-report.json");
     const workerScript = path.join(world.root, "build-worker.mjs");
     writeFileSync(
       workerScript,
       `import { execFileSync } from "node:child_process";
+import { realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const assignedBase = ${JSON.stringify(assignedBase)};
+const reportPath = ${JSON.stringify(reportPath)};
+const expectedTarget = realpathSync(process.env.CARGO_TARGET_DIR ?? "");
+const expectedBuild = realpathSync(process.env.CARGO_BUILD_BUILD_DIR ?? "");
+const meta = JSON.parse(
+  execFileSync("cargo", ["metadata", "--offline", "--no-deps", "--format-version", "1"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+  }),
+);
+const physTarget = realpathSync(meta.target_directory);
+const physBuild = realpathSync(meta.build_directory);
+if (physTarget !== expectedTarget || physBuild !== expectedBuild) {
+  throw new Error(\`metadata mismatch: target=\${physTarget} vs \${expectedTarget}, build=\${physBuild} vs \${expectedBuild}\`);
+}
+for (const dir of [physTarget, physBuild]) {
+  if (!dir.startsWith(\`\${assignedBase}/\`) && dir !== assignedBase) {
+    throw new Error(\`cargo directory escaped assigned measured storage: \${dir} not under \${assignedBase}\`);
+  }
+  const probe = path.join(dir, ".write-probe");
+  writeFileSync(probe, "ok", "utf8");
+  unlinkSync(probe);
+}
 execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), stdio: "pipe" });
+const binPath = path.join(physTarget, "debug", "cargo-proof-demo");
+const output = execFileSync(binPath, [], { encoding: "utf8" }).trim();
+writeFileSync(
+  reportPath,
+  JSON.stringify({ targetDir: physTarget, buildDir: physBuild, binPath, output }, null, 2),
+  "utf8",
+);
 `,
       "utf8",
     );
@@ -127,16 +198,18 @@ execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), 
       ...env,
       TELAR_SEAT: `acme/${archSeat}`,
     });
-    return { binPath, world, env };
+    return { binPath, world, env, reportPath };
   });
 
-  it("designs opted-in accounting fixture before build", async () => {
+  it("designs opted-in accounting fixture inside assigned measured storage before build", async () => {
     const { world } = await designedAccounting();
+    const canonicalRoot = realpathSync(world.root);
+    expect(canonicalRoot.startsWith(`${assignedBase}/`)).toBe(true);
     expect(existsSync(path.join(world.root, "design.json"))).toBe(true);
   });
 
   const preparedAccounting = checkpoint(async () => {
-    const { binPath, world, env } = await designedAccounting();
+    const { binPath, world, env, reportPath } = await designedAccounting();
     await runTelar(binPath, ["host", "--once"], world.config, world.home, env);
     const s1 = parseStatusView(
       await runTelar(binPath, ["status", "--json"], world.config, world.home, env),
@@ -158,7 +231,7 @@ execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), 
     );
     expect(statusBefore.status, statusBefore.stderr).toBe(0);
     const diskBefore = diskReading(statusBefore.stdout);
-    return { binPath, world, env, diskBefore };
+    return { binPath, world, env, reportPath, diskBefore };
   });
 
   it("approves opted-in accounting fixture before build", async () => {
@@ -167,7 +240,7 @@ execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), 
   });
 
   const measuredBuild = checkpoint(async () => {
-    const { binPath, world, env, diskBefore } = await preparedAccounting();
+    const { binPath, world, env, reportPath, diskBefore } = await preparedAccounting();
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, env);
     expect(pass1.status, pass1.stdout + pass1.stderr).toBe(0);
     const statusAfter = await runTelar(
@@ -182,13 +255,10 @@ execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), 
     const viewAfter = parseStatusView(statusAfter);
     const builderSeat = seatOf(viewAfter, "builder");
     const stateDir = path.join(world.home, ".local", "state", "telar", "acme");
-    const seatCacheTree = path.join(
-      stateDir,
-      "roots",
-      "cache",
-      "storefront",
-      `cargo-target-${builderSeat}`,
+    const seatCacheTree = realpathSync(
+      path.join(stateDir, "roots", "cache", "storefront", `cargo-target-${builderSeat}`),
     );
+    const workerReport = decodeWorkerReport(readFileSync(reportPath, "utf8"));
     const cacheBytes = sumTreeBytes(seatCacheTree);
     return {
       binPath,
@@ -199,12 +269,20 @@ execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), 
       builderSeat,
       stateDir,
       seatCacheTree,
+      workerReport,
       cacheBytes,
     };
   });
 
-  it("counts one measured subtree per seat in telar status --json", async () => {
-    const { diskBefore, diskAfter, stateDir, seatCacheTree, cacheBytes } = await measuredBuild();
+  it("verifies compiled binary inside assigned storage and counts one measured subtree per seat", async () => {
+    const { diskBefore, diskAfter, stateDir, seatCacheTree, workerReport, cacheBytes } =
+      await measuredBuild();
+    expect(seatCacheTree.startsWith(`${assignedBase}/`)).toBe(true);
+    expect(workerReport.targetDir).toBe(seatCacheTree);
+    expect(workerReport.buildDir).toBe(path.join(seatCacheTree, "intermediates"));
+    expect(existsSync(workerReport.binPath)).toBe(true);
+    expect(workerReport.output).toBe("rev-A");
+
     expect(cacheBytes).toBeGreaterThan(0);
     expect(diskAfter.totalBytes).toBe(diskAfter.stateBytes + diskAfter.shareBytes);
     expect(diskAfter.stateBytes).toBeGreaterThan(diskBefore.stateBytes);
@@ -245,12 +323,11 @@ execFileSync("cargo", ["build", "--offline", "--locked"], { cwd: process.cwd(), 
 
   it("refuses nonempty disposableCaches with DISPOSABLE_CACHES_INACTIVE and leaves reclamation unset", async () => {
     const binPath = inject("telarBin");
-    const inactiveWorld = openingWorld(
-      scratch,
-      "accounting-inactive-reclaim",
-      [],
-      inject("checkedRoot"),
-    );
+    const inactiveWorld = copyCheckedWorld("accounting-inactive-reclaim", inject("checkedRoot"));
+    const env = {
+      PATH: `${inactiveWorld.binDir}:/usr/bin:/bin`,
+      TMPDIR: fixtureScratch,
+    };
     // Separate minimal host installation exercising pinned v6.48.3's disposableCaches refusal
     // with Guild's exact grantee/root/path/owner declaration while keeping Guild's config unset.
     writeFileSync(
@@ -310,7 +387,7 @@ export default guild.config({
       ["update"],
       inactiveWorld.config,
       inactiveWorld.home,
-      inactiveWorld.env,
+      env,
     );
     expect(updated.status, updated.stdout + updated.stderr).toBe(0);
     const inactiveCheck = await runTelar(
@@ -318,7 +395,7 @@ export default guild.config({
       ["check"],
       inactiveWorld.config,
       inactiveWorld.home,
-      inactiveWorld.env,
+      env,
     );
     expect(inactiveCheck.status).not.toBe(0);
     expect(refusalOf(inactiveCheck)?.code, inactiveCheck.stdout + inactiveCheck.stderr).toBe(
@@ -326,7 +403,8 @@ export default guild.config({
     );
   });
 
-  it("validates the checked F2 accounting hand-off evidence file and open cross-case confirmations", () => {
+  it("validates the checked F2 hand-off evidence against pinned status fields, real tag bytes, and warmed fixture bytes", async () => {
+    const { diskAfter, cacheBytes } = await measuredBuild();
     const handoffPath = path.join(
       REPO_ROOT,
       "docs",
@@ -357,7 +435,21 @@ export default guild.config({
         }),
         accountingObservation: Schema.Struct({
           measurementSurface: Schema.String,
+          statusDiskFields: Schema.Array(Schema.String),
           countedOnce: Schema.Boolean,
+          sampleBytes: Schema.Struct({
+            coldReservedTagBytesBySlot: Schema.Struct({
+              root: Schema.Number,
+              intermediates: Schema.Number,
+              "darwin-check": Schema.Number,
+              isolated: Schema.Number,
+              "isolated/intermediates": Schema.Number,
+              "isolated/darwin-check": Schema.Number,
+            }),
+            coldReservedTagTotalBytes: Schema.Number,
+            warmedZeroDepFixtureBytesRange: Schema.String,
+            warmedWorkspacePlanningExampleGiB: Schema.String,
+          }),
           guildReclamationEnabled: Schema.Boolean,
           guildMakesEligibilityVerdict: Schema.Boolean,
           lifecycle: Schema.Array(Schema.String),
@@ -390,10 +482,47 @@ export default guild.config({
       "isolated/intermediates",
       "isolated/darwin-check",
     ]);
-    expect(handoff.accountingObservation.countedOnce).toBe(true);
-    expect(handoff.accountingObservation.guildReclamationEnabled).toBe(false);
-    expect(handoff.accountingObservation.guildMakesEligibilityVerdict).toBe(false);
-    expect(handoff.accountingObservation.lifecycle.length).toBeGreaterThanOrEqual(4);
+
+    // Pinned telar.status.v2.schema.json disk fields match the live status reading (never usedBytes)
+    const obs = handoff.accountingObservation;
+    expect(obs.measurementSurface).not.toContain("usedBytes");
+    expect(obs.measurementSurface).toContain("totalBytes");
+    expect(obs.measurementSurface).toContain("stateBytes");
+    expect(obs.measurementSurface).toContain("shareBytes");
+    expect([...obs.statusDiskFields].toSorted()).toEqual(Object.keys(diskAfter).toSorted());
+
+    // Cold tag bytes match actual Buffer.byteLength(cargoCacheDirTag(...)) for every slot and total
+    const slots = [
+      "root",
+      "intermediates",
+      "darwin-check",
+      "isolated",
+      "isolated/intermediates",
+      "isolated/darwin-check",
+    ] as const;
+    let measuredColdTotal = 0;
+    for (const slot of slots) {
+      const actualBytes = Buffer.byteLength(
+        cargoCacheDirTag(handoff.sampleAllocation.project, handoff.sampleAllocation.seat, slot),
+        "utf8",
+      );
+      expect(obs.sampleBytes.coldReservedTagBytesBySlot[slot], slot).toBe(actualBytes);
+      measuredColdTotal += actualBytes;
+    }
+    expect(obs.sampleBytes.coldReservedTagTotalBytes).toBe(measuredColdTotal);
+
+    // Warmed fixture bytes fall inside the recorded zero-dep range and exceed cold tag overhead
+    const [minStr, maxStr] = obs.sampleBytes.warmedZeroDepFixtureBytesRange.split("-");
+    const minBytes = Number(minStr);
+    const maxBytes = Number(maxStr);
+    expect(cacheBytes).toBeGreaterThan(measuredColdTotal);
+    expect(cacheBytes).toBeGreaterThanOrEqual(minBytes);
+    expect(cacheBytes).toBeLessThanOrEqual(maxBytes);
+
+    expect(obs.countedOnce).toBe(true);
+    expect(obs.guildReclamationEnabled).toBe(false);
+    expect(obs.guildMakesEligibilityVerdict).toBe(false);
+    expect(obs.lifecycle.length).toBeGreaterThanOrEqual(4);
     expect(handoff.openConfirmations.map((c) => c.caseId).toSorted()).toEqual([
       "c-000730",
       "c-000738",

@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -189,28 +190,57 @@ export function readRecordedAcpEvents(logFile: string): readonly RecordedAcpEven
 }
 
 /**
- * Resolves an assigned measured fixture base without falling back to `/tmp`.
- * Prefers `CARGO_FIXTURE_DIR`, then `TMPDIR`, then CI `RUNNER_TEMP`.
- * Throws when none is an existing absolute directory.
+ * Resolves the canonical assigned measured storage base (`TMPDIR`, or CI `RUNNER_TEMP`).
+ * Never falls back to `/tmp`. Throws when no assigned base is an existing absolute directory.
  */
-export function resolveMeasuredFixtureBase(
+export function resolveAssignedMeasuredBase(
   env: Readonly<Record<string, string | undefined>>,
 ): string {
   const candidate =
-    env["CARGO_FIXTURE_DIR"] !== undefined && env["CARGO_FIXTURE_DIR"].length > 0
-      ? env["CARGO_FIXTURE_DIR"]
-      : env["TMPDIR"] !== undefined && env["TMPDIR"].length > 0
-        ? env["TMPDIR"]
-        : env["RUNNER_TEMP"];
+    env["TMPDIR"] !== undefined && env["TMPDIR"].length > 0 ? env["TMPDIR"] : env["RUNNER_TEMP"];
   if (candidate === undefined || candidate.length === 0 || !path.isAbsolute(candidate)) {
     throw new Error(
-      "no assigned measured storage: set CARGO_FIXTURE_DIR, TMPDIR, or RUNNER_TEMP to an absolute directory",
+      "no assigned measured storage: set TMPDIR or RUNNER_TEMP to an absolute directory",
     );
   }
   if (!existsSync(candidate) || !statSync(candidate).isDirectory()) {
     throw new Error(`assigned measured storage does not exist or is not a directory: ${candidate}`);
   }
-  return candidate;
+  return realpathSync(candidate);
+}
+
+/**
+ * Resolves the assigned measured fixture directory without falling back to `/tmp`.
+ * Always resolves the assigned base independently (`TMPDIR` or `RUNNER_TEMP`) first; when
+ * `CARGO_FIXTURE_DIR` is set, requires its canonical realpath to sit inside that assigned base.
+ */
+export function resolveMeasuredFixtureBase(env: Readonly<Record<string, string | undefined>>): {
+  readonly assignedBase: string;
+  readonly fixtureDir: string;
+} {
+  const assignedBase = resolveAssignedMeasuredBase(env);
+  const override = env["CARGO_FIXTURE_DIR"];
+  if (override === undefined || override.length === 0) {
+    return { assignedBase, fixtureDir: assignedBase };
+  }
+  if (!path.isAbsolute(override)) {
+    throw new Error(
+      `no assigned measured storage: CARGO_FIXTURE_DIR must be an absolute directory inside ${assignedBase}`,
+    );
+  }
+  if (!existsSync(override) || !statSync(override).isDirectory()) {
+    throw new Error(`CARGO_FIXTURE_DIR does not exist or is not a directory: ${override}`);
+  }
+  const canonicalOverride = realpathSync(override);
+  if (
+    canonicalOverride !== assignedBase &&
+    !canonicalOverride.startsWith(`${assignedBase}${path.sep}`)
+  ) {
+    throw new Error(
+      `CARGO_FIXTURE_DIR (${canonicalOverride}) escapes assigned measured storage (${assignedBase})`,
+    );
+  }
+  return { assignedBase, fixtureDir: canonicalOverride };
 }
 
 const CARGO_TOML = `[package]

@@ -295,6 +295,52 @@ describe("cargo proof cache derivation and runtime wiring", () => {
     expect(foreignFiles.read("cache", "telar/cargo-target-s-000804/CACHEDIR.TAG")).toBe(
       `${CACHEDIR_TAG_SIGNATURE}\n# other-owner\n`,
     );
+
+    // Late child conflict (root valid, intermediates absent, darwin-check foreign) writes zero files
+    const validRootTag = cargoCacheDirTag("telar", "s-000804", "root");
+    const foreignDarwinTag = `${CACHEDIR_TAG_SIGNATURE}\n# project: other\n# seat: s-999999\n`;
+    const lateConflictFiles = fakeFiles({
+      roots: {
+        cache: {
+          "telar/cargo-target-s-000804/CACHEDIR.TAG": validRootTag,
+          "telar/cargo-target-s-000804/darwin-check/CACHEDIR.TAG": foreignDarwinTag,
+        },
+      },
+    });
+    expect(() =>
+      provisionCargoProofCache(plan, seat, { files: lateConflictFiles, roots: powers.roots }),
+    ).toThrow(/role=architect seat=s-000804.*darwin-check.*Fix:/);
+    expect(lateConflictFiles.read("cache", "telar/cargo-target-s-000804/CACHEDIR.TAG")).toBe(
+      validRootTag,
+    );
+    expect(
+      lateConflictFiles.read("cache", "telar/cargo-target-s-000804/darwin-check/CACHEDIR.TAG"),
+    ).toBe(foreignDarwinTag);
+    for (const untouched of [
+      "intermediates",
+      "isolated",
+      "isolated/intermediates",
+      "isolated/darwin-check",
+    ]) {
+      expect(
+        lateConflictFiles.read("cache", `telar/cargo-target-s-000804/${untouched}/CACHEDIR.TAG`),
+      ).toBeUndefined();
+    }
+
+    // Resuming an interrupted setup (valid root tag + missing children) completes cleanly
+    const partialFiles = fakeFiles({
+      roots: {
+        cache: {
+          "telar/cargo-target-s-000804/CACHEDIR.TAG": validRootTag,
+          "telar/cargo-target-s-000804/kept.bin": "preserve-me",
+        },
+      },
+    });
+    provisionCargoProofCache(plan, seat, { files: partialFiles, roots: powers.roots });
+    expect(partialFiles.read("cache", "telar/cargo-target-s-000804/kept.bin")).toBe("preserve-me");
+    expect(
+      partialFiles.read("cache", "telar/cargo-target-s-000804/intermediates/CACHEDIR.TAG"),
+    ).toBe(cargoCacheDirTag("telar", "s-000804", "intermediates"));
     expect(cacheRoot).toContain("cache");
   });
 });

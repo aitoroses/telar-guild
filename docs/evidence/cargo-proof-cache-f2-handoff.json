@@ -31,12 +31,21 @@
     ]
   },
   "accountingObservation": {
-    "measurementSurface": "telar status --json (instances[].disk.usedBytes = sum(stateDir) + sum(dataDir), no-follow symlink scan)",
+    "measurementSurface": "telar status --json (instances[].disk: totalBytes = stateBytes + shareBytes, budgetBytes, overBudget; no-follow symlink scan)",
+    "statusDiskFields": ["totalBytes", "shareBytes", "stateBytes", "budgetBytes", "overBudget"],
     "countedOnce": true,
     "reconciliationNote": "Each seat subtree under roots/cache/<project>/cargo-target-<seat> holds all target, intermediates, darwin-check, and isolated descendants under one parent directory so disk scans count every byte once. Non-cache trail/worktree deltas are reconciled separately in tests/host-cargo-accounting.test.ts.",
     "sampleBytes": {
-      "coldReservedTagBytesPerDir": 215,
-      "warmedZeroDepFixtureBytesRange": "1500000-4000000",
+      "coldReservedTagBytesBySlot": {
+        "root": 264,
+        "intermediates": 273,
+        "darwin-check": 272,
+        "isolated": 268,
+        "isolated/intermediates": 282,
+        "isolated/darwin-check": 281
+      },
+      "coldReservedTagTotalBytes": 1640,
+      "warmedZeroDepFixtureBytesRange": "4000000-20000000",
       "warmedWorkspacePlanningExampleGiB": "8-9"
     },
     "guildReclamationEnabled": false,

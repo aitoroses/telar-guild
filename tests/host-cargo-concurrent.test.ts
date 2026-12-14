@@ -11,6 +11,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -34,8 +35,8 @@ import {
 } from "./lib/host-harness.ts";
 import { parseStatusView } from "./lib/trail-seats.ts";
 
-const measuredBase = realpathSync(resolveMeasuredFixtureBase(process.env));
-const fixtureScratch = mkdtempSync(path.join(measuredBase, "cargo-concurrent-"));
+const { assignedBase, fixtureDir } = resolveMeasuredFixtureBase(process.env);
+const fixtureScratch = mkdtempSync(path.join(fixtureDir, "cargo-concurrent-"));
 afterAll(() => rmSync(fixtureScratch, { recursive: true, force: true }));
 
 const DESIGN = {
@@ -54,7 +55,7 @@ const DESIGN = {
 const WORKER_SCRIPT = `
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const cfg = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -99,6 +100,11 @@ const expectedTarget = realpathSync(targetDir);
 const expectedBuild = realpathSync(buildDir);
 if (physTarget !== expectedTarget || physBuild !== expectedBuild) {
   throw new Error(\`metadata mismatch: target=\${physTarget} vs \${expectedTarget}, build=\${physBuild} vs \${expectedBuild}\`);
+}
+for (const dir of [physTarget, physBuild]) {
+  const probe = path.join(dir, \`.write-probe-\${seatId}\`);
+  writeFileSync(probe, "ok", "utf8");
+  unlinkSync(probe);
 }
 
 writeFileSync(path.join(cfg.barrierDir, \`\${seatId}.ready\`), revision, "utf8");
@@ -189,13 +195,36 @@ function assertExactCargoMetadata(
 }
 
 describe("cargo seats concurrent", () => {
-  it("rejects missing assigned measured storage without silently falling back to /tmp", () => {
+  it("rejects missing assigned measured storage and overrides escaping the assigned base (including symlinks)", () => {
     expect(() => resolveMeasuredFixtureBase({})).toThrow(/no assigned measured storage/);
     expect(() => resolveMeasuredFixtureBase({ TMPDIR: "" })).toThrow(
       /no assigned measured storage/,
     );
-    expect(() => resolveMeasuredFixtureBase({ CARGO_FIXTURE_DIR: "relative/dir" })).toThrow(
+    expect(() => resolveMeasuredFixtureBase({ CARGO_FIXTURE_DIR: "/tmp" })).toThrow(
       /no assigned measured storage/,
+    );
+    const localBase = path.join(fixtureScratch, "assigned-base-check");
+    const outsideDir = path.join(fixtureScratch, "outside-base-check");
+    const nestedDir = path.join(localBase, "nested-ok");
+    mkdirSync(nestedDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+    const escapingLink = path.join(localBase, "symlink-escape");
+    symlinkSync(outsideDir, escapingLink);
+
+    expect(() =>
+      resolveMeasuredFixtureBase({ TMPDIR: localBase, CARGO_FIXTURE_DIR: "relative/dir" }),
+    ).toThrow(/no assigned measured storage/);
+    expect(() =>
+      resolveMeasuredFixtureBase({ TMPDIR: localBase, CARGO_FIXTURE_DIR: outsideDir }),
+    ).toThrow(/escapes assigned measured storage/);
+    expect(() =>
+      resolveMeasuredFixtureBase({ TMPDIR: localBase, CARGO_FIXTURE_DIR: escapingLink }),
+    ).toThrow(/escapes assigned measured storage/);
+    expect(resolveMeasuredFixtureBase({ TMPDIR: localBase, CARGO_FIXTURE_DIR: nestedDir })).toEqual(
+      {
+        assignedBase: realpathSync(localBase),
+        fixtureDir: realpathSync(nestedDir),
+      },
     );
   });
 
@@ -310,7 +339,9 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
 
   it("opens two opted-in outcomes inside assigned measured storage", async () => {
     const { root } = await openedWorld();
-    expect(realpathSync(root).startsWith(`${measuredBase}/`)).toBe(true);
+    const canonicalRoot = realpathSync(root);
+    expect(canonicalRoot.startsWith(`${assignedBase}/`)).toBe(true);
+    expect(canonicalRoot.startsWith(`${fixtureDir}/`)).toBe(true);
   });
 
   const designedWorld = checkpoint(async () => {
@@ -409,8 +440,10 @@ appendFileSync(${JSON.stringify(resumeLog)}, JSON.stringify({
     const expectedRA = path.join(cacheRoot, "storefront", `cargo-target-${seatA}`);
     const expectedRB = path.join(cacheRoot, "storefront", `cargo-target-${seatB}`);
 
-    expect(expectedRA.startsWith(`${measuredBase}/`)).toBe(true);
-    expect(expectedRB.startsWith(`${measuredBase}/`)).toBe(true);
+    expect(expectedRA.startsWith(`${assignedBase}/`)).toBe(true);
+    expect(expectedRB.startsWith(`${assignedBase}/`)).toBe(true);
+    expect(expectedRA.startsWith(`${fixtureDir}/`)).toBe(true);
+    expect(expectedRB.startsWith(`${fixtureDir}/`)).toBe(true);
     expect(expectedRA).not.toBe(expectedRB);
 
     expect(reportA.revision).toBe(rustRepo.revA);

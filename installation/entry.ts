@@ -714,47 +714,58 @@ function admitCargoProofCacheSeating(
   if (optedIn.length === 0) return [];
   const optedInList = optedIn.join(", ");
   const problems: AdmissionProblem[] = [];
+  const roles =
+    Predicate.isObject(seating.roles) && !Array.isArray(seating.roles) ? seating.roles : undefined;
 
   for (const role of REPOSITORY_WORKER_ROLES) {
-    const entry = seating.roles?.[role];
+    const rawEntry: unknown = roles?.[role];
+    const entry =
+      Predicate.isObject(rawEntry) && !Array.isArray(rawEntry) ? roles?.[role] : undefined;
     if (entry?.manual === true) continue;
-    const profiles =
-      entry?.profiles !== undefined
-        ? entry.profiles
-        : entry?.profile !== undefined
-          ? [entry.profile]
-          : undefined;
+    const profiles = Array.isArray(entry?.profiles)
+      ? entry.profiles
+      : Predicate.isObject(entry?.profile) && !Array.isArray(entry.profile)
+        ? [entry.profile]
+        : undefined;
     if (profiles !== undefined) {
       const namedMachineProfiles = machineRoles?.[role];
       profiles.forEach((profile, index) => {
+        if (!Predicate.isObject(profile) || Array.isArray(profile)) return;
         const machineProfileName = namedMachineProfiles?.[index];
         const profilePath =
           machineProfileName !== undefined
             ? `machine.profiles.${machineProfileName}`
-            : entry?.profiles !== undefined
+            : Array.isArray(entry?.profiles)
               ? `seating.roles.${role}.profiles[${String(index)}]`
               : `seating.roles.${role}.profile`;
-        if (profile.runtime !== GUILD_ACP_RUNTIME_ID) {
+        if (typeof profile.runtime === "string" && profile.runtime !== GUILD_ACP_RUNTIME_ID) {
+          const acct = typeof profile.account === "string" ? profile.account : String(index);
           problems.push({
             path: `${profilePath}.runtime`,
-            message: `CARGO_PROOF_CACHE_REQUIRES_GUILD_ACP: automated proof role "${role}" profile "${profile.account}" uses runtime "${profile.runtime}" instead of "${GUILD_ACP_RUNTIME_ID}" for cargoProofCache project(s) ${optedInList}`,
+            message: `CARGO_PROOF_CACHE_REQUIRES_GUILD_ACP: automated proof role "${role}" profile "${acct}" uses runtime "${profile.runtime}" instead of "${GUILD_ACP_RUNTIME_ID}" for cargoProofCache project(s) ${optedInList}`,
             fix: `Switch ${profilePath}.runtime to "${GUILD_ACP_RUNTIME_ID}", remove this fallback profile, set seating.roles["${role}"].manual = true, or set cargoProofCache: false.`,
           });
         }
         for (const key of findIncompatibleCargoEnvKeys(profileEnvRecord(profile.cfg))) {
+          const acct = typeof profile.account === "string" ? profile.account : String(index);
           problems.push({
             path: `${profilePath}.cfg.env.${key}`,
-            message: `CARGO_PROOF_CACHE_ENV_CONFLICT: role "${role}" profile "${profile.account}" sets static ${key} in cfg.env, which conflicts with cargoProofCache on project(s) ${optedInList}`,
+            message: `CARGO_PROOF_CACHE_ENV_CONFLICT: role "${role}" profile "${acct}" sets static ${key} in cfg.env, which conflicts with cargoProofCache on project(s) ${optedInList}`,
             fix: `Remove ${key} from ${profilePath}.cfg.env so ${GUILD_ACP_RUNTIME_ID} assigns per-seat Cargo target and build directories, or set cargoProofCache: false.`,
           });
         }
       });
       continue;
     }
-    const runner = entry?.runner ?? seating.runner;
+    const runner =
+      typeof entry?.runner === "string"
+        ? entry.runner
+        : typeof seating.runner === "string"
+          ? seating.runner
+          : undefined;
     if (runner !== undefined) {
       problems.push({
-        path: entry?.runner !== undefined ? `seating.roles.${role}.runner` : "seating.runner",
+        path: typeof entry?.runner === "string" ? `seating.roles.${role}.runner` : "seating.runner",
         message: `CARGO_PROOF_CACHE_REQUIRES_GUILD_ACP: automated proof role "${role}" uses runner "${runner}" instead of "${GUILD_ACP_RUNTIME_ID}" for cargoProofCache project(s) ${optedInList}`,
         fix: `Seat seating.roles["${role}"] on "${GUILD_ACP_RUNTIME_ID}" profiles (or declare "${role}" in machine.roles), set seating.roles["${role}"].manual = true, or set cargoProofCache: false.`,
       });
@@ -815,12 +826,14 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
     for (const problem of admitRunnerSurfaces(effectiveSeating)) {
       addProblem(problem);
     }
-    for (const problem of admitCargoProofCacheSeating(
-      config.projects,
-      effectiveSeating,
-      Result.isSuccess(decoded) ? decoded.success.machine?.roles : config.machine?.roles,
-    )) {
-      addProblem(problem);
+    if (Result.isSuccess(decoded)) {
+      for (const problem of admitCargoProofCacheSeating(
+        decoded.success.projects,
+        effectiveSeating,
+        decoded.success.machine?.roles,
+      )) {
+        addProblem(problem);
+      }
     }
   }
   return problems;

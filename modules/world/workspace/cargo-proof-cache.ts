@@ -232,12 +232,18 @@ function checkWritablePrefix(
   }
 }
 
-function ensureTaggedDirectory(
+interface PendingTagWrite {
+  readonly entry: CargoProofCachePlan["reservedDirs"][number];
+  readonly tagRel: string;
+  readonly expectedTag: string;
+}
+
+function inspectTaggedDirectory(
   entry: CargoProofCachePlan["reservedDirs"][number],
   plan: CargoProofCachePlan,
   seat: RunnerSeatRef,
   powers: Pick<WorldPowers, "files">,
-): void {
+): PendingTagWrite | undefined {
   const tagRel = `${entry.relativePath}/CACHEDIR.TAG`;
   const expectedTag = cargoCacheDirTag(plan.project, plan.seat, entry.slot);
   let existingTag: string | undefined;
@@ -254,7 +260,7 @@ function ensureTaggedDirectory(
   }
 
   if (existingTag !== undefined) {
-    if (existingTag === expectedTag) return;
+    if (existingTag === expectedTag) return undefined;
     failCargoCache(
       "CARGO_PROOF_CACHE_OWNERSHIP_MISMATCH",
       seat,
@@ -287,23 +293,31 @@ function ensureTaggedDirectory(
     );
   }
 
+  return { entry, tagRel, expectedTag };
+}
+
+function writePendingTag(
+  pending: PendingTagWrite,
+  seat: RunnerSeatRef,
+  powers: Pick<WorldPowers, "files">,
+): void {
   try {
-    powers.files.write("cache", tagRel, expectedTag);
+    powers.files.write("cache", pending.tagRel, pending.expectedTag);
   } catch (err) {
     failCargoCache(
       "CARGO_PROOF_CACHE_WRITE_FAILED",
       seat,
-      `path=${entry.absolutePath}/CACHEDIR.TAG`,
+      `path=${pending.entry.absolutePath}/CACHEDIR.TAG`,
       `failed to create reserved Cargo cache directory: ${errorText(err)}`,
-      `Verify read-write files grant and filesystem permissions under ${entry.absolutePath} before retrying.`,
+      `Verify read-write files grant and filesystem permissions under ${pending.entry.absolutePath} before retrying.`,
     );
   }
 }
 
 /**
- * Validates every cache prefix via `powers.files.checkWritable` before writing, establishes the
- * parent `R` first, then ensures all reserved child directories carry matching `CACHEDIR.TAG`
- * ownership markers without overwriting existing data.
+ * Validates every cache prefix via `powers.files.checkWritable` and checks ownership or absence
+ * of every reserved directory before writing anything, then creates the parent `R` first and
+ * writes missing `CACHEDIR.TAG` ownership markers without overwriting existing data.
  */
 export function provisionCargoProofCache(
   plan: CargoProofCachePlan,
@@ -316,7 +330,12 @@ export function provisionCargoProofCache(
   for (const entry of plan.reservedDirs) {
     checkWritablePrefix(entry.relativePath, entry.absolutePath, seat, powers);
   }
+  const pendingWrites: PendingTagWrite[] = [];
   for (const entry of plan.reservedDirs) {
-    ensureTaggedDirectory(entry, plan, seat, powers);
+    const pending = inspectTaggedDirectory(entry, plan, seat, powers);
+    if (pending !== undefined) pendingWrites.push(pending);
+  }
+  for (const pending of pendingWrites) {
+    writePendingTag(pending, seat, powers);
   }
 }

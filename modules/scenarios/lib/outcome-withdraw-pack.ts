@@ -1,14 +1,11 @@
 import {
-  DESIGN_SIZE_EVIDENCE,
   FINDING,
   LARGE_DESIGN,
   SMALL_DESIGN,
   bindChild,
   bindChildOn,
-  cheapSeat,
   driveToBuilding,
   driveToReading,
-  judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -402,7 +399,6 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: PROJECT,
     head: headSha,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -488,14 +484,8 @@ export function buildOutcomeWithdrawScenarios(): readonly NamedScenarioFile[] {
         payload: { _tag: "Design", ...LARGE_DESIGN, changeKind: "same-shape" },
       },
       {
-        bind: { $ds: bindChild("design-size") },
-        expect: { states: { $o1: "design-size-judging" } },
+        expect: { states: { $o1: "shaped" } },
       },
-    )
-    .bindSeat("$ds_cheap", cheapSeat("$ds"))
-    .answer(
-      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split", DESIGN_SIZE_EVIDENCE) },
-      { expect: { states: { $o1: "splitting" } } },
     )
     .answer(
       {

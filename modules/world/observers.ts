@@ -179,7 +179,6 @@ export function guildObservers(
           params: Object.freeze({
             repo: Object.freeze({ $check: "repo" }),
             head: Object.freeze({ $check: "head" }),
-            maxLines: Object.freeze({ $check: "maxLines" }),
             ...customGithubEndpoint,
             byRepo: Object.freeze(mergedByRepo),
           }),

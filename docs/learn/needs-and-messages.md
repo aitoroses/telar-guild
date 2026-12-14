@@ -8,7 +8,7 @@ Ad-hoc checklists fail when an agent skips CI or takes an irreversible action wi
 
 A **need** is what must hold for a protocol step to move. Every need has one of three kinds:
 
-1. A **check** observed from the world (such as `result.prod-size`, `ci.green`, `github.merged`, `release.published`, `production.seen`, or `health.no-regression`).
+1. A **check** observed from the world (such as `result.diff`, `result.prod-size`, `ci.green`, `github.merged`, `release.published`, `production.seen`, or `health.no-regression`).
 2. An **answer** of a declared typed schema submitted by an eligible role.
 3. An **authorization** by a named class.
 
@@ -25,7 +25,7 @@ Typed needs, direct non-reserved authority, and evidence-gated reserved classes 
 
 Introducing a new check straight as a blocker turns any observer bug or misconfigured check into an immediate outage.
 
-Every new guild check starts **advisory**: telar observes it and records its verdicts on the trail, including failures, without blocking the guarded step or the case ([ADR 0116](../adr/0116-every-new-guild-gate-starts-advisory.md)). All guild protocol checks go through one helper (`guildCheck`), which defaults any unlisted check to advisory. Among guild-authored checks, only checks registered in `PROMOTED_GUILD_CHECKS` gate steps; the eleven guild checks established before this rule remain gating as grandfathered entries. Five engine-synthesized `telar/std` checks (`clarity.policy`, `design-size.policy`, `seen.policy`, `guild.compare-number`, and `guild.compare-string`) also gate steps and are tracked separately under `stdGating` in `lint/gate-baseline.json`.
+Every new guild check starts **advisory**: telar observes it and records its verdicts on the trail, including failures, without blocking the guarded step or the case ([ADR 0116](../adr/0116-every-new-guild-gate-starts-advisory.md)). All guild protocol checks go through one helper (`guildCheck`), which defaults any unlisted check to advisory. Among guild-authored checks, only checks registered in `PROMOTED_GUILD_CHECKS` gate steps; the eleven guild checks established before this rule remain gating as grandfathered entries. Five engine-synthesized `telar/std` checks (`clarity.policy`, `seen.policy`, `guild.compare-number`, and `guild.compare-string`) also gate steps and are tracked separately under `stdGating` in `lint/gate-baseline.json`.
 
 Promotion happens in two steps: first the decision on the trail, then the rollout PR. Once an advisory check has real passing runs, `user` or `chief-of-staff` submits `ProposeGatePromotion` on a root conversation to open a `gate-promotion` child case for the project's `architect`. The `architect` answers `Promote` with a recorded [decision](work-and-roles.md#decisions) carrying at least one `case`-kind evidence reference (empty or non-`case` evidence is refused at admission), or `KeepAdvisory` with the reason it stays advisory. Answering `Promote` records the decision only; the check stays advisory until a follow-up PR adds the check (citing the `gate-promotion` case, recorded decision, and matching `case`-kind evidence) to `PROMOTED_GUILD_CHECKS` and `lint/gate-baseline.json`, rebuilds the installation bundle, and ships the updated specification.
 
@@ -33,17 +33,16 @@ Promotion happens in two steps: first the decision on the trail, then the rollou
 
 ## Judgments, questions, and ladders
 
-Some calls cannot be checked by a script, such as whether an ask is clear or whether a large change should split. Escalating every such call to the User stalls the team.
+Some calls cannot be checked by a script, such as whether an ask is clear or whether a delivery was seen. Escalating every such call to the User stalls the team.
 
 A **judgment** is an answer of a closed shape: one option from a fixed list. It is a kind of answer, not a fourth kind of need. Each judgment asks a versioned **question** and runs along a cost-ordered **ladder** of seats.
 
-guild ships three judgments and their override protocols:
+guild ships two judgments and their override protocols:
 
 - `clarity`: checks whether an ask for the User is clear (`yes` or `missing`). Its ladder runs `reviewer` (`cheap`, threshold `0.9`) then `reviewer` (`strong`).
-- `design-size`: decides with evidence citing a merged PR of the same kind and its real production lines whether a design above the size limit stays `one` or must `split` ([ADR 0110](../adr/0110-pr-size-is-observed-on-the-real-production-diff-before-reading.md)).
 - `seen`: judges with evidence whether a change arrived in production (`yes` or `no`).
 
-`design-size` and `seen` share one ladder: `reviewer` (`cheap`, threshold `0.9`), `reviewer` (`strong`, threshold `0.8`), then `chief-of-staff` (`chief`). When a rung's confidence meets its threshold, the judgment settles. Otherwise it climbs to the next rung. A higher rung can open an override case to correct a settled judgment.
+`seen` uses this ladder: `reviewer` (`cheap`, threshold `0.9`), `reviewer` (`strong`, threshold `0.8`), then `chief-of-staff` (`chief`). When a rung's confidence meets its threshold, the judgment settles. Otherwise it climbs to the next rung. A higher rung can open an override case to correct a settled judgment.
 
 <details>
 <summary>Plugging in a decision engine with Jev</summary>

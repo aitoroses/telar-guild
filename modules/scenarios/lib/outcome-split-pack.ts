@@ -11,10 +11,10 @@ import {
   buildResult,
   driveOutcome,
   driveReadingRound,
+  driveToShaped,
   driveToBuilding,
   driveToReading,
   outcomeConfig,
-  prodSizeOk,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -32,7 +32,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     { id: "tight", overrides: { maxReopenRounds: 1 } },
   ]);
 
-  const splitPartsOpen = driveToBuilding({
+  const splitPartsOpen = driveToShaped({
     id: "guild/story-23-split-parts-end",
     title:
       "Story 23: split opens outcome parts, part close requires no regression, parts-done closes parent",
@@ -40,13 +40,6 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     config: cfg,
     project: "beta",
   })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-big", 1500) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("beta-svc", "head-big", 1000, false), {
-      expect: { states: { $o1: "size-refused" } },
-    })
     .answer(
       {
         case: "$o1",
@@ -115,42 +108,15 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const designOneResultSplit = driveToBuilding({
-    id: "guild/story-16-design-one-result-split",
-    title:
-      "Story 16: design-size one does not bypass result.prod-size refusal when result exceeds 1000 lines",
+  const largeCohesive = driveToReading({
+    id: "guild/story-16-cohesive-large-delivery",
+    title: "Story 16: a cohesive large design and a larger result keep the same owner",
     stories: ["story-16"],
     config: cfg,
     project: "beta",
     design: LARGE_DESIGN,
-  })
-    .answer(
-      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-1500", 1500) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("beta-svc", "head-1500", 1200, false), {
-      expect: {
-        states: { $o1: "size-refused" },
-        debts: {
-          $o1: {
-            lead: {
-              shape: "outcome-lead-answer",
-              variants: ["LeadEscalation", "Reopen", "RetrySize", "SplitPart", "Stop"],
-            },
-          },
-        },
-      },
-    })
-    .answer(
-      { case: "$o1", seat: "$lead", payload: { _tag: "SplitDone" } },
-      {
-        expect: {
-          result: { ok: false, code: "INVALID_ANSWER_SHAPE" },
-          states: { $o1: "size-refused" },
-        },
-      },
-    )
-    .build();
+    resultLines: 4620,
+  }).build();
 
   const cancelledPart = driveOutcome(
     startDesignSplit(
@@ -421,7 +387,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
   const sizeBoundary = (lines: number) =>
     driveToReading({
       id: `guild/story-16-size-boundary-${lines}`,
-      title: `Story 16: a ${lines}-line design ${lines > 1000 ? "opens" : "skips"} a size judgment and a ${lines}-line result fits it`,
+      title: `Story 16: a ${lines}-line design and a ${lines}-line result open review directly`,
       stories: ["story-16"],
       config: cfg,
       project: "beta",
@@ -524,8 +490,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
 
   const moveSkipsSizeJudgments = driveToBuilding({
     id: "guild/story-16-move-skips-size-judgments",
-    title:
-      "Story 16: changeKind move above 1000 lines skips design-size, proof, and result.prod-size and opens one reviewer reading",
+    title: "Story 16: changeKind move over 1000 lines opens one reviewer reading directly",
     stories: ["story-16"],
     config: cfg,
     project: "full",
@@ -570,9 +535,9 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     )
     .build();
 
-  const sameShapeStillJudgesSize = storyScenario({
+  const sameShapeKeepsOwnership = storyScenario({
     id: scenarioId("guild/story-16-same-shape-still-judges-size"),
-    title: "Story 16: changeKind same-shape above 1000 lines still enters design-size-judging",
+    title: "Story 16: changeKind same-shape above 1000 lines goes directly to the lead",
     stories: [storyId("story-16")],
     origin: { kind: "compiled-from-config", config: cfg },
   })
@@ -604,8 +569,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
         payload: { _tag: "Design", ...LARGE_DESIGN, changeKind: "same-shape" },
       },
       {
-        bind: { $ds: bindChild("design-size") },
-        expect: { states: { $o1: "design-size-judging" } },
+        expect: { states: { $o1: "shaped" } },
       },
     )
     .build();
@@ -618,8 +582,8 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     },
     { fileName: "43-story-23-split-parts-end.scenario.json", scenario: splitPartsEnd },
     {
-      fileName: "44-story-16-design-one-result-split.scenario.json",
-      scenario: designOneResultSplit,
+      fileName: "44-story-16-cohesive-large-delivery.scenario.json",
+      scenario: largeCohesive,
     },
     { fileName: "45-story-23-cancelled-part.scenario.json", scenario: cancelledPart },
     {
@@ -639,7 +603,7 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
     },
     {
       fileName: "80-story-16-same-shape-still-judges-size.scenario.json",
-      scenario: sameShapeStillJudgesSize,
+      scenario: sameShapeKeepsOwnership,
     },
     {
       fileName: "81-story-23-split-part-after-ordering.scenario.json",
@@ -650,8 +614,8 @@ export function buildOutcomeSplitScenarios(): readonly NamedScenarioFile[] {
       scenario: recheck.orderedChildInvalidAfterRecovery,
     },
     {
-      fileName: "83-story-16-approved-design-size-reopen.scenario.json",
-      scenario: recheck.approvedDesignSizeReopen,
+      fileName: "83-story-16-large-design-reopen.scenario.json",
+      scenario: recheck.largeDesignReopen,
     },
     {
       fileName: "84-story-23-split-part-skips-recursive-size-judgments.scenario.json",

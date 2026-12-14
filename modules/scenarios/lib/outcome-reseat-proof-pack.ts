@@ -62,16 +62,8 @@ export function buildOutcomeReseatProofScenarios(): readonly NamedScenarioFile[]
       { case: "$o1", seat: "$builder2", payload: buildResult(REPO, "head-b") },
       {
         expect: {
-          states: { $o1: "result-sizing" },
+          states: { $o1: "reading" },
           seatDebts: { $builder2: [] },
-          world: {
-            awaitedChecks: [
-              {
-                check: "result.prod-size",
-                args: { repo: REPO, head: "head-b", maxLines: 1000, attempt: "" },
-              },
-            ],
-          },
         },
       },
     )

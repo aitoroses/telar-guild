@@ -128,10 +128,10 @@ export function buildOutcomeSplitReplaceScenarios(cfg: Cfg): readonly NamedScena
             partReplacements: [{ part: "$p2", by: "$r" }],
             decisions: [
               { fact: "f-000007", role: "architect", decisions: [] },
-              { fact: "f-000036", role: "lead", decisions: [] },
-              { fact: "f-000041", role: "lead", decisions: [] },
+              { fact: "f-000020", role: "lead", decisions: [] },
+              { fact: "f-000026", role: "lead", decisions: [] },
               {
-                fact: "f-000235",
+                fact: "f-000202",
                 role: "lead",
                 decisions: [REPLACED],
                 replacement: { part: "$p2", by: "$r" },

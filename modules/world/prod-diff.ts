@@ -1,6 +1,3 @@
-/** Hard cap on production diff lines (additions + deletions) per built PR. */
-export const MAX_PROD_LINES = 1000 as const;
-
 export interface PrDiffFile {
   readonly filename: string;
   readonly additions?: number;
@@ -10,7 +7,6 @@ export interface PrDiffFile {
 
 export interface PrProdSizeOptions {
   readonly approvedSize: number;
-  readonly hardCap?: number;
   readonly prNumber?: number | string;
   readonly generatedPatterns?: readonly string[];
   readonly nestedGitattributes?: Readonly<Record<string, string>>;
@@ -23,7 +19,6 @@ export interface PrProdSizeResult {
   readonly totalLines: number;
   readonly limit: number;
   readonly approvedSize: number;
-  readonly hardCap: number;
   readonly error?: string;
 }
 
@@ -201,17 +196,10 @@ const fileChangedLines = (file: PrDiffFile): number =>
       ? Math.max(0, file.changes)
       : 0;
 
-/**
- * Evaluates a PR's changed file list against `min(approvedSize, hardCap)` using `isProductionPath`.
- * When `prodLines > limit`, returns `ok: false` with an error naming the split into stacked parts.
- */
-export function evaluatePrProdSize(
+export function measurePrDiff(
   files: readonly PrDiffFile[],
-  options: PrProdSizeOptions,
-): PrProdSizeResult {
-  const hardCap = options.hardCap ?? MAX_PROD_LINES;
-  const approvedSize = options.approvedSize;
-  const limit = Math.min(approvedSize, hardCap);
+  options: Pick<PrProdSizeOptions, "generatedPatterns" | "nestedGitattributes">,
+): Pick<PrProdSizeResult, "prodLines" | "prodFiles" | "totalLines"> {
   let prodLines = 0;
   let prodFiles = 0;
   let totalLines = 0;
@@ -223,13 +211,23 @@ export function evaluatePrProdSize(
       prodFiles += 1;
     }
   }
+  return { prodLines, prodFiles, totalLines };
+}
+
+/** Check an explicit caller constraint. Guild only requires zero for the release exception. */
+export function evaluatePrProdSize(
+  files: readonly PrDiffFile[],
+  options: PrProdSizeOptions,
+): PrProdSizeResult {
+  const approvedSize = options.approvedSize;
+  const limit = approvedSize;
+  const { prodLines, prodFiles, totalLines } = measurePrDiff(files, options);
   if (prodLines <= limit) {
-    return { ok: true, prodLines, prodFiles, totalLines, limit, approvedSize, hardCap };
+    return { ok: true, prodLines, prodFiles, totalLines, limit, approvedSize };
   }
   const label = options.prNumber !== undefined ? `PR #${String(options.prNumber)}` : "Pull request";
   const error =
     `${label} has ${String(prodLines)} production lines across ${String(prodFiles)} production file(s), ` +
-    `exceeding the limit of ${String(limit)} (approved ${String(approvedSize)}, hard cap ${String(hardCap)}). ` +
-    `Split into stacked parts of <= 1,000 production lines each (target 600-800) before reading.`;
-  return { ok: false, prodLines, prodFiles, totalLines, limit, approvedSize, hardCap, error };
+    `above the requested ${String(limit)} production lines.`;
+  return { ok: false, prodLines, prodFiles, totalLines, limit, approvedSize, error };
 }

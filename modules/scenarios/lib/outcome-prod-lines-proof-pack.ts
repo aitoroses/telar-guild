@@ -1,31 +1,15 @@
 import { absent } from "telar/scenario";
-import {
-  DESIGN_SIZE_EVIDENCE,
-  SIZE_REFERENCE,
-  bindChild,
-  cheapSeat,
-  judgeAnswer,
-  outcomeConfig,
-} from "./outcome-template.ts";
+import { SIZE_REFERENCE, bindChild, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
-// Proof for the order "Switch PR sizing to prodChangedLines, retire sizeLimit, and add structured
-// design and builder realStartCheck", updated for ADR 0110 (observed result.prod-size, hard 1,000
-// cap, size-refused, required sizeReference and design-size evidence).
-
+// Production and total counts are evidence for review (ADR 0133).
 const PROJECT = "alpha";
 const REPO = "alpha-svc";
 
 const REAL_START = { command: "just check", result: "All checks passed from a fresh clone" };
 const INVARIANTS = ["Every prod file stays under 1,000 lines"] as const;
-const prodSizeOk = (head: string, maxLines = 1000, ok = true, attempt = "") => ({
-  kind: "check" as const,
-  check: "result.prod-size",
-  args: { repo: REPO, head, maxLines, attempt },
-  ok,
-});
 
 const design = (estimatedLines: number, extra: Readonly<Record<string, unknown>> = {}) => ({
   _tag: "Design",
@@ -136,7 +120,7 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
             $o1: {
               invariants: [...INVARIANTS],
               outOfScope: [],
-              approvedDesignSize: 1000,
+              approvedDesignSize: absent,
               sizeLimit: absent,
             },
           },
@@ -147,27 +131,26 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
 
   const testsDoNotCount = toBuilding(
     "guild/story-16-prod-lines-fit-tests-do-not-count",
-    "Story 16: 400 production lines in a 1,600-line PR pass result.prod-size into reading",
+    "Story 16: 400 production lines in a 1,600-line PR enter reading",
   )
     .answer(
       { case: "$o1", seat: "$builder", payload: built("head-400", 400, 1600) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("head-400", 1000, true), {
-      bind: { $r_rev: bindChild("reading", "reviewer") },
-      expect: {
-        states: { $o1: "reading" },
-        data: {
-          $o1: {
-            head: "head-400",
-            prodChangedLines: 400,
-            totalChangedLines: 1600,
-            realStartCheck: REAL_START,
-            changedLines: absent,
+      {
+        bind: { $r_rev: bindChild("reading", "reviewer") },
+        expect: {
+          states: { $o1: "reading" },
+          data: {
+            $o1: {
+              head: "head-400",
+              prodChangedLines: 400,
+              totalChangedLines: 1600,
+              realStartCheck: REAL_START,
+              changedLines: absent,
+            },
           },
         },
       },
-    })
+    )
     .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
     .answer(
       {
@@ -188,127 +171,6 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
       },
       { expect: { states: { $r_rev: "ready" } } },
     )
-    .build();
-
-  const sizeRepairFindings = [
-    {
-      title: "Split PR into stacked parts",
-      detail: "Trim or stack under 1,000 production lines before reading",
-      evidence: [],
-    },
-  ];
-  const prodOverBound = toBuilding(
-    "guild/story-16-prod-lines-over-bound-judged",
-    "Story 16: 1,100 observed production lines are refused into size-refused and Reopen hands lead findings to builder without touching priorFindings",
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("head-1100", 1100, 1100) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("head-1100", 1000, false), {
-      expect: {
-        states: { $o1: "size-refused" },
-        trail: {
-          scope: "all",
-          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 0 }],
-        },
-      },
-    })
-    .answer(
-      {
-        case: "$o1",
-        seat: "$lead",
-        payload: {
-          _tag: "Reopen",
-          findings: sizeRepairFindings,
-          recheck: "full",
-          decisions: [],
-        },
-      },
-      {
-        expect: {
-          states: { $o1: "building" },
-          views: {
-            $builder: {
-              caseData: {
-                $o1: {
-                  sizeFindings: sizeRepairFindings,
-                  priorFindings: [],
-                },
-              },
-            },
-          },
-        },
-      },
-    )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("head-600", 600, 600) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("head-600", 1000, true), {
-      bind: { $r_rev: bindChild("reading", "reviewer") },
-      expect: { states: { $o1: "reading" } },
-    })
-    .bindSeat("$rev", { binding: "case", role: "reviewer", case: "$r_rev" })
-    .answer(
-      {
-        case: "$r_rev",
-        seat: "$rev",
-        payload: {
-          _tag: "Ready",
-          findings: [],
-          testFindings: [],
-          priorResolutions: [],
-        },
-      },
-      { expect: { states: { $r_rev: "ready" } } },
-    )
-    .build();
-
-  const judgedDesign = (id: string, title: string) =>
-    start(id, title)
-      .answer(
-        { case: "$o1", seat: "$architect", payload: design(1200) },
-        {
-          bind: { $ds: bindChild("design-size") },
-          expect: { states: { $o1: "design-size-judging" } },
-        },
-      )
-      .bindSeat("$ds_cheap", cheapSeat("$ds"))
-      .answer(
-        { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("one", DESIGN_SIZE_EVIDENCE) },
-        { expect: { states: { $o1: "shaped" }, data: { $o1: { approvedDesignSize: 1200 } } } },
-      )
-      .answer(
-        { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
-        { expect: { states: { $o1: "building" } } },
-      );
-
-  const approvedFits = judgedDesign(
-    "guild/story-16-approved-design-size-bounds-result",
-    "Story 16: a design judged one at 1,200 lines passes result.prod-size at <= 1,000 production lines",
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("head-900", 900, 3000) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("head-900", 1200, true), {
-      bind: { $r_rev: bindChild("reading", "reviewer") },
-      expect: { states: { $o1: "reading" } },
-    })
-    .build();
-
-  const approvedExceeded = judgedDesign(
-    "guild/story-16-approved-design-size-exceeded",
-    "Story 16: a result over min(approvedDesignSize, 1,000) is refused into size-refused",
-  )
-    .answer(
-      { case: "$o1", seat: "$builder", payload: built("head-1201", 1201, 1201) },
-      { expect: { states: { $o1: "result-sizing" } } },
-    )
-    .worldEvent(prodSizeOk("head-1201", 1200, false), {
-      expect: { states: { $o1: "size-refused" } },
-    })
     .build();
 
   const builtShape = toBuilding(
@@ -354,19 +216,16 @@ export function buildOutcomeProdLinesProofScenarios(): readonly NamedScenarioFil
     )
     .answer(
       { case: "$o1", seat: "$builder", payload: built("head-a", 180, 360) },
-      { expect: { states: { $o1: "result-sizing" } } },
+      {
+        expect: { states: { $o1: "reading" } },
+      },
     )
-    .worldEvent(prodSizeOk("head-a", 1000, true), {
-      expect: { states: { $o1: "reading" } },
-    })
     .build();
 
   return [
     { fileName: "97-story-16-design-invariants.scenario.json", scenario: designShape },
     { fileName: "98-story-16-tests-do-not-count.scenario.json", scenario: testsDoNotCount },
-    { fileName: "99-story-16-prod-over-bound.scenario.json", scenario: prodOverBound },
-    { fileName: "100-story-16-approved-design-fits.scenario.json", scenario: approvedFits },
-    { fileName: "101-story-16-approved-design-exceeded.scenario.json", scenario: approvedExceeded },
+
     { fileName: "102-story-16-built-shape.scenario.json", scenario: builtShape },
   ];
 }

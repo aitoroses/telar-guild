@@ -69,47 +69,11 @@ function legacyOutcome(spec: Rec): void {
   const outcome = rec(protocols["outcome"]);
   delete outcome["upcaster"];
   delete outcome["withdraw"];
-  const gone = new Set([
-    "already-met-released",
-    "already-met-merge-requested-released",
-    "fits-bypass",
-  ]);
+  const gone = new Set(["already-met-released", "already-met-merge-requested-released"]);
   outcome["steps"] = list(outcome["steps"])
     .filter((s) => !gone.has(String(s["name"])))
     .map((s) => {
       if (s["name"] === "to-merge") return { ...s, needs: [] };
-      if (s["name"] === "fits") {
-        return {
-          ...s,
-          needs: [
-            {
-              kind: "check",
-              check: "guild.compare-number",
-              args: {
-                left: { $field: "prodChangedLines" },
-                op: { $literal: "le" },
-                right: { $field: "approvedDesignSize" },
-              },
-            },
-          ],
-        };
-      }
-      if (s["name"] === "too-big") {
-        return {
-          ...s,
-          needs: [
-            {
-              kind: "check",
-              check: "guild.compare-number",
-              args: {
-                left: { $field: "prodChangedLines" },
-                op: { $literal: "gt" },
-                right: { $field: "approvedDesignSize" },
-              },
-            },
-          ],
-        };
-      }
       const then = list(s["then"] ?? []).filter(
         (t) => !OUTCOME_ONLY_FIELDS.includes(String(t["targetField"])),
       );
@@ -124,6 +88,10 @@ function legacyOutcome(spec: Rec): void {
   const schemas = rec(spec["schemas"]);
   const fields = rec(rec(schemas["outcome-data"])["fields"]);
   const managed = rec(outcome["engineManagedFields"]);
+  fields["approvedDesignSize"] = { schema: { kind: "number", integer: true, min: 0 } };
+  fields["sizeAttempt"] = { schema: { kind: "string" } };
+  managed["approvedDesignSize"] = { default: 1000, allowFromParentEffect: false };
+  managed["sizeAttempt"] = { default: "", allowFromParentEffect: false };
   for (const name of OUTCOME_ONLY_FIELDS) {
     delete fields[name];
     delete managed[name];
@@ -283,7 +251,7 @@ function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): Tela
         expect: {
           states: { $o1: "reading" },
           // The old shape: the case holds neither awaits nor resultKind.
-          data: { $o1: { head: HEAD, metBy } },
+          data: { $o1: { head: HEAD, metBy, approvedDesignSize: 1000, sizeAttempt: "" } },
         },
       },
     )
@@ -292,7 +260,15 @@ function alreadyMetOutcome(id: string, title: string, target: TelarSpecV1): Tela
       {
         expect: {
           states: { $o1: "reading" },
-          data: { $o1: { resultKind: "already-met", head: HEAD, metBy } },
+          data: {
+            $o1: {
+              resultKind: "already-met",
+              head: HEAD,
+              metBy,
+              approvedDesignSize: absent,
+              sizeAttempt: absent,
+            },
+          },
         },
       },
     )

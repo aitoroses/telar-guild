@@ -7,7 +7,6 @@ import {
   buildResult,
   driveToReading,
   outcomeConfig,
-  prodSizeOk,
 } from "./outcome-template.ts";
 import type { NamedScenarioFile } from "./tracer-fixtures.ts";
 
@@ -53,11 +52,13 @@ function exhaustSecondRound(o: {
         { case: "$o1", seat: "$lead", payload: REOPEN },
         { expect: { states: { $o1: "building" } } },
       )
-      .answer({ case: "$o1", seat: "$builder", payload: buildResult(repo, "head-b") })
-      .worldEvent(prodSizeOk(repo, "head-b"), {
-        bind: { $r2: bindChild("reading", "reviewer") },
-        expect: { states: { $o1: "reading" } },
-      })
+      .answer(
+        { case: "$o1", seat: "$builder", payload: buildResult(repo, "head-b") },
+        {
+          bind: { $r2: bindChild("reading", "reviewer") },
+          expect: { states: { $o1: "reading" } },
+        },
+      )
       .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2" })
       // Miss 1. Before the limit is reached the lead cannot end the reading.
       .answer({ case: "$r2", seat: "$rev2", payload: MISS }, miss)
@@ -126,11 +127,13 @@ export function buildOutcomeExhaustedReadingProofScenarios(): readonly NamedScen
       { case: "$o1", seat: "$lead", payload: REOPEN },
       { expect: { states: { $o1: "building" }, data: { $o1: { priorFindings: [FINDING] } } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("gamma-svc", "head-c") })
-    .worldEvent(prodSizeOk("gamma-svc", "head-c"), {
-      bind: { $r3: bindChild("reading", "reviewer") },
-      expect: { states: { $o1: "reading", $r3: "reading-reviewer" } },
-    })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("gamma-svc", "head-c") },
+      {
+        bind: { $r3: bindChild("reading", "reviewer") },
+        expect: { states: { $o1: "reading", $r3: "reading-reviewer" } },
+      },
+    )
     .bindSeat("$rev3", { binding: "case", role: "reviewer", case: "$r3" })
     .answer(
       { case: "$r3", seat: "$rev3", payload: READY_BREAK_FIXED },

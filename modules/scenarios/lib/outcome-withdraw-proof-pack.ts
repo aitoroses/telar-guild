@@ -1,11 +1,8 @@
 import {
-  DESIGN_SIZE_EVIDENCE,
   LARGE_DESIGN,
   SMALL_DESIGN,
   bindChild,
-  cheapSeat,
   driveToMerging,
-  judgeAnswer,
   outcomeConfig,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
@@ -72,14 +69,8 @@ const withHeldPart = (id: string, title: string, stories: readonly [string, ...s
         payload: { _tag: "Design", ...LARGE_DESIGN, changeKind: "same-shape" },
       },
       {
-        bind: { $ds: bindChild("design-size") },
-        expect: { states: { $o1: "design-size-judging" } },
+        expect: { states: { $o1: "shaped" } },
       },
-    )
-    .bindSeat("$ds_cheap", cheapSeat("$ds"))
-    .answer(
-      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split", DESIGN_SIZE_EVIDENCE) },
-      { expect: { states: { $o1: "splitting" } } },
     )
     .answer(
       { case: "$o1", seat: "$lead", payload: split("Part one base refactor", []) },

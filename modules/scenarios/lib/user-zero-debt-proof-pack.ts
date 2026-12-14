@@ -1,14 +1,7 @@
 import { HOUR_MS } from "telar/std";
 import { testConfig } from "../../config/index.ts";
 import { BRIEF_ORIGIN_DENY_REASON } from "../../protocols/index.ts";
-import {
-  DESIGN_SIZE_EVIDENCE,
-  LARGE_DESIGN,
-  bindChild,
-  bindChildOn,
-  cheapSeat,
-  outcomeConfig,
-} from "./outcome-template.ts";
+import { LARGE_DESIGN, bindChildOn, cheapSeat, outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 import {
@@ -112,67 +105,7 @@ export function buildUserZeroDebtProofScenarios(): readonly NamedScenarioFile[] 
     .bindSeat("$lead", { binding: "field", role: "lead", field: "project", value: "demo-app" })
     .answer(
       { case: "$o1", seat: "$arch", payload: { _tag: "Design", ...LARGE_DESIGN } },
-      {
-        bind: { $ds: bindChild("design-size") },
-        expect: {
-          states: { $o1: "design-size-judging", $ds: "asking-0" },
-          seatDebts: { $user: [] },
-        },
-      },
-    )
-    .bindSeat("$cheap", cheapSeat("$ds"))
-    .bindSeat("$strong", {
-      binding: "case",
-      role: "reviewer",
-      case: "$ds",
-      labels: { rung: "strong" },
-    })
-    .answer(
-      {
-        case: "$ds",
-        seat: "$cheap",
-        payload: {
-          option: "one",
-          probability: 0.5,
-          cost: 0.001,
-          rationale: "Unsure at cheap rung",
-          evidence: DESIGN_SIZE_EVIDENCE,
-        },
-      },
-      { expect: { states: { $ds: "asking-1" }, seatDebts: { $user: [] } } },
-    )
-    .answer(
-      {
-        case: "$ds",
-        seat: "$strong",
-        payload: {
-          option: "one",
-          probability: 0.5,
-          cost: 0.01,
-          rationale: "Unsure at strong rung",
-          evidence: DESIGN_SIZE_EVIDENCE,
-        },
-      },
-      {
-        expect: {
-          states: { $ds: "asking-2" },
-          seatDebts: { $user: [], $cos: [{ case: "$ds", shape: "design-size-answer" }] },
-        },
-      },
-    )
-    .answer(
-      {
-        case: "$ds",
-        seat: "$cos",
-        payload: {
-          option: "one",
-          probability: 1,
-          cost: 0,
-          rationale: "Chief of staff settles top rung",
-          evidence: DESIGN_SIZE_EVIDENCE,
-        },
-      },
-      { expect: { states: { $ds: "settled-one", $o1: "shaped" }, seatDebts: { $user: [] } } },
+      { expect: { states: { $o1: "shaped" }, seatDebts: { $user: [] } } },
     )
     .answer(
       {

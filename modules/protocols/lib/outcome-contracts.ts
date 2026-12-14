@@ -92,13 +92,13 @@ const designPlanItem = t.struct(
   },
   { description: "One planned slice in an outcome design" },
 );
-export const designPlan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]> = t.array(
+const designPlan: TypeDef<readonly [DesignPlanItem, ...DesignPlanItem[]]> = t.array(
   designPlanItem,
   {
     nonEmpty: true,
     audience: "person",
     description:
-      'Ordered plan of slices and line estimates for this design; whenever estimatedLines > 1000 and changeKind != "move", list complete PR-sized slices (each estLines <= 1000) in dependency order so a split needs zero follow-up design round',
+      "Plan a cohesive delivery, including optional stacked pull requests. Line estimates inform review. Identify independently verifiable results if separate ownership helps.",
   },
 );
 
@@ -370,7 +370,6 @@ const leadVariants = {
       guide: guide`Capture a UTC ISO-8601 timestamp right before triggering the rerun (e.g. \`date -u +%Y-%m-%dT%H:%M:%SZ\`). On a GitHub repo, rerun the failed workflow on the same head (e.g. \`gh run rerun <run> --failed --repo <repo>\`), then record RetryCi with that timestamp in after so stale failed runs at or before it are ignored while observing the fresh run.`,
     },
   ),
-  RetrySize: { decisions: decisionsField },
   RetryRelease: { decisions: decisionsField },
   EndAtReleased: {
     reason: engineeringText(
@@ -545,12 +544,10 @@ interface OutcomeFields extends FieldTable {
   readonly regressionClass: FieldRef<"regressionClass", RegressionClass>;
   readonly measureBetter: FieldRef<"measureBetter", readonly MeasureBetterEntry[]>;
   readonly docsPaths: FieldRef<"docsPaths", readonly RepoDocsPathEntry[]>;
-  readonly approvedDesignSize: FieldRef<"approvedDesignSize", number>;
   readonly outcomeTier: FieldRef<"outcomeTier", "root" | "part">;
   readonly readingScope: FieldRef<"readingScope", ReadingScope>;
   readonly grantedRecheck: FieldRef<"grantedRecheck", ReadingScope>;
   readonly ciAfter: FieldRef<"ciAfter", string>;
-  readonly sizeAttempt: FieldRef<"sizeAttempt", string>;
   readonly releaseAttempt: FieldRef<"releaseAttempt", string>;
   readonly escalatedFrom: FieldRef<"escalatedFrom", EscalationOrigin>;
   readonly waivedRound: FieldRef<"waivedRound", string>;
@@ -578,7 +575,6 @@ interface OutcomeFields extends FieldTable {
   readonly proofChecks: FieldRef<"proofChecks", readonly ProofCheck[]>;
   readonly proofFindings: FieldRef<"proofFindings", readonly ProofFinding[]>;
   readonly priorFindings: FieldRef<"priorFindings", readonly Finding[]>;
-  readonly sizeFindings: FieldRef<"sizeFindings", readonly Finding[] | undefined>;
   readonly metBy: FieldRef<"metBy", StdTypedRef | undefined>;
   readonly resultKind: FieldRef<"resultKind", "built" | "already-met">;
   readonly round: FieldRef<"round", string | undefined>;
@@ -632,7 +628,6 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       values: projection.docsPathsByProject,
       default: [],
     }),
-    approvedDesignSize: engine(lines, { default: 1000 }),
     outcomeTier: engine(t.enum(["root", "part"]), {
       default: "root",
       allowFromParentEffect: true,
@@ -644,7 +639,6 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
       default: "full",
     }),
     ciAfter: engine(t.string(), { default: "" }),
-    sizeAttempt: engine(t.string(), { default: "" }),
     releaseAttempt: engine(t.string(), { default: "" }),
     escalatedFrom: engine(
       t.enum([
@@ -690,7 +684,6 @@ export function outcomeFields(projection: OutcomeConfigProjection): OutcomeField
     proofChecks: engine(t.array(proofCheck), { default: [] }),
     proofFindings: engine(t.array(proofFinding), { default: [] }),
     priorFindings: engine(t.array(t.ref<Finding>("finding")), { default: [] }),
-    sizeFindings: engine(t.optional(t.array(t.ref<Finding>("finding")))),
     metBy: engine(t.optional(typedRef)),
     resultKind: engine(t.enum(["built", "already-met"]), { default: "built" }),
     round: engine(t.optional(text)),
@@ -743,6 +736,7 @@ export interface OutcomeChecks {
   readonly ciGreen: Check<"ci.green", CiHeadCheck>;
   readonly githubMerged: Check<"github.merged", HeadCheck<"repo">>;
   readonly releasePublished: Check<"release.published", ReleasePublishedCheck>;
+  readonly resultDiff: Check<"result.diff", HeadCheck<"repo">>;
   readonly resultProdSize: Check<"result.prod-size", ProdSizeCheck>;
   readonly productionSeen: Check<"production.seen", HeadCheck<"project">>;
   readonly noRegression: Check<"health.no-regression", HeadCheck<"repo">>;
@@ -807,12 +801,17 @@ export function outcomeChecks(
         }
       : {}),
   });
+  const diff = gCheck("result.diff", {
+    input: repoHead,
+    ...(projection.prodSizeObserve !== undefined ? { observe: projection.prodSizeObserve } : {}),
+    guide: guide`Record the production and total lines for review. A missing measurement or a large change never blocks a reading.`,
+  });
   const prodSize = gCheck("result.prod-size", {
     input: repoHeadProdSize,
     ...(projection.prodSizeObserve !== undefined
       ? {
           observe: projection.prodSizeObserve,
-          guide: guide`Wait for the observed production diff size of ${repoHeadProdSize.fields.repo} at ${repoHeadProdSize.fields.head} against min(${repoHeadProdSize.fields.maxLines}, 1000) production lines before reading.`,
+          guide: guide`Confirm zero production changes before skipping release verification.`,
         }
       : {}),
   });
@@ -830,6 +829,7 @@ export function outcomeChecks(
     ciGreen: ci,
     githubMerged: merged,
     releasePublished: release,
+    resultDiff: diff,
     resultProdSize: prodSize,
     productionSeen: prod,
     noRegression: health,

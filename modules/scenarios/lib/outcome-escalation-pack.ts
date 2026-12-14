@@ -12,7 +12,6 @@ import {
   driveReadingRound,
   driveToReading,
   outcomeConfig,
-  prodSizeOk,
   type OutcomeSeats,
   type ReadingCases,
 } from "./outcome-template.ts";
@@ -46,11 +45,13 @@ export function exhaustReadingReopen(
       },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult(repo, head2) })
-    .worldEvent(prodSizeOk(repo, head2), {
-      bind: { $r2_rev: bindChild("reading", "reviewer") },
-      expect: { states: { $o1: "reading" } },
-    })
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult(repo, head2) },
+      {
+        bind: { $r2_rev: bindChild("reading", "reviewer") },
+        expect: { states: { $o1: "reading" } },
+      },
+    )
     .bindSeat("$rev2", { binding: "case", role: "reviewer", case: "$r2_rev" })
     .answer({ case: "$r2_rev", seat: "$rev2", payload: REOPEN_BREAK_STILL_OPEN })
     .answer(

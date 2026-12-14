@@ -99,7 +99,7 @@ export const STORY_INVENTORY: readonly StoryEntry[] = [
     [13, "B", "Verifier writes proof from the order, not the code"],
     [14, "B", "Three blind readings judge each outcome"],
     [15, "B", "At most two reopen rounds before conversation escalation"],
-    [16, "B", "Changes above 1,000 lines trigger a split judgment"],
+    [16, "B", "Line counts inform review and cohesive work keeps one owner"],
     [17, "B", "Merges require green CI and readings on the same head"],
     [18, "B", "Seen in production via production check or judgment with evidence"],
     [19, "B", "Outcome refuses to close if an ideal measure regressed"],

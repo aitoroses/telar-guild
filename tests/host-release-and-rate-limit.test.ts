@@ -139,7 +139,7 @@ describe("live fake-GitHub release.published gate", () => {
     const patchedBundle = `${baseBundle.slice(0, exportIdx)}
 function __patchSpec(spec) {
   const out = JSON.parse(JSON.stringify(spec));
-  for (const checkName of ["ci.green", "github.merged", "result.prod-size", "release.published"]) {
+  for (const checkName of ["ci.green", "github.merged", "result.prod-size", "result.diff", "release.published"]) {
     const obs = out.checks[checkName]?.observe;
     if (obs && typeof obs.params === "object" && obs.params !== null) {
       obs.params.apiScheme = "http";
@@ -575,7 +575,7 @@ export default guild.config({
     expect(sizeRateLimitBuildingState).toBeDefined();
   });
 
-  const sizeRateLimitRefused = checkpoint(async () => {
+  const diffRateLimited = checkpoint(async () => {
     const state = await sizeRateLimitBuilding();
     const builderSeat = seatOf(await state.statusJson(), "builder");
     await state.answerJson("c-000002", builderSeat, "built", {
@@ -592,8 +592,8 @@ export default guild.config({
     return state;
   });
 
-  it("moves result-sizing to size-refused with observer-error in telar case on a 403 rate limit", async () => {
-    const state = await sizeRateLimitRefused();
+  it("keeps review open during a 403 rate limit", async () => {
+    const state = await diffRateLimited();
     const blockedCase = await runTelar(
       state.binPath,
       ["case", "c-000002"],
@@ -601,17 +601,13 @@ export default guild.config({
       state.home,
     );
     expect(blockedCase.status, blockedCase.stderr).toBe(0);
-    expect(blockedCase.stdout).toContain("size-refused");
-    expect(blockedCase.stdout).toContain("GITHUB_RATE_LIMITED");
+    expect(blockedCase.stdout).toContain("outcome reading");
+    expect(blockedCase.stdout).not.toContain("RetrySize");
   });
 
-  it("recovers from size-refused to reading on RetrySize once the rate limit clears", async () => {
-    const state = await sizeRateLimitRefused();
+  it("needs no lead intervention when advisory rate limiting clears", async () => {
+    const state = await diffRateLimited();
     state.clearRateLimit();
-    await state.answerJson("c-000002", state.leadSeat, "retry-size", {
-      _tag: "RetrySize",
-      decisions: [],
-    });
     await state.hostOnce();
 
     const recoveredCase = await runTelar(

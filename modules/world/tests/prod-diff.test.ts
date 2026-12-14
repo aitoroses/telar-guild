@@ -240,7 +240,7 @@ describe("prod-diff classifier and evaluator", () => {
     expect(refused.ok).toBe(false);
     expect(refused.prodLines).toBe(1001);
     expect(refused.prodFiles).toBe(1);
-    expect(refused.error).toContain("stacked parts");
+    expect(refused.error).toContain("production lines");
   });
 
   it.each<Conservative1001Case>([
@@ -333,11 +333,10 @@ describe("githubPrProdSizeObserver", () => {
       totalLines: 2501,
       limit: 1000,
       approvedSize: 1000,
-      hardCap: 1000,
     });
     const refusal = observed.evidence?.refs?.find((r) => r.kind === "size-refusal");
     expect(refusal?.id).toContain("PR #479");
-    expect(refusal?.id).toContain("stacked parts");
+    expect(refusal?.id).toContain("production lines");
   });
 
   it("returns unobservable when PR head or base changes before or during file collection", () => {

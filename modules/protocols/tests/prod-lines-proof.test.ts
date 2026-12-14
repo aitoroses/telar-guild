@@ -32,7 +32,7 @@ describe("production-line PR sizing proof", () => {
     expect(data).toContain('"realStartCheck"');
     expect(data).toContain('"invariants"');
     expect(data).toContain('"outOfScope"');
-    expect(data).toContain('"approvedDesignSize"');
+    expect(data).not.toContain('"approvedDesignSize"');
   });
 
   it("guides the architect and builder with the command and the checks", () => {
@@ -40,9 +40,8 @@ describe("production-line PR sizing proof", () => {
     const builder = spec.roles["builder"]?.guide ?? "";
     expect(architect).toContain(ORDER_COMMAND);
     expect(builder).toContain(ORDER_COMMAND);
-    expect(architect).toContain("600");
-    expect(architect).toContain("800");
-    expect(architect).toMatch(/1,?000/);
+    expect(architect).toContain("one builder");
+    expect(builder).toContain("never force a split");
     expect(architect).toContain("invariants");
     expect(architect).toContain("outOfScope");
     expect(builder).toContain("realStartCheck");

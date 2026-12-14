@@ -28,7 +28,6 @@ import {
   driveToReading,
   judgeAnswer,
   outcomeConfig,
-  prodSizeOk,
 } from "./outcome-template.ts";
 
 export function buildOutcomeCloseCiScenarios(
@@ -639,6 +638,12 @@ export function buildOutcomeCloseCiScenarios(
       afterReading: "accept",
     },
   )
+    .worldEvent({
+      kind: "check",
+      check: "result.diff",
+      args: { repo: "alpha-svc", head: "head-ci-fixed" },
+      ok: true,
+    })
     .worldEvent(ciGreen("alpha-svc", "head-ci-fixed", true, ""), {
       expect: { states: { $o1: "merging" }, data: { $o1: { ciAfter: "" } } },
     })
@@ -670,9 +675,17 @@ export function buildOutcomeCloseCiScenarios(
     .bindSeat("$builder2", { binding: "case", role: "builder", case: "$o2" })
     .answer({ case: "$o2", seat: "$arch2", payload: { _tag: "Design", ...SMALL_DESIGN } })
     .answer({ case: "$o2", seat: "$lead2", payload: { _tag: "Go", decisions: [] } })
-    .answer({ case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") })
-    .worldEvent(prodSizeOk("no-ci-svc", "head-noci"), {
-      bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") },
+    .answer(
+      { case: "$o2", seat: "$builder2", payload: buildResult("no-ci-svc", "head-noci") },
+      {
+        bind: { $r_noci: bindChildOn("$o2", "reading", "reviewer") },
+      },
+    )
+    .worldEvent({
+      kind: "check",
+      check: "result.diff",
+      args: { repo: "no-ci-svc", head: "head-noci" },
+      ok: true,
     })
     .bindSeat("$rev_noci", { binding: "case", role: "reviewer", case: "$r_noci" })
     .answer({ case: "$r_noci", seat: "$rev_noci", payload: READY_BREAK })

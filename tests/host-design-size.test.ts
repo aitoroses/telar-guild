@@ -14,13 +14,33 @@ import {
 
 const scratch = createHostScratch("host-design-size-");
 
-describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () => {
-  const b2aReviewerSeated = checkpoint(async () => {
+const seatAfterPass = async (world: ReturnType<typeof openingWorld>, role: string) => {
+  const bin = inject("telarBin");
+  const pass = await runTelar(bin, ["host", "--once"], world.config, world.home, world.env);
+  expect(pass.status, pass.stderr).toBe(0);
+  const status = await runTelar(bin, ["status", "--json"], world.config, world.home, world.env);
+  expect(status.status, status.stderr).toBe(0);
+  return seatOf(parseStatusView(status), role);
+};
+
+describe("guild host: large designs, 1-turn USD, and worktree cleanup", () => {
+  const largeResult = {
+    _tag: "Built",
+    decisions: [],
+    repo: "storefront",
+    head: "head-a",
+    prodChangedLines: 4620,
+    totalChangedLines: 5100,
+    removedLines: 30,
+    realStartCheck: { command: "just check", result: "passed" },
+  };
+  const ready = { _tag: "Ready", findings: [], testFindings: [], priorResolutions: [] };
+  const largeDesigned = checkpoint(async () => {
     const binPath = inject("telarBin");
     const outcome = {
       project: "storefront",
-      title: "Large single-turn design-size review",
-      doneWhen: "Design sized",
+      title: "Large cohesive design",
+      doneWhen: "Design accepted",
       subtraction: "Remove legacy adapter.",
     };
     const world = openingWorld(scratch, "b2a-single-turn", [outcome], inject("checkedRoot"), {
@@ -29,6 +49,7 @@ describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () 
       user: { manual: true },
       architect: { manual: true },
       lead: { manual: true },
+      builder: { manual: true },
     });
 
     const pass1 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
@@ -81,33 +102,40 @@ describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () 
       world.env,
     );
     expect(status2.status, status2.stderr).toBe(0);
-    const revSeat = seatOf(parseStatusView(status2), "reviewer");
-    return { world, revSeat };
+    expect(parseStatusView(status2).seats.some((s) => s.role === "reviewer")).toBe(false);
+    const leadSeat = seatOf(parseStatusView(status2), "lead");
+    const submit = async (seat: string, payload: object) => {
+      const file = path.join(world.root, "result.json");
+      writeFileSync(file, JSON.stringify(payload));
+      const answer = await runTelar(
+        binPath,
+        ["answer", "c-000002", file],
+        world.config,
+        world.home,
+        { ...world.env, TELAR_SEAT: `acme/${seat}` },
+      );
+      expect(answer.status, answer.stderr).toBe(0);
+    };
+    await submit(leadSeat, { _tag: "Go", decisions: [] });
+    return { world, submit };
   });
-  it("seats the design-size reviewer on a large design (B2a)", async () => {
-    await b2aReviewerSeated();
+  it("keeps a large design with the lead and opens no sizing judgment", async () => {
+    await largeDesigned();
   });
-
-  it("ends the reviewer seat on its judgment and captures its 1-turn case-bound USD (B2a)", async () => {
+  const resultSubmitted = checkpoint(async () => {
+    const { world, submit } = await largeDesigned();
+    const builderSeat = await seatAfterPass(world, "builder");
+    await submit(builderSeat, largeResult);
+    return { world, revSeat: await seatAfterPass(world, "reviewer") };
+  });
+  it("starts the reviewer on the actual result even above the estimate", async () => {
+    await resultSubmitted();
+  });
+  it("ends the reviewer seat and captures its 1-turn case-bound USD", async () => {
     const binPath = inject("telarBin");
-    const { world, revSeat } = await b2aReviewerSeated();
-    const judgePath = path.join(world.root, "judge-one.json");
-    writeFileSync(
-      judgePath,
-      JSON.stringify({
-        option: "one",
-        probability: 0.95,
-        cost: 0.002,
-        rationale: "Cohesive change; fits as one PR.",
-        evidence: [
-          {
-            kind: "pull-request",
-            id: "488",
-            title: "Merged PR 488 of the same kind: 112 production lines",
-          },
-        ],
-      }),
-    );
+    const { world, revSeat } = await resultSubmitted();
+    const judgePath = path.join(world.root, "review-ready.json");
+    writeFileSync(judgePath, JSON.stringify(ready));
     const judged = await runTelar(
       binPath,
       ["answer", "c-000003", judgePath],
@@ -162,7 +190,7 @@ describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () 
     const outcome = {
       project: "storefront",
       title: "Design size worktree check",
-      doneWhen: "Design sized in repo checkout",
+      doneWhen: "Design accepted in repo checkout",
       subtraction: "Remove legacy module.",
     };
     const world = openingWorld(
@@ -259,27 +287,26 @@ describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () 
       invariants: ["Existing behavior outside the change stays the same"],
       outOfScope: [],
     });
+    await answerJson("c-000002", leadSeat, "go", { _tag: "Go", decisions: [] });
     return { world, answerJson };
   });
   it("starts the lead's session after the small design and records a reopened large redesign (B4)", async () => {
     await designSizeLead();
   });
 
-  it("starts the design-size reviewer's session in a project worktree and removes the worktree on seat end (B4)", async () => {
-    const binPath = inject("telarBin");
+  const redesignedBuilt = checkpoint(async () => {
     const { world, answerJson } = await designSizeLead();
-    const pass3 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
-    expect(pass3.status, pass3.stderr).toBe(0);
-    const status3 = await runTelar(
-      binPath,
-      ["status", "--json"],
-      world.config,
-      world.home,
-      world.env,
-    );
-    expect(status3.status, status3.stderr).toBe(0);
-    const revSeat = seatOf(parseStatusView(status3), "reviewer");
-
+    const builder = await seatAfterPass(world, "builder");
+    await answerJson("c-000002", builder, "built", largeResult);
+    return { world, answerJson };
+  });
+  it("delivers the redesigned result with one builder", async () => {
+    await redesignedBuilt();
+  });
+  it("starts the result reviewer's session in a project worktree and removes the worktree on seat end (B4)", async () => {
+    const binPath = inject("telarBin");
+    const { world, answerJson } = await redesignedBuilt();
+    const revSeat = await seatAfterPass(world, "reviewer");
     const stateRoots = path.join(world.home, ".local", "state", "telar", "acme", "roots");
     const revWorktree = path.join(stateRoots, "workspaces", revSeat, "storefront");
     const revSessions = acpEvents(readLog(world.acp.log)).filter(
@@ -288,20 +315,7 @@ describe("guild host: design-size review, 1-turn USD, and worktree cleanup", () 
     expect(revSessions.map((e) => e.cwd)).toEqual([revWorktree]);
     expect(existsSync(revWorktree)).toBe(true);
 
-    await answerJson("c-000003", revSeat, "judge-one", {
-      option: "one",
-      probability: 0.95,
-      cost: 0.002,
-      rationale: "Fits as one coherent PR.",
-      evidence: [
-        {
-          kind: "pull-request",
-          id: "488",
-          title: "Merged PR 488 of the same kind: 112 production lines",
-        },
-      ],
-    });
-
+    await answerJson("c-000003", revSeat, "review-ready", ready);
     const pass4 = await runTelar(binPath, ["host", "--once"], world.config, world.home, world.env);
     expect(pass4.status, pass4.stderr).toBe(0);
     expect(existsSync(revWorktree)).toBe(false);

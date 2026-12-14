@@ -1,13 +1,5 @@
 import type { ScenarioBuilder } from "telar/scenario";
-import {
-  DESIGN_SIZE_EVIDENCE,
-  LARGE_DESIGN,
-  PROOF_REF,
-  bindChild,
-  cheapSeat,
-  judgeAnswer,
-  type outcomeConfig,
-} from "./outcome-template.ts";
+import { LARGE_DESIGN, PROOF_REF, type outcomeConfig } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
 
@@ -48,12 +40,11 @@ export function startDesignSplit(
   config: ReturnType<typeof outcomeConfig>,
   project: string,
 ): ScenarioBuilder<
-  { readonly $o1: "outcome"; readonly $ds: "design-size" },
+  { readonly $o1: "outcome" },
   {
     readonly $lead: "lead";
     readonly $builder: "builder";
     readonly $architect: "architect";
-    readonly $ds_cheap: "reviewer";
   }
 > {
   const [s0, ...sRest] = stories.map(storyId);
@@ -90,13 +81,7 @@ export function startDesignSplit(
     .answer(
       { case: "$o1", seat: "$architect", payload: { _tag: "Design", ...LARGE_DESIGN } },
       {
-        bind: { $ds: bindChild("design-size") },
-        expect: { states: { $o1: "design-size-judging" } },
+        expect: { states: { $o1: "shaped" } },
       },
-    )
-    .bindSeat("$ds_cheap", cheapSeat("$ds"))
-    .answer(
-      { case: "$ds", seat: "$ds_cheap", payload: judgeAnswer("split", DESIGN_SIZE_EVIDENCE) },
-      { expect: { states: { $ds: "settled-split", $o1: "splitting" } } },
     );
 }

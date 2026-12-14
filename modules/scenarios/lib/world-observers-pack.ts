@@ -26,7 +26,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -82,7 +81,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -163,7 +161,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [
@@ -257,7 +254,6 @@ export function buildWorldObserverScenarios(): readonly NamedScenarioFile[] {
     project: "api-proj",
     repo: "api",
     head: HEAD,
-    prodSizeObserved: true,
   })
     .world({
       network: [

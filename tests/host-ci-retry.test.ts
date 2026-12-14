@@ -162,7 +162,7 @@ describe("guild host: CI required checks and RetryCi recovery", () => {
       const patchedBundle = `${baseBundle.slice(0, exportIdx)}
 function __patchSpec(spec) {
   const out = JSON.parse(JSON.stringify(spec));
-  for (const checkName of ["ci.green", "github.merged", "result.prod-size"]) {
+  for (const checkName of ["ci.green", "github.merged", "result.prod-size", "result.diff"]) {
     const obs = out.checks[checkName]?.observe;
     if (obs && typeof obs.params === "object" && obs.params !== null) {
       obs.params.apiScheme = "http";

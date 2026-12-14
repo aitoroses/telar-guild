@@ -15,7 +15,6 @@ import {
   driveToMerging,
   driveToReading,
   outcomeConfig,
-  prodSizeOk,
 } from "./outcome-template.ts";
 import { scenarioId, storyId } from "./stories.ts";
 import { storyScenario } from "./story-scenario.ts";
@@ -136,22 +135,24 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$ver_proof", payload: PROOF_ANSWER },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-a") })
-    .worldEvent(prodSizeOk("full-svc", "head-a"), {
-      bind: FULL_READING_BIND,
-      expect: {
-        states: {
-          $o1: "reading",
-          $r_arch: "reading-architect",
-          $r_ver: "reading-verifier",
-          $r_rev: "reading-reviewer",
-        },
-        trail: {
-          scope: "step",
-          counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("full-svc", "head-a") },
+      {
+        bind: FULL_READING_BIND,
+        expect: {
+          states: {
+            $o1: "reading",
+            $r_arch: "reading-architect",
+            $r_ver: "reading-verifier",
+            $r_rev: "reading-reviewer",
+          },
+          trail: {
+            scope: "step",
+            counts: [{ match: { kind: "case-opened", protocol: "reading" }, equals: 3 }],
+          },
         },
       },
-    })
+    )
     .bindSeat(
       "$arch_all",
       { binding: "all", role: "architect" },
@@ -397,11 +398,13 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
       { case: "$o1", seat: "$lead", payload: { _tag: "Go", decisions: [] } },
       { expect: { states: { $o1: "building" } } },
     )
-    .answer({ case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-r1") })
-    .worldEvent(prodSizeOk("beta-svc", "head-r1"), {
-      bind: READING_BIND,
-      expect: { states: { $o1: "reading" } },
-    });
+    .answer(
+      { case: "$o1", seat: "$builder", payload: buildResult("beta-svc", "head-r1") },
+      {
+        bind: READING_BIND,
+        expect: { states: { $o1: "reading" } },
+      },
+    );
 
   const story15AfterResultEsc = driveOneReopen(story15DesignReady, "beta-svc", "head-r2")
     .answer({ case: "$rl_rev", seat: "$revl", payload: REOPEN_BREAK_STILL_OPEN })
@@ -481,7 +484,7 @@ export function buildOutcomeCloseScenarios(): readonly NamedScenarioFile[] {
         expect: {
           result: { ok: false, code: "BOUND_REACHED" },
           states: { $o2: "shaped" },
-          debts: { $o2: { lead: leadOwes("Go", "LeadEscalation", "LoopEscalation") } },
+          debts: { $o2: { lead: leadOwes("Go", "LeadEscalation", "LoopEscalation", "SplitPart") } },
         },
       },
     )

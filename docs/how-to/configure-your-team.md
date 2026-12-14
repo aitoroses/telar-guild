@@ -34,7 +34,7 @@ This example sets `manual: true` on every role the work needs, so `telar host --
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.63.7";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.63.8";
 
 export default installation.config({
   name: "acme",
@@ -93,7 +93,7 @@ The surface [`guild/surface/bb/1`](../reference/runners.md#guildsurfacebb1) lets
 <!-- x-release-please-start-version -->
 
 ```ts
-import { "guild" as installation } from "github:aitoroses/telar-guild@v0.63.7";
+import { "guild" as installation } from "github:aitoroses/telar-guild@v0.63.8";
 
 export default installation.config({
   name: "acme",

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.14](https://github.com/aitoroses/telar-guild/compare/v0.63.13...v0.63.14) (2026-12-14)
+
+
+### Refactoring
+
+* **roles:** let repositories own their working instructions ([#352](https://github.com/aitoroses/telar-guild/issues/352)) ([1ea2d6c](https://github.com/aitoroses/telar-guild/commit/1ea2d6cac48278a606520a89ca20cea8384564ac)), closes [#351](https://github.com/aitoroses/telar-guild/issues/351)
+
 ## [0.63.13](https://github.com/aitoroses/telar-guild/compare/v0.63.12...v0.63.13) (2026-12-14)
 
 

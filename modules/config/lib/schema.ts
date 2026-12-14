@@ -529,6 +529,7 @@ export interface ProjectDraft {
   readonly doneWhen: string;
   readonly protocols?: readonly [string, ...string[]];
   readonly productionReady: boolean;
+  readonly cargoProofCache?: boolean;
   readonly overrides?: ScopedSettings;
 }
 export const ProjectDraftSchema: Schema.Decoder<ProjectDraft> = Schema.Struct({
@@ -539,6 +540,7 @@ export const ProjectDraftSchema: Schema.Decoder<ProjectDraft> = Schema.Struct({
   doneWhen: NE,
   protocols: opt(Schema.NonEmptyArray(NE)),
   productionReady: Schema.Boolean,
+  cargoProofCache: opt(Schema.Boolean),
   overrides: opt(ScopedSettingsSchema),
 });
 

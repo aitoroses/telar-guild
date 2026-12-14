@@ -1,9 +1,7 @@
 {
   "maxFunctionLines": 100,
   "functionCeilings": {
-    "modules/config/lib/admit.ts::<anon>@610": 158,
     "modules/config/lib/admit.ts::admitGuildConfig": 571,
-    "modules/config/lib/kinds.ts::composeProjectDraft": 112,
     "modules/protocols/lib/conversation.ts::buildDialogProtocol": 333,
     "modules/protocols/lib/guild.ts::buildGuildInstallation": 163,
     "modules/protocols/lib/outcome-contracts.ts::outcomeFields": 108,

@@ -278,6 +278,7 @@ export interface GuildHostConfigInput {
     readonly doneWhen: string;
     readonly protocols?: NonEmpty<string>;
     readonly productionReady: boolean;
+    readonly cargoProofCache?: boolean;
     readonly overrides?: {
       readonly maxReopenRounds?: number;
       readonly readers?: "reviewer" | "full";

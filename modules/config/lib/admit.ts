@@ -164,6 +164,7 @@ const ProjectConfigDataSchema = Schema.Struct({
   doneWhen: NE,
   protocols: Schema.NonEmptyArray(NE),
   productionReady: Schema.Boolean,
+  cargoProofCache: opt(Schema.Boolean),
   overrides: opt(ScopedSettingsSchema),
 });
 
@@ -607,7 +608,7 @@ export function admitGuildConfig(
       );
     }
     const seenRepos = new Set<string>();
-    proj.repos.forEach((repo, rIdx) => {
+    for (const [rIdx, repo] of proj.repos.entries()) {
       const dupInProject = seenRepos.has(repo.id);
       trackDup(
         seenRepos,
@@ -764,7 +765,7 @@ export function admitGuildConfig(
           `Remove or rename the duplicate measure "${m.id}"`,
         );
       });
-    });
+    }
     if (proj.productionReady) {
       const checkRepoIdx = proj.repos.findIndex(
         (r) => r.productionCheck["_tag"] === "Endpoint" || r.productionCheck["_tag"] === "LogQuery",
@@ -974,25 +975,19 @@ export function getAdmittedRepo(
   pId: ProjectId,
   rId: RepoId,
 ): AdmittedRepo | undefined {
-  const project = getAdmittedProject(config, pId);
-  return project?.repos.find((r) => r.data.id === rId);
+  return getAdmittedProject(config, pId)?.repos.find((r) => r.data.id === rId);
 }
 
 const decImprovements = Schema.decodeUnknownResult(Schema.Struct(improvementFields));
 const decDefaults = Schema.decodeUnknownResult(ScopedSettingsSchema);
 function decodeSettings(raw: Readonly<Record<string, unknown>>, errors: ConfigValidationError[]) {
-  const improvements = decodeSection(
-    decImprovements,
-    Object.fromEntries(
-      Object.keys(improvementFields)
-        .filter((key) => Object.hasOwn(raw, key))
-        .map((key) => [key, raw[key]]),
-    ),
-    [],
-    errors,
-  );
-  const defaultsOverrides = Object.hasOwn(raw, "defaults")
-    ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
-    : undefined;
-  return { improvements, defaultsOverrides };
+  const impEntries = Object.keys(improvementFields)
+    .filter((k) => Object.hasOwn(raw, k))
+    .map((k) => [k, raw[k]]);
+  return {
+    improvements: decodeSection(decImprovements, Object.fromEntries(impEntries), [], errors),
+    defaultsOverrides: Object.hasOwn(raw, "defaults")
+      ? decodeSection(decDefaults, raw["defaults"], ["defaults"], errors)
+      : undefined,
+  };
 }

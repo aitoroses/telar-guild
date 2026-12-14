@@ -60,7 +60,11 @@ import {
   type SendVerdict,
   type WorkspaceCacheFile,
 } from "../modules/config/index.ts";
-import { isGuildRole, type GuildRole } from "../modules/primitives/index.ts";
+import {
+  REPOSITORY_WORKER_ROLES,
+  isGuildRole,
+  type GuildRole,
+} from "../modules/primitives/index.ts";
 import {
   GUILD_UPCASTERS,
   composeGuildSendPolicy,
@@ -132,8 +136,10 @@ import {
 } from "../modules/queries/index.ts";
 import {
   DEFAULT_GUILD_SEATING,
+  GUILD_ACP_RUNTIME_ID,
   GUILD_RUNNERS,
   admitRunnerSurfaces,
+  findIncompatibleCargoEnvKeys,
   guildAcpRuntime,
   guildBbSurface,
   githubCloseOutcomePrs,
@@ -691,6 +697,83 @@ function teamSpec(config: GuildHostConfig): TelarSpecV1 {
   });
 }
 
+function profileEnvRecord(cfg: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (!Predicate.isObject(cfg) || Array.isArray(cfg)) return undefined;
+  const env: unknown = Reflect.get(cfg, "env");
+  return Predicate.isObject(env) && !Array.isArray(env) ? env : undefined;
+}
+
+function admitCargoProofCacheSeating(
+  projects: readonly ProjectDraft[] | undefined,
+  seating: GuildSeating,
+  machineRoles: Readonly<Record<string, readonly [string, ...string[]]>> | undefined,
+): readonly AdmissionProblem[] {
+  const optedIn = (projects ?? [])
+    .filter((project) => project.cargoProofCache === true)
+    .map((project) => project.id);
+  if (optedIn.length === 0) return [];
+  const optedInList = optedIn.join(", ");
+  const problems: AdmissionProblem[] = [];
+  const roles =
+    Predicate.isObject(seating.roles) && !Array.isArray(seating.roles) ? seating.roles : undefined;
+
+  for (const role of REPOSITORY_WORKER_ROLES) {
+    const rawEntry: unknown = roles?.[role];
+    const entry =
+      Predicate.isObject(rawEntry) && !Array.isArray(rawEntry) ? roles?.[role] : undefined;
+    if (entry?.manual === true) continue;
+    const profiles = Array.isArray(entry?.profiles)
+      ? entry.profiles
+      : Predicate.isObject(entry?.profile) && !Array.isArray(entry.profile)
+        ? [entry.profile]
+        : undefined;
+    if (profiles !== undefined) {
+      const namedMachineProfiles = machineRoles?.[role];
+      profiles.forEach((profile, index) => {
+        if (!Predicate.isObject(profile) || Array.isArray(profile)) return;
+        const machineProfileName = namedMachineProfiles?.[index];
+        const profilePath =
+          machineProfileName !== undefined
+            ? `machine.profiles.${machineProfileName}`
+            : Array.isArray(entry?.profiles)
+              ? `seating.roles.${role}.profiles[${String(index)}]`
+              : `seating.roles.${role}.profile`;
+        if (typeof profile.runtime === "string" && profile.runtime !== GUILD_ACP_RUNTIME_ID) {
+          const acct = typeof profile.account === "string" ? profile.account : String(index);
+          problems.push({
+            path: `${profilePath}.runtime`,
+            message: `CARGO_PROOF_CACHE_REQUIRES_GUILD_ACP: automated proof role "${role}" profile "${acct}" uses runtime "${profile.runtime}" instead of "${GUILD_ACP_RUNTIME_ID}" for cargoProofCache project(s) ${optedInList}`,
+            fix: `Switch ${profilePath}.runtime to "${GUILD_ACP_RUNTIME_ID}", remove this fallback profile, set seating.roles["${role}"].manual = true, or set cargoProofCache: false.`,
+          });
+        }
+        for (const key of findIncompatibleCargoEnvKeys(profileEnvRecord(profile.cfg))) {
+          const acct = typeof profile.account === "string" ? profile.account : String(index);
+          problems.push({
+            path: `${profilePath}.cfg.env.${key}`,
+            message: `CARGO_PROOF_CACHE_ENV_CONFLICT: role "${role}" profile "${acct}" sets static ${key} in cfg.env, which conflicts with cargoProofCache on project(s) ${optedInList}`,
+            fix: `Remove ${key} from ${profilePath}.cfg.env so ${GUILD_ACP_RUNTIME_ID} assigns per-seat Cargo target and build directories, or set cargoProofCache: false.`,
+          });
+        }
+      });
+      continue;
+    }
+    const runner =
+      typeof entry?.runner === "string"
+        ? entry.runner
+        : typeof seating.runner === "string"
+          ? seating.runner
+          : undefined;
+    if (runner !== undefined) {
+      problems.push({
+        path: typeof entry?.runner === "string" ? `seating.roles.${role}.runner` : "seating.runner",
+        message: `CARGO_PROOF_CACHE_REQUIRES_GUILD_ACP: automated proof role "${role}" uses runner "${runner}" instead of "${GUILD_ACP_RUNTIME_ID}" for cargoProofCache project(s) ${optedInList}`,
+        fix: `Seat seating.roles["${role}"] on "${GUILD_ACP_RUNTIME_ID}" profiles (or declare "${role}" in machine.roles), set seating.roles["${role}"].manual = true, or set cargoProofCache: false.`,
+      });
+    }
+  }
+  return problems;
+}
+
 function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
   const problems: AdmissionProblem[] = [];
   if (typeof config.name !== "string" || config.name.trim().length === 0) {
@@ -730,20 +813,27 @@ function admitHostConfig(config: GuildHostConfig): readonly AdmissionProblem[] {
   for (const error of errors) {
     addProblem({ path: problemPath(error.path), message: error.reason, fix: error.fix });
   }
+  let expandedSeating = config.seating;
   if (Result.isSuccess(decoded)) {
     for (const problem of admitProfileRoutes(decoded.success.machine, decoded.success.routing))
       addProblem(problem);
-    for (const problem of expandMachine(
-      decoded.success.machine,
-      decoded.success.seating,
-      canonicalJson,
-    ).problems)
-      addProblem(problem);
+    const expanded = expandMachine(decoded.success.machine, decoded.success.seating, canonicalJson);
+    for (const problem of expanded.problems) addProblem(problem);
+    if (expanded.seating !== undefined) expandedSeating = expanded.seating;
   }
-  const effectiveSeating = mergeSeating(DEFAULT_GUILD_SEATING, config.seating);
+  const effectiveSeating = mergeSeating(DEFAULT_GUILD_SEATING, expandedSeating);
   if (effectiveSeating !== undefined) {
     for (const problem of admitRunnerSurfaces(effectiveSeating)) {
       addProblem(problem);
+    }
+    if (Result.isSuccess(decoded)) {
+      for (const problem of admitCargoProofCacheSeating(
+        decoded.success.projects,
+        effectiveSeating,
+        decoded.success.machine?.roles,
+      )) {
+        addProblem(problem);
+      }
     }
   }
   return problems;

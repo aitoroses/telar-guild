@@ -179,6 +179,7 @@ function guildRules(config: AdmittedGuildConfig): JsonObject {
   for (const project of config.projects) {
     projects[project.data.id] = {
       area: project.data.area,
+      ...(project.data.cargoProofCache === true ? { cargoProofCache: true } : {}),
       repos: project.data.repos.map((repo) => ({
         id: repo.id,
         remote: repo.remote,

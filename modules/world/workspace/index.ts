@@ -2,6 +2,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
   RunnerError,
+  RuntimeError,
   type ProcessGrantDecl,
   type RunnerSeatRef,
   type WorldPowers,
@@ -29,6 +30,7 @@ const GuildRulesSchema = Schema.Struct({
       Schema.String,
       Schema.Struct({
         area: Schema.optionalKey(Schema.NonEmptyString),
+        cargoProofCache: Schema.optionalKey(Schema.Boolean),
         repos: Schema.Array(ProjectRepoRuleSchema),
       }),
     ),
@@ -36,6 +38,20 @@ const GuildRulesSchema = Schema.Struct({
 });
 
 const decodeGuildRules = Schema.decodeUnknownResult(GuildRulesSchema);
+
+export function projectCargoProofCacheEnabled(
+  project: string,
+  powers: Pick<WorldPowers, "read">,
+): boolean {
+  const decoded = decodeGuildRules(powers.read.rules());
+  if (Result.isFailure(decoded)) {
+    throw new RuntimeError(
+      "RUNTIME_ERROR",
+      `adopted rules are invalid: ${String(decoded.failure)}`,
+    );
+  }
+  return decoded.success.projects?.[project]?.cargoProofCache === true;
+}
 
 export function requireRoot(
   powers: Pick<WorldPowers, "roots">,
